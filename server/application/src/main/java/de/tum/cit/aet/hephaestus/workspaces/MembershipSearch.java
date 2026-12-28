@@ -9,6 +9,15 @@ import org.springframework.data.domain.Sort;
 
 /** The account ids of one page of members, in the requested order. */
 public interface MembershipSearch {
+    enum MemberFilter {
+        NOT_SIGNED_IN,
+        NO_AI,
+        IN_HOUSE_ONLY,
+        CLOUD,
+        UNANSWERED,
+        OUTSIDE_REVIEW_SCOPE
+    }
+
     enum Field {
         NAME,
         USERNAME,
@@ -30,7 +39,10 @@ public interface MembershipSearch {
             boolean visibleCurrentOnly,
             boolean withoutTeam,
             Collection<Long> excludedTeams,
-            boolean includeHiddenTeamMembers) {}
+            boolean includeHiddenTeamMembers,
+            boolean notSignedIn,
+            @Nullable Long accountId,
+            @Nullable Collection<Long> matchingIds) {}
 
     Page<Long> findMembers(Filter filter, List<Order> order, Pageable page);
 }

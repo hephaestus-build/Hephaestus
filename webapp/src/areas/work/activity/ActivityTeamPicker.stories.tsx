@@ -61,7 +61,7 @@ export const Loading = meta.story({
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		const popup = within(await settledPopup());
 		await userEvent.type(popup.getByRole("combobox", { name: "Search teams" }), "zz");
-		await expect(popup.getByText("No teams loaded")).toBeVisible();
+		await expect(popup.getByText("No teams loaded yet")).toBeVisible();
 	},
 });
 

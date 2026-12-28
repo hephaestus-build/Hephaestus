@@ -1,4 +1,5 @@
 import { listMembershipsOptions } from "@/api/@tanstack/react-query.gen";
+import type { MemberFilter } from "@/areas/workspaces/admin/members/workspace-members";
 import type { WorkspaceMembersTableView } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
 import { hasText } from "@/lib/text";
 
@@ -6,6 +7,7 @@ import { hasText } from "@/lib/text";
 
 /** The address's search, as the route validates it. */
 export interface MembersSearch {
+	choice?: MemberFilter;
 	hidden?: boolean;
 	former?: boolean;
 	q?: string;
@@ -19,6 +21,7 @@ export interface MembersSearch {
 /** The table's view from the address: a value the address leaves out is its default. */
 export function viewOf(search: MembersSearch): WorkspaceMembersTableView {
 	return {
+		choice: search.choice,
 		q: search.q ?? "",
 		team: search.team ?? "all",
 		sort: search.sort ?? "name",
@@ -33,14 +36,18 @@ export function membersRead(
 	workspaceSlug: string,
 	view: WorkspaceMembersTableView,
 	{ hidden, former }: MembersSearch,
+	accountId?: string,
 ) {
 	return listMembershipsOptions({
 		path: { workspaceSlug },
 		query: {
+			accountId,
+			filter: view.choice,
 			hidden,
 			former,
 			q: hasText(view.q.trim()) ? view.q.trim() : undefined,
 			team: view.team === "all" || view.team === "none" ? undefined : view.team,
+			active: (view.team === "none" && former !== true && view.choice === undefined) || undefined,
 			withoutTeam: view.team === "none" || undefined,
 			page: view.page,
 			size: view.size,

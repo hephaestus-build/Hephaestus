@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798449884000-1" author="hephaestus">
+        <comment>Current definitions and waiting proposals must be readable. Stop the upgrade if one of them or an entry in the instance catalog has questions. Earlier versions and dismissed proposals keep the definitions and digests that they had. Remove the field from the stored catalog bases because the new server reads these bases as practice definitions.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+DECLARE
+    affected_practice text;
+    waiting_proposal boolean;
+BEGIN
+    SELECT name, proposal INTO affected_practice, waiting_proposal
+    FROM (
+        SELECT 'catalog practice ' || slug AS name, false AS proposal
+        FROM public.catalog_entry
+        WHERE entry_type = 'PRACTICE' AND (definition->'definition') ? 'questions'
+        UNION ALL
+        SELECT 'practice ' || p.slug || ' in workspace ' || w.slug, v.id <> live.id
+        FROM public.practice p
+        JOIN public.workspace w ON w.id = p.workspace_id
+        JOIN public.practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
+        JOIN public.practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
+        WHERE v.definition ? 'questions'
+          AND (v.id = live.id OR (
+              p.state <> 'DRAFT' AND v.tried AND v.dismissed_at IS NULL
+              AND (v.definition <> live.definition OR (v.workflow_version_id, v.workflow_practice_key)
+                  IS DISTINCT FROM (live.workflow_version_id, live.workflow_practice_key))
+              AND NOT EXISTS (SELECT 1 FROM public.practice_version_use u
+                  WHERE u.workspace_id = p.workspace_id AND u.practice_version_id = v.id)
+          ))
+    ) affected
+    ORDER BY name, proposal LIMIT 1;
+    IF FOUND THEN
+        IF waiting_proposal THEN
+            RAISE EXCEPTION 'A proposal for % has questions. Before you upgrade, dismiss the proposal. You can first save a new one without questions. If you need them in order, use a workflow.', affected_practice;
+        END IF;
+        RAISE EXCEPTION '% has questions. Before you upgrade, remove the questions. If you need them in order, use a workflow.', affected_practice;
+    END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.practice_definition_complete(d jsonb) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE STRICT
+    AS $_$
+DECLARE
+  e jsonb;
+  read_policy jsonb;
+  k text;
+  seen text[];
+  clause_count integer;
+  policy text;
+BEGIN
+  IF jsonb_typeof(d)<>'object' OR NOT d ?& ARRAY[
+    'name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
+    'script','scan','lineNotes','guidance'] THEN RETURN false; END IF;
+  IF d - ARRAY['name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
+    'script','scan','lineNotes','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'name')<>'string' OR nullif(btrim(d->>'name'),'') IS NULL
+    OR length(d->>'name')>128 OR jsonb_typeof(d->'criteria')<>'string'
+    OR nullif(btrim(d->>'criteria'),'') IS NULL THEN RETURN false; END IF;
+  IF d->'about'<>'null'::jsonb AND
+    (jsonb_typeof(d->'about')<>'string' OR d->>'about' NOT IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER'))
+    THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'reviewOn')<>'object'
+    OR NOT (d->'reviewOn') ?& ARRAY['events','state']
+    OR (d->'reviewOn')-ARRAY['events','state']<>'{}'::jsonb
+    OR jsonb_typeof(d->'reviewOn'->'events')<>'array'
+    OR jsonb_typeof(d->'reviewOn'->'state')<>'object' THEN RETURN false; END IF;
+  FOR e IN SELECT value FROM jsonb_array_elements(d->'reviewOn'->'events') LOOP
+    IF jsonb_typeof(e)<>'string' OR nullif(btrim(e#>>'{}'),'') IS NULL THEN RETURN false; END IF;
+  END LOOP;
+  FOR k,e IN SELECT key,value FROM jsonb_each(d->'reviewOn'->'state') LOOP
+    IF nullif(btrim(k),'') IS NULL OR jsonb_typeof(e)<>'array' THEN RETURN false; END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(e) x WHERE jsonb_typeof(x.value)<>'string')
+      THEN RETURN false; END IF;
+  END LOOP;
+  IF d->'appliesWhen'<>'null'::jsonb THEN
+    IF jsonb_typeof(d->'appliesWhen')<>'object'
+      OR NOT (d->'appliesWhen') ?& ARRAY['anyOf','otherwise']
+      OR (d->'appliesWhen')-ARRAY['anyOf','otherwise']<>'{}'::jsonb
+      OR jsonb_typeof(d->'appliesWhen'->'anyOf')<>'array'
+      OR jsonb_array_length(d->'appliesWhen'->'anyOf')=0
+      OR jsonb_typeof(d->'appliesWhen'->'otherwise')<>'string' THEN RETURN false; END IF;
+    FOR e IN SELECT value FROM jsonb_array_elements(d->'appliesWhen'->'anyOf') LOOP
+      IF jsonb_typeof(e)<>'object' OR e-ARRAY['changedPath','diffContains','hasItems','merged']<>'{}'::jsonb
+        THEN RETURN false; END IF;
+      SELECT count(*) INTO clause_count FROM jsonb_object_keys(e);
+      IF clause_count<>1 THEN RETURN false; END IF;
+      IF e ? 'merged' THEN
+        IF e->'merged'<>'true'::jsonb THEN RETURN false; END IF;
+      ELSIF e ? 'hasItems' THEN
+        IF jsonb_typeof(e->'hasItems')<>'string' THEN RETURN false; END IF;
+      ELSE
+        FOR k IN SELECT jsonb_object_keys(e) LOOP
+          IF jsonb_typeof(e->k)<>'array' OR jsonb_array_length(e->k)=0
+            OR EXISTS (SELECT 1 FROM jsonb_array_elements(e->k) x
+              WHERE jsonb_typeof(x.value)<>'string' OR nullif(btrim(x.value#>>'{}'),'') IS NULL)
+            THEN RETURN false; END IF;
+        END LOOP;
+      END IF;
+    END LOOP;
+  END IF;
+  FOR read_policy IN
+    SELECT d->'reads' UNION ALL SELECT d->'scan'->'reads' WHERE d->'scan'<>'null'::jsonb
+  LOOP
+  IF jsonb_typeof(read_policy)<>'object' OR NOT (read_policy) ?& ARRAY['contract','sources']
+    OR (read_policy)-ARRAY['contract','sources']<>'{}'::jsonb
+    OR jsonb_typeof(read_policy->'contract')<>'string'
+    OR jsonb_typeof(read_policy->'sources')<>'array' THEN RETURN false; END IF;
+  seen:=ARRAY[]::text[];
+  FOR e IN SELECT value FROM jsonb_array_elements(read_policy->'sources') LOOP
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['source','need']
+      OR e-ARRAY['source','need']<>'{}'::jsonb OR jsonb_typeof(e->'source')<>'string'
+      OR jsonb_typeof(e->'need')<>'string' OR e->>'need' NOT IN ('REQUIRED','COMPLETE','OPTIONAL')
+      OR nullif(btrim(e->>'source'),'') IS NULL OR e->>'source'=ANY(seen)
+      THEN RETURN false; END IF;
+    seen:=array_append(seen,e->>'source');
+  END LOOP;
+  END LOOP;
+  IF jsonb_typeof(d->'reviewedBy')<>'object'
+    OR NOT (d->'reviewedBy') ?& ARRAY['by','humanReason','limits']
+    OR (d->'reviewedBy')-ARRAY['by','humanReason','limits']<>'{}'::jsonb
+    OR jsonb_typeof(d->'reviewedBy'->'by')<>'string'
+    OR jsonb_typeof(d->'reviewedBy'->'limits')<>'array' THEN RETURN false; END IF;
+  policy:=d->'reviewedBy'->>'by';
+  IF policy NOT IN ('HEPHAESTUS','PEOPLE','NOBODY') THEN RETURN false; END IF;
+  IF (policy='PEOPLE') <> (d->'reviewedBy'->'humanReason'<>'null'::jsonb) THEN RETURN false; END IF;
+  seen:=ARRAY[]::text[];
+  FOR e IN SELECT value FROM jsonb_array_elements(d->'reviewedBy'->'limits') LOOP
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['code','description']
+      OR e-ARRAY['code','description']<>'{}'::jsonb
+      OR jsonb_typeof(e->'code')<>'string' OR jsonb_typeof(e->'description')<>'string'
+      OR nullif(btrim(e->>'code'),'') IS NULL OR e->>'code'=ANY(seen) THEN RETURN false; END IF;
+    seen:=array_append(seen,e->>'code');
+  END LOOP;
+  IF policy='PEOPLE' THEN
+    e:=d->'reviewedBy'->'humanReason';
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['code','description']
+      OR e-ARRAY['code','description']<>'{}'::jsonb
+      OR jsonb_typeof(e->'code')<>'string' OR jsonb_typeof(e->'description')<>'string' THEN RETURN false; END IF;
+  END IF;
+  IF policy='HEPHAESTUS' AND NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(d->'reads'->'sources') x
+      WHERE x.value->>'need' IN ('REQUIRED','COMPLETE')) THEN RETURN false; END IF;
+  IF d->'script'<>'null'::jsonb AND (jsonb_typeof(d->'script')<>'string'
+    OR length(d->>'script')>100000 OR nullif(btrim(d->>'script'),'') IS NULL) THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'lineNotes')<>'boolean' THEN RETURN false; END IF;
+  IF d->'scan'<>'null'::jsonb THEN
+    IF jsonb_typeof(d->'scan')<>'object'
+      OR NOT (d->'scan') ?& ARRAY['itemKind','include','exclude','context','reads']
+      OR (d->'scan')-ARRAY['itemKind','include','exclude','context','reads']<>'{}'::jsonb
+      OR jsonb_typeof(d->'scan'->'itemKind')<>'string' OR d->'scan'->>'itemKind' !~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$' THEN RETURN false; END IF;
+    FOREACH k IN ARRAY ARRAY['include','exclude','context'] LOOP
+      IF jsonb_typeof(d->'scan'->k)<>'array' OR jsonb_array_length(d->'scan'->k)>64
+        THEN RETURN false; END IF;
+      FOR e IN SELECT value FROM jsonb_array_elements(d->'scan'->k) LOOP
+        IF jsonb_typeof(e)<>'string' OR nullif(btrim(e#>>'{}'),'') IS NULL
+          OR length(e#>>'{}')>4096 THEN RETURN false; END IF;
+      END LOOP;
+    END LOOP;
+    IF jsonb_array_length(d->'scan'->'include')=0 THEN RETURN false; END IF;
+  END IF;
+  IF jsonb_typeof(d->'guidance')<>'object'
+    OR NOT (d->'guidance') ?& ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']
+    OR (d->'guidance')-ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']<>'{}'::jsonb
+    THEN RETURN false; END IF;
+  FOREACH k IN ARRAY ARRAY['whyItMatters','whatGoodLooksLike','goingWell'] LOOP
+    IF d->'guidance'->k<>'null'::jsonb AND jsonb_typeof(d->'guidance'->k)<>'string' THEN RETURN false; END IF;
+  END LOOP;
+  e:=d->'guidance'->'visual';
+  IF e<>'null'::jsonb AND (jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['svg','alt']
+    OR e-ARRAY['svg','alt']<>'{}'::jsonb OR jsonb_typeof(e->'svg')<>'string'
+    OR jsonb_typeof(e->'alt')<>'string') THEN RETURN false; END IF;
+  e:=d->'guidance'->'guide';
+  IF e<>'null'::jsonb THEN
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['markdown','figures']
+      OR e-ARRAY['markdown','figures']<>'{}'::jsonb OR jsonb_typeof(e->'markdown')<>'string'
+      OR jsonb_typeof(e->'figures')<>'object' THEN RETURN false; END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_each(e->'figures') x WHERE jsonb_typeof(x.value)<>'string')
+      THEN RETURN false; END IF;
+  END IF;
+  RETURN true;
+EXCEPTION WHEN invalid_parameter_value OR invalid_text_representation OR numeric_value_out_of_range
+  THEN RETURN false;
+END
+$_$;
+
+UPDATE public.catalog_entry SET base = base #- '{definition,questions}'
+WHERE entry_type = 'PRACTICE' AND (base->'definition') ? 'questions';
+UPDATE public.practice SET catalog_base = catalog_base #- '{definition,questions}'
+WHERE (catalog_base->'definition') ? 'questions';
+        ]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup to recover the previous definition check and catalog bases.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

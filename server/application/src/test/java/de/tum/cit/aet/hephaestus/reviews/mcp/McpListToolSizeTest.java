@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeVersionsTool
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.McpVersionStatus;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
@@ -101,10 +100,31 @@ class McpListToolSizeTest {
                 null);
         var rows = IntStream.range(0, 5)
                 .mapToObj(index -> new ReviewQueueItemDTO(
-                        UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        ReviewJobStatus.QUEUED,
+                        true,
+                        item,
+                        AT,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null))
                 .toList();
         var queue = GetReviewQueueTool.Result.of(new ReviewQueueDTO(
-                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17));
+                AT,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                AT,
+                Long.MAX_VALUE,
+                rows,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                1e17,
+                null));
 
         assertThat(queue.head())
                 .hasSize(5)
@@ -257,7 +277,7 @@ class McpListToolSizeTest {
                         AT,
                         ReviewStepContents.UNAVAILABLE))
                 .toList();
-        var found = new ReviewStepsDTO(UUID.randomUUID(), ReviewContentState.UNAVAILABLE, rows);
+        var found = new ReviewStepsDTO(UUID.randomUUID(), ReviewContentState.HIDDEN, rows);
 
         var first = ListReviewStepsTool.page(found, 0);
         var last = ListReviewStepsTool.page(found, 1);
@@ -401,10 +421,8 @@ class McpListToolSizeTest {
                 0,
                 null,
                 null,
-                null,
                 ReviewVersionKind.ITEM_REVISION,
-                new ReviewAudienceDTO(ReviewAudience.PERSONAL, null),
-                null,
+                ReviewAudience.PERSONAL,
                 List.of(),
                 null);
     }

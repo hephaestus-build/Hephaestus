@@ -160,9 +160,7 @@ export const RepositoriesFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"We could not load repository counts",
-		);
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t load repository counts");
 		await expect(canvas.getByRole("heading", { name: "Timeline" })).toBeVisible();
 	},
 });

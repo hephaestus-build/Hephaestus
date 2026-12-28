@@ -69,6 +69,9 @@ export function AiChoiceField({
 				{marker}
 				Which AI can answer your questions and review your work?
 			</p>
+			<FieldDescription>
+				Workspace admins can see your choice and when you made it. Only you can change it.
+			</FieldDescription>
 			{loading ? (
 				<div className="grid gap-2" aria-busy="true">
 					<span className="sr-only">Loading your AI choice…</span>
@@ -103,9 +106,8 @@ export function AiChoiceField({
 			)}
 			<FieldError match="valueMissing">Choose an AI option before saving.</FieldError>
 			<FieldDescription>
-				Team projects and reviews of teammates’ work use the workspace’s model. It can be a cloud
-				model, and it can read your commits and comments. Hephaestus syncs your work whatever you
-				choose.
+				Reviews of boards and of teammates’ work use the workspace’s model. It can be a cloud model,
+				and it can read your commits and comments. Hephaestus syncs your work whatever you choose.
 			</FieldDescription>
 		</Field>
 	);

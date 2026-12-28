@@ -1,0 +1,65 @@
+package de.tum.cit.aet.hephaestus.reviews.review.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.List;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+/** A snapshot of work the reader can time. An open review can have several jobs. */
+public record ReviewFlowDTO(
+        @NonNull Verdict verdict,
+        @NonNull List<Hour> pace,
+        @NonNull List<Stage> stages,
+        @NonNull List<Hold> holds,
+        @NonNull List<Active> active,
+        @NonNull Long timeouts,
+        @Nullable Instant growingSince,
+        @Nullable Long drainSeconds) {
+    @Schema(name = "ReviewPaceVerdict")
+    public enum Verdict {
+        IDLE,
+        ACTIVE,
+        KEEPING_UP,
+        RECOVERING,
+        FALLING_BEHIND,
+        STALLED,
+        BLOCKED
+    }
+
+    @Schema(
+            name = "ReviewFlowHourDTO",
+            description =
+                    "One hour. Open counts reviews at the end of the hour. Finished counts complete and partial reviews.")
+    public record Hour(
+            @NonNull Instant start,
+            @NonNull Long arrived,
+            @NonNull Long finished,
+            @NonNull Long failed,
+            @NonNull Long other,
+            @NonNull Long open) {}
+
+    @Schema(
+            name = "ReviewFlowStageDTO",
+            description =
+                    "Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.")
+    public record Stage(
+            @NonNull String name,
+            @NonNull Long amount,
+            @Nullable Instant oldest,
+            @Nullable Double median,
+            @Nullable Double p90) {}
+
+    @Schema(name = "ReviewFlowHoldDTO")
+    public record Hold(
+            @NonNull String reason,
+            @NonNull Long amount,
+            @NonNull Instant oldest,
+            @NonNull Long recent) {}
+
+    @Schema(name = "ReviewFlowRunDTO")
+    public record Active(
+            @NonNull String stage,
+            @NonNull Instant since,
+            @NonNull ReviewQueueItemDTO item) {}
+}

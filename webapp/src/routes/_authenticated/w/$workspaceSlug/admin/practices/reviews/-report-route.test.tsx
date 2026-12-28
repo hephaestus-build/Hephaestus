@@ -178,7 +178,7 @@ describe("review report route", () => {
 		const reads = serveReport({ review: () => withheldReview(reviewIn("COMPLETE"), "HIDDEN") });
 
 		renderRouteAtWithRouter(REPORT_URL);
-		await screen.findByRole("heading", { name: "Team work" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Captured board" }, ROUTE_RENDER_WAIT);
 		screen.getByText(WITHHELD_CONTENT.HIDDEN);
 		expect(screen.queryByText(/4f2a9c1/u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Export SARIF" })).toBeNull();

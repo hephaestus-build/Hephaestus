@@ -40,6 +40,7 @@ export interface OpenWorkReviewNow {
 }
 
 export interface OpenWorkSectionsProps {
+	reviews?: ReactElement;
 	state: OpenWorkState;
 	providerType: ProviderType;
 	reviewNow?: OpenWorkReviewNow;
@@ -49,15 +50,17 @@ export interface OpenWorkSectionsProps {
 const NOTHING_ICON = providerIcon(CheckCircleIcon, GitLabCheckCircleIcon);
 
 const COUNTED = OPEN_WORK_GROUPS.filter((group) => OPEN_WORK_GROUP_DEFS[group].counted);
-const WAITING = OPEN_WORK_GROUPS.filter((group) => !OPEN_WORK_GROUP_DEFS[group].counted);
+const WAITING = OPEN_WORK_GROUPS.filter(
+	(group) => group !== "approved" && !OPEN_WORK_GROUP_DEFS[group].counted,
+);
 
 /**
  * What is open right now, grouped by the action it needs, as GitHub's pull request inbox and
- * GitLab's merge request homepage group it: review requests and pull requests returned or approved
- * first; then, folded away, what waits on someone else — a request other reviewers already covered
- * sits there, never among the work to do. Assigned issues are their own section.
+ * GitLab's merge request homepage group it: requests, changes and assigned issues first.
+ * Approval does not imply a request to merge. A request other reviewers covered waits below.
  */
 export function OpenWorkSections({
+	reviews,
 	state,
 	providerType,
 	reviewNow,
@@ -66,14 +69,17 @@ export function OpenWorkSections({
 	const NothingIcon = NOTHING_ICON(providerType);
 	if (state.status === "error") {
 		return (
-			<Section size="lg" title="Needs you">
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not load open work"
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			</Section>
+			<>
+				<Section size="lg" title="Needs your attention">
+					<QueryErrorAlert
+						error={state.error}
+						title="Couldn’t load open work"
+						pending={state.pending}
+						onRetry={state.onRetry}
+					/>
+				</Section>
+				{reviews}
+			</>
 		);
 	}
 	const ready =
@@ -82,7 +88,7 @@ export function OpenWorkSections({
 			: undefined;
 	return (
 		<>
-			<Section size="lg" title="Needs you">
+			<Section size="lg" title="Needs your attention">
 				{ready ? (
 					<div className="space-y-4">
 						<GroupLists
@@ -93,21 +99,31 @@ export function OpenWorkSections({
 							reviewNow={reviewNow}
 							feedbackLink={feedbackLink}
 						/>
-						{COUNTED.every((group) => ready.groups[group].length === 0) && (
-							<div className="space-y-1 text-sm text-muted-foreground">
-								<p className="flex items-center gap-2">
-									<NothingIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success.text)} />
-									Nothing needs you
-								</p>
-							</div>
+						{ready.openWork.issues.content.length > 0 && (
+							<Section title="Assigned issues" level={3} size="sm">
+								<WorkList
+									items={ready.openWork.issues.content}
+									providerType={providerType}
+									login={ready.login}
+									reviewNow={reviewNow}
+									feedbackLink={feedbackLink}
+									empty="No assigned issues"
+								/>
+								<Truncation lists={[{ list: ready.openWork.issues, of: "your assigned issues" }]} />
+							</Section>
 						)}
-						<WaitingOnOthers
-							items={ready.groups}
-							providerType={providerType}
-							login={ready.login}
-							reviewNow={reviewNow}
-							feedbackLink={feedbackLink}
-						/>
+						{ready.openWork.issues.content.length === 0 &&
+							COUNTED.every((group) => ready.groups[group].length === 0) && (
+								<div className="space-y-1 text-sm text-muted-foreground">
+									<p className="flex items-center gap-2">
+										<NothingIcon
+											size={16}
+											className={cn("shrink-0", ACTIVITY_TONES.success.text)}
+										/>
+										Nothing needs your attention
+									</p>
+								</div>
+							)}
 						<Truncation
 							lists={[
 								{ list: ready.openWork.reviewRequests, of: "your review requests" },
@@ -123,23 +139,28 @@ export function OpenWorkSections({
 					<GroupSkeleton rows={2} />
 				)}
 			</Section>
-			<Section size="lg" title="Assigned issues">
-				{ready ? (
-					<div className="space-y-4">
-						<WorkList
-							items={ready.openWork.issues.content}
-							providerType={providerType}
-							login={ready.login}
-							reviewNow={reviewNow}
-							feedbackLink={feedbackLink}
-							empty="No assigned issues to show"
-						/>
-						<Truncation lists={[{ list: ready.openWork.issues, of: "your assigned issues" }]} />
-					</div>
-				) : (
-					<GroupSkeleton rows={1} />
-				)}
-			</Section>
+			{reviews}
+			{ready && ready.groups.approved.length > 0 && (
+				<Section title="Approved" size="lg">
+					<WorkList
+						items={ready.groups.approved}
+						providerType={providerType}
+						login={ready.login}
+						reviewNow={reviewNow}
+						feedbackLink={feedbackLink}
+						empty=""
+					/>
+				</Section>
+			)}
+			{ready && (
+				<WaitingOnOthers
+					items={ready.groups}
+					providerType={providerType}
+					login={ready.login}
+					reviewNow={reviewNow}
+					feedbackLink={feedbackLink}
+				/>
+			)}
 		</>
 	);
 }

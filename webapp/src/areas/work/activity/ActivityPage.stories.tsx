@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { documentAttempts, reviewedWork } from "@/stories/reviewed-work";
+import { ReviewAttempts, WorkReviewList } from "./WorkReviewList";
 
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -70,7 +72,7 @@ const meta = preview.meta({
 export const SelectWeek = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const buttons = within(
-			await canvas.findByRole("group", { name: "Reviews by week" }),
+			await canvas.findByRole("group", { name: "Code reviews by week" }),
 		).getAllByRole("button");
 		for (const button of buttons.slice(0, 1)) {
 			await userEvent.click(button);
@@ -78,7 +80,7 @@ export const SelectWeek = meta.story({
 		await expect(args.week.onChange).toHaveBeenCalledWith(
 			expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/u),
 		);
-		await userEvent.click(canvas.getByText("Show weekly counts as table"));
+		await userEvent.click(canvas.getByText("Show weekly counts as a table"));
 		await expect(canvas.getByRole("table", { name: "Weekly work counts" })).toBeVisible();
 	},
 });
@@ -94,8 +96,8 @@ export const Default = meta.story({
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
 		await expect(headings).toStrictEqual([
-			"Needs you",
-			"Assigned issues",
+			"Needs your attention",
+			"Approved",
 			"Last 90 days",
 			"Repositories",
 			"Timeline",
@@ -138,7 +140,7 @@ export const FirstWeek = meta.story({
 		timeline: readyTimeline([]),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
 		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
 	},
@@ -217,11 +219,11 @@ export const ReadsFailed = meta.story({
 		timeline: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load open work")).toBeVisible();
-		await expect(canvas.getByText("We could not load the summary")).toBeVisible();
-		await expect(canvas.getByText("We could not load activity")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load open work")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the summary")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load activity")).toBeVisible();
 		// A failed read is no claim that there is nothing.
-		await expect(canvas.queryByText("Nothing needs you")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("No project activity in this range")).not.toBeInTheDocument();
 	},
 });
@@ -229,7 +231,9 @@ export const ReadsFailed = meta.story({
 export const MembershipFailed = meta.story({
 	args: { account: { pending: false, status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByRole("heading", { name: "Needs your attention" }),
+		).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 		// The same width as the loaded page, so a retry does not make the page jump.
@@ -258,6 +262,40 @@ export const NoConnectedAccount = meta.story({
 		await expect(
 			canvas.getByRole("heading", { level: 2, name: "No connected account" }),
 		).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByRole("heading", { name: "Needs your attention" }),
+		).not.toBeInTheDocument();
+	},
+});
+
+export const WithoutSourceControl = meta.story({
+	args: {
+		providerType: "UNKNOWN",
+		account: { status: "none", settingsLink: <a href="/settings">Connect an account</a> },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No activity to show")).toBeVisible();
+		await expect(canvas.queryByText(/Connect/u)).not.toBeInTheDocument();
+	},
+});
+
+export const WithReviews = meta.story({
+	args: {
+		reviews: (
+			<WorkReviewList
+				state={{ status: "ready", reviews: reviewedWork }}
+				history={() => (
+					<ReviewAttempts
+						state={{ status: "ready", reviews: documentAttempts }}
+						reviewLink={(row) => <a href={`#review-${row.reviewId}`} />}
+					/>
+				)}
+				reviewLink={(row) => (
+					<a href={`/w/orbit/my-reviews?review=${row.reviewId}/${row.itemId}`} />
+				)}
+				feedbackLink={(row) => <a href={`/w/orbit/feedback/${row.itemId}`} />}
+				allReviews={<a href="/w/orbit/my-reviews">All reviews</a>}
+			/>
+		),
 	},
 });

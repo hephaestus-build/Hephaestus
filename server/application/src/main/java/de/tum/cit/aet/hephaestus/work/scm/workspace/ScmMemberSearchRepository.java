@@ -25,6 +25,9 @@ class ScmMemberSearchRepository implements MembershipSearch {
         LEFT JOIN "user" u ON u.provider_id=i.provider_id AND u.type='USER' AND CAST(u.native_id AS text)=i.provider_user_key
         WHERE m.workspace_id=:workspaceId AND m.has_joined
           AND (NOT :hiddenOnly OR m.hidden)
+          AND (NOT :notSignedIn OR (m.is_current AND a.status='UNCLAIMED'))
+          AND (:accountId IS NULL OR m.account_id=:accountId)
+          AND (NOT :restricted OR m.account_id IN (:matchingIds))
           AND (NOT :formerOnly OR NOT m.is_current)
           AND (NOT :activeOnly OR (m.is_current AND a.status='ACTIVE'))
           AND (NOT :visibleCurrentOnly OR (m.is_current AND NOT m.hidden AND a.status='ACTIVE'))
@@ -60,6 +63,10 @@ class ScmMemberSearchRepository implements MembershipSearch {
                 .setParameter("teamId", filter.teamId(), Long.class)
                 .setParameter("organizationId", filter.organizationId(), Long.class)
                 .setParameter("activeOnly", filter.activeOnly())
+                .setParameter("notSignedIn", filter.notSignedIn())
+                .setParameter("accountId", filter.accountId(), Long.class)
+                .setParameter("restricted", filter.matchingIds() != null)
+                .setParameterList("matchingIds", filter.matchingIds() == null ? List.of(-1L) : filter.matchingIds())
                 .setParameter("hiddenOnly", filter.hiddenOnly())
                 .setParameter("formerOnly", filter.formerOnly())
                 .setParameter("visibleCurrentOnly", filter.visibleCurrentOnly())

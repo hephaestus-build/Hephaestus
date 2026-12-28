@@ -22,7 +22,10 @@ const REVIEW_KIND_LABELS: Record<NonNullable<ReviewsSearch["kind"]>, string> = {
 
 function hasReviewFacet(search: ReviewsSearch): boolean {
 	return (
-		(search.status?.length ?? 0) > 0 || search.queueState !== undefined || search.kind !== undefined
+		(search.status?.length ?? 0) > 0 ||
+		search.queueState !== undefined ||
+		search.kind !== undefined ||
+		search.liveOnly === true
 	);
 }
 
@@ -31,7 +34,7 @@ export function hasReviewFilter(search: ReviewsSearch): boolean {
 }
 
 export function clearedReviewFacets(): Partial<ReviewsSearch> {
-	return { status: undefined, queueState: undefined, kind: undefined };
+	return { status: undefined, queueState: undefined, kind: undefined, liveOnly: undefined };
 }
 
 export function clearedReviewFilters(): Partial<ReviewsSearch> {
@@ -76,6 +79,13 @@ export function ReviewFilters({
 			pills={status.pills}
 			referencePills={
 				<>
+					{search.liveOnly && (
+						<ReferenceFilterPill
+							label="Kind"
+							value="Live reviews"
+							onClear={() => onPatch({ liveOnly: undefined })}
+						/>
+					)}
 					{search.kind !== undefined && (
 						<ReferenceFilterPill
 							label="Kind"

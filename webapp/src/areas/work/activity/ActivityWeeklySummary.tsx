@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 
 import { cn } from "cn";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import {
 	type DateSpan,
 	deltaPhrase,
@@ -24,6 +26,7 @@ import { ActionChips } from "./ActionChip";
 import { type ActivityOverviewState, weekRows } from "./activity-buckets";
 import {
 	ACTIVITY_CATEGORIES,
+	activityCountLabel,
 	ACTIVITY_CATEGORY_DEFS,
 	type ActivityCategoryDef,
 	tallyActions,
@@ -65,7 +68,7 @@ export function ActivityWeeklySummary({
 		const def: ActivityCategoryDef = ACTIVITY_CATEGORY_DEFS[category];
 		const Icon = def.icon(providerType);
 		const total = def.headline.count(state.overview.tally);
-		const label = def.label(providerType);
+		const label = activityCountLabel(category, providerType);
 		const actions = tallyActions(state.overview.tally, def.chips);
 		if (total === 0 && actions.length === 0) {
 			return [];
@@ -169,16 +172,12 @@ export function WeeklyWorkSeries({
 	}
 	return (
 		<div className="space-y-3">
-			<p className="text-sm text-muted-foreground">
-				Weeks start on Monday (UTC). Each chart has its own scale. Select a week to see its recorded
-				work.
-			</p>
 			<div className="overflow-x-auto rounded-lg border" role="group" aria-label="Work by week">
 				<div
 					className="min-w-(--weekly-width) divide-y"
 					style={{ "--weekly-width": `${Math.max(0, weeks.length - 8) * 14 + 270}px` }}
 				>
-					{series.map(({ label, caption, description, counts, fill }) => {
+					{series.map(({ label, caption, description, counts, fill }, index) => {
 						const peak = Math.max(0, ...counts.map(({ count }) => count ?? 0));
 						return (
 							<div
@@ -187,40 +186,33 @@ export function WeeklyWorkSeries({
 							>
 								<div className="flex min-w-0 flex-col">{caption}</div>
 								<div
-									className="flex h-12 items-stretch gap-0.5"
+									className="min-w-0"
 									role="group"
 									aria-label={`${label} by week`}
 									title={`Scale 0–${formatNumber(peak)}`}
-									// The weekly table gives page tools one selector per week across all series.
-									data-agent-hidden=""
+									data-agent-hidden
 								>
-									{counts.map(({ start, count }) => {
-										const date = new Date(start);
-										const day = date.toISOString().slice(0, 10);
-										const name = `${utcBucketLabel(date, "WEEK", span)} · ${count === null ? "History unavailable" : formatNumber(count)}`;
-										return (
-											<Toggle
-												key={day}
-												title={name}
-												aria-label={name}
-												variant="chart"
-												size="chart"
-												pressed={week.day === day}
-												onPressedChange={(pressed) => week.onChange(pressed ? day : undefined)}
-											>
-												{count !== null && (
-													<span
-														aria-hidden
-														className="h-(--week-height) w-full max-w-9 rounded-sm bg-(--week-fill)"
-														style={{
-															"--week-height": count === 0 ? "1px" : `${(count / peak) * 100}%`,
-															"--week-fill": fill,
-														}}
-													/>
-												)}
-											</Toggle>
-										);
-									})}
+									<BucketBars
+										name={label}
+										bucket="WEEK"
+										span={span}
+										rows={counts}
+										fill={fill}
+										showAxis={index === series.length - 1}
+										withheldLabel="History unavailable"
+										selected={week.day === undefined ? undefined : Date.parse(week.day)}
+										linkFor={(start) => {
+											const day = new Date(start).toISOString().slice(0, 10);
+											return (
+												<Toggle
+													size={null}
+													variant={null}
+													pressed={week.day === day}
+													onPressedChange={(pressed) => week.onChange(pressed ? day : undefined)}
+												/>
+											);
+										}}
+									/>
 								</div>
 								{description !== undefined && (
 									<div className="col-span-2 text-xs text-muted-foreground sm:col-span-1">
@@ -232,54 +224,54 @@ export function WeeklyWorkSeries({
 					})}
 				</div>
 			</div>
-			<details className="space-y-2">
-				<summary className={cn("w-fit cursor-pointer rounded-sm text-sm font-medium", FOCUS_RING)}>
-					Show weekly counts as table
-				</summary>
-				<Table bordered aria-label="Weekly work counts">
-					<TableHeader>
-						<TableRow variant="static">
-							<TableHead className="sticky left-0 z-10 bg-card">Week (UTC)</TableHead>
-							{series.map(({ label, counts }) => (
-								<TableHead key={label} numeric>
-									{label}
-									<span className="block text-xs font-normal text-muted-foreground">
-										Scale 0–{formatNumber(Math.max(0, ...counts.map(({ count }) => count ?? 0)))}
-									</span>
-								</TableHead>
-							))}
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{weeks.map(({ start }, index) => {
-							const date = new Date(start);
-							const day = date.toISOString().slice(0, 10);
-							return (
-								<TableRow key={day} variant="static">
-									<TableCell className="sticky left-0 z-10 bg-card">
-										<Toggle
-											pressed={week.day === day}
-											onPressedChange={(pressed) => week.onChange(pressed ? day : undefined)}
-											variant="outline"
-											size="sm"
-										>
-											{utcBucketLabel(date, "WEEK", span)}
-										</Toggle>
-									</TableCell>
-									{series.map(({ label, counts }) => {
-										const count = counts[index]?.count;
-										return (
-											<TableCell key={label} numeric>
-												{count == null ? "Unavailable" : formatNumber(count)}
-											</TableCell>
-										);
-									})}
-								</TableRow>
-							);
-						})}
-					</TableBody>
-				</Table>
-			</details>
+			<Collapsible>
+				<CollapsibleSummary>Show weekly counts as a table</CollapsibleSummary>
+				<CollapsibleContent>
+					<Table bordered aria-label="Weekly work counts">
+						<TableHeader>
+							<TableRow variant="static">
+								<TableHead className="sticky left-0 z-10 bg-card">Week (UTC)</TableHead>
+								{series.map(({ label, counts }) => (
+									<TableHead key={label} numeric>
+										{label}
+										<span className="block text-xs font-normal text-muted-foreground">
+											Scale 0–{formatNumber(Math.max(0, ...counts.map(({ count }) => count ?? 0)))}
+										</span>
+									</TableHead>
+								))}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{weeks.map(({ start }, index) => {
+								const date = new Date(start);
+								const day = date.toISOString().slice(0, 10);
+								return (
+									<TableRow key={day} variant="static">
+										<TableCell className="sticky left-0 z-10 bg-card">
+											<Toggle
+												pressed={week.day === day}
+												onPressedChange={(pressed) => week.onChange(pressed ? day : undefined)}
+												variant="outline"
+												size="sm"
+											>
+												{utcBucketLabel(date, "WEEK", span)}
+											</Toggle>
+										</TableCell>
+										{series.map(({ label, counts }) => {
+											const count = counts[index]?.count;
+											return (
+												<TableCell key={label} numeric>
+													{count == null ? "Unavailable" : formatNumber(count)}
+												</TableCell>
+											);
+										})}
+									</TableRow>
+								);
+							})}
+						</TableBody>
+					</Table>
+				</CollapsibleContent>
+			</Collapsible>
 		</div>
 	);
 }

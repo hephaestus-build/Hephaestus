@@ -11,7 +11,7 @@ export function workspaceAdminEntries({
 	isOwner: boolean;
 }): NavigationEntry[] {
 	const params = { workspaceSlug };
-	// The entry opens on what the reviews need from the admin; the lists and settings are tabs.
+	const overview = linkOptions({ to: "/w/$workspaceSlug/overview", params });
 	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
 	const feedback = linkOptions({
 		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
@@ -21,6 +21,11 @@ export function workspaceAdminEntries({
 	const models = linkOptions({ to: "/w/$workspaceSlug/admin/models", params });
 	const settings = linkOptions({ to: "/w/$workspaceSlug/admin/settings", params });
 	return [
+		{
+			id: "workspace-overview",
+			link: overview,
+			pages: [{ id: "workspace-overview", link: overview }],
+		},
 		{
 			id: "practice-reviews",
 			link: reviews,
@@ -38,7 +43,7 @@ export function workspaceAdminEntries({
 				},
 				{
 					id: "review-observations",
-					tab: "Observations",
+					tab: "Results",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
 					keywords: ["results"],
 				},

@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
 import type { PaginationLinks } from "@/components/ui/pagination";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
 
 import type { TeamInfo } from "@/api/types.gen";
@@ -11,19 +10,22 @@ import {
 	WorkspaceMembersTable,
 	type WorkspaceMembersTableView,
 } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { ManagePage } from "@/components/patterns/page/ManagePage";
+
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { WorkspaceRole } from "@/lib/workspace-roles";
 
 interface WorkspaceMembersPageProps {
 	workspaceSlug: string;
+	backLink?: ReactElement;
+	personName?: string;
 	children?: ReactNode;
 	viewControl?: ReactNode;
 	teamDirectory?: ReactNode;
 	onBulkChange?: (members: readonly WorkspaceMemberRow[], change: BulkMemberChange) => void;
 	savingBulk?: boolean;
+	showChoices?: boolean;
 	showHidden?: boolean;
 	showFormer?: boolean;
 	onShowFormer?: (show: boolean) => void;
@@ -55,11 +57,14 @@ interface WorkspaceMembersPageProps {
 
 export function WorkspaceMembersPage({
 	workspaceSlug,
+	backLink,
+	personName,
 	children,
 	viewControl,
 	teamDirectory,
 	onBulkChange,
 	savingBulk,
+	showChoices,
 	showHidden,
 	showFormer,
 	onShowFormer,
@@ -88,42 +93,47 @@ export function WorkspaceMembersPage({
 	pageLinks,
 }: WorkspaceMembersPageProps) {
 	return (
-		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS.teams}
-				description={
-					<>
-						Review scope determines whose work Hephaestus can review. Members’ own settings still
-						apply.{" "}
-						<InlineLink
-							render={
-								<Link
-									to="/w/$workspaceSlug/admin/practices/review"
-									params={{ workspaceSlug }}
-									search={{ section: "automated-review" }}
-									hash="review-scope-heading"
-								/>
-							}
-						>
-							Change in review settings
-						</InlineLink>
-					</>
-				}
-			/>
+		<ManagePage
+			title={personName != null ? `Manage ${personName}` : "Manage people"}
+			backTo={{
+				name: personName ?? "People",
+				render: backLink ?? <Link to="/w/$workspaceSlug/people" params={{ workspaceSlug }} />,
+			}}
+			actions={
+				<div className="flex flex-col items-start gap-1 sm:items-end">
+					<InlineLink
+						tone="prose"
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/practices/review"
+								params={{ workspaceSlug }}
+								search={{ section: "automated-review" }}
+								hash="review-scope-heading"
+							/>
+						}
+					>
+						Change review scope
+					</InlineLink>
+					<span className="text-xs text-muted-foreground">Members’ own settings still apply.</span>
+				</div>
+			}
+		>
 			{viewControl}
 			{teamDirectory ??
 				(state.status === "error" ? (
-					<QueryErrorAlert title="We could not load members" {...state} />
+					<QueryErrorAlert title="Couldn’t load members" {...state} />
 				) : (
 					<div className="space-y-4">
 						{teamsState.status === "error" && (
-							<QueryErrorAlert title="We could not load teams" {...teamsState} />
+							<QueryErrorAlert title="Couldn’t load teams" {...teamsState} />
 						)}
 						<WorkspaceMembersTable
+							single={personName !== undefined}
 							workspaceSlug={workspaceSlug}
 							members={members}
 							onBulkChange={onBulkChange}
 							savingBulk={savingBulk}
+							showChoices={showChoices}
 							showHidden={showHidden}
 							showFormer={showFormer}
 							onShowFormer={onShowFormer}
@@ -152,6 +162,6 @@ export function WorkspaceMembersPage({
 					</div>
 				))}
 			{children}
-		</PageLayout>
+		</ManagePage>
 	);
 }

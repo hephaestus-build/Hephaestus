@@ -55,7 +55,7 @@ contract version in which that decision no longer permits it. For an immediate l
 Existing registry permission is not an operator instruction to keep processing.
 
 The runtime registry is
-[`source-use-decisions.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.2.0/source-use-decisions.json).
+[`source-use-decisions.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.3.0/source-use-decisions.json).
 It is an engineering gate and contains only releasable decision summaries. Each record governs exactly one source-use purpose. A source references separate records for automated review, feedback delivery, Hephaestus context, and operator evidence review:
 
 - `ENGINEERING_BASELINE` with `ENGINEERING_APPROVED` records maintainer approval of the shipped, permitted product scope.
@@ -65,25 +65,26 @@ It is an engineering gate and contains only releasable decision summaries. Each 
   A use with no maintainer approval has no record, rather than a refusal record.
   The controller must record its decision separately.
 
-### Captured work for a private review
+### A board that a member sent for a review
 
-Version 3.2.0 adds one source, `design.work.elements`, with two use decisions: the automated review and the delivery of its feedback.
-The source does not have the other two uses, and the contract states this:
+The source `design.work.elements` is the board that a member sent for a review.
+It has two use decisions: the automated review and the delivery of its feedback.
+It does not have the other two uses, and the contract states this:
 
-- A conversation does not read the captured work or its results.
-- No admin page shows the captured work or its results as evidence.
+- A conversation does not read the board or its results.
+- No admin page shows the board or its results as evidence.
 
 The runtime refuses these two uses.
 The server does not start if a source has a use that is neither decided nor listed as unused.
 
-- **Purpose.** One member asks for a private review of a board that they captured. The review reads that one version.
+- **Purpose.** A member asks for a review of a board. The review reads the one copy that was sent.
 - **Subjects.** The member. The board can also hold notes that other people wrote, and the server cannot know who wrote them.
 - **Fields.** The text of the board's elements, in list order, with the kind of each element. A field says if the member sent the whole page or a part of it. The capture leaves out the authors of the notes, the title and the link to the source.
-- **Processor.** The AI model that the workspace assigned. The member's own AI choice limits the model. The workspace must also permit AI on shared work.
-- **Audience.** Only the member reads the results, and only while they are a member of the workspace. Staff see that a review ran, without its content.
-- **Retention.** The captured version ends 90 days after its capture. The member can delete the board at any time before that. An hourly job then deletes the results of its reviews. The debug transcript of a run can hold text of the board. It stays on the server disk for up to 24 hours. A delete does not end it earlier.
-- **Necessity.** The review measures practices on the board, so it cannot work without the text of the elements. The member chooses the part of the board that they capture.
-- **Notice.** The preview tells the member about other people's notes. Its answer has a text for the editor. The editor must show it before the member sends the board. The text says that the board can contain other people's notes. It also says that these notes go to the AI model of the workspace.
+- **Processor.** The AI model that the workspace assigned. The requesting member's own AI choice limits the model. The workspace must also take board reviews. Nothing personal of that member, such as a goal, history, conversation or name, goes into the model call.
+- **Audience.** Every current member of the workspace who opens the plugin on that board reads the feedback and the observations. Staff pages show that a review ran, without its content.
+- **Retention.** The copy ends 90 days after it was sent. The sender can delete it at any time before that. An hourly job then deletes the results of its reviews and the feedback that rests on them. The debug transcript of a run can hold text of the board. It stays on the server disk for up to 24 hours. A delete does not end it earlier.
+- **Necessity.** The review measures practices on the board, so it cannot work without the text of the elements. The member chooses the part of the board that they send.
+- **Notice.** The plugin gives no separate notice about notes that other people wrote. The operator's privacy notice must say that these notes go to the AI model, and who reads the feedback.
 
 ### Full job-folder scope
 
@@ -95,7 +96,7 @@ approval. The existing visibility, consent, withdrawal, tenancy, processor, rete
 The folder is not permission to disclose a refused record or to retain a source after its deletion boundary.
 
 A **No AI** choice stops reviews about the developer and access to their person-scoped history.
-Team reviews use the workspace's model. **In-house** limits that model to one that the organization runs.
+Reviews in a team workspace use the workspace's model. **In-house** limits the model for a person's own work to one that the organization runs.
 In a person's own conversation, each choice limits the model.
 
 A review of a teammate's work leaves out the words of a person who chose No AI.

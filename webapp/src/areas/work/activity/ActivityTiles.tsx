@@ -46,7 +46,7 @@ export function ActivityTiles({ state, providerType }: ActivityTilesProps) {
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the summary"
+				title="Couldn’t load the summary"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>

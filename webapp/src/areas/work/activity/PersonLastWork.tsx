@@ -23,7 +23,7 @@ export function PersonLastWork({
 }: PersonLastWorkProps) {
 	const state = work && workStateVisual(work, providerType);
 	return (
-		<div className="flex w-[calc(100vw-14.5rem)] items-start gap-1.5 sm:w-40 sm:gap-2">
+		<div className="flex w-[calc(100vw-14.5rem)] items-start gap-1.5 sm:w-64 sm:gap-2">
 			{state && (
 				<state.icon
 					size={16}
@@ -33,7 +33,7 @@ export function PersonLastWork({
 			)}
 			<div className="min-w-0 flex-1">
 				{work ? (
-					<InlineLink href={work.htmlUrl} external lines={2}>
+					<InlineLink className="block" href={work.htmlUrl} external lines={1} title={work.title}>
 						{work.title}
 					</InlineLink>
 				) : (
@@ -42,7 +42,7 @@ export function PersonLastWork({
 					</span>
 				)}
 				<MetaRow
-					className="text-xs wrap-anywhere whitespace-normal text-muted-foreground"
+					className="truncate text-xs text-muted-foreground"
 					captions={[
 						work && workReference(providerType, work),
 						<RelativeTime key="time" value={occurredAt} />,

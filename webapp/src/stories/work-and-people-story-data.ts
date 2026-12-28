@@ -20,13 +20,45 @@ import { daysAgo, orbitCourse, story } from "#screenshot-story";
 
 type CoursePerson = (typeof orbitCourse.people)[number];
 
-export const orbitPeople = orbitCourse.people.map((person): WorkspacePerson => ({
+export const orbitPeople = orbitCourse.people.map((person, index): WorkspacePerson => ({
 	id: String(person.id),
 	name: person.name,
 	login: person.login,
 	profileUrl: `https://github.com/${person.login}`,
 	workAuthorId: person.id,
 	formerMember: false,
+	work:
+		index < 3
+			? {
+					open: [
+						{
+							type: "PULL_REQUEST",
+							repository: "orbit-labs/telemetry-service",
+							number: 226 + index,
+							title:
+								[
+									"Expire cached tenant lookups",
+									"Recover the cursor after a timeout",
+									"Set a limit for the ingest queue",
+								][index] ?? "Set a limit for the ingest queue",
+							htmlUrl: `https://github.com/orbit-labs/telemetry-service/pull/${226 + index}`,
+							openedAt: new Date(daysAgo([2, 3, 15][index] ?? 15)),
+							draft: false,
+							reviewDecision: index === 0 ? "CHANGES_REQUESTED" : "REVIEW_REQUIRED",
+							reviewers:
+								index === 2
+									? []
+									: [
+											{
+												state: index === 0 ? "CHANGES_REQUESTED" : "REQUESTED",
+												user: providerPerson(index === 0 ? story.people.mina : story.people.alex),
+											},
+										],
+						},
+					],
+					hasMore: false,
+				}
+			: { open: [], hasMore: false },
 	teams: orbitCourse.teams
 		.filter((team) => team.people.some((member) => member.id === person.id))
 		.map(({ id, name }) => ({ id, name })),

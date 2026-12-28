@@ -4,16 +4,14 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amends:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 14, which now also covers a public page.
-
-**Relates to:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) option 3, usage dashboards
+**Relates to:** [ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md) option 3, usage dashboards
 
 ## Context
 
 People who decide whether to adopt Hephaestus ask whether anyone uses it.
 Today an instance cannot answer without a staff view or a private message.
 
-[ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 14 sets the disclosure rule for figures that staff, the steward or a research recipient sees.
+[ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md) decision 14 sets the disclosure rule for figures that staff, the steward or a research recipient sees.
 It names no anonymous reader.
 Its option 3 declines usage dashboards, because they measure how a person or a team uses Hephaestus.
 

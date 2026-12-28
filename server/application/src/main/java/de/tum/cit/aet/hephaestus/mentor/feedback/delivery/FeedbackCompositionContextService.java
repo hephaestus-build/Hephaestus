@@ -102,7 +102,7 @@ public class FeedbackCompositionContextService {
         var closedPage = new ArrayList<UUID>();
         boolean pageUnavailable = false;
         var practiceIds = negatives.stream().map(Result::getPracticeId).collect(Collectors.toCollection(TreeSet::new));
-        var present = practices.facts(workspaceId, practiceIds);
+        var present = practices.practices(workspaceId, practiceIds);
         for (long practiceId : practiceIds) {
             var about = negatives.stream()
                     .filter(row -> row.getPracticeId() == practiceId)

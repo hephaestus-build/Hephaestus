@@ -53,9 +53,10 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	return getStartedState({
 		workspaceName,
 		isAdmin,
-		workspaceProvider: workspace?.providerType,
 		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
-		workspaceSetup: isAdmin ? { state: queryLoadState(setup), open: setup.data?.open } : undefined,
+		workspaceSetup: isAdmin
+			? { state: queryLoadState(setup), open: setup.data?.open, sources: setup.data?.sources }
+			: undefined,
 		review: practicesEnabled
 			? {
 					state: queryLoadState(overview),
@@ -98,7 +99,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 			conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
 			...(isAdmin
 				? {
-						adminSetup: <Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />,
+						adminSetup: <Link to="/w/$workspaceSlug/overview" params={{ workspaceSlug }} />,
 						adminIntegration: (providerType: string) =>
 							adminIntegrationLink(workspaceSlug, providerType),
 					}

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.ComparisonDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ActiveComparisonDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ComparisonPlanDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ComparisonRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ComparisonStartedDTO;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -63,6 +65,14 @@ public class PracticeComparisonController {
             @Valid @RequestBody ComparisonRequestDTO request) {
         assurance.require(true);
         return comparisons.start(PersonAct.fromPrincipal(), workspace.id(), key, request);
+    }
+
+    @GetMapping("/active")
+    @Operation(
+            operationId = "getActivePracticeComparisons",
+            summary = "Read the workspace’s running and queued comparison tests")
+    public List<ActiveComparisonDTO> active(WorkspaceContext workspace) {
+        return comparisons.active(workspace.id());
     }
 
     @GetMapping("/{comparisonId}")

@@ -4,6 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import type { TeamInfo, WorkspacePerson } from "@/api/types.gen";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
+import { ManageButton } from "@/components/patterns/page/ManagePage";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import type { LoadState } from "@/lib/panel-state";
 
+import { MemberWork } from "./MemberWork";
 import { PeopleTeams } from "./PeopleTeams";
 
 interface PeopleDirectoryPageProps {
@@ -36,7 +38,10 @@ interface PeopleDirectoryPageProps {
 	search: string;
 	team?: string;
 	teamSearch: string;
-	teamProjects?: ReactElement;
+	manage?: ReactElement;
+	readerId?: string;
+	exceptions?: ReactNode;
+	teamWork?: ReactNode;
 	showAll?: boolean;
 	page: number;
 	pageCount: number;
@@ -57,7 +62,10 @@ export function PeopleDirectoryPage({
 	search,
 	team,
 	teamSearch,
-	teamProjects,
+	manage,
+	readerId,
+	exceptions,
+	teamWork,
 	showAll,
 	page,
 	pageCount,
@@ -69,8 +77,9 @@ export function PeopleDirectoryPage({
 	onReset,
 }: PeopleDirectoryPageProps) {
 	const showTeams = teams.length > 0 || people.some((person) => person.teams.length > 0);
+	const showWork = people.some((person) => person.work != null);
 	const personRow = (person: WorkspacePerson) => (
-		<TableRow key={person.id}>
+		<TableRow key={person.id} className="max-sm:grid max-sm:grid-cols-1">
 			<TableCell>
 				<PeopleLink
 					subject={{ kind: "person", name: person.name, avatarUrl: person.avatarUrl }}
@@ -81,6 +90,8 @@ export function PeopleDirectoryPage({
 						/>
 					}
 				/>
+				{person.id === readerId && <span className="ml-2 text-xs text-muted-foreground">You</span>}
+				{person.login && <p className="mt-1 text-xs text-muted-foreground">@{person.login}</p>}
 				{person.formerMember && <p className="text-xs text-muted-foreground">Former member</p>}
 			</TableCell>
 			{showTeams && (
@@ -102,6 +113,11 @@ export function PeopleDirectoryPage({
 					</ul>
 				</TableCell>
 			)}
+			{showWork && (
+				<TableCell className="min-w-0 sm:min-w-52">
+					<MemberWork work={person.work} />
+				</TableCell>
+			)}
 		</TableRow>
 	);
 
@@ -110,8 +126,8 @@ export function PeopleDirectoryPage({
 		!hasFilter && showAll !== true && (teams.length > 0 || teamsState.status === "loading");
 	return (
 		<PageLayout>
-			<PageHeader title="People" />
-			{!hasFilter && showAll !== true && teamProjects}
+			<PageHeader title="People" actions={manage && <ManageButton render={manage} />} />
+			{exceptions}
 			{teams.length > 0 && (
 				<SegmentedControl
 					aria-label="People view"
@@ -131,27 +147,20 @@ export function PeopleDirectoryPage({
 						onChange={(event) => onSearch(event.target.value)}
 					/>
 					{teams.length > 0 && (
-						<>
-							<Select
-								value={team ?? "all"}
-								items={[
-									{ value: "all", label: "All teams" },
-									{ value: "none", label: "No team" },
-									...teams.map(({ id, name }) => ({ value: String(id), label: name })),
-								]}
-								onValueChange={(value) =>
-									onTeam(value === "all" ? undefined : (value ?? undefined))
-								}
-							>
-								<SelectTrigger aria-label="Team">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent aria-label="Teams" />
-							</Select>
-							<Button variant="outline" onClick={() => onShowAll?.(false)}>
-								Group by team
-							</Button>
-						</>
+						<Select
+							value={team ?? "all"}
+							items={[
+								{ value: "all", label: "All teams" },
+								{ value: "none", label: "No team" },
+								...teams.map(({ id, name }) => ({ value: String(id), label: name })),
+							]}
+							onValueChange={(value) => onTeam(value === "all" ? undefined : (value ?? undefined))}
+						>
+							<SelectTrigger aria-label="Team">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent aria-label="Teams" />
+						</Select>
 					)}
 				</FilterToolbar>
 			)}
@@ -159,14 +168,14 @@ export function PeopleDirectoryPage({
 				<PeopleTable showTeams={showTeams} loading />
 			)}
 			{!browsingTeams && state.status === "error" && (
-				<QueryErrorAlert title="We could not load people" {...state} />
+				<QueryErrorAlert title="Couldn’t load people" {...state} />
 			)}
 			{state.status === "ready" &&
 				!browsingTeams &&
 				(people.length === 0 ? (
 					<EmptyState
 						icon={<UsersRoundIcon />}
-						title={hasFilter ? "No people match" : "No people yet"}
+						title={hasFilter ? "No people match these filters" : "No people yet"}
 						action={
 							hasFilter ? (
 								<Button variant="outline" onClick={onReset}>
@@ -176,7 +185,9 @@ export function PeopleDirectoryPage({
 						}
 					/>
 				) : (
-					<PeopleTable showTeams={showTeams}>{people.map(personRow)}</PeopleTable>
+					<PeopleTable showTeams={showTeams} showWork={showWork}>
+						{people.map(personRow)}
+					</PeopleTable>
 				))}
 			{state.status === "ready" && !browsingTeams && (
 				<Pagination
@@ -187,16 +198,17 @@ export function PeopleDirectoryPage({
 				/>
 			)}
 			{teamsState.status === "error" && (
-				<QueryErrorAlert title="We could not load teams" {...teamsState} />
+				<QueryErrorAlert title="Couldn’t load teams" {...teamsState} />
 			)}
-			{browsingTeams && (
-				<PeopleTeams
-					workspaceSlug={workspaceSlug}
-					teams={teams}
-					search={teamSearch}
-					onSearch={onTeamSearch}
-				/>
-			)}
+			{browsingTeams &&
+				(teamWork ?? (
+					<PeopleTeams
+						workspaceSlug={workspaceSlug}
+						teams={teams}
+						search={teamSearch}
+						onSearch={onTeamSearch}
+					/>
+				))}
 		</PageLayout>
 	);
 }
@@ -205,23 +217,26 @@ function PeopleTable({
 	loading,
 	children,
 	showTeams,
+	showWork,
 }: {
 	loading?: boolean;
 	children?: ReactNode;
 	showTeams: boolean;
+	showWork?: boolean;
 }) {
 	return (
-		<Table aria-label="People" aria-busy={loading}>
-			<TableHeader>
+		<Table className="max-sm:block" aria-label="People" aria-busy={loading}>
+			<TableHeader className="max-sm:sr-only">
 				<TableRow variant="static">
 					<TableHead>Name</TableHead>
 					{showTeams && <TableHead>Teams</TableHead>}
+					{showWork === true && <TableHead>Current work</TableHead>}
 				</TableRow>
 			</TableHeader>
 			{loading === true ? (
 				<TableSkeleton columns={showTeams ? ["w-32", "w-20"] : ["w-32"]} />
 			) : (
-				<TableBody>{children}</TableBody>
+				<TableBody className="max-sm:block">{children}</TableBody>
 			)}
 		</Table>
 	);

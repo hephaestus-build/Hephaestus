@@ -13,6 +13,8 @@ const READS_OF_STARTED_REVIEW: ReadonlySet<string> = new Set([
 	...PRACTICE_REVIEW_READS,
 	"getOwnItemTrace",
 	"listMyReviews",
+	"listReviewedWork",
+	"listMemberReviewActivity",
 	"listOwnItemReviews",
 	"listOwnReviews",
 	"getOwnPracticeProfileOverview",

@@ -17,6 +17,7 @@ const member: CommandListInputs = {
 };
 
 const ADMIN = [
+	"workspace-overview",
 	"practice-reviews",
 	"all-reviews",
 	"review-observations",
@@ -91,8 +92,8 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Workspace")).toStrictEqual(
 			expect.arrayContaining(["practice-setup", "create-practice", "teams"]),
 		);
-		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
-			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
+		expect(linkOf(commands, "workspace-overview")).toStrictEqual({
+			to: "/w/$workspaceSlug/overview",
 			params: { workspaceSlug: "acme" },
 		});
 		expect(linkOf(commands, "create-practice")).toStrictEqual({
@@ -105,9 +106,9 @@ describe("commandList", () => {
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual([
-			...ADMIN.slice(0, 11),
+			...ADMIN.slice(0, -1),
 			"member-onboarding",
-			...ADMIN.slice(11),
+			"workspace-audit-log",
 		]);
 	});
 

@@ -12,6 +12,8 @@ import {
 import type {
 	ActivityWork,
 	ActivityWorkList,
+	ReviewedWork,
+	MemberReviewActivity,
 	FollowedItemTrace,
 	MyReview,
 	OpenWork,
@@ -26,7 +28,6 @@ import type {
 import { zVisibilityUpdate } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
-import { ownMembership } from "@/mocks/fixtures/workspaces";
 import {
 	alex,
 	facets,
@@ -191,8 +192,8 @@ function courseDirectoryHandlers() {
 		const items = new Map(
 			course.work.map(({ item }, index) => [item.id, { ...item, id: String(4000 + index) }]),
 		);
-		const ownedReviews = (cookies: Readonly<Record<string, string>>) => {
-			const personId = reader(cookies).id;
+		const ownedReviews = (cookies: Readonly<Record<string, string>>, account?: string | null) => {
+			const personId = account == null ? reader(cookies).id : Number(account);
 			return course.reviews.flatMap((source): Wire<ProfileReview>[] => {
 				const item = items.get(source.item.id);
 				if (item === undefined || source.person.id !== personId) {
@@ -231,6 +232,68 @@ function courseDirectoryHandlers() {
 			});
 		};
 		const reviewHandlers = [
+			http.get(`${url}/reviewed-work`, ({ cookies, request }) => {
+				const params = new URL(request.url).searchParams;
+				const size = Number(params.get("size") ?? 20);
+				const offset = Number(params.get("cursor") ?? 0);
+				const groups = Map.groupBy(
+					ownedReviews(cookies, params.get("personId")),
+					(row) => row.review.item.id,
+				);
+				const rows = [...groups.values()].flatMap((attempts): Wire<ReviewedWork>[] => {
+					const itemId = params.get("itemId");
+					const listed =
+						itemId === null
+							? attempts.slice(0, 1)
+							: attempts.filter((row) => row.review.item.id === itemId);
+					return listed.map(({ review, results }) => ({
+						itemId: review.item.id,
+						item: review.item,
+						reviewId: review.id,
+						attempts: attempts.length,
+						createdAt: review.createdAt,
+						status: review.status,
+						results: results.map(({ id, practiceName, outcome }) => ({
+							id,
+							practice: practiceName,
+							outcome,
+						})),
+						feedback: course.feedback.flatMap((note) =>
+							note.reviewId === review.id && note.state === "DELIVERED" && note.deliveredAt != null
+								? [{ id: note.id, destination: note.destination, deliveredAt: note.deliveredAt }]
+								: [],
+						),
+					}));
+				});
+				return HttpResponse.json({
+					content: rows.slice(offset, offset + size),
+					nextCursor: offset + size < rows.length ? String(offset + size) : undefined,
+				});
+			}),
+			http.get(`${url}/reviewed-work/members`, ({ request }) => {
+				const { from, to } = periodOf(request);
+				return HttpResponse.json(
+					people
+						.filter((person) => rowOf(person).account.status === "ACTIVE")
+						.map((person): Wire<MemberReviewActivity> => ({
+							account: rowOf(person).account,
+							reviews: course.reviews
+								.filter(
+									(row) =>
+										String(row.person.id) === person.id &&
+										row.createdAt >= from &&
+										row.createdAt < to,
+								)
+								.map((row) => ({
+									reviewId: row.id,
+									createdAt: row.createdAt,
+									status: row.status,
+									item: items.get(row.item.id),
+								})),
+						})),
+				);
+			}),
+
 			http.get(`${url}/my-reviews`, ({ cookies, request }) => {
 				const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
 				const content: Wire<MyReview>[] = ownedReviews(cookies).map(({ review }) => ({
@@ -273,24 +336,7 @@ function courseDirectoryHandlers() {
 			return reviewHandlers;
 		}
 		return [
-			http.get(`${url}/members`, () =>
-				HttpResponse.json({
-					content: people.map((person) =>
-						ownMembership(person.id === String(story.people.theo.id) ? "OWNER" : "MEMBER", {
-							account: {
-								id: person.id,
-								displayName: person.name,
-								status: "ACTIVE",
-								identities: [],
-							},
-						}),
-					),
-					page: 0,
-					size: 10,
-					totalElements: people.length,
-					totalPages: 1,
-				}),
-			),
+			http.get(`${url}/members`, ({ request }) => memberPage(people, request)),
 			http.get(`${url}/practice-profile/reviews`, ({ cookies, request }) => {
 				const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
 				const rows = ownedReviews(cookies).filter(({ results }) => results.length > 0);
@@ -304,15 +350,14 @@ function courseDirectoryHandlers() {
 			}),
 			...reviewHandlers,
 			http.get(`${url}/teams`, () => HttpResponse.json([])),
-			http.get(`${url}/people`, () =>
-				HttpResponse.json({
-					content: people,
-					page: 0,
-					size: 10,
-					totalElements: people.length,
-					totalPages: 1,
-				}),
-			),
+			http.get(`${url}/people`, ({ request }) => {
+				const params = new URL(request.url).searchParams;
+				const q = (params.get("q") ?? "").toLowerCase();
+				return pageOf(
+					people.filter((person) => person.name.toLowerCase().includes(q)),
+					params,
+				);
+			}),
 			http.get(`${url}/people/:personId`, ({ params }) => {
 				const person = people.find(({ id }) => id === params.personId);
 				return person ? HttpResponse.json(person) : new HttpResponse(null, { status: 404 });
@@ -321,12 +366,71 @@ function courseDirectoryHandlers() {
 	});
 }
 
-const rowOf = (person: (typeof orbitPeople)[number]): Wire<WorkspaceMembership> => ({
+function pageOf(rows: object[], params: URLSearchParams) {
+	const page = Number(params.get("page") ?? 0);
+	const size = Number(params.get("size") ?? 10);
+	return HttpResponse.json({
+		content: rows.slice(page * size, (page + 1) * size),
+		page,
+		size,
+		totalElements: rows.length,
+		totalPages: Math.ceil(rows.length / size),
+	});
+}
+function memberPage(people: WorkspacePerson[], request: Request) {
+	const params = new URL(request.url).searchParams;
+	const q = (params.get("q") ?? "").toLowerCase();
+	const team = params.get("team");
+	const filter = params.get("filter");
+	const rows = (params.get("former") === "true" ? [] : people)
+		.filter((person) => !params.has("accountId") || params.get("accountId") === person.id)
+		.filter((person) => params.get("hidden") !== "true" || hiddenPeople.has(person.id))
+		.filter((person) => params.get("withoutTeam") !== "true" || person.teams.length === 0)
+		.filter((person) => person.name.toLowerCase().includes(q) || person.login?.includes(q) === true)
+		.filter((person) => team === null || person.teams.some(({ id }) => String(id) === team))
+		.sort((a, b) => a.name.localeCompare(b.name))
+		.map(rowOf)
+		.filter((member) => params.get("active") !== "true" || member.account.status === "ACTIVE")
+		.filter((member) => {
+			switch (filter) {
+				case null: {
+					return true;
+				}
+				case "NOT_SIGNED_IN": {
+					return member.account.status === "UNCLAIMED";
+				}
+				case "OUTSIDE_REVIEW_SCOPE": {
+					return !member.inReviewScope;
+				}
+				case "UNANSWERED": {
+					return member.aiChoice != null && member.aiChoice.choice == null;
+				}
+				default: {
+					return member.aiChoice?.choice === filter;
+				}
+			}
+		});
+	return pageOf(rows, params);
+}
+function choiceOf(person: WorkspacePerson): Wire<WorkspaceMembership>["aiChoice"] {
+	if (person.name === "Hugo Laurent") {
+		return null;
+	}
+	if (person.name === "Sam Lindqvist") {
+		return { choice: "NO_AI", chosenAt: daysAgo(6) };
+	}
+	if (person.id === String(story.people.theo.id)) {
+		return { choice: null, chosenAt: null };
+	}
+	return { choice: "IN_HOUSE_ONLY", chosenAt: daysAgo(7) };
+}
+const rowOf = (person: WorkspacePerson): Wire<WorkspaceMembership> => ({
 	account: {
 		id: person.id,
 		displayName: person.name,
-		status: "ACTIVE",
-		identities: [{ provider: "GITHUB", login: person.login }],
+		status: person.name === "Hugo Laurent" ? "UNCLAIMED" : "ACTIVE",
+		identities:
+			person.workAuthorId === undefined ? [] : [{ provider: "GITHUB", login: person.login }],
 	},
 	role: person.id === String(story.people.theo.id) ? "OWNER" : "MEMBER",
 	roleSource: person.id === String(story.people.theo.id) ? "PERSON" : "PROVIDER",
@@ -335,7 +439,8 @@ const rowOf = (person: (typeof orbitPeople)[number]): Wire<WorkspaceMembership> 
 	hidden: hiddenPeople.has(person.id),
 	publicActivityAnswered: null,
 	eligibleForPracticeReview: true,
-	inReviewScope: true,
+	inReviewScope: !hiddenPeople.has(person.id) && person.name !== "Hugo Laurent",
+	aiChoice: choiceOf(person),
 });
 
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
@@ -391,6 +496,24 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 				totalPages: Math.ceil(rows.length / size),
 			});
 		}),
+		http.get(`${path}/people/open-work`, () =>
+			HttpResponse.json(
+				orbitPeople.flatMap((person) =>
+					person.workAuthorId != null &&
+					!hiddenPeople.has(person.id) &&
+					rowOf(person).account.status === "ACTIVE"
+						? [
+								{
+									userId: person.workAuthorId,
+									name: person.name,
+									accountId: person.id,
+									work: person.work,
+								},
+							]
+						: [],
+				),
+			),
+		),
 		http.get(`${path}/people/:personId`, ({ params }) => {
 			const person = orbitPeople.find(
 				({ id }) => id === String(params.personId).replace(/^scm-/u, ""),
@@ -457,29 +580,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			}
 			return HttpResponse.json(rowOf(person));
 		}),
-		http.get(`${path}/members`, ({ request }) => {
-			const params = new URL(request.url).searchParams;
-			const q = (params.get("q") ?? "").toLowerCase();
-			const team = params.get("team");
-			const page = Number(params.get("page") ?? 0);
-			const size = Number(params.get("size") ?? 10);
-			const rows = (params.get("former") === "true" ? [] : orbitPeople)
-				.filter((person) => params.get("hidden") !== "true" || hiddenPeople.has(person.id))
-				.filter((person) => params.get("withoutTeam") !== "true" || person.teams.length === 0)
-				.filter(
-					(person) => person.name.toLowerCase().includes(q) || person.login?.includes(q) === true,
-				)
-				.filter((person) => team === null || person.teams.some(({ id }) => String(id) === team))
-				.toSorted((a, b) => a.name.localeCompare(b.name));
-			const content = rows.slice(page * size, (page + 1) * size).map(rowOf);
-			return HttpResponse.json({
-				content,
-				page,
-				size,
-				totalElements: rows.length,
-				totalPages: Math.ceil(rows.length / size),
-			});
-		}),
+		http.get(`${path}/members`, ({ request }) => memberPage(orbitPeople, request)),
 		http.get(`${path}/activity/hidden-contributors`, () => HttpResponse.json([])),
 		http.get(`${path}/activity/facets`, () => HttpResponse.json(facets)),
 		http.get(`${path}/activity/people`, ({ request }) =>

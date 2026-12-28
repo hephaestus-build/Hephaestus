@@ -13,7 +13,8 @@ The server does not rank or page them.
 
 `ActivityKind` is the one list of the kinds that Activity shows.
 The server records an event of these kinds only.
-An earlier release also recorded other kinds, such as commits and labels, and those rows stay in `activity_event`.
+Seven earlier kinds stay in `activity_event`.
+They record changes to a pull request's open or draft state, an issue reopening, a review dismissal, or a review thread resolution or reopening.
 The shared filter selects the ten kinds that Activity shows.
 Thus, a stored event of another kind gives no count, no date, no repository filter and no access to a page.
 The public queries read the six kinds in `PublicActivityPersonDetailDTO.SUPPORTED_KINDS`.

@@ -15,22 +15,17 @@ import org.springframework.transaction.annotation.Transactional;
 public interface WorkspaceTeamRepositorySettingsRepository
         extends JpaRepository<WorkspaceTeamRepositorySettings, WorkspaceTeamRepositorySettings.Id> {
     @Query("""
-        SELECT wtrs.id.teamId AS teamId, wtrs.repository.id AS repositoryId FROM WorkspaceTeamRepositorySettings wtrs
-        WHERE wtrs.id.workspaceId = :workspaceId AND wtrs.hiddenFromContributions = true
-        """)
-    List<HiddenRepository> findHiddenRepositories(@Param("workspaceId") Long workspaceId);
-
-    @Query("""
         SELECT wtrs.repository.id FROM WorkspaceTeamRepositorySettings wtrs
         WHERE wtrs.id.workspaceId = :workspaceId AND wtrs.hiddenFromContributions = true
         """)
     Set<Long> findHiddenRepositoryIdsByWorkspace(@Param("workspaceId") Long workspaceId);
 
-    interface HiddenRepository {
-        Long getTeamId();
-
-        Long getRepositoryId();
-    }
+    @Query("""
+        SELECT s.id FROM WorkspaceTeamRepositorySettings s
+        WHERE s.id.workspaceId = :workspaceId AND s.id.teamId IN :teamIds AND s.hiddenFromContributions = true
+        """)
+    List<WorkspaceTeamRepositorySettings.Id> findHiddenRepositoriesByWorkspaceAndTeams(
+            @Param("workspaceId") long workspaceId, @Param("teamIds") Set<Long> teamIds);
 
     @Modifying
     @Transactional

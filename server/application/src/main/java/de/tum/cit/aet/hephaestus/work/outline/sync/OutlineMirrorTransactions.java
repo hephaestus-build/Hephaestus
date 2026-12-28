@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -102,7 +102,7 @@ public class OutlineMirrorTransactions {
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         if (!access.isCurrent(grant)) return null;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
@@ -163,7 +163,7 @@ public class OutlineMirrorTransactions {
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         if (!shares(grant)) return null;
         return change(
                 grant.workspaceId(),
@@ -181,7 +181,7 @@ public class OutlineMirrorTransactions {
      * before it or not at all.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventAttempt attempt) {
+    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventSteps attempt) {
         if (sharesStored(source) && attempt.claim("outline.deletion.end-events." + id))
             inbox.endAbout(source.workspaceId(), IntegrationKind.OUTLINE, resource);
     }
@@ -202,7 +202,7 @@ public class OutlineMirrorTransactions {
             String documentId,
             @Nullable Instant deletedAt,
             @Nullable String collectionId,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         if (!sharesStored(source)) return;
         change(
                 source.workspaceId(),
@@ -221,7 +221,7 @@ public class OutlineMirrorTransactions {
      * documents after it. Like {@link #clearDocument}, it needs no grant.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
+    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
         if (!sharesStored(source)
                 || !attempt.claim("outline.collection.deleted." + source.connectionId() + "." + collectionId)) return;
         collectionRepository
@@ -243,7 +243,7 @@ public class OutlineMirrorTransactions {
             String documentId,
             Predicate<OutlineDocument> applies,
             Consumer<OutlineDocument> mutator,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         return documentRepository
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(workspaceId, connectionId, documentId)
                 .filter(applies)
@@ -272,7 +272,7 @@ public class OutlineMirrorTransactions {
             String collectionId,
             String purpose,
             Consumer<OutlineCollection> mutator,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         if (!shares(grant)) return;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
@@ -307,7 +307,7 @@ public class OutlineMirrorTransactions {
      * @return rows deleted
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventAttempt attempt) {
+    public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventSteps attempt) {
         // Alone: a document that comes back during the deletion would fail the whole step.
         if (locks.hold(grant.workspaceId(), grant.connection()).isEmpty()) return 0;
         fence.check();

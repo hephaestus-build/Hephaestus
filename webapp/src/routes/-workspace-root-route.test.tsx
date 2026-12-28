@@ -269,7 +269,7 @@ describe("the address of a workspace", () => {
 		);
 		renderRouteAtWithRouter("/w/acme");
 
-		await screen.findByText("We could not load people", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load people", undefined, ROUTE_RENDER_WAIT);
 		screen.getByRole("heading", { name: "Public activity" });
 		expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 		await user.click(screen.getByRole("button", { name: /Retry/u }));
@@ -308,7 +308,7 @@ describe("the address of a workspace", () => {
 			expect(parentReads).toBe(1);
 			expect(detailReads).toHaveLength(0);
 			expect(workReads).toHaveLength(0);
-			await within(panel).findAllByText("We could not load this person’s activity");
+			await within(panel).findAllByText("Couldn’t load this person’s activity");
 			expect(within(panel).queryByText("Loading this person’s activity…")).toBeNull();
 			expect(within(panel).queryByText("Loading activity…")).toBeNull();
 			const [retry] = within(panel).getAllByRole("button", { name: "Retry" });
@@ -342,7 +342,7 @@ describe("the address of a workspace", () => {
 		const { router } = renderRouteAtWithRouter(address);
 
 		const level = await screen.findByRole("dialog", { name: "Reviews" }, ROUTE_RENDER_WAIT);
-		await within(level).findByText("We could not load activity", undefined, ROUTE_RENDER_WAIT);
+		await within(level).findByText("Couldn’t load activity", undefined, ROUTE_RENDER_WAIT);
 		expect(within(level).queryByText("Loading activity…")).toBeNull();
 		expect(detailReads).toHaveLength(0);
 		expect(workReads).toHaveLength(0);
@@ -388,7 +388,7 @@ describe("the address of a workspace", () => {
 			await router.invalidate();
 		});
 		const failed = await screen.findByRole("dialog", { name: "ada" }, ROUTE_RENDER_WAIT);
-		await within(failed).findAllByText("We could not load this person’s activity");
+		await within(failed).findAllByText("Couldn’t load this person’s activity");
 		expect(screen.queryByText("Ada Lovelace")).toBeNull();
 		expect(screen.queryByRole("link", { name: /Public work/u })).toBeNull();
 		expect([detailReads.length, workReads.length]).toStrictEqual(reads);
@@ -417,20 +417,20 @@ describe("the address of a workspace", () => {
 		);
 		renderRouteAtWithRouter("/w/acme");
 
-		await screen.findByText("Loading public activity", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Loading public activity…", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("heading", { name: "Acme activity" })).toBeNull();
 		expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 		response.resolve(HttpResponse.json(publicActivity()));
 
 		await screen.findByRole("heading", { name: "Acme activity" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText("Loading public activity")).toBeNull();
+		expect(screen.queryByText("Loading public activity…")).toBeNull();
 		expect(names()).toStrictEqual(["Bob Brenner", "Ada Lovelace"]);
 	});
 
 	it("shows a page that reads quickly without the loading shape in between", async () => {
 		const loadingShown: boolean[] = [];
 		const observer = new MutationObserver(() => {
-			loadingShown.push(document.body.textContent.includes("Loading public activity"));
+			loadingShown.push(document.body.textContent.includes("Loading public activity…"));
 		});
 		observer.observe(document.body, { childList: true, subtree: true });
 		server.use(unauthenticatedUser);
@@ -628,7 +628,7 @@ describe("the address of a workspace", () => {
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
 		});
-		await screen.findByText("We could not load this person’s activity", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load this person’s activity", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: /Previously published work/u })).toBeNull();
 		expect(screen.queryByRole("link", { name: /ada on GitHub/u })).toBeNull();
 		await act(async () => {
@@ -646,7 +646,7 @@ describe("the address of a workspace", () => {
 				search: { detail: ["person:ada"] },
 			});
 		});
-		await screen.findByText("We could not load this person’s activity", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load this person’s activity", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: /Previously published work/u })).toBeNull();
 	});
 });
@@ -714,7 +714,7 @@ describe("refreshing public activity", () => {
 			await router.invalidate();
 		});
 		expect(names()).toStrictEqual(["Ada Lovelace", "Bob Brenner"]);
-		screen.getByText("We could not refresh activity");
+		screen.getByText("Couldn’t refresh activity");
 
 		const next = deferred<Wire<PublicActivity>>();
 		server.use(
@@ -732,7 +732,7 @@ describe("refreshing public activity", () => {
 		await act(async () => {
 			next.resolve(publicActivity({ people: [person("bob", "Bob Brenner")] }));
 		});
-		await waitFor(() => expect(screen.queryByText("We could not refresh activity")).toBeNull());
+		await waitFor(() => expect(screen.queryByText("Couldn’t refresh activity")).toBeNull());
 		expect(names()).toStrictEqual(["Bob Brenner"]);
 	});
 
@@ -750,7 +750,7 @@ describe("refreshing public activity", () => {
 			await router.invalidate();
 		});
 		expect(names()).toStrictEqual(["Ada Lovelace", "Bob Brenner"]);
-		screen.getByText("We could not refresh activity");
+		screen.getByText("Couldn’t refresh activity");
 	});
 
 	it.each([401, 403])(

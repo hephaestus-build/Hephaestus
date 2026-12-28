@@ -66,7 +66,7 @@ public class OpenWorkService {
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
 
-    /** The signed-in member's open work from repositories their account may read (ADR 0125 decision 11). */
+    /** The signed-in member's open work from repositories their account may read (ADR 0093 decision 1). */
     // One snapshot: which repositories the reader may read and their open work must come from the same commit.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OpenWorkDTO openWork(long workspaceId, long userId, long accountId) {
@@ -128,25 +128,37 @@ public class OpenWorkService {
     }
 
     private Map<Long, List<ReviewerDTO>> reviewers(List<PullRequest> pullRequests) {
-        if (pullRequests.isEmpty()) {
-            return Map.of();
-        }
-        Set<Long> ids = pullRequests.stream().map(PullRequest::getId).collect(Collectors.toSet());
+        var items = pullRequests.stream()
+                .map(pr -> new ReviewSubject(
+                        pr.getId(),
+                        pr.getProviderId(),
+                        pr.getAuthor() == null ? null : pr.getAuthor().getId()))
+                .distinct()
+                .toList();
+        return reviewers(workItems, providers, items);
+    }
+
+    record ReviewSubject(long id, long providerId, @Nullable Long authorId) {}
+
+    static Map<Long, List<ReviewerDTO>> reviewers(
+            WorkItemQueryRepository workItems, IdentityProviderLookup providers, List<ReviewSubject> items) {
+        if (items.isEmpty()) return Map.of();
+        var ids = items.stream().map(ReviewSubject::id).collect(Collectors.toSet());
         var reviews = workItems.findStandingReviews(ids).stream()
                 .collect(Collectors.groupingBy(StandingReview::getPullRequestId));
         var requests = workItems.findRequestedReviewers(ids).stream()
                 .collect(Collectors.groupingBy(ReviewRequest::getPullRequestId));
         var instances = providers.requireByIds(
-                pullRequests.stream().map(PullRequest::getProviderId).collect(Collectors.toSet()));
+                items.stream().map(ReviewSubject::providerId).collect(Collectors.toSet()));
         Map<Long, List<ReviewerDTO>> reviewers = new HashMap<>();
-        for (PullRequest pullRequest : pullRequests) {
-            var instance = Objects.requireNonNull(instances.get(pullRequest.getProviderId()));
+        for (var item : items) {
+            var instance = Objects.requireNonNull(instances.get(item.providerId()));
             reviewers.put(
-                    pullRequest.getId(),
+                    item.id(),
                     reviewersOf(
-                            pullRequest.getAuthor(),
-                            reviews.getOrDefault(pullRequest.getId(), List.of()),
-                            requests.getOrDefault(pullRequest.getId(), List.of()),
+                            item.authorId(),
+                            reviews.getOrDefault(item.id(), List.of()),
+                            requests.getOrDefault(item.id(), List.of()),
                             instance.type() == IdentityProviderType.GITLAB));
         }
         return reviewers;
@@ -167,7 +179,7 @@ public class OpenWorkService {
      * @param keepsReviewersListed whether the provider keeps a reviewer listed after they reviewed, as GitLab does
      */
     static List<ReviewerDTO> reviewersOf(
-            @Nullable User author,
+            @Nullable Long authorId,
             List<StandingReview> reviews,
             List<ReviewRequest> requests,
             boolean keepsReviewersListed) {
@@ -185,8 +197,8 @@ public class OpenWorkService {
                 byUser.put(user.getId(), reviewer(user, ReviewerState.REQUESTED));
             }
         }
-        if (author != null) {
-            byUser.remove(author.getId());
+        if (authorId != null) {
+            byUser.remove(authorId);
         }
         return byUser.values().stream().sorted(LISTED).toList();
     }

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleService;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.DirectoryWorkDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspacePersonDTO.TeamNameDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -44,6 +45,21 @@ class WorkspacePeopleService {
     private final WorkspaceTeamSettingsService teamSettings;
     private final WorkspacePeopleQueryRepository reads;
     private final ActivityPeopleService activity;
+    private final ScmMemberRepository scmMembers;
+
+    List<MemberWorkDTO> openWork(long workspaceId) {
+        var actors = scmMembers.visibleActors(workspaceId);
+        var ids =
+                actors.stream().map(ScmMemberRepository.VisibleActor::getUserId).collect(Collectors.toSet());
+        var work = activity.directoryWork(workspaceId, ids, 50);
+        return actors.stream()
+                .map(actor -> new MemberWorkDTO(
+                        actor.getUserId(),
+                        actor.getName(),
+                        Long.toString(actor.getAccountId()),
+                        work.get(actor.getUserId())))
+                .toList();
+    }
 
     Page<WorkspacePersonDTO> list(
             long workspaceId, @Nullable String query, @Nullable Long teamId, boolean withoutTeam, Pageable pageable) {
@@ -54,7 +70,7 @@ class WorkspacePeopleService {
             return Page.empty(page);
         }
         var members = memberships.listDirectoryMembers(workspaceId, query, teamId, withoutTeam, excluded, page);
-        var profiles = profiles(workspaceId, members.getContent(), organization.orElse(null), excluded);
+        var profiles = profiles(workspaceId, members.getContent(), organization.orElse(null), excluded, 1);
         return members.map(member -> Objects.requireNonNull(profiles.get(member.getAccountId())));
     }
 
@@ -80,7 +96,8 @@ class WorkspacePeopleService {
                     subjectId,
                     contributorProfile.kind(),
                     false,
-                    visibleTeams(organization, excluded, List.of(subjectId)).getOrDefault(subjectId, List.of()));
+                    visibleTeams(organization, excluded, List.of(subjectId)).getOrDefault(subjectId, List.of()),
+                    null);
         }
         return memberProfile(workspaceId, subjectId, organization, excluded);
     }
@@ -91,8 +108,8 @@ class WorkspacePeopleService {
         if (!access.isAdmin() && (member.isHidden() || member.getLeftAt() != null)) {
             throw new EntityNotFoundException("Person", accountId);
         }
-        var profile =
-                profiles(workspaceId, List.of(member), organization, excluded).get(accountId);
+        var profile = profiles(workspaceId, List.of(member), organization, excluded, 50)
+                .get(accountId);
         if (profile == null) {
             throw new EntityNotFoundException("Person", accountId);
         }
@@ -100,7 +117,11 @@ class WorkspacePeopleService {
     }
 
     private Map<Long, WorkspacePersonDTO> profiles(
-            long workspaceId, List<Membership> members, @Nullable Long organization, Set<Long> excluded) {
+            long workspaceId,
+            List<Membership> members,
+            @Nullable Long organization,
+            Set<Long> excluded,
+            int workLimit) {
         if (members.isEmpty()) return Map.of();
         var accountIds = members.stream()
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
@@ -118,6 +139,14 @@ class WorkspacePeopleService {
                 actors.values().stream()
                         .map(WorkspacePeopleQueryRepository.Actor::getUserId)
                         .toList());
+        var visible = members.stream()
+                .filter(member -> !member.isHidden() && member.getLeftAt() == null)
+                .map(member -> actors.get(member.getAccountId()))
+                .filter(Objects::nonNull)
+                .map(WorkspacePeopleQueryRepository.Actor::getUserId)
+                .collect(Collectors.toSet());
+        Map<Long, DirectoryWorkDTO> work =
+                access.isMemberWithoutElevation() ? activity.directoryWork(workspaceId, visible, workLimit) : Map.of();
         var result = new LinkedHashMap<Long, WorkspacePersonDTO>();
         boolean admin = access.isAdmin();
         for (Membership member : members) {
@@ -128,7 +157,9 @@ class WorkspacePeopleService {
             }
             var actor = account.identities().isEmpty() ? null : actors.get(accountId);
             var teamNames = actor == null ? List.<TeamNameDTO>of() : teams.getOrDefault(actor.getUserId(), List.of());
-            result.put(accountId, describe(account, member, actor, teamNames));
+            result.put(
+                    accountId,
+                    describe(account, member, actor, teamNames, actor == null ? null : work.get(actor.getUserId())));
         }
         return result;
     }
@@ -137,7 +168,8 @@ class WorkspacePeopleService {
             AccountRefDTO account,
             Membership member,
             WorkspacePeopleQueryRepository.@Nullable Actor actor,
-            List<TeamNameDTO> teams) {
+            List<TeamNameDTO> teams,
+            @Nullable DirectoryWorkDTO work) {
         String login = actor == null ? null : actor.getLogin();
         String name = account.displayName();
         if (name == null || name.isBlank()) name = actor == null ? null : actor.getName();
@@ -153,7 +185,8 @@ class WorkspacePeopleService {
                         ? null
                         : actor.getAutomation() ? ActivityContributorKind.AUTOMATION : ActivityContributorKind.PERSON,
                 member.getLeftAt() != null,
-                teams);
+                teams,
+                work);
     }
 
     private Set<Long> excludedTeams(long workspaceId, @Nullable Long organization) {

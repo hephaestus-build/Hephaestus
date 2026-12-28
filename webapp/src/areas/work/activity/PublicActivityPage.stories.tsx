@@ -228,7 +228,7 @@ export const Loading = meta.story({
 export const FirstLoad = meta.story({
 	render: () => <PublicActivityPageSkeleton />,
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading public activity");
+		canvas.getByText("Loading public activity…");
 		await expect(canvas.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("table", { name: "People" })).not.toBeInTheDocument();
@@ -258,7 +258,7 @@ export const Failed = meta.story({
 export const Empty = meta.story({
 	args: { people: readyPublicPeople(publicActivityOf([])) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No one named in this range")).toBeVisible();
+		await expect(canvas.getByText("No named contributors during this period")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Custom range" })).toBeVisible();
 	},
 });
@@ -573,9 +573,9 @@ export const PersonFailed = meta.story({
 	},
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load this person’s activity")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load this person’s activity")).toBeVisible();
 		const summaryError = panel
-			.getByText("We could not load this person’s activity")
+			.getByText("Couldn’t load this person’s activity")
 			.closest<HTMLElement>('[role="alert"]');
 		if (summaryError === null) {
 			throw new Error("The person summary failure is not an alert");
@@ -612,7 +612,7 @@ export const Reflow = meta.story({
 export const RefreshFailed = meta.story({
 	args: { refreshError: { error: { status: 503 }, onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not refresh activity")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t refresh activity")).toBeVisible();
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},

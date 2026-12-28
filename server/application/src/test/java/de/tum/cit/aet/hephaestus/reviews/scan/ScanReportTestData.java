@@ -154,12 +154,11 @@ public class ScanReportTestData {
                         List.of(),
                         List.of("**/*"),
                         new PracticeReads(
-                                "3.2.0",
+                                "3.3.0",
                                 List.of(new PracticeReadSource(
                                         new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)))),
                 false,
-                original.guidance(),
-                null);
+                original.guidance());
         var owner = data.scenario(definition);
         var repository = new Item();
         repository.setWorkspaceId(owner.workspace().getId());
@@ -401,8 +400,7 @@ public class ScanReportTestData {
                         null,
                         null,
                         false,
-                        fixture.guidance(),
-                        null),
+                        fixture.guidance()),
                 null,
                 0,
                 null));

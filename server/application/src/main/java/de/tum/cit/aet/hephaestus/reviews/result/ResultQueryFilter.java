@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -23,11 +22,11 @@ public record ResultQueryFilter(
         @Nullable Boolean accepted,
         @Nullable Instant from,
         @Nullable Instant to,
-        @Nullable TeamContent staffReader) {
+        boolean staff) {
     public static final ResultQueryFilter ALL =
             new ResultQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
-    /** A filter that reads no team's results, as a member's own route does. */
+    /** A filter for a person's own route. {@link #forStaff} gives the one for a staff route. */
     public ResultQueryFilter(
             @Nullable UUID reviewId,
             @Nullable Long itemId,
@@ -56,11 +55,11 @@ public record ResultQueryFilter(
                 accepted,
                 from,
                 to,
-                null);
+                false);
     }
 
-    /** Scope this filter to ordinary staff reads. A reader with no teams still has an operational view. */
-    public ResultQueryFilter forStaff(TeamContent content) {
+    /** This filter over the results that staff read. */
+    public ResultQueryFilter forStaff() {
         return new ResultQueryFilter(
                 reviewId,
                 itemId,
@@ -75,6 +74,6 @@ public record ResultQueryFilter(
                 accepted,
                 from,
                 to,
-                content);
+                true);
     }
 }

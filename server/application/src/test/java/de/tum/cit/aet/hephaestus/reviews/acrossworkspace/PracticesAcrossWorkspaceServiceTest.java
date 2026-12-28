@@ -135,7 +135,7 @@ class PracticesAcrossWorkspaceServiceTest {
                     .distinct()
                     .toList();
         });
-        when(results.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean(), anyBoolean()))
+        when(results.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean()))
                 .thenAnswer(i -> {
                     Collection<Long> developers = i.getArgument(1);
                     Instant since = i.getArgument(2);
@@ -400,8 +400,7 @@ class PracticesAcrossWorkspaceServiceTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance(),
-                        null));
+                        definition.guidance()));
         return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current(), false, null);
     }
 }

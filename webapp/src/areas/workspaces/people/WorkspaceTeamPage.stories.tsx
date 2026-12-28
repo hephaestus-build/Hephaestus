@@ -4,7 +4,13 @@ import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
+import { ActivityWeeklySummary } from "@/areas/work/activity/ActivityWeeklySummary";
+import { ManageButton } from "@/components/patterns/page/ManagePage";
+import { Section } from "@/components/patterns/page/Section";
+import { readyOverview, OVERVIEW } from "@/stories/activity-story-data";
 import { orbitTeams } from "@/stories/work-and-people-story-data";
+import { teamReviews, TeamReviews } from "./ReviewCoverage";
+import { rosterWork, reviewActivity } from "./team-roster-fixtures";
 import { WorkspaceTeamPage } from "./WorkspaceTeamPage";
 
 const team = orbitTeams[0] ?? {
@@ -26,6 +32,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		workspaceSlug: "orbit",
+		memberWork: rosterWork,
 		state: { status: "ready", team, subteams: [] },
 	},
 });
@@ -46,6 +53,7 @@ export const RecentWork = meta.story({
 });
 export const WithSettings = meta.story({
 	args: {
+		manage: true,
 		settings: {
 			changeTeam: fn(),
 			changeRepository: fn(),
@@ -75,3 +83,25 @@ export const Mobile = meta.story({
 	},
 });
 export const Dark = meta.story({ globals: { theme: "dark" } });
+export const Admin = meta.story({
+	args: {
+		manageButton: <ManageButton render={<a href={`/w/orbit/teams/${team.id}/manage`} />} />,
+		activity: (
+			<>
+				<Section title="Project activity by week">
+					<ActivityWeeklySummary
+						providerType="GITHUB"
+						state={readyOverview(OVERVIEW)}
+						week={{ onChange: fn() }}
+					/>
+				</Section>
+				<Section title="Hephaestus reviews of members’ work">
+					<TeamReviews
+						workspaceSlug="orbit"
+						reviews={teamReviews(team.members, rosterWork, reviewActivity)}
+					/>
+				</Section>
+			</>
+		),
+	},
+});

@@ -55,7 +55,9 @@ export function ActivityTeamPicker({ teams, value, onChange }: ActivityTeamPicke
 				aria-label="Team"
 			>
 				<SelectInput placeholder="Search teams…" aria-label="Search teams" />
-				<SelectEmpty>{teams === undefined ? "No teams loaded" : "No team matches"}</SelectEmpty>
+				<SelectEmpty>
+					{teams === undefined ? "No teams loaded yet" : "No teams match your search"}
+				</SelectEmpty>
 				<SelectList aria-label="Teams" />
 			</SelectContent>
 		</Select>

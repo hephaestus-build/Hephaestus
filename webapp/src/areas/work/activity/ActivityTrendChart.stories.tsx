@@ -83,7 +83,7 @@ export const AsTable = meta.story({
 		await expect(within(mergedRow).getAllByText(/^\d+ \p{L}+(?: \d{4})?$/u).length).toBeGreaterThan(
 			0,
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show as a table" }));
 		const table = canvas.getByRole("table", { name: "Pull requests by week" });
 		const [header, ...rows] = within(table).getAllByRole("row");
 		// Opened, merged and closed are steps of one lifecycle: they add up to no total.
@@ -115,7 +115,7 @@ export const ReviewsAsTable = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show as a table" }));
 		const table = canvas.getByRole("table", { name: "Reviews by week" });
 		await expectNoPageOverflow();
 		const weekHeader = within(table).getByRole("columnheader", { name: "Week" });
@@ -158,7 +158,7 @@ export const ReviewsAsTable = meta.story({
 
 export const WideReviewsAsTable = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show as a table" }));
 		const table = canvas.getByRole("table", { name: "Reviews by week" });
 		const fullWeek = within(table).getAllByRole("row")[2];
 		if (!fullWeek) {
@@ -214,7 +214,7 @@ export const Empty = meta.story({
 				.getAllByRole("listitem")
 				.map((row) => row.textContent),
 		).toStrictEqual(["Approved0", "Changes requested0", "Commented0"]);
-		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show as a table" }));
 		const table = canvas.getByRole("table", { name: "Reviews by week" });
 		const [header, ...rows] = within(table).getAllByRole("row");
 		await expect(

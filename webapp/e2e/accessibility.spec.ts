@@ -58,11 +58,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Practices: Workspace", path: "/w/e2e/practices?view=workspace" },
 	{ name: "People", path: "/w/e2e/people" },
 	{
-		name: "Project reviews",
-		path: "/w/e2e/team-projects/e2e0c0a0-0000-4000-8000-000000000010/reviews",
-	},
-	{ name: "Join a team project", path: "/join/e2e#e2e-fixture-join-link-not-a-secret-00000000" },
-	{
 		name: "Connect an editor",
 		path: pairingPath,
 	},
@@ -73,8 +68,7 @@ const SIGNED_IN: Surface[] = [
 	},
 	{ name: "Ask Hephaestus", path: "/w/e2e/conversation" },
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
-	{ name: "People", path: "/w/e2e/people" },
-	{ name: "Team projects", path: "/w/e2e/admin/team-projects" },
+	{ name: "Manage people", path: "/w/e2e/people/manage" },
 	{ name: "Practice setup", path: "/w/e2e/admin/practices" },
 	{ name: "Catalog updates", path: "/w/e2e/admin/practices/releases" },
 	{ name: "Review settings", path: "/w/e2e/admin/practices/review" },

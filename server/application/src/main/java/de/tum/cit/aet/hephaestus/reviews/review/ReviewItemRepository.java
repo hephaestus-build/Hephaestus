@@ -43,6 +43,21 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     Set<Long> practicesReusedInFull(long workspaceId, UUID reviewId);
 
+    /** The people the review checks, independent of who requested it. */
+    @Query(value = """
+        SELECT DISTINCT review_id AS reviewId, CAST(detail->>'developerId' AS bigint) AS person
+        FROM review_item WHERE workspace_id=:workspaceId AND review_id IN (:ids)
+          AND detail->>'developerId' IS NOT NULL AND state<>'WITHHELD'
+        ORDER BY review_id,person
+        """, nativeQuery = true)
+    List<Subject> subjects(long workspaceId, Collection<UUID> ids);
+
+    interface Subject {
+        UUID getReviewId();
+
+        long getPerson();
+    }
+
     /** The people whose practices the review took up. A practice that planning withheld has no job and names nobody here. */
     @Query(value = """
         SELECT DISTINCT CAST(detail->>'developerId' AS bigint) FROM review_item
@@ -59,7 +74,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
           SELECT review_id,item_id,practice_id FROM review_item WHERE workspace_id=:workspaceId
             AND detail->>'developerId' IS NOT NULL AND (detail->>'developerId')=CAST(:account AS text)
         ) links JOIN review q ON q.id=links.review_id AND q.workspace_id=:workspaceId AND q.item_id=links.item_id
-        WHERE q.kind='ITEM' AND\s""" + TeamAudience.REVIEW_Q;
+        WHERE q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q;
 
     @Query(
             value = "SELECT DISTINCT links.practice_id " + OWN_PRACTICES + " AND q.id=:reviewId AND q.item_id=:itemId",
@@ -88,6 +103,77 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         String getStatus();
 
         Instant getCreatedAt();
+    }
+
+    /** One review can name several people or take up several practices for the same person. */
+    @Query(value = """
+        SELECT DISTINCT q.id AS reviewId, q.created_at AS createdAt, q.item_id AS itemId, q.status, links.account_id AS accountId
+        FROM review q CROSS JOIN LATERAL (
+          SELECT person_account_id AS account_id FROM result
+          WHERE workspace_id=q.workspace_id AND review_id=q.id AND item_id=q.item_id
+          UNION ALL
+          SELECT CAST(detail->>'developerId' AS bigint) FROM review_item
+          WHERE workspace_id=q.workspace_id AND review_id=q.id AND item_id=q.item_id
+            AND (job_id IS NOT NULL OR state<>'WITHHELD')
+        ) links
+        WHERE q.workspace_id=:workspaceId AND q.created_at>=:from AND q.created_at<:to
+          AND q.kind='ITEM' AND links.account_id IS NOT NULL AND\s""" + BoardAudience.REVIEW_Q + " ORDER BY q.created_at DESC, q.id DESC", nativeQuery = true)
+    List<ReviewSubject> reviewSubjects(long workspaceId, Instant from, Instant to);
+
+    interface ReviewSubject extends OwnItem {
+        long getAccountId();
+    }
+
+    /** Group before applying the cursor. An older attempt must not make the same item reappear. */
+    @Query(value = """
+        WITH named AS (
+          SELECT DISTINCT q.id, q.item_id, q.status, q.created_at
+        """ + OWN_PRACTICES + """
+          AND links.practice_id=ANY(CAST(:enabled AS bigint[]))
+          AND (CAST(:itemId AS bigint) IS NULL OR q.item_id=:itemId)
+        ), numbered AS (
+          SELECT *, count(*) OVER (PARTITION BY item_id) AS attempts,
+                 row_number() OVER (PARTITION BY item_id ORDER BY created_at DESC,id DESC) AS position_in_item
+          FROM named
+        )
+        SELECT id AS reviewId, item_id AS itemId, status, created_at AS createdAt, attempts
+        FROM numbered WHERE (position_in_item=1 OR item_id=:itemId) AND (created_at,id)<(:before,:beforeId)
+        ORDER BY created_at DESC,id DESC LIMIT :limit
+        """, nativeQuery = true)
+    List<WorkGroup> workGroups(
+            long workspaceId,
+            long account,
+            Long[] enabled,
+            @Nullable Long itemId,
+            Instant before,
+            UUID beforeId,
+            int limit);
+
+    interface WorkGroup extends OwnItem {
+        int getAttempts();
+    }
+
+    /** Reused results keep their original review id. Attribute the link to the attempt on this page. */
+    @Query(value = """
+        SELECT DISTINCT q.id AS reviewId, r.id, r.practice_version_id AS versionId, r.outcome
+        FROM review q JOIN result r ON r.workspace_id=q.workspace_id AND r.item_id=q.item_id
+        WHERE q.workspace_id=:workspaceId AND q.id IN (:reviewIds) AND q.completed_at IS NOT NULL
+          AND r.person_account_id=:account AND r.practice_id=ANY(CAST(:enabled AS bigint[]))
+          AND (r.review_id=q.id OR EXISTS (
+             SELECT 1 FROM review_item m WHERE m.workspace_id=q.workspace_id AND m.review_id=q.id
+               AND m.item_id=q.item_id AND m.state='REUSED' AND m.result_id=r.id))
+          AND\s""" + BoardAudience.RESULT + " ORDER BY q.id,r.id", nativeQuery = true)
+    List<Finding> findings(long workspaceId, long account, Long[] enabled, List<UUID> reviewIds);
+
+    interface Finding {
+        UUID getReviewId();
+
+        UUID getId();
+
+        @Nullable
+        Long getVersionId();
+
+        String getOutcome();
     }
 
     interface ItemEndState {
@@ -244,13 +330,11 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     long countByWorkspaceIdAndReviewIdAndPracticeId(long workspaceId, UUID reviewId, long practiceId);
 
-    /** The review's listed assignments without a running job, those without a current result of its lineage first. */
+    /** The review's listed assignments without a running job, those without a current result first. */
     @Query(value = """
         SELECT m.practice_id AS practiceId,m.item_id AS itemId FROM review_item m
-        JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
         LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.item_id=m.item_id
           AND r.practice_id=m.practice_id AND r.person_account_id IS NULL AND r.ended_at IS NULL
-          AND r.lineage_setup_id IS NOT DISTINCT FROM v.lineage_setup_id
         WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
         AND m.state='LISTED' AND (m.job_id IS NULL OR m.job_id<>ALL(CAST(:active AS uuid[])))
         ORDER BY r.recorded_at ASC NULLS FIRST,m.item_path,m.item_id,m.practice_id
@@ -299,7 +383,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
           FROM result v WHERE v.workspace_id=m.workspace_id AND v.item_id=m.item_id
             AND v.practice_id=m.practice_id
             AND v.person_account_id IS NOT DISTINCT FROM (m.detail->>'developerId')::bigint
-            AND v.lineage_setup_id IS NOT DISTINCT FROM r.lineage_setup_id
         ) history ON true WHERE m.workspace_id=:workspaceId
         AND m.review_id=:reviewId AND m.item_id=:itemId AND m.state='LISTED' AND p.status IN ('QUEUED','READY')
         AND r.status IN ('QUEUED','RUNNING') AND NOT

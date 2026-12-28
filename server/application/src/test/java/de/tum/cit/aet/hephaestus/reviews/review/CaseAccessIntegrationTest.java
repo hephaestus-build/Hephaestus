@@ -84,7 +84,6 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                 1L,
                 item.kind().value(),
                 CaseAccess.connection(pinned),
-                null,
                 List.of(),
                 List.of(),
                 List.of(),

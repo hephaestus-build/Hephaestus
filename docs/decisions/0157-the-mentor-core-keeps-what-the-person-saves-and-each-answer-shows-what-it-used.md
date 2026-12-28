@@ -108,7 +108,7 @@ Option 4.
    - A stale entry's note names the record kind and the act, such as "This answer used a goal that you forgot" or "This answer used a preference that you marked not right".
    - The scope fence of #5141 stops each running turn that read the record ([ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)).
    - The read stays off until three things hold: the durable basis records the read (#5256), the route comes from the held turn before the first read, and the route check of the fourth rule covers every reader of the ledger.
-   - No staff export holds an entry whose basis holds a record ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)).
+   - No admin's export holds an entry whose basis holds a record ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
    - The first model input is the help settings, then a goal's linked practices, then a goal's text.
 7. **Help settings are a closed set on the account** (ADR 0132 decision 1).
    - The values are answer length, command first, language, form of address and help style.
@@ -199,7 +199,7 @@ Option 4.
 19. **The mentoring journey is evaluated as one unit:** a first answer, a later attempt, a disagreement, a next step and an agreed follow-up.
     - Scripted cases in CI check the deterministic parts: the state texts, **What Hephaestus used**, and no record in a forbidden destination. The destinations include a check-in notice, a summary and the digest.
     - A blinded human review scores groundedness, usefulness, calibration, agency and contact fit before each release that changes a part of the core.
-    - Learning outcomes are studied only with consent ([ADR 0141](0141-research-datasets-build-on-the-research-module.md)). No staff view or metric counts the outcomes of one person ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)).
+    - Learning outcomes are studied only with consent ([ADR 0141](0141-research-datasets-build-on-the-research-module.md)).
 
 ### What this changes in other ADRs
 

@@ -2285,27 +2285,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     class EveryMemberReads {
 
         @Test
-        void shouldOfferWorkspaceComparisonsOnlyForACompletePeriodWithEnoughContributors() {
+        void shouldOfferSmallTeamsComparisonsOnlyForACompletePeriod() {
             var old = Instant.parse(FROM).minus(Duration.ofDays(1));
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -991L, old, monitored);
-            for (int index = 0; index < 5; index++) {
-                var contributor = index == 0 ? ada : persistUser("comparison-" + index);
-                record(
-                        contributor,
-                        ActivityEventType.ISSUE_CREATED,
-                        ActivityTargetType.ISSUE,
-                        -995L - index,
-                        DAY,
-                        monitored);
-                if (index == 3) {
-                    jdbc.update(COMPLETE_HISTORY, workspace.getId());
-                    get("/summary", uri -> uri)
-                            .isOk()
-                            .expectBody(ActivitySummaryDTO.class)
-                            .value(result ->
-                                    assertThat(result.comparisonAvailable()).isFalse());
-                }
-            }
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -995L, DAY, monitored);
+            jdbc.update(COMPLETE_HISTORY, workspace.getId());
             get("/summary", uri -> uri)
                     .isOk()
                     .expectBody(ActivitySummaryDTO.class)
@@ -2615,6 +2599,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     hidden.getId(),
                     DAY,
                     restrictedRepository);
+            var directory = peopleService.directoryWork(workspace.getId(), Set.of(author.getId()), 1);
+            var current = Objects.requireNonNull(directory.get(author.getId()));
+            assertThat(current.open()).singleElement().satisfies(item -> {
+                assertThat(item.repository()).isEqualTo(readable.getNameWithOwner());
+                assertThat(item.number()).isEqualTo(shown.getNumber());
+            });
+            assertThat(current.hasMore()).isFalse();
+            assertThat(Objects.requireNonNull(current.lastActivity()).occurredAt())
+                    .isEqualTo(DAY);
+
             String shownEntry = "work:" + shown.getId();
             String hiddenEntry = "work:" + hidden.getId();
 

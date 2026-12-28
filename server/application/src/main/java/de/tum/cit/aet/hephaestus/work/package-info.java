@@ -43,7 +43,6 @@
             "workspaces::context",
             "workspaces::dto",
             "workspaces::event",
-            "workspaces::project-teams",
             "workspaces::public-activity",
             "workspaces::resource",
             "workspaces::settings",

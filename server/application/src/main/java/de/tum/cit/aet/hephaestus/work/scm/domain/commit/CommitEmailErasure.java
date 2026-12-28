@@ -2,13 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.ToIntFunction;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -28,7 +26,6 @@ public class CommitEmailErasure {
     private final CommitPersonAddresses addresses;
     private final ErasedAddresses erasedAddresses;
     private final TransactionTemplate transactions;
-    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     /** Removes the email from every commit but one, with each link beside it. Returns the number of cleared links. */
@@ -80,9 +77,7 @@ public class CommitEmailErasure {
         // A writer that held a commit until now can have linked another person there.
         var removable = erasures.stillRemovable(providerId, email, commitIds);
         if (removable.isEmpty()) return 0;
-        int count = removal.applyAsInt(removable);
-        events.publishEvent(new ScmDomainEvent.CommitAuthorsErased(removable));
-        return count;
+        return removal.applyAsInt(removable);
     }
 
     private int inBatches(long providerId, String email, long exceptCommitId, ToIntFunction<List<Long>> removal) {

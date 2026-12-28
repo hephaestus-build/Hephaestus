@@ -72,7 +72,7 @@ class ReviewTimingServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdBothShareBreakdownsWhenAComponentIsWithheld() {
+    void shouldShowBothMeasuredBreakdownsForSmallSamples() {
         when(runtime.timing(1, range.from(), range.to(), now.minusSeconds(600)))
                 .thenReturn(new ReviewTimingSnapshot(
                         Map.of(
@@ -90,12 +90,8 @@ class ReviewTimingServiceTest extends BaseUnitTest {
                         0,
                         0));
         var result = service.timing(1, range);
-        assertThat(result.total().count()).isEqualTo(9);
-        assertThat(result.totalShares()).isNull();
-        assertThat(result.finished().count()).isEqualTo(9);
-        assertThat(result.finishedShares()).isNull();
-        assertThat(result.totalSharesUnavailable()).isEqualTo(ReviewTimeSharesUnavailable.WITHHELD);
-        assertThat(result.finishedSharesUnavailable()).isEqualTo(ReviewTimeSharesUnavailable.WITHHELD);
+        assertThat(result.totalShares()).isNotNull();
+        assertThat(result.finishedShares()).isNotNull();
         assertThat(result.waitingLong()).isOne();
     }
 
@@ -123,13 +119,13 @@ class ReviewTimingServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(longs = {4, 5})
-    void shouldWithholdTheMergeTotalWhenAComponentIsWithheld(long startedByMerge) {
+    void shouldIncludeEveryMeasuredMerge(long startedByMerge) {
         when(runtime.timing(1, range.from(), range.to(), now.minusSeconds(600)))
                 .thenReturn(new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 9, startedByMerge, 0, 0, 0));
 
         var result = service.timing(1, range);
 
-        assertThat(result.finishedAfterMerge()).isNull();
-        assertThat(result.finishedAfterMergeStartedByMerge()).isNull();
+        assertThat(result.finishedAfterMerge()).isEqualTo(9);
+        assertThat(result.finishedAfterMergeStartedByMerge()).isEqualTo(startedByMerge);
     }
 }

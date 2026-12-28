@@ -40,11 +40,12 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		// Only what needs Ada is open: a request, what was returned to her, what is approved.
-		const [requested, returned, approved, ...rest] = canvas.getAllByRole("heading", { level: 3 });
+		// Assigned issues need Ada. A change with approval is separate.
+		const [requested, returned, assigned, ...rest] = canvas.getAllByRole("heading", { level: 3 });
 		await expect(requested).toHaveAccessibleName("Review requested 2");
 		await expect(returned).toHaveAccessibleName("Returned to you 2");
-		await expect(approved).toHaveAccessibleName("Approved 1");
+		await expect(assigned).toHaveAccessibleName("Assigned issues");
+		await expect(canvas.getByRole("heading", { level: 2, name: "Approved" })).toBeVisible();
 		await expect(rest).toEqual([]);
 		// A subsection at the one weight every layer 1 subsection uses (`Section size="sm"`).
 		await expect(requested).toHaveStyle({ fontWeight: "500" });
@@ -110,7 +111,7 @@ export const MoreTeamRequestsThanListed = meta.story({
 export const NothingNeedsYou = meta.story({
 	args: { state: { status: "ready", openWork: ONLY_WAITING, login: ada.login } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
 		await expect(
 			canvas.queryByText(
 				"Hephaestus checks your access to each repository before showing its work.",
@@ -119,14 +120,14 @@ export const NothingNeedsYou = meta.story({
 		await expect(canvas.getByRole("button", { name: /Waiting on others/u })).toHaveAccessibleName(
 			"Waiting on others · 3",
 		);
-		await expect(canvas.getByText("No assigned issues to show")).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Assigned issues" })).toBeNull();
 	},
 });
 
 export const NothingOpen = meta.story({
 	args: { state: { status: "ready", openWork: NOTHING_OPEN, login: ada.login } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
 		await expect(
 			canvas.queryByRole("button", { name: /Waiting on others/u }),
 		).not.toBeInTheDocument();
@@ -169,7 +170,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
-		await expect(canvas.getByRole("heading", { name: "Assigned issues" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
 	},
 });
 

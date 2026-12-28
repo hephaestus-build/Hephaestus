@@ -11,9 +11,33 @@ const meta = preview.meta({
 			status: "ready",
 			rows: [
 				{
+					id: "70000000-0000-4000-8000-000000000003",
+					kind: "CODE_COMMENTED",
+					occurredAt: new Date(2026, 9, 19, 7, 59),
+					person: {
+						id: 1,
+						login: "alex",
+						name: "Alex Rivera",
+						avatarUrl: "",
+						htmlUrl: "https://github.com/alex",
+					},
+				},
+				{
 					id: "70000000-0000-4000-8000-000000000001",
 					kind: "PULL_REQUEST_OPENED",
-					occurredAt: new Date("2026-10-19T08:00:00Z"),
+					occurredAt: new Date(2026, 9, 19, 8),
+					person: {
+						id: 1,
+						login: "alex",
+						name: "Alex Rivera",
+						avatarUrl: "",
+						htmlUrl: "https://github.com/alex",
+					},
+				},
+				{
+					id: "70000000-0000-4000-8000-000000000004",
+					kind: "CODE_COMMENTED",
+					occurredAt: new Date(2026, 9, 19, 8, 2),
 					person: {
 						id: 1,
 						login: "alex",
@@ -25,7 +49,7 @@ const meta = preview.meta({
 				{
 					id: "70000000-0000-4000-8000-000000000002",
 					kind: "REVIEW_APPROVED",
-					occurredAt: new Date("2026-10-19T13:00:00Z"),
+					occurredAt: new Date(2026, 9, 20, 13),
 					person: {
 						id: 2,
 						login: "mina",
@@ -40,17 +64,19 @@ const meta = preview.meta({
 			onLoadMore: fn(),
 		},
 		reference: "#214",
-		lastOccurredAt: new Date("2026-10-19T13:00:00Z"),
+
 		personLink: (person) => <a href={`#${person.login}`}>{person.name}</a>,
 	},
 });
 
 export const RecordedEvents = meta.story({
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByTitle("Approved · Mina Sato")).toBeVisible();
-		await expect(canvas.getByText("19 Oct").parentElement).toHaveTextContent("19 Oct · 5 h");
-		await userEvent.click(canvas.getByText("Events for #214"));
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Approved")).toBeVisible();
+		await expect(canvas.getByText("2 comments on code")).toBeVisible();
+		await expect(canvas.getByText("19 October 2026")).toBeVisible();
+		await expect(canvas.getByText("20 October 2026")).toBeVisible();
 		const list = canvas.getByRole("list", { name: "Events for #214" });
+		await expect(list).toHaveTextContent("7:59 am to 8:02 am");
 		await expect(list).toHaveTextContent(/Alex Rivera.*Mina Sato/u);
 	},
 });

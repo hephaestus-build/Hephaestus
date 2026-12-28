@@ -35,7 +35,7 @@ const meta = preview.meta({
 
 /** How many columns a tile's chart draws: one per week, each with its track, empty or not. */
 function columns(tile: HTMLElement): number {
-	const lefts = [...tile.querySelectorAll("[data-slot=chart] .recharts-rectangle")].map((bar) =>
+	const lefts = [...tile.querySelectorAll("[data-slot=bucket-track]")].map((bar) =>
 		Math.round(bar.getBoundingClientRect().left),
 	);
 	return new Set(lefts).size;
@@ -43,7 +43,7 @@ function columns(tile: HTMLElement): number {
 
 /** The peak labels a tile writes on its bars: the extreme only, never one per bar. */
 function peakLabels(tile: HTMLElement): string[] {
-	return [...tile.querySelectorAll(".recharts-label-list text")].map((label) => label.textContent);
+	return [...tile.querySelectorAll("[data-slot=peak-label]")].map((label) => label.textContent);
 }
 
 /** The weeks a 30-day range touches, which every tile draws a column for. */

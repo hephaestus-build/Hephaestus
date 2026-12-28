@@ -1,72 +1,43 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { z } from "zod";
+import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
+import { ReviewCoverage } from "@/areas/workspaces/people/ReviewCoverage";
+import { useMemberReviews } from "./-use-member-reviews";
 
-import { getAllTeamsOptions, listWorkspacePeopleOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	listMemberWorkOptions,
+	getAllTeamsOptions,
+	listWorkspacePeopleOptions,
+} from "@/api/@tanstack/react-query.gen";
+import {
+	DEFAULT_ACTIVITY_PRESET,
+	periodSearch,
+	periodFromSearch,
+} from "@/areas/work/activity/activity-period";
+import { useActivityPeople } from "@/areas/work/hooks/use-activity";
 import { PeopleDirectoryPage } from "@/areas/workspaces/people/PeopleDirectoryPage";
+import { TeamRoster } from "@/areas/workspaces/people/TeamRoster";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
-import { queryLoadState } from "@/lib/panel-state";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
-import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
-import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
+
+import { panelState, queryLoadState } from "@/lib/panel-state";
+import { hasScmActivity } from "@/lib/provider/provider-terms";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { membersRead, viewOf } from "./-members-read";
-import { OwnTeamProjects } from "./-OwnTeamProjects";
-import { PeopleAdmin } from "./-PeopleAdmin";
+import { useAuth } from "@/runtime/auth/AuthContext";
+import { directorySearch } from "./-people-search";
+import { PeopleExceptions } from "./-PeopleExceptions";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")({
 	head: pageHead("People"),
-	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
-	validateSearch: z.object({
-		q: z
-			.union([z.string().max(200), z.number().transform(String)])
-			.optional()
-			.catch(undefined),
-		team: z.coerce
-			.string()
-			.regex(/^(?:[1-9][0-9]*|none)$/u)
-			.optional()
-			.catch(undefined),
-		teamSearch: z.string().max(200).optional().catch(undefined),
-		grouped: z.boolean().optional().catch(undefined),
-		all: z.boolean().optional().catch(undefined),
-		tree: z.boolean().optional().catch(undefined),
-		former: z.boolean().optional().catch(undefined),
-		hidden: z.boolean().optional().catch(undefined),
-		sort: z.enum(["name", "username"]).optional().catch(undefined),
-		desc: z.boolean().optional().catch(undefined),
-		page: z.coerce.number().int().min(0).optional().catch(undefined),
-		size: z.coerce.number().int().min(10).max(50).optional().catch(undefined),
-	}),
-	beforeLoad: ({ search }) => ({ peopleSearch: search }),
-	loader: async ({ context, params: { workspaceSlug } }) => {
-		const { queryClient, peopleSearch } = context;
-		const membership =
-			context.workspace && (await resolveWorkspaceMembership(queryClient, workspaceSlug));
-		if (
-			peopleSearch.tree !== true &&
-			(context.administrationWorkspace !== undefined ||
-				hasMinimumWorkspaceRole(membership?.role, "ADMIN"))
-		) {
-			prefetchPageRead(queryClient, membersRead(workspaceSlug, viewOf(peopleSearch), peopleSearch));
-		}
-	},
+	validateSearch: directorySearch,
 	staticData: { workspaceAccess: { role: "MEMBER", instanceAdmin: true } },
 	component: People,
 });
 
 function People() {
-	const access = useWorkspaceAccess();
-	if (access.isAdmin || access.administrationWorkspaceSlug !== undefined) {
-		return <PeopleAdmin />;
-	}
-	return <MemberDirectory />;
-}
-
-function MemberDirectory() {
 	const router = useRouter();
+	const { getUserId } = useAuth();
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const navigate = Route.useNavigate();
@@ -81,12 +52,34 @@ function MemberDirectory() {
 			size: search.size ?? 10,
 		},
 	});
-	const { role } = useWorkspaceAccess();
+	const { role, isAdmin, administrationWorkspaceSlug, chromeWorkspace, hasAdminMembership } =
+		useWorkspaceAccess();
+	const enabled = role !== undefined || administrationWorkspaceSlug !== undefined;
 	const teamsOptions = getAllTeamsOptions({ path });
-	const people = useQuery({ ...peopleOptions, enabled: role !== undefined });
-	const teams = useQuery({ ...teamsOptions, enabled: role !== undefined });
+	const people = useQuery({ ...peopleOptions, enabled });
+	const teams = useQuery({ ...teamsOptions, enabled });
 	useQueryReadRefusal(peopleOptions.queryKey, people.isError, people.error);
 	useQueryReadRefusal(teamsOptions.queryKey, teams.isError, teams.error);
+	const showAll = search.all ?? !isAdmin;
+	const teamView =
+		!showAll &&
+		search.team === undefined &&
+		(search.q ?? "") === "" &&
+		role !== undefined &&
+		hasScmActivity(chromeWorkspace?.providerType) &&
+		(teams.data?.length ?? 0) > 0;
+	const staff = hasAdminMembership;
+	const standalone = staff && teams.isSuccess && teams.data.length === 0;
+	const { activity, work, reviews, period } = useTeamWork(
+		workspaceSlug,
+		search,
+		teamView,
+		staff,
+		standalone,
+	);
+	const coverage = staff
+		? panelState(reviews, (members) => ({ status: "ready" as const, members }))
+		: undefined;
 	const setFilter = (patch: Partial<typeof search>) => {
 		void navigate({
 			search: (previous) => ({ ...previous, ...patch, page: undefined }),
@@ -103,6 +96,27 @@ function MemberDirectory() {
 	return (
 		<PeopleDirectoryPage
 			workspaceSlug={workspaceSlug}
+			readerId={getUserId()}
+			exceptions={
+				staff ? (
+					<>
+						<PeopleExceptions
+							workspaceSlug={workspaceSlug}
+							hasTeams={(teams.data?.length ?? 0) > 0}
+						/>
+						{standalone && coverage && (
+							<div className="flex flex-wrap items-start justify-between gap-3">
+								<ReviewCoverage period={period} state={coverage} workspaceSlug={workspaceSlug} />
+								<ActivityPeriodPicker
+									period={period}
+									updating={reviews.isFetching}
+									onPeriodChange={(next) => setFilter(periodSearch(next))}
+								/>
+							</div>
+						)}
+					</>
+				) : undefined
+			}
 			people={people.isError ? [] : (people.data?.content ?? [])}
 			teams={teams.isError ? [] : (teams.data ?? [])}
 			state={queryLoadState(people)}
@@ -110,11 +124,37 @@ function MemberDirectory() {
 			search={search.q ?? ""}
 			team={search.team}
 			teamSearch={search.teamSearch ?? ""}
-			teamProjects={
-				role === undefined ? undefined : <OwnTeamProjects workspaceSlug={workspaceSlug} />
+			manage={
+				isAdmin ? (
+					<Link
+						to="/w/$workspaceSlug/people/manage"
+						params={path}
+						search={{
+							q: search.q,
+							team: search.team,
+							back: Object.keys(search).length > 0 ? search : undefined,
+						}}
+					/>
+				) : undefined
 			}
-			showAll={search.all === true}
-			onShowAll={(all) => setFilter({ all: all || undefined, q: undefined, team: undefined })}
+			showAll={showAll}
+			teamWork={
+				teamView ? (
+					<TeamRoster
+						workspaceSlug={workspaceSlug}
+						teams={teams.data ?? []}
+						search={search.teamSearch ?? ""}
+						onSearch={(teamSearch) => setFilter({ teamSearch: teamSearch || undefined })}
+						activity={activity}
+						coverage={coverage}
+						open={panelState(work, (rows) => ({ status: "ready" as const, work: rows }))}
+						period={period}
+						updating={activity.status === "ready" && activity.stale}
+						onPeriodChange={(next) => setFilter(periodSearch(next))}
+					/>
+				) : undefined
+			}
+			onShowAll={(all) => setFilter({ all, q: undefined, team: undefined })}
 			page={search.page ?? 0}
 			pageCount={people.data?.totalPages ?? 0}
 			pageLinks={{
@@ -128,4 +168,22 @@ function MemberDirectory() {
 			onReset={() => setFilter({ q: undefined, team: undefined })}
 		/>
 	);
+}
+
+function useTeamWork(
+	workspaceSlug: string,
+	search: ReturnType<typeof Route.useSearch>,
+	teamView: boolean,
+	staff: boolean,
+	standalone: boolean,
+) {
+	const path = { workspaceSlug };
+	const period = periodFromSearch({ ...search, range: search.range ?? DEFAULT_ACTIVITY_PRESET });
+	const activity = useActivityPeople({ workspaceSlug, period, enabled: teamView });
+	const reviews = useMemberReviews(workspaceSlug, period, staff && (standalone || teamView));
+	const workOptions = listMemberWorkOptions({ path });
+	const work = useQuery({ ...workOptions, enabled: teamView });
+	useQueryReadRefusal(workOptions.queryKey, work.isError, work.error);
+
+	return { activity, work, reviews, period };
 }

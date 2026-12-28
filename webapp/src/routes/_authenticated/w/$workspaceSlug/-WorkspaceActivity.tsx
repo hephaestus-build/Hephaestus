@@ -2,8 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
-import { getWorkspaceTeamOptions } from "@/api/@tanstack/react-query.gen";
-import type { ActivityTeam } from "@/api/types.gen";
+import {
+	getAllTeamsOptions,
+	getWorkspaceTeamOptions,
+	listMemberWorkOptions,
+} from "@/api/@tanstack/react-query.gen";
+import type { ActivityTeam, TeamInfo } from "@/api/types.gen";
 import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import {
@@ -23,13 +27,18 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
+import { AwaitingReview, teamScope } from "@/areas/workspaces/people/MemberWork";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { formatNumber } from "@/lib/numbers";
+import { queryLoadState } from "@/lib/panel-state";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 const WorkspaceWorkHandoffs = lazy(async () => {
@@ -147,6 +156,13 @@ export function WorkspaceActivity() {
 			facets={facets.data}
 			facetsError={facets.error}
 			timeline={timeline}
+			waiting={
+				peopleEnabled &&
+				(facets.data?.repositories.length ?? 0) > 0 &&
+				(search.team === undefined || selectedTeam !== undefined) && (
+					<WaitingWork workspaceSlug={workspaceSlug} team={selectedTeam} repo={search.repo} />
+				)
+			}
 			weeklySummary={
 				peopleEnabled &&
 				(facets.data?.repositories.length ?? 0) > 0 && (
@@ -185,10 +201,10 @@ export function WorkspaceActivity() {
 					</div>
 				)
 			}
-			workEvents={(items) => (
+			workEvents={(item) => (
 				<Suspense fallback={<p role="status">Loading shared work…</p>}>
 					<WorkspaceWorkHandoffs
-						items={items}
+						item={item}
 						scope={scope}
 						providerType={providerType}
 						personLink={personLink}
@@ -208,4 +224,51 @@ function workspaceWorkTitle(
 	const teamName =
 		teamPaths(teams ?? []).find(({ key }) => key === String(team?.id))?.label ?? teamKey;
 	return workLogTitle(teamName ?? workspaceName ?? "Activity");
+}
+
+function WaitingWork({
+	workspaceSlug,
+	team,
+	repo,
+}: {
+	workspaceSlug: string;
+	team?: TeamInfo;
+	repo?: readonly string[];
+}) {
+	const path = { workspaceSlug };
+	const openOptions = listMemberWorkOptions({ path });
+	const open = useQuery(openOptions);
+	useQueryReadRefusal(openOptions.queryKey, open.isError, open.error);
+	const all = useQuery({ ...getAllTeamsOptions({ path }), enabled: team !== undefined });
+	const state = queryLoadState(open);
+	if (state.status === "error") {
+		return <QueryErrorAlert title="Couldn’t load open work" {...state} />;
+	}
+	if (team && all.isError) {
+		return (
+			<QueryErrorAlert
+				title="Couldn’t load subteams"
+				error={all.error}
+				onRetry={() => {
+					void all.refetch();
+				}}
+				pending={all.isFetching}
+			/>
+		);
+	}
+	if (!open.data || (team && !all.data)) {
+		return <Skeleton className="h-16" />;
+	}
+	const scope = team && teamScope(team, all.data ?? []);
+	const repositories = scope
+		? scope.repositories.filter((name) => repo === undefined || repo.includes(name))
+		: repo;
+	return (
+		<AwaitingReview
+			workspaceSlug={workspaceSlug}
+			work={open.data}
+			members={scope?.members}
+			repositories={repositories}
+		/>
+	);
 }

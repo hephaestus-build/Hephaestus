@@ -39,7 +39,7 @@ it("saves a first goal at revision 0 for an account with no workspace", async ()
 	await user.click(screen.getByRole("button", { name: "Save goal" }));
 
 	await waitFor(() => expect(writes).toStrictEqual([{ revision: 0, words: WORDS }]));
-	await screen.findByRole("button", { name: "Forget goal" });
+	await screen.findByRole("button", { name: "Remove goal" });
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(WORDS);
 	expect(screen.queryByRole("heading", { name: /check-ins/iu })).toBeNull();
 });
@@ -69,9 +69,9 @@ it("offers an old goal the active workspaces, and says where answers use it afte
 	);
 	const user = userEvent.setup();
 	renderRouteAt("/our-work?chromeWorkspace=library");
-	await screen.findByText(/No answer uses your goal now/u, undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText(/Your goal isn’t in use/u, undefined, ROUTE_RENDER_WAIT);
 
-	await user.click(screen.getByRole("combobox", { name: "Use it in private answers in" }));
+	await user.click(screen.getByRole("combobox", { name: "Use this goal in private answers in" }));
 	expect(screen.getAllByRole("option").map((option) => option.textContent)).toStrictEqual([
 		"Garden planner",
 		"Library",
@@ -93,7 +93,7 @@ it("offers Forget but no save while the workspaces are unknown, and a save after
 	const user = userEvent.setup();
 	renderRouteAt("/our-work");
 	await screen.findByText(
-		"We could not load your workspaces, so you cannot save now",
+		"Couldn’t load your workspaces, so you can’t save now",
 		undefined,
 		ROUTE_RENDER_WAIT,
 	);
@@ -101,7 +101,7 @@ it("offers Forget but no save while the workspaces are unknown, and a save after
 	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" }).disabled).toBe(
 		true,
 	);
-	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Forget goal" }).disabled).toBe(
+	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Remove goal" }).disabled).toBe(
 		false,
 	);
 
@@ -112,7 +112,7 @@ it("offers Forget but no save while the workspaces are unknown, and a save after
 		http.get("*/workspaces/garden/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 	);
 	await user.click(screen.getByRole("button", { name: /Retry/u }));
-	await screen.findByRole("combobox", { name: "Use it in private answers in" });
+	await screen.findByRole("combobox", { name: "Use this goal in private answers in" });
 	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" }).disabled).toBe(
 		false,
 	);
@@ -186,12 +186,12 @@ it("says that the person forgot the goal when they edited the field before Forge
 	renderRouteAt("/our-work");
 	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Sooner.");
 	const regions = screen.getAllByRole("status");
-	await user.click(screen.getByRole("button", { name: "Forget goal" }));
+	await user.click(screen.getByRole("button", { name: "Remove goal" }));
 	await user.click(
-		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
+		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove goal" }),
 	);
 
-	const forgotten = await screen.findByText("You forgot your goal");
+	const forgotten = await screen.findByText("Goal removed");
 	expect(regions).toContain(forgotten.closest('[role="status"]'));
 	expect(screen.queryByText("Your goal changed elsewhere")).toBeNull();
 });
@@ -212,12 +212,12 @@ it("forgets the goal at its revision, and a new goal saves after the forget", as
 	);
 	const user = userEvent.setup();
 	renderRouteAt("/our-work");
-	await user.click(await screen.findByRole("button", { name: "Forget goal" }, ROUTE_RENDER_WAIT));
+	await user.click(await screen.findByRole("button", { name: "Remove goal" }, ROUTE_RENDER_WAIT));
 	await user.click(
-		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
+		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove goal" }),
 	);
 
-	await screen.findByText("You forgot your goal");
+	await screen.findByText("Goal removed");
 	expect(forgets).toStrictEqual(["2"]);
 	expect(screen.queryByDisplayValue(WORDS)).toBeNull();
 	await user.type(screen.getByRole("textbox", { name: FIELD }), "Explain one test I add.");
@@ -236,11 +236,11 @@ it("says so when the goal changed elsewhere after a Forget failed and the person
 	const queryClient = testQueryClient();
 	const user = userEvent.setup();
 	renderRouteAt("/our-work", queryClient);
-	await user.click(await screen.findByRole("button", { name: "Forget goal" }, ROUTE_RENDER_WAIT));
+	await user.click(await screen.findByRole("button", { name: "Remove goal" }, ROUTE_RENDER_WAIT));
 	await user.click(
-		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
+		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove goal" }),
 	);
-	await screen.findByText("We could not forget your goal");
+	await screen.findByText("Couldn’t forget your goal");
 	await user.type(screen.getByRole("textbox", { name: FIELD }), " Today.");
 
 	// Another tab forgets the goal; a refetch brings the forgotten goal while the edit is in the field.
@@ -262,12 +262,12 @@ it("asks for a recent sign-in when the server refuses to forget, and keeps the g
 	);
 	const user = userEvent.setup();
 	renderRouteAt("/our-work");
-	await user.click(await screen.findByRole("button", { name: "Forget goal" }, ROUTE_RENDER_WAIT));
+	await user.click(await screen.findByRole("button", { name: "Remove goal" }, ROUTE_RENDER_WAIT));
 	await user.click(
-		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
+		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove goal" }),
 	);
 
 	await screen.findByRole("dialog", { name: "Confirm access" });
 	expect(screen.queryByDisplayValue(WORDS)).not.toBeNull();
-	expect(screen.queryByText("We could not forget your goal")).toBeNull();
+	expect(screen.queryByText("Couldn’t forget your goal")).toBeNull();
 });

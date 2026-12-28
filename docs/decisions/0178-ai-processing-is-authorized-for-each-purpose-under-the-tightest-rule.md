@@ -174,15 +174,7 @@ Exercise revocation races at each existing fence and compare outcomes across cli
 - Without a workspace end date, the sponsor sets the period. A project has no end date of its own ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) decision 1).
 - The sponsor sees a total for each purpose.
 - A total counts the covered people who used the purpose.
-- Each total follows the whole disclosure rule of [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 14.
-- A total is also withheld when one person made more than a third of its model calls.
-  The calls are the ledger rows of [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 13 that this sponsorship funds.
-  They count the same purpose and period as the total.
-  A call to a model with no metered charge counts too.
-  An open ledger row in the period withholds the total.
-  The threshold comes from the dominance rule of [ADR 0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md) decision 11. Exactly a third passes.
-- The sponsor sees no person's content and no person's use.
-- A sponsorship can cover private mentoring about the workspace's work. It gives the sponsor no read of that mentoring.
+- A sponsorship can cover private mentoring about the workspace's work. It gives the sponsor no read of the conversation ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
 - **Who pays (Felix, 12-05 call).** A team review uses the project or team budget. Private use charges the person or an explicit sponsorship, never the workspace only because a turn read its sources.
 - [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) compares the funding models. This ADR chooses none.
 
@@ -401,13 +393,9 @@ The amendment of 2026-12-09 did not keep that expectation in a team workspace.
    Hephaestus withholds those practices, as for No AI, and the other practices run.
    More than one person can write a Slack thread. The choice of one writer withholds the thread only if nobody else wrote in it.
 2. **Nothing changes for the other choices.** Cloud and a missing choice do not filter the workspace's model. No AI and erasure stop the review.
-3. **Who reads the reason.** The person reads that their choice is the cause, and how to change it.
-   Admins read the general rule beside the review model, with no name and no number.
-   For any other reader, the event, the request and the batch give the same answer as for No AI, because the choice is private ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
+3. **Who reads the reason.** The person reads that their choice is the cause, and how to change it. Workspace admins read it too ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1).
+   A reply on a pull request is public, so it names no person's choice.
    If the workspace has no ready review model, each request, batch and event waits or is refused for that, before anybody's choice.
-   The rule covers these answers, and not each trace that a review leaves.
-   For example, an admin who assigns an In-house model later can see that reviews of a person start. This tells the admin that the person did not choose No AI.
-   A person who chose In-house can ask for a review of a teammate's work, and a person who chose No AI cannot. On a pull request, the reply to such a request is public.
 4. **A later change counts.** The claim and each model call of the review check the choice and the model's declaration again.
    They check the people whom the assigned practices are about.
    Each attempt also checks the person who wrote the work against the model of the attempt, before it reads the work.
@@ -423,7 +411,7 @@ Then a change during an attempt counts from the next attempt.
 **This amendment replaces:** in item 1 of the amendment of 2026-12-09, the rule that In-house does not filter the model, and its confirmation case about a person's ceiling, for In-house.
 
 **Confirmation of this amendment:** `ServingRequestTest`, `MemberAiRoutingAdapterTest`, `MemberAiReadinessAdapterTest` and `ReviewJobPolicyIntegrationTest` fail if a review about a person who chose In-house runs on another model, or if a person without a choice loses the review.
-`ReviewEndToEndIntegrationTest` fails if another person's request or the public reply to a comment is different for In-house than for No AI.
+`ReviewEndToEndIntegrationTest` fails if the public reply to a comment is different for In-house than for No AI.
 `DefaultReviewExecutionHandlerTest` fails if an attempt reads the work of an author whose choice refuses the model of the attempt.
 
 ## Update — 2026-12-24: team review or personal help
@@ -484,7 +472,8 @@ Two sources name them: the copy record of the result, and the commits that are s
   A partial capture still withholds that practice, unless left-out words are the only gap.
   A result speaks for what the review read, and the server says beside it what was not read.
   Admission still refuses a citation that quotes the marker.
-- **The refusal stays private.** The line beside a result never says that a person refused.
+- **The result does not disclose the refusal.** The line beside a result never says that a person refused.
+  Workspace admins can see a current member's choice and its date in Manage people.
   Left-out words read as an ordinary gap of the same source.
   Beside another gap of that source, they add nothing to the line.
 
@@ -504,3 +493,8 @@ Measure comprehension of questions and receipts, missed or unnecessary prompts, 
 ## Already priced and declined
 
 - A separate AI choice for each membership repeats the choice in every workspace. [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md#considered-options)
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
+No review is the review of a team project, so no course rule for team AI applies. For a board review, the AI choice of the member who asks applies in full.

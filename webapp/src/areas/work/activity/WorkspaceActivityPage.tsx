@@ -15,7 +15,6 @@ import {
 } from "@/lib/provider/provider-terms";
 
 import { coverageNote } from "./activity-coverage";
-import { contributionsNote } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import type { WorkspaceActivityView } from "./activity-search";
 import { ActivityAutomationList } from "./ActivityAutomationList";
@@ -66,8 +65,9 @@ export interface WorkspaceActivityPageProps {
 	/** The work of everyone in scope. Its newest rows open the overview. */
 	timeline: ActivityWorkLogState;
 	weeklySummary?: ReactNode;
+	waiting?: ReactNode;
 	scopedTimelineNotice?: ReactNode;
-	workEvents?: (items: readonly ActivityWorkLogItem[]) => ReactNode;
+	workEvents?: (item: ActivityWorkLogItem) => ReactNode;
 }
 
 /**
@@ -96,16 +96,13 @@ export function WorkspaceActivityPage({
 	facets,
 	facetsError,
 	timeline,
+	waiting,
 	weeklySummary,
 	scopedTimelineNotice,
 	workEvents,
 }: WorkspaceActivityPageProps) {
 	const ready = people.status === "ready" ? people.people : undefined;
 	const stale = people.status === "ready" && people.stale;
-	const shared =
-		timeline.status === "ready" && !timeline.stale
-			? timeline.items.filter((item) => (item.people?.length ?? 0) > 1)
-			: [];
 	// Unknown URL keys stay available so a repository filter can always be cleared.
 	const repositoryKeys = [
 		...new Set([...(facets?.repositories ?? []).map(({ key }) => key), ...repo]),
@@ -117,9 +114,7 @@ export function WorkspaceActivityPage({
 				title={PAGE_LABELS["workspace-activity"]}
 				description={ready && coverageNote(ready.coverage)}
 			/>
-			{facetsError && (
-				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
-			)}
+			{facetsError && <QueryErrorAlert title="Couldn’t load activity filters" {...facetsError} />}
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 				<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
 					<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
@@ -149,40 +144,24 @@ export function WorkspaceActivityPage({
 					}
 				}}
 			>
-				<TabsList aria-label="Work of the workspace">
+				<TabsList aria-label="Workspace activity">
 					<TabsTrigger value="people">Overview</TabsTrigger>
 					<TabsTrigger value="timeline">Timeline</TabsTrigger>
 				</TabsList>
 				<TabsContent value="people" keepMounted>
 					<div className="space-y-8">
 						{view === "people" && weeklySummary}
+						{view === "people" && waiting}
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
 						{view === "people" && (
 							<LatestActivity
+								workEvents={workEvents}
 								state={timeline}
 								providerType={providerType}
 								personLink={personLink}
 							/>
 						)}
-						{view === "people" && timeline.status === "ready" && shared.length > 0 && (
-							<Section size="lg" title="Who worked together?">
-								{workEvents ? (
-									workEvents(shared)
-								) : (
-									<ActivityWorkLog
-										state={{ ...timeline, items: shared }}
-										providerType={providerType}
-										subject={{ people: "several" }}
-										personLink={personLink}
-									/>
-								)}
-							</Section>
-						)}
-						<Section
-							size="lg"
-							title={`${PROJECT_ACTIVITY_LABEL} by person`}
-							description={contributionsNote(providerType)}
-						>
+						<Section size="lg" title={`${PROJECT_ACTIVITY_LABEL} by person`}>
 							<ActivityPeopleTable
 								state={people}
 								providerType={providerType}
@@ -226,6 +205,7 @@ export function WorkspaceActivityPage({
 					>
 						<ActivityWorkLog
 							state={timeline}
+							workEvents={workEvents}
 							providerType={providerType}
 							subject={{ people: "several" }}
 							personLink={personLink}

@@ -6,6 +6,6 @@ enum ReviewFeedbackAudience {
     WORK,
     /** One person. Only that person may learn that the record exists. */
     PERSON,
-    /** The team that the review names. */
-    TEAM
+    /** Everybody who opens the board that the review names. */
+    BOARD
 }

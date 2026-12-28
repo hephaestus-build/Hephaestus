@@ -126,7 +126,7 @@ export function PublicActivityPage({
 				<ActivityPeriodPicker period={period} onPeriodChange={onPeriodChange} updating={updating} />
 			</div>
 			{refreshError !== undefined && (
-				<QueryErrorAlert title="We could not refresh activity" {...refreshError} />
+				<QueryErrorAlert title="Couldn’t refresh activity" {...refreshError} />
 			)}
 			<Section
 				size="lg"

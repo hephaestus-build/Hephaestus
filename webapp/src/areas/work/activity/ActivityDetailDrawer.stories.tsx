@@ -123,8 +123,8 @@ export const Failed = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const panel = await openPerson(canvas, userEvent);
-		await expect(panel.getByText("We could not load the summary")).toBeVisible();
-		await expect(panel.getByText("We could not load activity")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the summary")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load activity")).toBeVisible();
 		await expect(panel.queryByText("No project activity in this range")).not.toBeInTheDocument();
 	},
 });

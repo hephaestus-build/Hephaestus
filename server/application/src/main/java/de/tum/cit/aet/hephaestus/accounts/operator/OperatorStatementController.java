@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Every signed-in person may read who runs the server, also before they join a workspace (ADR 0125 decision 10). */
+/** Every signed-in person may read who runs the server, also before they join a workspace. */
 @RestController
 @ConditionalOnServerRole
 @RequestMapping("/operator")

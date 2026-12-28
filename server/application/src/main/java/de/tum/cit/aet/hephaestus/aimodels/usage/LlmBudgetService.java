@@ -160,6 +160,13 @@ public class LlmBudgetService implements RunModelBudgets {
         return limit == null ? null : new MeasuredSpend(row.confirmedUsd(), limit);
     }
 
+    @Transactional(readOnly = true)
+    public @Nullable MeasuredSpend measuredWorkspaceSpend(long workspaceId) {
+        var row = budgets.read(workspaceId).own();
+        var limit = row.monthlyUsd();
+        return limit == null ? null : new MeasuredSpend(row.confirmedUsd(), limit);
+    }
+
     /** What a purse's measured calls cost this month, and its cap. */
     public record MeasuredSpend(BigDecimal spentUsd, BigDecimal budgetUsd) {}
 

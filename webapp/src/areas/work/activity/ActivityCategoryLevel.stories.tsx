@@ -137,8 +137,8 @@ export const Failed = meta.story({
 	},
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the chart")).toBeVisible();
-		await expect(panel.getByText("We could not load activity")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the chart")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load activity")).toBeVisible();
 		await expect(panel.queryByText("No project activity in this range")).not.toBeInTheDocument();
 		const retries = panel.getAllByRole("button", { name: "Retry" });
 		await expect(retries).toHaveLength(2);

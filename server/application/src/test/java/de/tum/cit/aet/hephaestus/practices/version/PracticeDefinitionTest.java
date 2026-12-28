@@ -46,14 +46,13 @@ class PracticeDefinitionTest extends BaseUnitTest {
                 new ReviewOn(List.of(), Map.of()),
                 null,
                 null,
-                new PracticeReads("3.2.0", List.of()),
+                new PracticeReads("3.3.0", List.of()),
                 new ReviewedBy(ReviewedByKind.NOBODY, null, List.of()),
                 "Follow the team guidance.",
                 null,
                 null,
                 false,
-                new PracticeGuidance(null, null, null, null, null),
-                null);
+                new PracticeGuidance(null, null, null, null, null));
         assertThat(definition.about()).isNull();
         assertThat(definition.reviewOn().events()).isEmpty();
     }
@@ -74,7 +73,7 @@ class PracticeDefinitionTest extends BaseUnitTest {
     @Test
     void shouldRejectDuplicateReadSourcesWhenAuthored() {
         var required = new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED);
-        assertThatThrownBy(() -> new PracticeReads("3.2.0", List.of(required, required)))
+        assertThatThrownBy(() -> new PracticeReads("3.3.0", List.of(required, required)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -94,8 +93,7 @@ class PracticeDefinitionTest extends BaseUnitTest {
                 script,
                 null,
                 true,
-                original.guidance(),
-                null);
+                original.guidance());
         assertThat(definition.criteria()).isEqualTo(criteria);
         assertThat(definition.script()).isEqualTo(script);
     }

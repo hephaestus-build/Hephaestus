@@ -135,7 +135,7 @@ export function PeopleTeams({
 					<p className="text-sm text-muted-foreground">Teams appear after the provider syncs.</p>
 				)}
 				{teams.length > 0 && visible.length === 0 && (
-					<p className="text-sm text-muted-foreground">No teams match.</p>
+					<p className="text-sm text-muted-foreground">No teams match your search</p>
 				)}
 				{visible.map((team) => renderTeam(team))}
 				{showUnassigned && words === "" && (

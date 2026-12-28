@@ -268,33 +268,16 @@ class FeedbackCardFactsTest {
         assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(60)));
     }
 
-    /** A restore of retracted copies posts while its send runs, since the later of its queue time and decision (G11). */
+    /** An earlier withdrawal reversal has no write left to send. */
     @Test
-    void shouldReadPostingWhileARestoreOfRetractedCopiesRuns() {
+    void shouldReadThePersonsWithdrawalWhileAnEarlierReversalWaits() {
         var row = row(FeedbackState.DELIVERED, null);
         copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
         withdraw(AT.plusSeconds(60), PERSON);
         decide(FeedbackDecisionAction.RESTORE, QUEUED.minusSeconds(1), ADMIN);
         send = send(FeedbackSendState.PENDING, null);
 
-        // Not the retracted copy's own first write at AT: the restore states only its own time.
-        assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.timed(FeedbackCardCopyState.POSTING, QUEUED));
-    }
-
-    /**
-     * The person withdrew, and an admin restored while the retraction's send still ran. No send is queued for the
-     * restore, so the card states the restore's own time, not the time that the retraction was queued (G11).
-     */
-    @Test
-    void shouldDateARestoreByItsDecisionWhenAnEarlierSendTakesItOver() {
-        var row = row(FeedbackState.DELIVERED, null);
-        copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
-        withdraw(AT.plusSeconds(60), PERSON);
-        send = send(FeedbackSendState.PENDING, null);
-        Instant restoredAt = QUEUED.plusSeconds(60);
-        decide(FeedbackDecisionAction.RESTORE, restoredAt, ADMIN);
-
-        assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.timed(FeedbackCardCopyState.POSTING, restoredAt));
+        assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(60)));
     }
 
     /** A send that retracts a copy whose result is marked incorrect restores nothing (G11). */

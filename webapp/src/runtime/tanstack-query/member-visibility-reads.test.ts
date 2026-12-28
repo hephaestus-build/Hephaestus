@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	getActivityPeopleQueryKey,
+	listMemberWorkQueryKey,
 	getActivitySummaryQueryKey,
 	getActivityWorkEventsInfiniteQueryKey,
 	getAllTeamsQueryKey,
@@ -18,6 +19,7 @@ const eventKey = (workspaceSlug: string) =>
 describe("member visibility reads", () => {
 	it("drops the team rosters, activity people and public activity of the submitted workspace and no other", async () => {
 		const queryClient = new QueryClient();
+		const open = listMemberWorkQueryKey({ path: { workspaceSlug: "acme" } });
 		const acmeTeams = getAllTeamsQueryKey({ path: { workspaceSlug: "acme" } });
 		const acmePeople = getActivityPeopleQueryKey({
 			path: { workspaceSlug: "acme" },
@@ -29,6 +31,7 @@ describe("member visibility reads", () => {
 		const betaTeams = getAllTeamsQueryKey({ path: { workspaceSlug: "beta" } });
 		for (const key of [
 			acmeTeams,
+			open,
 			acmePeople,
 			acmePublic,
 			acmeSummary,
@@ -42,6 +45,7 @@ describe("member visibility reads", () => {
 
 		await resetWorkspaceReads(queryClient, "acme", MEMBER_VISIBILITY_READS);
 
+		expect(queryClient.getQueryData(open)).toBeUndefined();
 		expect(queryClient.getQueryData(acmeTeams)).toBeUndefined();
 		expect(queryClient.getQueryData(acmePeople)).toBeUndefined();
 		expect(queryClient.getQueryData(acmeSummary)).toBeUndefined();

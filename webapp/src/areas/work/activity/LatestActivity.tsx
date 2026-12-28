@@ -1,16 +1,20 @@
 import type { ReactElement } from "react";
 import type { UserInfo } from "@/api/types.gen";
-import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { ItemGroup } from "@/components/ui/item";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
-import { type ActivityWorkLogState, WorkLogRow, WorkLogRowsSkeleton } from "./ActivityWorkLog";
+import {
+	type ActivityWorkLogState,
+	ActivityWorkLog,
+	type ActivityWorkLogProps,
+	WorkLogRowsSkeleton,
+} from "./ActivityWorkLog";
 
 export interface LatestActivityProps {
 	/** The first page of the timeline of the same people, repositories and range. */
 	state: ActivityWorkLogState;
+	workEvents?: ActivityWorkLogProps["workEvents"];
 	providerType: ProviderType;
 	personLink?: (person: UserInfo) => ReactElement;
 }
@@ -22,7 +26,12 @@ const ROWS = 5;
  * An empty range shows no section: the people below it already say that there was no activity. Only a
  * refresh that failed still shows, because the range may no longer be empty.
  */
-export function LatestActivity({ state, providerType, personLink }: LatestActivityProps) {
+export function LatestActivity({
+	state,
+	providerType,
+	personLink,
+	workEvents,
+}: LatestActivityProps) {
 	if (state.status === "ready" && state.items.length === 0 && state.refreshFailure === undefined) {
 		return;
 	}
@@ -39,7 +48,7 @@ export function LatestActivity({ state, providerType, personLink }: LatestActivi
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load recent activity"
+					title="Couldn’t load recent activity"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -49,36 +58,28 @@ export function LatestActivity({ state, providerType, personLink }: LatestActivi
 					{state.refreshFailure !== undefined && (
 						<QueryErrorAlert
 							error={state.refreshFailure.error}
-							title="We could not refresh recent activity"
+							title="Couldn’t refresh recent activity"
 							pending={state.refreshFailure.pending}
 							onRetry={state.refreshFailure.onRetry}
 						/>
 					)}
 					{state.items.length > 0 && (
-						<ItemGroup
-							variant="outline"
-							render={<ol />}
-							aria-label="Latest activity"
-							aria-busy={state.stale || undefined}
-
-							data-stale={state.stale}
-						>
-							{state.items.slice(0, ROWS).map((item) => (
-								<WorkLogRow
-									key={item.id}
-									item={item}
-									providerType={providerType}
-									subject={{ people: "several" }}
-									personLink={personLink}
-									when={
-										// Wide enough for "about 23 hours ago", so what stands before it lines up.
-										<span className="inline-block sm:min-w-28">
-											<RelativeTime value={item.lastOccurredAt} />
-										</span>
-									}
-								/>
-							))}
-						</ItemGroup>
+						<div role="group" aria-label="Latest activity" aria-busy={state.stale || undefined}>
+							<ActivityWorkLog
+								state={{
+									...state,
+									refreshFailure: undefined,
+									items: state.items.slice(0, ROWS),
+									hasMore: false,
+									isLoadingMore: false,
+									loadMoreError: undefined,
+								}}
+								providerType={providerType}
+								subject={{ people: "several" }}
+								personLink={personLink}
+								workEvents={workEvents}
+							/>
+						</div>
 					)}
 				</>
 			)}

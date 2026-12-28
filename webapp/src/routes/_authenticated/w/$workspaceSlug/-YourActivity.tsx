@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 import { entryLabel } from "@/lib/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
+import { ReviewedItems } from "./-WorkReviews";
 
 import {
 	getOwnWorkFeedbackLinksOptions,
@@ -244,6 +245,7 @@ export function YourActivity() {
 					});
 				}}
 				openWork={openWork}
+				reviews={<ReviewedItems workspaceSlug={workspaceSlug} />}
 				repositoryFilter={
 					availableRepos.length > 1 || search.repo !== undefined
 						? {

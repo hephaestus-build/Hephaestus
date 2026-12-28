@@ -12,7 +12,7 @@ import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The one row of the operator statement (ADR 0125 decision 10). While it is missing, the operator has not said anything.
+ * The one row of the operator statement. While it is missing, the operator has not said anything.
  * {@link OperatorStatementRepository} writes it in SQL.
  */
 @Entity

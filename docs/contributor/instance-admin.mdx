@@ -176,8 +176,8 @@ A queued privileged write is exactly what an attacker would want confirmation to
 
 ## Private content
 
-No admin route returns a person's private content ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
-`StaffRoutesReturnNoPrivateContentTest` enforces this rule.
+A person's conversation with the Mentor, and what they write for themselves there, is private ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
+No admin route returns it, and `StaffRoutesReturnNoPrivateContentTest` enforces this.
 It collects the response types of the person's own routes, such as `/conversation` and `/practice-profile`.
 Then it walks the response of every instance-admin and workspace-admin handler, and fails when one of them reaches such a type.
 The test also fails when a class named for a removed admin view of one person, or for impersonation, exists.

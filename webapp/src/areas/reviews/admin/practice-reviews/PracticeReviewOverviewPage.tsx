@@ -44,6 +44,7 @@ export interface PracticeReviewOverviewPageProps {
 	banner?: ReactNode;
 	/** The Practices table's filters, as the route keeps them in the URL. */
 	practicesFilter?: PracticeCountsFilter;
+	showPractices?: boolean;
 }
 
 /**
@@ -66,6 +67,7 @@ export function PracticeReviewOverviewPage({
 	practices,
 	banner,
 	practicesFilter,
+	showPractices = false,
 }: PracticeReviewOverviewPageProps) {
 	const rangeDef = REVIEW_RANGE_DEFS[range];
 	const finished = finishedInRange(overview, scope);
@@ -152,12 +154,19 @@ export function PracticeReviewOverviewPage({
 			)}
 			{overview.status !== "error" && (
 				<Section
+					id="practice-review-counts"
 					title="Practices"
 					size="lg"
-					foldKey={`${OVERVIEW_FOLD}practices`}
-					description={`Practice outcomes ${rangeDef.during}. Personal reviews are excluded.`}
+					foldKey={showPractices ? undefined : `${OVERVIEW_FOLD}practices`}
+					description={`Practice outcomes ${rangeDef.during}.`}
 				>
-					<PracticeCountsTable state={overview} practices={practices} filter={practicesFilter} />
+					<PracticeCountsTable
+						state={overview}
+						workspaceSlug={workspaceSlug}
+						scope={scope}
+						practices={practices}
+						filter={practicesFilter}
+					/>
 				</Section>
 			)}
 		</div>

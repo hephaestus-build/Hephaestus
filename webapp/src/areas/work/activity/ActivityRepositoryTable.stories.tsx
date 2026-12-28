@@ -169,32 +169,16 @@ export const LongRepositoryPath = meta.story({
 			throw new Error("The repository identity has no row");
 		}
 		const issue = within(row).getByRole("img", { name: "9876 issues opened" });
-		await expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
-		await userEvent.tab();
-		await expect(scroller).toHaveFocus();
-		scroller.scrollLeft = scroller.scrollWidth;
-		await waitFor(() => {
-			void expect(scroller.scrollLeft).toBeGreaterThan(0);
-		});
-		await waitFor(() => {
-			const left = scroller.getBoundingClientRect().left + scroller.clientLeft;
-			void expect(Math.abs(name.getBoundingClientRect().left - left)).toBeLessThanOrEqual(1);
-			void expect(Math.abs(otherName.getBoundingClientRect().left - left)).toBeLessThanOrEqual(1);
-			void expect(issue.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-				name.getBoundingClientRect().right - 1,
-			);
-			void expect(issue.getBoundingClientRect().right).toBeLessThanOrEqual(
-				left + scroller.clientWidth + 1,
-			);
-		});
-		const path = within(name).getByText(NESTED_PATH);
-		await expect(path.getBoundingClientRect().width).toBeLessThanOrEqual(145);
-		await expect(path.getBoundingClientRect().height).toBeGreaterThan(
-			Number.parseFloat(getComputedStyle(path).lineHeight) * 2,
+		await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
+		await expect(otherName).toBeVisible();
+		await expect(issue.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			name.getBoundingClientRect().bottom,
 		);
+		const path = within(name).getByText(NESTED_PATH);
 		await expect(path.scrollHeight).toBeLessThanOrEqual(path.clientHeight + 1);
 		await expect(path.scrollWidth).toBeLessThanOrEqual(path.clientWidth + 1);
 		await expect(within(issue).getByText("9,876")).toBeVisible();
+		issue.scrollIntoView({ block: "center" });
 		const box = issue.getBoundingClientRect();
 		await expect(
 			issue.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),

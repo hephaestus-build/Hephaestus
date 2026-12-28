@@ -5,12 +5,14 @@ import {
 	getFeedbackModeRollupOptions,
 	getIntegrationCatalogOptions,
 	getWorkspaceOptions,
+	getWorkspaceSetupOptions,
 	listModelAssignmentsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
 import {
+	type FeedbackModeFact,
 	type FirstReviewFact,
 	type PracticeReviewsFact,
 	type RepositoriesFact,
@@ -21,6 +23,7 @@ import {
 } from "@/areas/workspaces/admin/settings/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
+import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { combineReadFailures } from "@/lib/panel-state";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
@@ -58,10 +61,7 @@ function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsF
 }
 
 /**
- * The facts of the setup summary, composed from the reads the admin pages already make. A read that
- * fails leaves its row unknown, never ready. For the admin Settings page only: a page that members
- * also open must not make admin reads, since one refused for a missing passkey confirmation sends
- * the reader away to confirm it.
+ * The admin setup facts come from the existing admin reads. A read failure leaves its row unknown.
  */
 export function useWorkspaceSetup(
 	workspaceSlug: string,
@@ -71,11 +71,22 @@ export function useWorkspaceSetup(
 	const workspaceQuery = useQuery({ ...getWorkspaceOptions({ path }), enabled });
 	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
 	const workspace = fresh(workspaceQuery);
-	const catalog = fresh(catalogQuery);
-	// The source-control connection: GitLab for a GitLab workspace, GitHub for every other.
-	const scmKind = workspace && (workspace.kind === "GITLAB" ? "GITLAB" : "GITHUB");
-	const entry = catalog?.find((candidate) => candidate.kind === scmKind);
-	const connectionId = entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined;
+
+	const setupQuery = useQuery({
+		...getWorkspaceSetupOptions({ path }),
+		enabled,
+		refetchInterval: (query) =>
+			query.state.data?.sources?.some(
+				(source) => source.usable && source.selected && !source.ready && !source.failed,
+			) === true
+				? SETUP_SYNC_POLL_MS
+				: false,
+	});
+	const connectionId = fresh(catalogQuery)?.find(
+		(candidate) =>
+			(candidate.kind === "GITHUB" || candidate.kind === "GITLAB") &&
+			candidate.connectionState === "ACTIVE",
+	)?.connectionId;
 	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
 		...getConnectionSyncStatusOptions({
@@ -83,8 +94,7 @@ export function useWorkspaceSetup(
 		}),
 		enabled: enabled && connectionId !== undefined,
 		refetchInterval: (query) =>
-			query.state.data !== undefined &&
-			inFlight(repositoriesFact(catalog, scmKind, query.state.data))
+			query.state.data !== undefined && inFlight(repositoriesFact(query.state.data))
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
@@ -102,6 +112,7 @@ export function useWorkspaceSetup(
 	const queries: UseQueryResult<unknown, unknown>[] = [
 		workspaceQuery,
 		catalogQuery,
+		setupQuery,
 		...(connectionId === undefined ? [] : [statusQuery]),
 		practicesQuery,
 		bindingsQuery,
@@ -129,21 +140,30 @@ export function useWorkspaceSetup(
 	if (finished !== undefined) {
 		firstReview = finished > 0 ? { status: "done" } : { status: "none" };
 	}
-	const practices = fresh(practicesQuery);
+	const practices = fresh(practicesQuery)?.filter(({ state }) => state === "ACTIVE");
+	const resultsOnly =
+		practices !== undefined &&
+		practices.length > 0 &&
+		practices.every(({ kind }) => !supportsPracticeFeedback(kind));
 	const rollup = fresh(rollupQuery);
+	let feedbackMode: FeedbackModeFact = { status: "unknown" };
+	if (rollup !== undefined) {
+		feedbackMode = resultsOnly ? { status: "results-only" } : { status: "known", ...rollup };
+	}
 	const facts: WorkspaceSetupFacts = {
-		repositories: repositoriesFact(catalog, scmKind, fresh(statusQuery)),
+		sources: fresh(setupQuery)?.sources,
+		repositories: repositoriesFact(fresh(statusQuery)),
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined
 				? { status: "unknown" }
 				: { status: "known", chosen: practices.length },
 		reviewModel,
-		feedbackMode: rollup === undefined ? { status: "unknown" } : { status: "known", ...rollup },
+		feedbackMode,
 		firstReview,
 	};
 	if (failure !== undefined && setupUnreadable(facts)) {
 		return failure;
 	}
-	return { status: "ready", facts };
+	return { status: "ready", facts, onRetry: failure?.onRetry };
 }

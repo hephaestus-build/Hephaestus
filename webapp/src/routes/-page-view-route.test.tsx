@@ -162,10 +162,12 @@ describe("the tabs of an entry", () => {
 		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
 	});
 
-	it("shows the directory and its management controls together for an admin", async () => {
+	it("links an admin from the directory to Manage people", async () => {
 		openAs("ADMIN", PEOPLE);
 		await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
-		await screen.findByRole("button", { name: "Edit list" }, ROUTE_RENDER_WAIT);
+		const manage = await screen.findByRole("link", { name: "Manage" }, ROUTE_RENDER_WAIT);
+		expect(manage.getAttribute("href")).toContain(`${PEOPLE}/manage`);
+		expect(screen.queryByRole("button", { name: "Edit list" })).toBeNull();
 	});
 });

@@ -51,6 +51,9 @@ function workspace(role: "MEMBER" | "ADMIN" = "MEMBER") {
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership(role))),
+		http.get("*/workspaces/acme/reviewed-work", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/reviewed-work/members", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/people/open-work", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/teams", () => HttpResponse.json([team])),
 		http.get("*/workspaces/acme/teams/21", () => HttpResponse.json(team)),
 		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
@@ -61,23 +64,64 @@ function workspace(role: "MEMBER" | "ADMIN" = "MEMBER") {
 }
 
 describe("People", () => {
-	it("keeps the existing Leave action for a team project when the team mentor is off", async () => {
-		workspace();
+	it("shows missing reviews across all time without a repository and carries the period to the person", async () => {
+		workspace("ADMIN");
+		const windows: URLSearchParams[] = [];
 		server.use(
-			http.get("*/workspaces/acme", () =>
-				HttpResponse.json({ ...workspaceListItem("acme"), teamMentorEnabled: false }),
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme", { providerType: undefined })]),
 			),
 			http.get("*/workspaces/acme/teams", () => HttpResponse.json([])),
-			http.get("*/workspaces/acme/team-projects/mine", () =>
-				HttpResponse.json([{ id: "wayfinding", name: "Wayfinding" }]),
-			),
 			http.get("*/workspaces/acme/people", () =>
-				HttpResponse.json({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 }),
+				HttpResponse.json({ content: [alex], totalElements: 1, totalPages: 1, page: 0, size: 10 }),
 			),
+			http.get("*/workspaces/acme/members", () =>
+				HttpResponse.json({ content: [], totalElements: 0, totalPages: 0, page: 0, size: 2 }),
+			),
+			http.get("*/workspaces/acme/reviewed-work/members", ({ request }) => {
+				windows.push(new URL(request.url).searchParams);
+				return HttpResponse.json([
+					{
+						account: { id: "814", displayName: "Sam Carter", identities: [], status: "ACTIVE" },
+						reviews: [],
+					},
+				]);
+			}),
 		);
-		renderRouteAt("/w/acme/people");
-		await screen.findByRole("button", { name: "Leave Team Wayfinding" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("link", { name: "Wayfinding" })).toBeNull();
+		renderRouteAt("/w/acme/people?range=all");
+		const missing = await screen.findByRole(
+			"button",
+			{ name: /No reviews in this period/u },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(windows[0]?.get("from")).toBe("1970-01-01T00:00:00.000Z");
+		await userEvent.setup().click(missing);
+		const link = await screen.findByRole<HTMLAnchorElement>("link", { name: "Sam Carter" });
+		expect(new URL(link.href).pathname).toBe("/w/acme/people/814");
+		expect(parseSearch(new URL(link.href).search).range).toBe("all");
+	});
+
+	it("keeps named review data off an instance admin's elevated view", async () => {
+		workspace("ADMIN");
+		const reads: string[] = [];
+		server.use(
+			http.get("*/workspaces/acme/members/me", () =>
+				HttpResponse.json({ ...ownMembership("ADMIN"), elevatedViaInstanceAdmin: true }),
+			),
+			http.get("*/workspaces/acme/people/814", () => HttpResponse.json({ ...alex, id: "814" })),
+			http.get("*/workspaces/acme/reviewed-work", ({ request }) => {
+				reads.push(request.url);
+				return HttpResponse.json({ content: [] });
+			}),
+			http.get("*/workspaces/acme/members", ({ request }) => {
+				reads.push(request.url);
+				return HttpResponse.json({ content: [] });
+			}),
+		);
+		renderRouteAt("/w/acme/people/814");
+		await screen.findByRole("link", { name: "Manage" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("heading", { name: "Hephaestus reviews" })).toBeNull();
+		expect(reads).toStrictEqual([]);
 	});
 
 	it("searches the whole roster and opens a person who has no work", async () => {
@@ -105,20 +149,23 @@ describe("People", () => {
 		await user.click(person);
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people/7"));
 		await screen.findByRole("heading", { name: "Alex Rivera" });
-		screen.getByText("No work to show.");
+		screen.getByText("No work to show");
 		expect(screen.queryByText("Feedback")).toBeNull();
 		expect(screen.queryByText("Included in reviews")).toBeNull();
 	});
 
 	it("keeps a failed roster read separate from teams", async () => {
 		workspace();
-		server.use(http.get("*/workspaces/acme/people", () => new HttpResponse(null, { status: 503 })));
+		server.use(
+			http.get("*/workspaces/acme/people", () => new HttpResponse(null, { status: 503 })),
+			http.get("*/workspaces/acme/activity/people", () => new HttpResponse(null, { status: 503 })),
+		);
 		const user = userEvent.setup();
-		renderRouteAt("/w/acme/people");
+		renderRouteAt("/w/acme/people?all=false");
 		await screen.findByRole("link", { name: "Telemetry" });
-		expect(screen.queryByText("We could not load people")).toBeNull();
+		expect(screen.queryByText("Couldn’t load people")).toBeNull();
 		await user.click(await screen.findByRole("radio", { name: "All people" }));
-		await screen.findByText("We could not load people");
+		await screen.findByText("Couldn’t load people");
 		await user.click(screen.getByRole("radio", { name: "Teams" }));
 		await screen.findByRole("link", { name: "Telemetry" });
 		expect(screen.queryByText("No people yet")).toBeNull();
@@ -172,8 +219,12 @@ describe("a team", () => {
 				return new HttpResponse(null, { status: 200 });
 			}),
 		);
-		renderRouteAt("/w/acme/teams/21");
-		await userEvent.setup().click(await screen.findByRole("button", { name: "Hide team" }));
+		renderRouteAt("/w/acme/teams/21?range=30d");
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole("link", { name: "Manage" }));
+		await user.click(await screen.findByRole("button", { name: "Hide team" }));
 		await screen.findByRole("button", { name: "Show team" });
+		const back = screen.getByRole<HTMLAnchorElement>("link", { name: "Back to Telemetry" });
+		expect(parseSearch(new URL(back.href).search).range).toBe("30d");
 	});
 });

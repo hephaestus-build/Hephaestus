@@ -1,7 +1,7 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { MemberReviewReadiness, WorkspaceOnboarding } from "@/api/types.gen";
+import type { MemberReviewReadiness, WorkSource, WorkspaceOnboarding } from "@/api/types.gen";
 import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
 import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
@@ -92,16 +92,16 @@ function derived({
 	onboarding = workspaceOnboarding(),
 	isAdmin = false,
 	workspaceSetupOpen,
+	sources,
 	workspaceSetupState = { status: "ready" },
-	workspaceProvider,
 }: {
 	blocker?: MemberReviewReadiness["blocker"];
 	latestStatus?: string;
 	onboarding?: WorkspaceOnboarding;
 	isAdmin?: boolean;
 	workspaceSetupOpen?: boolean;
+	sources?: WorkSource[];
 	workspaceSetupState?: LoadState;
-	workspaceProvider?: string;
 }): GetStartedState {
 	const readiness = { ...READY_REVIEW_READINESS, blocker };
 	const overview = {
@@ -112,9 +112,8 @@ function derived({
 	return getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
-		workspaceProvider,
 		onboarding: { state: { status: "ready" }, data: onboarding },
-		workspaceSetup: { state: workspaceSetupState, open: workspaceSetupOpen },
+		workspaceSetup: { state: workspaceSetupState, open: workspaceSetupOpen, sources },
 		review: {
 			state: { status: "ready" },
 			facts: reviewFromOverview(overview),
@@ -125,7 +124,7 @@ function derived({
 					reviewed: false,
 					adminLinks: isAdmin
 						? {
-								setupSummary: (label) => <a href="#admin-settings">{label}</a>,
+								overview: (label) => <a href="#overview">{label}</a>,
 								reviewScope: (label) => <a href="#review-scope">{label}</a>,
 							}
 						: undefined,
@@ -140,7 +139,7 @@ function derived({
 			conversation: anchor("#conversation"),
 			...(isAdmin
 				? {
-						adminSetup: anchor("#admin-settings"),
+						adminSetup: anchor("#overview"),
 						adminIntegration: (providerType: string) =>
 							anchor(`#admin-${providerType.toLowerCase()}`),
 					}
@@ -353,7 +352,7 @@ export const RequestOnlyAfterFailedReview = meta.story({
 
 /**
  * New workspace: an admin whose workspace has no practice that reviews anyone's work yet. The gap
- * is theirs to close, so the step is To do and Continue leads to the setup summary. A member of the
+ * is theirs to close, so the step is To do and Continue leads to Overview. A member of the
  * same workspace meets no such step.
  */
 export const AdminSetupGap = meta.story({
@@ -364,13 +363,13 @@ export const AdminSetupGap = meta.story({
 		await expect(opened.getByText("No practice here reviews your work yet")).toBeVisible();
 		await expect(
 			opened.getByRole("link", { name: "Continue: Your first practice review" }),
-		).toHaveAttribute("href", "#admin-settings");
+		).toHaveAttribute("href", "#overview");
 	},
 });
 
 /**
- * New workspace: an admin whose workspace has no GitHub or GitLab connection yet, by the server's
- * own fact. The step comes first, so Continue leads to the setup summary.
+ * New workspace: an admin whose workspace has no source of work yet, by the server's
+ * own fact. The step comes first, so Continue leads to Overview.
  */
 export const AdminWorkspaceSetup = meta.story({
 	args: {
@@ -383,10 +382,10 @@ export const AdminWorkspaceSetup = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
 		const opened = await card();
 		const setup = within(opened.getByRole("list", { name: "Set up" }));
-		await expect(setup.getByText(/^Connect GitHub or GitLab/u)).toBeVisible();
+		await expect(setup.getByText(/^Connect a source/u)).toBeVisible();
 		await expect(
 			opened.getByRole("link", { name: "Continue: Set up the workspace" }),
-		).toHaveAttribute("href", "#admin-settings");
+		).toHaveAttribute("href", "#overview");
 	},
 });
 
@@ -500,5 +499,29 @@ export const NarrowEntry = meta.story({
 		await expectNoOverflowingElement();
 		await userEvent.click(canvas.getByRole("button", { name: "Hide Get started" }));
 		await expect(args.onHide).toHaveBeenCalledOnce();
+	},
+});
+
+export const FirstCollectionSync = meta.story({
+	args: {
+		state: derived({
+			isAdmin: true,
+			workspaceSetupOpen: true,
+			sources: [
+				{
+					provider: "OUTLINE",
+					active: true,
+					usable: true,
+					selected: true,
+					ready: false,
+					failed: false,
+				},
+			],
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
+		const opened = await card();
+		await expect(opened.getByText("Syncing work from Outline for the first time.")).toBeVisible();
 	},
 });

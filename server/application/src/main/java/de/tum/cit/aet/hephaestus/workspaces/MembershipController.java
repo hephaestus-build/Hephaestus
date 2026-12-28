@@ -13,14 +13,18 @@ import de.tum.cit.aet.hephaestus.accounts.auth.validation.AccountId;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch.MemberFilter;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AppointOwnerRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.MemberAiChoicesDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO.MemberChoiceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -57,6 +61,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class MembershipController {
 
     private final MembershipService workspaceMembershipService;
+    private final MemberAdminQuery adminQuery;
     private final AccountReferenceService accounts;
     private final MembershipReviewSelection selections;
     private final OwnerAppointmentService ownerAppointments;
@@ -94,6 +99,15 @@ public class MembershipController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/ai-choices")
+    @RequireWorkspaceAdminMembership
+    @Operation(
+            operationId = "getMemberAiChoices",
+            summary = "Count the AI choices of current members with active accounts")
+    public MemberAiChoicesDTO aiChoices(WorkspaceContext context) {
+        return adminQuery.aiChoices(context.id());
+    }
+
     @GetMapping
     @RequireAtLeastWorkspaceAdmin
     @Operation(
@@ -110,9 +124,13 @@ public class MembershipController {
             @RequestParam(defaultValue = "false") boolean hidden,
             @RequestParam(defaultValue = "false") boolean former,
             @RequestParam(defaultValue = "false") boolean withoutTeam,
+            @RequestParam(required = false) @Nullable MemberFilter filter,
+            @Parameter(schema = @Schema(type = "string")) @RequestParam(required = false) @Positive @Nullable
+                    Long accountId,
             @ParameterObject @PageableDefault(size = 50, sort = "joinedAt") Pageable pageable) {
-        var page = workspaceMembershipService.listMembers(
-                context.id(), q, team, active, hidden, former, withoutTeam, pageable);
+        var listing = adminQuery.adminMembers(
+                context.id(), q, team, active, hidden, former, withoutTeam, filter, accountId, pageable);
+        var page = listing.page();
         var accountIds = page.getContent().stream()
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
                 .toList();
@@ -126,7 +144,8 @@ public class MembershipController {
                 Objects.requireNonNull(references.get(member.getAccountId())),
                 selectable.contains(member.getAccountId()),
                 inScope.contains(member.getAccountId()),
-                answered.get(Objects.requireNonNull(member.getAccountId()))))));
+                answered.get(Objects.requireNonNull(member.getAccountId())),
+                listing.choices().get(member.getAccountId())))));
     }
 
     @PostMapping("/assign")
@@ -250,7 +269,8 @@ public class MembershipController {
                 selections.peopleScopeAdmits(workspaceId, selectable).contains(accountId),
                 workspaceMembershipService
                         .publicActivityAnswered(workspaceId, List.of(member))
-                        .get(accountId));
+                        .get(accountId),
+                null);
     }
 
     private WorkspaceMembershipDTO toDTO(
@@ -259,16 +279,19 @@ public class MembershipController {
             AccountRefDTO account,
             boolean eligible,
             boolean inScope,
-            @Nullable Boolean publicActivityAnswered) {
+            @Nullable Boolean publicActivityAnswered,
+            @Nullable MemberChoiceDTO choice) {
         return new WorkspaceMembershipDTO(
                 account,
                 role,
+                role != member.getRole(),
                 member.getRoleSource(),
                 member.getJoinedAt(),
                 member.getLeftAt(),
                 member.isHidden(),
                 eligible,
                 inScope,
-                publicActivityAnswered);
+                publicActivityAnswered,
+                choice);
     }
 }

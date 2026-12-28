@@ -39,6 +39,7 @@ export function memberRepositoryState(
 }
 
 export interface PersonActivitySectionsProps {
+	collapseEarlier?: boolean;
 	/** The heading level of the sections: 2 on a page, 3 in a drawer level under its title. */
 	level: 2 | 3;
 	period: ActivityPeriod;
@@ -60,6 +61,7 @@ export interface PersonActivitySectionsProps {
  * in each repository, and the timeline of the work itself.
  */
 export function PersonActivitySections({
+	collapseEarlier,
 	level,
 	period,
 	periodActions,
@@ -122,7 +124,7 @@ export function PersonActivitySections({
 						{repositories.status === "error" && (
 							<QueryErrorAlert
 								error={repositories.error}
-								title="We could not load repository counts"
+								title="Couldn’t load repository counts"
 								pending={repositories.pending}
 								onRetry={repositories.onRetry}
 							/>
@@ -141,6 +143,7 @@ export function PersonActivitySections({
 			>
 				<ActivityWorkLog
 					state={workLog}
+					collapseEarlier={collapseEarlier}
 					feedbackLink={feedbackLink}
 					providerType={providerType}
 					subject={subject}

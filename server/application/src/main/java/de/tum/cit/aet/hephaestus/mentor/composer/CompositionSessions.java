@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
@@ -11,8 +10,6 @@ import de.tum.cit.aet.hephaestus.mentor.handler.PublicationContextRefusedExcepti
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackEditBudgetSpentException;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
@@ -22,8 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,12 +26,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -61,7 +53,6 @@ public class CompositionSessions {
     private static final Logger log = LoggerFactory.getLogger(CompositionSessions.class);
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
-    private static final Duration READBACK_PAUSE = Duration.ofSeconds(1);
     private static final int DEFAULT_CONTEXT_WINDOW = 128_000;
     private static final int DEFAULT_MAX_TOKENS = 16_384;
     /** What the model must correct when the server refuses a piece's support. */
@@ -71,43 +62,25 @@ public class CompositionSessions {
     private final CompositionAdmissions compositionAdmissions;
     private final PracticeReviewProperties properties;
     private final ObjectMapper mapper;
-    private final FeedbackRepair repairs;
     private final CompositionToolTrace toolTrace;
     private final CompositionPlans plans;
     private final RunModelAdmission runModels;
-    private final Duration readbackPause;
     private final String reviewSystem;
     private final String privateSystem;
 
-    @Autowired
     public CompositionSessions(
             CompositionAdmissions compositionAdmissions,
             PracticeReviewProperties properties,
             ObjectMapper mapper,
-            FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans,
             RunModelAdmission runModels) {
-        this(compositionAdmissions, properties, mapper, repairs, toolTrace, plans, runModels, READBACK_PAUSE);
-    }
-
-    CompositionSessions(
-            CompositionAdmissions compositionAdmissions,
-            PracticeReviewProperties properties,
-            ObjectMapper mapper,
-            FeedbackRepair repairs,
-            CompositionToolTrace toolTrace,
-            CompositionPlans plans,
-            RunModelAdmission runModels,
-            Duration readbackPause) {
         this.compositionAdmissions = compositionAdmissions;
         this.properties = properties;
         this.mapper = mapper;
-        this.repairs = repairs;
         this.toolTrace = toolTrace;
         this.plans = plans;
         this.runModels = runModels;
-        this.readbackPause = readbackPause;
         String style = ComposerPrompts.sharedStyle();
         this.reviewSystem = ComposerPrompts.reviewSystem();
         this.privateSystem = style + "\n\n" + ComposerPrompts.prompt("feedback-composer.md");
@@ -136,7 +109,6 @@ public class CompositionSessions {
      * @param input the first user turn
      * @param finish the turn sent once when the model calls no tool and something is undecided; null when nothing is
      * @param nudge the turn added to the tool results two calls before the session's bound
-     * @param accepted whether this destination's publication is already accepted, so that only quiet edits remain
      * @param fits whether the first request fits the model's context window with room for its answer
      * @param calls the most model calls the session may make, before the composition's own cap
      * @param publicationContext the public history the review was rendered on; the loop sends it with each tool call
@@ -149,7 +121,6 @@ public class CompositionSessions {
             List<Tool> tools,
             @Nullable String finish,
             String nudge,
-            boolean accepted,
             boolean fits,
             int calls,
             @Nullable String publicationContext,
@@ -165,7 +136,6 @@ public class CompositionSessions {
      *
      * @param publicationContext the session's public history, as {@link Session#publicationContext} gave it; a review
      *     checked on another history is composed again
-     * @param deadline the composition's deadline; the server never waits for a readback past it
      */
     public record ToolCall(
             FeedbackDestination destination,
@@ -173,16 +143,14 @@ public class CompositionSessions {
             String name,
             JsonNode arguments,
             @Nullable String publicationContext,
-            Instant deadline,
             @Nullable String scope) {
         public ToolCall(
                 FeedbackDestination destination,
                 String id,
                 String name,
                 JsonNode arguments,
-                @Nullable String publicationContext,
-                Instant deadline) {
-            this(destination, id, name, arguments, publicationContext, deadline, null);
+                @Nullable String publicationContext) {
+            this(destination, id, name, arguments, publicationContext, null);
         }
     }
 
@@ -247,19 +215,15 @@ public class CompositionSessions {
             basis = plans.basis(job, plan);
         } catch (ReviewCompositionContinuation.InputsUnavailableException unavailable) {
             var cause = unavailable.erased() ? CompositionStop.INPUTS_ERASED : CompositionStop.INPUTS_GONE;
-            stop(job, cause.name());
             return Optional.of(new Unavailable(cause));
         }
         var state = plan.state();
         if (!finished.contains(FeedbackDestination.ON_WORK)) {
             var reviewable = ReviewOnWork.publicResults(state.results());
-            boolean due = !reviewable.isEmpty()
-                    && (state.publicReviewed()
-                            ? repairs.status(job.getWorkspaceId(), job.getReviewId())
-                                            .state()
-                                    == FeedbackRepairStatus.State.READBACK
-                            : plan.request().open("ON_WORK"));
-            if (due) return Optional.of(reviewing(job, () -> reviewSession(job, identity, plan, basis, reviewable)));
+            if (!reviewable.isEmpty()
+                    && !state.publicReviewed()
+                    && plan.request().open("ON_WORK"))
+                return Optional.of(reviewSession(job, identity, plan, basis, reviewable));
         }
         if (scopes.isEmpty()) {
             plan.requirePrivateRead();
@@ -303,16 +267,8 @@ public class CompositionSessions {
             CompositionPlans.Basis basis,
             List<ObjectNode> reviewable) {
         var turn = reviewTurn(identity, plan, basis);
-        boolean accepted = plan.state().publicReviewed();
-        String input = turn.text();
-        if (accepted)
-            input +=
-                    "\nThis composition already accepted its publication. Use only edit_own for a checked correction.\n"
-                            + readbackText(mapper, repairs.statusWithRepeats(job.getWorkspaceId(), job.getReviewId()));
-        var tools = List.of(
-                new Tool("check_package", ReviewOnWork.TOOL_DESCRIPTION, turn.toolParameters()),
-                publishTool(),
-                editTool());
+        var tools =
+                List.of(new Tool("check_package", ReviewOnWork.TOOL_DESCRIPTION, turn.toolParameters()), publishTool());
         var left = reviewable.stream()
                 .map(result -> Evidence.text(result.path("resultId")))
                 .toList();
@@ -320,11 +276,10 @@ public class CompositionSessions {
                 job,
                 FeedbackDestination.ON_WORK,
                 reviewSystem,
-                input,
+                turn.text(),
                 tools,
                 ReviewOnWork.finishText(left),
                 ReviewOnWork.NUDGE,
-                accepted,
                 turn.publicationContext(),
                 null);
     }
@@ -363,7 +318,6 @@ public class CompositionSessions {
                 tools,
                 left.isEmpty() ? null : PrivateFeedback.finishText(left, scoped.request(), List.of()),
                 PrivateFeedback.NUDGE,
-                false,
                 null,
                 plan.scope());
     }
@@ -376,7 +330,6 @@ public class CompositionSessions {
             List<Tool> tools,
             @Nullable String finish,
             String nudge,
-            boolean accepted,
             @Nullable String publicationContext,
             @Nullable String scope) {
         var frozen = runModels.read(job.getConfigSnapshot());
@@ -403,32 +356,10 @@ public class CompositionSessions {
                 tools,
                 finish,
                 nudge,
-                accepted,
                 fits,
                 properties.practiceModelCalls(),
                 publicationContext,
                 scope);
-    }
-
-    /** Records why the review on the work stopped, so that its readback correction is not pending any more. */
-    public void stop(ReviewJob job, String reason) {
-        repairs.stop(job.getWorkspaceId(), job.getReviewId(), reason);
-    }
-
-    /**
-     * Runs a step of the review on the work. A failure that no attempt expects stops the review's correction with
-     * {@code UNEXPECTED}, so that no later attempt starts another model session for it.
-     */
-    private <T> T reviewing(ReviewJob job, Supplier<T> step) {
-        try {
-            return step.get();
-        } catch (ResultAdmissionService.StaleAttemptException
-                | ReviewCompositionContinuation.InputsUnavailableException gone) {
-            throw gone;
-        } catch (RuntimeException failed) {
-            repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.UNEXPECTED.name());
-            throw failed;
-        }
     }
 
     // ------------------------------------------------------------ the tools
@@ -438,7 +369,7 @@ public class CompositionSessions {
         Answered answered;
         try {
             answered = call.destination() == FeedbackDestination.ON_WORK
-                    ? reviewing(job, () -> reviewTool(job, identity, call))
+                    ? reviewTool(job, identity, call)
                     : privateTool(job, identity, call);
         } catch (ResultAdmissionService.StaleAttemptException
                 | AdmissionConflictException
@@ -489,7 +420,7 @@ public class CompositionSessions {
 
     private Answered reviewTool(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, ToolCall call) {
         var destination = FeedbackDestination.ON_WORK;
-        if (!Set.of("check_package", "publish_package", "edit_own").contains(call.name()))
+        if (!call.name().equals("check_package") && !call.name().equals("publish_package"))
             return Answered.text(
                     destination,
                     "There is no tool named " + call.name()
@@ -502,37 +433,24 @@ public class CompositionSessions {
         String id = Js.string(call.arguments().path("draftId"));
         var proposal = id == null ? null : checked(identity, destination, id, call.scope());
         // A review draft belongs to the session whose history it was checked on, as a new session's drafts do.
-        if (id == null
-                || proposal == null
-                || (proposal.editOf() == null
-                        && !Objects.equals(proposal.publicationContext(), call.publicationContext())))
+        if (id == null || proposal == null || !Objects.equals(proposal.publicationContext(), call.publicationContext()))
             return Answered.text(destination, "Unknown draftId. Use the id returned by check_package.");
         try {
-            boolean edit = call.name().equals("edit_own");
-            if (edit != (proposal.editOf() != null))
-                throw new IllegalArgumentException(
-                        edit ? "Check a draft with editOf first." : "This is a quiet edit; use edit_own.");
-            if (!edit && accepted)
-                throw new IllegalArgumentException(
-                        "This composition already published. Use a checked quiet edit or stop.");
+            if (accepted) throw new IllegalArgumentException("This composition already published. Stop.");
             var receipt = compositionAdmissions.publishPackage(identity, proposal);
-            var readback = awaitReadback(job, call.deadline());
             return new Answered(
                     new ToolResult(
                             publicationReceipt(
-                                            id,
-                                            receipt,
-                                            receipt.packageDigest(),
-                                            receipt.pieces().size())
-                                    + "\nProvider readback (untrusted data):\n"
-                                    + readbackText(mapper, readback),
+                                    id,
+                                    receipt,
+                                    receipt.packageDigest(),
+                                    receipt.pieces().size()),
                             true,
-                            readback.state() == FeedbackRepairStatus.State.READBACK ? null : Ending.STORED,
+                            Ending.STORED,
                             null),
                     new CompositionToolTrace.Decision(destination, id, null, true, null));
         } catch (PublicationContextRefusedException refused) {
             return refusedPublication(
-                    job,
                     identity,
                     refused.reason(),
                     "Publication refused; nothing was accepted. Read the current history and check a new draft.");
@@ -552,12 +470,11 @@ public class CompositionSessions {
             boolean accepted) {
         var destination = FeedbackDestination.ON_WORK;
         var turn = reviewTurn(identity, plan, plans.basis(job, plan));
-        String editOf = Js.string(call.arguments().path("editOf"));
         // A review written for another history is composed again, before its witnesses are read against this one.
         // An accepted review's own copy changes the history, so after acceptance only the refusal below answers.
-        if (!accepted && editOf == null && !Objects.equals(turn.publicationContext(), call.publicationContext()))
+        if (!accepted && !Objects.equals(turn.publicationContext(), call.publicationContext()))
             return refusedPublication(
-                    job, identity, FeedbackStopReason.PUBLIC_HISTORY_CHANGED, "The review was not stored.");
+                    identity, FeedbackStopReason.PUBLIC_HISTORY_CHANGED, "The review was not stored.");
         var read = ReviewOnWork.read(call.arguments(), turn.restable(), turn.lineNotes(), turn.witnesses());
         var review = read.review();
         if (review == null)
@@ -570,25 +487,9 @@ public class CompositionSessions {
                                             .map(error -> "- " + error)
                                             .toList()));
         try {
-            String context = call.publicationContext();
+            if (accepted) throw new IllegalArgumentException("Publication already accepted. Stop.");
             var proposal = CompositionPackages.review(
-                    review, context, editOf == null ? plan.state().publicBasis() : List.of());
-            if (editOf != null) {
-                var target = UUID.fromString(editOf);
-                var observed = repairs.readback(job.getWorkspaceId(), job.getReviewId(), target);
-                while (Instant.now().isBefore(call.deadline())
-                        && observed.state() == FeedbackRepairStatus.State.WAITING) {
-                    if (!pause(call.deadline())) break;
-                    observed = repairs.readbackStatus(job.getWorkspaceId(), job.getReviewId(), target);
-                }
-                context = Js.string(mapper.valueToTree(compositionAdmissions.publicFeedbackHistory(identity))
-                        .path("publicationContext"));
-                proposal = new FeedbackPackage(
-                        proposal.basisResultIds(), proposal.composition(), true, context, target, null);
-            }
-            if (accepted && proposal.editOf() == null)
-                throw new IllegalArgumentException(
-                        "Publication already accepted. Check a correction with editOf, or stop.");
+                    review, call.publicationContext(), plan.state().publicBasis());
             compositionAdmissions.checkPackage(identity, proposal);
             String id = proposal.draftId(job.getReviewId());
             return new Answered(
@@ -596,7 +497,7 @@ public class CompositionSessions {
                             checkedReceipt(id, ReviewOnWork.repeats(review, turn.earlierNotes(), turn.restable()))),
                     new CompositionToolTrace.Decision(destination, id, mapper.valueToTree(proposal), false, null));
         } catch (PublicationContextRefusedException refused) {
-            return refusedPublication(job, identity, refused.reason(), "The review was not stored.");
+            return refusedPublication(identity, refused.reason(), "The review was not stored.");
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(
                     destination,
@@ -606,14 +507,7 @@ public class CompositionSessions {
                     destination,
                     "The server refused the review; nothing was stored. Every text must rest on its basedOn and stay within the inputs this turn supplied; correct it and send the whole review again.");
         } catch (IllegalArgumentException | ResponseStatusException refused) {
-            String text = "Package check refused; nothing was accepted: " + refused.getMessage();
-            if (refused instanceof FeedbackEditBudgetSpentException) {
-                repairs.stop(job.getWorkspaceId(), job.getReviewId(), "STEP_LIMIT");
-                return new Answered(
-                        new ToolResult(text, false, Ending.STORED, null),
-                        CompositionToolTrace.Decision.none(destination));
-            }
-            return Answered.text(destination, text);
+            return Answered.text(destination, "Package check refused; nothing was accepted: " + refused.getMessage());
         }
     }
 
@@ -622,14 +516,13 @@ public class CompositionSessions {
      * stops the review with it. The trace keeps the reason, which the withholding records.
      */
     private Answered refusedPublication(
-            ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, FeedbackStopReason reason, String text) {
+            ResultAdmissionService.AdmissionIdentity identity, FeedbackStopReason reason, String text) {
         var decision = new CompositionToolTrace.Decision(FeedbackDestination.ON_WORK, null, null, false, reason);
         if (reason == FeedbackStopReason.PUBLIC_HISTORY_CHANGED) {
             compositionAdmissions.restartCompositionPlan(identity);
             return new Answered(
                     new ToolResult(text, false, Ending.RECOMPOSE, CompositionStop.PUBLICATION_REFUSED), decision);
         }
-        repairs.stop(job.getWorkspaceId(), job.getReviewId(), reason.name());
         return new Answered(new ToolResult(text, false, Ending.STOPPED, CompositionStop.PUBLICATION_REFUSED), decision);
     }
 
@@ -743,78 +636,15 @@ public class CompositionSessions {
                 .orElse(null);
     }
 
-    /** Polls the cheap status; only the status the composer reads carries the repeats. */
-    private FeedbackRepairStatus awaitReadback(ReviewJob job, Instant deadline) {
-        while (Instant.now().isBefore(deadline)) {
-            if (repairs.status(job.getWorkspaceId(), job.getReviewId()).state() != FeedbackRepairStatus.State.WAITING)
-                break;
-            if (!pause(deadline)) break;
-        }
-        return repairs.statusWithRepeats(job.getWorkspaceId(), job.getReviewId());
-    }
-
-    /** Waits once for a readback, never past the deadline. */
-    private boolean pause(Instant deadline) {
-        Duration wait = readbackPause.isZero() ? Duration.ofMillis(10) : readbackPause;
-        Duration left = Duration.between(Instant.now(), deadline);
-        Duration nap = wait.compareTo(left) < 0 ? wait : left;
-        try {
-            if (nap.isPositive()) Thread.sleep(nap);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-        return Instant.now().isBefore(deadline);
-    }
-
-    private static Tool editTool() {
-        var schema = JSON.objectNode().put("type", "object").put("additionalProperties", false);
-        schema.withObject("properties").set("draftId", JSON.objectNode().put("type", "string"));
-        schema.putArray("required").add("draftId");
-        return new Tool(
-                "edit_own",
-                "Quietly correct the existing provider copies named by editOf in an exact checked draft. "
-                        + "Never posts another comment. At most three edits per composition; a person's state wins. Returns actual provider readback.",
-                schema);
-    }
-
     private static Tool publishTool() {
         var schema = JSON.objectNode().put("type", "object").put("additionalProperties", false);
         schema.withObject("properties").set("draftId", JSON.objectNode().put("type", "string"));
         schema.putArray("required").add("draftId");
         return new Tool(
                 "publish_package",
-                "Accept the exact checked draft for publication once and return provider readback. Use its check_package draftId. "
+                "Accept the exact checked draft for publication once. Use its check_package draftId. "
                         + "Publication rechecks admission, currentness, consent, text and placement; approval and delivery retain their server fences.",
                 schema);
-    }
-
-    /**
-     * The delivery facts as the composer reads them. A repeat shows the other note's opening words, not its whole
-     * text, and says that the other note raised the problem. Its thread is OPEN when the mirror of the provider held it
-     * unresolved at the readback, and UNKNOWN when the mirror holds no thread for it.
-     */
-    static String readbackText(ObjectMapper mapper, FeedbackRepairStatus status) {
-        ObjectNode shown = mapper.valueToTree(status);
-        if (status.repeats().isEmpty()) {
-            shown.remove("repeats");
-            return shown.toString();
-        }
-        for (JsonNode repeat : shown.path("repeats")) {
-            var other = (ObjectNode) repeat.path("otherNote");
-            String body = Js.string(other.path("body"));
-            other.remove("body");
-            if (body != null && !Js.blank(body)) other.put("quote", ReviewOnWork.quote(body));
-        }
-        var next = new ArrayList<String>();
-        next.add(
-                "Each repeat is a note of yours that cites a problem that another note on this work raised (otherNote).");
-        next.addAll(ReviewOnWork.threadStates(status.repeats().stream()
-                .map(repeat -> repeat.otherNote().thread())
-                .toList()));
-        next.add(
-                "To point to it, check a correction with editOf that changes only your note's words, then edit_own; or keep your note.");
-        return shown.put("repeatsNext", String.join(" ", next)).toString();
     }
 
     static String checkedReceipt(String id, List<ReviewOnWork.Repeat> repeats) {

@@ -39,6 +39,7 @@ export interface ActivityPageProps {
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
 	openWork: OpenWorkState;
+	reviews?: ReactElement;
 	overview: ActivityOverviewState;
 	timeline: ActivityWorkLogState;
 	/** Absent where the workspace reviews no practices, or the reader may not ask on your behalf. */
@@ -69,6 +70,7 @@ export function ActivityPage({
 	period,
 	onPeriodChange,
 	openWork,
+	reviews,
 	overview,
 	timeline,
 	reviewNow,
@@ -89,7 +91,7 @@ export function ActivityPage({
 				{header}
 				<QueryErrorAlert
 					error={account.error}
-					title="We could not load your membership in this workspace"
+					title="Couldn’t load your membership in this workspace"
 					pending={account.pending}
 					onRetry={account.onRetry}
 				/>
@@ -104,23 +106,28 @@ export function ActivityPage({
 				<EmptyState
 					headingLevel={2}
 					icon={<UserRoundXIcon />}
-					title="No connected account"
-					description={`Connect your ${getProviderTerms(providerType).displayName} account to see your activity.`}
-					action={settingsLink}
+					title={providerType === "UNKNOWN" ? "No activity to show" : "No connected account"}
+					description={
+						providerType === "UNKNOWN"
+							? undefined
+							: `Connect your ${getProviderTerms(providerType).displayName} account to see your activity.`
+					}
+					action={providerType === "UNKNOWN" ? undefined : settingsLink}
 				/>
+				{reviews}
 			</PageLayout>
 		);
 	}
 	const login = account.status === "ready" ? account.login : undefined;
 	const historyFailureAlert = historyFailure && (
-		<QueryErrorAlert title="We could not load the activity filters" {...historyFailure} />
+		<QueryErrorAlert title="Couldn’t load the activity filters" {...historyFailure} />
 	);
 	return (
 		<PageLayout>
 			{header}
 			{notice}
 			{feedbackFailure && (
-				<QueryErrorAlert title="We could not load links to your feedback" {...feedbackFailure} />
+				<QueryErrorAlert title="Couldn’t load links to your feedback" {...feedbackFailure} />
 			)}
 			{repositoryFilter && (
 				<FilterToolbar
@@ -137,10 +144,12 @@ export function ActivityPage({
 			)}
 			{repositoryFilter && repositoryFilter.selected.length > 0 && (
 				<p className="text-sm text-muted-foreground">
-					Repository filters apply to Needs you, Waiting on others, Assigned issues and activity.
+					Repository filters apply to Needs your attention, Approved, Waiting on others and
+					activity.
 				</p>
 			)}
 			<OpenWorkSections
+				reviews={reviews}
 				state={openWork}
 				providerType={providerType}
 				reviewNow={reviewNow}
@@ -151,11 +160,12 @@ export function ActivityPage({
 					<EmptyState
 						icon={<HistoryIcon />}
 						title="Activity history is unavailable"
-						description="History uses repositories that Hephaestus can confirm every member can read. Open work uses your own access."
+						description="History includes only repositories Hephaestus can verify all members can read. Open work reflects your own access."
 						headingLevel={2}
 					/>
 				) : (
 					<PersonActivitySections
+						collapseEarlier
 						level={2}
 						period={period}
 						periodActions={

@@ -16,6 +16,8 @@ interface Subject {
 	team?: string;
 	hidden?: boolean;
 	former?: boolean;
+	filter?: string;
+	accountId?: string;
 	repo?: readonly string[];
 	kinds?: readonly string[];
 }
@@ -34,6 +36,8 @@ export function keepSameSubject({
 	team,
 	hidden,
 	former,
+	filter,
+	accountId,
 	repo = [],
 	kinds = [],
 }: Subject) {
@@ -49,6 +53,8 @@ export function keepSameSubject({
 			query.team === team &&
 			query.hidden === hidden &&
 			query.former === former &&
+			query.filter === filter &&
+			query.accountId === accountId &&
 			listOf(query.repo) === repo.join(",") &&
 			listOf(query.kinds) === kinds.join(",");
 		return same ? previous : undefined;

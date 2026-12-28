@@ -11,7 +11,11 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.DirectoryWorkDTO.OpenItemDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.ActivityWorkReferenceDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
@@ -277,6 +281,68 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         return scope.publicOnly()
                 ? findPublicPerson(scope, range, person, own)
                 : findInternalPerson(scope, range, person, own);
+    }
+
+    /** The caller supplies only the current page of members and repositories that every member can read. */
+    @Query(value = """
+        SELECT person.id AS actorId, w.issue_type AS type, r.name_with_owner AS repository,
+            w.number, w.title, w.html_url AS htmlUrl, w.id AS sourceId, w.provider_id AS providerId,
+            w.created_at AS openedAt, coalesce(w.is_draft, false) AS draft, w.review_decision AS reviewDecision
+        FROM "user" person CROSS JOIN LATERAL (
+            SELECT work.* FROM issue work
+            WHERE work.repository_id IN (:#{#scope.repositoryIds()}) AND work.state='OPEN'
+              AND work.provider_id=person.provider_id AND work.deleted_at IS NULL
+              AND ((work.issue_type='PULL_REQUEST' AND work.author_id=person.id)
+                OR (work.issue_type='ISSUE' AND EXISTS (
+                    SELECT 1 FROM issue_assignee a WHERE a.issue_id=work.id AND a.user_id=person.id)))
+            ORDER BY work.updated_at DESC NULLS LAST, work.id DESC LIMIT :limit
+        ) w
+        JOIN repository r ON r.id=w.repository_id
+        WHERE person.id IN (:people)
+        ORDER BY person.id, w.updated_at DESC NULLS LAST, w.id DESC
+        """, nativeQuery = true)
+    List<OpenRow> openByPerson(
+            @Param("scope") ActivityScope scope, @Param("people") Collection<Long> people, @Param("limit") int limit);
+
+    interface OpenRow {
+        long getActorId();
+
+        String getType();
+
+        String getRepository();
+
+        Integer getNumber();
+
+        String getTitle();
+
+        @Nullable
+        String getHtmlUrl();
+
+        long getSourceId();
+
+        long getProviderId();
+
+        @Nullable
+        Instant getOpenedAt();
+
+        boolean getDraft();
+
+        @Nullable
+        String getReviewDecision();
+
+        default OpenItemDTO item(List<ReviewerDTO> reviewers) {
+            String decision = getReviewDecision();
+            return new OpenItemDTO(
+                    WorkItemType.valueOf(getType()),
+                    getRepository(),
+                    getNumber(),
+                    getTitle(),
+                    getHtmlUrl(),
+                    reviewers,
+                    getOpenedAt(),
+                    getDraft(),
+                    decision == null ? null : ReviewDecision.valueOf(decision));
+        }
     }
 
     /**

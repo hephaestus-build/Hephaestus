@@ -1,3 +1,4 @@
+import { BrainCircuit } from "lucide-react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -69,4 +70,46 @@ export const WithSetup = attention.story({
 			/>
 		</PageLayout>
 	),
+});
+
+export const LinkedStatus = attention.story({
+	render: () => (
+		<OverviewStatus
+			title="Workspace settings"
+			rows={[
+				{
+					id: "models",
+					label: "AI models",
+					value: "GPT-4o mini · $41 of $100 this month",
+					icon: BrainCircuit,
+					link: <a href="#models" />,
+				},
+			]}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /AI models.*GPT-4o mini/u })).toHaveAttribute(
+			"href",
+			"#models",
+		);
+	},
+});
+
+export const DecisionPending = attention.story({
+	args: {
+		decisions: [
+			{
+				id: "update",
+				title: "Practice update · Describe what changed and why",
+				action: <InlineLink href="#update">Review update</InlineLink>,
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.getByRole("link", { name: "Review update" })).toHaveAttribute(
+			"href",
+			"#update",
+		);
+	},
 });

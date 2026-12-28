@@ -88,7 +88,7 @@ class CreatePracticeTool implements McpTool {
 
     private static String kinds(ItemDescriptorRegistry items) {
         return items.all().stream()
-                .map(item -> item.kind().value() + " (" + item.displayName() + ")")
+                .map(item -> item.kind().value() + " (" + item.words().displayName() + ")")
                 .sorted()
                 .collect(Collectors.joining(", "));
     }

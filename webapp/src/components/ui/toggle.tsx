@@ -19,7 +19,6 @@ const toggleVariants = cva(
 				chip: `${TOGGLE_BASE} rounded-full p-0 data-pressed:ring-2 data-pressed:ring-primary data-pressed:ring-offset-1`,
 				filled: `${TOGGLE_BASE} p-0 text-muted-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:hover:bg-primary data-pressed:hover:text-primary-foreground`,
 				action: buttonVariants({ variant: "action", size: null }),
-				chart: `${TOGGLE_BASE} items-end gap-0 rounded px-px py-1`,
 				button: buttonVariants({ variant: "outline", size: null }),
 				quiet: buttonVariants({ variant: "quiet", size: null }),
 			},
@@ -37,7 +36,6 @@ const toggleVariants = cva(
 				lg: "min-h-10 min-w-10 px-3",
 				icon: "size-9",
 				"icon-sm": "size-7 rounded-[min(var(--radius-md),12px)]",
-				chart: "min-w-3 flex-1",
 			},
 		},
 		compoundVariants: [

@@ -75,7 +75,12 @@ import {
 } from "@/lib/workspace-roles";
 
 import { PendingMembers, useMemberPending } from "./pending-members";
-import type { WorkspaceMemberRow } from "./workspace-members";
+import {
+	memberFilterLabel,
+	memberFilters,
+	type MemberFilter,
+	type WorkspaceMemberRow,
+} from "./workspace-members";
 
 const columnHelper = createColumnHelper<DataTableFeatures, WorkspaceMemberRow>();
 
@@ -86,6 +91,7 @@ const SKELETON_WIDTHS: Record<string, string> = {
 	name: "w-32",
 	username: "w-24",
 	account: "w-16",
+	"AI choice": "w-20",
 	role: "w-20",
 	joined: "w-20",
 	"review scope": "w-16",
@@ -103,6 +109,8 @@ interface WorkspaceMembersTableProps {
 	workspaceSlug?: string;
 	onBulkChange?: (members: readonly WorkspaceMemberRow[], change: BulkMemberChange) => void;
 	savingBulk?: boolean;
+	single?: boolean;
+	showChoices?: boolean;
 	showHidden?: boolean;
 	showFormer?: boolean;
 	onShowFormer?: (show: boolean) => void;
@@ -162,6 +170,7 @@ interface WorkspaceMembersTableProps {
 }
 
 export interface WorkspaceMembersTableView {
+	choice?: MemberFilter;
 	q: string;
 	team: string;
 	sort: "name" | "username";
@@ -330,11 +339,11 @@ function AccountStatus({ row }: { row: WorkspaceMemberRow }) {
 		return <span className="text-muted-foreground">Left {formatDate(leftAt)}</span>;
 	}
 	if (account.status === "ACTIVE") {
-		return <span className="text-muted-foreground">{ACCOUNT_STATUS_LABELS.ACTIVE}</span>;
+		return <span className="sr-only">{ACCOUNT_STATUS_LABELS.ACTIVE}</span>;
 	}
 	return (
 		<Badge variant={account.status === "UNCLAIMED" ? "outline" : "destructive"}>
-			{accountStatusLabel(account.status)}
+			{account.status === "UNCLAIMED" ? "Not signed in yet" : accountStatusLabel(account.status)}
 		</Badge>
 	);
 }
@@ -345,6 +354,8 @@ export function WorkspaceMembersTable({
 	workspaceSlug,
 	onBulkChange,
 	savingBulk,
+	single,
+	showChoices,
 	showHidden,
 	showFormer,
 	onShowFormer,
@@ -445,7 +456,7 @@ export function WorkspaceMembersTable({
 						columnHelper.display({
 							id: "choose",
 							enableHiding: false,
-							header: () => <span className="sr-only">Choose people</span>,
+							header: () => <span className="sr-only">Select people</span>,
 							cell: ({ row }) => {
 								const { id } = row.original.membership.account;
 								if (!visible.some(({ membership }) => membership.account.id === id)) {
@@ -453,7 +464,7 @@ export function WorkspaceMembersTable({
 								}
 								return (
 									<Checkbox
-										aria-label={`Choose ${row.original.name}`}
+										aria-label={`Select ${row.original.name}`}
 										checked={chosenIds.has(id)}
 										disabled={savingBulk}
 										onCheckedChange={(checked) => {
@@ -482,19 +493,24 @@ export function WorkspaceMembersTable({
 					workspaceSlug === undefined ? (
 						<span className="font-medium">{row.original.name}</span>
 					) : (
-						<PeopleLink
-							subject={{
-								kind: "person",
-								name: row.original.name,
-								avatarUrl: row.original.membership.account.avatarUrl,
-							}}
-							render={
-								<Link
-									to="/w/$workspaceSlug/people/$personId"
-									params={{ workspaceSlug, personId: row.original.membership.account.id }}
-								/>
-							}
-						/>
+						<div className="flex items-center gap-2">
+							<PeopleLink
+								subject={{
+									kind: "person",
+									name: row.original.name,
+									avatarUrl: row.original.membership.account.avatarUrl,
+								}}
+								render={
+									<Link
+										to="/w/$workspaceSlug/people/$personId"
+										params={{ workspaceSlug, personId: row.original.membership.account.id }}
+									/>
+								}
+							/>
+							{row.original.membership.account.id === readerAccountId && (
+								<span className="text-xs text-muted-foreground">You</span>
+							)}
+						</div>
 					),
 			}),
 			...(workspaceSlug === undefined
@@ -590,13 +606,40 @@ export function WorkspaceMembersTable({
 			}),
 			columnHelper.display({
 				id: "review scope",
-				header: () => "Included in reviews",
+				header: () => "In review scope",
 				cell: ({ row }) => (
 					<span className="text-muted-foreground">
 						{row.original.membership.inReviewScope ? "Yes" : "No"}
 					</span>
 				),
 			}),
+			...(showChoices === true
+				? [
+						columnHelper.display({
+							id: "AI choice",
+							header: () => "AI choice",
+							cell: ({ row }) => {
+								const answer = row.original.membership.aiChoice;
+								if (answer == null) {
+									return null;
+								}
+								return (
+									<div data-agent-hidden>
+										<span>{memberFilterLabel(answer.choice ?? "UNANSWERED")}</span>
+										{answer.chosenAt && (
+											<time
+												dateTime={answer.chosenAt.toISOString()}
+												className="block text-xs text-muted-foreground"
+											>
+												{formatDate(answer.chosenAt)}
+											</time>
+										)}
+									</div>
+								);
+							},
+						}),
+					]
+				: []),
 			...(showsPublicActivity
 				? [
 						columnHelper.display({
@@ -612,7 +655,7 @@ export function WorkspaceMembersTable({
 							id: "visibility",
 							// Hiding a row's own controls is not a useful affordance.
 							enableHiding: false,
-							header: () => "Visible",
+							header: () => "Shown in Work",
 							cell: ({ row }) => (
 								<Button
 									variant="ghost"
@@ -673,6 +716,7 @@ export function WorkspaceMembersTable({
 		providerLabel,
 		onFollowProvider,
 		pendingFollowAccountId,
+		showChoices,
 		showsPublicActivity,
 		onRemove,
 		onAddBack,
@@ -681,8 +725,18 @@ export function WorkspaceMembersTable({
 
 	const sortedTeams = [...teams].sort((a, b) => a.name.localeCompare(b.name));
 
+	const filterItems = [
+		{ value: "all" as const, label: "All members" },
+		...memberFilters
+			.filter(
+				(choice) =>
+					showChoices === true || choice === "NOT_SIGNED_IN" || choice === "OUTSIDE_REVIEW_SCOPE",
+			)
+			.map((value) => ({ value, label: memberFilterLabel(value) })),
+	];
 	const teamFilterItems = [
 		{ value: "all", label: "All teams" },
+		{ value: "none", label: "No team" },
 		...sortedTeams.map((team) => ({ value: team.id.toString(), label: team.name })),
 	];
 
@@ -728,9 +782,9 @@ export function WorkspaceMembersTable({
 
 	const noMatchesMessage =
 		hasText(view.q) || view.team !== "all"
-			? "Try a different search or team."
+			? "Try a different name or team."
 			: "This workspace has no members yet.";
-	const emptyMessage = rowCount > 0 ? "Choose another page." : noMatchesMessage;
+	const emptyMessage = rowCount > 0 ? undefined : noMatchesMessage;
 
 	let body: ReactElement | ReactElement[];
 	const compact = useMediaQuery("(width < 40rem)");
@@ -766,9 +820,7 @@ export function WorkspaceMembersTable({
 										{details.map((cell) => (
 											<Fragment key={cell.id}>
 												<dt className="first-letter:uppercase">
-													{cell.column.id === "review scope"
-														? "Included in reviews"
-														: cell.column.id}
+													{cell.column.id === "review scope" ? "In review scope" : cell.column.id}
 												</dt>
 												<dd className="min-w-0 wrap-anywhere">
 													<FlexRender cell={cell} />
@@ -852,85 +904,106 @@ export function WorkspaceMembersTable({
 
 	return (
 		<div className="@container/member-list w-full space-y-4">
-			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-				<Label htmlFor="member-search" className="sr-only">
-					Search members
-				</Label>
-				<SearchInput
-					className="w-full sm:w-48"
-					id="member-search"
-					placeholder="Search by name or username…"
-					value={view.q}
-					onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
-				/>
-				<Select
-					value={view.team}
-					onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
-					items={teamFilterItems}
-				>
-					<SelectTrigger
-						id="member-team-filter"
-						className="w-full min-[420px]:w-36"
-						aria-label="Filter members by team"
+			{single !== true && (
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+					<Label htmlFor="member-search" className="sr-only">
+						Search members
+					</Label>
+					<SearchInput
+						className="w-full sm:w-48"
+						id="member-search"
+						placeholder="Search by name or username…"
+						value={view.q}
+						onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
+					/>
+					<Select
+						value={view.team}
+						onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
+						items={teamFilterItems}
 					>
-						<Filter />
-						<SelectValue placeholder="Filter by team" />
-					</SelectTrigger>
-					<SelectContent aria-label="Filter members by team" />
-				</Select>
-				<div className="flex flex-wrap items-center gap-1">
-					{onGroup && teams.length > 0 && (
-						<Toggle variant="outline" pressed={grouped === true} onPressedChange={onGroup}>
-							Group by team
-						</Toggle>
-					)}
-					{onShowFormer && (
-						<Toggle variant="outline" pressed={showFormer === true} onPressedChange={onShowFormer}>
-							Left
-						</Toggle>
-					)}
-					{onShowHidden && (
-						<Toggle variant="outline" pressed={showHidden === true} onPressedChange={onShowHidden}>
-							Hidden
-						</Toggle>
-					)}
-				</div>
-				<div className="ml-auto flex items-center gap-2">
-					{onBulkChange && (
-						<Button
-							variant="outline"
-							disabled={savingBulk}
-							onClick={editing ? endEditing : () => setEditing(true)}
+						<SelectTrigger
+							id="member-team-filter"
+							className="w-full min-[420px]:w-36"
+							aria-label="Filter members by team"
 						>
-							{editing ? "Done" : "Edit list"}
-						</Button>
-					)}
-					<DropdownMenu>
-						<DropdownMenuTrigger render={<Button variant="outline" />}>
-							Columns <ChevronDown />
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end">
-							<DropdownMenuGroup>
-								{table
-									.getAllColumns()
-									.filter((column) => column.getCanHide())
-									.map((column) => (
-										<DropdownMenuCheckboxItem
-											key={column.id}
-											value={column.id}
-											className="capitalize"
-											checked={column.getIsVisible()}
-											onCheckedChange={(value) => column.toggleVisibility(value)}
-										>
-											{column.id}
-										</DropdownMenuCheckboxItem>
-									))}
-							</DropdownMenuGroup>
-						</DropdownMenuContent>
-					</DropdownMenu>
+							<Filter />
+							<SelectValue placeholder="Filter by team" />
+						</SelectTrigger>
+						<SelectContent aria-label="Filter members by team" />
+					</Select>
+					<Select
+						value={view.choice ?? "all"}
+						items={filterItems}
+						onValueChange={requireSelection((choice) =>
+							onViewChange({ choice: choice === "all" ? undefined : choice, page: 0 }),
+						)}
+					>
+						<SelectTrigger aria-label="Filter members" className="w-full min-[420px]:w-auto">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent aria-label="Member filters" />
+					</Select>
+					<div className="flex flex-wrap items-center gap-1">
+						{onGroup && teams.length > 0 && (
+							<Toggle variant="outline" pressed={grouped === true} onPressedChange={onGroup}>
+								Group by team
+							</Toggle>
+						)}
+						{onShowFormer && (
+							<Toggle
+								variant="outline"
+								pressed={showFormer === true}
+								onPressedChange={onShowFormer}
+							>
+								Left
+							</Toggle>
+						)}
+						{onShowHidden && (
+							<Toggle
+								variant="outline"
+								pressed={showHidden === true}
+								onPressedChange={onShowHidden}
+							>
+								Hidden
+							</Toggle>
+						)}
+					</div>
+					<div className="ml-auto flex items-center gap-2">
+						{onBulkChange && (
+							<Button
+								variant="outline"
+								disabled={savingBulk}
+								onClick={editing ? endEditing : () => setEditing(true)}
+							>
+								{editing ? "Done" : "Edit list"}
+							</Button>
+						)}
+						<DropdownMenu>
+							<DropdownMenuTrigger render={<Button variant="outline" />}>
+								Columns <ChevronDown />
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end">
+								<DropdownMenuGroup>
+									{table
+										.getAllColumns()
+										.filter((column) => column.getCanHide())
+										.map((column) => (
+											<DropdownMenuCheckboxItem
+												key={column.id}
+												value={column.id}
+												className="capitalize"
+												checked={column.getIsVisible()}
+												onCheckedChange={(value) => column.toggleVisibility(value)}
+											>
+												{column.id}
+											</DropdownMenuCheckboxItem>
+										))}
+								</DropdownMenuGroup>
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</div>
 				</div>
-			</div>
-
+			)}
 			{editing && (
 				<EditList
 					visibleCount={visible.length}
@@ -1043,53 +1116,55 @@ export function WorkspaceMembersTable({
 				)}
 			</Table>
 
-			<div className="flex flex-col items-center justify-between gap-4 @3xl/member-list:flex-row">
-				<div
-					role="status"
-					className="order-2 text-sm text-muted-foreground @3xl/member-list:order-1"
-				>
-					{/* No count until the members are in: "0 of 0" while loading would read as a result. */}
-					{!loading && (
-						<span>
-							{updating ? (
-								showUpdating && "Updating members…"
-							) : (
-								<>
-									Showing {table.getRowModel().rows.length} of {table.getRowCount()}{" "}
-									{table.getRowCount() === 1 ? "member" : "members"}
-								</>
-							)}
-						</span>
-					)}
-				</div>
-				<div className="order-1 grid w-full min-w-0 items-center justify-items-center gap-4 @3xl/member-list:order-2 @3xl/member-list:w-auto @3xl/member-list:flex-1 @3xl/member-list:grid-cols-[auto_minmax(17rem,1fr)] @3xl/member-list:gap-6">
-					<div className="flex items-center gap-2">
-						<Label
-							id="member-rows-per-page-label"
-							htmlFor="member-rows-per-page"
-							className="whitespace-nowrap"
-						>
-							Rows per page
-						</Label>
-						<Select
-							value={`${table.state.pagination.pageSize}`}
-							onValueChange={requireSelection((value) => table.setPageSize(Number(value)))}
-							items={pageSizeItems}
-						>
-							<SelectTrigger id="member-rows-per-page" className="w-[70px]">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent side="top" aria-labelledby="member-rows-per-page-label" />
-						</Select>
+			{single !== true && (
+				<div className="flex flex-col items-center justify-between gap-4 @3xl/member-list:flex-row">
+					<div
+						role="status"
+						className="order-2 text-sm text-muted-foreground @3xl/member-list:order-1"
+					>
+						{/* No count until the members are in: "0 of 0" while loading would read as a result. */}
+						{!loading && (
+							<span>
+								{updating ? (
+									showUpdating && "Updating members…"
+								) : (
+									<>
+										Showing {table.getRowModel().rows.length} of {table.getRowCount()}{" "}
+										{table.getRowCount() === 1 ? "member" : "members"}
+									</>
+								)}
+							</span>
+						)}
 					</div>
+					<div className="order-1 grid w-full min-w-0 items-center justify-items-center gap-4 @3xl/member-list:order-2 @3xl/member-list:w-auto @3xl/member-list:flex-1 @3xl/member-list:grid-cols-[auto_minmax(17rem,1fr)] @3xl/member-list:gap-6">
+						<div className="flex items-center gap-2">
+							<Label
+								id="member-rows-per-page-label"
+								htmlFor="member-rows-per-page"
+								className="whitespace-nowrap"
+							>
+								Rows per page
+							</Label>
+							<Select
+								value={`${table.state.pagination.pageSize}`}
+								onValueChange={requireSelection((value) => table.setPageSize(Number(value)))}
+								items={pageSizeItems}
+							>
+								<SelectTrigger id="member-rows-per-page" className="w-[70px]">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent side="top" aria-labelledby="member-rows-per-page-label" />
+							</Select>
+						</div>
 
-					<Pagination
-						page={table.state.pagination.pageIndex + 1}
-						pageCount={table.getPageCount()}
-						{...(pageLinks ?? { onPageChange: (page: number) => table.setPageIndex(page - 1) })}
-					/>
+						<Pagination
+							page={table.state.pagination.pageIndex + 1}
+							pageCount={table.getPageCount()}
+							{...(pageLinks ?? { onPageChange: (page: number) => table.setPageIndex(page - 1) })}
+						/>
+					</div>
 				</div>
-			</div>
+			)}
 		</div>
 	);
 }

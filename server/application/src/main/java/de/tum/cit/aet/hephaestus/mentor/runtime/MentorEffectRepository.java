@@ -135,21 +135,6 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             """, nativeQuery = true)
     List<Candidate> questionCandidates(@Param("account") long account, @Param("request") UUID request);
 
-    /** The same for the questions that the person asked one team, under that team's binding. */
-    @Query(value = """
-            SELECT e.id AS id, e.workspace_id AS workspaceId, e.effect_key AS effectKey, e.kind AS kind,
-                   e.outcome AS outcome,
-                   e.action_id AS actionId
-              FROM mentor_effect e
-             WHERE e.account_id = :account AND e.owner_kind = 'TEAM' AND e.team_id = :team
-               AND e.workspace_id = :workspace AND e.transport = 'SLACK'
-               AND e.kind <> 'RETRACT'
-               AND (e.kind = 'RETENTION_NOTICE' OR e.outcome IS NULL OR e.outcome IN ('DELIVERED', 'UNCONFIRMED'))
-             ORDER BY e.id
-            """, nativeQuery = true)
-    List<Candidate> teamCandidates(
-            @Param("account") long account, @Param("team") UUID team, @Param("workspace") long workspace);
-
     /**
      * A retract of {@code original}, with the original's owner, request, audience, route and scope. Its foreign keys
      * take {@code FOR KEY SHARE} on the original and its request, so it waits only for a delete of either. 0 when the
@@ -157,7 +142,7 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
      */
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id, request_version,
+            INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id, request_version,
                 effect_key, kind, audience_transport, audience_connection_id, audience_container_id,
                 audience_thread_root, transport, route_team_id, route_channel_id, route_outbound_parent,
                 route_source_ts, route_connection_id, route_linked_account_id, route_native_asker_id,
@@ -165,7 +150,7 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
                 scope_workspace_id, scope_workspace_generation, scope_binding_id, scope_binding_generation,
                 scope_native_actor_id, deadline, delivery_generation, retracts_effect_id, retract_reason,
                 created_at)
-            SELECT :#{#r.id()}, o.account_id, o.owner_kind, o.team_id, o.workspace_id, o.request_id, o.request_version,
+            SELECT :#{#r.id()}, o.account_id, o.owner_kind, o.workspace_id, o.request_id, o.request_version,
                    :#{#r.key()},
                    'RETRACT', o.audience_transport, o.audience_connection_id, o.audience_container_id,
                    o.audience_thread_root, o.transport, o.route_team_id, o.route_channel_id, o.route_outbound_parent,
@@ -223,8 +208,7 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
 
     /**
      * The person's own erasure retracts, under the person's binding: which original each removes, its outbox action and
-     * when it was enqueued. A deleted question's retract of the same post has a key of its own and is not here. A team
-     * question's retracts belong to the team and are not here either.
+     * when it was enqueued. A deleted question's retract of the same post has a key of its own and is not here.
      */
     @Query(value = """
             SELECT r.id AS retractId, r.retracts_effect_id AS originalId, r.workspace_id AS workspaceId,
@@ -249,16 +233,9 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
         Instant getEnqueuedAt();
     }
 
-    /** The teams whose questions the person asked and whose effects name them, through the member owner function. */
-    @Query(value = """
-            SELECT DISTINCT CAST(r ->> 'team_id' AS uuid) AS team, CAST(r ->> 'workspace_id' AS bigint) AS workspace
-              FROM public.mentor_member_rows(:account, 'mentor_effect') r
-            """, nativeQuery = true)
-    List<MemberTeam> memberTeams(@Param("account") long account);
-
     /** Who owns an effect, read by its id whoever owns it, so the proof can bind that owner. Ids only. */
     @Query(value = """
-            SELECT o.account_id AS accountId, o.owner_kind AS ownerKind, o.team_id AS teamId,
+            SELECT o.account_id AS accountId, o.owner_kind AS ownerKind,
                    o.workspace_id AS workspaceId, o.effect_id AS effectId
               FROM public.mentor_effect_owner(:effect) o
             """, nativeQuery = true)
@@ -266,7 +243,7 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
 
     /** Who owns the effect that an outbox action carries, read by the action's id. Ids only. */
     @Query(value = """
-            SELECT o.account_id AS accountId, o.owner_kind AS ownerKind, o.team_id AS teamId,
+            SELECT o.account_id AS accountId, o.owner_kind AS ownerKind,
                    o.workspace_id AS workspaceId, o.effect_id AS effectId
               FROM public.mentor_effect_action_owner(:action) o
             """, nativeQuery = true)
@@ -342,9 +319,6 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
 
         String getOwnerKind();
 
-        @Nullable
-        UUID getTeamId();
-
         long getWorkspaceId();
 
         UUID getEffectId();
@@ -354,12 +328,6 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
         UUID getId();
 
         String getText();
-    }
-
-    interface MemberTeam {
-        UUID getTeam();
-
-        long getWorkspace();
     }
 
     interface Candidate {

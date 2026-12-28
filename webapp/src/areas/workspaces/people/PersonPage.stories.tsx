@@ -1,5 +1,10 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ActivityWeeklySummary } from "@/areas/work/activity/ActivityWeeklySummary";
+import { ReviewAttempts, WorkReviewList } from "@/areas/work/activity/WorkReviewList";
+import { ManageButton } from "@/components/patterns/page/ManagePage";
+import { readyOverview, OVERVIEW } from "@/stories/activity-story-data";
+import { documentAttempts, reviewedWork } from "@/stories/reviewed-work";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -57,3 +62,40 @@ export const Mobile = WithWork.extend({
 	},
 });
 export const Dark = WithWork.extend({ globals: { theme: "dark" } });
+
+export const Admin = meta.story({
+	args: {
+		adminActions: <ManageButton render={<a href="/w/orbit/people/7/manage" />} />,
+		reviews: (
+			<WorkReviewList
+				staff
+				state={{ status: "ready", reviews: reviewedWork }}
+				history={() => (
+					<ReviewAttempts
+						state={{ status: "ready", reviews: documentAttempts }}
+						reviewLink={(row) => <a href={`#review-${row.reviewId}`} />}
+					/>
+				)}
+				reviewLink={(row) => <a href={`#review-${row.reviewId}`} />}
+				feedbackLink={(_, id) => <a href={`#feedback-${id}`} />}
+			/>
+		),
+		work: (
+			<ActivityWeeklySummary
+				providerType="GITHUB"
+				state={readyOverview(OVERVIEW)}
+				week={{ onChange: fn() }}
+			/>
+		),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "2 reviews" }));
+		await expect(canvas.getByRole("list", { name: "Reviews of this work" })).toHaveTextContent(
+			"Failed",
+		);
+		await expect(canvas.getByRole("link", { name: "Manage" })).toHaveAttribute(
+			"href",
+			"/w/orbit/people/7/manage",
+		);
+	},
+});

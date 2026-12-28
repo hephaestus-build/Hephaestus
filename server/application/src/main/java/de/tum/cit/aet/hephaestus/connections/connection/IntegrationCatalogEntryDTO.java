@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool.ScopeWordsDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -17,6 +18,8 @@ public record IntegrationCatalogEntryDTO(
 
         @NonNull @Schema(description = "Human-readable display name")
         String displayName,
+
+        @Nullable ScopeWordsDTO scope,
 
         @NonNull @Schema(description = "What an admin of the workspace can do next with this integration")
         IntegrationNextAction nextAction,

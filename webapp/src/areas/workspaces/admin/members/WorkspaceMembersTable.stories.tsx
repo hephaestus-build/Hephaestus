@@ -63,6 +63,16 @@ export const Default = meta.story({
 	},
 });
 
+export const MemberChoices = meta.story({
+	args: { showChoices: true },
+	play: async ({ canvas, userEvent, args }) => {
+		await expect(within(rowOf(canvas, "Alice Johnson")).getByText("No AI")).toBeVisible();
+		await userEvent.click(canvas.getByRole("combobox", { name: "Filter members" }));
+		await userEvent.click(screen.getByRole("option", { name: "No AI" }));
+		await expect(args.onViewChange).toHaveBeenCalledWith({ choice: "NO_AI", page: 0 });
+	},
+});
+
 export const PaginatedRoster = meta.story({
 	args: {
 		rowCount: 300,
@@ -103,7 +113,7 @@ export const UnclaimedAccount = meta.story({
 	args: { members: workspaceMemberRows([unclaimedMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
 		const row = within(rowOf(canvas, "Bob Smith"));
-		await expect(row.getByText("Unclaimed")).toBeVisible();
+		await expect(row.getByText("Not signed in yet")).toBeVisible();
 		await expect(row.queryByText("Active")).not.toBeInTheDocument();
 	},
 });
@@ -387,7 +397,7 @@ export const Updating = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Workspace members" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
-		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Unclaimed")).toBeVisible();
+		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Not signed in yet")).toBeVisible();
 		await expect(canvas.queryByText(/^Showing/u)).toBeNull();
 		await canvas.findByText("Updating members…", {}, { timeout: 3000 });
 		await expect(canvas.getByRole("status")).toHaveTextContent("Updating members…");

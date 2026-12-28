@@ -36,8 +36,8 @@ export function RepositoryLabelsToggle({
 		<div className="space-y-1.5">
 			<p className="text-sm font-medium">Labels</p>
 			<p className="text-xs text-muted-foreground">
-				Selected labels limit this team’s contribution metrics for this repository. Only issues,
-				pull requests and merge requests with at least one of them count.
+				If you select labels, only issues, pull requests and merge requests with a matching label
+				count toward this team’s contributions for this repository.
 			</p>
 			{shown.length > 0 ? (
 				// Each toggle saves at once. Its popover is not a page-tools component yet, so the mark covers

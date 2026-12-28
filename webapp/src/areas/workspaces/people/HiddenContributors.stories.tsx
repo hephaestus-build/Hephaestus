@@ -39,7 +39,7 @@ export const NobodyHidden = meta.story({
 	args: { state: { status: "ready", people: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Hidden contributors" })).toBeVisible();
-		await expect(canvas.getByText("No hidden nonmembers.")).toBeVisible();
+		await expect(canvas.getByText("No hidden nonmembers")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Show again" })).toBeNull();
 	},
 });
@@ -59,7 +59,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Hidden contributors" })).toBeVisible();
-		await expect(canvas.queryByText("No hidden nonmembers.")).toBeNull();
+		await expect(canvas.queryByText("No hidden nonmembers")).toBeNull();
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
 });
@@ -69,7 +69,7 @@ export const Failed = meta.story({
 		state: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load hidden people")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load hidden people")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(
 			args.state.status === "error" ? args.state.onRetry : undefined,

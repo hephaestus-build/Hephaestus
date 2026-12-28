@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useLinkProps, useRouter } from "@tanstack/react-router";
-import { type ComponentProps, useRef, useState } from "react";
+import { Link, getRouteApi, useLinkProps, useRouter } from "@tanstack/react-router";
+import { type ComponentProps, type ReactElement, useRef, useState } from "react";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -35,6 +35,7 @@ import type {
 	WorkspaceMembersTableView,
 } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
 import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/WorkspaceRemoveMemberDialog";
+import { workspaceAdminState } from "@/areas/workspaces/admin/workspace-admin-state";
 import { useHiddenContributors } from "@/areas/workspaces/hooks/use-hidden-contributors";
 import { HiddenContributors } from "@/areas/workspaces/people/HiddenContributors";
 import { PeopleTeams } from "@/areas/workspaces/people/PeopleTeams";
@@ -44,7 +45,7 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { accountName } from "@/lib/account-name";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
@@ -59,13 +60,13 @@ import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibil
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { membersRead, viewOf } from "./-members-read";
-import { OwnTeamProjects } from "./-OwnTeamProjects";
 
-const Route = getRouteApi("/_authenticated/w/$workspaceSlug/people");
+const Route = getRouteApi("/_authenticated/w/$workspaceSlug/people_/manage");
 
 /** The view as the URL holds it: a value at its default leaves the address. */
 function membersSearch(view: WorkspaceMembersTableView) {
 	return {
+		choice: view.choice,
 		q: hasText(view.q) ? view.q : undefined,
 		team: view.team === "all" ? undefined : view.team,
 		sort: view.sort === "name" ? undefined : view.sort,
@@ -93,10 +94,23 @@ function MemberPageLink({
 }
 
 export function PeopleAdmin() {
-	const router = useRouter();
-	const search = Route.useSearch();
-	const teamTree = search.tree === true;
 	const params = Route.useParams();
+	const search = Route.useSearch();
+	return <PeopleAdminView params={params} search={search} />;
+}
+
+export function PeopleAdminView({
+	params,
+	search,
+	subject,
+}: {
+	params: { workspaceSlug: string };
+	search: ReturnType<typeof Route.useSearch>;
+	subject?: { accountId: string; name: string; back: ReactElement; actions?: ReactElement };
+}) {
+	const router = useRouter();
+	const { accountId: subjectId, name: subjectName, back } = subject ?? {};
+	const teamTree = search.tree === true;
 	const setSearch = useSearchState();
 	const access = useWorkspaceAccess();
 	const {
@@ -127,7 +141,7 @@ export function PeopleAdmin() {
 	});
 
 	const team = view.team === "all" ? undefined : view.team;
-	const membersQueryOptions = membersRead(workspaceSlug ?? "", view, search);
+	const membersQueryOptions = membersRead(workspaceSlug ?? "", view, search, subjectId);
 	const membersQuery = useQuery({
 		...membersQueryOptions,
 		enabled: !teamTree && access.isAdmin && hasText(workspaceSlug),
@@ -138,6 +152,8 @@ export function PeopleAdmin() {
 			team,
 			hidden: search.hidden,
 			former: search.former,
+			filter: search.choice,
+			accountId: subjectId,
 		}),
 	});
 	useQueryReadRefusal(membersQueryOptions.queryKey, membersQuery.isError, membersQuery.error);
@@ -183,7 +199,7 @@ export function PeopleAdmin() {
 		onMutate: (variables) => ({
 			rejoins: memberOnPage(variables.body.accountId)?.membership.leftAt != null,
 		}),
-		onSuccess: (updated, _variables, { rejoins }) => {
+		onSuccess: (updated, variables, { rejoins }) => {
 			toast.success(
 				rejoins
 					? `${accountName(updated.account)} is back in this workspace`
@@ -191,6 +207,11 @@ export function PeopleAdmin() {
 			);
 			void queryClient.invalidateQueries({ queryKey: membersKey });
 			if (rejoins) {
+				void resetWorkspaceReads(
+					queryClient,
+					variables.path.workspaceSlug,
+					MEMBER_VISIBILITY_READS,
+				);
 				void queryClient.invalidateQueries({
 					queryKey: getUsersWithTeamsQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),
 				});
@@ -218,7 +239,8 @@ export function PeopleAdmin() {
 		onMutate: (variables) => ({
 			name: memberOnPage(variables.path.accountId)?.name ?? "the member",
 		}),
-		onSuccess: (_data, _variables, { name }) => {
+		onSuccess: (_data, variables, { name }) => {
+			void resetWorkspaceReads(queryClient, variables.path.workspaceSlug, MEMBER_VISIBILITY_READS);
 			toast.success(`You removed ${name} from this workspace`);
 			void queryClient.invalidateQueries({ queryKey: membersKey });
 			void queryClient.invalidateQueries({
@@ -428,45 +450,31 @@ export function PeopleAdmin() {
 		<>
 			<WorkspaceMembersPage
 				workspaceSlug={params.workspaceSlug}
+				personName={subjectName}
+				backLink={
+					back ?? <Link to="/w/$workspaceSlug/people" params={params} search={search.back} />
+				}
 				viewControl={
-					teams.length > 0 || teamTree ? (
-						<SegmentedControl
-							aria-label="People view"
-							value={teamTree ? "teams" : "people"}
-							onValueChange={(next) => {
-								void setSearch(
-									(previous) => ({ ...previous, tree: next === "teams" || undefined }),
-									{ replace: true },
-								);
-							}}
-						>
-							<SegmentedControlItem value="teams">Teams</SegmentedControlItem>
-							<SegmentedControlItem value="people">All people</SegmentedControlItem>
-						</SegmentedControl>
-					) : undefined
+					subject ? subject.actions : <PeopleViewControl show={teams.length > 0} tree={teamTree} />
 				}
 				teamDirectory={
 					teamTree ? (
-						<>
-							{chromeWorkspace !== undefined && readerRole !== undefined && (
-								<OwnTeamProjects workspaceSlug={params.workspaceSlug} />
-							)}
-							<TeamDirectory
-								workspaceSlug={params.workspaceSlug}
-								teams={teams}
-								state={teamsState}
-								search={search.teamSearch ?? ""}
-								onSearch={(teamSearch) => {
-									void setSearch(
-										(previous) => ({ ...previous, teamSearch: teamSearch || undefined }),
-										{ replace: true },
-									);
-								}}
-							/>
-						</>
+						<TeamDirectory
+							workspaceSlug={params.workspaceSlug}
+							teams={teams}
+							state={teamsState}
+							search={search.teamSearch ?? ""}
+							onSearch={(teamSearch) => {
+								void setSearch(
+									(previous) => ({ ...previous, teamSearch: teamSearch || undefined }),
+									{ replace: true },
+								);
+							}}
+						/>
 					) : undefined
 				}
 				members={members}
+				showChoices={access.hasAdminMembership}
 				onBulkChange={
 					workspaceSlug === undefined
 						? undefined
@@ -489,7 +497,12 @@ export function PeopleAdmin() {
 				showFormer={search.former === true}
 				onShowFormer={(former) => {
 					void setSearch(
-						(previous) => ({ ...previous, former: former || undefined, page: undefined }),
+						(previous) => ({
+							...previous,
+							former: former || undefined,
+							choice: undefined,
+							page: undefined,
+						}),
 						{ replace: true },
 					);
 				}}
@@ -518,6 +531,7 @@ export function PeopleAdmin() {
 					void setSearch(
 						(previous) => ({
 							...previous,
+							...(patch.choice === undefined ? {} : { former: undefined }),
 							...membersSearch({
 								q: "",
 								team: "all",
@@ -580,11 +594,32 @@ function TeamDirectory({
 		return <Skeleton className="h-28 w-full" aria-label="Loading teams" />;
 	}
 	if (state.status === "error") {
-		return <QueryErrorAlert title="We could not load teams" {...state} />;
+		return <QueryErrorAlert title="Couldn’t load teams" {...state} />;
 	}
 	return <PeopleTeams {...teams} showUnassigned={false} />;
 }
 
 function HiddenPeople({ workspaceSlug }: { workspaceSlug: string }) {
 	return <HiddenContributors {...useHiddenContributors(workspaceSlug)} />;
+}
+
+function PeopleViewControl({ show, tree }: { show: boolean; tree: boolean }) {
+	const setSearch = useSearchState();
+	if (!show && !tree) {
+		return null;
+	}
+	return (
+		<SegmentedControl
+			aria-label="People view"
+			value={tree ? "teams" : "people"}
+			onValueChange={(next) => {
+				void setSearch((previous) => ({ ...previous, tree: next === "teams" || undefined }), {
+					replace: true,
+				});
+			}}
+		>
+			<SegmentedControlItem value="teams">Teams</SegmentedControlItem>
+			<SegmentedControlItem value="people">All people</SegmentedControlItem>
+		</SegmentedControl>
+	);
 }

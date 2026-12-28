@@ -1,57 +1,159 @@
-import { useQuery } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { listReviewedWorkInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import type { ReviewedWork, ListReviewedWorkResponse } from "@/api/types.gen";
+import { feedbackLevel, reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
+import {
+	WorkReviewList,
+	WorkReviewsPage,
+	ReviewAttempts,
+} from "@/areas/work/activity/WorkReviewList";
+import { memberFilterLabel } from "@/areas/workspaces/admin/members/workspace-members";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 
-import { listOwnReviewsOptions } from "@/api/@tanstack/react-query/listOwnReviews.gen";
-import { type WorkReview, WorkReviewList } from "@/areas/work/activity/WorkReviewList";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { InlineLink } from "@/components/ui/inline-link";
 import { panelState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { membersRead, viewOf } from "./-members-read";
+
+export function ReviewedItems({
+	workspaceSlug,
+	personId,
+}: {
+	workspaceSlug: string;
+	personId?: string;
+}) {
+	const params = { workspaceSlug };
+	const { state, more } = useReviewedWork(workspaceSlug, personId);
+	const staff = personId !== undefined;
+	const staffLink = (entry: ReturnType<typeof reviewLevel>) => (
+		<Link
+			to="/w/$workspaceSlug/admin/practices/reviews"
+			params={params}
+			search={detailSearch(entry)}
+		/>
+	);
+	const reviewLink = ({ reviewId, itemId }: ReviewedWork) =>
+		staff ? (
+			staffLink(reviewLevel(reviewId))
+		) : (
+			<Link
+				to="/w/$workspaceSlug/my-reviews"
+				params={params}
+				search={{ review: `${reviewId}/${itemId}` }}
+			/>
+		);
+	return (
+		<WorkReviewList
+			context={
+				personId === undefined ? undefined : (
+					<ReviewSettings workspaceSlug={workspaceSlug} personId={personId} />
+				)
+			}
+			state={state}
+			staff={staff}
+			reviewLink={reviewLink}
+			history={({ itemId }) => (
+				<ItemHistory
+					workspaceSlug={workspaceSlug}
+					personId={personId}
+					itemId={itemId}
+					reviewLink={reviewLink}
+				/>
+			)}
+			feedbackLink={({ itemId }, id) =>
+				staff ? (
+					staffLink(feedbackLevel(id))
+				) : (
+					<Link to="/w/$workspaceSlug/feedback/$itemId" params={{ workspaceSlug, itemId }} />
+				)
+			}
+			more={more}
+			allReviews={staff ? undefined : <Link to="/w/$workspaceSlug/my-reviews" params={params} />}
+		/>
+	);
+}
 
 export function WorkReviews({ workspaceSlug }: { workspaceSlug: string }) {
-	const options = listOwnReviewsOptions({ path: { workspaceSlug }, query: { size: 5 } });
-	const query = useQuery(options);
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	const state = panelState(query, ({ content, totalPages }) => ({
-		status: "ready" as const,
-		reviews: content.map(({ review, results }): WorkReview => ({
-			reviewId: review.id,
-			itemId: review.item.id,
-			label: review.item.title ?? review.item.label,
-			at: review.completedAt ?? review.createdAt,
-			status: review.status,
-			results,
-		})),
-		hasMore: totalPages > 1,
-	}));
-	const reviewLink = ({ itemId, label, reviewId }: WorkReview) => (
-		<InlineLink
-			render={
-				<Link
-					to="/w/$workspaceSlug/my-reviews"
-					params={{ workspaceSlug }}
-					search={{ review: `${reviewId}/${itemId}` }}
-				/>
-			}
-		>
-			{label}
-		</InlineLink>
-	);
 	return (
-		<PageLayout width="reading">
-			<PageHeader title="Work" />
-			<WorkReviewList
-				state={state}
-				reviewLink={reviewLink}
-				allReviews={
-					<InlineLink
-						render={<Link to="/w/$workspaceSlug/my-reviews" params={{ workspaceSlug }} />}
-					>
-						All reviews of your work
-					</InlineLink>
-				}
-			/>
-		</PageLayout>
+		<WorkReviewsPage>
+			<ReviewedItems workspaceSlug={workspaceSlug} />
+		</WorkReviewsPage>
 	);
+}
+
+function ReviewSettings({ workspaceSlug, personId }: { workspaceSlug: string; personId: string }) {
+	const options = membersRead(workspaceSlug, viewOf({}), {}, personId);
+	const read = useQuery(options);
+	useQueryReadRefusal(options.queryKey, read.isError, read.error);
+	const member = read.data?.content.find((row) => row.account.id === personId);
+	if (read.isError) {
+		return (
+			<QueryErrorAlert
+				title="Couldn’t load review settings"
+				error={read.error}
+				pending={read.isFetching}
+				onRetry={() => {
+					void read.refetch();
+				}}
+			/>
+		);
+	}
+	if (!member || member.leftAt != null) {
+		return null;
+	}
+	return (
+		<div data-agent-hidden className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+			{member.account.status === "UNCLAIMED" && <span>Not signed in yet</span>}
+			{!member.inReviewScope && <span>Outside review scope</span>}
+			{member.aiChoice && <span>{memberFilterLabel(member.aiChoice.choice ?? "UNANSWERED")}</span>}
+		</div>
+	);
+}
+
+function useReviewedWork(workspaceSlug: string, personId?: string, itemId?: string) {
+	const options = listReviewedWorkInfiniteOptions({
+		path: { workspaceSlug },
+		query: { size: 5, personId, itemId },
+	});
+	const query = useInfiniteQuery({
+		...options,
+		initialPageParam: {},
+		getNextPageParam: (last) => last.nextCursor,
+		refetchInterval: reviewRefetchInterval(
+			(data: InfiniteData<ListReviewedWorkResponse>) =>
+				data.pages.some((page) => page.content.some((row) => isActiveReview(row.status))),
+			false,
+		),
+	});
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const state = panelState(query, (data) => ({
+		status: "ready" as const,
+		reviews: data.pages.flatMap((page) => page.content),
+	}));
+	const more = query.hasNextPage
+		? {
+				pending: query.isFetchingNextPage,
+				load: () => {
+					void query.fetchNextPage();
+				},
+			}
+		: undefined;
+	return { state, more };
+}
+function ItemHistory({
+	workspaceSlug,
+	personId,
+	itemId,
+	reviewLink,
+}: {
+	workspaceSlug: string;
+	personId?: string;
+	itemId: string;
+	reviewLink: (review: ReviewedWork) => React.JSX.Element;
+}) {
+	const history = useReviewedWork(workspaceSlug, personId, itemId);
+	return <ReviewAttempts {...history} reviewLink={reviewLink} />;
 }

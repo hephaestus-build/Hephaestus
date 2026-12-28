@@ -81,8 +81,7 @@ public class TeamService {
         Set<Long> hiddenTeamIds = admin ? workspaceTeamSettingsService.getHiddenTeamIds(workspaceId) : Set.of();
         Set<Long> excluded =
                 admin ? Set.of() : workspaceTeamSettingsService.getExcludedTeamIds(workspaceId, organizationId, true);
-        var hiddenReposByTeam = workspaceTeamSettingsService.getHiddenRepositoriesByTeam(workspaceId);
-        Predicate<Long> showMember = visibleMembers(workspaceId, admin);
+        var showMember = visibleMembers(workspaceId, admin);
         Set<Long> listedRepoIds = repositoryListing.repositoryIds(workspaceId);
 
         List<Team> teams =
@@ -93,6 +92,8 @@ public class TeamService {
         teamRepository.findWithMembershipsByOrganizationIdAndProviderId(organizationId, providerId);
 
         Set<Long> teamIds = teams.stream().map(Team::getId).collect(Collectors.toSet());
+        Map<Long, Set<Long>> hiddenRepositoryIdsByTeam =
+                workspaceTeamSettingsService.getHiddenRepositoryIdsByTeam(workspaceId, teamIds);
         Map<Long, Set<Label>> labelFiltersByTeam =
                 workspaceTeamSettingsService.getTeamLabelFiltersForTeams(workspaceId, teamIds, listedRepoIds);
 
@@ -100,7 +101,7 @@ public class TeamService {
                 .map(team -> convertToDTO(
                         team,
                         hiddenTeamIds,
-                        hiddenReposByTeam.getOrDefault(team.getId(), Set.of()),
+                        hiddenRepositoryIdsByTeam.getOrDefault(team.getId(), Set.of()),
                         listedRepoIds,
                         labelFiltersByTeam,
                         showMember))
@@ -143,7 +144,7 @@ public class TeamService {
                             .getTeamLabelFiltersForTeams(workspaceId, Set.of(teamId), repositories)
                             .getOrDefault(teamId, Set.of()),
                     workspaceTeamSettingsService
-                            .getHiddenRepositoriesByTeam(workspaceId)
+                            .getHiddenRepositoryIdsByTeam(workspaceId, Set.of(teamId))
                             .getOrDefault(teamId, Set.of()),
                     repositories,
                     visibleMembers(workspaceId, admin),

@@ -10,7 +10,18 @@ const meta = preview.meta({
 	args: { state: readyOverview(OVERVIEW), providerType: "GITHUB", week: { onChange: fn() } },
 });
 
-export const Default = meta.story({});
+export const Default = meta.story({
+	play: async ({ canvas, userEvent, args }) => {
+		const [bar] = canvas.getAllByRole("button", { pressed: false });
+		if (!bar) {
+			throw new Error("Missing week");
+		}
+		await userEvent.click(bar);
+		await expect(args.week.onChange).toHaveBeenCalledWith(
+			expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/u),
+		);
+	},
+});
 
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },

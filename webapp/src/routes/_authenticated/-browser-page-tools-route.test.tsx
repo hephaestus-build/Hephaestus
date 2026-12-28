@@ -79,8 +79,6 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/members", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),
 		),
-		http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
-		// Teams reads the workspace to know whether to list the reader's team projects.
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),

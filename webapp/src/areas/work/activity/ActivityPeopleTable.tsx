@@ -109,7 +109,7 @@ interface TableRowData extends PeopleRow {
 
 const columnHelper = createColumnHelper<DataTableFeatures, TableRowData>();
 
-/** The count that each category column shows first and sorts by. */
+/** The first figure in each category column. */
 const CATEGORY_COUNTS = {
 	"pull-requests": (row) => row.counts.pullRequestsOpened,
 	reviews: (row) => row.counts.pullRequestsReviewed,
@@ -117,7 +117,7 @@ const CATEGORY_COUNTS = {
 } as const satisfies Record<CountedCategory, (row: PeopleRow) => number>;
 
 /**
- * Everyone who contributed in the scope, one row per person, sorted in the browser by any column.
+ * Everyone who contributed in the scope, one row per person. Members sort by name or last work.
  * People with equal values stay in name order, and no row has a position number. The rows render a
  * step at a time as the end scrolls into view.
  */
@@ -162,6 +162,7 @@ export function ActivityPeopleTable({
 		const countColumn = (category: CountedCategory) =>
 			columnHelper.accessor(CATEGORY_COUNTS[category], {
 				id: category,
+				enableSorting: audience === "public",
 				header: () => <ActivityCountHeader category={category} providerType={providerType} />,
 				meta: { numeric: true },
 				cell: ({ row }) => (
@@ -219,7 +220,6 @@ export function ActivityPeopleTable({
 						),
 				}),
 				...categories,
-				contributions,
 			]);
 		}
 		return columnHelper.columns([
@@ -313,7 +313,7 @@ export function ActivityPeopleTable({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load people"
+					title="Couldn’t load people"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -322,7 +322,7 @@ export function ActivityPeopleTable({
 			{state.status === "ready" && state.refreshFailure !== undefined && (
 				<QueryErrorAlert
 					error={state.refreshFailure.error}
-					title="We could not refresh people"
+					title="Couldn’t refresh people"
 					pending={state.refreshFailure.pending}
 					onRetry={state.refreshFailure.onRetry}
 				/>
@@ -459,8 +459,8 @@ function emptyTitle(
 ): string {
 	if (unnamedNotCounted) {
 		return filtered
-			? "No one named in these repositories in this range"
-			: "No one named in this range";
+			? "No named contributors in these repositories during this period"
+			: "No named contributors during this period";
 	}
 	return filtered
 		? `No activity in these ${getProviderTerms(providerType).repositories.toLowerCase()} in this range`

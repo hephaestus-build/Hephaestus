@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.DirectoryWorkDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
@@ -15,6 +16,7 @@ public record WorkspacePersonDTO(
         @Nullable Long workAuthorId,
         @Nullable ActivityContributorKind workKind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean formerMember,
-        @NonNull List<TeamNameDTO> teams) {
+        @NonNull List<TeamNameDTO> teams,
+        @Nullable DirectoryWorkDTO work) {
     public record TeamNameDTO(@NonNull Long id, @NonNull String name) {}
 }

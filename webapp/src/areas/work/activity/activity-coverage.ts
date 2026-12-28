@@ -20,7 +20,7 @@ export function coverageNote({
 			completeRepositories === 0
 				? `the ${totalRepositories} ${repositories}`
 				: `${incomplete} of ${totalRepositories} ${repositories}`;
-		return `The history of ${which} is not complete yet, so the counts can be low.`;
+		return `History is incomplete for ${which}. Counts may be low.`;
 	}
 	return `History since ${formatDate(since)} for ${completeRepositories} of ${totalRepositories} ${repositories}.`;
 }

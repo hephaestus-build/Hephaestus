@@ -23,7 +23,7 @@ export function ActivityEmpty({
 		<EmptyState
 			icon={<Icon />}
 			title={peopleTitle ?? `No ${PROJECT_ACTIVITY_LABEL.toLowerCase()} in this range`}
-			description={syncing && "A sync is still running, so more work may appear here."}
+			description={syncing && "Sync in progress. More work may appear."}
 		/>
 	);
 }

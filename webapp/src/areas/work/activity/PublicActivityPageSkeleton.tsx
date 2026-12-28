@@ -12,7 +12,7 @@ import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
 export function PublicActivityPageSkeleton() {
 	return (
 		<PageLayout aria-busy>
-			<p className="sr-only">Loading public activity</p>
+			<p className="sr-only">Loading public activity…</p>
 			<PageHeaderSkeleton />
 			<div className="flex sm:justify-end" aria-hidden>
 				<Skeleton className="h-8 w-full sm:w-80" />

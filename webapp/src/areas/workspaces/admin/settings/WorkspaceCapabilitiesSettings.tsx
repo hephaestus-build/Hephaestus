@@ -50,7 +50,7 @@ export function WorkspaceCapabilitiesSettings({
 							Show or hide members in{" "}
 							<InlineLink
 								tone="prose"
-								render={<Link to="/w/$workspaceSlug/people" params={{ workspaceSlug }} />}
+								render={<Link to="/w/$workspaceSlug/people/manage" params={{ workspaceSlug }} />}
 							>
 								Members
 							</InlineLink>
@@ -82,7 +82,7 @@ export function WorkspaceCapabilitiesSettings({
 								tone="prose"
 								render={
 									<Link
-										to="/w/$workspaceSlug/people"
+										to="/w/$workspaceSlug/people/manage"
 										params={{ workspaceSlug }}
 										search={{ hidden: true }}
 									/>

@@ -106,7 +106,7 @@ function WorkReview({ review }: { review: ReviewSummary }) {
 	const when = utcDay ? formatCalendarDate(review.createdAt) : formatDateTime(review.createdAt);
 	const origin = definitionFor(REVIEW_ORIGIN_DEFS, review.origin);
 	// Whose review it is, not what started it: most reviews that an event started are personal.
-	const name = review.audience.kind === "PERSONAL" ? "Personal review" : "Review";
+	const name = review.audience === "PERSONAL" ? "Personal review" : "Review";
 	return (
 		<>
 			<span className="flex flex-wrap items-center gap-x-2 gap-y-1">

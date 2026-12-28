@@ -10,11 +10,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,6 +39,13 @@ class WorkspacePeopleController {
             @RequestParam(defaultValue = "false") boolean withoutTeam,
             @ParameterObject @PageableDefault(size = 30) Pageable pageable) {
         return OffsetPageDTO.from(people.list(context.id(), q, team, withoutTeam, pageable));
+    }
+
+    @GetMapping("/open-work")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "listMemberWork", summary = "Read the open work of team members in shared repositories")
+    List<MemberWorkDTO> openWork(WorkspaceContext context) {
+        return people.openWork(context.id());
     }
 
     @GetMapping("/{personId}")

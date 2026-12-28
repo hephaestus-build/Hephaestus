@@ -128,7 +128,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         currentEntityManager.persist(job);
         var definition = new GroupDefinition("Typed fixture", "Criteria.", null, null);
         var group = new PracticeGroup();
-        group.setWorkspace(workspace);
+        group.setWorkspaceId(workspace.getId());
         group.setSlug("native-json-typed");
         group.setName(definition.name());
         group.setCatalogSlug("native-json-typed");

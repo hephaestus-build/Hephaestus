@@ -119,18 +119,14 @@ public class WorkspaceTeamSettingsService {
     // Repository Contribution Visibility Settings
 
     @Transactional(readOnly = true)
-    public Set<Long> getHiddenRepositoryIds(Long workspaceId) {
-        return repositorySettingsRepository.findHiddenRepositoryIdsByWorkspace(workspaceId);
-    }
-
-    @Transactional(readOnly = true)
-    public Map<Long, Set<Long>> getHiddenRepositoriesByTeam(long workspaceId) {
-        return repositorySettingsRepository.findHiddenRepositories(workspaceId).stream()
+    public Map<Long, Set<Long>> getHiddenRepositoryIdsByTeam(long workspaceId, Set<Long> teamIds) {
+        if (teamIds.isEmpty()) {
+            return Map.of();
+        }
+        return repositorySettingsRepository.findHiddenRepositoriesByWorkspaceAndTeams(workspaceId, teamIds).stream()
                 .collect(Collectors.groupingBy(
-                        WorkspaceTeamRepositorySettingsRepository.HiddenRepository::getTeamId,
-                        Collectors.mapping(
-                                WorkspaceTeamRepositorySettingsRepository.HiddenRepository::getRepositoryId,
-                                Collectors.toSet())));
+                        WorkspaceTeamRepositorySettings.Id::getTeamId,
+                        Collectors.mapping(WorkspaceTeamRepositorySettings.Id::getRepositoryId, Collectors.toSet())));
     }
 
     /** Returns empty when the team or repository does not exist in the workspace. */

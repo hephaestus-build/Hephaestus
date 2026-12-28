@@ -29,7 +29,8 @@ public record ReviewTabCountFilterParams(
         Instant to) {
 
     ReviewFilterParams reviews() {
-        return new ReviewFilterParams(null, null, reviewId, itemId, practiceSlug, groupSlug, from, to, null, null)
+        return new ReviewFilterParams(
+                        null, null, reviewId, itemId, practiceSlug, groupSlug, from, to, null, null, itemKind)
                 .validated();
     }
 

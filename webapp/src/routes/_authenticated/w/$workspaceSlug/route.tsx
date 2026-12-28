@@ -1,11 +1,16 @@
+import { hashKey, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tanstack/react-router";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { hasText } from "@/lib/text";
+import { WorkOptionsContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceRouteAccess } from "@/lib/workspace-route-access";
+import { useAuth } from "@/runtime/auth/AuthContext";
 
 import { cn } from "cn";
 import {
 	getPublicActivityOnboardingOptions,
+	getWorkOptionsOptions,
 	getWorkspaceOptions,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -57,10 +62,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 				);
 			}
 		}
-		const settingsPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin/settings`;
+		const access = workspaceRouteAccess(matches);
 		// Only an admin finds a suspended workspace, and its settings are the one page it still answers.
 		const leaveSuspended = (status: WorkspaceListItem["status"]) => {
-			if (status === "SUSPENDED" && location.pathname !== settingsPath) {
+			if (status === "SUSPENDED" && access?.suspended !== true) {
 				throw redirect({ to: "/w/$workspaceSlug/admin/settings", params, replace: true });
 			}
 		};
@@ -83,7 +88,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 							.catch(() => undefined)
 					: undefined;
 			// An outage must never revoke membership, so an unread setup state lets the member in.
-			if (!onboardingGateApplies(params.workspaceSlug, location.pathname)) {
+			if (!onboardingGateApplies(params.workspaceSlug, location.pathname, access?.role)) {
 				await publicActivity;
 				return { workspace, administrationWorkspace: undefined };
 			}
@@ -102,11 +107,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			return { workspace, administrationWorkspace: undefined };
 		}
 
-		const adminPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin`;
 		if (
-			(workspaceRouteAccess(matches)?.instanceAdmin === true ||
-				location.pathname === adminPath ||
-				location.pathname.startsWith(`${adminPath}/`)) &&
+			access?.instanceAdmin === true &&
 			isAppAdmin(await resolveCurrentUser(context.queryClient))
 		) {
 			// This verifies the target through the server's audited ADMIN elevation, not a membership.
@@ -160,6 +162,16 @@ function WorkspaceLayout() {
 	const { workspaceSlug } = Route.useParams();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
+	const reader = useAuth().getUserId();
+	const { role, error } = useWorkspaceAccess();
+	const member =
+		workspace !== undefined && reader !== undefined && role !== undefined && error === undefined;
+	const options = useQuery({
+		...getWorkOptionsOptions({ path: { workspaceSlug } }),
+		queryKeyHashFn: (key) => hashKey([key, reader, role]),
+		enabled: member,
+		gcTime: 0,
+	});
 	const settingUp =
 		useMatch({
 			from: "/_authenticated/w/$workspaceSlug/onboarding",
@@ -185,7 +197,9 @@ function WorkspaceLayout() {
 					className={fullscreen ? cn(PAGE_GUTTERS, "pt-4") : "pb-6 @3xl/surface:pb-8"}
 				/>
 			)}
-			<Outlet />
+			<WorkOptionsContext value={member && options.isSuccess ? options.data.kinds : []}>
+				<Outlet />
+			</WorkOptionsContext>
 		</ModelLinkHostsContext>
 	);
 }

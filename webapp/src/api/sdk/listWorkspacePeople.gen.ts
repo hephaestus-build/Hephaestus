@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { listWorkspacePeopleResponseTransformer } from "../transformers.gen.js";
 import type {
 	ListWorkspacePeopleData,
 	ListWorkspacePeopleErrors,
@@ -20,6 +21,7 @@ export const listWorkspacePeople = <ThrowOnError extends boolean = false>(
 		ListWorkspacePeopleErrors,
 		ThrowOnError
 	>({
+		responseTransformer: listWorkspacePeopleResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

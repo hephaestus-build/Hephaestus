@@ -74,7 +74,7 @@ function Work() {
 	const { workspace } = Route.useRouteContext();
 	const { workspaceSlug } = Route.useParams();
 	return (
-		<Suspense fallback={<p role="status">Loading Work…</p>}>
+		<Suspense fallback={<p role="status">Loading work…</p>}>
 			{hasScmActivity(workspace?.providerType) ? (
 				<WorkTab view={view} />
 			) : (

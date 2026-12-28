@@ -80,7 +80,7 @@ export const Default = meta.story({
 		// Figures read right-aligned, a cell with nothing in it is one dash read as "None", and a
 		// first contribution in the range is marked new.
 		const chen = within(table).getByRole("row", { name: /Chen Wei/u });
-		await expect(getComputedStyle(cellUnder(table, /^Contributions/u, chen)).textAlign).toBe("end");
+		await expect(within(table).queryByRole("columnheader", { name: /contributions/iu })).toBeNull();
 		await expect(cellUnder(table, /^Pull requests/u, chen).textContent).toBe("—None");
 		await expect(within(chen).queryByText("New")).not.toBeInTheDocument();
 		const elodie = within(table).getByRole("row", { name: /Élodie Brière/u });
@@ -105,7 +105,7 @@ export const PublicPage = meta.story({
 
 /** Bob and Dana have the same number of contributions, and stay in name order in both directions. */
 export const EqualValuesByName = meta.story({
-	args: { order: { sort: "contributions", desc: true } },
+	args: { audience: "public", order: { sort: "contributions", desc: true } },
 	play: async ({ canvas, userEvent }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(names(table)).toStrictEqual([
@@ -171,15 +171,15 @@ export const ChipTooltips = meta.story({
 	},
 });
 
-/** A press on a count sorts by it, most first, and says so to a screen reader. */
-export const SortByReviews = meta.story({
+export const CountsDoNotOrderPeople = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Reviews/u }));
-		await expect(args.onOrderChange).toHaveBeenCalledWith({ sort: "reviews", desc: true });
-		await expect(canvas.getByRole("columnheader", { name: /^Reviews/u })).toHaveAttribute(
-			"aria-sort",
-			"descending",
-		);
+		const table = canvas.getByRole("table", { name: "People" });
+		await expect(
+			within(table).queryByRole("button", { name: /^(?:Code reviews|Pull requests|Issues)/u }),
+		).not.toBeInTheDocument();
+		await expect(
+			within(table).queryByRole("columnheader", { name: "Contributions" }),
+		).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Person" }));
 		await expect(args.onOrderChange).toHaveBeenLastCalledWith({ sort: "name", desc: false });
 	},
@@ -319,7 +319,7 @@ export const RefreshRetrying = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not refresh people");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t refresh people");
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(names(table)).toHaveLength(PEOPLE.length);
 	},
@@ -338,7 +338,7 @@ export const RefreshFailedEmpty = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not refresh people");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t refresh people");
 		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onRetryRefresh).toHaveBeenCalledOnce();
@@ -416,7 +416,7 @@ const fewBusyPeople = {
 
 /** 250 people render 50 at a time; at full width a four-digit pair sits side by side. */
 export const Large = meta.story({
-	args: { state: readyPeople(busyPeople), order: { sort: "contributions", desc: true } },
+	args: { state: readyPeople(busyPeople), order: { sort: "last-work", desc: true } },
 	play: async ({ canvas, userEvent }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		const bodyRows = () => table.querySelectorAll("tbody tr");
@@ -457,10 +457,11 @@ async function expectNarrowTable(
 	}
 	await expect(Math.round(container.getBoundingClientRect().width)).toBe(expected.region);
 	const metrics = [
-		...(args.audience === "members" ? [/^Last work/u] : [/^Active weeks/u, /^Weekly trend/u]),
-		/^Total contributions/u,
+		...(args.audience === "members"
+			? [/^Last work/u]
+			: [/^Active weeks/u, /^Weekly trend/u, /^Total contributions/u]),
 		expected.pullRequests,
-		/^Reviews/u,
+		/^Code reviews/u,
 		/^Issues/u,
 	];
 
@@ -584,7 +585,7 @@ async function expectKeyboardSortReveal(
 			args.audience === "members" ? /^Last work/u : /^(?:Total )?contributions/iu,
 			false,
 		],
-		[/^Reviews/u, pullRequests, true],
+		...(args.audience === "public" ? [[/^Code reviews/u, pullRequests, true] as const] : []),
 	] as const;
 	for (const [offset, [from, to, shift]] of [125, container.scrollWidth].flatMap((pan) =>
 		moves.map((move) => [pan, move] as const),
@@ -609,7 +610,7 @@ export const NarrowScroll = meta.story({
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
-	args: { state: readyPeople(fewBusyPeople), order: { sort: "contributions", desc: true } },
+	args: { state: readyPeople(fewBusyPeople), order: { sort: "last-work", desc: true } },
 	play: async (context) => {
 		await expectNarrowTable(context, {
 			width: 320,
@@ -651,7 +652,7 @@ export const LoadingNarrow = meta.story({
 			"aria-busy",
 			"true",
 		);
-		await expect(canvas.getByRole("columnheader", { name: /^Total contributions/u })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /^Last work/u })).toBeVisible();
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 		await expectNoPageOverflow();
 	},
@@ -682,7 +683,7 @@ export const KeyboardFocusWide = meta.story({
 		},
 	},
 	globals: { viewport: { value: "narrowDesktop" } },
-	args: { state: readyPeople(fewBusyPeople), order: { sort: "contributions", desc: true } },
+	args: { state: readyPeople(fewBusyPeople), order: { sort: "last-work", desc: true } },
 	beforeEach: sortScroll.beforeEach(false),
 	play: async (context) => {
 		await expect(window.innerWidth).toBe(700);

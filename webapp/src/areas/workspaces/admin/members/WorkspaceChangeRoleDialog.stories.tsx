@@ -47,7 +47,7 @@ export const MakeOwner = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Make Ada Lovelace an owner?" });
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(
-			"Ada Lovelace can then delete this workspace and change the role of anyone in it, including you.",
+			"Ada Lovelace will be able to delete this workspace and change anyone’s role, including yours.",
 		);
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
@@ -62,7 +62,7 @@ export const AddBackFormerOwner = meta.story({
 		});
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(
-			/^Ada Lovelace can then delete this workspace/u,
+			/^Ada Lovelace will be able to delete this workspace/u,
 		);
 		await expect(within(dialog).getByRole("button", { name: "Add back as owner" })).toBeEnabled();
 	},

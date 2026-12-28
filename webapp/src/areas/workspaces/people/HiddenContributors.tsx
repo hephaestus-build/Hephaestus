@@ -34,9 +34,7 @@ export function HiddenContributors({ state, restoring, onShowAgain }: HiddenCont
 		<Section
 			title="Hidden contributors"
 			description={
-				<>
-					Hidden nonmembers stay out of Work and the public activity page until you show them again.
-				</>
+				<>Hidden nonmembers won’t appear in Work or public activity until you show them again.</>
 			}
 		>
 			{state.status === "loading" && (
@@ -56,7 +54,7 @@ export function HiddenContributors({ state, restoring, onShowAgain }: HiddenCont
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load hidden people"
+					title="Couldn’t load hidden people"
 					onRetry={state.onRetry}
 					pending={state.pending}
 				/>
@@ -65,7 +63,7 @@ export function HiddenContributors({ state, restoring, onShowAgain }: HiddenCont
 				<QueryErrorAlert title="Hidden contributors may be out of date" {...state.refreshFailure} />
 			)}
 			{state.status === "ready" && state.people.length === 0 && (
-				<p className="text-sm text-muted-foreground">No hidden nonmembers.</p>
+				<p className="text-sm text-muted-foreground">No hidden nonmembers</p>
 			)}
 			{state.status === "ready" && state.people.length > 0 && (
 				<ItemGroup variant="outline" render={<ul />}>

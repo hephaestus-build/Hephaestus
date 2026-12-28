@@ -73,7 +73,7 @@ describe("workLogMarkdown", () => {
 				"Only repositories that every member may read are included.",
 				"",
 				"- [Group the timeline by work](https://github.com/hephaestus-build/Hephaestus/pull/123) · hephaestus-build/Hephaestus#123 · approved, 3 comments on code",
-				"- A pull request that is no longer available · closed",
+				"- A pull request that’s no longer available · closed",
 			].join("\n"),
 		);
 		expect(count).toBe(2);
@@ -87,8 +87,7 @@ describe("workLogMarkdown", () => {
 			...scope,
 			coverage: { completeRepositories: 1, totalRepositories: 2 },
 		});
-		const missing =
-			"The history of 1 of 2 repositories is not complete yet, so work can be missing.";
+		const missing = "History is incomplete for 1 of 2 repositories. Some work may be missing.";
 		expect(text).toContain(missing);
 		expect(html).toContain(missing);
 	});
@@ -186,7 +185,7 @@ describe("workLogMarkdown", () => {
 			...scope,
 		});
 		expect(html).toBe(
-			`<h2>Activity</h2>${NOTES}<ul><li>A pull request that is no longer available · closed</li></ul>`,
+			`<h2>Activity</h2>${NOTES}<ul><li>A pull request that’s no longer available · closed</li></ul>`,
 		);
 	});
 

@@ -36,7 +36,7 @@ function scopeNotes(count: number, { timeZone, coverage }: WorkLogMarkdownOption
 		"Only repositories that every member may read are included.",
 		...(incomplete > 0
 			? [
-					`The history of ${incomplete} of ${coverage.totalRepositories} repositories is not complete yet, so work can be missing.`,
+					`History is incomplete for ${incomplete} of ${coverage.totalRepositories} repositories. Some work may be missing.`,
 				]
 			: []),
 	];

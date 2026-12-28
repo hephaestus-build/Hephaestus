@@ -126,7 +126,7 @@ export type PeopleSort = (typeof PEOPLE_SORTS)[number];
 
 /**
  * The people table's period, direction and repositories, by the names a reader can read: each
- * repository by its full path, `?repo=acme/api&sort=reviews`.
+ * repository by its full path, `?repo=acme/api&sort=name`.
  */
 const peopleSearchSchema = activityPeriodSearchSchema.extend({
 	repo: multiValue,
@@ -159,15 +159,15 @@ export const PUBLIC_ACTIVITY_SEARCH_DEFAULTS = publicActivitySearchSchema.parse(
 
 export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 
-/** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
+/** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=name`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
 	activityCategory: z.enum(ACTIVITY_CATEGORIES).optional().catch(undefined),
 	// "view" names the tab of Work, so this one is the list on its Workspace tab.
 	list: z.enum(["people", "timeline"]).default("people").catch("people"),
-	// Members have the weeks in a person's level, not as a column.
+	// Counts describe the work. They must not set the order of people.
 	sort: z
 		.enum(PEOPLE_SORTS)
-		.refine((sort): boolean => sort !== "active-weeks")
+		.refine((sort): boolean => sort === "name" || sort === "last-work")
 		.default("last-work")
 		.catch("last-work"),
 	// The default parser reads `team=2024` as a number; a slug is text either way.

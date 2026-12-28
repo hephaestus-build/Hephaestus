@@ -193,3 +193,8 @@ The shared code asked Figma for classes that said only "nothing".
 Confirmation: `HeldResourcesTest` proves that the server starts without an answer from Figma.
 The code that a linked read would use had no caller, so it is deleted: the client for the file, and the filter for the linked part of it.
 The read is still a decision of this ADR. Whoever builds it starts in `work.figma`, with the grant from Accounts.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
+No team project links a file, so no link import of team work exists.
