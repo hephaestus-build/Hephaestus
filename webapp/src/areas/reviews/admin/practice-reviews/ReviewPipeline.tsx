@@ -1,6 +1,5 @@
 import { type LucideIcon, MessageSquareTextIcon, ScanSearchIcon, WorkflowIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { InfoTip } from "@/components/patterns/content/InfoTip";
 
 import { cn } from "cn";
 import type { ReviewBucket, ReviewOverview, ReviewStatusCounts } from "@/api/types.gen";
@@ -76,8 +75,6 @@ export interface StageDef {
 	total: (overview: ReviewOverview) => ShownSum | null;
 	slots: (overview: ReviewOverview, scope?: OutcomeScope) => OutcomeSlot[];
 	flags?: (overview: ReviewOverview, scope: OutcomeScope) => OutcomeMixProps["flags"];
-	/** What the stage's figures leave out. */
-	note?: string;
 }
 
 const isFinished = (slot: OutcomeSlot) =>
@@ -106,7 +103,6 @@ export const REVIEW_STAGES: readonly StageDef[] = [
 		icon: ScanSearchIcon,
 		noun: (count) => (count === 1 ? "result" : "results"),
 		perBucket: (bucket) => bucket.results,
-		note: "Results from personal reviews stay private and are not counted.",
 		total: ({ results }) => results && slotsTotal(resultSlots(results)),
 		slots: ({ results }, scope) =>
 			results
@@ -271,11 +267,6 @@ export function ReviewStageTile({
 							</CardTitleLink>
 						) : undefined
 					}
-					info={
-						calendar && stage.note !== undefined ? (
-							<InfoTip label="About results" lead={stage.note} />
-						) : undefined
-					}
 					slots={slots}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
@@ -313,9 +304,6 @@ export function ReviewStageTile({
 						onSelect={onSelect}
 					/>
 				</OutcomeMix>
-				{!calendar && stage.note !== undefined && (
-					<p className={cn("mt-2", OVERVIEW_TYPE.note)}>{stage.note}</p>
-				)}
 			</CardContent>
 		</>
 	);

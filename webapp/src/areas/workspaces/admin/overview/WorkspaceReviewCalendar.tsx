@@ -1,10 +1,24 @@
 import { useState } from "react";
+import { OutcomeMix } from "@/areas/reviews/admin/practice-reviews/OutcomeMix";
+import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
+import { BucketBars } from "@/components/patterns/metrics/BucketBars";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import {
+	reviewStopReasonSentence,
+	REVIEW_STATUS_DEFS,
+} from "@/components/practice-vocabulary/review-status-defs";
+import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
+import { durationText } from "@/lib/dates";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import { cn } from "cn";
-import type { ReviewBucket, ReviewOverview } from "@/api/types.gen";
-import { utcBucketLabel, utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import type { MentoringActivity, ReviewBucket, ReviewOverview } from "@/api/types.gen";
+import {
+	deltaPhrase,
+	utcBucketLabel,
+	utcBucketWindow,
+} from "@/components/patterns/metrics/time-buckets";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Select,
@@ -17,16 +31,19 @@ import { toUtcDayParam } from "@/lib/date-range-search";
 import { isKnownItemKind, itemKindNoun } from "@/lib/item-kinds";
 import { REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
 
-import { OVERVIEW_TYPE } from "./overview-type-scale";
-import { scopeSearch, type OutcomeScope } from "./review-outcomes";
-import { ReviewListLink } from "./ReviewListLink";
+import { OVERVIEW_TYPE } from "@/areas/reviews/admin/practice-reviews/overview-type-scale";
+import {
+	scopeSearch,
+	type OutcomeScope,
+} from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
 import {
 	REVIEW_STAGES,
 	ReviewStageTile,
 	type ReviewPipelineProps,
 	type StageDef,
 	StageSkeleton,
-} from "./ReviewPipeline";
+} from "@/areas/reviews/admin/practice-reviews/ReviewPipeline";
 
 type CalendarProps = Pick<
 	ReviewPipelineProps,
@@ -34,11 +51,15 @@ type CalendarProps = Pick<
 > & {
 	workspaceSlug: string;
 	provider?: ProviderType;
+	activity?: MentoringActivity;
+	previousActivity?: MentoringActivity;
 	bucket?: number;
 	onSelect?: (date: number) => void;
 };
 
 export function WorkspaceReviewCalendar({
+	activity,
+	previousActivity,
 	provider,
 	state,
 	previous,
@@ -52,11 +73,15 @@ export function WorkspaceReviewCalendar({
 	const [local, setLocal] = useState<number>();
 	const picked = onSelect ? bucket : local;
 	const setPicked = onSelect ?? setLocal;
-	const feedback = stages?.length === 1 && stages[0] === "feedback";
+
 	const busy = state.status === "loading" || state.stale;
-	const shown =
+	const available =
 		stages === undefined ? REVIEW_STAGES : REVIEW_STAGES.filter(({ key }) => stages.includes(key));
 	const overview = state.status === "ready" ? state.overview : undefined;
+	const shown = available.filter(
+		(stage) => !overview || busy || overview.buckets.some((row) => stage.perBucket(row) !== 0),
+	);
+	const showTurns = activity !== undefined && activity.turns > 0;
 	const selected =
 		overview?.buckets.find(({ start }) => start.getTime() === picked) ?? overview?.buckets.at(-1);
 	const comparison =
@@ -69,7 +94,7 @@ export function WorkspaceReviewCalendar({
 				<CardHeader>
 					<div className="flex flex-wrap items-center justify-between gap-3">
 						<div className="space-y-1">
-							<CardTitle>{feedback ? "Feedback history" : "Review calendar"}</CardTitle>
+							<CardTitle>Activity by date</CardTitle>
 							{comparison !== undefined && (
 								<p className={OVERVIEW_TYPE.note}>
 									<span className="mr-1 inline-block size-2 rounded-sm bg-muted-foreground" /> This
@@ -85,7 +110,7 @@ export function WorkspaceReviewCalendar({
 								selected={selected}
 								stages={shown}
 								liveOnly={scope.liveOnly}
-								feedback={feedback}
+								activity={activity}
 								workspaceSlug={workspaceSlug}
 								onSelect={setPicked}
 							/>
@@ -100,11 +125,7 @@ export function WorkspaceReviewCalendar({
 						/>
 					)}
 				</CardHeader>
-				<ul
-					aria-busy={busy || undefined}
-					aria-label={feedback ? "Feedback by date" : "Review activity by date"}
-					className="divide-y"
-				>
+				<ul aria-busy={busy || undefined} aria-label="Review activity by date" className="divide-y">
 					{shown.map((stage) => (
 						<li key={stage.key} className="space-y-2 py-4 first:pt-0 last:pb-0">
 							{overview === undefined ? (
@@ -119,14 +140,35 @@ export function WorkspaceReviewCalendar({
 									scope={scope}
 									workspaceSlug={busy ? undefined : workspaceSlug}
 									calendar
-									showAxis={stage === shown.at(-1)}
+									showAxis={stage === shown.at(-1) && !showTurns}
 									comparison={comparison?.map(stage.perBucket)}
 									selected={selected?.start.getTime()}
 									onSelect={busy ? undefined : setPicked}
 								/>
 							)}
+							{!busy && stage.key === "reviews" && (
+								<StopReasons label="failed reviews" reasons={overview?.failedReviews} review />
+							)}
+							{!busy && stage.key === "feedback" && (
+								<>
+									<StopReasons label="withheld feedback" reasons={overview?.withheldFeedback} />
+									<StopReasons label="failed deliveries" reasons={overview?.failedFeedback} />
+								</>
+							)}
 						</li>
 					))}
+					{showTurns && overview && !busy && (
+						<li className="pt-4">
+							<TurnActivity
+								activity={activity}
+								previous={previousActivity}
+								previousName={previousName}
+								overview={overview}
+								selected={selected?.start.getTime()}
+								onSelect={setPicked}
+							/>
+						</li>
+					)}
 				</ul>
 			</Card>
 			{busy && <span className="sr-only">Loading what the reviews did</span>}
@@ -163,7 +205,7 @@ function alignedBuckets(
 
 function CalendarCases({
 	liveOnly,
-	feedback,
+	activity,
 	stages,
 	overview,
 	selected,
@@ -172,7 +214,7 @@ function CalendarCases({
 }: {
 	stages: readonly StageDef[];
 	liveOnly?: true;
-	feedback: boolean;
+	activity?: MentoringActivity;
 	overview: ReviewOverview;
 	selected: ReviewBucket;
 	workspaceSlug: string;
@@ -185,6 +227,7 @@ function CalendarCases({
 		utcDates: true,
 		liveOnly,
 	});
+	const turns = activity ? turnCount(activity, from, to) : 0;
 	const dates = overview.buckets.map(({ start }) => ({
 		value: String(start.getTime()),
 		label: utcBucketLabel(start, overview.bucket, overview),
@@ -200,7 +243,7 @@ function CalendarCases({
 					}
 				}}
 			>
-				<SelectTrigger aria-label={feedback ? "Date in feedback" : "Date in review activity"}>
+				<SelectTrigger aria-label="Date in review activity">
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent aria-label="Dates counted">
@@ -238,6 +281,14 @@ function CalendarCases({
 						</div>
 					);
 				})}
+				{activity !== undefined && activity.turns > 0 && (
+					<div>
+						<dt className="sr-only">Mentoring</dt>
+						<dd className="text-sm">
+							{turns} {turns === 1 ? "turn" : "turns"}
+						</dd>
+					</div>
+				)}
 			</dl>
 		</div>
 	);
@@ -251,6 +302,8 @@ function WorkKinds({
 }: {
 	counts: Record<string, number>;
 	provider?: ProviderType;
+	activity?: MentoringActivity;
+	previousActivity?: MentoringActivity;
 	scope: OutcomeScope;
 	workspaceSlug?: string;
 }) {
@@ -288,5 +341,133 @@ function WorkKinds({
 				);
 			})}
 		</ul>
+	);
+}
+
+function turnCount(activity: MentoringActivity, from: Date, to: Date) {
+	return activity.days
+		.filter((day) => day.operation === "TURN" && day.day >= from && day.day < to)
+		.reduce((sum, day) => sum + day.amount, 0);
+}
+
+function TurnActivity({
+	activity,
+	previous,
+	overview,
+	previousName,
+	selected,
+	onSelect,
+}: {
+	activity: MentoringActivity;
+	previous?: MentoringActivity;
+	overview: ReviewOverview;
+	previousName: string;
+	selected?: number;
+	onSelect: (date: number) => void;
+}) {
+	const days = activity.days.filter((day) => day.operation === "TURN");
+	const total = (key: string) =>
+		days
+			.filter((day) => (day.outcome ?? "ACTIVE") === key)
+			.reduce((sum, day) => sum + day.amount, 0);
+	const answered = total("COMPLETED");
+	const cancelled = total("CANCELLED");
+	const active = total("ACTIVE");
+	const failed = activity.turns - answered - cancelled - active;
+	const seconds = days.reduce((sum, day) => sum + (day.response ?? 0), 0);
+	const slots = [
+		{ key: "answered", def: REVIEW_STATUS_DEFS.COMPLETE, count: answered, label: "answered" },
+		{ key: "failed", def: REVIEW_STATUS_DEFS.FAILED, count: failed, label: "failed" },
+		{ key: "cancelled", def: REVIEW_STATUS_DEFS.CANCELLED, count: cancelled, label: "cancelled" },
+		{ key: "active", def: REVIEW_STATUS_DEFS.RUNNING, count: active, label: "in progress" },
+	].filter((slot) => slot.count > 0);
+	return (
+		<CardContent>
+			<OutcomeMix
+				total={{ count: activity.turns, missing: 0 }}
+				label="Turn outcomes"
+				slots={slots}
+				sideBySide
+				noun={(n) => (n === 1 ? "mentoring turn" : "mentoring turns")}
+				delta={previous ? deltaPhrase(activity.turns, previous.turns, previousName) : undefined}
+				trailing={
+					answered > 0 ? (
+						<span className="text-sm tabular-nums">
+							{durationText(seconds / answered)} average response
+						</span>
+					) : undefined
+				}
+			>
+				<BucketBars
+					name="Mentoring turns"
+					rows={overview.buckets.map(({ start }) => {
+						const span = utcBucketWindow(start, overview.bucket, overview);
+						return { start: start.getTime(), count: turnCount(activity, span.from, span.to) };
+					})}
+					selected={selected}
+					onSelect={onSelect}
+					bucket={overview.bucket}
+					span={overview}
+					showAxis
+					fill="var(--color-muted-foreground)"
+				/>
+			</OutcomeMix>
+
+			{failed > 0 && (
+				<Collapsible>
+					<CollapsibleSummary>Why turns failed</CollapsibleSummary>
+					<CollapsibleContent>
+						<ul className="space-y-1 text-sm">
+							{[...new Set(days.map((day) => day.outcome))].map(
+								(reason) =>
+									reason !== undefined &&
+									!["COMPLETED", "CANCELLED"].includes(reason) && (
+										<li key={reason}>
+											{total(reason)} · {reason.replaceAll("_", " ").toLowerCase()}
+										</li>
+									),
+							)}
+						</ul>
+					</CollapsibleContent>
+				</Collapsible>
+			)}
+		</CardContent>
+	);
+}
+
+function StopReasons({
+	reasons,
+	label,
+	review = false,
+}: {
+	reasons?: Record<string, number>;
+	label: string;
+	review?: boolean;
+}) {
+	if (!reasons || Object.keys(reasons).length === 0) {
+		return null;
+	}
+	return (
+		<div className="px-4">
+			<Collapsible>
+				<CollapsibleSummary>Reasons for {label}</CollapsibleSummary>
+				<CollapsibleContent>
+					<ul className="space-y-1 text-sm">
+						{Object.entries(reasons).map(([reason, count]) => (
+							<li key={reason} className="flex items-baseline gap-2">
+								<span className="font-medium tabular-nums">{count}</span>
+								{review
+									? reviewStopReasonSentence(reason)
+									: definitionFor(
+											WITHHOLDING_REASON_DEFS,
+											reason,
+											reason === "REJECTED" ? "Rejected before delivery." : "No reason recorded.",
+										)}
+							</li>
+						))}
+					</ul>
+				</CollapsibleContent>
+			</Collapsible>
+		</div>
 	);
 }

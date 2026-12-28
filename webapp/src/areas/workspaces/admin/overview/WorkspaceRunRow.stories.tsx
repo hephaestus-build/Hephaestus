@@ -1,9 +1,9 @@
 import preview from "#.storybook/preview";
+import { busyReviewQueue, reviewQueueHead } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { Table, TableBody } from "@/components/ui/table";
+import { Table } from "@/components/ui/table";
 import { withStandardPage } from "@/stories/decorators";
-import { busyReviewQueue, reviewQueueHead } from "./fixtures";
-import { reviewLevel } from "./review-levels";
 import { WorkspaceRunRow } from "./WorkspaceRunRow";
 
 const meta = preview.meta({
@@ -11,9 +11,7 @@ const meta = preview.meta({
 	decorators: [
 		(Story) => (
 			<Table>
-				<TableBody>
-					<Story />
-				</TableBody>
+				<Story />
 			</Table>
 		),
 		withStandardPage,

@@ -97,9 +97,9 @@ It marks a wait of half an hour or more as long.
 The figures count whole days in UTC.
 **Today** starts at 00:00 UTC, which can differ from the day on your clock.
 
-Review counts match the rows in **All reviews**. A personal review can count as a run without showing its findings.
-The result and **Marked incorrect** counts cover the findings you can open in **Results**.
-Personal findings stay private and do not count in the result figures.
+Review counts match the rows in **All reviews** for the selected filters.
+The result figures count every result recorded by a live review, including results that an admin marked incorrect.
+The correction count shows how many of those results have a current mark.
 
 Feedback and timing include a single review.
 A missing measurement means that Hephaestus has no time for that stage.
@@ -110,19 +110,19 @@ Queued and running reviews and long waits show their exact counts.
 Open **Overview** in the workspace to see what Hephaestus is doing.
 If setup is incomplete, follow the link for each remaining step.
 
-- **Now** shows the review queue, mentoring runs and your active Calibration comparisons.
-  Open a work item to inspect the review. The name after **For** identifies whose work the review checks.
-  Expand a comparison to see its tests. The tests do not send feedback or change live results or standing.
-- **Activity** uses one period for review time, AI spend, reviews and mentoring.
-  The two times show the median wait in the queue and the median time the model took.
-  **Models and tokens** shows measured charges and usage for each model.
-  Charges for shared models and workspace models have separate totals.
-- The review calendar counts live reviews and their recorded results.
-  Select a day to see the same UTC day in **Feedback history**.
-  Open a count to see its list. Clear **Live reviews** to include your Calibration tests.
-- **Mentoring** counts turns in the workspace, including turns in conversations.
-  A turn is separate from feedback on a review.
-  The overview shows no conversation text or participant names for turns.
+- **Now** lists reviews, feedback, mentoring turns and active Calibration comparisons in the workspace.
+  Expand a row to check its attempt, model, usage and any recorded delay.
+  Open the work to inspect a review. The name after **For** identifies whose work the review checks.
+  A comparison expands to show its tests. The tests send no feedback and leave live results and standing unchanged.
+- **Activity** uses one period for reviews, results, feedback and mentoring turns.
+  Select a day to compare all four. Open a count to see the corresponding list.
+  Expand a reason list to see why reviews failed or feedback did not go out.
+  **Results by practice** opens the practice report.
+- **Resources** shows how many runs started and how long they waited and ran.
+  The wait ends at the first start. The elapsed time from that start to the end can include waits between attempts.
+  Expand a row to see retries, failures, tokens and charges by model.
+  Charges count on the day of the model call. An unpriced call has no confirmed cost.
+  If the installation limits parallel turns, the page shows how many slots this workspace uses now.
 
 ## Feedback mode
 

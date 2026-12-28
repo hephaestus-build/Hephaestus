@@ -1,13 +1,12 @@
 import { noop, useQueries, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 
 import {
 	getConnectionSyncStatusOptions,
 	getIntegrationCatalogOptions,
 	getPeriodUsageOptions,
 	getActivePracticeComparisonsOptions,
-	getPracticeComparisonOptions,
 	getMentoringActivityOptions,
 	getWorkspaceOverviewOptions,
 	listPracticesOptions,
@@ -17,9 +16,11 @@ import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { recordLevel } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import { parsePracticeReviewLevels } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { WorkspaceNow } from "@/areas/reviews/admin/practice-reviews/WorkspaceNow";
-import { WorkspaceReviewActivity } from "@/areas/reviews/admin/practice-reviews/WorkspaceReviewActivity";
+import {
+	ALL_TIME,
+	REVIEW_RANGE_DEFS,
+	reviewRangeStart,
+} from "@/areas/reviews/admin/practice-reviews/review-range";
 import {
 	usePracticeReviewOverview,
 	usePracticeReviewQueue,
@@ -28,10 +29,12 @@ import {
 	useSettleWhenReviewsFinish,
 } from "@/areas/reviews/hooks/use-practice-review-overview";
 import { workspaceSetupPreferenceKey } from "@/areas/workspaces/admin/overview/workspace-setup-preference";
+import { WorkspaceNow } from "@/areas/workspaces/admin/overview/WorkspaceNow";
 import {
 	WorkspaceOverviewPage,
 	type WorkspaceOverviewState,
 } from "@/areas/workspaces/admin/overview/WorkspaceOverviewPage";
+import { WorkspaceReviewActivity } from "@/areas/workspaces/admin/overview/WorkspaceReviewActivity";
 import { workspaceSetupRows } from "@/areas/workspaces/admin/settings/workspace-setup";
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
@@ -123,6 +126,17 @@ function OverviewDetails(
 		...getPeriodUsageOptions({ path, query: period }),
 		refetchInterval: BACKGROUND_POLL_MS,
 	});
+	const before = from
+		? { from: new Date(from.getTime() - REVIEW_RANGE_DEFS[range].days * 86_400_000), to: from }
+		: undefined;
+	const previousUsage = useQuery({
+		...getPeriodUsageOptions({ path, query: before }),
+		enabled: before !== undefined,
+	});
+	const previousActivity = useQuery({
+		...getMentoringActivityOptions({ path, query: before }),
+		enabled: before !== undefined,
+	});
 	const mentorRead = useQuery({
 		...getMentoringActivityOptions({ path, query: period }),
 		refetchInterval: ({ state }) =>
@@ -136,21 +150,6 @@ function OverviewDetails(
 	const comparisons = panelState(activeRead, (data) => ({
 		status: "ready" as const,
 		comparisons: data,
-	}));
-	const [picked, setPicked] = useState<string>();
-	const selected =
-		comparisons.status === "ready"
-			? comparisons.comparisons.find((c) => c.comparisonId === picked)?.comparisonId
-			: undefined;
-	const comparisonRead = useQuery({
-		...getPracticeComparisonOptions({ path: { ...path, comparisonId: selected ?? "" } }),
-		enabled: selected !== undefined,
-		gcTime: 0,
-		refetchInterval: 10_000,
-	});
-	const comparison = panelState(comparisonRead, (data) => ({
-		status: "ready" as const,
-		tests: data.tests,
 	}));
 	const catalog = useQuery(getIntegrationCatalogOptions({ path }));
 	const entries = catalog.isError ? [] : (catalog.data ?? []);
@@ -257,9 +256,6 @@ function OverviewDetails(
 						queue={queue}
 						mentoring={mentoring}
 						comparisons={comparisons}
-						comparison={comparison}
-						selected={selected}
-						onSelect={setPicked}
 					/>
 				}
 				reviewActivity={
@@ -277,6 +273,8 @@ function OverviewDetails(
 						overview={overview}
 						previous={previous}
 						usage={budgetStatus}
+						previousActivity={before ? previousActivity.data : undefined}
+						previousUsage={before ? previousUsage.data : undefined}
 						mentoring={mentoring}
 						bucket={bucket}
 						onSelect={(value) => {

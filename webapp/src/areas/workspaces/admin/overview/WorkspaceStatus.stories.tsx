@@ -194,13 +194,3 @@ export const RefreshFailed = meta.story({
 		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 	},
 });
-
-export const FaultsOnPhone = meta.story({
-	...ThreeFaults.input,
-	globals: { viewport: { value: "phone390" } },
-});
-
-export const FaultsInDark = meta.story({
-	...ThreeFaults.input,
-	globals: { theme: "dark", viewport: { value: "phone390" } },
-});

@@ -1,10 +1,12 @@
 import { fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { practiceReviewTiming } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { withStandardPage } from "@/stories/decorators";
-import { practiceReviewTiming } from "./fixtures";
 import { WorkspaceResources } from "./WorkspaceResources";
 
 const model = {
+	day: practiceReviewTiming.from,
+	operation: "REVIEW",
 	model: "GPT-4o mini",
 	funding: "INSTANCE",
 	confirmedUsd: 17.43,

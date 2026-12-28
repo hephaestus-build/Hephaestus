@@ -3,16 +3,16 @@ import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
+import { WorkspaceRunRow } from "@/areas/workspaces/admin/overview/WorkspaceRunRow";
 import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { statusToneClass } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { durationText } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
-import { WorkspaceRunRow } from "./WorkspaceRunRow";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -33,7 +33,6 @@ export type ReviewQueueState = PanelState<{ queue: ReviewQueue }>;
 export interface ReviewQueueNowProps {
 	workspaceSlug: string;
 	state: ReviewQueueState;
-	embedded?: boolean;
 	openReview?: (reviewId: string) => ReactElement;
 }
 
@@ -43,7 +42,6 @@ export function ReviewQueueNow({
 	workspaceSlug,
 	state,
 	openReview = reviewDrawer,
-	embedded = false,
 }: ReviewQueueNowProps) {
 	let body: ReactNode;
 	if (state.status === "error") {
@@ -79,18 +77,16 @@ export function ReviewQueueNow({
 					: "flex-col",
 			)}
 		>
-			{!embedded && (
-				<FigureCaption
-					icon={ListOrderedIcon}
-					info={
-						<InfoTip label="About the queue">
-							Open a count to see the matching reviews. Open work to inspect a run.
-						</InfoTip>
-					}
-				>
-					Now
-				</FigureCaption>
-			)}
+			<FigureCaption
+				icon={ListOrderedIcon}
+				info={
+					<InfoTip label="About the queue">
+						Open a count to see the matching reviews. Open work to inspect a run.
+					</InfoTip>
+				}
+			>
+				Now
+			</FigureCaption>
 			{body}
 		</div>
 	);
@@ -277,11 +273,10 @@ function QueueTable({
 					</TableHead>
 				</TableRow>
 			</TableHeader>
-			<TableBody>
-				{rows.map((item) => (
-					<WorkspaceRunRow key={item.jobId} queue={queue} item={item} openReview={openReview} />
-				))}
-			</TableBody>
+
+			{rows.map((item) => (
+				<WorkspaceRunRow key={item.jobId} queue={queue} item={item} openReview={openReview} />
+			))}
 		</Table>
 	);
 }

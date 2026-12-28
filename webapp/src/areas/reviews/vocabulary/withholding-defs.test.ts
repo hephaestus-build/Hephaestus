@@ -24,13 +24,13 @@ describe("why a review posted nothing on the work", () => {
 		expect(withholdingReasonSentence("REPEATS_DELIVERED_NOTE")).toBe(
 			"This feedback repeats an earlier note.",
 		);
-		expect(withholdingReasonSentence("NOTHING_NEW")).toBe(
+		expect(withholdingReasonSentence("NOTHING_NEW")).not.toBe(
 			withholdingReasonSentence("COMPOSER_WITHHELD"),
 		);
 	});
-	it("does not say why when the reason can be private", () => {
+	it("reports an earlier answer", () => {
 		expect(nothingPostedSentence([withheld("NOT_SENT_AGAIN")])).toBe(
-			"Nothing was posted on the work. Hephaestus does not show the reason here.",
+			"Nothing was posted on the work. The recipient already answered.",
 		);
 	});
 

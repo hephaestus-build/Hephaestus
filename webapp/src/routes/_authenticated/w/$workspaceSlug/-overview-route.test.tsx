@@ -25,7 +25,7 @@ beforeAll(
 beforeEach(() => {
 	server.use(
 		http.get("*/workspaces/acme/overview/mentoring", () =>
-			HttpResponse.json({ asOf: new Date(), turns: 1, active: [] }),
+			HttpResponse.json({ asOf: new Date(), turns: 1, days: [], active: [] }),
 		),
 		http.get("*/workspaces/acme/practice-trials/comparisons/active", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/llm/usage/period", () =>
@@ -117,7 +117,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 		...reviewHandlers(),
 	);
 	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d&bucket=123");
-	const table = await screen.findByRole("table", { name: "First in the queue" }, ROUTE_RENDER_WAIT);
+	const table = await screen.findByRole("table", { name: "Current runs" }, ROUTE_RENDER_WAIT);
 	await userEvent.click(within(table).getByRole("link"));
 	const drawer = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 	expect(router.state.location.pathname).toBe("/w/acme/overview");
@@ -156,44 +156,33 @@ it("keeps feedback figures out while the types of practices are still being chec
 	}
 });
 
-it("reads the same period for turns and spend and loads comparison tests only on demand", async () => {
+it("reads the same period for turns and spend and opens test statistics without loading saved work", async () => {
 	const comparisonId = "671e5035-3280-42fd-8775-9fa346d39be9";
 	const startedAt = new Date();
 	const reads = new Map<string, string | null>();
-	const tests = vi.fn(() =>
-		HttpResponse.json({
-			comparisonId,
-			startedAt,
-			saved: {
-				capturedAt: startedAt,
-				expiresAt: startedAt,
-				caseRef: "saved-work",
-				itemId: "4",
-				itemVersion: "1",
-				limitations: [],
-			},
-			tests: [
-				{
-					version: 7,
-					reviewId: comparisonId,
-					practiceVersionId: comparisonId,
-					state: "RUNNING",
-					questions: [],
-				},
-			],
-		}),
-	);
+	const tests = vi.fn(() => HttpResponse.json({}));
 	server.use(
 		http.get("*/workspaces/acme/overview/mentoring", ({ request }) => {
-			reads.set("turns", new URL(request.url).searchParams.get("from"));
+			const params = new URL(request.url).searchParams;
+			reads.set(`turns-${String(params.has("to"))}`, params.get("from"));
 			return HttpResponse.json({
 				asOf: startedAt,
 				turns: 1,
-				active: [{ operation: "TURN", state: "LEASED", count: 1, since: startedAt }],
+				days: [],
+				active: [
+					{
+						operation: "TURN",
+						state: "LEASED",
+						attempt: 1,
+						participant: "Lee Park",
+						since: startedAt,
+					},
+				],
 			});
 		}),
 		http.get("*/workspaces/acme/llm/usage/period", ({ request }) => {
-			reads.set("usage", new URL(request.url).searchParams.get("from"));
+			const params = new URL(request.url).searchParams;
+			reads.set(`usage-${String(params.has("to"))}`, params.get("from"));
 			return HttpResponse.json({
 				from: startedAt,
 				to: startedAt,
@@ -203,16 +192,20 @@ it("reads the same period for turns and spend and loads comparison tests only on
 			});
 		}),
 		http.get("*/workspaces/acme/practice-trials/comparisons/active", () =>
-			HttpResponse.json([{ comparisonId, startedAt, running: true }]),
+			HttpResponse.json([
+				{ comparisonId, startedAt, running: true, tests: [{ state: "RUNNING", startedAt }] },
+			]),
 		),
 		http.get(`*/workspaces/acme/practice-trials/comparisons/${comparisonId}`, tests),
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/overview?range=7d");
-	await screen.findByText("Mentoring · 1 turn", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Lee Park", undefined, ROUTE_RENDER_WAIT);
 	await screen.findByText("No usage recorded.", undefined, ROUTE_RENDER_WAIT);
-	expect(reads.get("turns")).toMatch(/T00:00:00(?:\.000)?Z$/u);
-	expect(reads.get("usage")).toBe(reads.get("turns"));
+	expect(reads.get("turns-false")).toMatch(/T00:00:00(?:\.000)?Z$/u);
+	expect(reads.get("usage-false")).toBe(reads.get("turns-false"));
+	expect(reads.get("usage-true")).toBe(reads.get("turns-true"));
+	expect(reads.get("usage-true")).not.toBe(reads.get("usage-false"));
 	const toggle = await screen.findByRole(
 		"button",
 		{ name: /Calibration comparison/u },
@@ -220,6 +213,6 @@ it("reads the same period for turns and spend and loads comparison tests only on
 	);
 	expect(tests).not.toHaveBeenCalled();
 	await userEvent.click(toggle);
-	await screen.findByText("Version 7", undefined, ROUTE_RENDER_WAIT);
-	expect(tests).toHaveBeenCalledOnce();
+	await screen.findByText("Test 1", undefined, ROUTE_RENDER_WAIT);
+	expect(tests).not.toHaveBeenCalled();
 });

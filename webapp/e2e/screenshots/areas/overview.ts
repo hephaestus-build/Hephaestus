@@ -319,6 +319,9 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			operation: "REVIEW",
 			people: [],
 			delayReason: null,
+			attempt: 1,
+			models: null,
+			tokens: null,
 		})),
 		heldForBudget: 0,
 		oldestWaitingSince: waiting.at(-1)?.createdAt ?? null,
@@ -701,7 +704,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				}),
 			),
 			http.get(`${ws}/overview/mentoring`, () =>
-				HttpResponse.json({ asOf: NOW, turns: 0, active: [] }),
+				HttpResponse.json({ asOf: NOW, turns: 0, active: [],days:[] }),
 			),
 			http.get(`${ws}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
 			http.get(`${ws}/llm/usage/period`, () =>
@@ -788,6 +791,9 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					practices: [],
 					results: outcomes([]),
 					resultsMarkedIncorrect: 0,
+					failedFeedback: {},
+					failedReviews: {},
+					withheldFeedback: {},
 					workKinds: {},
 				} satisfies Wire<ReviewOverview>);
 			}),
@@ -819,7 +825,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			);
 		}),
 		http.get(`${workspace}/overview/mentoring`, () =>
-			HttpResponse.json({ asOf: NOW, turns: 12, active: [] }),
+			HttpResponse.json({ asOf: NOW, turns: 12, active: [],days:[{day:daysAgo(1),operation:"TURN",amount:12,outcome:"COMPLETED",response:180,waiting:24,elapsed:156,retried:0}] }),
 		),
 		http.get(`${workspace}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
 		http.get(`${workspace}/llm/usage/period`, () =>
@@ -830,7 +836,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				totals: [{ funding: "INSTANCE", confirmedUsd: spentUsd, unmeasured: 0 }],
 				models: [
 					{
-						funding: "INSTANCE",
+						funding: "INSTANCE", day:daysAgo(1),operation:"REVIEW",
 						confirmedUsd: spentUsd,
 						unmeasured: 0,
 						inputTokens: 0,
@@ -995,6 +1001,9 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			return HttpResponse.json({
 				bucket: time.bucket,
 				buckets: time.buckets,
+				failedFeedback: {},
+				failedReviews: {},
+				withheldFeedback: {},
 				workKinds: Object.fromEntries(
 					[...Map.groupBy(rows, ({ item }) => item.kind)].map(([kind, cases]) => [
 						kind,

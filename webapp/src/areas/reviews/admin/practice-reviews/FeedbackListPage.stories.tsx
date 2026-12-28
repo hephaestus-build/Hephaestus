@@ -121,9 +121,7 @@ export const Default = meta.story({
 			"Why withheld",
 		]);
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		await expect(
-			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
-		).toHaveLength(2);
+		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
 		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 		// Feedback on a practice page names nobody to staff. Feedback on the work keeps its developer: it
@@ -210,15 +208,13 @@ export const FilterToOneWithholdingFamily = meta.story({
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
 		await within(listbox).findByRole("option", { name: /The work moved on/u });
 		await userEvent.click(
-			await within(listbox).findByRole("option", { name: /Reason not shown/u }),
+			await within(listbox).findByRole("option", { name: /Already answered/u }),
 		);
 		// Closed again: these facets are multi-select and stay open after a choice, so the next facet
 		// would otherwise put a second listbox on screen.
 		await userEvent.click(trigger);
 		await canvas.findByText("2 pieces of feedback match your filters.");
-		await expect(
-			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
-		).toHaveLength(2);
+		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
 
 		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
 		const destinations = await screen.findByRole("listbox", { name: "Destination options" });

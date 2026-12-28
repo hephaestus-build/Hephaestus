@@ -1,46 +1,203 @@
 import { expect, fn } from "storybook/test";
-
 import preview from "#.storybook/preview";
+import { idleReviewQueue, reviewQueueHead } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
+import {
+	CompletedOverview,
+	Onboarding,
+} from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary.stories";
 import { withStandardPage } from "@/stories/decorators";
-import { workspaceOverviewSections } from "@/stories/workspace-overview-sections";
+import { Stateful } from "@/stories/stateful";
+import { activityPeriod, type Phase } from "./overview-activity-fixtures";
 import { healthy } from "./overview-fixtures";
-
+import { WorkspaceNow } from "./WorkspaceNow";
+import { InProgress, Idle, Held, Delayed } from "./WorkspaceNow.stories";
 import { WorkspaceOverviewPage } from "./WorkspaceOverviewPage";
+import { WorkspaceReviewActivity } from "./WorkspaceReviewActivity";
+import { ThreeFaults } from "./WorkspaceStatus.stories";
 
 const meta = preview.meta({
 	component: WorkspaceOverviewPage,
 	decorators: [withStandardPage],
-	parameters: { layout: "fullscreen", chromatic: { viewports: [390, 1440] } },
+	parameters: {
+		layout: "fullscreen",
+		chromatic: { viewports: [390, 1440] },
+		docs: {
+			description: {
+				component:
+					"Follow the same workspace from its first connection to its first review, live mentoring, interruptions and recovery. Change the period, select a date or expand a run. The page uses the same components as the workspace route.",
+			},
+		},
+	},
 	args: { workspaceSlug: "orbit", state: { status: "ready", overview: healthy }, onRetry: fn() },
 });
 
-/** The complete page with an active queue and a practice update. Setup stays beside the title when complete.
- * Choose a date on any chart to compare reviews, results and feedback for that day.
- */
+function sections(phase: Phase) {
+	const setup = phase === "new" ? Onboarding.composed.args : CompletedOverview.composed.args;
+	const now = {
+		busy: InProgress,
+		held: Held,
+		new: Idle,
+		first: Idle,
+		quiet: Idle,
+		recovered: Idle,
+		fault: Delayed,
+	};
+	const current = now[phase].composed.args;
+	const first = phase === "first";
+	const queue = first
+		? {
+				status: "ready" as const,
+				queue: {
+					...idleReviewQueue,
+					running: 1,
+					head: [reviewQueueHead.runningLong],
+					finishedLastDay: 0,
+					finishedLastHour: 0,
+					finishedPerHourLastDay: 0,
+				},
+			}
+		: current.queue;
+	const active = current.mentoring.status === "ready" ? current.mentoring.activity.active : [];
+	const { state } = setup;
+	return {
+		setupComplete: phase !== "new" && !first,
+		setupDetails: (
+			<WorkspaceSetupSummary
+				{...setup}
+				workspaceSlug="orbit"
+				state={
+					first && state.status === "ready"
+						? { ...state, facts: { ...state.facts, firstReview: { status: "none" } } }
+						: state
+				}
+			/>
+		),
+		now: <WorkspaceNow {...current} queue={queue} workspaceSlug="orbit" />,
+		reviewActivity: (
+			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
+				{(range, setRange) => {
+					const { overview, activity, timing, usage, scope } = activityPeriod(phase, range);
+					const before = range === "all" ? undefined : activityPeriod(phase, range, true);
+					return (
+						<WorkspaceReviewActivity
+							key={range}
+							workspaceSlug="orbit"
+							provider="GITHUB"
+							range={range}
+							onRangeChange={setRange}
+							scope={scope}
+							previous={
+								before
+									? { status: "ready", period: { overview: before.overview } }
+									: { status: "none" }
+							}
+							previousActivity={before?.activity}
+							previousUsage={before?.usage}
+							overview={{ status: "ready", overview, stale: false }}
+							mentoring={{ status: "ready", activity: { ...activity, active } }}
+							usage={{ status: "ready", usage }}
+							timing={{ status: "ready", timing, stale: false }}
+						/>
+					);
+				}}
+			</Stateful>
+		),
+	};
+}
+
+/** A review, feedback, a Mentor turn and a Calibration comparison are running. Expand a row to inspect it. */
 export const FullOverview = meta.story({
+	args: { ...sections("busy") },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("4 running")).toBeVisible();
+		await expect(canvas.getByText("Setup complete")).toBeVisible();
+		await expect(canvas.getByText("Lee Park")).toBeVisible();
+		await expect(canvas.getAllByRole("combobox")).toHaveLength(1);
+		const turn = canvas.getByRole("button", { name: /Mentoring turn details/u });
+		await userEvent.click(turn);
+		await expect(canvas.getByText(/1,467 tokens|1.467 tokens/u)).toBeVisible();
+		await userEvent.click(turn);
+		turn.blur();
+	},
+});
+/** Start without Git or a model. Each incomplete step links to the place to finish it. */
+export const NewWorkspace = meta.story({
 	args: {
-		...workspaceOverviewSections("orbit"),
+		...sections("new"),
 		state: {
 			status: "ready",
 			overview: {
 				...healthy,
-				integrations: { connected: ["GITHUB"], faults: [] },
-				practiceUpdates: { total: 1, name: "Describe what changed and why" },
+				integrations: { connected: [], faults: [] },
+				reviews: { ...healthy.reviews, sourceReady: false, automatic: false, onRequest: false },
+				practicesChosen: false,
+				firstReviewAvailable: false,
+				models: {
+					...healthy.models,
+					reviewReady: false,
+					reviewModel: undefined,
+					budget: undefined,
+				},
 			},
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Review update" })).toBeVisible();
-		await expect(canvas.getByRole("list", { name: "Feedback by delivery" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Integrations" })).toBeVisible();
-		await expect(canvas.getByText("Setup complete")).toBeVisible();
-		await expect(canvas.getByText("AI spend")).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: "Now" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Connect a source" })).toBeVisible();
+		await expect(canvas.getByText("No activity in the last 30 days.")).toBeVisible();
 	},
 });
-
+/** Setup remains open while the first review runs. No results have been recorded yet. */
+export const FirstReview = meta.story({
+	args: {
+		...sections("first"),
+		state: { status: "ready", overview: { ...healthy, firstReviewAvailable: false } },
+	},
+});
+/** Setup is complete. There is history, but no work in progress. */
+export const ReadyAndIdle = meta.story({
+	args: sections("quiet"),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Nothing waits or runs.")).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Turn outcomes" })).toBeVisible();
+	},
+});
+/** A budget hold has one route to the budget and keeps past activity visible. */
+export const BudgetHold = meta.story({
+	args: {
+		...sections("held"),
+		state: {
+			status: "ready",
+			overview: {
+				...healthy,
+				models: {
+					...healthy.models,
+					budgetReached: true,
+					budget: { spentUsd: 100, budgetUsd: 100 },
+				},
+			},
+		},
+	},
+});
+/** The queue, models and Slack need attention at the same time. */
+export const NeedsAttention = meta.story({
+	args: { ...sections("fault"), state: ThreeFaults.composed.args.state },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Provider paused")).toBeVisible();
+		await expect(canvas.queryByText("Nothing waits or runs.")).toBeNull();
+	},
+});
+/** After the issue clears, inspect the completed work in Activity. */
+export const Recovered = meta.story({
+	args: sections("recovered"),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByText("30 days"));
+		await userEvent.click(canvas.getByText("7 days"));
+		await expect(canvas.getByText(/Compared with the previous 7 days/u)).toBeVisible();
+	},
+});
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
-
 export const ReadError = meta.story({
 	args: { state: { status: "error", error: { status: 503 } } },
 });

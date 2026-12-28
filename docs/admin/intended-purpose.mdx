@@ -89,7 +89,7 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
 
 - Admins see results and problems of operational reviews, and of reviews of their own teams, without names.
   The details of a personal review show which practices it checked, but no outcome.
-  The outcome and practice figures of the **Overview** leave personal reviews out.
+  The **Overview** counts all recorded live results by outcome and practice.
   Feedback details leave out the observations of personal reviews.
   Admins see the delivery status of feedback on practice pages without names.
   Each result still shows the work it is about, and the provider shows who wrote that work.
@@ -97,13 +97,9 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
 - Feedback on the work always names its developer, because the work names its developer.
   Hephaestus posts it only when a workspace admin has turned on work copies.
 - You can mark an observation from an operational review incorrect and give your own reason.
-- No admin screen shows a developer's answer to feedback, and no filter selects by one.
-  This includes a disagreement, its note, its time and the fact that it exists (ADR 0197).
+- Feedback lists show the recorded reason when a prior answer or a setting stopped delivery.
   A Disagree or Not applicable answer keeps that point out of later feedback on the same work.
-  If no points remain, the feedback screens give the same reason as when the composer has nothing new to say.
-- Admins see one reason when feedback was not sent because of a person's settings. Other causes have the same reason.
-  A missing comment or a missing review does not tell why it is missing.
-  Do not ask a person about it, and do not use it to judge them.
+- Workspace admins see the name on each active mentoring turn, its state, time, model and measured usage.
 - No admin route returns a person's conversation, Practice profile or private feedback. A person cannot share a conversation with an admin in Hephaestus.
 
 ### Admin pages that name a person

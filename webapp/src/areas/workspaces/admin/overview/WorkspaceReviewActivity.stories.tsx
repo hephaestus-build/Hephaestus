@@ -1,11 +1,16 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
-import { Measured } from "./WorkspaceResources.stories";
+import { Measured, Empty as EmptyUsage } from "./WorkspaceResources.stories";
 
 import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { withStandardPage } from "@/stories/decorators";
 
-import { practiceReviewOverview, practiceReviewTiming, reviewOverviewScope } from "./fixtures";
+import {
+	practiceReviewOverview,
+	quietPracticeReviewOverview,
+	practiceReviewTiming,
+	reviewOverviewScope,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { WorkspaceReviewActivity } from "./WorkspaceReviewActivity";
 
 const meta = preview.meta({
@@ -21,7 +26,23 @@ const meta = preview.meta({
 		usage: Measured.composed.args.usage,
 		mentoring: {
 			status: "ready",
-			activity: { asOf: practiceReviewOverview.to, active: [], turns: 21 },
+			activity: {
+				asOf: practiceReviewOverview.to,
+				active: [],
+				turns: 21,
+				days: [
+					{
+						day: practiceReviewOverview.from,
+						operation: "TURN",
+						outcome: "COMPLETED",
+						amount: 21,
+						elapsed: 132,
+						waiting: 10,
+						response: 142,
+						retried: 0,
+					},
+				],
+			},
 		},
 		timing: { status: "ready", timing: practiceReviewTiming, stale: false },
 	},
@@ -48,25 +69,41 @@ export const SelectDate = meta.story({
 	},
 });
 
+/** A successful read with no activity is distinct from a missing response. */
+export const Empty = meta.story({
+	args: {
+		overview: { status: "ready", overview: quietPracticeReviewOverview, stale: false },
+		mentoring: {
+			status: "ready",
+			activity: { asOf: practiceReviewOverview.to, days: [], active: [], turns: 0 },
+		},
+		usage: EmptyUsage.composed.args.usage,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No activity in the last 30 days.")).toBeVisible();
+	},
+});
+/** Read the recorded cause for the same window as the feedback figures. */
+export const StopReasons = meta.story({
+	args: {
+		overview: {
+			status: "ready",
+			stale: false,
+			overview: {
+				...practiceReviewOverview,
+				failedReviews: { EXECUTION_FAILED: 3 },
+				withheldFeedback: { NOTHING_NEW: 2, COMPOSER_WITHHELD: 1, REJECTED: 1 },
+			},
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Reasons for withheld feedback" }));
+		await expect(canvas.getByText("There was nothing new to send.")).toBeVisible();
+		await expect(canvas.getByText("The draft left this feedback out.")).toBeVisible();
+	},
+});
 export const Loading = meta.story({
 	args: { overview: { status: "loading" }, timing: { status: "loading" } },
-});
-
-export const SidebarAt1280 = meta.story({
-	// The report has 1,280 px minus the expanded sidebar and the page insets.
-	decorators: [
-		(Story) => (
-			<div className="w-full max-w-[920px]">
-				<Story />
-			</div>
-		),
-	],
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Practice report" })).toHaveAttribute(
-			"href",
-			"/w/acme/admin/practices/reviews/overview?range=30d#practice-review-counts",
-		);
-	},
 });
 
 /** Document reviews produce results without sending feedback. The calendar omit delivery figures. */

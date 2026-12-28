@@ -543,7 +543,7 @@ export const NothingPostedForAReasonNotShown = meta.story({
 	},
 	play: async () => {
 		await expect(factValue(await settledDrawerPanel(), "Feedback")).toHaveTextContent(
-			"Nothing was posted on the work. Hephaestus does not show the reason here.",
+			"Nothing was posted on the work. The recipient already answered.",
 		);
 	},
 });

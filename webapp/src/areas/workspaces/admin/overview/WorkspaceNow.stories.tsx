@@ -1,50 +1,28 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
-import { Stateful } from "@/stories/stateful";
-import { busyReviewQueue, idleReviewQueue, reviewQueueHead } from "./fixtures";
+
+import {
+	busyReviewQueue,
+	idleReviewQueue,
+	reviewQueueHead,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { WorkspaceNow } from "./WorkspaceNow";
 
 const { asOf } = busyReviewQueue;
-const quiet = { status: "ready", activity: { asOf, active: [], turns: 0 } } as const;
 const meta = preview.meta({
 	component: WorkspaceNow,
-	render: (args) => (
-		<Stateful initial={args.selected}>
-			{(selected, setSelected) => (
-				<WorkspaceNow
-					{...args}
-					selected={selected}
-					onSelect={(id) => {
-						setSelected(id);
-						args.onSelect(id);
-					}}
-				/>
-			)}
-		</Stateful>
-	),
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "orbit",
 		queue: { status: "ready", queue: idleReviewQueue },
-		mentoring: { status: "ready", activity: { ...quiet.activity, active: [] } },
+		mentoring: { status: "ready", activity: { asOf, active: [], turns: 0, days: [] } },
 		comparisons: { status: "ready", comparisons: [] },
-		comparison: {
-			status: "ready",
-			tests: [1, 2].map((version) => ({
-				version,
-				reviewId: String(version),
-				practiceVersionId: String(version),
-				state: version === 1 ? "FINISHED" : "RUNNING",
-				questions: [],
-			})),
-		},
-		onSelect: fn(),
 	},
 });
 /** All three reads must succeed before the workspace can appear idle. */
 export const Idle = meta.story({});
-/** A live review, mentoring support and a test of a saved case. Only the review names a person. */
+/** A live review, mentoring support and a test of a saved case. */
 export const InProgress = meta.story({
 	args: {
 		queue: {
@@ -54,8 +32,13 @@ export const InProgress = meta.story({
 				waiting: 1,
 				heldForBudget: 0,
 				head: [
-					reviewQueueHead.runningLong,
-					{ ...reviewQueueHead.runningShort, operation: "MENTORING" },
+					{ ...reviewQueueHead.runningLong, attempt: 2, models: "GPT-4o", tokens: 8814 },
+					{
+						...reviewQueueHead.runningShort,
+						operation: "MENTORING",
+						models: "GPT-4o mini",
+						tokens: 1221,
+					},
 					reviewQueueHead.waitingLong,
 				],
 			},
@@ -64,10 +47,22 @@ export const InProgress = meta.story({
 			status: "ready",
 			activity: {
 				asOf,
-				turns: 21,
+				turns: 1,
+				days: [
+					{
+						day: new Date(`${asOf.toISOString().slice(0, 10)}T00:00:00Z`),
+						amount: 1,
+						operation: "TURN",
+						retried: 0,
+					},
+				],
 				active: [
 					{
-						count: 1,
+						attempt: 1,
+						participant: "Lee Park",
+						models: "GPT-4o mini",
+						tokens: 1467,
+						cost: 0.005,
 						state: "LEASED",
 						operation: "TURN",
 						since: new Date(asOf.getTime() - 34_000),
@@ -77,31 +72,59 @@ export const InProgress = meta.story({
 		},
 		comparisons: {
 			status: "ready",
-			comparisons: [{ comparisonId: "saved", startedAt: asOf, running: true }],
+			comparisons: [
+				{
+					comparisonId: "saved",
+					startedAt: asOf,
+					running: true,
+					tests: [
+						{ startedAt: asOf, state: "COMPLETE", models: "GPT-4o", tokens: 3491 },
+						{ startedAt: asOf, state: "RUNNING", attempt: 1, models: "GPT-4o mini" },
+					],
+				},
+			],
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Sam Lee", { exact: false })).toBeVisible();
-		await expect(canvas.getByText("Mentoring · 1 turn")).toBeVisible();
+		await expect(canvas.getByText("4 running")).toBeVisible();
+		await expect(canvas.getByText("Lee Park")).toBeVisible();
 		const toggle = canvas.getByRole("button", { name: /Calibration comparison/u });
 		toggle.focus();
 		await userEvent.keyboard("{Enter}");
-		await expect(await canvas.findByText("Version 2")).toBeVisible();
+		await expect(await canvas.findByText("Test 2")).toBeVisible();
 		await userEvent.keyboard("{Enter}");
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 	},
 });
-export const Expanded = meta.story({
+export const Delayed = meta.story({
 	args: {
-		...InProgress.composed.args,
-		selected: "saved",
+		queue: {
+			status: "ready",
+			queue: {
+				...idleReviewQueue,
+				finishedLastHour: 0,
+				waiting: 1,
+				head: [
+					{
+						...reviewQueueHead.waitingLong,
+						since: new Date(asOf.getTime() - 4_200_000),
+						delayReason: "SOURCE_PAUSED",
+					},
+				],
+			},
+		},
 	},
 });
 export const Held = meta.story({
 	args: {
 		queue: {
 			status: "ready",
-			queue: { ...idleReviewQueue, heldForBudget: 1, head: [reviewQueueHead.scanJob] },
+			queue: {
+				...idleReviewQueue,
+				heldForBudget: 1,
+				head: [{ ...reviewQueueHead.waitingLong, heldForBudget: true, delayReason: "BUDGET" }],
+			},
 		},
 	},
 });

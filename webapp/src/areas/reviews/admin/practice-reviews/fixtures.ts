@@ -3049,6 +3049,9 @@ function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>
 const NOTHING_PER_DAY = Array.from({ length: OVERVIEW_DAYS }, () => 0);
 
 export const practiceReviewOverview: ShownReviewOverview = {
+	failedFeedback: {},
+	failedReviews: {},
+	withheldFeedback: {},
 	workKinds: { [ITEM_KIND.pullRequest]: 39 },
 	from: OVERVIEW_FROM,
 	to: new Date(STORY_NOW),
@@ -3100,35 +3103,6 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
 	resultsMarkedIncorrect: 0,
 	feedback: ZERO_FEEDBACK,
 	practices: [],
-};
-
-/**
- * A small range as the server withholds it: whole splits, single counts, chart days and a practice's
- * row read from fewer than five reviews.
- */
-export const withheldReviewOverview: ReviewOverview = {
-	...practiceReviewOverview,
-	workKinds: {},
-	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
-		day % 4 === 1 ? { ...bucket, reviews: null, results: null, feedback: null } : bucket,
-	),
-	reviews: { complete: 8, partial: 0, failed: null, cancelled: 0, running: 1, queued: 0 },
-	results: { met: 21, notMet: null, doesNotApply: null, couldNotDetermine: 0 },
-	resultsMarkedIncorrect: null,
-	feedback: null,
-	practices: [
-		...practiceCounts.slice(0, 2).map((counts) => ({
-			...counts,
-			results: { ...counts.results, couldNotDetermine: null },
-			resultsMarkedIncorrect: null,
-		})),
-		...practiceCounts.slice(2, 3).map((counts) => ({
-			...counts,
-			results: null,
-			resultsMarkedIncorrect: null,
-			feedback: null,
-		})),
-	],
 };
 
 export function readyReviewOverview(
@@ -3193,6 +3167,9 @@ const queueItem = (
 			? [{ accountId: "1", displayName: "Sam Lee", providerLogin: "sam", avatarUrl: null }]
 			: [],
 	delayReason: null,
+	attempt: 1,
+	models: null,
+	tokens: null,
 	progress: null,
 	heldForBudget: state === "held",
 	item,

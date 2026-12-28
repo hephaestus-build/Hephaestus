@@ -54,6 +54,9 @@ describe("review queue", () => {
 			operation: "REVIEW",
 			people: null,
 			delayReason: null,
+			attempt: 1,
+			models: null,
+			tokens: null,
 			since: AS_OF,
 			progress: null,
 		} as const;

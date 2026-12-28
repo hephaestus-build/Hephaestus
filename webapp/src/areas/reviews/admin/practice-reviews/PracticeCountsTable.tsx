@@ -234,7 +234,7 @@ export function PracticeCountsTable({
 			<EmptyState
 				icon={<ScanSearchIcon />}
 				title="No practice figures in this range"
-				description="Practices appear here once an operational review, such as a scan, or a review of your team records a result about them. Personal reviews are not counted."
+				description="Practices appear here when a live review records a result for them."
 			/>
 		);
 	}
