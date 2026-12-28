@@ -1,8 +1,10 @@
-import { UserRoundXIcon } from "lucide-react";
+import { HistoryIcon, UserRoundXIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -36,6 +38,14 @@ export interface ActivityPageProps {
 	reviewNow?: OpenWorkReviewNow;
 	/** Above the open work, such as the way to a review just requested from it. */
 	notice?: ReactElement;
+	repositoryFilter?: {
+		options: readonly string[];
+		selected: readonly string[];
+		onChange: (selection: string[]) => void;
+	};
+	feedbackLink?: (workId: number) => ReactElement | undefined;
+	historyExcluded?: boolean;
+	historyFailure?: { error: unknown; pending: boolean; onRetry: () => void };
 }
 
 /**
@@ -52,6 +62,10 @@ export function ActivityPage({
 	timeline,
 	reviewNow,
 	notice,
+	repositoryFilter,
+	feedbackLink,
+	historyExcluded,
+	historyFailure,
 }: ActivityPageProps) {
 	const header = <PageHeader title={PAGE_LABELS.activity} />;
 	if (account.status === "error") {
@@ -83,30 +97,61 @@ export function ActivityPage({
 		);
 	}
 	const login = account.status === "ready" ? account.login : undefined;
+	const historyFailureAlert = historyFailure && (
+		<QueryErrorAlert title="We could not load the activity filters" {...historyFailure} />
+	);
 	return (
 		<PageLayout>
 			{header}
 			{notice}
-			<OpenWorkSections state={openWork} providerType={providerType} reviewNow={reviewNow} />
-			<PersonActivitySections
-				level={2}
-				period={period}
-				periodActions={
-					<ActivityPeriodPicker
-						period={period}
-						onPeriodChange={onPeriodChange}
-						updating={
-							(overview.status === "ready" && overview.stale) ||
-							(timeline.status === "ready" && timeline.stale)
-						}
+			{repositoryFilter && (
+				<FilterToolbar
+					hasFilter={repositoryFilter.selected.length > 0}
+					onReset={() => repositoryFilter.onChange([])}
+				>
+					<FacetMultiSelect
+						title="Repository"
+						options={repositoryFilter.options.map((value) => ({ value, label: value }))}
+						selected={repositoryFilter.selected}
+						onChange={repositoryFilter.onChange}
 					/>
-				}
-				summary={<ActivityTiles state={overview} providerType={providerType} />}
-				repositories={memberRepositoryState(overview)}
-				workLog={timeline}
+				</FilterToolbar>
+			)}
+			<OpenWorkSections
+				state={openWork}
 				providerType={providerType}
-				subject={{ people: "one", login }}
+				reviewNow={reviewNow}
+				feedbackLink={feedbackLink}
 			/>
+			{historyFailureAlert ??
+				(historyExcluded === true ? (
+					<EmptyState
+						icon={<HistoryIcon />}
+						title="No activity for the selected repositories"
+						headingLevel={2}
+					/>
+				) : (
+					<PersonActivitySections
+						level={2}
+						period={period}
+						periodActions={
+							<ActivityPeriodPicker
+								period={period}
+								onPeriodChange={onPeriodChange}
+								updating={
+									(overview.status === "ready" && overview.stale) ||
+									(timeline.status === "ready" && timeline.stale)
+								}
+							/>
+						}
+						summary={<ActivityTiles state={overview} providerType={providerType} />}
+						repositories={memberRepositoryState(overview)}
+						workLog={timeline}
+						feedbackLink={feedbackLink}
+						providerType={providerType}
+						subject={{ people: "one", login }}
+					/>
+				))}
 		</PageLayout>
 	);
 }

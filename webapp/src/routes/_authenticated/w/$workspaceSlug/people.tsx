@@ -1,136 +1,91 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { z } from "zod";
 
-import {
-	getAllTeamsOptions,
-	getWorkspaceOptions,
-	listMyTeamProjectsOptions,
-} from "@/api/@tanstack/react-query.gen";
-import { useLeaveTeamProject } from "@/areas/workspaces/hooks/use-leave-team-project";
-import { LeaveTeamProject } from "@/areas/workspaces/team-projects/LeaveTeamProject";
-import {
-	type OwnTeamProject,
-	YourTeamProjects,
-} from "@/areas/workspaces/team-projects/YourTeamProjects";
-import { TeamsPage, type TeamsPageProps } from "@/areas/workspaces/teams/TeamsPage";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { getAllTeamsOptions, listWorkspacePeopleOptions } from "@/api/@tanstack/react-query.gen";
+import { PeopleDirectoryPage } from "@/areas/workspaces/people/PeopleDirectoryPage";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
-import { panelState, queryLoadState } from "@/lib/panel-state";
-import { problemIsRetryable } from "@/lib/problem-detail";
-import { hasText } from "@/lib/text";
-import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
-import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
+import { queryLoadState } from "@/lib/panel-state";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { PeopleAdmin } from "./-PeopleAdmin";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")({
-	head: pageHead(PAGE_LABELS.teams),
-	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
-	loader: ({ context, params }) => {
-		if (context.workspace) {
-			prefetchPageRead(
-				context.queryClient,
-				getAllTeamsOptions({ path: { workspaceSlug: params.workspaceSlug } }),
-			);
-		}
-	},
-	component: TeamsContainer,
+	head: pageHead("People"),
+	validateSearch: z.object({
+		q: z.string().max(200).optional().catch(undefined),
+		team: z.coerce
+			.string()
+			.regex(/^[1-9][0-9]*$/u)
+			.optional()
+			.catch(undefined),
+		grouped: z.boolean().optional().catch(undefined),
+		former: z.boolean().optional().catch(undefined),
+		hidden: z.boolean().optional().catch(undefined),
+		sort: z.enum(["name", "username"]).optional().catch(undefined),
+		desc: z.boolean().optional().catch(undefined),
+		page: z.coerce.number().int().min(0).optional().catch(undefined),
+		size: z.coerce.number().int().min(10).max(50).optional().catch(undefined),
+	}),
+	staticData: { workspaceAccess: { role: "MEMBER", instanceAdmin: true } },
+	component: People,
 });
 
-function TeamsContainer() {
-	const { workspaceSlug } = useActiveWorkspaceSlug();
-	const queryClient = useQueryClient();
-	const options = getAllTeamsOptions({ path: { workspaceSlug: workspaceSlug ?? "" } });
-	const teamsQuery = useQuery({
-		...options,
-		enabled: Boolean(workspaceSlug),
-	});
-
-	useEffect(() => {
-		if (
-			teamsQuery.isError &&
-			teamsQuery.data !== undefined &&
-			!problemIsRetryable(teamsQuery.error)
-		) {
-			// A later connection failure must not restore teams from before an access refusal.
-			void queryClient.resetQueries({ queryKey: options.queryKey, exact: true });
-		}
-	}, [queryClient, options.queryKey, teamsQuery.isError, teamsQuery.error, teamsQuery.data]);
-
-	if (!hasText(workspaceSlug)) {
-		return <NoWorkspaceContainer />;
-	}
-
-	// A refresh that failed and may pass on retry keeps the teams on screen; anything else is the read's state.
-	const state: TeamsPageProps["state"] =
-		teamsQuery.isError && teamsQuery.data !== undefined && problemIsRetryable(teamsQuery.error)
-			? {
-					status: "ready",
-					refresh: {
-						error: teamsQuery.error,
-						pending: teamsQuery.isFetching,
-						onRetry: () => {
-							void teamsQuery.refetch();
-						},
-					},
-				}
-			: queryLoadState(teamsQuery);
-
-	return (
-		<TeamsPage
-			yourTeamProjects={<OwnTeamProjects workspaceSlug={workspaceSlug} />}
-			teams={teamsQuery.data ?? []}
-			state={state}
-		/>
-	);
+function People() {
+	const access = useWorkspaceAccess();
+	return access.isAdmin ? <PeopleAdmin /> : <MemberDirectory />;
 }
 
-/** While the team mentor is off, the reader can open none of their team projects, but can still leave one. */
-function OwnTeamProjects({ workspaceSlug }: { workspaceSlug: string }) {
+function MemberDirectory() {
+	const router = useRouter();
+	const { workspaceSlug } = Route.useParams();
+	const search = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const path = { workspaceSlug };
-	const workspace = useQuery(getWorkspaceOptions({ path }));
-	const own = useQuery(listMyTeamProjectsOptions({ path }));
-	if (workspace.data === undefined) {
-		return null;
-	}
-	const mentorOn = workspace.data.teamMentorEnabled;
-	// Most people are in no team, so a page without the team mentor shows no placeholder for this list.
-	if (!mentorOn && own.isPending) {
-		return null;
-	}
+	const peopleOptions = listWorkspacePeopleOptions({
+		path,
+		query: { q: search.q, team: search.team, page: search.page ?? 0, size: search.size ?? 10 },
+	});
+	const teamsOptions = getAllTeamsOptions({ path });
+	const people = useQuery(peopleOptions);
+	const teams = useQuery(teamsOptions);
+	useQueryReadRefusal(peopleOptions.queryKey, people.isError, people.error);
+	useQueryReadRefusal(teamsOptions.queryKey, teams.isError, teams.error);
+	const setFilter = (patch: Partial<typeof search>) => {
+		void navigate({
+			search: (previous) => ({ ...previous, ...patch, page: undefined }),
+			replace: true,
+			resetScroll: false,
+		});
+	};
+	const destination = (page: number) => ({
+		to: "/w/$workspaceSlug/people" as const,
+		params: path,
+		search: { ...search, page: page > 1 ? page - 1 : undefined },
+		resetScroll: false,
+	});
 	return (
-		<YourTeamProjects
-			state={panelState(own, (teams) => ({ status: "ready" as const, teams }))}
-			teamLink={(team) => (
-				<Link
-					to="/w/$workspaceSlug/team-projects/$teamProjectId"
-					params={{ workspaceSlug, teamProjectId: team.id }}
-				/>
-			)}
-			leaveWhileOff={
-				mentorOn
-					? undefined
-					: (team) => <LeaveOwnTeamProject workspaceSlug={workspaceSlug} team={team} />
-			}
-		/>
-	);
-}
-
-function LeaveOwnTeamProject({
-	workspaceSlug,
-	team,
-}: {
-	workspaceSlug: string;
-	team: OwnTeamProject;
-}) {
-	const leave = useLeaveTeamProject(workspaceSlug, team);
-	return (
-		<LeaveTeamProject
-			teamName={team.name}
-			label={`Leave Team ${team.name}`}
-			pending={leave.pending}
-			error={leave.error}
-			onLeave={leave.send}
+		<PeopleDirectoryPage
+			workspaceSlug={workspaceSlug}
+			people={people.isError ? [] : (people.data?.content ?? [])}
+			teams={teams.isError ? [] : (teams.data ?? [])}
+			state={queryLoadState(people)}
+			teamsState={queryLoadState(teams)}
+			search={search.q ?? ""}
+			team={search.team}
+			grouped={search.grouped === true}
+			page={search.page ?? 0}
+			pageCount={people.data?.totalPages ?? 0}
+			pageLinks={{
+				getHref: (page) => router.buildLocation(destination(page)).href,
+				renderLink: (props, { page }) =>
+					props.href === undefined ? <a {...props} /> : <Link {...props} {...destination(page)} />,
+			}}
+			onSearch={(q) => setFilter({ q: q || undefined })}
+			onTeam={(team) => setFilter({ team })}
+			onGroup={(grouped) => setFilter({ grouped: grouped || undefined })}
+			onReset={() => setFilter({ q: undefined, team: undefined })}
 		/>
 	);
 }

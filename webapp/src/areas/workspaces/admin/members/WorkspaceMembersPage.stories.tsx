@@ -39,7 +39,7 @@ export const Default = meta.story();
 /** The Review scope column only mirrors the setting, so the page points to where it changes. */
 export const ReviewScopeChangesInReviewSettings = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: "Review scope" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Included in reviews" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Change in review settings" })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/practices/review?section=automated-review#review-scope-heading",
@@ -143,5 +143,18 @@ export const MobileReflow = meta.story({
 	play: async () => {
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace();
+	},
+});
+
+export const EditList = meta.story({
+	args: { onBulkChange: fn() },
+	play: async ({ canvas, args, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Edit list" }));
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Choose Alice Johnson" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
+		await expect(args.onBulkChange).toHaveBeenCalledWith(
+			[expect.objectContaining({ name: "Alice Johnson" })],
+			{ kind: "visibility", hidden: true },
+		);
 	},
 });

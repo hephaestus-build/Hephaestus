@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import type { PaginationLinks } from "@/components/ui/pagination";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
@@ -6,6 +7,7 @@ import type { LoadState } from "@/lib/panel-state";
 import type { TeamInfo } from "@/api/types.gen";
 import type { WorkspaceMemberRow } from "@/areas/workspaces/admin/members/workspace-members";
 import {
+	type BulkMemberChange,
 	WorkspaceMembersTable,
 	type WorkspaceMembersTableView,
 } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
@@ -17,6 +19,15 @@ import type { WorkspaceRole } from "@/lib/workspace-roles";
 
 interface WorkspaceMembersPageProps {
 	workspaceSlug: string;
+	children?: ReactNode;
+	onBulkChange?: (members: readonly WorkspaceMemberRow[], change: BulkMemberChange) => void;
+	savingBulk?: boolean;
+	showHidden?: boolean;
+	showFormer?: boolean;
+	onShowFormer?: (show: boolean) => void;
+	grouped?: boolean;
+	onGroup?: (grouped: boolean) => void;
+	onShowHidden?: (show: boolean) => void;
 	members: WorkspaceMemberRow[];
 	rowCount: number;
 	teams: TeamInfo[];
@@ -42,6 +53,15 @@ interface WorkspaceMembersPageProps {
 
 export function WorkspaceMembersPage({
 	workspaceSlug,
+	children,
+	onBulkChange,
+	savingBulk,
+	showHidden,
+	showFormer,
+	onShowFormer,
+	grouped,
+	onGroup,
+	onShowHidden,
 	members,
 	rowCount,
 	teams,
@@ -66,24 +86,20 @@ export function WorkspaceMembersPage({
 	return (
 		<PageLayout>
 			<PageHeader
-				title={PAGE_LABELS.members}
+				title={PAGE_LABELS.teams}
 				description={
-					<>
-						Review scope determines whose work Hephaestus can review. Members’ own settings still
-						apply.{" "}
-						<InlineLink
-							render={
-								<Link
-									to="/w/$workspaceSlug/admin/practices/review"
-									params={{ workspaceSlug }}
-									search={{ section: "automated-review" }}
-									hash="review-scope-heading"
-								/>
-							}
-						>
-							Change in review settings
-						</InlineLink>
-					</>
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/practices/review"
+								params={{ workspaceSlug }}
+								search={{ section: "automated-review" }}
+								hash="review-scope-heading"
+							/>
+						}
+					>
+						Change in review settings
+					</InlineLink>
 				}
 			/>
 			{state.status === "error" ? (
@@ -94,7 +110,16 @@ export function WorkspaceMembersPage({
 						<QueryErrorAlert title="We could not load teams" {...teamsState} />
 					)}
 					<WorkspaceMembersTable
+						workspaceSlug={workspaceSlug}
 						members={members}
+						onBulkChange={onBulkChange}
+						savingBulk={savingBulk}
+						showHidden={showHidden}
+						showFormer={showFormer}
+						onShowFormer={onShowFormer}
+						grouped={grouped}
+						onGroup={onGroup}
+						onShowHidden={onShowHidden}
 						rowCount={rowCount}
 						teams={teams}
 						loading={state.status === "loading"}
@@ -116,6 +141,7 @@ export function WorkspaceMembersPage({
 					/>
 				</div>
 			)}
+			{children}
 		</PageLayout>
 	);
 }

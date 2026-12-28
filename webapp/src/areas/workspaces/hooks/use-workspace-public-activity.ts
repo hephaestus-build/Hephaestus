@@ -5,10 +5,7 @@ import {
 	getPublicActivityPolicyOptions,
 	getWorkspacePublicActivitySettingsOptions,
 	getWorkspacePublicActivitySettingsQueryKey,
-	listHiddenContributorsOptions,
-	listHiddenContributorsQueryKey,
 	listWorkspacesQueryKey,
-	updatePublicActivityObjectionMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { updatePublicActivity } from "@/api/sdk.gen";
 import type {
@@ -16,23 +13,18 @@ import type {
 	UpdateWorkspacePublicActivityRequest,
 	Workspace,
 } from "@/api/types.gen";
-import type { WorkspaceHiddenPeopleState } from "@/areas/workspaces/admin/settings/WorkspaceHiddenPeopleSettings";
 import type {
 	PublicActivityChange,
 	WorkspacePublicActivityState,
 } from "@/areas/workspaces/admin/settings/WorkspacePublicActivitySettings";
 import { useRetryView } from "@/hooks/use-retry-view";
-import { combineReadFailures, panelState } from "@/lib/panel-state";
+import { combineReadFailures } from "@/lib/panel-state";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
-import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
-import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /**
  * A workspace's public activity page as its admin settings show it: whether it is on, whether search
  * engines may list it, whether it names contributors without an account, and the three changes.
- * Beside it, the hidden
- * people an admin can show again, since showing one again is a public activity objection taken back.
  * `live` is the server-computed publication status from the workspace list.
  * An instance administrator outside that list reads the existing instance policy instead.
  */
@@ -58,31 +50,6 @@ export function useWorkspacePublicActivity({
 	const settings = useQuery({ ...settingsOptions, enabled: workspaceSlug !== undefined });
 	useQueryReadRefusal(settingsOptions.queryKey, settings.isError, settings.error);
 	const current = lastRead(settings);
-	const hiddenContributorsOptions = listHiddenContributorsOptions({ path });
-	const hiddenContributors = useQuery({
-		...hiddenContributorsOptions,
-		enabled: workspaceSlug !== undefined,
-	});
-	useQueryReadRefusal(
-		hiddenContributorsOptions.queryKey,
-		hiddenContributors.isError,
-		hiddenContributors.error,
-	);
-	// Each write names, and refreshes, the workspace it was submitted for: the reply can arrive after
-	// the admin has moved to another workspace.
-	const showAgain = useMutation({
-		...updatePublicActivityObjectionMutation(),
-		onSuccess: (_data, { path: { workspaceSlug: submitted } }) => {
-			const workspace = { path: { workspaceSlug: submitted } };
-			void queryClient.invalidateQueries({ queryKey: listHiddenContributorsQueryKey(workspace) });
-			void invalidateWorkspaceReads(queryClient, submitted, MEMBER_VISIBILITY_READS);
-			toast.success("Shown in activity again", { description: inWorkspace(submitted) });
-		},
-		onError: (error, { path: { workspaceSlug: submitted } }) =>
-			toast.error(problemDetailOf(error, "We could not show this person again. Try again."), {
-				description: inWorkspace(submitted),
-			}),
-	});
 	const update = useMutation({
 		mutationFn: async ({
 			body,
@@ -122,17 +89,6 @@ export function useWorkspacePublicActivity({
 			body: patch,
 		});
 	};
-
-	// A failed background read keeps the last restoration controls only while it can be retried.
-	const contributors = lastRead(hiddenContributors);
-	const hiddenPeopleState: WorkspaceHiddenPeopleState =
-		contributors.data === undefined
-			? panelState(hiddenContributors, (people) => ({ status: "ready" as const, people }))
-			: {
-					status: "ready" as const,
-					people: contributors.data,
-					refreshFailure: contributors.refreshFailure,
-				};
 
 	const publication =
 		live ??
@@ -178,12 +134,6 @@ export function useWorkspacePublicActivity({
 			change("search-engines", { allowSearchEngines }),
 		onContributorsWithoutAccountChange: (contributorsWithoutAccount: boolean) =>
 			change("contributors-without-account", { contributorsWithoutAccount }),
-		hiddenPeople: {
-			state: hiddenPeopleState,
-			restoring: showAgain.isPending ? showAgain.variables.path.userId : undefined,
-			onShowAgain: (userId: number) =>
-				showAgain.mutate({ path: { ...path, userId }, query: { hidden: false } }),
-		},
 	};
 }
 

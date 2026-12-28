@@ -1,5 +1,6 @@
 import { CheckCircleIcon } from "@primer/octicons-react";
 import { cn } from "cn";
+import type { ReactElement } from "react";
 import { ItemGroup } from "@/components/ui/item";
 import { WorkLogRowsSkeleton } from "./ActivityWorkLog";
 
@@ -42,6 +43,7 @@ export interface OpenWorkSectionsProps {
 	state: OpenWorkState;
 	providerType: ProviderType;
 	reviewNow?: OpenWorkReviewNow;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 }
 
 const NOTHING_ICON = providerIcon(CheckCircleIcon, GitLabCheckCircleIcon);
@@ -55,7 +57,12 @@ const WAITING = OPEN_WORK_GROUPS.filter((group) => !OPEN_WORK_GROUP_DEFS[group].
  * first; then, folded away, what waits on someone else — a request other reviewers already covered
  * sits there, never among the work to do. Assigned issues are their own section.
  */
-export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSectionsProps) {
+export function OpenWorkSections({
+	state,
+	providerType,
+	reviewNow,
+	feedbackLink,
+}: OpenWorkSectionsProps) {
 	const NothingIcon = NOTHING_ICON(providerType);
 	if (state.status === "error") {
 		return (
@@ -84,6 +91,7 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 							providerType={providerType}
 							login={ready.login}
 							reviewNow={reviewNow}
+							feedbackLink={feedbackLink}
 						/>
 						{COUNTED.every((group) => ready.groups[group].length === 0) && (
 							<div className="space-y-1 text-sm text-muted-foreground">
@@ -100,6 +108,7 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 							providerType={providerType}
 							login={ready.login}
 							reviewNow={reviewNow}
+							feedbackLink={feedbackLink}
 						/>
 						<Truncation
 							lists={[
@@ -124,6 +133,7 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 							providerType={providerType}
 							login={ready.login}
 							reviewNow={reviewNow}
+							feedbackLink={feedbackLink}
 							empty="No assigned issues to show"
 						/>
 						<Truncation lists={[{ list: ready.openWork.issues, of: "your assigned issues" }]} />
@@ -142,10 +152,18 @@ interface GroupListsProps {
 	providerType: ProviderType;
 	login: string;
 	reviewNow?: OpenWorkReviewNow;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 }
 
 /** Each group that holds anything, as a subsection heading over its bordered list. */
-function GroupLists({ groups, items, providerType, login, reviewNow }: GroupListsProps) {
+function GroupLists({
+	groups,
+	items,
+	providerType,
+	login,
+	reviewNow,
+	feedbackLink,
+}: GroupListsProps) {
 	return groups
 		.filter((group) => items[group].length > 0)
 		.map((group) => {
@@ -164,6 +182,7 @@ function GroupLists({ groups, items, providerType, login, reviewNow }: GroupList
 						providerType={providerType}
 						login={login}
 						reviewNow={AUTHORED_GROUPS.has(group) ? reviewNow : undefined}
+						feedbackLink={AUTHORED_GROUPS.has(group) ? feedbackLink : undefined}
 					/>
 				</div>
 			);
@@ -209,12 +228,14 @@ function WorkList({
 	providerType,
 	login,
 	reviewNow,
+	feedbackLink,
 	empty,
 }: {
 	items: WorkItem[];
 	providerType: ProviderType;
 	login: string;
 	reviewNow?: OpenWorkReviewNow;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 	/** What an empty list says in one line; a group with nothing in it is not drawn at all. */
 	empty?: string;
 }) {
@@ -229,6 +250,7 @@ function WorkList({
 					work={work}
 					providerType={providerType}
 					login={login}
+					feedbackLink={feedbackLink?.(work.id)}
 					reviewNow={
 						reviewNow && {
 							onReviewNow: () => reviewNow.onReviewNow(work),

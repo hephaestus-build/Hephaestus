@@ -1,4 +1,5 @@
-import type { ActivityPeople } from "@/api/types.gen";
+import type { ReactNode } from "react";
+import type { ActivityPeople, UserInfo } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -16,6 +17,7 @@ import type { WorkspaceActivityView } from "./activity-search";
 import { ActivityAutomationList } from "./ActivityAutomationList";
 import {
 	type ActivityPeopleState,
+	type ActivityPeopleTableProps,
 	ActivityPeopleTable,
 	type PeopleOrder,
 } from "./ActivityPeopleTable";
@@ -24,7 +26,6 @@ import { ActivityTeamPicker } from "./ActivityTeamPicker";
 import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
 import { LatestActivity } from "./LatestActivity";
-import { personLevelLink } from "./people-links";
 
 /** What the team and repository pickers offer: the same in every scope. */
 export type ActivityFacets = Pick<ActivityPeople, "teams" | "repositories">;
@@ -39,9 +40,12 @@ export interface WorkspaceActivityPageProps {
 	providerType: ProviderType;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
-	/** The team's slug; undefined is everyone. */
+	/** The selected team id. */
 	team: string | undefined;
 	onTeamChange: (team: string | undefined) => void;
+	teamSummary?: ReactNode;
+	personLink: ActivityPeopleTableProps["personLink"];
+	automationLink?: (person: UserInfo) => ReactNode;
 	/** Repositories by full path; none is every repository. */
 	repo: readonly string[];
 	onRepoChange: (repo: string[]) => void;
@@ -70,6 +74,9 @@ export function WorkspaceActivityPage({
 	onPeriodChange,
 	team,
 	onTeamChange,
+	teamSummary,
+	personLink,
+	automationLink,
 	repo,
 	onRepoChange,
 	order,
@@ -115,6 +122,7 @@ export function WorkspaceActivityPage({
 					updating={(view === "people" && stale) || (timeline.status === "ready" && timeline.stale)}
 				/>
 			</div>
+			{teamSummary}
 			<Tabs
 				value={view}
 				onValueChange={(next: unknown) => {
@@ -143,7 +151,7 @@ export function WorkspaceActivityPage({
 								order={order}
 								onOrderChange={onOrderChange}
 								repo={repo}
-								personLink={personLevelLink}
+								personLink={personLink}
 								removedFocusId={headingId}
 								syncing={syncing}
 							/>
@@ -155,7 +163,10 @@ export function WorkspaceActivityPage({
 								description="Bots and accounts treated as automation, counted apart from people."
 							>
 								<div aria-busy={stale || undefined} data-stale={stale}>
-									<ActivityAutomationList automation={ready.automation} />
+									<ActivityAutomationList
+										automation={ready.automation}
+										personLink={automationLink}
+									/>
 								</div>
 							</Section>
 						)}

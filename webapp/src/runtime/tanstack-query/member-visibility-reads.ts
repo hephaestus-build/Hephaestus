@@ -4,6 +4,9 @@
  */
 export const MEMBER_VISIBILITY_READS: ReadonlySet<string> = new Set([
 	"getAllTeams",
+	"getWorkspaceTeam",
+	"getWorkspacePerson",
+	"listWorkspacePeople",
 	"getActivityPeople",
 	"getActivityPerson",
 	"getActivityPersonWork",

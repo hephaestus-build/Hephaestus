@@ -4,17 +4,16 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { WorkspaceHiddenPeopleSettings } from "./WorkspaceHiddenPeopleSettings";
+import { HiddenContributors } from "./HiddenContributors";
 
 const ADA = { id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "" };
 const BOB = { id: 12, login: "bob", name: "Bob Brenner", avatarUrl: "" };
 
 const meta = preview.meta({
-	component: WorkspaceHiddenPeopleSettings,
+	component: HiddenContributors,
 	parameters: { docs: isolatedDocs, layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
 	args: {
-		workspaceSlug: "ase",
 		state: { status: "ready", people: [ADA, BOB] },
 		restoring: undefined,
 		onShowAgain: fn(),
@@ -27,16 +26,8 @@ const meta = preview.meta({
  */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const section = within(canvas.getByRole("region", { name: "Hidden people" }));
+		const section = within(canvas.getByRole("region", { name: "Hidden contributors" }));
 		await expect(section.getAllByRole("listitem")).toHaveLength(2);
-		await expect(section.getByRole("link", { name: "Members" })).toHaveAttribute(
-			"href",
-			"/w/ase/admin/members",
-		);
-		await expect(section.getByRole("link", { name: "Team setup" })).toHaveAttribute(
-			"href",
-			"/w/ase/admin/teams",
-		);
 		const [ada] = section.getAllByRole("button", { name: "Show again" });
 		await userEvent.click(ada ?? section.getByRole("list"));
 		await expect(args.onShowAgain).toHaveBeenCalledWith(11);
@@ -47,7 +38,7 @@ export const Default = meta.story({
 export const NobodyHidden = meta.story({
 	args: { state: { status: "ready", people: [] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Hidden people" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Hidden contributors" })).toBeVisible();
 		await expect(canvas.getByText("No hidden nonmembers.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Show again" })).toBeNull();
 	},
@@ -67,7 +58,7 @@ export const ShowingAgain = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Hidden people" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Hidden contributors" })).toBeVisible();
 		await expect(canvas.queryByText("No hidden nonmembers.")).toBeNull();
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
@@ -106,7 +97,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Hidden people may be out of date")).toBeVisible();
+		await expect(canvas.getByText("Hidden contributors may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Show again" })).toBeEnabled();
 	},

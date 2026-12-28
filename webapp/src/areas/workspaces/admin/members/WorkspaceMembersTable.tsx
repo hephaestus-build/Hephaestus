@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import {
 	type ColumnVisibilityState,
 	createColumnHelper,
@@ -16,7 +17,7 @@ import {
 	Users,
 } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
-import { type ReactElement, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactElement, useMemo, useRef, useState } from "react";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
 import type { TeamInfo } from "@/api/types.gen";
@@ -28,16 +29,20 @@ import {
 	ACCOUNT_STATUS_LABELS,
 	accountStatusLabel,
 } from "@/components/patterns/access/account-status";
+import { PeopleLink } from "@/components/patterns/details/PeopleLink";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import {
 	type DataTableFeatures,
 	dataTableFeatures,
 } from "@/components/patterns/results/data-table";
 import { DataTableHeader, DataTableCells } from "@/components/patterns/results/DataTableHeader";
+import { EditList } from "@/components/patterns/results/EditList";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
@@ -57,6 +62,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { TableSkeleton, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { Toggle } from "@/components/ui/toggle";
 import { formatDate } from "@/lib/dates";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { hasText } from "@/lib/text";
@@ -86,7 +92,22 @@ const SKELETON_WIDTHS: Record<string, string> = {
 	actions: "w-6",
 };
 
+export type BulkMemberChange =
+	| { kind: "visibility"; hidden: boolean }
+	| { kind: "role"; role: WorkspaceRole }
+	| { kind: "remove" };
+
 interface WorkspaceMembersTableProps {
+	workspaceSlug?: string;
+	onBulkChange?: (members: readonly WorkspaceMemberRow[], change: BulkMemberChange) => void;
+	savingBulk?: boolean;
+	showHidden?: boolean;
+	showFormer?: boolean;
+	onShowFormer?: (show: boolean) => void;
+	grouped?: boolean;
+	onGroup?: (grouped: boolean) => void;
+	onShowHidden?: (show: boolean) => void;
+
 	members: WorkspaceMemberRow[];
 	rowCount: number;
 	teams: TeamInfo[];
@@ -317,6 +338,15 @@ function AccountStatus({ row }: { row: WorkspaceMemberRow }) {
 }
 
 export function WorkspaceMembersTable({
+	workspaceSlug,
+	onBulkChange,
+	savingBulk,
+	showHidden,
+	showFormer,
+	onShowFormer,
+	grouped,
+	onGroup,
+	onShowHidden,
 	members,
 	rowCount,
 	teams,
@@ -337,6 +367,38 @@ export function WorkspaceMembersTable({
 	onViewChange,
 	pageLinks,
 }: WorkspaceMembersTableProps) {
+	const [editing, setEditing] = useState(false);
+	const [chosenIds, setChosenIds] = useState<ReadonlySet<string>>(new Set());
+	const [confirmation, setConfirmation] = useState<{
+		change: BulkMemberChange;
+		members: readonly WorkspaceMemberRow[];
+	} | null>(null);
+	const visible = useMemo(
+		() =>
+			loading || updating
+				? []
+				: members.filter(
+						({ membership }) =>
+							membership.account.id !== readerAccountId &&
+							membership.leftAt === null &&
+							!hasMinimumWorkspaceRole(membership.role, "OWNER") &&
+							assignableRoles.includes(membership.role),
+					),
+		[assignableRoles, loading, members, readerAccountId, updating],
+	);
+	const chosen = visible.filter(({ membership }) => chosenIds.has(membership.account.id));
+	const activeMembers = chosen.filter(({ membership }) => membership.leftAt === null);
+	const changeVisibility = (hidden: boolean) => {
+		const affected = chosen.filter(({ membership }) => membership.hidden !== hidden);
+		if (affected.length > 0) {
+			onBulkChange?.(affected, { kind: "visibility", hidden });
+		}
+	};
+	const endEditing = () => {
+		setEditing(false);
+		setChosenIds(new Set());
+	};
+
 	const showUpdating = useSpinDelay(updating, { delay: 1000, minDuration: 0 });
 	// The server answers for a workspace admin, and only where the workspace publishes public activity.
 	const showsPublicActivity = members.some(
@@ -345,6 +407,19 @@ export function WorkspaceMembersTable({
 	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
 	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
 	// so a fresh array here writes the sorting atom every time the parent re-renders.
+	const teamsFor = useMemo(() => {
+		const byLogin = new Map<string, TeamInfo[]>();
+		for (const team of teams) {
+			for (const member of team.members) {
+				const login = member.login.toLowerCase();
+				const matching = byLogin.get(login) ?? [];
+				matching.push(team);
+				byLogin.set(login, matching);
+			}
+		}
+		return byLogin;
+	}, [teams]);
+
 	const sorting = useMemo<SortingState>(
 		() => [{ id: view.sort, desc: view.desc }],
 		[view.sort, view.desc],
@@ -358,11 +433,91 @@ export function WorkspaceMembersTable({
 			label: WORKSPACE_ROLE_LABELS[role],
 		}));
 		return columnHelper.columns([
+			...(editing
+				? [
+						columnHelper.display({
+							id: "choose",
+							enableHiding: false,
+							header: () => <span className="sr-only">Choose people</span>,
+							cell: ({ row }) => {
+								const { id } = row.original.membership.account;
+								if (!visible.some(({ membership }) => membership.account.id === id)) {
+									return null;
+								}
+								return (
+									<Checkbox
+										aria-label={`Choose ${row.original.name}`}
+										checked={chosenIds.has(id)}
+										disabled={savingBulk}
+										onCheckedChange={(checked) => {
+											setChosenIds((current) => {
+												const next = new Set(current);
+												if (checked) {
+													next.add(id);
+												} else {
+													next.delete(id);
+												}
+												return next;
+											});
+										}}
+									/>
+								);
+							},
+						}),
+					]
+				: []),
 			columnHelper.accessor((row) => row.name, {
 				id: "name",
 				header: "Name",
-				cell: ({ row }) => <div className="font-medium">{row.original.name}</div>,
+				cell: ({ row }) =>
+					workspaceSlug === undefined ? (
+						<span className="font-medium">{row.original.name}</span>
+					) : (
+						<PeopleLink
+							subject={{
+								kind: "person",
+								name: row.original.name,
+								avatarUrl: row.original.membership.account.avatarUrl,
+							}}
+							render={
+								<Link
+									to="/w/$workspaceSlug/people/$personId"
+									params={{ workspaceSlug, personId: row.original.membership.account.id }}
+								/>
+							}
+						/>
+					),
 			}),
+			...(workspaceSlug === undefined
+				? []
+				: [
+						columnHelper.display({
+							id: "teams",
+							header: () => "Teams",
+							cell: ({ row }) => {
+								const login = row.original.membership.account.identities.find(
+									(identity) => getProviderLabel(identity.provider) === providerLabel,
+								)?.login;
+								return (
+									<div className="flex flex-wrap gap-2">
+										{(teamsFor.get(login?.toLowerCase() ?? "") ?? []).map((team) => (
+											<PeopleLink
+												key={team.id}
+												subject={{ kind: "team", name: team.name }}
+												render={
+													<Link
+														to="/w/$workspaceSlug/teams/$teamId"
+														params={{ workspaceSlug, teamId: String(team.id) }}
+													/>
+												}
+											/>
+										))}
+									</div>
+								);
+							},
+						}),
+					]),
+
 			columnHelper.accessor((row) => row.logins.join(" "), {
 				id: "username",
 				header: "Username",
@@ -426,10 +581,10 @@ export function WorkspaceMembersTable({
 			}),
 			columnHelper.display({
 				id: "review scope",
-				header: () => "Review scope",
+				header: () => "Included in reviews",
 				cell: ({ row }) => (
 					<span className="text-muted-foreground">
-						{row.original.membership.inReviewScope ? "Included" : "Excluded"}
+						{row.original.membership.inReviewScope ? "Yes" : "No"}
 					</span>
 				),
 			}),
@@ -496,6 +651,12 @@ export function WorkspaceMembersTable({
 				: []),
 		]);
 	}, [
+		workspaceSlug,
+		teamsFor,
+		editing,
+		visible,
+		chosenIds,
+		savingBulk,
 		onToggleHidden,
 		onRoleChange,
 		assignableRoles,
@@ -561,12 +722,54 @@ export function WorkspaceMembersTable({
 	const emptyMessage = rowCount > 0 ? "Choose another page." : noMatchesMessage;
 
 	let body: ReactElement | ReactElement[];
-	if (table.getRowModel().rows.length > 0) {
-		body = table.getRowModel().rows.map((row) => (
-			<TableRow key={row.id}>
-				<DataTableCells cells={row.getVisibleCells()} />
-			</TableRow>
-		));
+	const { rows } = table.getRowModel();
+	const renderRow = (row: (typeof rows)[number]) => (
+		<TableRow key={row.id}>
+			<DataTableCells cells={row.getVisibleCells()} />
+		</TableRow>
+	);
+	if (grouped === true && workspaceSlug !== undefined && sortedTeams.length > 0) {
+		const groups = sortedTeams.filter(
+			(team) => view.team === "all" || view.team === String(team.id),
+		);
+		const groupRows = (teamId: number) =>
+			rows.filter(({ original }) => {
+				const login = original.membership.account.identities.find(
+					(identity) => getProviderLabel(identity.provider) === providerLabel,
+				)?.login;
+				return (teamsFor.get(login?.toLowerCase() ?? "") ?? []).some((team) => team.id === teamId);
+			});
+		const unassigned = rows.filter(({ original }) => {
+			const login = original.membership.account.identities.find(
+				(identity) => getProviderLabel(identity.provider) === providerLabel,
+			)?.login;
+			return !teamsFor.has(login?.toLowerCase() ?? "");
+		});
+		body = [
+			...groups.map((team) => (
+				<Fragment key={team.id}>
+					<TableRow variant="static">
+						<TableCell colSpan={table.getVisibleLeafColumns().length}>
+							<h2>
+								<PeopleLink
+									subject={{ kind: "team", name: team.name }}
+									render={
+										<Link
+											to="/w/$workspaceSlug/teams/$teamId"
+											params={{ workspaceSlug, teamId: String(team.id) }}
+										/>
+									}
+								/>
+							</h2>
+						</TableCell>
+					</TableRow>
+					{groupRows(team.id).map(renderRow)}
+				</Fragment>
+			)),
+			...unassigned.map(renderRow),
+		];
+	} else if (rows.length > 0) {
+		body = rows.map(renderRow);
 	} else {
 		body = (
 			<TableRow>
@@ -619,7 +822,31 @@ export function WorkspaceMembersTable({
 						<SelectContent aria-label="Filter members by team" />
 					</Select>
 				</div>
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
+					{onGroup && teams.length > 0 && (
+						<Toggle variant="outline" pressed={grouped === true} onPressedChange={onGroup}>
+							Group by team
+						</Toggle>
+					)}
+					{onShowFormer && (
+						<Toggle variant="outline" pressed={showFormer === true} onPressedChange={onShowFormer}>
+							Left
+						</Toggle>
+					)}
+					{onShowHidden && (
+						<Toggle variant="outline" pressed={showHidden === true} onPressedChange={onShowHidden}>
+							Hidden
+						</Toggle>
+					)}
+					{onBulkChange && (
+						<Button
+							variant="outline"
+							disabled={savingBulk}
+							onClick={editing ? endEditing : () => setEditing(true)}
+						>
+							{editing ? "Done" : "Edit list"}
+						</Button>
+					)}
 					<DropdownMenu>
 						<DropdownMenuTrigger render={<Button variant="outline" />}>
 							Columns <ChevronDown />
@@ -645,6 +872,94 @@ export function WorkspaceMembersTable({
 					</DropdownMenu>
 				</div>
 			</div>
+
+			{editing && (
+				<EditList
+					visibleCount={visible.length}
+					chosenCount={chosen.length}
+					onChooseVisible={(choose) =>
+						setChosenIds(
+							new Set(choose ? visible.map(({ membership }) => membership.account.id) : []),
+						)
+					}
+				>
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={chosen.length === 0 || savingBulk}
+									data-agent-hidden
+								/>
+							}
+						>
+							Change role
+						</DropdownMenuTrigger>
+						<DropdownMenuContent>
+							{assignableRoles
+								.filter((role) => !hasMinimumWorkspaceRole(role, "OWNER"))
+								.map((role) => (
+									<DropdownMenuItem
+										key={role}
+										onSelect={() =>
+											setConfirmation({ change: { kind: "role", role }, members: chosen })
+										}
+									>
+										{WORKSPACE_ROLE_LABELS[role]}
+									</DropdownMenuItem>
+								))}
+						</DropdownMenuContent>
+					</DropdownMenu>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={savingBulk === true || !chosen.some(({ membership }) => !membership.hidden)}
+						onClick={() => changeVisibility(true)}
+					>
+						Hide
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={savingBulk === true || !chosen.some(({ membership }) => membership.hidden)}
+						onClick={() => changeVisibility(false)}
+					>
+						Show
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={savingBulk === true || activeMembers.length === 0}
+						onClick={() => setConfirmation({ change: { kind: "remove" }, members: activeMembers })}
+					>
+						Remove
+					</Button>
+				</EditList>
+			)}
+			<ConfirmDialog
+				subject={confirmation}
+				title={({ change }) =>
+					change.kind === "remove" ? "Remove selected people?" : "Change roles?"
+				}
+				description={({ change }) =>
+					change.kind === "role"
+						? `Give these people the ${WORKSPACE_ROLE_LABELS[change.role]} role.`
+						: "These people will lose access to the workspace."
+				}
+				details={({ members: affected }) => (
+					<ul className="max-h-48 overflow-y-auto text-sm">
+						{affected.map((member) => (
+							<li key={member.membership.account.id}>{member.name}</li>
+						))}
+					</ul>
+				)}
+				confirmLabel={({ change }) => (change.kind === "remove" ? "Remove people" : "Change roles")}
+				confirmVariant={({ change }) => (change.kind === "remove" ? "destructive" : "default")}
+				agentHidden
+				onConfirm={({ members: affected, change }) => onBulkChange?.(affected, change)}
+				onClose={() => setConfirmation(null)}
+			/>
 
 			<Table bordered aria-label="Workspace members" aria-busy={loading || updating || undefined}>
 				<DataTableHeader table={table} />

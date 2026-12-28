@@ -1,13 +1,4 @@
-import {
-	Blocks,
-	CircleAlert,
-	ClipboardList,
-	Globe,
-	KeyRound,
-	LifeBuoy,
-	Plug,
-	UserRoundX,
-} from "lucide-react";
+import { Blocks, CircleAlert, ClipboardList, Globe, KeyRound, LifeBuoy, Plug } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import {
@@ -21,10 +12,6 @@ import {
 	WorkspaceDangerZoneSettings,
 	type WorkspaceDangerZoneSettingsProps,
 } from "./WorkspaceDangerZoneSettings";
-import {
-	WorkspaceHiddenPeopleSettings,
-	type WorkspaceHiddenPeopleSettingsProps,
-} from "./WorkspaceHiddenPeopleSettings";
 import {
 	WorkspacePublicActivitySettings,
 	type WorkspacePublicActivitySettingsProps,
@@ -52,7 +39,6 @@ export interface WorkspaceSettingsPageProps {
 	workspaceSlug: string;
 	practicesEnabled: boolean;
 	publicActivity: WorkspacePublicActivitySettingsProps;
-	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
 }
 
@@ -65,7 +51,6 @@ export function WorkspaceSettingsPage({
 	workspaceSlug,
 	practicesEnabled,
 	publicActivity,
-	hiddenPeople,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
 	const sections: SettingsSection[] = [
@@ -91,12 +76,6 @@ export function WorkspaceSettingsPage({
 			label: "Public activity page",
 			icon: <Globe aria-hidden />,
 			content: <WorkspacePublicActivitySettings {...publicActivity} />,
-		},
-		{
-			id: "hidden-people",
-			label: "Hidden people",
-			icon: <UserRoundX aria-hidden />,
-			content: <WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />,
 		},
 		{
 			id: "support-resources",

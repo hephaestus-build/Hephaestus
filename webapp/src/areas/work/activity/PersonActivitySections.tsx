@@ -44,6 +44,7 @@ export interface PersonActivitySectionsProps {
 	/** Omitted when the summary already owns an unavailable repository read. */
 	repositories?: ActivityRepositoryState;
 	workLog: ActivityWorkLogState;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
 }
@@ -59,6 +60,7 @@ export function PersonActivitySections({
 	summary,
 	repositories,
 	workLog,
+	feedbackLink,
 	providerType,
 	subject,
 }: PersonActivitySectionsProps) {
@@ -112,7 +114,12 @@ export function PersonActivitySections({
 					) : undefined
 				}
 			>
-				<ActivityWorkLog state={workLog} providerType={providerType} subject={subject} />
+				<ActivityWorkLog
+					state={workLog}
+					feedbackLink={feedbackLink}
+					providerType={providerType}
+					subject={subject}
+				/>
 			</Section>
 		</>
 	);

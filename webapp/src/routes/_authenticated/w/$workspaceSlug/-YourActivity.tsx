@@ -4,7 +4,10 @@ import { entryLabel } from "@/lib/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
-import { resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getOwnWorkFeedbackLinksOptions,
+	resolveReviewContextOptions,
+} from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
@@ -17,18 +20,24 @@ import {
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
-import { useActivityPerson, useActivityWork, useOpenWork } from "@/areas/work/hooks/use-activity";
+import {
+	useActivityFacets,
+	useActivityPerson,
+	useActivityWork,
+	useOpenWork,
+} from "@/areas/work/hooks/use-activity";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { buttonVariants } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { type ProviderType, toScmProviderType } from "@/lib/provider/provider-terms";
-import { useSearchState } from "@/lib/search-params";
+import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
@@ -66,20 +75,60 @@ export function YourActivity() {
 	const openCategory = detailStack.at(-1)?.target;
 
 	const period = periodFromSearch(search);
+	const historyFacets = useActivityFacets({ workspaceSlug, period, enabled: false });
+	const historyRepos = historyFacets.data?.repositories.map(({ key }) => key);
+	const selectedHistory = (search.repo ?? []).filter(
+		(repo) => historyRepos?.includes(repo) === true,
+	);
+	const historyExcluded =
+		search.repo !== undefined && historyRepos !== undefined && selectedHistory.length === 0;
 	const scope = {
 		workspaceSlug,
 		period,
+		repo: nonEmpty(selectedHistory),
 		own: true as const,
-		enabled: login !== undefined,
+		enabled: login !== undefined && (search.repo === undefined || selectedHistory.length > 0),
 	};
 	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
-	const openWork = useOpenWork({ workspaceSlug, login });
+	const openWork = useOpenWork({ workspaceSlug, login, repo: search.repo });
+	const unfiltered = useOpenWork({ workspaceSlug, login });
+	const availableRepos = [
+		...new Set([
+			...(search.repo ?? []),
+			...(historyRepos ?? []),
+			...(unfiltered.status === "ready"
+				? Object.values(unfiltered.openWork).flatMap(({ content }) =>
+						content.flatMap(({ repository }) => (repository ? [repository.nameWithOwner] : [])),
+					)
+				: []),
+		]),
+	].sort();
 	const overview = useActivityPerson(scope);
 	const timeline = useActivityWork({
 		...scope,
 		// Your own copy is headed by what it is; a member's or a team's names whose it is.
 		copy: { title: "Activity", providerType, people: false },
 	});
+	const workIds = [
+		...new Set([
+			...(openWork.status === "ready"
+				? Object.values(openWork.openWork).flatMap(({ content }) => content.map(({ id }) => id))
+				: []),
+			...(timeline.status === "ready"
+				? timeline.items.flatMap(({ work }) => (work?.id === undefined ? [] : [work.id]))
+				: []),
+		]),
+	]
+		.slice(0, 250)
+		.sort((a, b) => a - b);
+	const feedback = useQuery({
+		...getOwnWorkFeedbackLinksOptions({ path: { workspaceSlug }, query: { workId: workIds } }),
+		enabled: workIds.length > 0,
+	});
+	const feedbackByWork = new Map(
+		(feedback.isError ? [] : (feedback.data ?? [])).map(({ workId, itemId }) => [workId, itemId]),
+	);
+
 	const categoryWorkLog = useActivityWork({
 		...scope,
 		kinds: category ? ACTIVITY_CATEGORY_DEFS[category].kinds : undefined,
@@ -186,6 +235,33 @@ export function YourActivity() {
 					});
 				}}
 				openWork={openWork}
+				repositoryFilter={
+					availableRepos.length > 0
+						? {
+								options: availableRepos,
+								selected: search.repo ?? [],
+								onChange: (repo) => {
+									void setSearch((previous) => ({ ...previous, repo: nonEmpty(repo) }), {
+										replace: true,
+									});
+								},
+							}
+						: undefined
+				}
+				feedbackLink={(workId) => {
+					const itemId = feedbackByWork.get(workId);
+					return itemId === undefined ? undefined : (
+						<InlineLink
+							render={
+								<Link to="/w/$workspaceSlug/feedback/$itemId" params={{ workspaceSlug, itemId }} />
+							}
+						>
+							Feedback
+						</InlineLink>
+					);
+				}}
+				historyExcluded={historyExcluded}
+				historyFailure={search.repo === undefined ? undefined : historyFacets.error}
 				overview={overview}
 				timeline={timeline}
 			/>

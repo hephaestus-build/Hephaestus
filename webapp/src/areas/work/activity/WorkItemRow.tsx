@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { PlayIcon } from "lucide-react";
+import type { ReactElement } from "react";
 
 import type { WorkItem } from "@/api/types.gen";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
@@ -24,6 +25,7 @@ import { FAILING_CHECKS, workStateVisual } from "./work-state-defs";
 
 export interface WorkItemRowProps {
 	work: WorkItem;
+	feedbackLink?: ReactElement;
 	providerType: ProviderType;
 	/** Whose list the row is in; the author is named only when it is someone else. */
 	login: string;
@@ -40,7 +42,13 @@ export interface WorkItemRowProps {
  * names those teams. At the end it shows who reviews it, where each review stands, and whether its
  * checks fail, and, where the reader may ask for one, a review of it now.
  */
-export function WorkItemRow({ work, providerType, login, reviewNow }: WorkItemRowProps) {
+export function WorkItemRow({
+	work,
+	providerType,
+	login,
+	reviewNow,
+	feedbackLink,
+}: WorkItemRowProps) {
 	const state = workStateVisual(work, providerType);
 	const reviewers = work.reviewers ?? [];
 	const failing = work.checks === "FAILURE";
@@ -78,7 +86,10 @@ export function WorkItemRow({ work, providerType, login, reviewNow }: WorkItemRo
 					/>
 				</ItemDescription>
 			</ItemContent>
-			{(failing || reviewers.length > 0 || reviewNow) && (
+			{(failing ||
+				reviewers.length > 0 ||
+				reviewNow !== undefined ||
+				feedbackLink !== undefined) && (
 				<ItemActions className="gap-3">
 					{failing && (
 						<span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -92,6 +103,7 @@ export function WorkItemRow({ work, providerType, login, reviewNow }: WorkItemRo
 					{reviewers.length > 0 && (
 						<PeopleStack people={reviewers} providerType={providerType} aria-label="Reviewers" />
 					)}
+					{feedbackLink}
 					{reviewNow && (
 						<Button
 							pending={reviewNow.asking}

@@ -1,5 +1,5 @@
 import { isSameDay, startOfDay, subDays } from "date-fns";
-import { type ReactNode, useId } from "react";
+import { type ReactElement, type ReactNode, useId } from "react";
 
 import { cn } from "cn";
 import type { ActivityWork, RepositoryInfo, UserInfo, WorkItem } from "@/api/types.gen";
@@ -34,6 +34,7 @@ import { goneWorkVisual, workStateVisual } from "./work-state-defs";
 /** The work facts a timeline renders; public reads need no account or review metadata. */
 export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOccurredAt"> & {
 	work?: Pick<WorkItem, "type" | "state" | "isDraft" | "number" | "title" | "htmlUrl"> & {
+		id?: number;
 		repository?: Pick<RepositoryInfo, "name">;
 		author?: Pick<UserInfo, "login" | "name">;
 	};
@@ -65,6 +66,7 @@ export interface ActivityWorkLogProps {
 	state: ActivityWorkLogState;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 }
 
 const SKELETON_ROWS = 4;
@@ -74,7 +76,12 @@ const SKELETON_ROWS = 4;
  * pull request are one row with "40" — newest first and grouped by the local day of the latest
  * event. Each row leads with the work and opens it on the provider.
  */
-export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLogProps) {
+export function ActivityWorkLog({
+	state,
+	providerType,
+	subject,
+	feedbackLink,
+}: ActivityWorkLogProps) {
 	const nowMs = useNow();
 	if (state.status === "error") {
 		return (
@@ -131,6 +138,7 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 							item={item}
 							providerType={providerType}
 							subject={subject}
+							feedbackLink={item.work?.id === undefined ? undefined : feedbackLink?.(item.work.id)}
 							when={
 								<time dateTime={item.lastOccurredAt.toISOString()}>
 									{formatTime(item.lastOccurredAt)}
@@ -201,11 +209,13 @@ export function WorkLogRow({
 	providerType,
 	subject,
 	when,
+	feedbackLink,
 }: {
 	item: ActivityWorkLogItem;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
 	when: ReactNode;
+	feedbackLink?: ReactElement;
 }) {
 	const { work } = item;
 	const kinds = item.actions.map((action) => action.kind);
@@ -238,6 +248,7 @@ export function WorkLogRow({
 				)}
 			</ItemContent>
 			<ItemActions className="flex-wrap gap-x-4 gap-y-2">
+				{feedbackLink}
 				<ActionChips actions={item.actions} providerType={providerType} display="work" />
 				{subject.people === "several" && item.people !== undefined && item.people.length > 0 && (
 					<PeopleStack

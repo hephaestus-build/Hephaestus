@@ -233,11 +233,16 @@ export function useActivityPerson({
 export function useOpenWork({
 	workspaceSlug,
 	login,
+	repo,
 }: {
 	workspaceSlug: string;
 	login: string | undefined;
+	repo?: string[];
 }): OpenWorkState {
-	const options = getOpenWorkOptions({ path: { workspaceSlug } });
+	const options = getOpenWorkOptions({
+		path: { workspaceSlug },
+		query: repo === undefined ? undefined : { repo },
+	});
 	const query = useQuery({
 		...options,
 		queryFn: login === undefined ? skipToken : options.queryFn,

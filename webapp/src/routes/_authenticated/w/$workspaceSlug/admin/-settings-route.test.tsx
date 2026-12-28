@@ -41,6 +41,7 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			"/w/acme/admin/settings",
+			"/w/acme/people?hidden=true",
 			"/w/acme/admin/practices/review",
 			"/w/acme/admin/practices",
 			"/admin/workspaces",
@@ -64,6 +65,20 @@ function renderSettingsRoute(
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json(catalog)),
 	);
 	return renderRouteAt("/w/acme/admin/settings", queryClient);
+}
+
+function renderHiddenContributors() {
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/me", () =>
+			HttpResponse.json(ownMembership("ADMIN")),
+		),
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme/members", () =>
+			HttpResponse.json({ content: [], totalElements: 0 }),
+		),
+		http.get("*/workspaces/acme/teams", () => HttpResponse.json([])),
+	);
+	return renderRouteAt("/w/acme/people?hidden=true");
 }
 
 const ACME = { path: { workspaceSlug: "acme" } };
@@ -830,13 +845,12 @@ describe("the public activity page setting", () => {
 				return first.promise;
 			}),
 		);
-		renderSettingsRoute(false);
-		const control = await screen.findByRole(
-			"switch",
-			{ name: "Publish the page" },
+		renderHiddenContributors();
+		const page = await screen.findByRole(
+			"region",
+			{ name: "Hidden contributors" },
 			ROUTE_RENDER_WAIT,
 		);
-		const page = screen.getByRole("region", { name: "Hidden people" });
 		await waitFor(() => expect(reads).toBe(1));
 		expect(page.querySelector("[data-slot='skeleton']")).not.toBeNull();
 		expect(within(page).queryByRole("button", { name: "Show again" })).toBeNull();
@@ -844,10 +858,6 @@ describe("the public activity page setting", () => {
 
 		first.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
 		await within(page).findByText("We could not load hidden people");
-		expect(control.getAttribute("aria-checked")).toBe("true");
-		await user.click(screen.getByRole("switch", { name: "Allow search engines" }));
-		await waitFor(() => expect(changes).toStrictEqual([{ allowSearchEngines: true }]));
-		within(page).getByText("We could not load hidden people");
 		server.use(
 			http.get("*/workspaces/acme/activity/hidden-contributors", async () => {
 				reads += 1;
@@ -887,7 +897,7 @@ describe("the public activity page setting", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderSettingsRoute(false);
+		renderHiddenContributors();
 
 		await user.click(await screen.findByRole("button", { name: "Show again" }, ROUTE_RENDER_WAIT));
 
@@ -902,9 +912,9 @@ describe("the public activity page setting", () => {
 		});
 		const shown = recordShowAgain();
 		const user = userEvent.setup();
-		const queryClient = renderSettingsRoute(false);
+		const queryClient = renderHiddenContributors();
 		const page = within(
-			await screen.findByRole("region", { name: "Hidden people" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("region", { name: "Hidden contributors" }, ROUTE_RENDER_WAIT),
 		);
 		await page.findByText("Ada Lovelace");
 
@@ -915,14 +925,13 @@ describe("the public activity page setting", () => {
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
 		expect(page.queryByRole("button", { name: "Show again" })).toBeNull();
 		expect(page.queryByRole("button", { name: "Retry" })).toBeNull();
-		screen.getByRole("switch", { name: "Publish the page" });
 
 		contributors.answer = { status: 503 };
 		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
 		expect(contributors.count).toBe(3);
 		await page.findByText("We could not load hidden people");
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
-		expect(page.queryByText("Hidden people may be out of date")).toBeNull();
+		expect(page.queryByText("Hidden contributors may be out of date")).toBeNull();
 
 		contributors.answer = { status: 200, body: [HIDDEN_GRACE] };
 		await user.click(page.getByRole("button", { name: "Retry" }));
@@ -939,16 +948,16 @@ describe("the public activity page setting", () => {
 			body: [HIDDEN_ADA],
 		});
 		const user = userEvent.setup();
-		const queryClient = renderSettingsRoute(false);
+		const queryClient = renderHiddenContributors();
 		const page = within(
-			await screen.findByRole("region", { name: "Hidden people" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("region", { name: "Hidden contributors" }, ROUTE_RENDER_WAIT),
 		);
 		await page.findByText("Ada Lovelace");
 
 		contributors.answer = { status: 503 };
 		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
 		expect(contributors.count).toBe(2);
-		await page.findByText("Hidden people may be out of date");
+		await page.findByText("Hidden contributors may be out of date");
 		page.getByText("Ada Lovelace");
 		page.getByRole("button", { name: "Show again" });
 
@@ -964,7 +973,7 @@ describe("the public activity page setting", () => {
 		}
 		await page.findByText("Grace Hopper");
 		expect(contributors.count).toBe(3);
-		expect(page.queryByText("Hidden people may be out of date")).toBeNull();
+		expect(page.queryByText("Hidden contributors may be out of date")).toBeNull();
 	});
 
 	it("closes a refused page's publishing confirmation and does not reopen it once the settings read again", async () => {
@@ -1084,7 +1093,7 @@ const HIDDEN_ADA = {
  * Two workspaces, acme and beta, that an admin moves between with the switcher. Each case adds the
  * reads and writes it holds.
  */
-function renderTwoWorkspaces() {
+function renderTwoWorkspaces(path = "/w/acme/admin/settings") {
 	server.use(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
@@ -1094,7 +1103,7 @@ function renderTwoWorkspaces() {
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 	);
-	return renderRouteAtWithRouter("/w/acme/admin/settings");
+	return renderRouteAtWithRouter(path);
 }
 
 function publishSwitch(): HTMLElement {
@@ -1279,7 +1288,7 @@ describe("workspace settings lifetime", () => {
 					},
 				),
 			);
-			const { router } = renderTwoWorkspaces();
+			const { router } = renderTwoWorkspaces("/w/acme/people?hidden=true");
 			try {
 				await user.click(
 					await screen.findByRole("button", { name: "Show again" }, ROUTE_RENDER_WAIT),
@@ -1295,7 +1304,7 @@ describe("workspace settings lifetime", () => {
 				);
 
 				await switchWorkspace(user, "acme", "beta");
-				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
+				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/people"));
 				const betaShowAgain = await screen.findByRole(
 					"button",
 					{ name: "Show again" },
@@ -1315,7 +1324,7 @@ describe("workspace settings lifetime", () => {
 				).not.toBe("true");
 
 				await switchWorkspace(user, "beta", "acme");
-				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
+				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
 				await waitFor(() =>
 					expect(screen.queryAllByRole("button", { name: "Show again" })).toHaveLength(
 						acmeHiddenAfter.length,

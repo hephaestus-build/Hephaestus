@@ -1,0 +1,69 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
+
+import { orbitPeople, orbitTeams } from "@/stories/work-and-people-story-data";
+import { PeopleDirectoryPage } from "./PeopleDirectoryPage";
+
+const meta = preview.meta({
+	component: PeopleDirectoryPage,
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage],
+	tags: ["page"],
+	args: {
+		workspaceSlug: "orbit",
+		people: orbitPeople,
+		teams: orbitTeams,
+		state: { status: "ready" },
+		teamsState: { status: "ready" },
+		search: "",
+		grouped: false,
+		page: 0,
+		pageCount: 1,
+		pageLinks: { getHref: (page) => `?page=${page - 1}` },
+		onSearch: fn(),
+		onTeam: fn(),
+		onGroup: fn(),
+		onReset: fn(),
+	},
+});
+
+export const Directory = meta.story({
+	play: async ({ canvas, args, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: "Alex Rivera" })).toHaveAttribute(
+			"href",
+			"/w/orbit/people/7",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Group by team" }));
+		await expect(args.onGroup).toHaveBeenCalledWith(true);
+	},
+});
+
+export const Grouped = meta.story({ args: { grouped: true } });
+
+export const Large = meta.story({
+	args: { people: orbitPeople.slice(0, 5), pageCount: 60 },
+});
+
+export const Empty = meta.story({ args: { people: [], teams: [] } });
+export const NoMatches = meta.story({ args: { people: [], search: "night" } });
+export const Loading = meta.story({
+	args: { people: [], teams: [], state: { status: "loading" } },
+});
+export const Failed = meta.story({
+	args: {
+		people: [],
+		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
+	},
+});
+
+export const Mobile = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});
+
+export const Dark = meta.story({ globals: { theme: "dark" } });

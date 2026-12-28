@@ -1,0 +1,63 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
+
+import { orbitTeams } from "@/stories/work-and-people-story-data";
+import { WorkspaceTeamPage } from "./WorkspaceTeamPage";
+
+const team = orbitTeams[0] ?? {
+	id: 21,
+	slug: "telemetry",
+	name: "Telemetry",
+	members: [],
+	labels: [],
+	repositories: [],
+	hidden: false,
+	membershipCount: 0,
+	repoPermissionCount: 0,
+};
+
+const meta = preview.meta({
+	component: WorkspaceTeamPage,
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage],
+	tags: ["page"],
+	args: {
+		workspaceSlug: "orbit",
+		state: { status: "ready", team, subteams: [] },
+	},
+});
+export const Team = meta.story();
+export const WithSettings = meta.story({
+	args: {
+		settings: {
+			changeTeam: fn(),
+			changeRepository: fn(),
+			addLabel: fn(),
+			removeLabel: fn(),
+			savingTeam: false,
+		},
+	},
+	play: async ({ canvas, args, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Hide team" }));
+		await expect(args.settings?.changeTeam).toHaveBeenCalledWith(true);
+	},
+});
+export const NoMembers = meta.story({
+	args: {
+		state: { status: "ready", team: { ...team, members: [], membershipCount: 0 }, subteams: [] },
+	},
+});
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const Failed = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
+});
+export const Mobile = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});
+export const Dark = meta.story({ globals: { theme: "dark" } });

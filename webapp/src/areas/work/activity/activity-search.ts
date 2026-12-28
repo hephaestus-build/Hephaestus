@@ -100,7 +100,7 @@ const customDay = z.iso
  * The period every activity page counts: a preset, `?range=1y`, or the days of a custom range,
  * `?from=2026-01-01&to=2026-03-31`, which win over the preset when both are valid.
  */
-const periodSearchSchema = z.object({
+export const activityPeriodSearchSchema = z.object({
 	range: z.enum(ACTIVITY_PRESETS).default(DEFAULT_ACTIVITY_PRESET).catch(DEFAULT_ACTIVITY_PRESET),
 	from: customDay,
 	to: customDay,
@@ -126,7 +126,7 @@ export type PeopleSort = (typeof PEOPLE_SORTS)[number];
  * The people table's period, direction and repositories, by the names a reader can read: each
  * repository by its full path, `?repo=acme/api&sort=reviews`.
  */
-const peopleSearchSchema = periodSearchSchema.extend({
+const peopleSearchSchema = activityPeriodSearchSchema.extend({
 	repo: multiValue,
 	// Absent is the column's own first direction: newest or most first, and A to Z for a name.
 	dir: z.enum(["asc", "desc"]).optional().catch(undefined),

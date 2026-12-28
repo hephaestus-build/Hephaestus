@@ -30,15 +30,6 @@ const publicActivity = {
 	onContributorsWithoutAccountChange: fn(),
 } satisfies WorkspaceSettingsPageProps["publicActivity"];
 
-const hiddenPeople = {
-	state: {
-		status: "ready",
-		people: [{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "" }],
-	},
-	restoring: undefined,
-	onShowAgain: fn(),
-} satisfies WorkspaceSettingsPageProps["hiddenPeople"];
-
 const meta = preview.meta({
 	component: WorkspaceSettingsPage,
 	parameters: {
@@ -57,7 +48,6 @@ const meta = preview.meta({
 		workspaceSlug: "ase",
 		practicesEnabled: true,
 		publicActivity,
-		hiddenPeople,
 		dangerZone: {
 			ownerCheck: { status: "known", owner: true },
 			deleting: false,
@@ -90,22 +80,6 @@ export const Default = meta.story({
  * The hide dialog sends an admin to Hidden people here, and the Activity capability links to it, so
  * the way back from hiding someone has one place and one name on this page.
  */
-export const HiddenPeople = meta.story({
-	play: async ({ canvas }) => {
-		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
-		await expect(capabilities.getByRole("link", { name: "Hidden people" })).toHaveAttribute(
-			"href",
-			"/w/ase/admin/settings#hidden-people",
-		);
-		const section = canvas.getByRole("region", { name: "Hidden people" });
-		const target = section.closest("#hidden-people");
-		await expect(target).toHaveAttribute("tabindex", "-1");
-		const hidden = within(section);
-		await expect(hidden.getByText("Ada Lovelace")).toBeVisible();
-		await expect(hidden.getByRole("button", { name: "Show again" })).toBeEnabled();
-	},
-});
-
 export const PracticeReviewsOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {

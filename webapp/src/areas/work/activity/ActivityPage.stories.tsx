@@ -94,6 +94,17 @@ export const Default = meta.story({
  * While another range loads, the previous range's figures stand in, drained of colour and marked
  * busy — and, after a moment, the range control says so in words too.
  */
+export const FilteredOpenWork = meta.story({
+	args: {
+		historyExcluded: true,
+		repositoryFilter: {
+			options: ["orbit-labs/dashboard", "orbit-labs/telemetry-service"],
+			selected: ["orbit-labs/dashboard"],
+			onChange: fn(),
+		},
+	},
+});
+
 export const Updating = meta.story({
 	args: { overview: { status: "ready", overview: OVERVIEW, stale: true } },
 	play: async ({ canvas }) => {

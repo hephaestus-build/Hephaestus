@@ -25,7 +25,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/admin/members", "/w/acme/admin/settings"),
+	async () => loadRouteCode("/w/acme/people", "/w/acme/admin/settings"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -140,7 +140,7 @@ function membersTable(): HTMLElement {
 }
 
 function rowOf(name: string): HTMLElement {
-	const row = screen.getByText(name, { selector: "div" }).closest("tr");
+	const row = screen.getByText(name, { selector: "span" }).closest("tr");
 	if (row === null) {
 		throw new Error(`No row for ${name}`);
 	}
@@ -150,7 +150,7 @@ function rowOf(name: string): HTMLElement {
 describe("workspace members route", () => {
 	it("does not trap sidebar navigation", async () => {
 		mockMembersRoute();
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/members");
+		const { router } = renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 		fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
@@ -160,9 +160,9 @@ describe("workspace members route", () => {
 
 	it("shows one row per account, with every identity and unclaimed accounts marked", async () => {
 		mockMembersRoute();
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
 		const ada = within(rowOf("Ada Lovelace"));
 		ada.getByText("ada");
 		ada.getByText("ada-lrz");
@@ -175,11 +175,11 @@ describe("workspace members route", () => {
 
 	it("shows Review scope from the server's in-scope fact", async () => {
 		mockMembersRoute([ADA, { ...SAM, inReviewScope: false }]);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
-		within(rowOf("Ada Lovelace")).getByText("Included");
-		within(rowOf("Sam Unclaimed")).getByText("Excluded");
+		await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
+		within(rowOf("Ada Lovelace")).getByText("Yes");
+		within(rowOf("Sam Unclaimed")).getByText("No");
 	});
 
 	it("reads only the selected page and uses the server count before an explicit page jump", async () => {
@@ -198,11 +198,11 @@ describe("workspace members route", () => {
 				return HttpResponse.json(membershipPage(many, 0, 21));
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		await screen.findByText("Showing 10 of 21 members", undefined, ROUTE_RENDER_WAIT);
 		expect(pages).toStrictEqual([0]);
 		expect(requests).toStrictEqual([{ page: "0", size: "10", sort: "name,asc" }]);
-		expect(screen.queryByText("Sam Unclaimed", { selector: "div" })).toBeNull();
+		expect(screen.queryByText("Sam Unclaimed", { selector: "span" })).toBeNull();
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/members", ({ request }) => {
 				pages.push(Number(new URL(request.url).searchParams.get("page")));
@@ -227,7 +227,7 @@ describe("workspace members route", () => {
 		expect(pages).toStrictEqual([0]);
 
 		await userEvent.click(pageLink);
-		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
 		screen.getByText("Showing 1 of 21 members");
 		expect(pages).toStrictEqual([0, 2]);
 		const current = screen.getAllByRole("link", { current: "page", name: /^Go to /u });
@@ -243,10 +243,10 @@ describe("workspace members route", () => {
 				return HttpResponse.json(membershipPage([SAM], 2, 21));
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members?page=2");
-		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
+		renderRouteAt("/w/acme/people?page=2");
+		await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
 		screen.getByText("Showing 1 of 21 members");
-		expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull();
+		expect(screen.queryByText("Ada Lovelace", { selector: "span" })).toBeNull();
 		expect(requests).toStrictEqual([{ page: "2", size: "10", sort: "name,asc" }]);
 	});
 
@@ -258,13 +258,13 @@ describe("workspace members route", () => {
 				return HttpResponse.json(membershipPage([ADA, SAM].slice(index - 1, index), index, 21));
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members?page=1");
+		renderRouteAt("/w/acme/people?page=1");
 		const next = await screen.findByRole("link", { name: "Go to next page" }, ROUTE_RENDER_WAIT);
 		expect(screen.getAllByRole("link", { name: /^Go to /u, current: "page" })).toStrictEqual([
 			screen.getByRole("link", { name: "Go to page 2" }),
 		]);
 		await userEvent.click(next);
-		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
 		expect(document.activeElement).toBe(next);
 		expect(next.hasAttribute("href")).toBe(false);
 		expect(next.getAttribute("aria-disabled")).toBe("true");
@@ -280,7 +280,7 @@ describe("workspace members route", () => {
 				return HttpResponse.json(membershipPage([], 9, 2));
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members?page=9");
+		renderRouteAt("/w/acme/people?page=9");
 		await screen.findByText("No members on this page", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("This workspace has no members yet.")).toBeNull();
 		expect(pages).toStrictEqual([9]);
@@ -291,7 +291,7 @@ describe("workspace members route", () => {
 			}),
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Go to first page" }));
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
 		expect(pages).toStrictEqual([9, 0]);
 	});
 
@@ -321,10 +321,8 @@ describe("workspace members route", () => {
 					return HttpResponse.json(membershipPage([profileMatch], 1, 21, 20));
 				}),
 			);
-			renderRouteAt(
-				`/w/acme/admin/members?q=${query}&team=3&sort=username&desc=true&page=1&size=20`,
-			);
-			await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
+			renderRouteAt(`/w/acme/people?q=${query}&team=3&sort=username&desc=true&page=1&size=20`);
+			await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
 			screen.getByText("Showing 1 of 21 members");
 			expect(requests).toStrictEqual([
 				{ q: query, team: "3", sort: "username,desc", page: "1", size: "20" },
@@ -365,8 +363,8 @@ describe("workspace members route", () => {
 				return HttpResponse.json(membershipPage([ada, sam]));
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/members");
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
+		const { router } = renderRouteAtWithRouter("/w/acme/people");
+		await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/members", ({ request }) => {
 				sorts.push(new URL(request.url).searchParams.get("sort"));
@@ -399,8 +397,8 @@ describe("workspace members route", () => {
 	});
 
 	it.each([
-		{ scope: "every team", url: "/w/acme/admin/members", team: undefined },
-		{ scope: "one team", url: "/w/acme/admin/members?team=3", team: "3" },
+		{ scope: "every team", url: "/w/acme/people", team: undefined },
+		{ scope: "one team", url: "/w/acme/people?team=3", team: "3" },
 	])(
 		"keeps the members of $scope on screen while a new search loads, then shows its result",
 		async ({ url, team }) => {
@@ -424,12 +422,12 @@ describe("workspace members route", () => {
 
 				// Same workspace and team: the rows already read stay, marked busy, until the search answers.
 				expect(membersTable().getAttribute("aria-busy")).toBe("true");
-				within(membersTable()).getByText("Ada Lovelace", { selector: "div" });
-				within(membersTable()).getByText("Sam Unclaimed", { selector: "div" });
+				within(membersTable()).getByText("Ada Lovelace", { selector: "span" });
+				within(membersTable()).getByText("Sam Unclaimed", { selector: "span" });
 
 				searched.resolve();
 				await screen.findByText("Showing 1 of 1 member", undefined, ROUTE_RENDER_WAIT);
-				expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull();
+				expect(screen.queryByText("Ada Lovelace", { selector: "span" })).toBeNull();
 				expect(membersTable().getAttribute("aria-busy")).toBeNull();
 				fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
 				await screen.findByText("Showing 2 of 2 members", undefined, ROUTE_RENDER_WAIT);
@@ -449,7 +447,7 @@ describe("workspace members route", () => {
 			holdMembersReadNaming("team", reviewers.promise),
 		);
 		try {
-			renderRouteAt("/w/acme/admin/members");
+			renderRouteAt("/w/acme/people");
 			await screen.findByText("Showing 2 of 2 members", undefined, ROUTE_RENDER_WAIT);
 			const user = userEvent.setup();
 
@@ -457,14 +455,14 @@ describe("workspace members route", () => {
 			await user.click(await screen.findByRole("option", { name: "Reviewers" }));
 
 			await waitFor(() =>
-				expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull(),
+				expect(screen.queryByText("Ada Lovelace", { selector: "span" })).toBeNull(),
 			);
-			expect(screen.queryByText("Sam Unclaimed", { selector: "div" })).toBeNull();
+			expect(screen.queryByText("Sam Unclaimed", { selector: "span" })).toBeNull();
 			expect(screen.queryByText("Showing 2 of 2 members")).toBeNull();
 			expect(membersTable().getAttribute("aria-busy")).toBe("true");
 
 			reviewers.resolve();
-			await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
+			await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
 			screen.getByText("Showing 1 of 1 member");
 		} finally {
 			reviewers.resolve();
@@ -483,22 +481,22 @@ describe("workspace members route", () => {
 			}),
 		);
 		try {
-			const { router } = renderRouteAtWithRouter("/w/acme/admin/members");
-			await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
+			const { router } = renderRouteAtWithRouter("/w/acme/people");
+			await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
 
 			await router.navigate({
-				to: "/w/$workspaceSlug/admin/members",
+				to: "/w/$workspaceSlug/people",
 				params: { workspaceSlug: "tutors" },
 			});
 
 			await waitFor(() =>
-				expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull(),
+				expect(screen.queryByText("Ada Lovelace", { selector: "span" })).toBeNull(),
 			);
 			expect(membersTable().getAttribute("aria-busy")).toBe("true");
 
 			tutorsMembers.resolve();
-			await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
-			expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull();
+			await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
+			expect(screen.queryByText("Ada Lovelace", { selector: "span" })).toBeNull();
 		} finally {
 			tutorsMembers.resolve();
 		}
@@ -516,7 +514,7 @@ describe("workspace members route", () => {
 				},
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 
 		fireEvent.click(
 			await screen.findByRole(
@@ -527,6 +525,35 @@ describe("workspace members route", () => {
 		);
 
 		await waitFor(() => expect(hidden).toStrictEqual({ accountId: "8", body: { hidden: true } }));
+	});
+
+	it("hides exactly the selected account and restores it with Undo", async () => {
+		const changes: { accountId: string; hidden: boolean }[] = [];
+		mockMembersRoute();
+		server.use(
+			http.patch<{ accountId: string }, SetMemberHiddenRequest>(
+				"*/workspaces/acme/members/:accountId/hidden",
+				async ({ params, request }) => {
+					const { hidden } = await request.json();
+					const { accountId } = params;
+					changes.push({ accountId, hidden });
+					return HttpResponse.json({ ...ADA, hidden });
+				},
+			),
+		);
+		renderRouteAt("/w/acme/people");
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole("button", { name: "Edit list" }, ROUTE_RENDER_WAIT));
+		await user.click(screen.getByRole("checkbox", { name: "Choose Ada Lovelace" }));
+		await user.click(screen.getByRole("button", { name: "Hide" }));
+		await waitFor(() => expect(changes).toStrictEqual([{ accountId: "7", hidden: true }]));
+		await user.click(await screen.findByRole("button", { name: "Undo" }));
+		await waitFor(() =>
+			expect(changes).toStrictEqual([
+				{ accountId: "7", hidden: true },
+				{ accountId: "7", hidden: false },
+			]),
+		);
 	});
 
 	it("lets GitHub set a role again that someone set in Hephaestus", async () => {
@@ -543,7 +570,7 @@ describe("workspace members route", () => {
 				return HttpResponse.json(SAM);
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -587,7 +614,7 @@ describe("workspace members route", () => {
 				},
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -620,7 +647,7 @@ describe("workspace members route", () => {
 				},
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -665,7 +692,7 @@ describe("workspace members route", () => {
 				);
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -695,7 +722,7 @@ describe("workspace members route", () => {
 				return HttpResponse.json({ ...own, role: "MEMBER" });
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -727,7 +754,7 @@ describe("workspace members route", () => {
 				),
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -744,7 +771,7 @@ describe("workspace members route", () => {
 
 	it("offers an admin no Owner role and leaves an owner's row read-only", async () => {
 		mockMembersRoute([ADA, { ...SAM, role: "OWNER" }]);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -766,7 +793,7 @@ describe("workspace members route", () => {
 				),
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -775,7 +802,7 @@ describe("workspace members route", () => {
 		await user.click(await screen.findByRole("option", { name: "Member" }));
 
 		await screen.findByText("We could not change the role");
-		screen.getByText("Ada Lovelace", { selector: "div" });
+		screen.getByText("Ada Lovelace", { selector: "span" });
 	});
 });
 
@@ -795,15 +822,15 @@ it("renders the verified nonmember target's members without adding that target t
 	);
 	// The app's freshness: the page reuses the rows its loader read instead of reading them again.
 	const { router } = renderRouteAtWithRouter(
-		"/w/tutors/admin/members",
+		"/w/tutors/people",
 		testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 	);
-	await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
-	expect(router.state.location.pathname).toBe("/w/tutors/admin/members");
+	await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
+	expect(router.state.location.pathname).toBe("/w/tutors/people");
 	screen.getByText("Tutors administration");
 	expect(requests).toHaveLength(1);
 	expect(requests[0]).toMatch(/\/workspaces\/tutors\/members$/u);
-	expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull();
+	expect(screen.queryByText("Ada Lovelace", { selector: "span" })).toBeNull();
 });
 
 it("reads the rows of the address a link points at, and opens on them", async () => {
@@ -828,7 +855,7 @@ it("reads the rows of the address a link points at, and opens on them", async ()
 	// What hover intent on a link to the page does.
 	await act(async () => {
 		await router.preloadRoute({
-			to: "/w/$workspaceSlug/admin/members",
+			to: "/w/$workspaceSlug/people",
 			params: { workspaceSlug: "acme" },
 			search,
 		});
@@ -839,13 +866,13 @@ it("reads the rows of the address a link points at, and opens on them", async ()
 
 	await act(async () => {
 		await router.navigate({
-			to: "/w/$workspaceSlug/admin/members",
+			to: "/w/$workspaceSlug/people",
 			params: { workspaceSlug: "acme" },
 			search,
 		});
 	});
-	await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull();
+	await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("Ada Lovelace", { selector: "span" })).toBeNull();
 	expect(requests).toHaveLength(1);
 });
 
@@ -886,7 +913,7 @@ describe("removing a member", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		const dialog = await chooseRemove(user, "Sam Unclaimed");
@@ -922,7 +949,7 @@ describe("removing a member", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		const dialog = await chooseRemove(user, "Sam Unclaimed");
@@ -953,7 +980,7 @@ describe("removing a member", () => {
 				),
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		const dialog = await chooseRemove(user, "Sam Unclaimed");
@@ -980,7 +1007,7 @@ describe("removing a member", () => {
 				),
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		const dialog = await chooseRemove(user, "Sam Unclaimed");
@@ -993,7 +1020,7 @@ describe("removing a member", () => {
 	it("offers an admin no removal of an owner, and nobody a removal of their own row", async () => {
 		const own = member("42", { displayName: "The Octocat" }, { role: "ADMIN" });
 		mockMembersRoute([ADA, { ...SAM, role: "OWNER" }, own]);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 
 		await screen.findByRole("button", { name: "Actions for Ada Lovelace" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Actions for Sam Unclaimed" })).toBeNull();
@@ -1012,7 +1039,7 @@ describe("removing a member", () => {
 				},
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -1047,7 +1074,7 @@ describe("removing a member", () => {
 				},
 			),
 		);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 		const user = userEvent.setup();
 
 		await user.click(
@@ -1071,9 +1098,9 @@ describe("public activity answers", () => {
 				{ publicActivityAnswered: false },
 			),
 		]);
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
 		screen.getByRole("columnheader", { name: "Public activity" });
 		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });
 		const ada = within(rowOf("Ada Lovelace"));
@@ -1083,9 +1110,9 @@ describe("public activity answers", () => {
 
 	it("leaves the column out where the workspace does not publish", async () => {
 		mockMembersRoute();
-		renderRouteAt("/w/acme/admin/members");
+		renderRouteAt("/w/acme/people");
 
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("columnheader", { name: "Public activity" })).toBeNull();
 	});
 
@@ -1101,9 +1128,9 @@ describe("public activity answers", () => {
 				HttpResponse.json(membershipPage([{ ...SAM, publicActivityAnswered: false }])),
 			),
 		);
-		renderRouteAt("/w/tutors/admin/members");
+		renderRouteAt("/w/tutors/people");
 
-		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
 		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });
 		// The notice asks members only: this admin has no membership to answer with.
 		expect(screen.queryByRole("region", { name: /has a public activity page$/u })).toBeNull();
@@ -1124,7 +1151,7 @@ it("keeps Retry pending while the members list loads again", async () => {
 			return read.answer();
 		}),
 	);
-	renderRouteAt("/w/acme/admin/members");
+	renderRouteAt("/w/acme/people");
 	await screen.findByText("We could not load members", undefined, ROUTE_RENDER_WAIT);
 	const retry = screen.getByRole("button", { name: "Retry" });
 
@@ -1147,5 +1174,5 @@ it("keeps Retry pending while the members list loads again", async () => {
 	// Retry reads again only the list that failed, not the workspace access that loaded.
 	expect(requested).not.toContain("/api/workspaces");
 	expect(requested).not.toContain("/api/workspaces/acme/members/me");
-	await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
+	await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
 });

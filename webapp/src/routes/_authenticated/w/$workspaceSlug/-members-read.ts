@@ -6,6 +6,8 @@ import { hasText } from "@/lib/text";
 
 /** The address's search, as the route validates it. */
 export interface MembersSearch {
+	hidden?: boolean;
+	former?: boolean;
 	q?: string;
 	team?: string;
 	sort?: "name" | "username";
@@ -27,10 +29,16 @@ export function viewOf(search: MembersSearch): WorkspaceMembersTableView {
 }
 
 /** The page's member read, shared by its loader and its component so both hit one cache entry. */
-export function membersRead(workspaceSlug: string, view: WorkspaceMembersTableView) {
+export function membersRead(
+	workspaceSlug: string,
+	view: WorkspaceMembersTableView,
+	{ hidden, former }: MembersSearch,
+) {
 	return listMembershipsOptions({
 		path: { workspaceSlug },
 		query: {
+			hidden,
+			former,
 			q: hasText(view.q.trim()) ? view.q.trim() : undefined,
 			team: view.team === "all" ? undefined : view.team,
 			page: view.page,

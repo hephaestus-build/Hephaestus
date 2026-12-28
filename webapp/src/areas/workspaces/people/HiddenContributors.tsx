@@ -1,11 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { Section } from "@/components/patterns/page/Section";
 
 import type { UserInfo } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
 import {
 	ItemGroup,
 	Item,
@@ -24,45 +22,20 @@ export type WorkspaceHiddenPeopleState = PanelState<{
 	refreshFailure?: RefreshFailure;
 }>;
 
-export interface WorkspaceHiddenPeopleSettingsProps {
-	workspaceSlug: string;
+export interface HiddenContributorsProps {
 	state: WorkspaceHiddenPeopleState;
 	/** The person being shown again, if any. */
 	restoring: number | undefined;
 	onShowAgain: (userId: number) => void;
 }
 
-/**
- * The one place to show again a person without a membership whom an admin hid: they have no account
- * here to show themselves with, and no row under Members. Members and teams are shown again on the
- * page that hides them, so this names those pages instead of copying their controls.
- */
-export function WorkspaceHiddenPeopleSettings({
-	workspaceSlug,
-	state,
-	restoring,
-	onShowAgain,
-}: WorkspaceHiddenPeopleSettingsProps) {
+export function HiddenContributors({ state, restoring, onShowAgain }: HiddenContributorsProps) {
 	return (
 		<Section
-			size="lg"
-			title="Hidden people"
+			title="Hidden contributors"
 			description={
 				<>
 					Hidden nonmembers stay out of Work and the public activity page until you show them again.
-					Manage members in{" "}
-					<InlineLink
-						render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
-					>
-						Members
-					</InlineLink>{" "}
-					and teams or repositories in{" "}
-					<InlineLink
-						render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
-					>
-						Team setup
-					</InlineLink>
-					.
 				</>
 			}
 		>
@@ -89,7 +62,7 @@ export function WorkspaceHiddenPeopleSettings({
 				/>
 			)}
 			{state.status === "ready" && state.refreshFailure !== undefined && (
-				<QueryErrorAlert title="Hidden people may be out of date" {...state.refreshFailure} />
+				<QueryErrorAlert title="Hidden contributors may be out of date" {...state.refreshFailure} />
 			)}
 			{state.status === "ready" && state.people.length === 0 && (
 				<p className="text-sm text-muted-foreground">No hidden nonmembers.</p>

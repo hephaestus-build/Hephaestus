@@ -141,7 +141,7 @@ function ActiveSettings() {
 		administrationWorkspaceSlug === undefined ? chromeWorkspace : administrationWorkspace;
 	const setup = useWorkspaceSetup(workspaceSlug ?? "", { enabled: hasText(workspaceSlug) });
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug ?? "");
-	const { hiddenPeople, ...publicActivity } = useWorkspacePublicActivity({
+	const publicActivity = useWorkspacePublicActivity({
 		workspaceSlug,
 		live:
 			administrationWorkspaceSlug === undefined
@@ -195,7 +195,6 @@ function ActiveSettings() {
 					address: workspace.workspaceAddress,
 					...publicActivity,
 				}}
-				hiddenPeople={hiddenPeople}
 				dangerZone={dangerZone}
 			/>
 		);

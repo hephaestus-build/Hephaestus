@@ -33,6 +33,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		headingId: "workspace-activity-heading",
+		personLink: (person) => <a href={`/w/orbit/people/scm-${person.id}`} />,
 		view: "people",
 		onViewChange: fn(),
 		providerType: "GITHUB",
