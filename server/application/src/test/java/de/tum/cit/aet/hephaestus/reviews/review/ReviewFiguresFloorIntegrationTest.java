@@ -82,24 +82,27 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveTheOverviewFiguresForFiveReviewsInAPeriod() {
+    void shouldGiveTheOverviewFiguresForFiveReviewsWithoutCountingPrivateFeedback() {
         IntStream.range(0, 5)
                 .forEach(i ->
                         reviewWithFeedback(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+        var privateResult = review(scenario, ResultOutcome.MET, DAY.plusSeconds(3700));
+        new TeamReviewRows(jdbc)
+                .feedback(privateResult.getReviewId(), privateResult, "CONVERSATION", "DELIVERED", null, true);
 
         var overview = body("/overview" + ONE_DAY);
 
-        assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(5);
+        assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(6);
         assertThat(overview.at("/reviews/failed").isInt()).isTrue();
         assertThat(overview.at("/reviews/failed").asInt()).isZero();
-        assertThat(overview.at("/results/met").asInt()).isEqualTo(5);
+        assertThat(overview.at("/results/met").asInt()).isEqualTo(6);
         assertThat(overview.at("/results/notMet").asInt()).isZero();
         assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isZero();
         assertThat(overview.at("/feedback/delivered").asInt()).isEqualTo(5);
-        assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(5);
-        assertThat(overview.at("/buckets/0/results").asInt()).isEqualTo(5);
+        assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(6);
+        assertThat(overview.at("/buckets/0/results").asInt()).isEqualTo(6);
         assertThat(overview.at("/buckets/0/feedback").asInt()).isEqualTo(5);
-        assertThat(overview.at("/practices/0/results/met").asInt()).isEqualTo(5);
+        assertThat(overview.at("/practices/0/results/met").asInt()).isEqualTo(6);
         assertThat(overview.at("/practices/0/feedback/delivered").asInt()).isEqualTo(5);
     }
 
