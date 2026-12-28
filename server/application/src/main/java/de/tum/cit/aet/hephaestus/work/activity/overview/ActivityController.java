@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventsDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.HiddenContributorDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
@@ -26,7 +26,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -241,15 +243,16 @@ public class ActivityController {
     @GetMapping("/work/{workId}/events")
     @Operation(operationId = "getActivityWorkEvents", summary = "List recorded events on a piece of work in time order")
     @ApiResponse(responseCode = "200", description = "One page of visible events")
-    public ActivityWorkEventsDTO getActivityWorkEvents(
+    public CursorPageDTO<ActivityWorkEventDTO> getActivityWorkEvents(
             WorkspaceContext workspaceContext,
             @PathVariable @Min(1) long workId,
             @ParameterObject ActivityPeopleRangeParams range,
             @RequestParam(required = false) @Nullable String team,
             @RequestParam(required = false) @Nullable Set<String> repo,
-            @RequestParam(defaultValue = "0") @Min(0) int page) {
+            @RequestParam(required = false) @Size(max = 128) @Nullable String cursor,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(50) int size) {
         return activityService.workEvents(
-                workspaceContext.id(), workId, team, repo == null ? Set.of() : repo, range, page);
+                workspaceContext.id(), workId, team, repo == null ? Set.of() : repo, range, cursor, size);
     }
 
     @GetMapping("/me")

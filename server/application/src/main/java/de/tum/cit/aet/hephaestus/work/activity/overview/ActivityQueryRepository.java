@@ -8,8 +8,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -105,23 +103,29 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
 
     String WORK_EVENT = "SELECT e.id AS id, e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId "
             + ACTIVITY_SOURCE + COUNTED;
-    String EVENT_ORDER = " AND (" + WORK_ID + ") = :workId ORDER BY e.occurredAt, e.id";
+    String EVENT_ORDER = " AND (" + WORK_ID
+            + ") = :workId AND (e.occurredAt > :afterAt OR (e.occurredAt = :afterAt AND e.id > :afterId))"
+            + " ORDER BY e.occurredAt, e.id";
 
     @Query(WORK_EVENT + EVENT_ORDER)
-    Slice<WorkEvent> findWorkEvents(
+    List<WorkEvent> findWorkEvents(
             @Param("scope") ActivityScope scope,
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
             @Param("range") TimeRange range,
             @Param("workId") long workId,
-            Pageable page);
+            @Param("afterAt") Instant afterAt,
+            @Param("afterId") UUID afterId,
+            Limit limit);
 
     @Query(WORK_EVENT + IN_TEAMS + EVENT_ORDER)
-    Slice<WorkEvent> findWorkEventsInTeams(
+    List<WorkEvent> findWorkEventsInTeams(
             @Param("scope") ActivityScope scope,
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
             @Param("range") TimeRange range,
             @Param("workId") long workId,
-            Pageable page);
+            @Param("afterAt") Instant afterAt,
+            @Param("afterId") UUID afterId,
+            Limit limit);
 
     interface WorkEvent {
         UUID getId();

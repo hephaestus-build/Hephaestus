@@ -3,20 +3,22 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.WorkGroup;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventsDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ActivityService {
 
-    private static final int EVENT_PAGE_SIZE = 50;
     private static final ActivitySummaryDTO.Count ZERO_WORK =
             new ActivitySummaryDTO.Count(null, 0, 0, 0, 0, 0, new ActivityBreakdownDTO(0, 0, 0, 0, 0, 0, 0));
 
@@ -138,29 +139,34 @@ public class ActivityService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityWorkEventsDTO workEvents(
+    public CursorPageDTO<ActivityWorkEventDTO> workEvents(
             long workspaceId,
             long workId,
             @Nullable String team,
             Set<String> repositoryKeys,
             ActivityPeopleRangeParams params,
-            int page) {
-        if (page > Integer.MAX_VALUE / EVENT_PAGE_SIZE) {
-            return new ActivityWorkEventsDTO(List.of(), null);
-        }
+            @Nullable String cursor,
+            int size) {
+        var after = TimeUuidCursor.decode(cursor);
         var scope = workspaceScope(workspaceId, team, repositoryKeys);
         var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
         var counted = scope.of(actors(scope, range));
         if (counted.actorIds().isEmpty() || counted.repositoryIds().isEmpty()) {
-            return new ActivityWorkEventsDTO(List.of(), null);
+            return CursorPageDTO.empty();
         }
         var types = ActivityKind.eventTypes(Set.of());
-        var paging = PageRequest.of(page, EVENT_PAGE_SIZE);
+        var position = after == null ? new TimeUuidCursor(range.from().minusSeconds(1), new UUID(0, 0)) : after;
+        var limit = Limit.of(size + 1);
         var events = counted.inTeams()
-                ? queries.findWorkEventsInTeams(counted, types, range, workId, paging)
-                : queries.findWorkEvents(counted, types, range, workId, paging);
-        return new ActivityWorkEventsDTO(
-                workAssembler.assembleEvents(events.getContent()), events.hasNext() ? page + 1 : null);
+                ? queries.findWorkEventsInTeams(counted, types, range, workId, position.at(), position.id(), limit)
+                : queries.findWorkEvents(counted, types, range, workId, position.at(), position.id(), limit);
+        var page = events.subList(0, Math.min(events.size(), size));
+        var next = events.size() > size
+                ? new TimeUuidCursor(
+                                page.getLast().getOccurredAt(), page.getLast().getId())
+                        .encode()
+                : null;
+        return new CursorPageDTO<>(workAssembler.assembleEvents(page), next);
     }
 
     private Set<Long> actors(ActivityScope scope, TimeRange range) {

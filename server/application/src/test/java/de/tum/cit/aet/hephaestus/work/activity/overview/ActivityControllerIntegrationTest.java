@@ -55,7 +55,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventsDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO;
@@ -149,6 +149,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 @WithMentorUser
 class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
+    private static final ParameterizedTypeReference<CursorPageDTO<ActivityWorkEventDTO>> EVENT_PAGE =
+            new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<CursorPageDTO<ActivityWorkDTO>> WORK_PAGE =
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<CursorPageDTO<PublicActivityWorkDTO>> PUBLIC_WORK_PAGE =
@@ -2308,19 +2310,38 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             get("/work/" + allowed.getId() + "/events", uri -> uri)
                     .isOk()
-                    .expectBody(ActivityWorkEventsDTO.class)
+                    .expectBody(EVENT_PAGE)
                     .value(result -> {
-                        assertThat(result.events())
-                                .extracting(ActivityWorkEventsDTO.Event::kind)
+                        assertThat(result.content())
+                                .extracting(ActivityWorkEventDTO::kind)
                                 .containsExactly(ActivityKind.ISSUE_OPENED, ActivityKind.COMMENTED);
-                        assertThat(result.events())
+                        assertThat(result.content())
                                 .extracting(event -> event.person().id())
                                 .containsExactly(zoe.getId(), ada.getId());
                     });
+            var first = get("/work/" + allowed.getId() + "/events", uri -> uri.queryParam("size", 1))
+                    .isOk()
+                    .expectBody(EVENT_PAGE)
+                    .returnResult()
+                    .getResponseBody();
+            assertThat(first).isNotNull();
+            assertThat(first.content())
+                    .extracting(ActivityWorkEventDTO::kind)
+                    .containsExactly(ActivityKind.ISSUE_OPENED);
+            assertThat(first.nextCursor()).isNotBlank();
+            get("/work/" + allowed.getId() + "/events", uri -> uri.queryParam("cursor", first.nextCursor()))
+                    .isOk()
+                    .expectBody(EVENT_PAGE)
+                    .value(result -> {
+                        assertThat(result.content())
+                                .extracting(ActivityWorkEventDTO::kind)
+                                .containsExactly(ActivityKind.COMMENTED);
+                        assertThat(result.nextCursor()).isNull();
+                    });
             get("/work/" + denied.getId() + "/events", uri -> uri)
                     .isOk()
-                    .expectBody(ActivityWorkEventsDTO.class)
-                    .value(result -> assertThat(result.events()).isEmpty());
+                    .expectBody(EVENT_PAGE)
+                    .value(result -> assertThat(result.content()).isEmpty());
             get("/summary", uri -> uri)
                     .isOk()
                     .expectBody(ActivitySummaryDTO.class)
@@ -2329,8 +2350,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             listed(restrictedRepository, "READ", List.of(caller));
             get("/work/" + denied.getId() + "/events", uri -> uri)
                     .isOk()
-                    .expectBody(ActivityWorkEventsDTO.class)
-                    .value(result -> assertThat(result.events()).hasSize(1));
+                    .expectBody(EVENT_PAGE)
+                    .value(result -> assertThat(result.content()).hasSize(1));
             get("/summary", uri -> uri)
                     .isOk()
                     .expectBody(ActivitySummaryDTO.class)
