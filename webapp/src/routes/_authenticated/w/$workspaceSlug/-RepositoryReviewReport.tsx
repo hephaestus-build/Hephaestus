@@ -21,7 +21,6 @@ export function RepositoryReviewReport({
 	const report = useReviewReport(workspaceSlug, reviewId, { baseline, fileStatus });
 	return (
 		<ReviewReportPage
-			embedded
 			workspaceSlug={workspaceSlug}
 			reviewId={reviewId}
 			{...report}

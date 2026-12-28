@@ -55,7 +55,6 @@ export interface ReviewPageProps {
 	workflow?: ReactNode;
 	feedback?: ReactNode;
 	changes?: ReactNode;
-	report?: ReactNode;
 }
 
 export function ReviewPage({
@@ -72,7 +71,6 @@ export function ReviewPage({
 	workflow,
 	feedback,
 	changes,
-	report,
 }: ReviewPageProps) {
 	const [localView, setLocalView] = useState<ReviewView>("evidence");
 	const view = controlledView ?? localView;
@@ -150,9 +148,7 @@ export function ReviewPage({
 						))}
 					</TabsList>
 					<TabsContent value="evidence">
-						{report ?? practices?.(outcome) ?? (
-							<NoReviewRead>Evidence is unavailable.</NoReviewRead>
-						)}
+						{practices?.(outcome) ?? <NoReviewRead>Evidence is unavailable.</NoReviewRead>}
 					</TabsContent>
 					<TabsContent value="workflow">
 						{workflow ?? <NoReviewRead>The workflow log is unavailable to you.</NoReviewRead>}

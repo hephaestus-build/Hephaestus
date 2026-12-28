@@ -69,6 +69,7 @@ export function useReviewPageReads(
 		admin &&
 		staff &&
 		adminQuery.isSuccess &&
+		adminQuery.data.kind !== "SCAN" &&
 		adminQuery.data.contentState === "SHOWN" &&
 		adminQuery.data.audience.kind !== "PERSONAL";
 	const polling = staffDetail && isActiveReview(adminQuery.data.status);

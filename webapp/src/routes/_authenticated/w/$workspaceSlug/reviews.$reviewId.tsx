@@ -117,6 +117,20 @@ function ReviewRoute() {
 	const state = reviewPageState(reads, own, detail, admin, needsPasskey);
 	const repeatable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind) && !active;
 	const cancel = active && detail !== undefined ? <ReviewActions {...reads.cancel} /> : undefined;
+	if (detail?.kind === "SCAN") {
+		return (
+			<>
+				<RepositoryReviewReport {...path} search={search} />
+				<CaseActions
+					path={path}
+					needsPasskey={false}
+					canDraw={staff}
+					drawer={drawer}
+					accepted={undefined}
+				/>
+			</>
+		);
+	}
 	return (
 		<ReviewPage
 			state={state}
@@ -177,11 +191,6 @@ function ReviewRoute() {
 						staff={technicalReview !== undefined}
 					/>
 				)
-			}
-			report={
-				technicalReview?.kind === "SCAN" ? (
-					<RepositoryReviewReport {...path} search={search} />
-				) : undefined
 			}
 			admin={
 				<CaseActions

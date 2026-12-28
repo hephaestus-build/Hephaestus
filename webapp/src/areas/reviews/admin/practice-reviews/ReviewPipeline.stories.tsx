@@ -133,7 +133,7 @@ export const TitlesOpenTheirTabs = meta.story({
 	args: { workspaceSlug: "demo" },
 	play: async ({ canvas, userEvent }) => {
 		for (const [title, path] of [
-			["Reviews", "/w/demo/admin/practices/reviews"],
+			["Reviews", "/w/demo/reviews"],
 			["Results", "/w/demo/admin/practices/reviews/results"],
 			["Feedback", "/w/demo/admin/practices/reviews/feedback"],
 		] as const) {

@@ -365,15 +365,17 @@ function ResultPanels({
 							<InlineLink render={<DetailStackLink entry={resultLevel(entry.id)} single />}>
 								{entry.summary ?? "Open result"}
 							</InlineLink>
-							{entry.problems.length > 0 && (
+							{entry.problems.some(({ summary }) => summary !== entry.summary) && (
 								<ul className="list-disc space-y-1 pl-4">
-									{entry.problems.map(({ id, summary }) => (
-										<li key={id}>
-											<InlineLink render={<DetailStackLink entry={problemLevel(id)} single />}>
-												{summary}
-											</InlineLink>
-										</li>
-									))}
+									{entry.problems
+										.filter(({ summary }) => summary !== entry.summary)
+										.map(({ id, summary }) => (
+											<li key={id}>
+												<InlineLink render={<DetailStackLink entry={problemLevel(id)} single />}>
+													{summary}
+												</InlineLink>
+											</li>
+										))}
 								</ul>
 							)}
 							{renderFeedback(entry)}
