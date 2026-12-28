@@ -453,12 +453,16 @@ public class GitHubDataSyncService {
             // Comment parents before the ledger: the activity read groups a comment by its stored parent.
             try {
                 commentSyncService.repairCanonicalParents(repositoryId);
+            } catch (ConnectionEndedException | SyncRunLostException e) {
+                throw e;
             } catch (RuntimeException e) {
                 log.warn("Comment parent repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
                 if (error == null) error = "Comment parent repair failed";
             }
             try {
                 activityLedgerRepair.reconcileRepository(scopeId, repositoryId);
+            } catch (ConnectionEndedException | SyncRunLostException e) {
+                throw e;
             } catch (RuntimeException e) {
                 log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
                 if (error == null) error = "Activity ledger repair failed";

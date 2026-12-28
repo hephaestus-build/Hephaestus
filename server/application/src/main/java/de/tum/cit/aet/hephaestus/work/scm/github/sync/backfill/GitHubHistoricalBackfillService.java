@@ -575,6 +575,8 @@ public class GitHubHistoricalBackfillService {
         if (issuesComplete && pullRequestsComplete) {
             try {
                 activityLedgerRepair.reconcileRepository(scopeId, repositoryId);
+            } catch (ConnectionEndedException | SyncRunLostException e) {
+                throw e;
             } catch (RuntimeException e) {
                 log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
             }

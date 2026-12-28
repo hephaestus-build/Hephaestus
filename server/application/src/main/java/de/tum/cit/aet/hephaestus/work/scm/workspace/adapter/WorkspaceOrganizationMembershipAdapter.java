@@ -286,8 +286,7 @@ public class WorkspaceOrganizationMembershipAdapter {
         }
         Optional<SyncedWorkspace> linked = workspaceLookup.findByOrganization(organizationId);
         if (linked.isPresent()) {
-            return linked.filter(
-                    workspace -> connections.matchesProvider(workspace.id(), organizationProvider.get()));
+            return linked.filter(workspace -> connections.matchesProvider(workspace.id(), organizationProvider.get()));
         }
         List<SyncedWorkspace> unlinked = workspaceLookup.findByAccountLogin(organizationLogin).stream()
                 .filter(workspace -> workspace.organizationId() == null)

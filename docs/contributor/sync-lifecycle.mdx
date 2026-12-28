@@ -472,7 +472,7 @@ A server takes the job of another one with `FOR UPDATE SKIP LOCKED`. It leaves a
 
 A server that lost its job can no longer store a page, a cursor or other sync state.
 The transaction rolls back with `SyncRunLostException`.
-Erasure and repairs that use only stored rows can still finish.
+Repairs that a sync job runs check the fence in each write transaction.
 
 For a separate write of a cursor, timestamp or error, `SyncRunFence.checkWithConnection()` first shares the workspace and the connection.
 The hold is bound to the thread of the job. A runner that stores on other threads must hand it on.

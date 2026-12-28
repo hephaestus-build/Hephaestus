@@ -140,16 +140,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 if (busy) throw new TaskRejectedException("busy");
                 task.run();
             });
-            runs = new SyncRuns(
-                    jobs,
-                    rows,
-                    jobRows,
-                    connections,
-                    admission,
-                    transactions,
-                    executor,
-                    runners,
-                    meters);
+            runs = new SyncRuns(jobs, rows, jobRows, connections, admission, transactions, executor, runners, meters);
         }
 
         double oldestWaitingSeconds() {

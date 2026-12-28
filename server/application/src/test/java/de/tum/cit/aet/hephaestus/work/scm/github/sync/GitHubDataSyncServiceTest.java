@@ -76,6 +76,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -751,6 +752,22 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
         assertThat(result).isTrue();
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopWhenARepairLosesTheSyncRun(boolean commentRepair) {
+        var failure = mock(SyncRunLostException.class);
+        if (commentRepair) {
+            when(commentSyncService.repairCanonicalParents(REPOSITORY_ID)).thenThrow(failure);
+        } else {
+            when(activityLedgerRepair.reconcileRepository(SCOPE_ID, REPOSITORY_ID))
+                    .thenThrow(failure);
+        }
+
+        assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
+        verify(syncTargetProvider, never()).updateSyncError(eq(SYNC_TARGET_ID), eq(SyncPass.RECENT), any());
+        if (commentRepair) verifyNoInteractions(activityLedgerRepair);
     }
 
     @Test

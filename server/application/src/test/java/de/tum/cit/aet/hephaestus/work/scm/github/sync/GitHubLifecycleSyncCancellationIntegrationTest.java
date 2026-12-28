@@ -104,7 +104,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -134,9 +133,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private SyncRunRepository rows;
-
-    @Autowired
-    private ApplicationEventPublisher events;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -218,10 +214,10 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void shouldStopBeforeLedgerRepairWhenTheJobIsLostDuringACommitRead() {
-        var old = new SyncJobService(jobRepository, rows, connections, requests, events, transactions);
+        var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(false, old, 0);
         String sha = "a".repeat(40);
-        when(commits.findShasWithoutContributorsByRepositoryId(first.getId())).thenReturn(List.of(sha));
+        when(commits.findShasForMetadata(first.getId())).thenReturn(List.of(sha));
         var client = mock(HttpGraphQlClient.class);
         var page = mock(RequestSpec.class);
         when(graphQlClients.forScope(eq(workspace.getId()), any())).thenReturn(client);
@@ -249,7 +245,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void shouldDiscardThePageOfALostJobAndContinueAtItsCursorOnTheNextServer() {
-        var old = new SyncJobService(jobRepository, rows, connections, requests, events, transactions);
+        var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(false, old, 0);
         long targetId = Objects.requireNonNull(monitor(first).getId());
         syncTargets.updateRecentWindow(
@@ -320,7 +316,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldContinueOnTheNextServerWithoutReadingTheCompletedRepositoryAgain(boolean app) {
-        var stopping = new SyncJobService(jobRepository, rows, connections, requests, events, transactions);
+        var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         // With no cooldown, only the start time of this job keeps the next server from repeating the first read.
         Run run = connect(app, stopping, 0);
         doAnswer(invocation -> {
@@ -598,7 +594,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 jobRepository,
                 connections,
                 requests,
-                events,
                 transactions,
                 new ConcurrentTaskExecutor(Runnable::run),
                 List.of(runner),
