@@ -2,10 +2,17 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.outline.manifest.OutlineManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
@@ -17,12 +24,70 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.slack.manifest.SlackManifest;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.work.spi.PrivateReviewChoices;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkEventDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class WorkOptionsControllerTest extends BaseUnitTest {
+    @Test
+    void shouldOnlyOfferTheMembersLinkedTeamAndServerInEachWorkspace() {
+        var identities = mock(AccountIdentityQuery.class);
+        var providers = mock(IdentityProviderLookup.class);
+        var connections = mock(ConnectedProvider.class);
+        var sources = new MemberWorkSources(
+                mock(ActiveConnections.class),
+                connections,
+                mock(BoardSubmissions.class),
+                mock(PrivateReviewChoices.class),
+                mock(RepositoryReadAccess.class),
+                identities,
+                providers);
+        var controller = new WorkOptionsController(
+                sources,
+                new IntegrationManifestRegistry(List.of(new SlackManifest(), new OutlineManifest())),
+                new ItemDescriptorRegistry(List.of(new ThreadItemDescriptor(), new DocumentItemDescriptor())));
+        var chat = "https://slack.com";
+        var docs = "https://docs.example.test";
+        when(identities.activeLinksForAccount(7L))
+                .thenReturn(List.of(
+                        new AccountIdentityQuery.IdentityView(1L, 10L, "user", "T1"),
+                        new AccountIdentityQuery.IdentityView(2L, 20L, "author", "D1")));
+        when(providers.requireByIds(Set.of(10L, 20L)))
+                .thenReturn(Map.of(
+                        10L, new IdentityProviderLookup.Provider(10L, IdentityProviderType.SLACK, chat),
+                        20L, new IdentityProviderLookup.Provider(20L, IdentityProviderType.OUTLINE, docs)));
+        when(connections.findLinkable(31L))
+                .thenReturn(List.of(
+                        new ConnectedProvider.LinkableConnection(
+                                1L, IntegrationKind.SLACK, true, chat, "T1", "Design", null),
+                        new ConnectedProvider.LinkableConnection(
+                                2L,
+                                IntegrationKind.OUTLINE,
+                                true,
+                                "https://other.example.test",
+                                "D1",
+                                null,
+                                "Private handbook")));
+        when(connections.findLinkable(32L))
+                .thenReturn(List.of(
+                        new ConnectedProvider.LinkableConnection(
+                                3L, IntegrationKind.SLACK, true, chat, "T2", "Private team", null),
+                        new ConnectedProvider.LinkableConnection(
+                                4L, IntegrationKind.OUTLINE, true, docs, "D1", null, "Handbook")));
+
+        assertThat(controller.options(sources.visible(31L, 7L)).kinds())
+                .extracting(WorkOptionsDTO.WorkOptionDTO::kind)
+                .containsExactly("chat.thread");
+        assertThat(controller.options(sources.visible(32L, 7L)).kinds())
+                .extracting(WorkOptionsDTO.WorkOptionDTO::kind)
+                .containsExactly("docs.document");
+    }
+
     @Test
     void shouldKeepScheduledEventsAndOnlyTheCopiesAndEventsOfThisProvider() {
         var controller = new WorkOptionsController(
