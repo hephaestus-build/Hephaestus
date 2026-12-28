@@ -19,21 +19,23 @@ function sharedAdminPages(workspaceSlug: string) {
 		practiceSetup: [
 			{
 				id: "practice-setup",
-				link: linkOptions({
-					to: "/w/$workspaceSlug/practices",
-					params,
-					search: { view: "workspace" },
-				}),
-				keywords: ["manage practices", "edit practices"],
+				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices", params }),
+				keywords: ["practices", "edit practices"],
 			},
 			{
 				id: "practice-updates",
 				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/releases", params }),
-				keywords: ["catalog changes", "catalog update"],
 			},
 			{
+				// The form that Practice setup's own button opens (its detail key, practice-setup-address.ts),
+				// so Search and a browser assistant's open_page reach it too. Nothing is created until the
+				// person presses Create practice.
 				id: "create-practice",
-				link: linkOptions({ to: "/w/$workspaceSlug/practices/new", params }),
+				link: linkOptions({
+					to: "/w/$workspaceSlug/admin/practices",
+					params,
+					search: { detail: ["practice-new:draft"] },
+				}),
 				keywords: ["new practice", "add practice", "define a practice"],
 			},
 		],
@@ -67,7 +69,6 @@ export function memberEntries({
 	const practices = linkOptions({ to: "/w/$workspaceSlug/practices", params });
 	const people = linkOptions({ to: "/w/$workspaceSlug/people", params });
 	const admin = sharedAdminPages(workspaceSlug);
-	const practiceAlias = linkOptions({ to: "/w/$workspaceSlug/admin/practices", params });
 	const entries: NavigationEntry[] = [];
 	if (showConversation) {
 		entries.push({
@@ -114,7 +115,6 @@ export function memberEntries({
 		entries.push({
 			id: "practice-profile",
 			link: practices,
-			aliases: isAdmin ? [practiceAlias] : undefined,
 			pages: [
 				{
 					id: "practice-profile",
@@ -122,6 +122,8 @@ export function memberEntries({
 					view: "yours",
 					link: linkOptions({ ...practices, search: { view: "yours" } }),
 					keywords: ["practice profile", "feedback", "observations", "standing"],
+					// Loading feedback records the first read.
+					loadWrites: true,
 				},
 				{
 					id: "practices-across-the-workspace",
@@ -151,13 +153,8 @@ export function memberEntries({
 function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
 	return {
 		id: "practice-profile",
-		link: linkOptions({
-			to: "/w/$workspaceSlug/practices",
-			params: { workspaceSlug },
-			search: { view: "workspace" },
-		}),
+		link: linkOptions({ to: "/w/$workspaceSlug/admin/practices", params: { workspaceSlug } }),
 		pages: sharedAdminPages(workspaceSlug).practiceSetup,
-		aliases: [linkOptions({ to: "/w/$workspaceSlug/admin/practices", params: { workspaceSlug } })],
 	};
 }
 
@@ -193,6 +190,23 @@ export function accountPages(workspaceSlug?: string) {
 				"privacy",
 			],
 		},
+		{
+			id: "personal-goal",
+			link: linkOptions({ to: "/our-work", search }),
+			keywords: ["our work", "learning goal"],
+		},
+		...(workspaceSlug === undefined
+			? []
+			: [
+					{
+						id: "your-mentoring-plans" as const,
+						link: linkOptions({
+							to: "/w/$workspaceSlug/mentoring-plans",
+							params: { workspaceSlug },
+						}),
+						keywords: ["milestones"],
+					},
+				]),
 		{
 			id: "feedback-history",
 			link: linkOptions({ to: "/product-feedback", search }),

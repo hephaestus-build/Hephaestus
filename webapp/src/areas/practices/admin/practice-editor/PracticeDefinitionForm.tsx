@@ -87,7 +87,6 @@ export type PracticeDefinitionSubmission = Omit<PracticeDefinitionValue, "defini
 };
 
 interface PracticeDefinitionFormBaseProps {
-	lockGroup?: boolean;
 	groups: readonly PracticeDefinitionGroupOption[];
 	pending: boolean;
 	disabled?: boolean;
@@ -276,24 +275,22 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										error={fieldError(FIELD_IDS.name)}
 									/>
 
-									{props.lockGroup !== true && (
-										<Field>
-											<FieldLabel id="practice-group-label">Practice group</FieldLabel>
-											<Select
-												items={groupItems}
-												value={draft.groupSlug}
-												onValueChange={(value) => update({ groupSlug: value ?? undefined })}
-											>
-												<SelectTrigger id="practice-group">
-													<SelectValue />
-												</SelectTrigger>
-												<SelectContent aria-labelledby="practice-group-label" />
-											</Select>
-											<FieldDescription>
-												Optional. A group collects related practices.
-											</FieldDescription>
-										</Field>
-									)}
+									<Field>
+										<FieldLabel id="practice-group-label">Practice group</FieldLabel>
+										<Select
+											items={groupItems}
+											value={draft.groupSlug}
+											onValueChange={(value) => update({ groupSlug: value ?? undefined })}
+										>
+											<SelectTrigger id="practice-group">
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent aria-labelledby="practice-group-label" />
+										</Select>
+										<FieldDescription>
+											Optional. A group collects related practices.
+										</FieldDescription>
+									</Field>
 
 									{mode === "create" ? (
 										<FieldSet>
@@ -372,12 +369,6 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										<FieldError match>{fieldError(FIELD_IDS.criteria)}</FieldError>
 									)}
 								</Field>
-								{draft.questions !== null && draft.reviewedBy.by === "HEPHAESTUS" && (
-									<p className="text-sm text-muted-foreground">
-										This practice also asks questions, and their answers decide the outcome. This
-										form keeps them as they are.
-									</p>
-								)}
 
 								<GuidanceField
 									id="practice-why"

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -397,7 +397,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         @Test
         void returnsCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("merge_request");
+            assertThat(handler.eventName()).isEqualTo("merge_request");
         }
     }
 
@@ -3103,7 +3103,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         // As in production: the stored part runs in one transaction.
         return onRoute(
                 event,
-                () -> transactionTemplate.execute(status -> handler.handle(event, arrivedAt, EventAttempt.none())));
+                () -> transactionTemplate.execute(status -> handler.handle(event, arrivedAt, EventSteps.untracked())));
     }
 
     private void dispatchOnRoute(GitLabMergeRequestEventDTO event, Instant arrivedAt) {

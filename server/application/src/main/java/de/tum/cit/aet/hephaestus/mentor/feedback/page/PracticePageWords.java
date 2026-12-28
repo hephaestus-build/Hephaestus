@@ -21,7 +21,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -55,21 +54,7 @@ public class PracticePageWords {
      * unread piece is recorded, as the person's own page read records it.
      */
     List<Worded> worded(long workspaceId, List<Feedback> pieces, boolean record) {
-        return worded(workspaceId, pieces, record, null);
-    }
-
-    List<Worded> worded(long workspaceId, List<Feedback> pieces, boolean record, @Nullable Long practiceId) {
-        List<Feedback> candidates = pieces;
-        if (practiceId != null) {
-            var scoped = basis.cardEvidence(workspaceId, pieces);
-            candidates = pieces.stream()
-                    .filter(piece -> {
-                        var evidence = scoped.get(piece.getId());
-                        return evidence != null && evidence.getFirst().practiceId() == practiceId;
-                    })
-                    .toList();
-        }
-        var admitted = admitted(workspaceId, candidates, record);
+        var admitted = admitted(workspaceId, pieces, record);
         if (admitted.isEmpty()) return List.of();
         var evidence = basis.cardEvidence(workspaceId, admitted);
         var practices = basis.practices(
@@ -83,10 +68,11 @@ public class PracticePageWords {
                 .map(piece -> {
                     var support = Objects.requireNonNull(evidence.get(piece.getId()));
                     var practice = practices.get(support.getFirst().practiceId());
+                    // A card shows only while its practice's mode allows the page unasked, so a narrowing hides
+                    // cards already read (ADR 0137 decision 13).
                     if (practice == null
-                            || (piece.getDeliveredAt() == null
-                                    && !FeedbackPlaces.of(mode(practice, workspaceMode))
-                                            .allowsUnasked(FeedbackDestination.PRACTICE_PAGE))) {
+                            || !FeedbackPlaces.of(mode(practice, workspaceMode))
+                                    .allowsUnasked(FeedbackDestination.PRACTICE_PAGE)) {
                         return null;
                     }
                     boolean hidden = withdrawn.containsKey(piece.getId());
@@ -100,8 +86,12 @@ public class PracticePageWords {
     }
 
     private static FeedbackMode mode(PresentPractice practice, FeedbackMode workspaceMode) {
-        var chosen = practice.feedbackMode();
-        return chosen == null ? workspaceMode : FeedbackMode.valueOf(chosen);
+        return switch (practice.feedbackMode()) {
+            case NOT_DECIDED, OFF -> FeedbackMode.OFF;
+            case FOLLOWS_WORKSPACE -> workspaceMode;
+            case ON_REQUEST -> FeedbackMode.ON_REQUEST;
+            case AUTOMATIC -> FeedbackMode.AUTOMATIC;
+        };
     }
 
     /** The pieces the page may show: every one already delivered, and each unread one the egress gate admits now. */

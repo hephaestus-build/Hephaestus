@@ -76,7 +76,6 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
 
         assertThat(constant(toolkit, "LEFT_OUT_MESSAGE")).isEqualTo("\"" + LeftOutWords.MARKER + "\"");
         assertThat(resource("agent/pi-orchestrator.md")).contains("`" + LeftOutWords.MARKER + "`");
-        assertThat(resource("agent/pi-question-review.js")).contains(LeftOutWords.MARKER);
     }
 
     /** The initializer of a {@code const} declaration, as written. */

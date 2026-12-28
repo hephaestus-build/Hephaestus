@@ -6,6 +6,7 @@ import preview from "#.storybook/preview";
 import {
 	Toolbar,
 	ToolbarButton,
+	ToolbarLink,
 	ToolbarGroup,
 	ToolbarSeparator,
 	ToolbarInput,
@@ -16,7 +17,7 @@ const undo = fn();
 const redo = fn();
 const meta = preview.meta({
 	component: Toolbar,
-	subcomponents: { ToolbarButton, ToolbarGroup, ToolbarSeparator, ToolbarInput },
+	subcomponents: { ToolbarLink, ToolbarButton, ToolbarGroup, ToolbarSeparator, ToolbarInput },
 	argTypes: { orientation: { control: "inline-radio", options: ["horizontal", "vertical"] } },
 	args: { orientation: "horizontal", loop: true, disabled: false, "aria-label": "Draft tools" },
 	globals: { viewport: { value: "reflow" } },
@@ -94,4 +95,20 @@ export const WithField = meta.story({
 });
 export const DarkMode = meta.story({
 	globals: { theme: "dark" },
+});
+
+/** A chart can use real links with one Tab stop and a focus ring on the active date. */
+export const LinkedDates = meta.story({
+	render: () => (
+		<Toolbar variant="bare" aria-label="Reviews by day">
+			<ToolbarLink href="#monday">Monday</ToolbarLink>
+			<ToolbarLink href="#tuesday">Tuesday</ToolbarLink>
+		</Toolbar>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		await expect(canvas.getByRole("link", { name: "Monday" })).toHaveFocus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(canvas.getByRole("link", { name: "Tuesday" })).toHaveFocus();
+	},
 });

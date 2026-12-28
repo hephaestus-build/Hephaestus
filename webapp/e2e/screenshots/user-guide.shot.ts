@@ -12,7 +12,6 @@ import { getResponse } from "msw";
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { THEME_COOKIE } from "@/runtime/theme/theme-cookie";
 
-import { handlers as practiceHandlers } from "./areas/practices.ts";
 import { useFixtureApi } from "./fixture-api.ts";
 import { BASE_URL } from "./server.ts";
 import { settled } from "./settled.ts";
@@ -64,24 +63,28 @@ const shots: Shot[] = [
 	{
 		page: "practices",
 		name: "setup",
-		route: `/w/${WORKSPACE}/practices?view=workspace`,
+		route: `/w/${WORKSPACE}/admin/practices`,
 		role: "ADMIN",
-		ready: (page) => page.getByRole("link", { name: "State how to verify the change" }),
+		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
 	},
 	{
 		page: "practices",
 		name: "drafts",
-		route: `/w/${WORKSPACE}/practices/219/versions`,
+		route: `/w/${WORKSPACE}/admin/practices`,
 		role: "ADMIN",
-		ready: (page) => page.getByRole("button", { name: "Use this version" }),
+		prepare: async (page) => {
+			await page.getByRole("button", { name: "Review drafts" }).click();
+		},
+		ready: (page) => page.getByRole("button", { name: "Review version 1" }),
 	},
 	{
 		page: "practices",
 		name: "updates",
+		// The comparison table needs room for all three versions and the choice.
 		viewport: { width: 1440, height: 900 },
-		route: `/w/${WORKSPACE}/practices/219/versions`,
+		route: `/w/${WORKSPACE}/admin/practices/releases`,
 		role: "ADMIN",
-		ready: (page) => page.getByRole("heading", { name: "Describe what changed and why" }).last(),
+		ready: (page) => page.getByRole("heading", { level: 2, name: "Describe what changed and why" }),
 	},
 	{
 		page: "practice-catalog",
@@ -134,6 +137,14 @@ const shots: Shot[] = [
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^The revised work/u }),
 		inView: (page) => page.getByRole("figure", { name: /total\.test\.ts/u }).first(),
 	},
+	{
+		page: "workspace",
+		name: "feedback-mode",
+		route: `/w/${WORKSPACE}/admin/practices/review`,
+		role: "ADMIN",
+		ready: (page) => page.getByText("Post on the work", { exact: true }).first(),
+		inView: (page) => page.getByText("Post on the work", { exact: true }).first(),
+	},
 ];
 
 async function open(
@@ -161,10 +172,7 @@ async function open(
 	await context.route(`${API}/**`, async (route) => {
 		const request = route.request();
 		const response = await getResponse(
-			[
-				...(shot.page === "practices" ? practiceHandlers(shot.role, shot.instanceAdmin) : []),
-				...handlers(shot.role, shot.instanceAdmin),
-			],
+			handlers(shot.role, shot.instanceAdmin),
 			// A screen only reads, so a request carries no body.
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);

@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -61,7 +60,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -102,9 +100,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     @Mock
     private GitLabGraphQlResponseHandler responseHandler;
 
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
-
     private final GitLabSyncProperties gitLabProperties = new GitLabSyncProperties(
             Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)); // fast throttle for tests
 
@@ -123,13 +118,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         linker = new GitLabCommitMergeRequestLinker(
                 commitRepository,
                 new GitLabCommitAuthors(
-                        commitRepository,
-                        commitContributorRepository,
-                        userRepository,
-                        userService,
-                        erasure,
-                        eventPublisher,
-                        clock),
+                        commitRepository, commitContributorRepository, userRepository, userService, erasure),
                 graphQlClientProvider,
                 responseHandler,
                 gitLabProperties,
@@ -505,42 +494,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPublishReconciledEventWhenCommitAuthorsUpdated() {
-        Map<String, Object> commit = commitNode("sha-1", "dev@example.com", "devlogin");
-        Map<String, Object> mr = mrNodeWithCommits(42, List.of(commit));
-
-        ClientGraphQlResponse page = mockMrsPage(List.of(mr), new GitLabPageInfo(false, null));
-        HttpGraphQlClient client = mockClient();
-        mockSequentialExecute(client, page);
-        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(42)), any()))
-                .thenReturn(1);
-
-        User user = new User();
-        user.setId(901L);
-        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
-        when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
-                .thenReturn(1);
-        when(commitRepository.bulkUpdateAuthorIdByEmail(eq("dev@example.com"), eq(REPO_ID), eq(901L)))
-                .thenReturn(1);
-
-        SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
-
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
-
-        ArgumentCaptor<ScmDomainEvent.CommitAuthorsReconciled> captor =
-                ArgumentCaptor.forClass(ScmDomainEvent.CommitAuthorsReconciled.class);
-        verify(eventPublisher).publishEvent(captor.capture());
-
-        ScmDomainEvent.CommitAuthorsReconciled event = captor.getValue();
-        assertThat(event.repositoryId()).isEqualTo(REPO_ID);
-        assertThat(event.context().scopeId()).isEqualTo(SCOPE_ID);
-        assertThat(event.context().providerType()).isEqualTo(IdentityProviderType.GITLAB);
-        assertThat(event.context().repository()).isNotNull();
-        assertThat(event.context().repository().id()).isEqualTo(REPO_ID);
-        assertThat(event.context().repository().nameWithOwner()).isEqualTo(PROJECT_PATH);
-    }
-
-    @Test
     void shouldStoreTheAuthorWhenGitLabNamesSomebodyWithoutARow() {
         Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "former@example.com", "former")));
         HttpGraphQlClient client = mockClient();
@@ -603,7 +556,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         user.setId(901L);
         when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         // Contributor row is backfilled but no commit_author row is actually updated
-        // (e.g. git_commit.author_id was already populated). Event must NOT be published.
+        // (e.g. git_commit.author_id was already populated). The contributor update still succeeds.
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
                 .thenReturn(1);
         when(commitRepository.bulkUpdateAuthorIdByEmail(anyString(), anyLong(), anyLong()))
@@ -612,7 +565,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
-        verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.CommitAuthorsReconciled.class));
     }
 
     @Test

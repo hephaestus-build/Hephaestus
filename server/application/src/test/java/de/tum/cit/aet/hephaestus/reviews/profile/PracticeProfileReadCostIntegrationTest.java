@@ -436,48 +436,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(fingerprintReads()).isLessThanOrEqualTo(cards.size());
     }
 
-    @Test
-    void shouldOnlyCheckUnreadCardsForThePracticeThatTheReaderOpened() {
-        jdbc.update(
-                "UPDATE practice SET feedback_mode='AUTOMATIC',sending_decided=true WHERE workspace_id=? AND id=?",
-                scenario.workspace().getId(),
-                scenario.practice().getId());
-        jdbc.update(
-                "UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?",
-                scenario.account().getId());
-        var result =
-                data.result(onNewWork(), ResultOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
-        var feedbackId = practicePageFeedback(result, false);
-        withCustody(result);
-        var workspaceId = scenario.workspace().getId();
-        assertThat(practicePageFeedback.getOwnPracticePageFeedback(workspaceId, Long.MAX_VALUE))
-                .isEmpty();
-        assertThat(jdbc.queryForObject(
-                        "SELECT checks->'EGRESS' IS NULL FROM feedback WHERE id=?", Boolean.class, feedbackId))
-                .isTrue();
-        assertThat(practicePageFeedback.canRead(workspaceId, scenario.practice().getId()))
-                .isFalse();
-        assertThat(practicePageFeedback.getOwnPracticePageFeedback(
-                        workspaceId, scenario.practice().getId()))
-                .isEmpty();
-        // This fixture has historical custody but no verified citation for a new delivery.
-        assertThat(jdbc.queryForObject(
-                        "SELECT checks->'EGRESS'->'checks'->0->>'reason' FROM feedback WHERE id=?",
-                        String.class,
-                        feedbackId))
-                .isEqualTo("EVIDENCE_NOT_PERMITTED");
-
-        var delivered = practicePageFeedback(result, true);
-        assertThat(practicePageFeedback.getOwnPracticePageFeedback(workspaceId, Long.MAX_VALUE))
-                .isEmpty();
-        assertThat(practicePageFeedback.getOwnPracticePageFeedback(
-                        workspaceId, scenario.practice().getId()))
-                .extracting(card -> card.id())
-                .containsExactly(delivered);
-        assertThat(practicePageFeedback.canRead(workspaceId, scenario.practice().getId()))
-                .isTrue();
-    }
-
     /** The page reads the practices of its cards at once, so 50 results cost it no more statements than one. */
     @Test
     void shouldReadFiftyPracticePageCardsAtTheStatementCountOfOne() {
@@ -546,8 +504,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         original.script(),
                         original.scan(),
                         original.lineNotes(),
-                        new PracticeGuidance("Present reason.", "Present example.", null, null, null),
-                        null),
+                        new PracticeGuidance("Present reason.", "Present example.", null, null, null)),
                 null);
 
         assertThat(practicePageFeedback.getOwnPracticePageFeedback(
@@ -948,8 +905,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         return practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,

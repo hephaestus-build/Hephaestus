@@ -42,7 +42,6 @@ export const PROBLEM_TYPE_SLUGS = [
 	"csrf-token-rejected",
 	"journal-pending",
 	"pairing-unavailable",
-	"practice-version-changed",
 	"passkey-required",
 	"research-too-few-participants",
 	"research-window-overlap",

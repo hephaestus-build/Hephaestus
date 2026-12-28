@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
+import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
@@ -368,7 +369,6 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"POST", "end", "application/json"},
             new String[] {"POST", "composition/next", "application/json"},
             new String[] {"POST", "composition/tools/read", "application/json"},
-            new String[] {"POST", "composition/stop", "application/json"},
             new String[] {"POST", "composition/close", "application/json"},
             new String[] {"GET", "runtime", "application/json"},
             new String[] {"GET", "runtime/workspace", "application/json"},

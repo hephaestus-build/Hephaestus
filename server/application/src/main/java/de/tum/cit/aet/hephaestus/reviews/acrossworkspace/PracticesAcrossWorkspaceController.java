@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/practices")
-@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+@PreAuthorize("@workspaceSecure.isMember()")
 @RequiredArgsConstructor
 public class PracticesAcrossWorkspaceController {
     private final PracticesAcrossWorkspaceService service;

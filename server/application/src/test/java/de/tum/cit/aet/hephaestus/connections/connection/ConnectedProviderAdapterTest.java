@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SettingsRow;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -178,24 +177,6 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void anActiveGitLabConnectionSyncsMembers() {
-        when(connections.findViewsByWorkspaceId(WORKSPACE))
-                .thenReturn(List.of(view(IntegrationKind.GITLAB, ConnectionState.ACTIVE)));
-
-        assertThat(adapter.syncsMembers(WORKSPACE)).isTrue();
-    }
-
-    @Test
-    void anUninstalledSourceAndAnActiveSlackConnectionSyncNoMembers() {
-        when(connections.findViewsByWorkspaceId(WORKSPACE))
-                .thenReturn(List.of(
-                        view(IntegrationKind.GITHUB, ConnectionState.DISCONNECTED),
-                        view(IntegrationKind.SLACK, ConnectionState.ACTIVE)));
-
-        assertThat(adapter.syncsMembers(WORKSPACE)).isFalse();
-    }
-
-    @Test
     void slackAndOutlineConnectionsAreLinkableAndSourceConnectionsAreNot() {
         when(connections.findSettingsRows(1L, KINDS))
                 .thenReturn(List.of(
@@ -237,9 +218,5 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     private void active(ActiveConnection source) {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(source));
-    }
-
-    private static ConnectionView view(IntegrationKind kind, ConnectionState state) {
-        return new ConnectionView(1L, kind, state, null, null);
     }
 }

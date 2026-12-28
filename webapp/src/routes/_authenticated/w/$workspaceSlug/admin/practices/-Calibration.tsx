@@ -59,8 +59,7 @@ function testView(
 	{ title, name }: WorkspaceSavedCasesProps["versions"][0],
 	{ reason, ...test }: ComparisonTest,
 	cancel: (id: string) => void,
-	cancelling: string | undefined,
-	inDrawer: boolean,
+	cancelling?: string,
 ): VersionTest {
 	const { reviewId, state } = test;
 	const open = state === "queued" || state === "running";
@@ -69,10 +68,7 @@ function testView(
 		title,
 		name,
 		reason: reason === undefined ? undefined : reasonText(reason),
-		steps:
-			state === "queued" || !inDrawer ? undefined : (
-				<CalibrationSteps path={{ workspaceSlug, reviewId }} />
-			),
+		steps: state === "queued" ? undefined : <CalibrationSteps path={{ workspaceSlug, reviewId }} />,
 		onCancel: open ? () => cancel(reviewId) : undefined,
 		cancelling: cancelling === reviewId,
 	};
@@ -81,23 +77,16 @@ function unavailable(error: unknown) {
 	const status = problemStatusOf(error);
 	return status === 401 || status === 403 || status === 404;
 }
-interface CalibrationAddress {
-	id?: string;
-	onChange: (id: string | undefined) => void;
-}
-
 export function Calibration({
 	workspaceSlug,
 	versions,
 	path,
-	comparison,
 }: {
 	workspaceSlug: string;
 	versions: WorkspaceSavedCasesProps["versions"];
-	path?: LevelPath;
-	comparison?: CalibrationAddress;
+	path: LevelPath;
 }) {
-	const state = useCalibration(workspaceSlug, versions, path !== undefined, comparison);
+	const state = useCalibration(workspaceSlug, versions);
 	return (
 		<WorkspaceCalibrationLevel
 			action={versions.length === 1 ? "Test workflow" : "Compare versions"}
@@ -123,20 +112,18 @@ function casePending(pending: Pending): WorkspaceSavedCasesProps["pending"] {
 function useCalibration(
 	workspaceSlug: string,
 	versions: WorkspaceSavedCasesProps["versions"],
-	inDrawer: boolean,
-	address: CalibrationAddress | undefined,
 ): State {
 	const path = { workspaceSlug };
 	const practiceVersionIds = versions.map((version) => version.versionId);
 	const [chosen, setChosen] = useState<Chosen>();
 	const [started, show] = useState<ComparisonStarted>();
-	const comparisonId = address?.id ?? started?.comparisonId;
+	const comparisonId = started?.comparisonId;
 	const options = listPracticeCasesInfiniteOptions({ path });
 	const list = useInfiniteQuery({
 		...options,
 		initialPageParam: { path },
 		getNextPageParam: nextCursorOf,
-		enabled: comparisonId === undefined,
+		enabled: !started,
 		staleTime: 0,
 		gcTime: 0,
 		retry: false,
@@ -168,7 +155,7 @@ function useCalibration(
 		gcTime: 0,
 		retry: false,
 		onError: (err) => {
-			if (unavailable(err) && comparisonId === undefined) {
+			if (unavailable(err) && !started) {
 				void list.refetch();
 			}
 		},
@@ -178,7 +165,6 @@ function useCalibration(
 	function choose() {
 		setChosen(undefined);
 		show(undefined);
-		address?.onChange(undefined);
 		change.reset();
 	}
 	const missing: State = {
@@ -196,14 +182,14 @@ function useCalibration(
 	};
 	if (
 		unavailable(report.error) ||
-		(comparisonId === undefined && unavailable(list.error)) ||
-		(unavailable(change.error) && (chosen !== undefined || comparisonId !== undefined))
+		(!started && unavailable(list.error)) ||
+		(unavailable(change.error) && (chosen || started))
 	) {
 		return missing;
 	}
 	const { error } = change;
 	const refusal = refusalFor(error);
-	if (comparisonId !== undefined) {
+	if (started) {
 		const load = queryLoadState(report);
 		if (load.status !== "ready") {
 			return load;
@@ -225,7 +211,7 @@ function useCalibration(
 			typeof pending === "object" && "cancel" in pending ? pending.cancel : undefined;
 		const tests = versions.flatMap((version) => {
 			const test = data.tests.find((row) => row.practiceVersionId === version.versionId);
-			return test ? [testView(workspaceSlug, version, test, cancel, cancelling, inDrawer)] : [];
+			return test ? [testView(workspaceSlug, version, test, cancel, cancelling)] : [];
 		});
 		if (tests.length !== versions.length) {
 			return missing;
@@ -329,7 +315,6 @@ function useCalibration(
 								throwOnError: true,
 							});
 							show(data);
-							address?.onChange(data.comparisonId);
 						},
 					}),
 			},

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -63,7 +63,7 @@ public class OutlineMirrorWriter {
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         return retryOnce(
                 () -> transactions.upsertDocument(grant, documentId, sourceUpdatedAt, mutator, attempt), documentId);
     }
@@ -80,7 +80,7 @@ public class OutlineMirrorWriter {
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         return retryOnce(
                 () -> transactions.updateDocument(grant, documentId, sourceUpdatedAt, mutator, attempt), documentId);
     }
@@ -91,7 +91,7 @@ public class OutlineMirrorWriter {
             String collectionId,
             String purpose,
             Consumer<OutlineCollection> mutator,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         try {
             retryOnce(
                     () -> {
@@ -100,13 +100,13 @@ public class OutlineMirrorWriter {
                     },
                     collectionId);
         } catch (ObjectOptimisticLockingFailureException stillContended) {
-            if (attempt.isEvent()) throw stillContended;
+            if (attempt.eventReceipt() != null) throw stillContended;
             log.warn("outline.sync: collection {} lost the optimistic-lock retry too — skipping", collectionId);
         }
     }
 
     /** See {@link OutlineMirrorTransactions#endEvents}. */
-    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventAttempt attempt) {
+    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventSteps attempt) {
         transactions.endEvents(source, resource, id, attempt);
     }
 
@@ -120,7 +120,7 @@ public class OutlineMirrorWriter {
             String documentId,
             @Nullable Instant deletedAt,
             @Nullable String collectionId,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         retryOnce(
                 () -> {
                     transactions.clearDocument(source, documentId, deletedAt, collectionId, attempt);
@@ -134,7 +134,7 @@ public class OutlineMirrorWriter {
      *
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
-    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
+    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
         retryOnce(
                 () -> {
                     transactions.markCollectionDeleted(source, collectionId, attempt);
@@ -148,7 +148,7 @@ public class OutlineMirrorWriter {
     }
 
     /** The staleness drop. See {@link OutlineMirrorTransactions#dropStaleTombstones}. */
-    public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventAttempt attempt) {
+    public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventSteps attempt) {
         return transactions.dropStaleTombstones(grant, cutoff, attempt);
     }
 

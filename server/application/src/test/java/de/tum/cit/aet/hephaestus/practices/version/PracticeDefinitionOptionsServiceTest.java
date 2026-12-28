@@ -43,15 +43,18 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         var name = new ItemEventName("scm.pull_request.opened");
         when(items.all()).thenReturn(List.of(descriptor));
         when(sources.current()).thenReturn(catalog);
-        when(catalog.version()).thenReturn(new SourceContractVersion("3.2.0"));
+        when(catalog.version()).thenReturn(new SourceContractVersion("3.3.0"));
         when(catalog.sources()).thenReturn(List.of());
         when(descriptor.kind()).thenReturn(new ItemKind("scm.pull_request"));
-        when(descriptor.displayName()).thenReturn("Pull request");
+        when(descriptor.words())
+                .thenReturn(new ItemDescriptor.WorkWords(
+                        "Pull request",
+                        new ItemDescriptor.Words("pull request", "pull requests"),
+                        new ItemDescriptor.Words("line", "lines")));
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptor.events()).thenReturn(List.of(event));
         when(descriptor.reviewCapabilities())
-                .thenReturn(
-                        new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(), false));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), false));
         when(event.name()).thenReturn(name);
         when(event.displayName()).thenReturn("Opened");
         when(event.bindableForAuthoring()).thenReturn(true);

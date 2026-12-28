@@ -5,7 +5,6 @@ import {
 	FlaskConical,
 	Gauge,
 	History,
-	House,
 	Layers,
 	LibraryBig,
 	type LucideIcon,
@@ -26,7 +25,6 @@ import type { PageId } from "@/lib/navigation-labels";
 
 /** A page keeps one icon in the sidebar, the account menu and Search. */
 export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
-	home: House,
 	"ask-hephaestus": MessageCircle,
 	activity: Activity,
 	"workspace-activity": Activity,
@@ -36,7 +34,6 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	teams: Users,
 	"practice-reviews": Workflow,
 	"sent-feedback": Milestone,
-	"mentoring-chat": Milestone,
 	integrations: PlugZap,
 	"workspace-ai-models": BrainCircuit,
 	"workspace-settings": Settings2,

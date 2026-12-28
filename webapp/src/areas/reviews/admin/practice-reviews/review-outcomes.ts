@@ -51,9 +51,10 @@ export interface OutcomeSlot {
  * built without one names no list, and reads as words only.
  */
 export interface OutcomeScope {
-	feedbackScope?: Partial<FeedbackSearch>;
 	from?: string;
 	to?: string;
+	utcDates?: true;
+	liveOnly?: true;
 	practiceSlug?: string;
 }
 
@@ -63,8 +64,8 @@ export interface OutcomeScope {
  */
 export const OUTCOME_LEGEND_LABELS = {
 	reviews: "Reviews by outcome",
-	results: "Observations by outcome",
-	checkedResults: "Observations checked by an admin",
+	results: "Results by outcome",
+	checkedResults: "Results checked by an admin",
 	/** The reviews of the range without an outcome yet, listed apart from the outcomes. */
 	openReviews: "Reviews not finished yet",
 	feedback: "Feedback by delivery",
@@ -219,12 +220,15 @@ export function overviewFeedbackSlots(
 			search: { ...scopeSearch(scope), state },
 		};
 	const slots = feedbackSlots(counts, scope).map((slot): OutcomeSlot => {
+		if (slot.key === "UNCONFIRMED") {
+			return { ...slot, def: { ...slot.def, badgeVariant: "default" } };
+		}
 		if (slot.key !== "WITHHELD") {
 			return slot;
 		}
 		return {
 			...slot,
-			def: { ...slot.def, badgeVariant: "outline" },
+			def: { ...slot.def, badgeVariant: "warning" },
 			...shownSum([shownFigure(counts.withheld), shownFigure(counts.rejected)]),
 			target: search(["WITHHELD", "REJECTED"]),
 		};
@@ -247,16 +251,18 @@ export function slotsTotal(slots: readonly OutcomeSlot[]): ShownSum {
 
 /** The UTC days from `from` through the day of `nowMs`, as the lists' day params. */
 export function rangeScope(from: Date, nowMs: number): OutcomeScope {
-	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)) };
+	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)), utcDates: true };
 }
 
-export function scopeSearch(scope: OutcomeScope): Partial<FeedbackSearch> {
+export function scopeSearch(
+	scope: OutcomeScope,
+): Pick<FeedbackSearch, "from" | "to" | "utcDates" | "liveOnly" | "practiceSlug"> {
 	return {
-		...scope.feedbackScope,
 		from: scope.from,
 		to: scope.to,
-		practiceSlug:
-			scope.practiceSlug === undefined ? scope.feedbackScope?.practiceSlug : [scope.practiceSlug],
+		...(scope.liveOnly ? { liveOnly: true as const } : {}),
+		...(scope.utcDates === undefined ? {} : { utcDates: scope.utcDates }),
+		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
 	};
 }
 

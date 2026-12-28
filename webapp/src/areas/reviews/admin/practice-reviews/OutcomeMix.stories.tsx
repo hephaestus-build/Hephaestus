@@ -119,7 +119,7 @@ export const OnePractice = meta.story({
 			throw new Error("The card has no link");
 		}
 		const target = new URL(link.href);
-		await expect(target.pathname).toBe("/w/demo/mentoring");
+		await expect(target.pathname).toBe("/w/demo/admin/practices/reviews/feedback");
 		await expect(target.searchParams.getAll("practiceSlug")).toStrictEqual(["thin-controllers"]);
 	},
 });

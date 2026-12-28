@@ -17,11 +17,10 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
-import de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportAdapter;
+import de.tum.cit.aet.hephaestus.reviews.adapter.BoardReviewExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -73,7 +72,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private TeamStorageData submitted;
+    private BoardStorageData submitted;
 
     @Autowired
     private OwnerScope owners;
@@ -151,11 +150,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         UUID delivered = feedback(result, account, "DELIVERED", "Name the tests after the behaviour.", AT);
-        jdbc.sql("UPDATE feedback SET seen_at = :seen WHERE workspace_id = :workspace AND id = :feedback")
-                .param("seen", Timestamp.from(AT.plusSeconds(5)))
-                .param("workspace", workspace)
-                .param("feedback", delivered)
-                .update();
         copy(delivered, workspace, 0, "POSTED", "Posted on the work.");
         copy(delivered, workspace, 1, "PLANNED", "Never posted.");
         // Hephaestus shows feedback in a conversation as a card: the words are in its show_feedback call, and the
@@ -195,7 +189,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         "pieces",
                         "createdAt",
                         "deliveredAt",
-                        "seenAt",
                         "erasurePending");
         assertThat(file.path("feedbackResponses").path(0).propertyNames())
                 .containsSubsequence("workspace", "feedbackId", "resolution", "comment", "createdAt");
@@ -219,7 +212,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                     .extracting(FeedbackExportAdapter.Piece::body)
                     .containsExactly("Posted on the work.", CARD_WORDS);
             assertThat(received.withdrawnAt()).isNull();
-            assertThat(received.seenAt()).isEqualTo(AT.plusSeconds(5));
         });
         assertThat(bundle.feedbackReceived().getLast()).satisfies(received -> {
             assertThat(received.body()).isNull();
@@ -230,8 +222,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             assertThat(response.feedbackId()).isEqualTo(delivered);
             assertThat(response.resolution()).isEqualTo("DISAGREE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
-            assertThat(response.ratingNote()).isEqualTo("The examples made it clear.");
-            assertThat(response.ratedAt()).isEqualTo(AT.plusSeconds(20));
         });
         assertThat(mapper.writeValueAsString(file))
                 .doesNotContain(
@@ -247,22 +237,21 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The board that a member captured, byte for byte, and what its private review observed: theirs, and no one else's.
+     * The board that a member captured, byte for byte, and what its board review observed: theirs, and no one else's.
      */
     @Test
-    void shouldExportTheCapturedBoardAndTheObservationsOfItsPrivateReviewToTheirMemberAlone() {
+    void shouldExportTheCapturedBoardAndTheObservationsOfItsBoardReviewToTheirMemberAlone() {
         var scenario = data.scenario();
         long account = Objects.requireNonNull(scenario.account().getId());
         long other =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
-        var rows = new PrivateReviewRows(jdbcTemplate, transactions, submitted);
         var at = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
-        var own = rows.review(scenario, account, "Who returns the cups?", at);
-        var expired = rows.review(data.onOtherWork(scenario), account, "An ended board", at);
-        rows.expire(expired.versionId());
-        var deleted = rows.review(data.onOtherWork(scenario), account, "A deleted board", at);
-        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", deleted.workId());
-        rows.review(data.onOtherWork(scenario), other, "Another member's board", at);
+        var own = submitted.review(scenario, account, "Who returns the cups?", at);
+        var expired = submitted.review(data.onOtherWork(scenario), account, "An ended board", at);
+        submitted.expire(expired.versionId());
+        var deleted = submitted.review(data.onOtherWork(scenario), account, "A deleted board", at);
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", deleted.boardId());
+        submitted.review(data.onOtherWork(scenario), other, "Another member's board", at);
 
         var file = export(account);
         var bundle = mapper.treeToValue(file, Contents.class);
@@ -272,9 +261,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             assertThat(board.title()).isEqualTo("Who returns the cups?");
             assertThat(board.extent()).isEqualTo("WHOLE_PAGE");
             assertThat(new String(board.content(), StandardCharsets.UTF_8))
-                    .isEqualTo(PrivateReviewRows.document("Who returns the cups?"));
+                    .isEqualTo(BoardStorageData.document("Who returns the cups?"));
         });
-        assertThat(bundle.privateReviewObservations())
+        assertThat(bundle.boardReviewObservations())
                 .filteredOn(observation -> observation.reviewId().equals(own.reviewId()))
                 .singleElement()
                 .satisfies(observation -> {
@@ -299,7 +288,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             List<FeedbackExportAdapter.Received> feedbackReceived,
             List<FeedbackExportAdapter.Response> feedbackResponses,
             List<CapturedVersions.Version> capturedWork,
-            List<PrivateReviewExportAdapter.Observation> privateReviewObservations) {}
+            List<BoardReviewExportAdapter.Observation> boardReviewObservations) {}
 
     private JsonNode export(long account) {
         var file = Objects.requireNonNull(transactions.execute(status -> {
@@ -311,7 +300,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys conversationMessages feedbackReceived feedbackResponses"
-                        + " personalGoal? personalGoalWorkspace? slackPersonalContext capturedWork privateReviewObservations mentoringPlanMilestones");
+                        + " personalGoal? personalGoalWorkspace? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
@@ -325,17 +314,15 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         fields(file.path("conversationMessages"), "workspace conversationId surface author text writtenAt editedAt?");
         fields(
                 file.path("feedbackReceived"),
-                "workspace feedbackId destination body? pieces createdAt deliveredAt seenAt? withdrawnAt? erasurePending");
+                "workspace feedbackId destination body? pieces createdAt deliveredAt withdrawnAt? erasurePending");
         for (var feedback : file.path("feedbackReceived")) {
             fields(feedback.path("pieces"), "kind path? startLine? endLine? body? postedAt");
         }
-        fields(
-                file.path("feedbackResponses"),
-                "workspace feedbackId resolution? usefulness? comment? createdAt answeredAt? ratedAt? ratingNote?");
+        fields(file.path("feedbackResponses"), "workspace feedbackId resolution? usefulness? comment? createdAt");
         fields(file.path("slackPersonalContext"), "workspace? slackTeamId termsVersion grantedAt revokedAt?");
         fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
         fields(
-                file.path("privateReviewObservations"),
+                file.path("boardReviewObservations"),
                 "workspace reviewId versionId? practice outcome summary? explanation? problems recordedAt");
         fields(file.path("mentoringPlanMilestones"), "workspace planId milestone daysLater leftOut doneAt?");
         return file;
@@ -529,9 +516,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {
         jdbc.sql("""
-            INSERT INTO feedback_response
-                (id,workspace_id,feedback_id,resolution,comment,created_at,usefulness,rated_at,rating_note)
-            VALUES(:id,:ws,:feedback,:resolution,:comment,:at,'HELPFUL',:at,'The examples made it clear.')
+            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)
+            VALUES(:id,:ws,:feedback,:resolution,:comment,:at)
             """)
                 .param("id", UUID.randomUUID())
                 .param("ws", workspace)

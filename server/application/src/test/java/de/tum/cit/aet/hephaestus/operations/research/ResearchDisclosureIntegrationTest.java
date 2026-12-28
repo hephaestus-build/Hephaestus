@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
@@ -124,7 +124,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     Reviews reviews;
 
     @Autowired
-    Practices practices;
+    FeedbackPractices practices;
 
     @Autowired
     WorkItems workItems;

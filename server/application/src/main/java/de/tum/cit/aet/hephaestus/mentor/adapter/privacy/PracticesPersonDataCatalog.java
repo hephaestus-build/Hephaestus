@@ -125,16 +125,16 @@ public class PracticesPersonDataCatalog
     }
 
     /**
-     * The private reviews that the person asked for (ADR 0165). Their results name no person, and only the requester
-     * reads them, so they are the requester's.
+     * The board reviews that the person asked for (ADR 0165). Their results name no person. They rest on the
+     * copy that the person sent, so they are the requester's.
      */
-    private static final String OF_PRIVATE_REVIEW = "review_id=ANY(:privateReviews)";
+    private static final String OF_BOARD_REVIEW = "review_id=ANY(:boardReviews)";
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only
     // for these results. OFFSET 0 keeps PostgreSQL from reading the text of every problem once instead.
     private static final String RESULT_IDS =
-            "SELECT id FROM result WHERE person_account_id=:account OR id=ANY(:derivedResults) OR " + OF_PRIVATE_REVIEW
+            "SELECT id FROM result WHERE person_account_id=:account OR id=ANY(:derivedResults) OR " + OF_BOARD_REVIEW
                     + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
@@ -391,7 +391,7 @@ public class PracticesPersonDataCatalog
                                 "feedback_response",
                                 "t.feedback_id",
                                 FEEDBACK_IDS,
-                                "id,workspace_id,feedback_id,resolution,usefulness,comment,created_at,answer_id,answered_at,rated_at,rating_note",
+                                "id,workspace_id,feedback_id,resolution,usefulness,comment,created_at",
                                 -220),
                         new CardCommandPersonDataStore(jdbc, mapper, bindings, LINEAGE_IDS),
                         // A thread resolution goes with the developer's copy.
@@ -485,7 +485,7 @@ public class PracticesPersonDataCatalog
                                 "feedback",
                                 "t.id",
                                 FEEDBACK_IDS,
-                                "id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,seen_at,checks,composition",
+                                "id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition",
                                 -180) {
                             // The lineages are read again under their locks, so a quiet edit that came after the
                             // admission goes with the revisions that it edits. The selection also names feedback of
@@ -522,7 +522,7 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "review_item",
                                 "review_item",
-                                "t." + OF_PRIVATE_REVIEW + " OR t.result_id IN(" + RESULT_IDS
+                                "t." + OF_BOARD_REVIEW + " OR t.result_id IN(" + RESULT_IDS
                                         + ") OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "

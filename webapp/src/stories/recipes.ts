@@ -31,7 +31,7 @@ export const workflows = [
 			[
 				"Set up practice reviews",
 				[
-					["Choose practices", "practices-admin-practices-workspaceavailablepracticelist--default"],
+					["Choose practices", "practices-admin-practices-workspacepracticecatalog--populated"],
 					["Assign a model", "ai-models-admin-workspace-llm-modelassignmentspage--default"],
 					[
 						"Review settings",

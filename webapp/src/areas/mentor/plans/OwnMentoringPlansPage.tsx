@@ -1,6 +1,5 @@
-import { cn } from "cn";
 import { MilestoneIcon } from "lucide-react";
-import { type ReactElement, type ReactNode, type Ref, useId, useState } from "react";
+import { type ReactNode, type Ref, useId, useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
@@ -14,8 +13,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatDate, formatUtcDayRange } from "@/lib/dates";
@@ -55,68 +52,17 @@ export interface OwnMentoringPlansReady extends PlanActions {
 
 export interface OwnMentoringPlansPageProps {
 	state: PanelState<OwnMentoringPlansReady>;
-	step?: string;
-	back?: ReactNode;
-	detail?: boolean;
-	linkToPlan?: (id: string) => ReactElement;
 }
 
 /** Milestones and dates are private to the member. Changes to the contact affect the shared plan. */
-export function OwnMentoringPlansPage({
-	state,
-	step,
-	back,
-	detail = false,
-	linkToPlan,
-}: OwnMentoringPlansPageProps) {
+export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 	const headingId = useId();
-	const selected = detail && state.status === "ready" ? state.plans[0] : undefined;
-	let content: ReactNode;
-	if (state.status === "ready") {
-		if (state.plans.length === 0) {
-			content = (
-				<EmptyState
-					icon={<MilestoneIcon />}
-					title={detail ? "Plan unavailable" : "No mentoring plans yet"}
-					headingLevel={2}
-					description={
-						detail
-							? undefined
-							: "A workspace admin can publish a plan for you or the whole workspace."
-					}
-				/>
-			);
-		} else if (linkToPlan === undefined) {
-			content = (
-				<OwnMentoringPlanSections {...state} headingId={headingId} detail={detail} step={step} />
-			);
-		} else {
-			content = (
-				<ItemGroup variant="outline" aria-label="Your mentoring plans">
-					{state.plans.map(({ id, plan, inAudience, youAreContact }) => (
-						<Item variant="row" role="listitem" key={id}>
-							<ItemContent>
-								<ItemTitle>
-									<InlineLink render={linkToPlan(id)}>{plan.name ?? PLAN_WITHOUT_NAME}</InlineLink>
-								</ItemTitle>
-								{youAreContact && !inAudience && <ItemDescription>Person to ask</ItemDescription>}
-							</ItemContent>
-						</Item>
-					))}
-				</ItemGroup>
-			);
-		}
-	}
-
 	return (
 		<PageLayout width="focused">
 			<PageHeader
-				back={back}
-				title={
-					detail ? (selected?.plan.name ?? "Mentoring plan") : PAGE_LABELS["your-mentoring-plans"]
-				}
+				title={PAGE_LABELS["your-mentoring-plans"]}
 				description={
-					detail && selected?.inAudience === true
+					state.status === "ready" && state.plans.length > 0
 						? "Only you can see your progress and changes to milestone dates."
 						: undefined
 				}
@@ -136,26 +82,28 @@ export function OwnMentoringPlansPage({
 					onRetry={state.onRetry}
 				/>
 			)}
-			{content}
+			{state.status === "ready" &&
+				(state.plans.length === 0 ? (
+					<EmptyState
+						icon={<MilestoneIcon />}
+						title="No mentoring plans yet"
+						headingLevel={2}
+						description="A workspace admin can publish a plan for you or the whole workspace."
+					/>
+				) : (
+					<Plans {...state} headingId={headingId} />
+				))}
 		</PageLayout>
 	);
 }
 
-export function OwnMentoringPlanSections({
+function Plans({
 	plans,
 	pendingContactPlan,
 	onLeaveContact,
 	headingId,
-	detail = false,
-	embedded = false,
-	step,
 	...actions
-}: OwnMentoringPlansReady & {
-	headingId: string;
-	detail?: boolean;
-	embedded?: boolean;
-	step?: string;
-}) {
+}: OwnMentoringPlansReady & { headingId: string }) {
 	const [leaving, setLeaving] = useState<OwnMentoringPlan | null>(null);
 	return (
 		<>
@@ -163,9 +111,6 @@ export function OwnMentoringPlanSections({
 				<PlanSection
 					key={own.id}
 					own={own}
-					detail={detail}
-					embedded={embedded}
-					step={step}
 					contact={
 						<PlanContact
 							own={own}
@@ -192,68 +137,39 @@ export function OwnMentoringPlanSections({
 function PlanSection({
 	own,
 	contact,
-	detail = false,
-	embedded = false,
-	step,
 	...actions
-}: PlanActions & {
-	own: OwnMentoringPlan;
-	contact: ReactNode;
-	detail?: boolean;
-	embedded?: boolean;
-	step?: string;
-}) {
+}: PlanActions & { own: OwnMentoringPlan; contact: ReactNode }) {
 	const { name = PLAN_WITHOUT_NAME, goal, startsOn, endsOn } = own.plan;
 	const milestones = milestonesOf(own);
 	const next = nextMilestone(milestones);
-	const title = detail ? "About this plan" : name;
-	const ownTitle = own.inAudience ? "Only you" : "Your role";
 	return (
-		<Section title={embedded ? ownTitle : title} size="lg">
-			{!embedded && <p className="max-w-2xl text-sm wrap-anywhere whitespace-pre-line">{goal}</p>}
-			{!embedded && hasText(startsOn) && hasText(endsOn) && (
+		<Section title={name} size="lg">
+			<p className="max-w-2xl text-sm wrap-anywhere whitespace-pre-line">{goal}</p>
+			{hasText(startsOn) && hasText(endsOn) && (
 				<p className="text-sm text-muted-foreground">
 					{formatUtcDayRange(new Date(startsOn), new Date(endsOn))}
 				</p>
 			)}
 			{contact}
-			{!own.inAudience && !embedded && (
-				<ul aria-label="Plan milestones" className="space-y-2 text-sm">
-					{own.plan.milestones?.map((milestone) => (
-						<li key={milestone.key}>
-							<span className="font-medium">{milestone.name}</span>
-							{milestone.date != null && <> · {dateText(milestone.date)}</>}
-							{milestone.daysAfterJoining != null && (
-								<> · {daysText(milestone.daysAfterJoining)} after joining</>
-							)}
-						</li>
-					))}
-				</ul>
-			)}
-			{own.inAudience && (
-				<>
-					<p className="text-sm wrap-anywhere">
-						{next === undefined ? (
-							"No open milestones."
-						) : (
-							<>
-								Next: <strong className="font-medium">{next.name}</strong>, {dateText(next.date)}
-							</>
-						)}
-					</p>
-					<ol aria-label={`Milestones of ${name}`} className="divide-y rounded-lg border">
-						{milestones.map((milestone) => (
-							<MilestoneRow
-								key={milestone.milestone}
-								planId={own.id}
-								milestone={milestone}
-								highlighted={step === milestone.milestone}
-								{...actions}
-							/>
-						))}
-					</ol>
-				</>
-			)}
+			<p className="text-sm wrap-anywhere">
+				{next === undefined ? (
+					"No open milestones."
+				) : (
+					<>
+						Next: <strong className="font-medium">{next.name}</strong>, {dateText(next.date)}
+					</>
+				)}
+			</p>
+			<ol aria-label={`Milestones of ${name}`} className="divide-y rounded-lg border">
+				{milestones.map((milestone) => (
+					<MilestoneRow
+						key={milestone.milestone}
+						planId={own.id}
+						milestone={milestone}
+						{...actions}
+					/>
+				))}
+			</ol>
 		</Section>
 	);
 }
@@ -301,11 +217,10 @@ function PlanContact({
 function MilestoneRow({
 	planId,
 	milestone: own,
-	highlighted,
 	pendingChanges,
 	onChange,
 	onMove,
-}: PlanActions & { planId: string; milestone: PersonalMilestone; highlighted: boolean }) {
+}: PlanActions & { planId: string; milestone: PersonalMilestone }) {
 	const id = useId();
 	const leaveOutRef = useFocusOnLeave(id);
 	const moveRef = useFocusOnLeave(id);
@@ -343,10 +258,7 @@ function MilestoneRow({
 		<li
 			id={id}
 			tabIndex={-1}
-			className={cn(
-				"flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 focus-visible:outline-hidden",
-				highlighted && "bg-muted",
-			)}
+			className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 focus-visible:outline-hidden"
 		>
 			<div className="min-w-0 flex-1 basis-52 space-y-1">
 				<div className="flex flex-wrap items-center gap-2">
@@ -370,13 +282,13 @@ function MilestoneRow({
 			<div className="flex flex-wrap items-center gap-2">
 				{open
 					? changeButton(
-							"Done",
+							"Mark as done",
 							{ status: "DONE", daysLater },
 							`Marks ${name} as done, for you alone.`,
 							{ variant: "outline" },
 						)
 					: changeButton(
-							status === "DONE" ? "Undo" : "Bring back",
+							status === "DONE" ? "Mark as not done" : "Bring back",
 							{ status: "OPEN", daysLater },
 							`Opens ${name} again, for you alone.`,
 							{ variant: "outline" },

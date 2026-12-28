@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
@@ -30,9 +28,7 @@ import org.springframework.stereotype.Component;
  * @see GitHubPullRequestReviewProcessor#processWithParentCreation
  */
 @Component
-public class GitHubPullRequestReviewEventHandler implements ProviderEventHandler<GitHubPullRequestReviewEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.PULL_REQUEST_REVIEW.getValue());
+public class GitHubPullRequestReviewEventHandler extends WorkEventHandling<GitHubPullRequestReviewEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReviewEventHandler.class);
 
@@ -46,18 +42,23 @@ public class GitHubPullRequestReviewEventHandler implements ProviderEventHandler
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubPullRequestReviewEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.pull_request_review";
+    }
+
+    @Override
+    protected Class<GitHubPullRequestReviewEventDTO> payloadType() {
         return GitHubPullRequestReviewEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubPullRequestReviewEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event));
+    protected void handlePayload(Event delivery, GitHubPullRequestReviewEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event));
     }
 
     private void handleEvent(GitHubPullRequestReviewEventDTO event) {

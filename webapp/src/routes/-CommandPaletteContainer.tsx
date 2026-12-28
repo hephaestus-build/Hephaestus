@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
 	getOwnPracticeStandingsOptions,
 	getRepositoriesToMonitorOptions,
-	listAdminPracticePagesOptions,
+	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
@@ -15,6 +15,7 @@ import {
 	type PalettePage,
 } from "@/components/patterns/navigation/command-palette/palette-pages";
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
@@ -75,7 +76,7 @@ export default function CommandPaletteContainer({
 		enabled: open && chromeWorkspace !== undefined && role !== undefined && practicesEnabled,
 	});
 	const practiceSettings = useQuery({
-		...listAdminPracticePagesOptions(path),
+		...listPracticesOptions(path),
 		enabled: open && workspaceAdmin,
 	});
 	const repositories = useQuery({
@@ -94,10 +95,9 @@ export default function CommandPaletteContainer({
 						name,
 						level: practiceLevel(slug),
 					})),
-					practiceSettings: practiceSettings.data?.map(({ id, slug, currentVersion }) => ({
+					practiceSettings: practiceSettings.data?.map(({ slug, currentVersion }) => ({
 						name: currentVersion.name ?? slug,
-						id,
-						slug,
+						level: practiceFormLevel(slug),
 					})),
 					repositories: repositories.data,
 				});

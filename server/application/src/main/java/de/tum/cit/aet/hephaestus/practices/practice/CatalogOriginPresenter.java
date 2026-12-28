@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
+import de.tum.cit.aet.hephaestus.practices.catalog.CatalogOffer;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.EffectiveCatalog;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -61,8 +62,7 @@ public class CatalogOriginPresenter {
 
     public PracticeVersionDTO viewCurrent(Practice practice) {
         return Objects.requireNonNull(
-                currentViews(Objects.requireNonNull(practice.getWorkspace().getId()), List.of(practice))
-                        .get(practice.getId()));
+                currentViews(practice.getWorkspaceId(), List.of(practice)).get(practice.getId()));
     }
 
     /** Where the version stands that the practice uses now. */
@@ -73,7 +73,7 @@ public class CatalogOriginPresenter {
     }
 
     public List<PracticeVersionDTO> history(Practice practice) {
-        long workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
+        long workspaceId = practice.getWorkspaceId();
         var rows = publications.history(workspaceId, practice.getId());
         var uses = versionRepository.findUses(workspaceId, practice.getId());
         // A version that was never in use waits for its first use, so it comes last. If it was saved as the current
@@ -216,7 +216,6 @@ public class CatalogOriginPresenter {
                         effective.source(),
                         practice.isWorkCopyEnabled(),
                         FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
-                practice.isSendingDecided(),
                 origin(practice, effectiveCatalog, packages),
                 identity,
                 identity != null && PracticeIdentities.portable(identity.key()),
@@ -234,7 +233,13 @@ public class CatalogOriginPresenter {
         return presentGroups(workspaceId, List.of(group)).getFirst();
     }
 
-    private PracticeGroupDTO present(PracticeGroup group, @Nullable EffectiveCatalog effectiveCatalog, String etag) {
+    private PracticeGroupDTO present(
+            PracticeGroup group,
+            @Nullable EffectiveCatalog effectiveCatalog,
+            @Nullable FeedbackMode mode,
+            boolean workspaceWorkCopy,
+            String etag) {
+        var effective = FeedbackModeResolver.resolveGroup(group, mode);
         String source = group.getCatalogSlug();
         var offer = source == null
                 ? null
@@ -259,6 +264,12 @@ public class CatalogOriginPresenter {
                 group.getColor(),
                 group.getPosition(),
                 group.isShownToPeople(),
+                new FeedbackModeAssignmentDTO(
+                        group.getFeedbackMode(),
+                        effective.mode(),
+                        effective.source(),
+                        group.isWorkCopyEnabled(),
+                        FeedbackModeResolver.workCopyOnFollowing(group, mode, workspaceWorkCopy)),
                 new CatalogOriginDTO(source, state, List.of(), null),
                 group.getCreatedAt(),
                 group.getUpdatedAt());
@@ -295,10 +306,17 @@ public class CatalogOriginPresenter {
     public List<PracticeGroupDTO> presentGroups(Long workspaceId, List<PracticeGroup> groups) {
         var effectiveCatalog =
                 groups.stream().anyMatch(group -> group.getCatalogSlug() != null) ? catalog.effectiveCatalog() : null;
+        var mode = defaults.rawDefaultFeedbackMode(workspaceId);
+        boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         var members = tags.members(
                 workspaceId, groups.stream().map(PracticeGroup::getId).toList());
         return groups.stream()
-                .map(group -> present(group, effectiveCatalog, tags.group(group, members)))
+                .map(group -> present(
+                        group,
+                        effectiveCatalog,
+                        mode,
+                        workspaceWorkCopy,
+                        tags.group(group, mode, workspaceWorkCopy, members)))
                 .toList();
     }
 
@@ -315,7 +333,10 @@ public class CatalogOriginPresenter {
                                 PracticeDefinitionMerge.value(field, comparableBase),
                                 PracticeDefinitionMerge.value(field, current)))
                 .toList();
-        var offer = Objects.requireNonNull(effectiveCatalog).practice(source).orElse(null);
+        var offer = Objects.requireNonNull(effectiveCatalog)
+                .practice(source)
+                .filter(CatalogOffer::offered)
+                .orElse(null);
         CatalogEntryState state = offer == null
                 ? CatalogEntryState.NO_LONGER_SHIPPED
                 : packages.offered(

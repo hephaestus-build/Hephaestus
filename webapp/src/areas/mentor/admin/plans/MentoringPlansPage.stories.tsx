@@ -23,24 +23,17 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /Final project plan/u })).toHaveAttribute(
 			"href",
-			`/w/acme/plans/${DRAFT_PLAN.id}`,
+			`/w/acme/admin/mentoring-plans/${DRAFT_PLAN.id}`,
 		);
 		await expect(canvas.getByRole("link", { name: /Plan without a name/u })).toHaveTextContent(
 			"Withdrawn",
 		);
-		await expect(canvas.getByRole("link", { name: /Final project plan/u })).toHaveTextContent(
-			"3 milestones in the draft",
-		);
-		await expect(
-			canvas.getByText("Draft dates · 4 January 2027 to 26 February 2027"),
-		).toBeVisible();
 	},
 });
 
 /** A name starts a plan. */
 export const CreateAPlan = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Add a plan" }));
 		await expect(canvas.getByRole("button", { name: "Create plan" })).toBeDisabled();
 		await userEvent.type(canvas.getByRole("textbox", { name: "Plan name" }), " Spring project ");
 		await userEvent.keyboard("{Enter}");
@@ -52,7 +45,7 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", plans: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No mentoring plans yet" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Add a plan" })).toBeVisible();
+		await expect(canvas.getByRole("textbox", { name: "Plan name" })).toBeVisible();
 	},
 });
 

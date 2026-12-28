@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
@@ -56,6 +55,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -161,7 +161,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 new SourceCaptureFacts(now, null, null, "docs:one"),
                 limitations);
         return CapturedEvidence.of(new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.3.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,
@@ -257,7 +257,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         DIFF.value(), CHANGE_RECORD + "#/diff", CitationSide.NEW, null, RANGE_TEXT, digest(RANGE))));
         texts.addAll(List.of(extra));
         return CapturedEvidence.of(new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.3.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,
@@ -659,6 +659,19 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseADocumentCitationWhenTheAssignedWorkIsABoard() {
+        var clock = Clock.fixed(Instant.parse("2026-12-27T00:00:00Z"), ZoneOffset.UTC);
+        var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of());
+        lenient().when(files.readText("context/body.txt", digest(TEXT))).thenReturn(Optional.of(TEXT));
+
+        assertThatThrownBy(() -> verifier.verifyCandidate(
+                        files, assignment(CapturedBoardDescriptor.BOARD), ReviewKind.ITEM, candidate(), captured(true)))
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.MALFORMED_CANDIDATE));
+    }
+
+    @Test
     void shouldMatchTheSharedCoordinateContract() throws Exception {
         try (var input =
                 Objects.requireNonNull(getClass().getResourceAsStream("/agent/citation-coordinate-cases.json"))) {
@@ -919,8 +932,6 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         lenient()
                 .when(files.verificationDirectory())
                 .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
-        var asking = RuntimeReviewTestData.asking(
-                assignment(), List.of(new PracticeQuestion("names-clear", "Does the document use clear names?")));
 
         assertThat(verifier.verifyCandidate(
                                 files,
@@ -930,7 +941,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                                 captured(true))
                         .outcome())
                 .isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(verifier.verifyCandidate(files, asking, ReviewKind.ITEM, inapplicable("clear"), captured(true))
+        assertThat(verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, inapplicable("clear"), captured(true))
                         .outcome())
                 .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
     }

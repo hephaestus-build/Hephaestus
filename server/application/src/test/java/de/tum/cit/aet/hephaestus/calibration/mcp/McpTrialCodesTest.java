@@ -116,10 +116,10 @@ class McpTrialCodesTest extends BaseUnitTest {
 
     /** What a person set for themselves stays private (ADR 0125 decision 1), also in the next step. */
     @Test
-    void shouldGiveAConsentThatIsNotInPlaceTheStepOfARoleThatNoEligiblePersonHolds() {
+    void shouldGiveAWorkRestrictionTheNotPermittedStep() {
         String shown = ReviewWithholdings.shownToStaff(ReviewWithholdings.CONSENT_WITHHELD);
 
-        assertThat(McpTrialCodes.withheldReason(shown)).isEqualTo(ReviewWithholdings.ROLE_UNAVAILABLE);
+        assertThat(McpTrialCodes.withheldReason(shown)).isEqualTo(ReviewWithholdings.WORK_NOT_PERMITTED);
         assertThat(McpTrialCodes.step(ReviewWithholdings.CONSENT_WITHHELD))
                 .isEqualTo(McpTrialCodes.step(ReviewWithholdings.ROLE_UNAVAILABLE));
     }

@@ -32,7 +32,6 @@ import {
 
 export interface WorkspaceSplitBarProps {
 	split: WorkspaceSplit;
-	quiet?: boolean;
 	/**
 	 * The part the You bracket spans. The server sends it only on a split that counts the reader, so
 	 * its absence is the unmarked bar.
@@ -96,12 +95,12 @@ function YouBracket() {
  * icon under it, so no part rests on colour alone (WCAG 2.2 SC 1.4.1). A split that counts nobody
  * is a dashed track that says so, at the same width, so the rows line up.
  */
-export function WorkspaceSplitBar({ split, yourStanding, quiet = false }: WorkspaceSplitBarProps) {
+export function WorkspaceSplitBar({ split, yourStanding }: WorkspaceSplitBarProps) {
 	if (split.people === 0 || split.people === null) {
 		return (
 			<div className="flex w-full min-w-0 flex-col gap-1">
 				<EmptyTrack />
-				<p className={quiet ? "sr-only" : "text-xs text-muted-foreground"}>
+				<p className="text-xs text-muted-foreground">
 					{split.people === 0 ? NOBODY_YET : TOO_FEW_TO_SPLIT}.
 				</p>
 			</div>
@@ -112,15 +111,9 @@ export function WorkspaceSplitBar({ split, yourStanding, quiet = false }: Worksp
 		return (
 			<div className="flex w-full min-w-0 flex-col gap-1">
 				<div role="img" aria-label={description} className={cn("mt-5.5 w-full", HIDDEN_SPREAD)} />
-				<p
-					aria-hidden
-					className={cn(
-						"flex justify-between gap-2 text-xs text-muted-foreground",
-						quiet && "hidden",
-					)}
-				>
+				<p aria-hidden className="flex justify-between gap-2 text-xs text-muted-foreground">
 					<span>{SPREAD_HIDDEN}.</span>
-					<span className="shrink-0 whitespace-nowrap tabular-nums">{splitTotalText(split)}</span>
+					<span className="tabular-nums">{splitTotalText(split)}</span>
 				</p>
 			</div>
 		);

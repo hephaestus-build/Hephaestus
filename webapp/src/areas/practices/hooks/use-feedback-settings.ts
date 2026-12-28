@@ -29,7 +29,7 @@ export function useFeedbackSettingsMutation(workspaceSlug: string) {
 		},
 		onSuccess: (updated) => {
 			queryClient.setQueryData(settingsQueryKey, updated);
-			toast.success(updated.deliveryStatus === "PAUSED" ? "Feedback stopped" : "Feedback started");
+			toast.success("Review settings updated");
 		},
 		onError: (error) => {
 			if (problemStatusOf(error) === 412) {

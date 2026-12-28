@@ -51,7 +51,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("img", {
-				name: "28 people in this workspace: 5 Needs attention, 5 Mixed feedback, 11 Going well, 7 none yet. You are in the Mixed feedback part.",
+				name: "28 developers in this workspace: 5 Needs attention, 5 Mixed feedback, 11 Going well, 7 none yet. You are in the Mixed feedback part.",
 			}),
 		).toBeVisible();
 		// Only the row whose own standing rests on earlier reviews says so.

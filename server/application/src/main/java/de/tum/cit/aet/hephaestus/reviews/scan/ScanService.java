@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionContent;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -9,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanItemVersions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemListRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLister;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -24,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.retry.RetryPolicy;
@@ -43,6 +48,7 @@ public class ScanService {
     private final ReviewScanStore store;
     private final ScanProperties limits;
     private final Clock clock;
+    private final ReviewablePractices practices;
 
     public static final int PAGE_SIZE = 1000;
 
@@ -63,8 +69,18 @@ public class ScanService {
         var filePractices = review.practices().stream()
                 .filter(p -> p.level() == PracticeLevel.MEMBER)
                 .toList();
-        var kinds = filePractices.stream()
-                .map(p -> Objects.requireNonNull(p.definition().scan()).itemKind())
+        var contents = practices.contents(
+                review.workspaceId(),
+                filePractices.stream().map(PinnedPractice::practiceVersionId).collect(Collectors.toSet()));
+        var selectors = new LinkedHashMap<Long, VersionContent.Scan>();
+        for (var practice : filePractices) {
+            var pin = VersionContent.pinned(contents, practice.practiceId(), practice.practiceVersionId());
+            var scan = pin == null ? null : pin.scan();
+            if (scan == null) throw new EnumerationFailure(ReviewStopReason.ENUMERATION_FAILED);
+            selectors.put(practice.practiceId(), scan);
+        }
+        var kinds = selectors.values().stream()
+                .map(scan -> new ItemKind(scan.itemKind()))
                 .distinct()
                 .toList();
         if (kinds.isEmpty()) throw new EnumerationFailure(ReviewStopReason.NO_SCAN_PRACTICES);
@@ -129,8 +145,8 @@ public class ScanService {
         }
         var selections = new LinkedHashMap<Long, List<ScanListedItem>>();
         var matcher = new AntPathMatcher("/");
-        for (var practice : filePractices) {
-            var definition = Objects.requireNonNull(practice.definition().scan());
+        for (var selector : selectors.entrySet()) {
+            var definition = selector.getValue();
             var selected = new ArrayList<ItemRef>();
             for (var file : eligible) {
                 if (!clock.instant().isBefore(deadline))
@@ -146,7 +162,7 @@ public class ScanService {
                     : composer.getFirst().compose(selected, pinned, definition.context());
             if (!clock.instant().isBefore(deadline)) throw new EnumerationFailure(ReviewStopReason.ENUMERATION_LIMIT);
             selections.put(
-                    practice.practiceId(),
+                    selector.getKey(),
                     selected.stream()
                             .map(file -> new ScanListedItem(file, Objects.requireNonNull(composed.get(file.itemId()))))
                             .toList());

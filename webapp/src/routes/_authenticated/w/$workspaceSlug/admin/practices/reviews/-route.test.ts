@@ -16,6 +16,7 @@ beforeAll(
 			"/w/acme/admin/practices/reviews/problems",
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/results",
+			"/w/acme/admin/practices/reviews/feedback",
 			"/w/acme/admin/practices/reviews/overview",
 			"/w/acme/admin/practices/review",
 		),
@@ -59,8 +60,8 @@ beforeEach(() => {
  * An open level is modal, so the page under it leaves the accessibility tree while it is open; the
  * tabs are still the tabs the reader returns to, which is what is asserted here.
  */
-async function sectionNavigation() {
-	return screen.findByRole("navigation", { name: "Reviews", hidden: true }, ROUTE_RENDER_WAIT);
+async function sectionNavigation(entry: "Reviews" | "Mentoring" = "Reviews") {
+	return screen.findByRole("navigation", { name: entry, hidden: true }, ROUTE_RENDER_WAIT);
 }
 
 function carriedSearch(link: HTMLAnchorElement) {
@@ -119,11 +120,11 @@ describe("practice review routes", () => {
 	it.each([
 		["Overview", `${REVIEWS}/overview`],
 		["All reviews", REVIEWS],
-		["Observations", `${REVIEWS}/results`],
+		["Results", `${REVIEWS}/results`],
 		["Problems", `${REVIEWS}/problems`],
 		["Settings", "/w/acme/admin/practices/review"],
 		// A level is opened over the tab the reader is on, and never moves them off it.
-		["Observations", `${REVIEWS}/results?detail=feedback:${FEEDBACK}`],
+		["Results", `${REVIEWS}/results?detail=feedback:${FEEDBACK}`],
 	])("marks only %s as current on %s", async (expectedCurrent, url) => {
 		renderRouteAtWithRouter(url);
 
@@ -135,6 +136,13 @@ describe("practice review routes", () => {
 			current: "page",
 			hidden: true,
 		});
+	});
+
+	it("marks only Feedback as current among the tabs of Mentoring", async () => {
+		renderRouteAtWithRouter(`${REVIEWS}/feedback`);
+		const navigation = await sectionNavigation("Mentoring");
+		const currentLinks = within(navigation).getAllByRole("link", { current: "page" });
+		expect(currentLinks).toStrictEqual([sectionLink(navigation, "Feedback")]);
 	});
 
 	it.each([
@@ -153,7 +161,7 @@ describe("practice review routes", () => {
 			practiceSlug: "thin-controllers",
 			groupSlug: "design",
 		};
-		for (const tab of ["Overview", "All reviews", "Observations", "Problems"]) {
+		for (const tab of ["Overview", "All reviews", "Results", "Problems"]) {
 			expect(carriedSearch(sectionLink(navigation, tab))).toStrictEqual(expected);
 		}
 	});
@@ -161,7 +169,7 @@ describe("practice review routes", () => {
 	it("carries nothing when nothing is scoped", async () => {
 		renderRouteAtWithRouter(`${REVIEWS}/results?severity=${encodeURIComponent('["MAJOR"]')}`);
 		const navigation = await sectionNavigation();
-		for (const tab of ["Overview", "All reviews", "Observations", "Problems"]) {
+		for (const tab of ["Overview", "All reviews", "Results", "Problems"]) {
 			expect(carriedSearch(sectionLink(navigation, tab))).toStrictEqual({});
 		}
 	});
@@ -173,7 +181,7 @@ describe("practice review routes", () => {
 	it("keeps a chosen range on the overview and off every tab", async () => {
 		renderRouteAtWithRouter(`${REVIEWS}/overview?range=90d`);
 		const navigation = await sectionNavigation();
-		for (const tab of ["Overview", "All reviews", "Observations", "Problems"]) {
+		for (const tab of ["Overview", "All reviews", "Results", "Problems"]) {
 			expect(carriedSearch(sectionLink(navigation, tab))).toStrictEqual({});
 		}
 	});
@@ -227,7 +235,7 @@ describe("practice review page titles", () => {
 			{ name: "All reviews, 1,688", hidden: true },
 			ROUTE_RENDER_WAIT,
 		);
-		await within(navigation).findByRole("link", { name: "Observations, 13,308", hidden: true });
+		await within(navigation).findByRole("link", { name: "Results, 13,308", hidden: true });
 		await within(navigation).findByRole("link", { name: "Problems, 2,210", hidden: true });
 		within(navigation).getByRole("link", { name: "Overview", hidden: true });
 
@@ -247,7 +255,7 @@ describe("practice review page titles", () => {
 		const navigation = await sectionNavigation();
 		await within(navigation).findByRole(
 			"link",
-			{ name: "Observations, 13,308", hidden: true },
+			{ name: "Results, 13,308", hidden: true },
 			{ timeout: 10_000 },
 		);
 		expect(reads.count()).toBe(2);
@@ -262,7 +270,7 @@ describe("practice review page titles", () => {
 			const navigation = await sectionNavigation();
 			await within(navigation).findByRole(
 				"link",
-				{ name: "Observations, 13,308", hidden: true },
+				{ name: "Results, 13,308", hidden: true },
 				ROUTE_RENDER_WAIT,
 			);
 			await router.navigate({
@@ -272,11 +280,11 @@ describe("practice review page titles", () => {
 			});
 			await waitFor(() => expect(scoped.asked()).toBe(true));
 			expect(
-				within(navigation).queryByRole("link", { name: "Observations, 13,308", hidden: true }),
+				within(navigation).queryByRole("link", { name: "Results, 13,308", hidden: true }),
 			).toBeNull();
-			within(navigation).getByRole("link", { name: "Observations", hidden: true });
+			within(navigation).getByRole("link", { name: "Results", hidden: true });
 			scoped.release();
-			await within(navigation).findByRole("link", { name: "Observations, 42", hidden: true });
+			await within(navigation).findByRole("link", { name: "Results, 42", hidden: true });
 		} finally {
 			scoped.release();
 		}

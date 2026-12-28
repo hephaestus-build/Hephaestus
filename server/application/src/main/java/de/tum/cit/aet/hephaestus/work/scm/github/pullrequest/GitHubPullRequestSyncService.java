@@ -8,7 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -633,7 +633,7 @@ public class GitHubPullRequestSyncService {
      * @throws ConnectionEndedException when the connection ended during the read, so that the inbox delivers the event
      *     again; nothing is stored
      */
-    public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number, EventAttempt attempt) {
+    public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number, EventSteps attempt) {
         return readByNumber(scopeId, repository, number, attempt, pullRequestProcessor::process);
     }
 
@@ -641,7 +641,7 @@ public class GitHubPullRequestSyncService {
             @Nullable Long scopeId,
             Repository repository,
             int number,
-            EventAttempt attempt,
+            EventSteps attempt,
             BiFunction<GitHubPullRequestDTO, ProcessingContext, @Nullable PullRequest> store) {
         String nameWithOwner = repository.getNameWithOwner();
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "<unknown>");
@@ -720,7 +720,7 @@ public class GitHubPullRequestSyncService {
         for (int number : pullRequestRepository.findNumbersWithUnknownCounts(
                 repository.getId(), Limit.of(MAX_UNKNOWN_COUNT_READS))) {
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) break;
-            if (readByNumber(scopeId, repository, number, EventAttempt.none(), pullRequestProcessor::processFill))
+            if (readByNumber(scopeId, repository, number, EventSteps.untracked(), pullRequestProcessor::processFill))
                 read++;
         }
         if (read > 0) {

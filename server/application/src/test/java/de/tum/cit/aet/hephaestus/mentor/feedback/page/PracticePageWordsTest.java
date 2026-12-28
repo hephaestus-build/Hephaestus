@@ -12,10 +12,11 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -43,32 +44,42 @@ class PracticePageWordsTest {
 
     @ParameterizedTest
     @CsvSource({
-        "AUTOMATIC,  OFF,       true,  false, true",
-        ",           AUTOMATIC, true,  false, true",
-        ",           OFF,       true,  false, false",
-        "OFF,        AUTOMATIC, true,  false, false",
-        "ON_REQUEST, AUTOMATIC, true,  false, false",
-        "AUTOMATIC,  AUTOMATIC, false, false, false",
-        ",           OFF,       true,  true,  true",
-        "OFF,        AUTOMATIC, true,  true,  true",
-        "ON_REQUEST, AUTOMATIC, true,  true,  true",
-        "AUTOMATIC,  AUTOMATIC, false, true,  false"
+        "AUTOMATIC, OFF, true, true",
+        "NOT_DECIDED, AUTOMATIC, true, false",
+        ",          AUTOMATIC, true, true",
+        ",          OFF, true, false",
+        "OFF,       AUTOMATIC, true, false",
+        "ON_REQUEST, AUTOMATIC, true, false",
+        "AUTOMATIC, AUTOMATIC, false, false"
     })
-    void shouldShowDeliveredCardsAndAdmitNewCardsOnlyWhileSending(
-            @Nullable String chosen, FeedbackMode workspace, boolean inUse, boolean delivered, boolean shown) {
+    void shouldShowACardWhileThePracticeSendsFeedbackToThePage(
+            @Nullable String chosen, FeedbackMode workspace, boolean inUse, boolean shown) {
         var piece = Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .developerId(7L)
-                .state(delivered ? FeedbackState.DELIVERED : FeedbackState.READY)
+                .state(FeedbackState.DELIVERED)
                 .createdAt(AT)
-                .deliveredAt(delivered ? AT : null)
+                .deliveredAt(AT)
                 .build();
         var result = result(8);
         var practices = mock(Practices.class);
         var present = PracticeContractFixtures.version(9, 2, "Later title", "AUTHOR");
-        when(practices.facts(1, Set.of(5L)))
-                .thenReturn(Map.of(5L, PracticeContractFixtures.practice(present, inUse, chosen)));
+        var feedbackMode =
+                chosen == null ? PracticeFeedbackMode.FOLLOWS_WORKSPACE : PracticeFeedbackMode.valueOf(chosen);
+        var practice = new PresentPractice(
+                5,
+                present.practiceSlug(),
+                0,
+                null,
+                inUse,
+                inUse ? "ACTIVE" : "DRAFT",
+                "scm.pull_request",
+                false,
+                feedbackMode,
+                null,
+                present);
+        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, practice));
         var real = basis(practices);
         var basis = mock(PracticePageFeedbackBasis.class);
         when(basis.cardEvidence(1, List.of(piece))).thenReturn(Map.of(piece.getId(), List.of(result)));
@@ -76,14 +87,8 @@ class PracticePageWordsTest {
         when(basis.workspaceFeedbackMode(1)).thenReturn(workspace);
         var visibility = mock(FeedbackVisibilityService.class);
         when(visibility.withdrawnAt(eq(1L), any())).thenReturn(Map.of());
-        var gate = mock(FeedbackGate.class);
-        if (!delivered) {
-            var allowed = mock(FeedbackCheck.class);
-            when(allowed.allowed()).thenReturn(true);
-            when(gate.evaluateAll(1, List.of(piece), FeedbackCheckStage.EGRESS))
-                    .thenReturn(Map.of(piece.getId(), allowed));
-        }
-        var words = new PracticePageWords(basis, visibility, gate, mock(FeedbackStoreService.class));
+        var words =
+                new PracticePageWords(basis, visibility, mock(FeedbackGate.class), mock(FeedbackStoreService.class));
 
         var worded = words.worded(1, List.of(piece), false);
 
@@ -118,6 +123,7 @@ class PracticePageWordsTest {
                 mock(ResultFactsQuery.class),
                 mock(PageResults.class),
                 practices,
+                mock(FeedbackPractices.class),
                 mock(ResultVisibilityPolicy.class),
                 mock(FeedbackViews.class));
     }

@@ -59,11 +59,14 @@ const inherited = (source: FeedbackModeAssignment["source"]): FeedbackModeAssign
 
 describe("feedbackModeSourceOf", () => {
 	it("names where an inherited feedback mode comes from", () => {
-		for (const source of ["WORKSPACE", "INSTANCE"] as const) {
-			expect(
-				feedbackModeSourceSentence(feedbackModeSourceOf(inherited(source), "PRACTICE", null)),
-			).toBe("Follows the workspace default");
-		}
+		expect(
+			feedbackModeSourceSentence(feedbackModeSourceOf(inherited("GROUP"), "PRACTICE", "Testing")),
+		).toBe("Follows Testing");
+		expect(
+			feedbackModeSourceSentence(
+				feedbackModeSourceOf(inherited("INSTANCE"), "PRACTICE", "Testing"),
+			),
+		).toBe("Follows the workspace default");
 	});
 
 	it("reads a feedback mode chosen at this level as chosen", () => {

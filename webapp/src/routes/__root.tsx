@@ -1,6 +1,4 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
-import { rememberStartPage } from "@/areas/mentor/home/start-page";
-
 import {
 	CatchBoundary,
 	createRootRouteWithContext,
@@ -27,10 +25,7 @@ import {
 	useState,
 } from "react";
 
-import {
-	getMemberOnboardingOptions,
-	getMyHomeActivityOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { getWorkspaceOverviewAttentionOptions } from "@/api/@tanstack/react-query/getWorkspaceOverviewAttention.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
@@ -83,6 +78,7 @@ import { WorkProviderContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceRouteAccess } from "@/lib/workspace-route-access";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
+import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -329,14 +325,13 @@ function useGetStartedOffer(pathname: string): {
 } {
 	const { isAuthenticated, isLoading } = useAuth();
 	const { workspaceSlug } = useActiveWorkspaceSlug();
-	const { role, isAdmin } = useWorkspaceAccess();
+	const { role } = useWorkspaceAccess();
 	const narrow = useIsMobile();
 	const available =
 		!isLoading &&
 		isAuthenticated &&
 		workspaceSlug !== undefined &&
 		hasMinimumWorkspaceRole(role, "MEMBER") &&
-		!hasMinimumWorkspaceRole(role, "ADMIN") &&
 		pathname.startsWith(`/w/${workspaceSlug}`) &&
 		!isConversationPanelExcludedRoute(pathname);
 	// The workspace layout holds this read already.
@@ -349,7 +344,6 @@ function useGetStartedOffer(pathname: string): {
 		mount:
 			// Not on the pages that Get started itself leads to: its own page and the example.
 			available &&
-			isAdmin &&
 			onboarding.data?.getStartedHidden === false &&
 			pathname !== `/w/${workspaceSlug}/onboarding` &&
 			pathname !== `/w/${workspaceSlug}/example`
@@ -793,14 +787,8 @@ function sidebarContextOf(pathname: string): SidebarContext {
 }
 
 function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
-	const { pathname, searchStr } = useLocation();
-	const { isAuthenticated, username, isAppAdmin, getUserId } = useAuth();
-	const account = getUserId();
-	useEffect(() => {
-		if (account !== undefined) {
-			rememberStartPage(account, pathname, searchStr);
-		}
-	}, [account, pathname, searchStr]);
+	const { pathname } = useLocation();
+	const { isAuthenticated, username, isAppAdmin } = useAuth();
 	const waitingReports = useWaitingProductFeedback(isAppAdmin);
 	const navigate = useNavigate();
 	const switchWorkspace = useWorkspaceSwitcher();
@@ -810,6 +798,8 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const sidebarContext = sidebarContextOf(pathname);
 	const overviewAttention = useQuery({
 		...getWorkspaceOverviewAttentionOptions({
+			// A background badge must not interrupt a member page with an admin challenge.
+			...inlinePasskey,
 			path: { workspaceSlug: workspaceAccess.adminWorkspaceSlug ?? "" },
 		}),
 		enabled:
@@ -817,14 +807,6 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			workspaceAccess.isAdmin &&
 			(administrationWorkspace ?? chromeWorkspace)?.status === "ACTIVE",
 		refetchInterval: BACKGROUND_POLL_MS,
-	});
-	const homeActivity = useQuery({
-		...getMyHomeActivityOptions(),
-		enabled:
-			isAuthenticated &&
-			sidebarContext === "main" &&
-			workspaces.some(({ status }) => status === "ACTIVE"),
-		staleTime: 30_000,
 	});
 	const showConversation = useConversationInNavigation();
 	const conversationUnread = useConversationUnread(usePageConversation());
@@ -858,7 +840,6 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			waitingReports={waitingReports}
 			showConversation={showConversation}
 			conversationUnread={conversationUnread}
-			homeUnread={homeActivity.isSuccess && homeActivity.data.hasNew}
 			context={sidebarContext}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}

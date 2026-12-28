@@ -59,13 +59,11 @@ const adminDataPages = dataPages({
 	practiceSettings: [
 		{
 			name: "Clear pull request descriptions",
-			id: "214",
-			slug: "clear-descriptions",
+			level: { kind: "practice-edit", id: "clear-descriptions" },
 		},
 		{
 			name: "Small, focused changes",
-			id: "219",
-			slug: "small-changes",
+			level: { kind: "practice", id: "small-changes" },
 		},
 	],
 	repositories: ["acme/api", "acme/webapp"],

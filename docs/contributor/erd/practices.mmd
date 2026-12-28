@@ -37,7 +37,6 @@ erDiagram
         VARCHAR(8) state "NOT NULL"
         BOOLEAN work_copy_enabled "NOT NULL"
         TIMESTAMPTZ stopped_at
-        BOOLEAN sending_decided "NOT NULL"
     }
 
     PracticeGroup {
@@ -50,10 +49,12 @@ erDiagram
         VARCHAR(32) color
         INTEGER position "NOT NULL"
         BOOLEAN shown_to_people "NOT NULL"
+        VARCHAR(16) feedback_mode
         VARCHAR(64) catalog_slug
         JSONB catalog_base
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
+        BOOLEAN work_copy_enabled "NOT NULL"
     }
 
     PracticeSetting {
@@ -126,8 +127,8 @@ erDiagram
     PracticeVersion ||--|| PracticeVersionPublication : has
 
     %% One-to-Many relationships
-    Workspace ||--o{ Practice : has
     PracticeGroup ||--o{ Practice : has
+    Workspace ||--o{ Practice : has
     Workspace ||--o{ PracticeGroup : has
     Account ||--o{ PracticeVersion : has
     Practice ||--o{ PracticeVersion : has

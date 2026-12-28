@@ -257,7 +257,7 @@ export const practiceGroups: PracticeGroup[] = Object.entries(groupNames).map(
 		color: null,
 		shownToPeople: true,
 		position,
-
+		feedbackMode: chosenFeedbackMode("AUTOMATIC", "GROUP"),
 		catalogOrigin: OWN_ORIGIN,
 		createdAt: new Date("2026-01-01T00:00:00Z"),
 		updatedAt: null,
@@ -1787,8 +1787,6 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 					severity: problem.severity,
 					summary: problem.summary,
 				})),
-		// The fixtures review repository work, whose citations name no team element.
-		anchors: [],
 		notRead: null,
 		feedback: feedbackCounts(feedbackFor(spec.id).map(({ item }) => item.state)),
 	};
@@ -2425,12 +2423,9 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		jobCount: review.jobs ?? 1,
 		activeJobCount: review.status === "RUNNING" || review.status === "QUEUED" ? 1 : 0,
 		model: MODEL,
-		// No review stores a setup or an audience yet: each reads as older (ADR 0167).
-		setup: null,
 		versionKind: scan ? "REPOSITORY_COMMIT" : "ITEM_REVISION",
 		// The server counts no outcome of a personal review: see personalReview.
-		audience: { kind: "OPERATIONAL", teamProjectId: null },
-		reviewedVersion: null,
+		audience: "OPERATIONAL",
 		coverage: coverageOf(practices),
 		change: null,
 	};
@@ -2468,19 +2463,16 @@ function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"
 export function personalReview<T extends ReviewSummary>(review: T): T {
 	return {
 		...review,
-		audience: { kind: "PERSONAL", teamProjectId: null },
-		practices: review.practices.map((practice) => ({
-			...practice,
-			results: null,
-		})),
+		audience: "PERSONAL",
+		practices: review.practices.map((practice) => ({ ...practice, results: null })),
 		results: null,
 		...(isDetail(review) && { usage: null, runtime: null }),
 	};
 }
 
 /**
- * {@link review} as a read that does not show its content (ADR 0167 decision 3): a team review on an
- * admin route, or a review whose submitted version ended. It names the work by its kind only, and a
+ * {@link review} as a read that does not show its content (ADR 0167 decision 3): a board review on
+ * an admin route, or a review whose submitted version ended. It names the work by its kind only, and a
  * hidden review keeps its coverage. A hidden review's times are UTC days, and it names no batch.
  */
 export function withheldReview<T extends ReviewSummary>(
@@ -2509,13 +2501,12 @@ export function withheldReview<T extends ReviewSummary>(
 			kind,
 			provider,
 			removedAt: hidden && removedAt ? utcDayOf(removedAt) : removedAt,
-			label: "Team work",
+			label: "Captured board",
 		},
 		itemVersion: null,
 		startedBy: null,
 		practices: [],
 		results: null,
-		reviewedVersion: null,
 		change: null,
 		coverage: contentState === "HIDDEN" ? review.coverage : [],
 	};
@@ -2672,7 +2663,7 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 		reviewId: review.id,
 		status: review.status,
 		contentState: review.contentState,
-		audience: review.audience.kind,
+		audience: review.audience,
 		day: utcDayOf(review.createdAt),
 		content: {
 			feedbackAfterReview: review.feedbackAfterReview,
@@ -3040,6 +3031,7 @@ const PER_DAY = {
 function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>) {
 	return Array.from({ length: OVERVIEW_DAYS }, (_, day): ReviewBucket => ({
 		start: addDays(OVERVIEW_FROM, day),
+		breakdown: null,
 		reviews: perDay.reviews[day] ?? 0,
 		results: perDay.results[day] ?? 0,
 		feedback: perDay.feedback[day] ?? 0,
@@ -3049,6 +3041,10 @@ function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>
 const NOTHING_PER_DAY = Array.from({ length: OVERVIEW_DAYS }, () => 0);
 
 export const practiceReviewOverview: ShownReviewOverview = {
+	failedFeedback: {},
+	failedReviews: {},
+	withheldFeedback: {},
+	workKinds: { [ITEM_KIND.pullRequest]: 39 },
 	from: OVERVIEW_FROM,
 	to: new Date(STORY_NOW),
 	bucket: "DAY",
@@ -3072,7 +3068,7 @@ export const practiceReviewOverview: ShownReviewOverview = {
 
 export const deliveredByLocationCounts: ReasonCount[] = [
 	{ reason: "GITHUB", description: FEEDBACK_LOCATION_DEFS.GITHUB.label, count: 8 },
-	{ reason: "CONVERSATION", description: FEEDBACK_LOCATION_DEFS.CONVERSATION.label, count: 2 },
+	{ reason: "GITLAB", description: FEEDBACK_LOCATION_DEFS.GITLAB.label, count: 2 },
 	{ reason: "PRACTICE_PAGES", description: FEEDBACK_LOCATION_DEFS.PRACTICE_PAGES.label, count: 4 },
 ];
 
@@ -3088,6 +3084,7 @@ export const withheldByReasonCounts: ReasonCount[] = [
 
 export const quietPracticeReviewOverview: ShownReviewOverview = {
 	...practiceReviewOverview,
+	workKinds: {},
 	buckets: overviewBuckets({
 		reviews: NOTHING_PER_DAY,
 		results: NOTHING_PER_DAY,
@@ -3098,34 +3095,6 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
 	resultsMarkedIncorrect: 0,
 	feedback: ZERO_FEEDBACK,
 	practices: [],
-};
-
-/**
- * A small range as the server withholds it: whole splits, single counts, chart days and a practice's
- * row read from fewer than five reviews.
- */
-export const withheldReviewOverview: ReviewOverview = {
-	...practiceReviewOverview,
-	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
-		day % 4 === 1 ? { ...bucket, reviews: null, results: null, feedback: null } : bucket,
-	),
-	reviews: { complete: 8, partial: 0, failed: null, cancelled: 0, running: 1, queued: 0 },
-	results: { met: 21, notMet: null, doesNotApply: null, couldNotDetermine: 0 },
-	resultsMarkedIncorrect: null,
-	feedback: null,
-	practices: [
-		...practiceCounts.slice(0, 2).map((counts) => ({
-			...counts,
-			results: { ...counts.results, couldNotDetermine: null },
-			resultsMarkedIncorrect: null,
-		})),
-		...practiceCounts.slice(2, 3).map((counts) => ({
-			...counts,
-			results: null,
-			resultsMarkedIncorrect: null,
-			feedback: null,
-		})),
-	],
 };
 
 export function readyReviewOverview(
@@ -3184,6 +3153,15 @@ const queueItem = (
 	reviewId: `0c0c0c0c-0000-4000-8000-${String(index).padStart(12, "0")}`,
 	jobId: `0d0d0d0d-0000-4000-8000-${String(index).padStart(12, "0")}`,
 	status: state === "running" ? "RUNNING" : "QUEUED",
+	operation: "REVIEW",
+	people:
+		index === 1
+			? [{ accountId: "1", displayName: "Sam Lee", providerLogin: "sam", avatarUrl: null }]
+			: [],
+	delayReason: null,
+	attempt: 1,
+	models: null,
+	tokens: null,
 	progress: null,
 	heldForBudget: state === "held",
 	item,
@@ -3205,6 +3183,7 @@ export const idleReviewQueue: ReviewQueue = {
 	waiting: 0,
 	heldForBudget: 0,
 	oldestWaitingSince: null,
+	profile: null,
 	head: [],
 	finishedLastHour: 12,
 	finishedLastDay: 96,

@@ -4,7 +4,7 @@ import { andList } from "@/lib/text";
 
 export type FeedbackMode = FeedbackModeAssignment["effective"];
 
-/** The level that set a feedback mode. A practice without a choice uses the workspace default. */
+/** The level that set a feedback mode. A practice inherits from its group, then the workspace. */
 export type FeedbackModeLevel = FeedbackModeAssignment["source"];
 
 /** Every mode a practice can be in, in the order that counts list them. */
@@ -14,8 +14,10 @@ export const FEEDBACK_MODES = [
 	"AUTOMATIC",
 ] as const satisfies readonly FeedbackMode[];
 
-/** The modes the admin consoles offer. */
-export const FEEDBACK_MODE_ORDER = FEEDBACK_MODES;
+/**
+ * The modes the admin consoles offer. On request joins them with its destination settings.
+ */
+export const FEEDBACK_MODE_ORDER = ["OFF", "AUTOMATIC"] as const satisfies readonly FeedbackMode[];
 
 export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
 	OFF: "Off",
@@ -26,7 +28,7 @@ export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
 export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
 	OFF: "Reviews still record observations. Hephaestus sends no feedback on the work, on practice pages, or in conversations.",
 	ON_REQUEST:
-		"Reviews record observations without sending feedback. Request review does not release it yet.",
+		"Reviews continue, but no feedback appears on the work, on practice pages, or in messages that Hephaestus starts.",
 	AUTOMATIC:
 		"Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on.",
 };

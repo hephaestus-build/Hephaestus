@@ -61,12 +61,11 @@ for (const [name, record] of cases) {
 			name === "board"
 				? decidingProgram(
 						`
-			const board = team(from);
-			const [note] = await board.elements();
-			await from.evidence.record("supporting/research.txt");
-			const citation = await board.cite(note);
+			const view = board(from);
+			const [note] = await view.elements();
+			const citation = await view.cite(note);
 			${DECISION}`,
-						'import { team } from "@hephaestus/practice-scripts/team";',
+						'import { board } from "@hephaestus/practice-scripts/board";',
 					)
 				: decidingProgram(`
 			for (const file of ${JSON.stringify(files)}) {

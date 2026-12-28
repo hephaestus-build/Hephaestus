@@ -6,11 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -29,9 +27,6 @@ public class PracticeGroupService {
     private final PracticeGroupRepository groups;
     private final PracticeRepository practices;
     private final WorkspaceQueries workspaces;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     private final AuditLog audit;
     private final JsonMapper mapper;
@@ -65,7 +60,7 @@ public class PracticeGroupService {
         if (groups.existsByWorkspaceIdAndSlug(ctx.id(), slug))
             throw new PracticeGroupSlugConflictException("This practice group slug already exists.");
         PracticeGroup group = new PracticeGroup();
-        group.setWorkspace(Objects.requireNonNull(entityManager).getReference(Workspace.class, ctx.id()));
+        group.setWorkspaceId(ctx.id());
         group.setSlug(slug);
         group.setShownToPeople(shownToPeople);
         apply(group, attributes);
@@ -101,6 +96,21 @@ public class PracticeGroupService {
         var before = PracticeGroupSnapshot.of(group);
         apply(group, attributes);
         if (shownToPeople != null) group.setShownToPeople(shownToPeople);
+        groups.save(group);
+        record(ctx, group, before);
+        return group;
+    }
+
+    @Transactional
+    public PracticeGroup setFeedbackMode(
+            WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
+        lock(ctx);
+        PracticeGroup group = getGroup(ctx, slug);
+        var before = PracticeGroupSnapshot.of(group);
+        group.setFeedbackMode(mode);
+        // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
+        if (mode == null) group.setWorkCopyEnabled(true);
+        else if (workCopyEnabled != null) group.setWorkCopyEnabled(workCopyEnabled);
         groups.save(group);
         record(ctx, group, before);
         return group;

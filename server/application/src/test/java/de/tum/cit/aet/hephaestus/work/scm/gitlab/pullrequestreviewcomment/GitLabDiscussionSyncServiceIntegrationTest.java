@@ -279,7 +279,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             fact(workspace, "REVIEW_COMMENT_CREATED", editorId, "review_comment", noteId);
         }
         // Another kind of target with the same ID is not the review, nor the note.
-        fact(workspaceId, "REVIEW_COMMENT_EDITED", editorId, "review_comment", reviewId);
+        fact(workspaceId, "REVIEW_COMMENT_CREATED", editorId, "review_comment", reviewId);
         fact(workspaceId, "REVIEW_APPROVED", editorId, "review", noteId);
 
         write.executeWithoutResult(status -> correct(comments, threads, thread, prId, 40L));
@@ -304,7 +304,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(authorId, authorId);
         assertThat(reviewRows(reviewId)).isZero();
         assertThat(reviewActivity(reviewId)).isZero();
-        assertThat(actors("REVIEW_COMMENT_EDITED", reviewId)).hasSize(1);
+        assertThat(actors("REVIEW_COMMENT_CREATED", reviewId)).hasSize(1);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM item WHERE kind='scm.pull_request_review' AND source_id=?"
                                 + " AND removed_at IS NOT NULL",

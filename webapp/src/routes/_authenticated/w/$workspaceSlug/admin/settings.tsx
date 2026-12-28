@@ -5,7 +5,13 @@ import { useWorkspaceMcpClientGrants } from "@/areas/workspaces/hooks/use-worksp
 import { useWorkspacePasskeySettings } from "@/areas/workspaces/hooks/use-workspace-passkey-settings";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import { getMemberOnboardingOptions, updateStatusMutation } from "@/api/@tanstack/react-query.gen";
+import {
+	getMemberOnboardingOptions,
+	getWorkspaceOptions,
+	listWorkspaceNoticesOptions,
+	updateStatusMutation,
+} from "@/api/@tanstack/react-query.gen";
+import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/areas/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
@@ -26,8 +32,10 @@ import { Button } from "@/components/ui/button";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
@@ -44,6 +52,12 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 });
 
 const HEADING_ID = "workspace-settings-heading";
+
+function ConnectionNotices({ workspaceSlug }: { workspaceSlug: string }) {
+	const query = useQuery(listWorkspaceNoticesOptions({ path: { workspaceSlug } }));
+	const state = panelState(query, (notices) => ({ status: "ready" as const, notices }));
+	return <WorkspaceNotices workspaceSlug={workspaceSlug} state={state} />;
+}
 
 function AdminSettings() {
 	const {
@@ -121,6 +135,12 @@ function SuspendedSettings({
 function ActiveSettings() {
 	const routeSlug = Route.useParams().workspaceSlug;
 
+	const workspaceDetails = useQuery(getWorkspaceOptions({ path: { workspaceSlug: routeSlug } }));
+	const saveBoardReviews = useUpdateWorkspaceFeatures(routeSlug, {
+		success: "Board reviews setting saved.",
+		error: "We could not save the board reviews setting.",
+	});
+
 	const passkeys = useWorkspacePasskeySettings({ workspaceSlug: routeSlug });
 	const mcpClients = useWorkspaceMcpClientGrants({ workspaceSlug: routeSlug });
 	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
@@ -172,6 +192,7 @@ function ActiveSettings() {
 	} else {
 		settings = (
 			<WorkspaceSettingsPage
+				connectionNotices={<ConnectionNotices workspaceSlug={workspaceSlug} />}
 				showSetup={
 					onboarding.data?.getStartedHidden === true && (
 						<Button variant="outline" size="sm" onClick={show}>
@@ -190,6 +211,16 @@ function ActiveSettings() {
 				}
 				workspaceSlug={workspaceSlug}
 				practicesEnabled={workspace.practicesEnabled}
+				boardReviews={panelState(workspaceDetails, ({ boardReviewsEnabled }) => ({
+					status: "ready" as const,
+					enabled: boardReviewsEnabled,
+					pending: saveBoardReviews.isPending,
+					onChange: (enabled) =>
+						saveBoardReviews.mutate({
+							path: { workspaceSlug },
+							body: { boardReviewsEnabled: enabled },
+						}),
+				}))}
 				publicActivity={{
 					workspaceName: workspace.displayName,
 					providerType: toScmProviderType(workspace.providerType),

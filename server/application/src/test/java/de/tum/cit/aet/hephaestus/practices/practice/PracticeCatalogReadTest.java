@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.practices.catalog.BundledStandards;
 import de.tum.cit.aet.hephaestus.practices.catalog.ResearchPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
@@ -26,12 +25,12 @@ class PracticeCatalogReadTest extends BaseUnitTest {
         var versions = mock(PracticeVersionService.class);
         var defaults = mock(WorkspaceReviewDefaultsProvider.class);
         var group = new PracticeGroup();
-
+        group.setFeedbackMode(FeedbackMode.AUTOMATIC);
         var hidden = new PracticeGroup();
         hidden.setShownToPeople(false);
-
+        hidden.setFeedbackMode(FeedbackMode.AUTOMATIC);
         var explicit = practice("explicit", FeedbackMode.AUTOMATIC, null);
-        var inherited = practice("inherited", FeedbackMode.AUTOMATIC, group);
+        var inherited = practice("inherited", null, group);
         when(defaults.rawDefaultFeedbackMode(7L)).thenReturn(FeedbackMode.OFF);
         when(practices.findAllForCatalog(7L))
                 .thenReturn(List.of(
@@ -46,7 +45,6 @@ class PracticeCatalogReadTest extends BaseUnitTest {
         when(versions.definitionOf(inherited.getCurrentVersion())).thenReturn(second);
 
         assertThat(new PracticeReadService(
-                                mock(PracticeVersions.class),
                                 practices,
                                 mock(PracticeVersionRepository.class),
                                 versions,
@@ -77,7 +75,6 @@ class PracticeCatalogReadTest extends BaseUnitTest {
         var practice = new Practice();
         practice.setSlug(slug);
         practice.setFeedbackMode(mode);
-        practice.setSendingDecided(true);
         practice.setGroup(group);
         practice.setCurrentVersion(TestEntities.practiceVersion());
         return practice;

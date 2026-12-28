@@ -50,38 +50,22 @@ export const CountWithheld = meta.story({
 	},
 });
 
-export const DeliveryStates = meta.story({
-	args: {
-		label: "Delivery states",
-		slots: [
-			{
-				key: "unconfirmed",
-				def: REVIEW_STATUS_DEFS.PARTIAL,
-				label: "unconfirmed",
-				count: 4,
-				color: "var(--chart-3)",
-			},
-			{
-				key: "rejected",
-				def: REVIEW_STATUS_DEFS.FAILED,
-				label: "rejected",
-				count: 2,
-				color: "var(--muted-foreground)",
-			},
-		],
-	},
-	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getByRole("list", { name: "Delivery states" })).toBeVisible();
-		const colors = [...canvasElement.querySelectorAll('[data-slot="outcome-segment"]')].map(
-			(segment) => getComputedStyle(segment).backgroundColor,
-		);
-		await expect(new Set(colors).size).toBe(2);
-	},
-});
-
 export const Empty = meta.story({
 	args: { slots: observations.map((slot) => ({ ...slot, count: 0 })) },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list")).not.toBeInTheDocument();
+	},
+});
+
+export const SingleOutcome = meta.story({
+	args: {
+		slots: [{ key: "not-met", def: OUTCOME_DEFS.NOT_MET, count: 1, link: <a href="#not-met" /> }],
+	},
+	play: async ({ canvas, userEvent }) => {
+		const link = canvas.getByRole("link", { name: "1 not met" });
+		await expect(getComputedStyle(link).textDecorationLine).toBe("none");
+		await userEvent.tab();
+		await expect(link).toHaveFocus();
+		await expect(getComputedStyle(link).textDecorationLine).toBe("underline");
 	},
 });

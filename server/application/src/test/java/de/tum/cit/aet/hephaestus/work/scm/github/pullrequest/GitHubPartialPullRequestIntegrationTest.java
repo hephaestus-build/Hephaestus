@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
@@ -485,7 +485,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         var service = syncServiceReading(requestAnsweredWith(onGitHub));
 
         if (fill) service.readUnknownCounts(workspace.getId(), repository);
-        else service.refreshPullRequest(workspace.getId(), repository, 1, EventAttempt.none());
+        else service.refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked());
 
         assertCounts(3, 20, 9, 4);
         assertThat(pullRequests.findClosingIssuesById(stored().getId()))

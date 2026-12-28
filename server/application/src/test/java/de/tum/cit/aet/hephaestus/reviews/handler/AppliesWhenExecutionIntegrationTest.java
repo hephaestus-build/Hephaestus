@@ -286,14 +286,13 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 new AppliesWhen(List.of(new AppliesWhenClause(List.of("**/*.swift"), null, null, null)), OTHERWISE),
                 d.about(),
-                new PracticeReads("3.2.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
+                new PracticeReads("3.3.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
     }
 
     private ReviewAdmissionData.Pending pending(PracticeDefinition definition) {
@@ -338,7 +337,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         new SourceCaptureFacts(Instant.now(), null, null, "base:head"))
                 : new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER);
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.3.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 Instant.now(),
@@ -977,7 +976,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.2.0",
+                        "3.3.0",
                         List.of(
                                 new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
                                 new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
@@ -986,8 +985,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null));
+                d.guidance()));
         var practiceRow = practiceRows.findById(scenario.practice().getId()).orElseThrow();
         practiceRow.setCurrentVersion(versionRows.saveAndFlush(TestEntities.version(practiceRow, 2, retained, null)));
         practiceRows.saveAndFlush(practiceRow);
@@ -1068,7 +1066,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.2.0",
+                        "3.3.0",
                         List.of(
                                 new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
                                 new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
@@ -1077,8 +1075,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null));
+                d.guidance()));
         var row = practiceRows.findById(unsupported.getId()).orElseThrow();
         row.setCurrentVersion(versionRows.saveAndFlush(TestEntities.version(row, 2, retained, null)));
         practiceRows.saveAndFlush(row);
@@ -1173,7 +1170,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.2.0",
+                        "3.3.0",
                         List.of(
                                 new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
                                 new PracticeReadSource(source, need))),
@@ -1182,8 +1179,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
     }
 
     /**

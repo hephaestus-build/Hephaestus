@@ -14,7 +14,11 @@ class GitLabConnectConfiguration {
 
     @Bean
     ConnectableTool gitLabTool(@Value("${hephaestus.integration.gitlab.enabled:false}") boolean turnedOn) {
-        return new ConnectableTool(IntegrationKind.GITLAB, turnedOn, Set.of("/webhooks/gitlab/connections/**"));
+        return new ConnectableTool(
+                IntegrationKind.GITLAB,
+                turnedOn,
+                Set.of("/webhooks/gitlab/connections/**"),
+                new ConnectableTool.ScopeWordsDTO("project", "projects"));
     }
 
     @Bean

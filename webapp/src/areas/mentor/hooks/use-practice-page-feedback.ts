@@ -5,12 +5,7 @@ import {
 	getOwnFeedbackResponseOptions,
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	FeedbackResponse,
-	FeedbackResponseRequest,
-	GroupRef,
-	PracticePageFeedback,
-} from "@/api/types.gen";
+import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
@@ -28,7 +23,6 @@ import { toast } from "@/lib/toast";
 
 export interface PracticePageFeedbackRequest {
 	workspaceSlug: string;
-	practiceId?: string;
 	groups: GroupRef[];
 	/**
 	 * Whether to read the cards at all. Reading them delivers them, so a page that may yet send the
@@ -40,7 +34,6 @@ export interface PracticePageFeedbackRequest {
 export interface PracticePageFeedbackCards {
 	/** The cards that show the words of their feedback. */
 	cards: PracticeFeedbackCardEntry[];
-	historyFeedback: readonly PracticePageFeedback[];
 	/** The cards whose words the page cannot show: only their work and their copy on the work. */
 	copyOnlyCards: CopyOnlyFeedbackCardEntry[];
 	/** How a card that shows only its copy is answered: a disagreement with the feedback on the work. */
@@ -134,7 +127,6 @@ const SETTLED_EMPTY: LoadState = { status: "ready" };
 // Reading practice-page cards delivers them; hold the request until navigation is settled.
 export function usePracticePageFeedback({
 	workspaceSlug,
-	practiceId,
 	groups,
 	enabled = true,
 }: PracticePageFeedbackRequest): PracticePageFeedbackCards {
@@ -147,10 +139,7 @@ export function usePracticePageFeedback({
 	};
 	const [lastWrite, setLastWrite] = useState<WriteFrom>();
 	const feedbackQuery = useQuery({
-		...getOwnPracticePageFeedbackOptions({
-			path: { workspaceSlug },
-			query: practiceId === undefined ? undefined : { practiceId },
-		}),
+		...getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }),
 		enabled,
 	});
 	const pageCards = feedbackQuery.data ?? [];
@@ -221,7 +210,6 @@ export function usePracticePageFeedback({
 	};
 
 	return {
-		historyFeedback: feedbackQuery.isError ? [] : feedback,
 		cards: feedback.map((item) => toFeedbackCard(item, groups)),
 		copyOnlyCards: pageCards.flatMap((card) =>
 			card.kind === "COPY_ONLY" ? [toCopyOnlyCard(card)] : [],

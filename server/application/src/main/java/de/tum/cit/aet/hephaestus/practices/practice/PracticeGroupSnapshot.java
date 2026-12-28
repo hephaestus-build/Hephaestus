@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import org.jspecify.annotations.Nullable;
 
 public record PracticeGroupSnapshot(
@@ -12,6 +13,8 @@ public record PracticeGroupSnapshot(
         @Nullable String icon,
         @Nullable String color,
         int position,
+        @Nullable FeedbackMode feedbackMode,
+        boolean workCopyEnabled,
         @Nullable String catalogSlug,
         @Nullable String catalogBaseDigest)
         implements ConfigAuditSnapshot {
@@ -24,6 +27,8 @@ public record PracticeGroupSnapshot(
                 group.getIcon(),
                 group.getColor(),
                 group.getPosition(),
+                group.getFeedbackMode(),
+                group.isWorkCopyEnabled(),
                 group.getCatalogSlug(),
                 group.getCatalogBase() == null
                         ? null

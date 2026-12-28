@@ -12,13 +12,10 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { asDate, formatCalendarDate } from "@/lib/dates";
-import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
@@ -43,7 +40,7 @@ export function MentoringPlansPage({
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["mentoring-plans"]}
-				description="Only workspace admins see drafts."
+				description="Set goals and milestones for selected members or the whole workspace."
 			/>
 			{state.status === "loading" && (
 				<div
@@ -66,16 +63,14 @@ export function MentoringPlansPage({
 			)}
 			{state.status === "ready" && (
 				<>
-					{state.plans.length < 100 && (
-						<Collapsible>
-							<CollapsibleSummary>Add a plan</CollapsibleSummary>
-							<CollapsibleContent keepMounted>
-								<CreatePlan creating={creating} onCreate={onCreate} />
-							</CollapsibleContent>
-						</Collapsible>
-					)}
+					<CreatePlan creating={creating} onCreate={onCreate} />
 					{state.plans.length === 0 ? (
-						<EmptyState icon={<MilestoneIcon />} title="No mentoring plans yet" headingLevel={2} />
+						<EmptyState
+							icon={<MilestoneIcon />}
+							title="No mentoring plans yet"
+							headingLevel={2}
+							description="Only workspace admins can see drafts."
+						/>
 					) : (
 						<ul aria-label="Mentoring plans" className="flex flex-col gap-3">
 							{state.plans.map((plan) => (
@@ -126,46 +121,24 @@ function PlanItem({ workspaceSlug, plan }: { workspaceSlug: string; plan: Mentor
 		<Item
 			variant="outline"
 			render={
-				<Link to="/w/$workspaceSlug/plans/$planId" params={{ workspaceSlug, planId: plan.id }} />
+				<Link
+					to="/w/$workspaceSlug/admin/mentoring-plans/$planId"
+					params={{ workspaceSlug, planId: plan.id }}
+				/>
 			}
 		>
 			<ItemContent className="min-w-0">
 				<ItemTitle className="wrap-anywhere">
 					{hasText(plan.name) ? plan.name : PLAN_WITHOUT_NAME}
 				</ItemTitle>
-				<ItemDescription className="flex flex-wrap gap-x-2 gap-y-1">
-					<span>
-						{plan.audience === "WORKSPACE" ? "For the whole workspace" : "For named people"}
-					</span>
-					{plan.draftMilestones !== undefined && (
-						<span>
-							· {formatNumber(plan.draftMilestones)}{" "}
-							{plan.draftMilestones === 1 ? "milestone" : "milestones"} in the draft
-						</span>
-					)}
-					<span>
-						· Changed <RelativeTime value={plan.updatedAt} tooltip={false} />
-					</span>
+				<ItemDescription>
+					{plan.audience === "WORKSPACE" ? "For the whole workspace" : "For named people"}. Changed{" "}
+					<RelativeTime value={plan.updatedAt} tooltip={false} />.
 				</ItemDescription>
-				{(plan.draftStartsOn !== undefined || plan.draftEndsOn !== undefined) && (
-					<ItemDescription>{draftDates(plan.draftStartsOn, plan.draftEndsOn)}</ItemDescription>
-				)}
 			</ItemContent>
 			<ItemActions>
 				<StatusBadge def={definitionFor(PLAN_STATUS_DEFS, plan.status)} />
 			</ItemActions>
 		</Item>
 	);
-}
-
-function draftDates(startsOn?: string, endsOn?: string) {
-	const start = asDate(startsOn);
-	const end = asDate(endsOn);
-	if (start !== undefined && end !== undefined) {
-		return `Draft dates · ${formatCalendarDate(start)} to ${formatCalendarDate(end)}`;
-	}
-	if (start !== undefined) {
-		return `Draft starts ${formatCalendarDate(start)}`;
-	}
-	return end === undefined ? undefined : `Draft ends ${formatCalendarDate(end)}`;
 }

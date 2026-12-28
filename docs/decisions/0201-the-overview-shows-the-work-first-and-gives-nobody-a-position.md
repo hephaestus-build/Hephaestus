@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (rules 4 and 5)
 
-**Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) (never a performance instrument)
+**Builds on:** [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) (rule 3, never a performance instrument)
 
 ## Context
 

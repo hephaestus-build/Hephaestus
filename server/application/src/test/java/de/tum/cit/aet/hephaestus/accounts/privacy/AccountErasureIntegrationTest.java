@@ -62,11 +62,13 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
@@ -297,6 +299,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private ConversationService conversations;
 
     @Autowired
+    private ConversationTimeline conversationTimeline;
+
+    @Autowired
     private ConversationEntryService conversationEntries;
 
     @Autowired
@@ -403,14 +408,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         modelFixtures.copied(affectedResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
         var withdrawn = modelFixtures.feedback(
                 affectedResult, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, withdrawnWords);
-        jdbc.update(
-                "UPDATE feedback SET seen_at = clock_timestamp() WHERE workspace_id = ? AND id = ?",
-                workspace.getId(),
-                withdrawn.getId());
-        jdbc.update("""
-                INSERT INTO feedback_response (id,workspace_id,feedback_id,usefulness,rated_at,rating_note)
-                VALUES (?,?,?,'HELPFUL',clock_timestamp(),'My private rating note.')
-                """, UUID.randomUUID(), workspace.getId(), withdrawn.getId());
         modelFixtures.feedback(
                 modelFixtures.result(kept, developer, "Unrelated result"),
                 FeedbackDestination.PRACTICE_PAGE,
@@ -427,7 +424,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 mapper.writeValueAsString(Map.of(
                         "identities", List.of(new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null)),
                         "repositories", List.of())));
-        assertThat(freshAccountExport(developer)).contains(withdrawnWords, keptWords, "My private rating note.");
+        assertThat(freshAccountExport(developer)).contains(withdrawnWords, keptWords);
 
         jdbc.update("""
                 INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)
@@ -450,21 +447,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContainKey("feedback");
         assertThat(freshAccountExport(developer))
                 .contains(keptWords, withdrawn.getId().toString())
-                .doesNotContain(withdrawnWords, "My private rating note.");
+                .doesNotContain(withdrawnWords);
 
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(feedbackRepository.findByIdAndWorkspaceId(withdrawn.getId(), withdrawn.getWorkspaceId()))
                 .isEmpty();
-        assertThat(jdbc.queryForList(
-                        "SELECT id FROM feedback_response WHERE workspace_id = ? AND feedback_id = ?",
-                        UUID.class,
-                        workspace.getId(),
-                        withdrawn.getId()))
-                .isEmpty();
         assertThat(freshAccountExport(developer))
                 .contains(keptWords)
-                .doesNotContain(withdrawnWords, withdrawn.getId().toString(), "My private rating note.");
+                .doesNotContain(withdrawnWords, withdrawn.getId().toString());
     }
 
     private PersonDataRequest pauseAfterStore(UUID requestId, String store) {
@@ -1275,6 +1266,69 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         personData.requestErasure(requestId, erasingAdministrator, false, false);
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    @Test
+    void shouldRedactAnAnswerThatReadAResultThatWasAlreadyDeleted() {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("deleted-result"));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://answer-erasure.example.test"));
+        var reader = users.saveAndFlush(TestUserFactory.createUser(42L, "reader", provider));
+        var member = users.saveAndFlush(TestUserFactory.createUser(84L, "member", provider));
+        membership(workspace, reader);
+        membership(workspace, member);
+        long readerId = Objects.requireNonNull(accountFor(reader).getId());
+        erasedAccount = Objects.requireNonNull(accountFor(member).getId());
+        var conversation = conversations.findOrCreateMain(workspaceId, readerId);
+        var turn = conversationTurns.submit(
+                workspaceId,
+                conversation.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.APP,
+                        "What should I check?",
+                        UUID.randomUUID().toString(),
+                        null,
+                        null));
+        UUID basisId = UUID.randomUUID();
+        UUID missingResult = UUID.randomUUID();
+        String words = "Check the title.";
+        var copied = conversationEntries.append(
+                workspaceId,
+                conversation.getId(),
+                new ConversationEntryDraft(
+                                ConversationEntry.Kind.ANSWER,
+                                ConversationEntry.Surface.APP,
+                                words,
+                                piAnswer(words),
+                                turn.turn().getId(),
+                                null,
+                                null)
+                        .withBasis(basisId));
+        var unrelated = conversationEntries.append(
+                workspaceId,
+                conversation.getId(),
+                entry(ConversationEntry.Kind.ANSWER, "Check the date.", piAnswer("Check the date."))
+                        .withBasis(UUID.randomUUID()));
+        jdbc.update("""
+                INSERT INTO text_source (workspace_id, basis_id, turn_id, source_kind, read_id, via, file)
+                VALUES (?, ?, ?, 'RESULT', ?, 'LOAD', '')
+                """, workspaceId, basisId, turn.turn().getId(), missingResult.toString());
+
+        assertThat(conversationTimeline.entries(workspaceId, readerId, null, 20).content())
+                .filteredOn(message -> message.id().equals(copied.getId()))
+                .extracting(ConversationEntryDTO::text)
+                .containsExactly(words);
+
+        eraseAndComplete(previewErasure());
+
+        assertThat(conversationEntryRepository.findById(copied.getId()).orElseThrow())
+                .satisfies(answer -> {
+                    assertThat(answer.isRedacted()).isTrue();
+                    assertThat(answer.getText()).doesNotContain(words);
+                });
+        assertThat(conversationEntryRepository.isShown(workspaceId, unrelated.getId()))
+                .isTrue();
     }
 
     private Map<String, @Nullable Object> namespace(long connection) {
@@ -3283,8 +3337,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and the
         // copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
         // of its review item or feedback already removed it. The mentor request step's cascade already removed the
-        // reply coverage. The team keeps the captured work of a submitted version. The decision about an event names no
-        // person: the stores of Work erase the links from the event to its actor and requester.
+        // reply coverage. The decision about an event names no person: the stores of Work erase the links from the
+        // event
+        // to its actor and requester.
         for (String store : List.of(
                 "review_occasion",
                 "review_item_copied_identity",
@@ -3297,8 +3352,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "product_feedback_resolver",
                 "review_attempt_input",
                 "review_step",
-                "team_element",
-                "team_snapshot",
                 "reply_coverage")) {
             expectedReceipts.put(store, 0L);
         }

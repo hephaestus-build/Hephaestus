@@ -393,9 +393,6 @@ config:
   # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice
   # results. docs/admin/data-retention.mdx.
   feedbackRetention: P400D
-  # How long after the default project end its project teams' submitted work is kept: one number of years, months or
-  # days from the default project end, at most 10 years, such as P6M or P0D. docs/admin/data-retention.mdx.
-  teamWorkKeepAfterProjectEnd: P6M
   # A second currency beside USD for AI spend: empty, or EUR. docs/admin/ai-providers.mdx.
   llmDisplayCurrency: ""
   # Model endpoints on a private network: host names, IP addresses or CIDR ranges that provider base
@@ -437,7 +434,7 @@ config:
   pageTools: false
   # Workspace admins can connect MCP clients, such as Claude Code, to a workspace: docs/admin/mcp-clients.mdx.
   mcpEnabled: false
-  # The mentor answers project teams' reviews: docs/admin/practice-review-operations.mdx. While this is off, a team's
+  # The mentor writes the feedback for boards: docs/admin/practice-review-operations.mdx. While this is off, a board's
   # review waits for at most two hours and then gets no feedback from the mentor.
   mentorReviewEnabled: false
   # The scheduled sync of each workspace's repositories.

@@ -14,7 +14,7 @@ export function workspaceAdminEntries({
 	const overview = linkOptions({ to: "/w/$workspaceSlug/overview", params });
 	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
 	const feedback = linkOptions({
-		to: "/w/$workspaceSlug/mentoring",
+		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
 		params,
 	});
 	const integrations = linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params });
@@ -43,7 +43,7 @@ export function workspaceAdminEntries({
 				},
 				{
 					id: "review-observations",
-					tab: "Observations",
+					tab: "Results",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
 					keywords: ["results"],
 				},
@@ -56,7 +56,13 @@ export function workspaceAdminEntries({
 					id: "review-settings",
 					tab: "Settings",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
-					keywords: ["review settings", "scope", "automatic reviews", "feedback mode"],
+					keywords: [
+						"review settings",
+						"scope",
+						"automatic reviews",
+						"feedback mode",
+						"pause feedback",
+					],
 				},
 			],
 		},
@@ -68,25 +74,12 @@ export function workspaceAdminEntries({
 					id: "sent-feedback",
 					tab: "Feedback",
 					link: feedback,
-					keywords: [
-						"mentoring",
-						"sent feedback",
-						"delivery",
-						"comments",
-						"pause feedback",
-						"feedback mode",
-					],
-				},
-				{
-					id: "mentoring-chat",
-					tab: "Chat",
-					link: linkOptions({ to: "/w/$workspaceSlug/mentoring/chat", params }),
-					keywords: ["conversation availability", "chat model", "ask hephaestus"],
+					keywords: ["mentoring", "sent feedback", "delivery", "comments"],
 				},
 				{
 					id: "mentoring-plans",
 					tab: "Plans",
-					link: linkOptions({ to: "/w/$workspaceSlug/plans", params }),
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
 					keywords: ["manage mentoring plans", "plan", "milestones"],
 				},
 			],

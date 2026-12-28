@@ -1,5 +1,6 @@
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 import {
 	countReviewFeedbackByLocationOptions,
@@ -14,20 +15,14 @@ import type {
 	DeliveredByLocationState,
 	WithheldByReasonState,
 } from "@/areas/reviews/admin/practice-reviews/DeliveryBreakdownCard";
-import {
-	type OutcomeScope,
-	scopeSearch,
-} from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import type { OutcomeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/admin/practice-reviews/review-queue";
 import {
 	REVIEW_RANGE_DEFS,
 	type ReviewRange,
 	UTC_DAY_MS,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
-import {
-	ACTIVE_REVIEW_POLL_MS,
-	scopeQuery,
-} from "@/areas/reviews/admin/practice-reviews/review-search";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type {
 	PreviousReviewPeriodState,
 	ReviewOverviewState,
@@ -47,15 +42,18 @@ import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 export function usePracticeReviewOverview(
 	workspaceSlug: string,
 	from: Date | undefined,
+	liveOnly?: true,
 ): ReviewOverviewState {
 	const query = useQuery({
 		...getReviewOverviewOptions({
 			path: { workspaceSlug },
-			query: rangeQuery(from),
+			query: { ...rangeQuery(from), liveOnly },
 		}),
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval: ({ state: { data } }) =>
-			data !== undefined && reviewsActive(data) ? ACTIVE_REVIEW_POLL_MS : false,
+			data !== undefined && reviewsActive(data)
+				? ACTIVE_REVIEW_POLL_MS
+				: Boolean(liveOnly) && BACKGROUND_POLL_MS,
 	});
 	return panelState(query, (overview) => ({
 		status: "ready" as const,
@@ -102,12 +100,15 @@ export function usePracticeReviewTiming(
 export function usePracticeReviewQueue(
 	workspaceSlug: string,
 	overview: ReviewOverviewState,
+	profile?: true,
 ): ReviewQueueState {
 	const overviewActive = overview.status === "ready" && reviewsActive(overview.overview);
 	const query = useQuery({
-		...getReviewQueueOptions({ path: { workspaceSlug } }),
+		...getReviewQueueOptions({ path: { workspaceSlug }, query: profile ? { profile } : undefined }),
 		refetchInterval: ({ state: { data } }) =>
-			overviewActive || (data !== undefined && queueActive(data)) ? QUEUE_POLL_MS : false,
+			overviewActive || (data !== undefined && queueActive(data))
+				? QUEUE_POLL_MS
+				: BACKGROUND_POLL_MS,
 	});
 	return panelState(query, (queue) => ({ status: "ready" as const, queue }));
 }
@@ -122,6 +123,7 @@ export function usePreviousReviewPeriod(
 	workspaceSlug: string,
 	from: Date | undefined,
 	range: ReviewRange,
+	liveOnly?: true,
 ): PreviousReviewPeriodState {
 	const { days } = REVIEW_RANGE_DEFS[range];
 	const query = useQuery({
@@ -131,6 +133,7 @@ export function usePreviousReviewPeriod(
 			query: {
 				from: from === undefined ? undefined : new Date(from.getTime() - days * UTC_DAY_MS),
 				to: from,
+				liveOnly,
 			},
 		}),
 		enabled: from !== undefined,
@@ -156,13 +159,7 @@ export function useDeliveryBreakdown(
 ): DeliveryBreakdownReads {
 	const path = { workspaceSlug };
 	// The same UTC days as the tiles count.
-	const search = scopeSearch(scope);
-	const scoped = {
-		...scopeQuery(search),
-		...utcDayWindow(scope),
-		itemId: search.itemId,
-		itemKind: search.itemKind,
-	};
+	const days = utcDayWindow(scope);
 	const live = {
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval:
@@ -173,21 +170,21 @@ export function useDeliveryBreakdown(
 	const deliveredQuery = useQuery({
 		...countReviewFeedbackByLocationOptions({
 			path,
-			query: { ...scoped, state: [...DELIVERED_STATES] },
+			query: { ...days, state: [...DELIVERED_STATES] },
 		}),
 		...live,
 	});
 	const partlyDeliveredQuery = useQuery({
 		...countReviewFeedbackByLocationOptions({
 			path,
-			query: { ...scoped, partlyDelivered: true },
+			query: { ...days, partlyDelivered: true },
 		}),
 		...live,
 	});
 	const withheldQuery = useQuery({
 		...countReviewFeedbackByReasonOptions({
 			path,
-			query: { ...scoped, state: ["WITHHELD"] },
+			query: { ...days, state: ["WITHHELD"] },
 		}),
 		...live,
 	});

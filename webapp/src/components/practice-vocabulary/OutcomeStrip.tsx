@@ -9,6 +9,8 @@ import {
 import { InlineLink } from "@/components/ui/inline-link";
 import { sumText } from "@/lib/small-counts";
 
+import { OUTCOME_DEFS } from "./outcome-defs";
+
 export interface OutcomeStripSlot {
 	key: string;
 	def: StatusDef;
@@ -16,7 +18,6 @@ export interface OutcomeStripSlot {
 	count: number;
 	missing?: number;
 	link?: ReactElement;
-	color?: string;
 }
 
 interface OutcomeLegendProps {
@@ -28,8 +29,7 @@ interface OutcomeLegendProps {
 
 const fill: Record<BadgeVariant, string> = {
 	default: "bg-foreground",
-	// An open question is the quiet badge, but in a bar it must differ from "does not apply".
-	secondary: "bg-foreground",
+	secondary: "bg-muted-foreground/30",
 	destructive: "bg-destructive",
 	outline: "bg-border",
 	success: "bg-success",
@@ -49,7 +49,7 @@ export function OutcomeLegend({ slots, label, quiet, className }: OutcomeLegendP
 				className,
 			)}
 		>
-			{shown.map(({ key, def, label: slotLabel, count, missing = 0, link, color }) => {
+			{shown.map(({ key, def, label: slotLabel, count, missing = 0, link }) => {
 				const Icon = def.icon;
 				const name = slotLabel ?? def.label.toLowerCase();
 				const amount = sumText({ count, missing });
@@ -65,15 +65,13 @@ export function OutcomeLegend({ slots, label, quiet, className }: OutcomeLegendP
 					<li key={key} className="inline-flex items-center gap-1.5">
 						<Icon
 							aria-hidden
-							style={{ "--outcome-color": color }}
 							className={cn(
 								"shrink-0",
 								quiet === true ? "text-muted-foreground" : statusToneClass(def.badgeVariant),
-								quiet !== true && color !== undefined && "text-(--outcome-color)",
 							)}
 						/>
 						{link !== undefined && !unnumbered ? (
-							<InlineLink render={link} tone="count">
+							<InlineLink render={link} tone="inherit">
 								{text}
 							</InlineLink>
 						) : (
@@ -89,10 +87,11 @@ export function OutcomeLegend({ slots, label, quiet, className }: OutcomeLegendP
 interface OutcomeStripProps extends Pick<OutcomeLegendProps, "slots" | "label"> {
 	/** Overlapping marks or rates belong beside the legend and never contribute to the strip. */
 	afterLegend?: ReactNode;
+	legendClassName?: string;
 }
 
 /** Proportions of the exact counts, with a named legend that also works when a count is withheld. */
-export function OutcomeStrip({ slots, label, afterLegend }: OutcomeStripProps) {
+export function OutcomeStrip({ slots, label, afterLegend, legendClassName }: OutcomeStripProps) {
 	const segments = slots.filter(({ count }) => count > 0);
 	const canDraw = segments.length > 0 && slots.every(({ missing }) => (missing ?? 0) === 0);
 	return (
@@ -102,21 +101,23 @@ export function OutcomeStrip({ slots, label, afterLegend }: OutcomeStripProps) {
 					aria-hidden
 					className="flex h-2 gap-0.5 overflow-hidden rounded-full border border-border"
 				>
-					{segments.map(({ key, count, def, color }) => (
+					{segments.map(({ key, count, def }) => (
 						<span
 							key={key}
 							data-slot="outcome-segment"
 							className={cn(
 								"min-w-0 grow-(--outcome-count) basis-0",
-								color === undefined ? fill[def.badgeVariant] : "bg-(--outcome-color)",
+								def === OUTCOME_DEFS.COULD_NOT_DETERMINE
+									? "bg-muted-foreground"
+									: fill[def.badgeVariant],
 							)}
-							style={{ "--outcome-count": count, "--outcome-color": color }}
+							style={{ "--outcome-count": count }}
 						/>
 					))}
 				</div>
 			)}
 			{afterLegend === undefined ? (
-				<OutcomeLegend slots={slots} label={label} />
+				<OutcomeLegend slots={slots} label={label} className={legendClassName} />
 			) : (
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
 					<OutcomeLegend slots={slots} label={label} className="contents" />

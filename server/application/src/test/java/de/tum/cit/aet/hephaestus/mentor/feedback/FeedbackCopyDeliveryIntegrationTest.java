@@ -215,7 +215,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @Test
-    void shouldRestoreThePostedCopyButRefuseTheRetryOfAFailedOneWhenThePracticeWasStopped() {
+    void shouldKeepThePostedCopyRetractedAndRefuseTheRetryWhenThePracticeWasStopped() {
         prepare(true);
         provider.noteFailure = Failure.NOT_SENT;
         sender.send(workspace.getId(), feedbackId);
@@ -232,7 +232,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         due();
         newSender().send(workspace.getId(), feedbackId);
 
-        assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
         assertThat(provider.noteCreates).isZero();
     }
 
@@ -258,7 +258,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         restore();
         due();
         newSender().send(workspace.getId(), feedbackId);
-        assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
         assertThat(children().get(1).getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
         assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);

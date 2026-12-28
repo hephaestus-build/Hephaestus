@@ -86,7 +86,6 @@ export interface PracticeDetailLevelProps {
 	 * alike. Without it the level shows every card and offers no timeframe.
 	 */
 	timeframe?: PracticeTimeframe;
-	feedbackContent?: ReactNode;
 	/** The developer's practice feedback; the level shows the cards written about this practice. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
 	/**
@@ -133,7 +132,7 @@ export interface PracticeTimeframe {
  * The feedback written about one practice: the one open card it carries (a practice has one live
  * card, so the newest is the one), and the cards the work resolved, newest first.
  */
-export function feedbackCardsOf(cards: PracticeFeedbackCardEntry[], practiceSlug: string) {
+function feedbackCardsOf(cards: PracticeFeedbackCardEntry[], practiceSlug: string) {
 	const own = newestFirst(cards.filter((card) => card.practiceSlug === practiceSlug));
 	return {
 		open: own.find((card) => isOpenFeedback(card.state)),
@@ -159,7 +158,6 @@ export function PracticeDetailLevel({
 	onTabChange,
 	observations,
 	timeframe,
-	feedbackContent,
 	feedbackCards = NO_CARDS,
 	ratingProps,
 	renderCopy,
@@ -242,18 +240,16 @@ export function PracticeDetailLevel({
 					)}
 				</LineTabsRail>
 				<TabsContent value="feedback">
-					{feedbackContent ?? (
-						<PracticeFeedbackSection
-							feedback={feedback}
-							onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
-							ratingProps={ratingProps}
-							renderCopy={renderCopy}
-							onOpenObservation={onOpenObservation}
-							onOpenGroup={onOpenGroup}
-							markedFeedbackId={markedFeedbackId}
-							onFeedbackArrivalShown={onFeedbackArrivalShown}
-						/>
-					)}
+					<PracticeFeedbackSection
+						feedback={feedback}
+						onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
+						ratingProps={ratingProps}
+						renderCopy={renderCopy}
+						onOpenObservation={onOpenObservation}
+						onOpenGroup={onOpenGroup}
+						markedFeedbackId={markedFeedbackId}
+						onFeedbackArrivalShown={onFeedbackArrivalShown}
+					/>
 				</TabsContent>
 				<TabsContent value="results">{observations.content}</TabsContent>
 				{hasGuide && <TabsContent value="guide">{guide}</TabsContent>}
@@ -289,7 +285,7 @@ export function PracticeDetailLevel({
  * The Feedback tab: the practice's one open card, then the cards the work resolved. Its tab says
  * what it holds, so the panel has no heading of its own.
  */
-export function PracticeFeedbackSection({
+function PracticeFeedbackSection({
 	feedback,
 	ratingProps,
 	renderCopy,
@@ -413,7 +409,7 @@ function useKeptCard(markedFeedbackId: string | undefined): string | undefined {
  * act on now; a resolved card by the time it shows (when it was created or last moved); and the
  * card a link arrived at whatever its time, so the arrival always lands.
  */
-export function withinTimeframe(
+function withinTimeframe(
 	feedback: ReturnType<typeof feedbackCardsOf>,
 	since: Date | undefined,
 	arrivedAt: string | undefined,

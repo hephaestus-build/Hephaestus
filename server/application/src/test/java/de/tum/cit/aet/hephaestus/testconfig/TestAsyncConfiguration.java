@@ -79,11 +79,6 @@ public class TestAsyncConfiguration implements AsyncConfigurer {
         return syncExecutor;
     }
 
-    @Bean(name = "activityExecutor")
-    public AsyncTaskExecutor activityExecutor() {
-        return syncExecutor;
-    }
-
     // Qualified @Async methods resolve these executor bean names directly.
     @Bean(name = CredentialReadabilityConfiguration.EXECUTOR)
     public AsyncTaskExecutor credentialReadabilityExecutor() {

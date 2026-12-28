@@ -36,7 +36,7 @@ export const Default = meta.story({
 			"Next: First demo, 22 January 2027",
 		);
 		await expect(canvas.getByText(/Ask Grace Hopper/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Done (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Mark as done (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith({
 			planId: OWN_PLAN.id,
 			milestone: "first-demo",
@@ -54,7 +54,7 @@ export const MilestoneDone = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
 		await expect(canvas.getByText("Marked as done on 20 January 2027.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Undo (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Mark as not done (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ milestone: "first-demo", status: "OPEN" }),
 		);
@@ -175,29 +175,5 @@ export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const LoadFailed = meta.story({
 	args: {
 		state: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() },
-	},
-});
-
-export const MemberPlan = meta.story({
-	args: { detail: true },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { name: "Final project plan", level: 1 }),
-		).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Done (First demo)" })).toBeVisible();
-	},
-});
-
-export const ContactOnly = meta.story({
-	args: {
-		detail: true,
-		state: ready({
-			plans: [{ ...OWN_PLAN, inAudience: false, youAreContact: true, ownMilestones: [] }],
-		}),
-	},
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Take my name off" })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /^Done/u })).toBeNull();
 	},
 });

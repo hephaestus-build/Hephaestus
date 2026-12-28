@@ -36,7 +36,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -143,23 +142,12 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(preview(plan).problems()).isEqualTo(plan.problems());
         assertThat(preview(plan).timelines()).isEmpty();
         publish(plan).expectStatus().isBadRequest().expectBody(Void.class);
-        assertThat(list(ask(HttpMethod.GET, admin, "/admin/mentoring-plans", null)))
-                .singleElement()
-                .satisfies(row -> assertThat(row)
-                        .containsEntry("draftMilestones", 0)
-                        .doesNotContainKeys("draftStartsOn", "draftEndsOn"));
 
         var saved = ok(save(plan, PLAN));
         assertThat(saved.problems()).isEmpty();
         assertThat(preview(saved).revision()).isEqualTo(saved.revision());
         assertThat(preview(saved).timelines()).hasSameSizeAs(PlanPreview.of(PLAN));
         assertThat(own(ada)).as("nobody but admins knows of a draft").isEmpty();
-        assertThat(list(ask(HttpMethod.GET, admin, "/admin/mentoring-plans", null)))
-                .singleElement()
-                .satisfies(row -> assertThat(row)
-                        .containsEntry("draftMilestones", PLAN.milestones().size())
-                        .containsEntry("draftStartsOn", PLAN.startsOn().toString())
-                        .containsEntry("draftEndsOn", PLAN.endsOn().toString()));
 
         var published = ok(publish(saved));
         assertThat(published.status()).isEqualTo(MentoringPlanStatus.PUBLISHED);
@@ -316,13 +304,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(own(ada)).singleElement().satisfies(seen -> {
             assertThat(seen.contactName()).isEqualTo("Bo Hidden");
             assertThat(seen.youAreContact()).isFalse();
-            assertThat(seen.inAudience()).isTrue();
         });
-        assertThat(own(bo)).singleElement().satisfies(seen -> {
-            assertThat(seen.youAreContact()).isTrue();
-            assertThat(seen.inAudience()).isFalse();
-            assertThat(seen.ownMilestones()).isEmpty();
-        });
+        assertThat(own(bo))
+                .singleElement()
+                .satisfies(seen -> assertThat(seen.youAreContact()).isTrue());
 
         assertThat(own(cy)).as("a contact opens the plan for nobody else").isEmpty();
         ask(HttpMethod.DELETE, ada, "/mentoring-plans/" + plan.id() + "/contact", null)
@@ -496,46 +481,6 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldGiveTheDatabaseTheAudienceAndKeepOneSeenVersionPerMember() {
-        var plan = ok(publish(ok(contact(ok(audience(create(PLAN), PlanAudience.NAMED_PEOPLE, ada)), bo))));
-        String audience = "SELECT in_audience FROM public.own_mentoring_plans(?, NULL) WHERE plan_id = ?";
-        assertThat(asOwner(ada, () -> jdbc.queryForList(audience, Boolean.class, workspace, plan.id())))
-                .containsExactly(true);
-        assertThat(asOwner(bo, () -> jdbc.queryForList(audience, Boolean.class, workspace, plan.id())))
-                .containsExactly(false);
-        assertThat(asOwner(cy, () -> jdbc.queryForList(audience, Boolean.class, workspace, plan.id())))
-                .isEmpty();
-        var both = ok(audience(plan, PlanAudience.NAMED_PEOPLE, ada, bo));
-        assertThat(asOwner(bo, () -> jdbc.queryForList(audience, Boolean.class, workspace, both.id())))
-                .containsExactly(true);
-
-        var before = own(ada).getFirst();
-        assertThat(before.homeNew()).isTrue();
-        ownPlans.markSeen(workspace, both.id(), before.publishedVersion(), ada);
-        assertThat(own(ada).getFirst().homeNew()).isFalse();
-        assertThat(own(bo).getFirst().homeNew()).isTrue();
-        var next = ok(publish(ok(save(both, OTHER))));
-        var changed = own(ada).getFirst();
-        assertThat(changed.homeNew()).isTrue();
-        ownPlans.markSeen(workspace, next.id(), changed.publishedVersion(), ada);
-        ownPlans.markSeen(workspace, next.id(), before.publishedVersion(), ada);
-        assertThat(own(ada).getFirst().homeNew()).isFalse();
-        workspaceMembershipService.leave(workspace, ada);
-        assertThat(asOwner(ada, () -> jdbc.queryForList(audience, Boolean.class, workspace, next.id())))
-                .isEmpty();
-
-        var receipts = personStore.contributors().getLast();
-        var scope = new PersonScope(ada, List.of(), List.of());
-        assertThat(asOwner(ada, () -> PersonDataBundles.records(receipts, receipts.select(scope), scope)))
-                .extracting(row -> row.path("version").asInt())
-                .containsExactly(changed.publishedVersion());
-        personData.eraseForAccount(ada);
-        assertThat(owner.queryForList(
-                        "SELECT account_id FROM mentoring_plan_seen WHERE account_id = ?", Long.class, ada))
-                .isEmpty();
-    }
-
-    @Test
     void shouldMoveThePersonsDateAlongWhenTheDateOfThePlanMoves() {
         var plan = published();
         assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.OPEN, 3).date())
@@ -603,19 +548,6 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEqualTo(absent);
         assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
                 .isEqualTo(OwnMilestoneStatus.DONE);
-        assertThat(problem(change(bo, plan.id(), "merged", OwnMilestoneStatus.DONE, 0), 404))
-                .as("a plan that names Bo only as its contact")
-                .isEqualTo(absent);
-        ask(HttpMethod.PUT, bo, "/mentoring-plans/" + plan.id() + "/milestones/merged/done", null)
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        assertThat(ownRows(bo)).isEmpty();
-
-        plan = ok(audience(plan, PlanAudience.NAMED_PEOPLE, ada, bo));
-        var both = own(bo).getFirst();
-        assertThat(both.youAreContact()).isTrue();
-        assertThat(both.inAudience()).isTrue();
         assertThat(milestone(bo, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
                 .isEqualTo(OwnMilestoneStatus.DONE);
 
@@ -684,10 +616,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                                 course.getWorkspaceSlug(), here.id(), "merged", 3, false, done.doneAt()),
                         new MentoringPlanExportAdapter.Milestone(
                                 other.getWorkspaceSlug(), there, "release", 0, true, null));
-        var store = personStore.contributors().stream()
-                .filter(contributor -> contributor.store().equals("mentoring_plan_person_milestone"))
-                .findFirst()
-                .orElseThrow();
+        var store = personStore.contributors().getLast();
         var scope = new PersonScope(ada, List.of(), List.of());
         assertThat(asOwner(ada, () -> PersonDataBundles.records(store, store.select(scope), scope)))
                 .extracting(row -> row.path("milestone").asString())
@@ -804,12 +733,6 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         workspaceMembershipService.leave(workspace, ada);
         workspaceMembershipService.leave(workspace, second);
-        assertThat(asOwner(
-                        ada,
-                        () -> jdbc.queryForList(
-                                "SELECT plan_id FROM own_mentoring_plans(?, NULL)", UUID.class, workspace)))
-                .as("a contact who left the workspace sees no plan")
-                .isEmpty();
 
         var left = get(plan);
         assertThat(left.people()).containsExactly(person(bo, "Bo Hidden"));
@@ -825,22 +748,6 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(own(ada).getFirst().ownMilestones().getFirst().status())
                 .as("a change counts again only when an admin names the person again")
                 .isEqualTo(OwnMilestoneStatus.DONE);
-    }
-
-    @Test
-    void shouldRefuseAContactWhoLosesAudienceWhileTheWriteWaits() throws Exception {
-        var plan = ok(publish(ok(contact(ok(audience(create(PLAN), PlanAudience.NAMED_PEOPLE, ada, bo)), bo))));
-        var removing = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> plans.setAudience(workspace, plan.id(), plan.revision(), PlanAudience.NAMED_PEOPLE, Set.of(ada)));
-        var changing = CompletableFuture.supplyAsync(
-                () -> statusOf(change(bo, plan.id(), "merged", OwnMilestoneStatus.DONE, 0)));
-        removing.commitAfter(changing);
-        assertThat(changing.join()).isEqualTo(404);
-        assertThat(ownRows(bo)).isEmpty();
-        assertThat(own(bo).getFirst().youAreContact()).isTrue();
-        assertThat(own(bo).getFirst().inAudience()).isFalse();
     }
 
     @Test

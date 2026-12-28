@@ -20,10 +20,9 @@ import {
 import { problemType } from "@/lib/problem-detail";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-const LIST = "/w/acme/plans";
+const LIST = "/w/acme/admin/mentoring-plans";
 const PLAN = `${LIST}/${DRAFT_PLAN.id}`;
 const API = "*/workspaces/acme/admin/mentoring-plans";
 
@@ -58,8 +57,6 @@ function serve(plan: MentoringPlan, check: Held["check"] = () => []): Held {
 	};
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
-		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
-		...new ConversationFake("acme").handlers(),
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
@@ -91,11 +88,6 @@ function serve(plan: MentoringPlan, check: Held["check"] = () => []): Held {
 			held.plan = { ...held.plan, draft, problems: held.check(draft) };
 			return HttpResponse.json(held.plan, { status: 201 });
 		}),
-		http.get("*/workspaces/acme/mentoring-plans", () => HttpResponse.json([])),
-		http.get(
-			"*/workspaces/acme/mentoring-plans/:planId",
-			() => new HttpResponse(null, { status: 404 }),
-		),
 		http.get(`${API}/:planId`, () => HttpResponse.json(held.plan)),
 		http.put<never, SaveMentoringPlanDraftRequest>(`${API}/:planId/draft`, async ({ request }) => {
 			const body = await request.json();
@@ -197,9 +189,6 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const held = serve(NEW_PLAN, needsGoal);
 		const user = userEvent.setup();
 		renderRouteAt(LIST);
-		await byRole("button", { name: "Add a plan" });
-		await tabTo(user, () => screen.getByRole("button", { name: "Add a plan" }));
-		await user.keyboard("{Enter}");
 		await byRole("textbox", { name: "Plan name" });
 
 		await tabTo(user, () => screen.getByRole("textbox", { name: "Plan name" }));
@@ -486,17 +475,13 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const user = userEvent.setup();
 		const queryClient = renderRouteAt(PLAN);
 		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
-		held.plan = { ...held.plan, revision: 8, draft: { ...held.plan.draft, name: "Updated plan" } };
-		server.use(
-			http.get(`${API}/:planId`, () => HttpResponse.json({ status: 500 }, { status: 500 })),
-		);
+		held.plan = { ...held.plan, revision: 8 };
+		server.use(http.get(`${API}/:planId`, () => new HttpResponse(null, { status: 500 })));
 		await act(async () => queryClient.invalidateQueries());
 
-		const retry = await byRole("button", { name: "Retry (preview)" });
-		await waitFor(() => expect(retry.getAttribute("aria-disabled")).not.toBe("true"));
+		const retry = await byRole("button", { name: /^Retry/u });
 		server.use(http.get(`${API}/:planId`, () => HttpResponse.json(held.plan)));
 		await user.click(retry);
-		await byRole("heading", { name: "Updated plan" });
 		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
 	});
 

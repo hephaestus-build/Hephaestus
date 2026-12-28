@@ -9,14 +9,9 @@ import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import type { SweptRoute } from "@/test/confirm-sweep";
 import {
 	GITLAB_WORKSPACE,
-	JOIN_ARRIVAL,
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
-	seedJoinLink,
 	PAIRING_REQUEST,
-	TEAM_PROJECT_ID,
-	TEAM_REVIEW_ID,
-	TEAM_VERSION_ID,
 } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
@@ -43,9 +38,7 @@ export const ACCOUNT_ROUTES = {
 		url: "/product-feedback",
 		heading: "Product feedback you sent",
 	},
-	"/_authenticated/home/": { url: "/home", heading: "Home" },
-	"/_authenticated/home/feedback": { url: "/home/feedback", heading: "Your feedback" },
-	"/_authenticated/home/plans": { url: "/home/plans", heading: "All plans" },
+	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",
@@ -63,11 +56,6 @@ export const ACCOUNT_ROUTES = {
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
 		heading: "Connect an MCP client",
-	},
-	"/_authenticated/join/$workspaceSlug/confirm": {
-		url: `/join/acme/confirm?arrival=${JOIN_ARRIVAL}`,
-		heading: "Join a team project",
-		seed: seedJoinLink,
 	},
 	"/_authenticated/pair": { url: `/pair?request=${PAIRING_REQUEST}`, heading: "Connect an editor" },
 	"/_authenticated/verify-passkey": {
@@ -175,16 +163,12 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/onboarding",
 		heading: "Settings",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/team-projects": {
-		url: "/w/acme/admin/team-projects",
-		heading: "Team projects",
-	},
-	"/_authenticated/w/$workspaceSlug/plans/": {
-		url: "/w/acme/plans",
+	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
+		url: "/w/acme/admin/mentoring-plans",
 		heading: "Mentoring",
 	},
-	"/_authenticated/w/$workspaceSlug/plans/$planId": {
-		url: `/w/acme/plans/${MENTORING_PLAN_ID}`,
+	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
+		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
 		heading: "Final project plan",
 		parts: 3,
 	},
@@ -219,6 +203,7 @@ export const PRACTICE_REVIEW_ROUTES = {
 		mustReach: [
 			"Workspace feedback mode",
 			"Post on the work for the workspace",
+			"Feedback mode for Code quality",
 			"Feedback mode for Decisions are written down",
 			"Send feedback",
 			// Behind the closed "Automated review" tab.
@@ -232,15 +217,8 @@ export const PRACTICE_REVIEW_ROUTES = {
 export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/": {
 		url: "/w/acme/admin/practices",
-		heading: "Practices",
-	},
-	"/_authenticated/w/$workspaceSlug/practices_/new": {
-		url: "/w/acme/practices/new",
-		heading: "Add practice",
-	},
-	"/_authenticated/w/$workspaceSlug/practices_/$practiceId/{-$practiceTab}": {
-		url: "/w/acme/practices/1",
-		heading: "Thin controllers",
+		heading: "Practice setup",
+		mustReach: ["Show Code quality on Practices pages"],
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/releases": {
 		url: "/w/acme/admin/practices/releases",
@@ -258,12 +236,8 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/overview",
 		heading: "Overview",
 	},
-	"/_authenticated/w/$workspaceSlug/mentoring/": {
-		url: "/w/acme/mentoring",
-		heading: "Mentoring",
-	},
-	"/_authenticated/w/$workspaceSlug/mentoring/chat": {
-		url: "/w/acme/mentoring/chat",
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
+		url: "/w/acme/admin/practices/reviews/feedback",
 		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems": {
@@ -281,9 +255,11 @@ export const PRACTICE_ADMIN_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-const PROJECT_REVIEWS_URL = `/w/acme/team-projects/${TEAM_PROJECT_ID}/reviews`;
-
 export const MEMBER_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
+		url: "/w/acme/mentoring-plans",
+		heading: "Mentoring plans",
+	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
 		heading: "Ask Hephaestus",
@@ -308,26 +284,6 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/practices": {
 		url: "/w/acme/practices?view=yours",
 		heading: "Practices",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/": {
-		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}`,
-		heading: "Team Wayfinding",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/": {
-		url: PROJECT_REVIEWS_URL,
-		heading: "\u2068Journey map\u2069, version 1",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/": {
-		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}`,
-		heading: "\u2068Journey map\u2069, version 1",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage": {
-		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}/coverage`,
-		heading: "What this review covered",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId": {
-		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}/versions/${TEAM_VERSION_ID}`,
-		heading: "\u2068Journey map\u2069, version 1",
 	},
 	"/_authenticated/w/$workspaceSlug/people": {
 		url: "/w/acme/people",

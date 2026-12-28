@@ -11,7 +11,6 @@ import nodePath from "node:path";
 import { GatewayUnavailableError } from "./gateway-connection.ts";
 import { CHANGE_ROOT, readChange } from "./pi-change.ts";
 import { diagnose } from "./pi-diagnostics.ts";
-import type { StoredAnswer } from "./pi-question-review.ts";
 import { validateChangeBasis } from "./pi-result-normalize.ts";
 import {
 	readAssignedInputs,
@@ -146,14 +145,12 @@ const reviewOutputSchema = z.object({
 	files: z.array(z.object({ path: z.string(), sha256: z.string() })),
 	/** Whether `files` names each of them. If not, no later attempt can tell that the work is the same. */
 	complete: z.boolean(),
-	answers: z.custom<StoredAnswer[]>((value) => Array.isArray(value)).optional(),
 });
 
 interface ReviewDone {
 	decided?: boolean;
 	stepPath: StepPath;
 	candidate: Candidate;
-	answers: StoredAnswer[] | undefined;
 }
 
 interface ReadDone {
@@ -425,7 +422,6 @@ export async function runWorkflowRun(
 	async function reviewed(slug: string, request: WorkflowReview, prompt?: string) {
 		records.executions.delete(slug);
 		records.sessionFiles.delete(slug);
-		records.questionAnswers.delete(slug);
 		context.turns.forgetRefusals(slug);
 		const { label, heading } = turnOf(slug);
 		try {
@@ -446,7 +442,6 @@ export async function runWorkflowRun(
 			return jsonOf({
 				candidate: execution.candidate,
 				...capturedFiles(slug),
-				answers: records.questionAnswers.get(slug),
 			});
 		}
 		// An explicit stop is a finished answer. A resumed run must not ask the model again.
@@ -529,7 +524,6 @@ export async function runWorkflowRun(
 			const result = {
 				stepPath: done.path,
 				candidate: parsed.candidate,
-				answers: output.answers,
 			};
 			reviews.set(key, result);
 			return shownOf(result);
@@ -625,11 +619,6 @@ export async function runWorkflowRun(
 		}
 		const readReceipts = candidate.coverage.receipts;
 		endOf(slug, { status: "ok", stopReason: null, candidate, readReceipts });
-		if (done.answers === undefined) {
-			records.questionAnswers.delete(slug);
-		} else {
-			records.questionAnswers.set(slug, done.answers);
-		}
 		records.resultSteps.set(slug, done.stepPath);
 		records.assignmentReceipts.set(slug, readReceipts);
 		records.reviewState.set(slug, candidate);
@@ -747,7 +736,6 @@ export async function runWorkflowRun(
 					return shownOf({
 						candidate: storedCandidate.candidate,
 						stepPath: done.path,
-						answers: prior?.answers,
 						decided: true,
 					});
 				},

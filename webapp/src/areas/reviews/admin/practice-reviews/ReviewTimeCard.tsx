@@ -33,6 +33,7 @@ export interface FinishedInRange {
 }
 
 export interface ReviewTimeCardProps {
+	showCommentTimes?: boolean;
 	workspaceSlug: string;
 	state: ReviewTimingState;
 	/** The range by name, the part's caption: "Last 30 days". */
@@ -47,7 +48,7 @@ export interface ReviewTimeCardProps {
  * The right part of the Queue card, under the range's name: how long a typical review took, the
  * median of whole reviews, from the moment on the work that started each, or its request, until its
  * comment was posted on the work, and under it the same time as one bar split into the stages a
- * review's trace names, Until asked, Queue, Preparation, Execution and To developer, with the
+ * review's trace names, Before request, Queue, Preparation, Reviewing and Posting, with the
  * unsplit Run of older reviews where the range has some, each as wide as its share of the reviews'
  * total time, with a legend of that share of the median, so the parts add up to it. Then how many
  * reviews of the range finished, opening them. Where no time to a comment on the work was measured, as in a
@@ -62,6 +63,7 @@ export function ReviewTimeCard({
 	label,
 	during,
 	finished,
+	showCommentTimes = true,
 }: ReviewTimeCardProps) {
 	let body: ReactNode;
 	if (state.status === "error") {
@@ -88,21 +90,19 @@ export function ReviewTimeCard({
 				className="flex flex-col gap-3"
 				data-stale={state.stale}
 			>
-				<TimeFigures timing={state.timing} during={during} />
+				<TimeFigures timing={state.timing} during={during} showCommentTimes={showCommentTimes} />
 			</div>
 		);
 	}
 	const timing = state.status === "ready" ? state.timing : undefined;
+	const info = (
+		<InfoTip label="About review time">
+			<InfoLines lines={timeInfo(timing, showCommentTimes)} />
+		</InfoTip>
+	);
 	return (
 		<div role="region" aria-label="Review time" className="flex flex-col gap-3">
-			<FigureCaption
-				icon={TimerIcon}
-				info={
-					<InfoTip label="About review time">
-						<InfoLines lines={timeInfo(timing)} />
-					</InfoTip>
-				}
-			>
+			<FigureCaption icon={TimerIcon} info={info}>
 				{label}
 			</FigureCaption>
 			{body}
@@ -116,7 +116,7 @@ export function ReviewTimeCard({
  * of the range. A count the Reviews list cannot open, such as reviews finished after the merge, is not
  * shown at all. The median names which comments it times; what a stage leaves out is in the docs.
  */
-function timeInfo(timing: ReviewTiming | undefined) {
+function timeInfo(timing: ReviewTiming | undefined, showCommentTimes: boolean) {
 	const typical = timing === undefined ? undefined : typicalReview(timing);
 	let median =
 		"of whole reviews, from what started each to its first comment posted on the work. The median excludes comments that an admin approved.";
@@ -125,6 +125,9 @@ function timeInfo(timing: ReviewTiming | undefined) {
 			timing?.total.count === null
 				? `of whole reviews, from what started each to the end of the review. Time to a comment would reveal timing from fewer than ${SMALLEST_COUNT} reviews.`
 				: "of whole reviews, from what started each to the end of the review, as no time to a comment posted on the work was measured.";
+	}
+	if (!showCommentTimes) {
+		median = "of whole reviews, from what started each to the end of the review.";
 	}
 	// A stage only some ranges have, the unsplit run of older reviews, is explained where it shows.
 	const shown = new Set(typical?.stages.map((stage) => stage.def.key));
@@ -145,9 +148,11 @@ function timeInfo(timing: ReviewTiming | undefined) {
 					},
 				]
 			: []),
-		...REVIEW_STAGES.filter((stage) => stage.optional !== true || shown.has(stage.key)).map(
-			(stage) => ({ term: stage.label, text: stage.text }),
-		),
+		...REVIEW_STAGES.filter(
+			(stage) =>
+				(showCommentTimes || stage.key !== "delivery") &&
+				(stage.optional !== true || shown.has(stage.key)),
+		).map((stage) => ({ term: stage.label, text: stage.text })),
 		{
 			term: "Finished",
 			text: "counts the reviews created in the range that completed, failed or timed out.",
@@ -155,17 +160,13 @@ function timeInfo(timing: ReviewTiming | undefined) {
 	];
 }
 
-/**
- * Each stage's shade of the bar: one quiet tone in four strengths, neighbours apart, so the bar is
- * calm in both themes and the gap between two parts still shows where one ends.
- */
 const STAGE_SHADES: Record<ReviewStage, string> = {
-	asked: "bg-muted-foreground/30",
-	queue: "bg-muted-foreground/60",
-	preparation: "bg-muted-foreground/40",
-	execution: "bg-muted-foreground",
-	run: "bg-muted-foreground/70",
-	delivery: "bg-muted-foreground/45",
+	asked: "bg-chart-3/20",
+	queue: "bg-chart-3/40",
+	preparation: "bg-chart-3/65",
+	execution: "bg-chart-3",
+	run: "bg-chart-3/80",
+	delivery: "bg-chart-3/50",
 };
 
 /**
@@ -218,7 +219,15 @@ const SHARES_UNAVAILABLE_TEXT = {
 	NO_MEASURED_TIME: "There is no measured stage time to split.",
 } satisfies Record<NonNullable<ReviewTiming["totalSharesUnavailable"]>, string>;
 
-function TimeFigures({ timing, during }: { timing: ReviewTiming; during: string }) {
+function TimeFigures({
+	timing,
+	during,
+	showCommentTimes,
+}: {
+	timing: ReviewTiming;
+	during: string;
+	showCommentTimes: boolean;
+}) {
 	const typical = typicalReview(timing);
 	if (typical === undefined) {
 		const withheld = timing.total.count === null || timing.finished.count === null;
@@ -234,7 +243,7 @@ function TimeFigures({ timing, during }: { timing: ReviewTiming; during: string 
 		typical.until === "comment" ? timing.totalSharesUnavailable : timing.finishedSharesUnavailable;
 	return (
 		<div className="flex flex-col gap-3">
-			{typical.until === "end" && (
+			{showCommentTimes && typical.until === "end" && (
 				<p className={OVERVIEW_TYPE.empty}>
 					{timing.total.count === null
 						? "Time to a comment on the work is not shown for this range."
@@ -244,9 +253,7 @@ function TimeFigures({ timing, during }: { timing: ReviewTiming; during: string 
 			<p className="flex flex-wrap items-baseline gap-x-1.5">
 				<span className={OVERVIEW_TYPE.hero}>{durationText(typical.timing.medianSeconds)}</span>
 				<span className={OVERVIEW_TYPE.heroNoun}>
-					{typical.until === "comment"
-						? "median, start to comment"
-						: "median, start to end of review"}
+					{typical.until === "comment" ? "median time to first comment" : "median time to finish"}
 				</span>
 			</p>
 			<StageBar typical={typical} />
@@ -281,18 +288,24 @@ function RangeFigures({
 /** How many reviews of the range finished, opening the reviews counted. */
 function finishedFigure(workspaceSlug: string, { state, list }: FinishedInRange): CardFigure {
 	let value: ReactNode;
+	let term = "finished";
 	if (state.status === "error") {
 		value = null;
+		term = "Finished reviews could not be loaded";
 	} else if (state.status === "loading") {
 		value = <Skeleton className="h-5 w-8" />;
 	} else {
 		value = sumText(state.total);
+		if (state.total?.count === 0 && state.total.missing > 0) {
+			value = null;
+			term = "Finished reviews not shown";
+		}
 	}
 	const counted =
 		state.status === "ready" && (exactCount(state.total) ?? state.total?.count ?? 0) > 0;
 	return {
 		key: "finished",
-		term: state.status === "error" ? "finished: not loaded" : "finished",
+		term,
 		value,
 		none: !counted,
 		link: counted

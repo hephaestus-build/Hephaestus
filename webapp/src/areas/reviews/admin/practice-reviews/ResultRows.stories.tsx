@@ -31,7 +31,7 @@ const overAWeek: ReviewResult[] = reviewResults.map((result, index) => ({
 const clearFilters = fn();
 const retry = fn();
 
-const TABLE = { name: "Observations" } as const;
+const TABLE = { name: "Results" } as const;
 
 const meta = preview.meta({
 	component: ResultRows,
@@ -184,7 +184,7 @@ export const Empty = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await expect(
-			within(canvas.getByRole("table", TABLE)).getByText("No observations listed"),
+			within(canvas.getByRole("table", TABLE)).getByText("No results listed"),
 		).toBeVisible();
 	},
 });
@@ -209,7 +209,7 @@ export const LoadFailed = meta.story({
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not load observations");
+		await canvas.findByText("We could not load results");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},
@@ -242,7 +242,7 @@ export const WithheldObservation = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			results: [{ ...withoutSummary, withheld: true, problems: [], anchors: [] }],
+			results: [{ ...withoutSummary, withheld: true, problems: [] }],
 		},
 	},
 	play: async ({ canvas }) => {

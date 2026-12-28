@@ -9,7 +9,6 @@ import {
 	feedbackCounts,
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
-	withheldReviewOverview,
 	reviewOverviewScope,
 } from "./fixtures";
 import type { OverviewRegionState, PreviousReviewPeriodState } from "./review-states";
@@ -85,10 +84,6 @@ export const Default = meta.story({
 		// (TitlesOpenTheirTabs).
 		await expect(within(stages).queryByRole("link")).not.toBeInTheDocument();
 		within(stages).getByText("Reviews");
-		// The tile counts fewer observations than the reviews beside it recorded, so it says which.
-		within(stages).getByText(
-			"Observations from personal reviews stay private and are not counted.",
-		);
 		await expect(
 			within(canvas.getByRole("list", { name: "Reviews not finished yet" })).getByRole("listitem"),
 		).toHaveTextContent("3 not finished yet");
@@ -120,7 +115,7 @@ export const Default = meta.story({
 			"1 replaced by newer",
 		]);
 		await expect(
-			within(canvas.getByRole("list", { name: "Observations checked by an admin" })).getByRole(
+			within(canvas.getByRole("list", { name: "Results checked by an admin" })).getByRole(
 				"listitem",
 			),
 		).toHaveTextContent("3 marked incorrect");
@@ -136,7 +131,7 @@ export const TitlesOpenTheirTabs = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		for (const [title, path] of [
 			["Reviews", "/w/demo/admin/practices/reviews"],
-			["Observations", "/w/demo/admin/practices/reviews/results"],
+			["Results", "/w/demo/admin/practices/reviews/results"],
 			["Feedback", "/w/demo/admin/practices/reviews/feedback"],
 		] as const) {
 			// The link's name is the title alone, not the title twice or with its icon.
@@ -147,7 +142,7 @@ export const TitlesOpenTheirTabs = meta.story({
 			await expect(target.searchParams.get("to")).toBe(reviewOverviewScope.to);
 		}
 		// At rest it reads as a title, not as an underlined count.
-		const results = canvas.getByRole("link", { name: "Observations" });
+		const results = canvas.getByRole("link", { name: "Results" });
 		const restColor = getComputedStyle(results).color;
 		await expect(getComputedStyle(results).textDecorationLine).toBe("none");
 		// Reached by Tab like any link, and drawn as every link on the page is when focused (and
@@ -252,24 +247,5 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Stages" })).toHaveAttribute("aria-busy", "true");
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
-	},
-});
-
-/**
- * A small range: the feedback tile's whole split is withheld, single counts are named without a
- * number, a total with a part missing is a lower bound, and nothing is set against the period before.
- */
-export const Withheld = meta.story({
-	args: { state: { status: "ready", overview: withheldReviewOverview, stale: false } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("At least")).toHaveLength(2);
-		await expect(canvas.getByRole("list", { name: "Reviews not finished yet" })).toHaveTextContent(
-			"1 not finished yet",
-		);
-		await expect(canvas.queryByText(/previous 30 days/u)).not.toBeInTheDocument();
-		await expect(canvas.getAllByText("Gaps: Not shown")).toHaveLength(3);
-		await expect(
-			canvas.queryByRole("list", { name: "Feedback by delivery" }),
-		).not.toBeInTheDocument();
 	},
 });

@@ -3,6 +3,9 @@
 # ResponsePeopleCountTest reads this list. A count of people is a ShownCount or carries @PeopleCount instead.
 # A comment after # says what an unclear entry is.
 
+Active.attempt
+Active.cost
+Active.tokens
 ActivityActionDTO.count
 ActivityBreakdownDTO.approvals
 ActivityBreakdownDTO.changeRequests
@@ -56,6 +59,20 @@ AvailableLlmModelDTO.per1mOutputUsd
 BackfillSummaryDTO.percent
 Basis.practiceVersionId  # identifier
 BegunStep.output  # what the program of the same review stored for this step
+Breakdown.feedback
+Breakdown.results
+Breakdown.reviews
+Breakdown.workKinds
+Calibration.cancelled
+Calibration.comparisons
+Calibration.complete
+Calibration.failed
+Calibration.partial
+Calibration.practices
+Calibration.queued
+Calibration.running
+Calibration.savedCases
+Calibration.versions
 Capabilities.protocolVersion
 Capabilities.resultByteBudget
 Capabilities.workspaceByteBudget
@@ -139,21 +156,24 @@ GitHubInstallationDTO.installationId  # identifier
 GitLabGroupDTO.id  # identifier
 GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
+Group.amount
+Group.fiveOrMore
+Group.oneToFive
+Group.underMinute
 HiddenContributorDTO.id  # identifier
+Hold.amount
+Hold.recent
+HostCaptureLimitationDTO.count  # capture elements affected by the limitation
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
-HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
 HostPracticeChoiceDTO.practiceId  # identifier
-HostReviewDTO.itemId  # identifier
-HostReviewDTO.sequence  # version number
-HostReviewSummaryDTO.sequence  # version number
-HostSubmissionLimitationDTO.count  # capture elements affected by the limitation
-HostSubmittedVersionDTO.itemId  # identifier
-HostSubmittedVersionDTO.sequence  # version number
-HostTeamItemDTO.itemId  # identifier
-HostTeamItemDTO.newestSequence  # version number
+Hour.arrived
+Hour.failed
+Hour.finished
+Hour.open
+Hour.other
 IdentityViewDTO.id  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
@@ -213,18 +233,23 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
-MentoringDeliveryFailure.count  # public comment failures
-MentoringDeliveryOutcome.currentCount  # public feedback records
-MentoringDeliveryOutcome.previousCount  # public feedback records
+MentoringActivityDTO.turnLimit
+MentoringActivityDTO.turns
 MentoringPlanDTO.publishedVersion
 MentoringPlanDTO.revision
 MentoringPlanPreviewDTO.revision
 MentoringPlanVersionDTO.number
 MentoringPlanVersionSummaryDTO.number
-MentoringPostedDay.count  # public comments posted
 Milestone.daysAfterJoining
+Model.cacheReadTokens
+Model.cacheWriteTokens
+Model.confirmedUsd
+Model.inputTokens
 Model.maxOutputTokens
+Model.outputTokens
+Model.reasoningTokens
 Model.temperature
+Model.unmeasured
 ModelAssignmentDTO.instanceModelId  # identifier
 ModelAssignmentDTO.timeoutSeconds
 ModelAssignmentDTO.workspaceModelId  # identifier
@@ -242,6 +267,7 @@ OutcomeVectorDTO.notMet
 OutlineCollectionDTO.documentCount
 OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
+OverviewPracticeUpdates.total
 OwnMilestoneDTO.daysLater  # the reader's own change
 OwnerDTO.connectionId  # identifier
 PackageRef.version  # workflow package version number
@@ -268,6 +294,8 @@ PracticeVersionDTO.number
 PracticesAcrossWorkspaceTilesDTO.yourPractices  # the reader's own practices
 PrivateProgressDTO.conversationDeliveries  # the reader's own deliveries
 PrivateProgressDTO.practicePageDeliveries  # the reader's own deliveries
+Profile.arrived
+Profile.finished
 PublishedPracticeVersionDTO.versionNumber
 ProblemChangesDTO.absent
 ProblemChangesDTO.added
@@ -332,7 +360,6 @@ RestoreHoldRaisedDTO.marked  # outbox sends
 RestoreOutcomeCountDTO.sends
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
-ReviewAnchorDTO.versionNumber  # the version's position in its team item
 ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
 ReviewBatchDTO.skippedCount
@@ -356,6 +383,8 @@ ReviewFeedbackDTO.resultCount
 ReviewFeedbackDetailDTO.resultCount
 ReviewFileCoverageDTO.excludedCount
 ReviewFileCoverageDTO.fileCount
+ReviewFlowDTO.drainSeconds
+ReviewFlowDTO.timeouts
 ReviewItemCountsDTO.listed
 ReviewItemCountsDTO.notReviewed
 ReviewItemCountsDTO.reused
@@ -366,7 +395,11 @@ ReviewJobDTO.exitCode
 ReviewLivePracticeDTO.finished
 ReviewLivePracticeDTO.listed
 ReviewMethodDTO.epoch
+ReviewOverviewDTO.failedFeedback
+ReviewOverviewDTO.failedReviews
 ReviewOverviewDTO.resultsMarkedIncorrect  # results
+ReviewOverviewDTO.withheldFeedback
+ReviewOverviewDTO.workKinds
 ReviewOverviewFeedbackCountsDTO.delivered  # feedback
 ReviewOverviewFeedbackCountsDTO.failed  # feedback
 ReviewOverviewFeedbackCountsDTO.ready  # feedback
@@ -392,6 +425,8 @@ ReviewQueueDTO.finishedPerHourLastDay
 ReviewQueueDTO.heldForBudget
 ReviewQueueDTO.running
 ReviewQueueDTO.waiting
+ReviewQueueItemDTO.attempt
+ReviewQueueItemDTO.tokens
 ReviewResultCountsDTO.couldNotDetermine
 ReviewResultCountsDTO.doesNotApply
 ReviewResultCountsDTO.met
@@ -439,6 +474,11 @@ ReviewUsageDTO.calls
 ReviewUsageDTO.inputTokens
 ReviewUsageDTO.outputTokens
 RevokeSessionsResultDTO.revoked  # the caller's own sessions
+RunDay.amount
+RunDay.completionSeconds
+RunDay.elapsed
+RunDay.retried
+RunDay.waiting
 ScanAvailabilityDTO.expiredProofPairs
 ScanAvailabilityDTO.withheldProofPairs
 ScanCountsDTO.couldNotDetermine
@@ -460,10 +500,22 @@ Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SilentModeDTO.changedByAccountId  # identifier
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
-StageCount.pieces  # privacy-limited count of feedback, not people
+Stage.amount
+Stage.median
+Stage.p90
 StoppedPracticesEvidenceDTO.practicesStopped  # practices
+Test.attempt
+Test.tokens
+TestDay.amount
+TestDay.cancelled
+TestDay.complete
+TestDay.failed
+TestDay.partial
+TestDay.queued
+TestDay.running
+Total.confirmedUsd
+Total.unmeasured
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
-SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
 SyncJobDTO.id  # identifier
 SyncJobDTO.itemsProcessed
@@ -479,14 +531,9 @@ SyncResourceStateDTO.upstreamCount
 TeamInfoDTO.id  # identifier
 TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
-TeamLeftOutDTO.count  # parts of a captured version that the capture left out, such as images
-TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
-TeamReviewSetupDTO.practiceIds  # identifiers
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
-TeamVersionDTO.itemId  # identifier
-TeamVersionDTO.number  # the number of a version in its team item
 Tool.parameters  # opaque: a tool parameter schema
 TrendSupportDTO.bundleSize
 TrendSupportDTO.calendarSpanDays
@@ -503,8 +550,6 @@ TrendSupportDTO.previousOpportunities
 TrendSupportDTO.reviewedWork
 TrendSupportDTO.ropeHalfWidth
 TrendSupportDTO.standingWork
-TrialAnswerCitationDTO.endLine
-TrialAnswerCitationDTO.startLine
 TrialCitationDTO.endLine
 TrialCitationDTO.startLine
 TrialDTO.practiceVersionNumber
@@ -540,6 +585,3 @@ WorkspaceOnboardingSettingsDTO.revision
 WorkspaceTileDTO.yours  # the reader's own figure
 WorsenedBasis.base
 WorsenedBasis.head
-TeamEntryDTO.seq  # the position of a message in its discussion
-TeamAnchorDTO.versionSequence  # the number of a version in its team item
-TeamAnswerUseDTO.observations  # sources of a message, counted by kind; no people

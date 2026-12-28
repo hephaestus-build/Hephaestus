@@ -4,7 +4,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 
 import { PracticeFeedbackModeSection } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection";
-import { SetByHandOnly } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection.stories";
+import { WorkspaceDefaultUnset } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection.stories";
 import {
 	FeedbackModeSkeleton,
 	ReviewSettingsSkeleton,
@@ -22,7 +22,7 @@ import { Stateful, StatefulPatch } from "@/stories/stateful";
 import { ReviewSettingsPage } from "./ReviewSettingsPage";
 
 const configured = Configured.composed.args;
-const feedbackMode = SetByHandOnly.composed.args;
+const feedbackMode = WorkspaceDefaultUnset.composed.args;
 
 // The schedule has its own request. It stays available if the settings request fails.
 function withSchedule(settings: ReactNode) {
@@ -39,7 +39,7 @@ function withSchedule(settings: ReactNode) {
 
 const sections = {
 	"feedback-mode": (
-		<Stateful initial={false}>
+		<Stateful initial={feedbackMode.overridesOnly}>
 			{(overridesOnly, setOverridesOnly) => (
 				<PracticeFeedbackModeSection
 					{...feedbackMode}
@@ -116,9 +116,7 @@ export const FeedbackMode = meta.story({
 			"aria-selected",
 			"true",
 		);
-		await expect(
-			canvas.getByRole("link", { name: "Stop or start feedback in Mentoring" }),
-		).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Workspace default" })).toBeVisible();
 		await expectNoPageOverflow();
 		const filter = within(canvas.getByRole("radiogroup", { name: "Filter practices" }));
 		await userEvent.click(filter.getByRole("radio", { name: "Set by hand" }));
@@ -240,14 +238,14 @@ export const SectionsAreRealTabs = meta.story({
 		await expect(args.onSectionChange).toHaveBeenCalledWith("automated-review");
 		await expect(await canvas.findByRole("heading", { name: "How reviews start" })).toBeVisible();
 		await waitFor(async () =>
-			expect(canvas.queryByRole("heading", { name: "Practice sending" })).not.toBeInTheDocument(),
+			expect(canvas.queryByRole("heading", { name: "Workspace default" })).not.toBeInTheDocument(),
 		);
 		await userEvent.keyboard("{ArrowRight}");
 		await expect(canvas.getByRole("tab", { name: "Past work", selected: true })).toHaveFocus();
 		await expect(await canvas.findByRole("heading", { name: "Review past work" })).toBeVisible();
 		await userEvent.keyboard("{Home}");
 		await expect(canvas.getByRole("tab", { name: "Feedback mode", selected: true })).toHaveFocus();
-		await expect(await canvas.findByRole("heading", { name: "Practice sending" })).toBeVisible();
+		await expect(await canvas.findByRole("heading", { name: "Workspace default" })).toBeVisible();
 	},
 });
 

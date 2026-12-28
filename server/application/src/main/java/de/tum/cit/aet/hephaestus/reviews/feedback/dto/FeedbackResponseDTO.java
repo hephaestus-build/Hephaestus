@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.feedback.dto;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.time.Instant;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -15,23 +14,7 @@ public record FeedbackResponseDTO(
 
         @Nullable String comment,
 
-        @Nullable Instant createdAt,
-
-        @Nullable UUID answerId,
-
-        @Nullable Instant answeredAt,
-
-        @Nullable Instant ratedAt,
-
-        @Nullable String ratingNote) {
-
-    public FeedbackResponseDTO(
-            @Nullable FeedbackResolution resolution,
-            @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment,
-            @Nullable Instant createdAt) {
-        this(resolution, usefulness, comment, createdAt, null, null, null, null);
-    }
+        @Nullable Instant createdAt) {
 
     public static FeedbackResponseDTO empty() {
         return new FeedbackResponseDTO(null, null, null, null);

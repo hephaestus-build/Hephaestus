@@ -28,12 +28,10 @@ export function usePracticeCatalogReset({
 	groups,
 	practices,
 	mutations,
-	onReset,
 }: {
 	workspaceSlug: string;
 	groups: PracticeGroup[] | undefined;
 	practices: Practice[] | undefined;
-	onReset: () => Promise<void>;
 	mutations: Pick<ReturnType<typeof usePracticeCatalogMutations>, "resetGroup" | "resetPractice">;
 }) {
 	const [resetTarget, setResetTarget] = useState<ResetTarget | null>(null);
@@ -167,10 +165,7 @@ export function usePracticeCatalogReset({
 					headers: { "If-Match": `"${preview.data.proposal.etag}"` },
 				},
 				{
-					onSuccess: () => {
-						closeReset();
-						void onReset();
-					},
+					onSuccess: closeReset,
 					onError: resetRefused,
 				},
 			);
@@ -181,10 +176,7 @@ export function usePracticeCatalogReset({
 					headers: { "If-Match": resetGroupQuery.data.etag },
 				},
 				{
-					onSuccess: () => {
-						closeReset();
-						void onReset();
-					},
+					onSuccess: closeReset,
 					onError: resetRefused,
 				},
 			);

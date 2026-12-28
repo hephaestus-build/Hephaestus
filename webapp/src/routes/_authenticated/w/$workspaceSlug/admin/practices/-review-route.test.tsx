@@ -5,11 +5,16 @@ import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vit
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
+	FeedbackSettings,
+	PracticeGroup,
 	ReviewSettings,
+	PracticeSettings,
 	ReviewSchedule,
 	SetFeedbackModeRequest,
 	SetReviewScheduleEnabledRequest,
+	UpdateFeedbackSettingsRequest,
 	UpdateReviewSettingsRequest,
+	UpdatePracticeSettingsRequest,
 	UpdateWorkspaceFeaturesRequest,
 	WorkspaceMembership,
 	WorkspaceReviewScope,
@@ -17,6 +22,8 @@ import type {
 import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
 import {
 	adaAccount,
+	feedbackSettings,
+	practiceSettings,
 	reviewBatch,
 	reviewSchedule,
 	reviewSettings,
@@ -86,7 +93,6 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 				practicesEnabled: true,
 				practiceReviewEventEnabled: true,
 				practiceReviewRequestEnabled: true,
-				teamMentorEnabled: false,
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/model-assignments", () => HttpResponse.json([])),
@@ -171,6 +177,27 @@ function stubSettings(initial: ReviewSettings) {
 	return { previews, patches, handlers };
 }
 
+function stubSending(initial: FeedbackSettings) {
+	let settings = initial;
+	const patches: { body: UpdateFeedbackSettingsRequest; etag: string | null }[] = [];
+	const handlers = [
+		http.get("*/workspaces/:workspaceSlug/feedback-settings", () => HttpResponse.json(settings)),
+		http.patch<PathParams, UpdateFeedbackSettingsRequest>(
+			"*/workspaces/:workspaceSlug/feedback-settings",
+			async ({ request }) => {
+				const body = await request.json();
+				patches.push({ body, etag: request.headers.get("If-Match") });
+				settings = {
+					etag: `"${patches.length}"`,
+					deliveryStatus: body.deliveryStatus ?? settings.deliveryStatus,
+				};
+				return HttpResponse.json(settings);
+			},
+		),
+	];
+	return { patches, handlers };
+}
+
 async function openPractice(name: string): Promise<HTMLElement> {
 	const group = await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
 	if (group.getAttribute("aria-expanded") !== "true") {
@@ -205,7 +232,6 @@ describe("review route", () => {
 			practicesEnabled: true,
 			practiceReviewEventEnabled: true,
 			practiceReviewRequestEnabled: true,
-			teamMentorEnabled: false,
 		};
 		stubWorkspace([
 			http.get("*/user", () => HttpResponse.json(currentUser)),
@@ -356,16 +382,143 @@ describe("review route", () => {
 		expect(screen.queryByRole("tabpanel", { name: "Feedback mode" })).toBeNull();
 	});
 
-	it("links the workspace sending settings to Mentoring", async () => {
-		stubWorkspace([]);
-		renderRouteAt("/w/acme/admin/practices/review?section=feedback-mode");
+	it("opens sending feedback in the Feedback mode section that a link names, and saves it there", async () => {
+		const sending = stubSending(feedbackSettings());
+		stubWorkspace(sending.handlers);
 
-		const settings = await screen.findByRole(
-			"link",
-			{ name: "Stop or start feedback in Mentoring" },
-			ROUTE_RENDER_WAIT,
+		renderRouteAt("/w/acme/admin/practices/review?section=feedback-mode#feedback-delivery-heading");
+
+		const panel = await screen.findByRole("tabpanel", { name: "Feedback mode" }, ROUTE_RENDER_WAIT);
+		await within(panel).findByRole("heading", { name: "Sending feedback" }, ROUTE_RENDER_WAIT);
+		await userEvent.click(within(panel).getByRole("switch", { name: "Send feedback" }));
+		await waitFor(() =>
+			expect(sending.patches).toStrictEqual([{ body: { deliveryStatus: "PAUSED" }, etag: '"0"' }]),
 		);
-		expect(settings.getAttribute("href")).toBe("/w/acme/mentoring");
+	});
+
+	it.each([
+		{ status: 200, mode: "OFF", selected: "Off", notice: "Review settings updated" },
+		{
+			status: 500,
+			mode: "AUTOMATIC",
+			selected: "Automatic",
+			notice: "We could not update the workspace default",
+		},
+	] as const)(
+		"keeps the workspace feedback mode selected until the new mode is saved ($status)",
+		async ({ status, mode, selected, notice }) => {
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			onTestFinished(() => {
+				vi.useRealTimers();
+			});
+			const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+			let settings = practiceSettings();
+			const response = deferred();
+			const writes: unknown[] = [];
+			stubWorkspace([
+				http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
+					HttpResponse.json(settings),
+				),
+				http.patch("*/workspaces/:workspaceSlug/practice-settings", async ({ request }) => {
+					writes.push(await request.json());
+					await response.promise;
+					settings = { ...settings, defaultFeedbackMode: mode, defaultFeedbackModeOverride: mode };
+					return HttpResponse.json(settings, { status });
+				}),
+			]);
+			renderRouteAt("/w/acme/admin/practices/review");
+			const radios = within(
+				await screen.findByRole(
+					"radiogroup",
+					{ name: "Workspace feedback mode" },
+					ROUTE_RENDER_WAIT,
+				),
+			);
+			const off = radios.getByRole("radio", { name: "Off" });
+			try {
+				await user.click(off);
+				await waitFor(() => expect(writes).toStrictEqual([{ defaultFeedbackMode: "OFF" }]));
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(radios.getByRole("radio", { name: "Automatic", checked: true })).not.toBeNull();
+				expect(off.getAttribute("aria-disabled")).toBe("true");
+				await user.click(off);
+			} finally {
+				response.resolve();
+			}
+			await screen.findByText(notice);
+			await radios.findByRole("radio", { name: selected, checked: true });
+			expect(writes).toHaveLength(1);
+		},
+	);
+
+	it.each([
+		{ status: 200, deliveryStatus: "PAUSED", notice: "Review settings updated" },
+		{
+			status: 500,
+			deliveryStatus: "ACTIVE",
+			notice: "We could not update the settings for sending feedback",
+		},
+	] as const)(
+		"keeps sending feedback on until the pause is saved ($status)",
+		async ({ status, deliveryStatus, notice }) => {
+			let settings = feedbackSettings();
+			const response = deferred();
+			const save = vi.fn();
+			stubWorkspace([
+				http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
+					HttpResponse.json(settings),
+				),
+				http.patch("*/workspaces/:workspaceSlug/feedback-settings", async ({ request }) => {
+					save(await request.json());
+					await response.promise;
+					settings = { ...settings, deliveryStatus };
+					return HttpResponse.json(settings, { status });
+				}),
+			]);
+			renderRouteAt("/w/acme/admin/practices/review");
+			const toggle = await screen.findByRole(
+				"switch",
+				{ name: "Send feedback" },
+				ROUTE_RENDER_WAIT,
+			);
+			try {
+				await userEvent.click(toggle);
+				await waitFor(() => expect(save).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" }));
+				expect(toggle.getAttribute("aria-checked")).toBe("true");
+			} finally {
+				response.resolve();
+			}
+			await screen.findByText(notice);
+			await waitFor(() =>
+				expect(toggle.getAttribute("aria-checked")).toBe(String(deliveryStatus === "ACTIVE")),
+			);
+		},
+	);
+
+	it.each([
+		["fails", () => HttpResponse.json({ status: 500 }, { status: 500 })],
+		["is still loading", async () => deferred<Response>().promise],
+	])("pauses and resumes sending while the practice list %s", async (_, rollup) => {
+		const sending = stubSending(feedbackSettings());
+		stubWorkspace([
+			...sending.handlers,
+			http.get("*/workspaces/:workspaceSlug/practices/feedback-modes", rollup),
+		]);
+
+		renderRouteAt("/w/acme/admin/practices/review");
+
+		const send = await screen.findByRole("switch", { name: "Send feedback" }, ROUTE_RENDER_WAIT);
+		await userEvent.click(send);
+		await waitFor(() => expect(send.getAttribute("aria-checked")).toBe("false"));
+		await waitFor(() => expect(send.getAttribute("aria-disabled")).not.toBe("true"));
+		await userEvent.click(send);
+		await waitFor(() =>
+			expect(sending.patches).toStrictEqual([
+				{ body: { deliveryStatus: "PAUSED" }, etag: '"0"' },
+				{ body: { deliveryStatus: "ACTIVE" }, etag: '"1"' },
+			]),
+		);
+		expect(screen.queryByRole("radiogroup", { name: "Feedback mode for Hygiene" })).toBeNull();
 	});
 
 	// The router scrolls to the hash once, on the first render, and never again.
@@ -405,16 +558,16 @@ describe("review route", () => {
 		expect(screen.queryByRole("switch", { name: "Send feedback" })).toBeNull();
 	});
 
-	it("says that the review settings did not load when the practice settings fail", async () => {
-		stubWorkspace([
-			http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
-				HttpResponse.json({ status: 500 }, { status: 500 }),
-			),
-		]);
+	it.each([
+		["the workspace default", "*/workspaces/:workspaceSlug/practice-settings"],
+		["the setting for sending", "*/workspaces/:workspaceSlug/feedback-settings"],
+	])("says that the review settings did not load when %s fails", async (_, path) => {
+		stubWorkspace([http.get(path, () => HttpResponse.json({ status: 500 }, { status: 500 }))]);
 
 		renderRouteAt("/w/acme/admin/practices/review");
 
 		await screen.findByText("We could not load the review settings", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("radiogroup", { name: "Workspace feedback mode" })).toBeNull();
 	});
 
 	// Null restores inheritance; Off is an explicit choice and cannot serve as reset.
@@ -452,6 +605,168 @@ describe("review route", () => {
 		);
 	});
 
+	it("overrides a group's feedback mode and makes it inherit again", async () => {
+		const bodies: SetFeedbackModeRequest[] = [];
+		const [hygiene] = fixture.groups;
+		assert(hygiene);
+		const answers: PracticeGroup[] = [
+			{
+				...hygiene,
+				feedbackMode: {
+					effective: "OFF",
+					override: "OFF",
+					source: "GROUP",
+					workCopyEnabled: true,
+					workCopyInEffect: true,
+				},
+			},
+			hygiene,
+		];
+		let group = hygiene;
+		stubWorkspace([
+			http.patch<PathParams, SetFeedbackModeRequest>(
+				"*/workspaces/:workspaceSlug/practice-groups/:groupSlug/feedback-mode",
+				async ({ request }) => {
+					bodies.push(await request.json());
+					const answer = answers[bodies.length - 1];
+					assert(answer, "No answer for this write");
+					group = answer;
+					return HttpResponse.json(group);
+				},
+			),
+			http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([group])),
+		]);
+
+		renderRouteAt("/w/acme/admin/practices/review");
+
+		const ladder = await screen.findByRole(
+			"radiogroup",
+			{ name: "Feedback mode for Hygiene" },
+			ROUTE_RENDER_WAIT,
+		);
+		await userEvent.click(within(ladder).getByRole("radio", { name: "Off" }));
+		await waitFor(() =>
+			expect(bodies).toStrictEqual([{ feedbackMode: "OFF", workCopyEnabled: null }]),
+		);
+
+		await userEvent.click(
+			await screen.findByRole(
+				"button",
+				{ name: "Use the default feedback mode for Hygiene" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await waitFor(() =>
+			expect(bodies[1]).toStrictEqual({ feedbackMode: null, workCopyEnabled: true }),
+		);
+	});
+
+	it("turns posting on the work on for the workspace", async () => {
+		const bodies: UpdatePracticeSettingsRequest[] = [];
+		let settings: PracticeSettings = practiceSettings({ workCopyEnabled: false });
+		stubWorkspace([
+			http.get("*/workspaces/:workspaceSlug/practice-settings", () => HttpResponse.json(settings)),
+			http.patch<PathParams, UpdatePracticeSettingsRequest>(
+				"*/workspaces/:workspaceSlug/practice-settings",
+				async ({ request }) => {
+					bodies.push(await request.json());
+					settings = { ...settings, workCopyEnabled: true };
+					return HttpResponse.json(settings);
+				},
+			),
+		]);
+
+		renderRouteAt("/w/acme/admin/practices/review?section=feedback-mode");
+
+		const control = await screen.findByRole(
+			"switch",
+			{ name: "Post on the work for the workspace" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(control.getAttribute("aria-checked")).toBe("false");
+		await userEvent.click(control);
+		await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("true"));
+		expect(bodies).toStrictEqual([{ workCopyEnabled: true }]);
+	});
+
+	it.each([
+		{
+			refused: "the workspace default",
+			modeStatus: 412,
+			// Another admin chose Automatic after this page loaded.
+			storedMode: "AUTOMATIC",
+			mode: "Automatic",
+			sendingStatus: 200,
+			storedStatus: "PAUSED",
+			sending: "false",
+			notice: "The workspace default changed elsewhere",
+		},
+		{
+			refused: "sending feedback",
+			modeStatus: 200,
+			storedMode: "OFF",
+			mode: "Off",
+			sendingStatus: 412,
+			storedStatus: "ACTIVE",
+			sending: "true",
+			notice: "The settings for sending feedback changed elsewhere",
+		},
+	] as const)(
+		"says that only $refused was refused, and keeps the other save",
+		async ({ modeStatus, storedMode, mode, sendingStatus, storedStatus, sending, notice }) => {
+			let practice = practiceSettings();
+			let feedback = feedbackSettings();
+			const modeSent = deferred();
+			const sendingSent = deferred();
+			stubWorkspace([
+				http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
+					HttpResponse.json(practice),
+				),
+				http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
+					HttpResponse.json(feedback),
+				),
+				// Neither save is answered before the other one is sent.
+				http.patch("*/workspaces/:workspaceSlug/practice-settings", async () => {
+					modeSent.resolve();
+					await sendingSent.promise;
+					practice = practiceSettings({
+						etag: '"1"',
+						defaultFeedbackMode: storedMode,
+						defaultFeedbackModeOverride: storedMode,
+					});
+					return HttpResponse.json({ ...practice, status: modeStatus }, { status: modeStatus });
+				}),
+				http.patch("*/workspaces/:workspaceSlug/feedback-settings", async () => {
+					sendingSent.resolve();
+					await modeSent.promise;
+					feedback = feedbackSettings({ deliveryStatus: storedStatus });
+					return HttpResponse.json(
+						{ ...feedback, status: sendingStatus },
+						{ status: sendingStatus },
+					);
+				}),
+			]);
+			renderRouteAt("/w/acme/admin/practices/review");
+			const ladder = await screen.findByRole(
+				"radiogroup",
+				{ name: "Workspace feedback mode" },
+				ROUTE_RENDER_WAIT,
+			);
+			const send = screen.getByRole("switch", { name: "Send feedback" });
+
+			await userEvent.click(within(ladder).getByRole("radio", { name: "Off" }));
+			await userEvent.click(send);
+
+			await screen.findByText(notice);
+			await screen.findByText("Review settings updated");
+			await waitFor(() =>
+				expect(screen.queryByText("Not chosen yet, so Automatic applies.")).toBeNull(),
+			);
+			await within(ladder).findByRole("radio", { name: mode, checked: true });
+			await waitFor(() => expect(send.getAttribute("aria-checked")).toBe(sending));
+		},
+	);
+
 	it("saves a practice's choice about posting on the work with the mode it shows", async () => {
 		const bodies: SetFeedbackModeRequest[] = [];
 		stubWorkspace([
@@ -474,6 +789,34 @@ describe("review route", () => {
 		});
 		expect(control.getAttribute("aria-checked")).toBe("true");
 		await userEvent.click(control);
+		await waitFor(() =>
+			expect(bodies).toStrictEqual([{ feedbackMode: "AUTOMATIC", workCopyEnabled: false }]),
+		);
+	});
+
+	it("saves a group's choice about posting on the work with the mode it shows", async () => {
+		const bodies: SetFeedbackModeRequest[] = [];
+		const [hygiene] = fixture.groups;
+		assert(hygiene);
+		stubWorkspace([
+			http.patch<PathParams, SetFeedbackModeRequest>(
+				"*/workspaces/:workspaceSlug/practice-groups/:groupSlug/feedback-mode",
+				async ({ request }) => {
+					bodies.push(await request.json());
+					return HttpResponse.json(hygiene);
+				},
+			),
+		]);
+
+		renderRouteAt("/w/acme/admin/practices/review");
+
+		await userEvent.click(
+			await screen.findByRole(
+				"switch",
+				{ name: "Post on the work for Hygiene" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
 		await waitFor(() =>
 			expect(bodies).toStrictEqual([{ feedbackMode: "AUTOMATIC", workCopyEnabled: false }]),
 		);

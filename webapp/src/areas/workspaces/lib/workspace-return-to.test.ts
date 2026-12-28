@@ -9,10 +9,6 @@ describe("workspaceReturnTo", () => {
 		);
 	});
 
-	it("leads back to Home and keeps its fragment", () => {
-		expect(workspaceReturnTo("/home#goal", "acme", "onboarding")).toBe("/home#goal");
-	});
-
 	it.each([
 		["an address outside Hephaestus", "https://evil.example/"],
 		["another workspace", "/w/lab/work"],

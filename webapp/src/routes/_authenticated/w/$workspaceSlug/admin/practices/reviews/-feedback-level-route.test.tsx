@@ -17,12 +17,16 @@ import {
 } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/w/acme/admin/practices/reviews"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () =>
+		loadRouteCode("/w/acme/admin/practices/reviews", "/w/acme/admin/practices/reviews/feedback"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const FEEDBACK_ID = awaitingApprovalFeedbackDetail.id;
 
 /** The level opened by its URL over the list it belongs to, as a shared link opens it. */
-const FEEDBACK_LEVEL = `/w/acme/admin/practices/reviews?detail=feedback:${FEEDBACK_ID}`;
+const FEEDBACK_LEVEL = `/w/acme/admin/practices/reviews/feedback?detail=feedback:${FEEDBACK_ID}`;
 
 /** Approve first has ended, so a row stored in its state is shown with no way to decide it. */
 describe("feedback stored while it awaited approval", () => {
@@ -63,7 +67,7 @@ describe("what feedback is based on", () => {
 			...reviewHandlers(),
 		);
 		const { router } = renderRouteAtWithRouter(
-			`/w/acme/admin/practices/reviews?detail=feedback:${detail.id}`,
+			`/w/acme/admin/practices/reviews/feedback?detail=feedback:${detail.id}`,
 		);
 
 		const list = await screen.findByRole("list", { name: "Based on" }, ROUTE_RENDER_WAIT);
@@ -99,7 +103,9 @@ describe("what feedback is based on", () => {
 			),
 			...reviewHandlers(),
 		);
-		renderRouteAtWithRouter(`/w/acme/admin/practices/reviews?detail=feedback:${detail.id}`);
+		renderRouteAtWithRouter(
+			`/w/acme/admin/practices/reviews/feedback?detail=feedback:${detail.id}`,
+		);
 
 		await screen.findByText(/No observations listed/u, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("list", { name: "Based on" })).toBeNull();
@@ -137,7 +143,7 @@ function unknownWire(phase: Phase) {
  */
 describe("checking delivery of an unconfirmed comment", () => {
 	const UNKNOWN_ID = uncertainWriteFeedbackDetail.id;
-	const UNKNOWN_LEVEL = `/w/acme/admin/practices/reviews?detail=feedback:${UNKNOWN_ID}`;
+	const UNKNOWN_LEVEL = `/w/acme/admin/practices/reviews/feedback?detail=feedback:${UNKNOWN_ID}`;
 	const RECHECK = "*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/recheck";
 	const UNKNOWN_NOW = /the provider has not confirmed whether it appeared/u;
 

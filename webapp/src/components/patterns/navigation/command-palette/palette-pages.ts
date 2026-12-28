@@ -49,7 +49,7 @@ export interface DataPageInputs {
 	/** The person's own practices, as their practice profile reads them. */
 	practices?: readonly PracticeDestination[];
 	/** Every practice of the workspace, as Practice setup reads it. Only an admin can read it. */
-	practiceSettings?: readonly { id: string; slug: string; name: string }[];
+	practiceSettings?: readonly PracticeDestination[];
 	/** The repositories that the workspace monitors, as the GitHub or GitLab settings page reads them. */
 	repositories?: readonly string[];
 }
@@ -91,14 +91,14 @@ export function dataPages({
 	for (const practice of practiceSettings) {
 		pages.push({
 			kind: "data-page",
-			id: `practice-settings:${workspaceSlug}:${practice.slug}`,
+			id: `practice-settings:${workspaceSlug}:${practice.level.id}`,
 			label: practice.name,
 			group: "Practice settings",
 			keywords: ["practice", "setup", "edit"],
 			link: linkOptions({
-				to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
-				params: { ...params, practiceId: practice.id },
-				search: { editGuide: true },
+				to: "/w/$workspaceSlug/admin/practices",
+				params,
+				search: detailSearch(practice.level),
 			}),
 		});
 	}

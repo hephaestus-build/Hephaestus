@@ -101,8 +101,9 @@ const scope = {
 	// Only `true`: the record above was picked with a crosshair, not filtered by (`review-selection.ts`).
 	selected: z.literal(true).optional().catch(undefined),
 	from: day,
-	utc: z.literal(true).optional().catch(undefined),
 	to: day,
+	liveOnly: z.literal(true).optional().catch(undefined),
+	utcDates: z.literal(true).optional().catch(undefined),
 	groupSlug: multiValue,
 	practiceSlug: multiValue,
 	// The time order every list shares. The results list widens it with an ordering of its own.
@@ -190,10 +191,7 @@ export type ReviewsSearch = z.infer<typeof reviewsSearchSchema>;
  * A picked pair of days becomes the half-open instant window the API takes: midnight on `from`, and
  * midnight on the day *after* `to`, so the day the reader picked last is included whole.
  */
-export function dateWindowQuery(search: { from?: string; to?: string; utc?: true }) {
-	if (search.utc === true) {
-		return utcDayWindow(search);
-	}
+export function dateWindowQuery(search: { from?: string; to?: string }) {
 	const from = fromDayParam(search.from);
 	const to = fromDayParam(search.to);
 	return {
@@ -215,7 +213,7 @@ export function onePracticeQuery(search: {
 
 export function scopeQuery(search: Partial<ScopeSource>) {
 	return {
-		...dateWindowQuery(search),
+		...(search.utcDates === true ? utcDayWindow(search) : dateWindowQuery(search)),
 		reviewId: search.reviewId,
 		practiceSlug: onePracticeQuery(search),
 		groupSlug: oneValue(search.groupSlug),
@@ -225,6 +223,7 @@ export function scopeQuery(search: Partial<ScopeSource>) {
 export function reviewTabCountsQuery(search: ReviewScope) {
 	return {
 		...scopeQuery(search),
+		...(search.liveOnly ? { liveOnly: true } : {}),
 		itemId: search.itemId,
 		itemKind: search.itemKind,
 		resultId: search.resultId,
@@ -241,7 +240,9 @@ export function reviewsQuery(
 		status: nonEmpty(search.status ?? []),
 		kind: search.kind,
 		queueState: search.queueState,
+		...(search.liveOnly ? { liveOnly: true } : {}),
 		itemId: search.itemId,
+		itemKind: search.itemKind,
 		sort: search.order,
 	};
 }

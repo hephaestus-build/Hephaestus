@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 import {
@@ -6,7 +6,9 @@ import {
 	OutcomeStrip,
 	type OutcomeStripSlot,
 } from "@/components/practice-vocabulary/OutcomeStrip";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatNumber } from "@/lib/numbers";
 import { exactCount, type ShownSum, sumText } from "@/lib/small-counts";
 
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -37,6 +39,8 @@ export interface OutcomeMixProps {
 	 */
 	flags?: { label: string; slots: readonly OutcomeSlot[] };
 	noun: (total: number) => string;
+	totalLink?: ReactElement;
+	info?: ReactNode;
 	/** The legend's accessible name. */
 	label: string;
 	/**
@@ -58,18 +62,29 @@ export interface OutcomeMixProps {
 }
 
 /** The main figure and what it counts, as far as the server shows it. */
-function Total({ total, noun }: Pick<OutcomeMixProps, "total" | "noun">) {
+function Total({ total, noun, totalLink }: Pick<OutcomeMixProps, "total" | "noun" | "totalLink">) {
 	if (total === null || (total.count === 0 && total.missing > 0)) {
 		return <p className={OVERVIEW_TYPE.heroNoun}>{sumText(total)}</p>;
 	}
 	const exact = exactCount(total);
+	const figure = (
+		<span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+			{exact === undefined && <span className={OVERVIEW_TYPE.heroNoun}>At least </span>}
+			<span className={cn(OVERVIEW_TYPE.hero, exact === 0 && "text-muted-foreground")}>
+				{formatNumber(total.count)}
+			</span>{" "}
+			<span className={OVERVIEW_TYPE.heroNoun}>{noun(total.count)}</span>
+		</span>
+	);
 	return (
 		<p className="flex items-baseline gap-1.5">
-			{exact === undefined && <span className={OVERVIEW_TYPE.heroNoun}>At least</span>}
-			<span className={cn(OVERVIEW_TYPE.hero, exact === 0 && "text-muted-foreground")}>
-				{total.count}
-			</span>
-			<span className={OVERVIEW_TYPE.heroNoun}>{noun(total.count)}</span>
+			{totalLink !== undefined && exact !== undefined ? (
+				<InlineLink render={totalLink} tone="inherit">
+					{figure}
+				</InlineLink>
+			) : (
+				figure
+			)}
 		</p>
 	);
 }
@@ -80,6 +95,8 @@ export function OutcomeMix({
 	slots,
 	flags,
 	noun,
+	totalLink,
+	info,
 	label,
 	delta,
 	children,
@@ -90,14 +107,21 @@ export function OutcomeMix({
 	const shownFlags =
 		flags?.slots.filter(({ count, missing }) => count > 0 || (missing ?? 0) > 0) ?? [];
 	const legend = slots.map((slot) => legendSlot(workspaceSlug, slot));
-	return (
-		<div className="flex flex-col gap-3">
+	const timeline = (
+		<div className="space-y-3">
 			<div className="space-y-1">
-				<Total total={total} noun={noun} />
+				<div className="flex items-center gap-1">
+					<Total total={total} noun={noun} totalLink={totalLink} />
+					{info}
+				</div>
 				{delta === null && <Skeleton className="h-4 w-40" />}
 				{typeof delta === "string" && <p className={OVERVIEW_TYPE.aside}>{delta}</p>}
 			</div>
 			{children}
+		</div>
+	);
+	const distribution = (
+		<div>
 			<OutcomeStrip
 				slots={legend}
 				label={label}
@@ -115,6 +139,12 @@ export function OutcomeMix({
 					)
 				}
 			/>
+		</div>
+	);
+	return (
+		<div className="grid gap-3">
+			{timeline}
+			{distribution}
 			{link}
 		</div>
 	);

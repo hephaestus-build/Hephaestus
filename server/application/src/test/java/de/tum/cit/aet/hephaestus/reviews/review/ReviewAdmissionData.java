@@ -89,18 +89,6 @@ public class ReviewAdmissionData {
             @Nullable Long developerId,
             String itemVersion,
             ReviewOrigin origin) {
-        return pending(scenario, orderedAt, developerId, itemVersion, origin, null);
-    }
-
-    /** A pending review that {@code setup} started, or no setup when it is null. */
-    @Transactional
-    public Pending pending(
-            ReviewIntegrationData.Scenario scenario,
-            Instant orderedAt,
-            @Nullable Long developerId,
-            String itemVersion,
-            ReviewOrigin origin,
-            @Nullable UUID setup) {
         // ck_review_origin_links: only a requested review or a trial names who started it.
         return pending(
                 scenario,
@@ -108,18 +96,16 @@ public class ReviewAdmissionData {
                 developerId,
                 itemVersion,
                 origin,
-                setup,
                 origin == ReviewOrigin.REQUEST || origin == ReviewOrigin.TRIAL
                         ? scenario.account().getId()
                         : null,
                 ReviewVersionKind.ITEM_REVISION,
-                NoSetupAudience.of(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM),
-                null);
+                DefaultAudience.of(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM));
     }
 
     /**
-     * A pending review created with its kind of version and audience, as a setup creates it. A review keeps both, so no
-     * test changes them later. It names no requester.
+     * A pending review created with its kind of version and audience. A review keeps both, so no test changes them
+     * later. Only a requested board review and a trial of one name a requester: the scenario's account.
      */
     @Transactional
     public Pending pending(
@@ -127,9 +113,18 @@ public class ReviewAdmissionData {
             String itemVersion,
             ReviewOrigin origin,
             ReviewVersionKind versionKind,
-            ReviewAudience audience,
-            @Nullable UUID team) {
-        return pending(scenario, Instant.now(), null, itemVersion, origin, null, null, versionKind, audience, team);
+            ReviewAudience audience) {
+        return pending(
+                scenario,
+                Instant.now(),
+                null,
+                itemVersion,
+                origin,
+                audience == ReviewAudience.BOARD && (origin == ReviewOrigin.REQUEST || origin == ReviewOrigin.TRIAL)
+                        ? scenario.account().getId()
+                        : null,
+                versionKind,
+                audience);
     }
 
     /** As above, about the work of {@code developerId}, so that the review may read it. */
@@ -142,10 +137,8 @@ public class ReviewAdmissionData {
                 "item-version-" + UUID.randomUUID(),
                 ReviewOrigin.SCHEDULE,
                 null,
-                null,
                 ReviewVersionKind.ITEM_REVISION,
-                audience,
-                null);
+                audience);
     }
 
     private Pending pending(
@@ -154,16 +147,12 @@ public class ReviewAdmissionData {
             @Nullable Long developerId,
             String itemVersion,
             ReviewOrigin origin,
-            @Nullable UUID setup,
             @Nullable Long requestedBy,
             ReviewVersionKind versionKind,
-            ReviewAudience audience,
-            @Nullable UUID team) {
+            ReviewAudience audience) {
         var now = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
-                .setupId(setup)
-                .lineageSetupId(setup)
                 .workspaceId(scenario.workspace().getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
@@ -172,7 +161,6 @@ public class ReviewAdmissionData {
                 .requestedById(requestedBy)
                 .versionKind(versionKind)
                 .audience(audience)
-                .audienceTeamId(team)
                 .status(ReviewStatus.RUNNING)
                 .itemVersion(itemVersion)
                 .createdAt(now)

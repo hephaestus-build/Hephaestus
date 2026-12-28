@@ -1,15 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -49,10 +47,8 @@ public class PracticeGroup {
     @EqualsAndHashCode.Include
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "workspace_id", nullable = false, foreignKey = @ForeignKey(name = "fk_practice_group_workspace"))
-    @ToString.Exclude
-    private Workspace workspace;
+    @Column(name = "workspace_id", nullable = false)
+    private long workspaceId;
 
     @Column(nullable = false, length = 64, updatable = false)
     private String slug;
@@ -76,6 +72,18 @@ public class PracticeGroup {
     @Column(name = "shown_to_people", nullable = false)
     @ColumnDefault("true")
     private boolean shownToPeople = true;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feedback_mode", length = 16)
+    private @Nullable FeedbackMode feedbackMode;
+
+    /**
+     * Whether this override lets a copy appear on the work. False keeps Results, the practice page and the
+     * conversation, and drops only the work. An override only narrows: it cannot turn on what the workspace turned off.
+     */
+    @Column(name = "work_copy_enabled", nullable = false)
+    @ColumnDefault("true")
+    private boolean workCopyEnabled = true;
 
     @Column(name = "catalog_slug", length = 64)
     private @Nullable String catalogSlug;

@@ -6,6 +6,7 @@ import { buildFeedbackModeFixture } from "./fixtures";
 import {
 	countOverrides,
 	groupPracticesByGroup,
+	groupWorkCopy,
 	isOverridden,
 	practiceName,
 	practiceWorkCopy,
@@ -51,7 +52,7 @@ describe("groupPracticesByGroup", () => {
 		expect(names(unassigned.practices)).toStrictEqual(["Four"]);
 	});
 
-	it("keeps a group with no practices, so it stays in the saved order", () => {
+	it("keeps a group with no practices, so its own feedback mode stays reachable", () => {
 		const empty = buildFeedbackModeFixture({
 			groups: [{ slug: "quiet", name: "Quiet", override: "OFF", practices: [] }],
 		});
@@ -70,7 +71,13 @@ describe("the overrides-only filter", () => {
 	});
 
 	it("keeps only the practices somebody set by hand", () => {
-		expect(names(filtered.flatMap((group) => group.practices))).toStrictEqual(["Two", "Three"]);
+		expect(names(filtered.flatMap((group) => group.practices))).toStrictEqual(["Two"]);
+	});
+
+	it("keeps a group that decided for itself even when none of its practices did", () => {
+		const testing = filtered.find((group) => group.group?.slug === "testing");
+		expect(testing?.practices).toStrictEqual([]);
+		expect(testing?.totalPractices).toBe(1);
 	});
 
 	it("drops the no-group bucket, which cannot hold a feedback mode of its own", () => {
@@ -80,6 +87,12 @@ describe("the overrides-only filter", () => {
 
 describe("isOverridden", () => {
 	it("reads the level that chose the feedback mode", () => {
+		const [hygiene, testing] = fixture.groups;
+		assert(hygiene);
+		assert(testing);
+
+		expect(isOverridden(testing.feedbackMode, "GROUP")).toBe(true);
+		expect(isOverridden(hygiene.feedbackMode, "GROUP")).toBe(false);
 		const [one, two] = fixture.practices;
 		assert(one);
 		assert(two);
@@ -89,8 +102,11 @@ describe("isOverridden", () => {
 });
 
 describe("countOverrides", () => {
-	it("counts practices with a chosen mode", () => {
-		expect(countOverrides(fixture.practices)).toBe(2);
+	it("counts both levels, because an admin who only set group feedback modes still decided something", () => {
+		expect(countOverrides(fixture.groups, fixture.practices)).toStrictEqual({
+			practices: 1,
+			groups: 1,
+		});
 	});
 });
 
@@ -114,34 +130,63 @@ describe("reviewedByHephaestus", () => {
 	});
 });
 
-const build = (
-	workCopy: boolean,
-	practiceChoice: { override?: "AUTOMATIC"; workCopy: boolean },
-) => {
-	const practiceFixture = buildFeedbackModeFixture({
+const build = (workCopy: boolean, groupOff: boolean, practiceOff: boolean) => {
+	const { practiceSettings, groups, practices } = buildFeedbackModeFixture({
 		workspaceDefault: "AUTOMATIC",
 		workCopy,
-		groups: [{ slug: "hygiene", name: "Hygiene", practices: [{ name: "One", ...practiceChoice }] }],
+		groups: [
+			{
+				slug: "hygiene",
+				name: "Hygiene",
+				override: "AUTOMATIC",
+				workCopy: !groupOff,
+				practices: [{ name: "One", override: "AUTOMATIC", workCopy: !practiceOff }],
+			},
+		],
 	});
-	const [practice] = practiceFixture.practices;
+	const [group] = groups;
+	const [practice] = practices;
+	assert(group);
 	assert(practice);
-	return practiceWorkCopy(practice, workspaceWorkCopy(practiceFixture.practiceSettings));
+	const workspace = workspaceWorkCopy(practiceSettings);
+	const groupState = groupWorkCopy(group, workspace);
+	return {
+		workspace,
+		groupState,
+		practiceState: practiceWorkCopy(practice, workspace, groupState),
+	};
 };
 
 describe("work copy", () => {
-	it("lets a practice narrow the workspace's choice", () => {
-		expect(build(true, { override: "AUTOMATIC", workCopy: true }).allowed).toBe(true);
-		expect(build(true, { override: "AUTOMATIC", workCopy: false }).allowed).toBe(false);
+	it("allows a copy only when every level allows it", () => {
+		const open = build(true, false, false);
+		expect([
+			open.workspace.allowed,
+			open.groupState.allowed,
+			open.practiceState.allowed,
+		]).toStrictEqual([true, true, true]);
+		expect(build(true, false, true).practiceState.allowed).toBe(false);
+		expect(build(true, true, false).practiceState).toStrictEqual({ allowed: false, lock: "group" });
 	});
 
-	it("keeps copies off when the workspace turns them off", () => {
-		expect(build(false, { override: "AUTOMATIC", workCopy: true })).toStrictEqual({
-			allowed: false,
-			lock: "workspace",
+	it("never lets an override turn on what the workspace turned off", () => {
+		const closed = build(false, false, false);
+		expect(closed.groupState).toStrictEqual({ allowed: false, lock: "workspace" });
+		expect(closed.practiceState).toStrictEqual({ allowed: false, lock: "workspace" });
+	});
+
+	it("keeps the choice of a level that follows its parent out of the answer", () => {
+		const { practiceSettings, groups } = buildFeedbackModeFixture({
+			workspaceDefault: "AUTOMATIC",
+			groups: [{ slug: "hygiene", name: "Hygiene", practices: [{ name: "One" }] }],
 		});
-	});
-
-	it("uses the workspace choice when the practice follows it", () => {
-		expect(build(true, { workCopy: false }).allowed).toBe(true);
+		const [group] = groups;
+		assert(group);
+		expect(
+			groupWorkCopy(
+				{ ...group, feedbackMode: { ...group.feedbackMode, workCopyEnabled: false } },
+				workspaceWorkCopy(practiceSettings),
+			).allowed,
+		).toBe(true);
 	});
 });

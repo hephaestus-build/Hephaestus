@@ -181,17 +181,17 @@ export function WorkspaceReleaseDecision({
 						checked={confirmed}
 						onCheckedChange={(value) => confirm(value ? preview.etag : undefined)}
 					/>
-					<FieldLabel>Save this combination without a test</FieldLabel>
+					<FieldLabel>Use this combination without a test</FieldLabel>
 				</Field>
 			)}
 			<div className="flex flex-wrap gap-2">
 				<Button
-					data-agent-confirm="Save the selected catalog changes as a version."
+					data-agent-confirm="Use these catalog changes for future reviews."
 					disabled={locked || !canAccept}
 					pending={pending === "accept"}
 					onClick={submit}
 				>
-					{pending === "accept" ? "Saving…" : "Save selected changes"}
+					{pending === "accept" ? "Accepting selected fields…" : "Accept selected fields"}
 				</Button>
 				{offer.pending && (
 					<Button

@@ -24,16 +24,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -63,46 +58,21 @@ public class FeedbackReviewController {
             @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
-        return OffsetPageDTO.from(reader.list(workspace.id(), filter.onWork(), PageRequest.of(page, size)));
-    }
-
-    @GetMapping("/feedback/comments")
-    @Operation(operationId = "listMentoringComments")
-    OffsetPageDTO<MentoringComment> comments(
-            WorkspaceContext workspace,
-            @RequestParam(defaultValue = "false") boolean failed,
-            @RequestParam(required = false)
-                    @Size(max = 80)
-                    @Pattern(regexp = "[A-Z_]+/(?:FAILED|UNCONFIRMED|REMOVAL_FAILED)")
-                    @Nullable
-                    String reason,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable
-                    LocalDate postedFrom,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate postedTo,
-            @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
-        return OffsetPageDTO.from(
-                reader.comments(workspace.id(), failed, reason, postedFrom, postedTo, PageRequest.of(page, size)));
-    }
-
-    @GetMapping("/feedback/delivery-summary")
-    @Operation(operationId = "getMentoringDeliverySummary")
-    MentoringDeliverySummary deliverySummary(WorkspaceContext workspace) {
-        return reader.deliverySummary(workspace.id());
+        return OffsetPageDTO.from(reader.list(workspace.id(), filter, PageRequest.of(page, size)));
     }
 
     @GetMapping("/feedback/locations")
     @Operation(operationId = "countReviewFeedbackByLocation")
     public List<ReasonCountDTO> locations(
             WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
-        return reader.locations(workspace.id(), filter.onWork());
+        return reader.locations(workspace.id(), filter);
     }
 
     @GetMapping("/feedback/reasons")
     @Operation(operationId = "countReviewFeedbackByReason")
     public List<ReasonCountDTO> reasons(
             WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
-        return reader.reasons(workspace.id(), filter.onWork());
+        return reader.reasons(workspace.id(), filter);
     }
 
     @GetMapping("/feedback/{feedbackId}")
@@ -116,7 +86,7 @@ public class FeedbackReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewFeedback")
     public ReviewFeedbackDetailDTO detail(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        return reader.detailOnWork(workspace.id(), feedbackId);
+        return reader.detail(workspace.id(), feedbackId);
     }
 
     @GetMapping("/feedback/{feedbackId}/decisions")
@@ -130,7 +100,7 @@ public class FeedbackReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "listFeedbackDecisions")
     public List<FeedbackDecisionDTO> decisions(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        return reader.decisionHistoryOnWork(workspace.id(), feedbackId);
+        return reader.decisionHistory(workspace.id(), feedbackId);
     }
 
     @AuditExempt(reason = "Retry retains the physical write fences and send attempt history")
@@ -139,10 +109,10 @@ public class FeedbackReviewController {
     @Operation(operationId = "retryFeedback")
     @ApiResponse(responseCode = "202", description = "Feedback retry accepted")
     public ResponseEntity<ReviewFeedbackDetailDTO> retry(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        reader.requireOnWorkForWrite(workspace.id(), feedbackId);
+        reader.requireShown(workspace.id(), feedbackId);
         store.retry(
                 workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.accepted().body(reader.detailOnWork(workspace.id(), feedbackId));
+        return ResponseEntity.accepted().body(reader.detail(workspace.id(), feedbackId));
     }
 
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "FEEDBACK_DELIVERY_RECHECK")
@@ -151,10 +121,10 @@ public class FeedbackReviewController {
     @Operation(operationId = "recheckFeedbackDelivery")
     @ApiResponse(responseCode = "202", description = "Feedback delivery recheck accepted")
     public ResponseEntity<ReviewFeedbackDetailDTO> recheck(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        reader.requireOnWorkForWrite(workspace.id(), feedbackId);
+        reader.requireShown(workspace.id(), feedbackId);
         store.recheck(
                 workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.accepted().body(reader.detailOnWork(workspace.id(), feedbackId));
+        return ResponseEntity.accepted().body(reader.detail(workspace.id(), feedbackId));
     }
 
     @GetMapping("/{reviewId}/feedback-checks")

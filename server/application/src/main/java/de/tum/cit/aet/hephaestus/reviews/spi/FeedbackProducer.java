@@ -8,11 +8,8 @@ public enum FeedbackProducer {
     MENTOR,
     /** Stored on earlier reviews that only asked for a comment on the work. */
     WORK_PLACE,
-    /**
-     * The team's mentor composes the feedback for a team-owned item (ADR 0162 decision 3). Only the team's current
-     * members read it.
-     */
-    TEAM,
+    /** The mentor writes one feedback for everybody who opens the reviewed board (ADR 0165). */
+    BOARD,
     /**
      * Only the sealed observations, with no composed feedback. The seal records why, for example a current member whose
      * AI choice does not admit the mentor.

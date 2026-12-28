@@ -16,15 +16,14 @@ const audit = "Audit log";
  * tab is "Entry: Tab". Keys are stable command IDs.
  */
 export const PAGE_LABELS = {
-	home: "Home",
 	"ask-hephaestus": "Ask Hephaestus",
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
 	"my-reviews": `${work}: My reviews`,
 	"practice-profile": `${practices}: ${yours}`,
 	"practices-across-the-workspace": `${practices}: ${workspace}`,
-	"practice-setup": "Manage practices",
-	"practice-updates": "Practice updates",
+	"practice-setup": "Practice setup",
+	"practice-updates": "Catalog updates",
 	"create-practice": "Create practice",
 	teams: people,
 	members: `${people}: Members`,
@@ -32,11 +31,10 @@ export const PAGE_LABELS = {
 	"workspace-overview": "Overview",
 	"practice-reviews": reviews,
 	"all-reviews": `${reviews}: All reviews`,
-	"review-observations": `${reviews}: Observations`,
+	"review-observations": `${reviews}: Results`,
 	"review-problems": `${reviews}: Problems`,
 	"review-settings": `${reviews}: ${settings}`,
 	"sent-feedback": `${mentoring}: Feedback`,
-	"mentoring-chat": `${mentoring}: Chat`,
 	"mentoring-plans": `${mentoring}: Plans`,
 	integrations: "Integrations",
 	"failed-events": "Failed events",
@@ -45,7 +43,6 @@ export const PAGE_LABELS = {
 	"workspace-settings": settings,
 	"member-onboarding": `${settings}: Member onboarding`,
 	"workspace-audit-log": `${settings}: ${audit}`,
-	"team-projects": "Team projects",
 	"instance-administration": "Instance administration",
 	"instance-overview": "Overview",
 	"instance-workspaces": workspaces,
@@ -65,7 +62,7 @@ export const PAGE_LABELS = {
 	"user-settings": "Your settings",
 	"ai-choice": "Your AI choice",
 	"personal-goal": "Personal goal",
-	"your-mentoring-plans": "All plans",
+	"your-mentoring-plans": "Mentoring plans",
 	"feedback-history": "Product feedback you sent",
 } as const;
 

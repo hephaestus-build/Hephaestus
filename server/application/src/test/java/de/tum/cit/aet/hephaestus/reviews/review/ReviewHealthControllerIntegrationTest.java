@@ -67,13 +67,22 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
         expectFeedbackOff(local, true);
 
         var group = new PracticeGroup();
-        group.setWorkspace(local.workspace());
+        group.setWorkspaceId(local.workspace().getId());
         group.setSlug("health-off");
         group.setName("Health off");
-        var savedGroup = groups.saveAndFlush(group);
+        group.setFeedbackMode(FeedbackMode.OFF);
+        group = groups.saveAndFlush(group);
         practice.setFeedbackMode(null);
-        practice.setGroup(savedGroup);
+        practice.setGroup(group);
         practices.saveAndFlush(practice);
+        expectFeedbackOff(local, true);
+
+        group.setFeedbackMode(FeedbackMode.AUTOMATIC);
+        group = groups.saveAndFlush(group);
+        expectFeedbackOff(local, false);
+
+        group.setFeedbackMode(null);
+        groups.saveAndFlush(group);
         expectFeedbackOff(local, false);
         PracticeSettingsFixtures.defaultMode(local.workspace().getId(), FeedbackMode.OFF.name());
         expectFeedbackOff(local, true);

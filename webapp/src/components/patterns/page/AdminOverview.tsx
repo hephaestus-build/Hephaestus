@@ -1,4 +1,11 @@
-import { ChevronRight, CircleCheck, CircleX, type LucideIcon } from "lucide-react";
+import {
+	ChevronRight,
+	CircleCheck,
+	CircleX,
+	ClipboardCheck,
+	type LucideIcon,
+	TriangleAlert,
+} from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -25,9 +32,11 @@ interface SetupStep {
 }
 
 export function OverviewSetup({
+	title = "Get started",
 	steps,
 	onHide,
 }: {
+	title?: string;
 	steps: readonly SetupStep[];
 	onHide?: () => void;
 }) {
@@ -36,7 +45,7 @@ export function OverviewSetup({
 	}
 	return (
 		<Section
-			title="Get started"
+			title={title}
 			actions={
 				onHide && (
 					<Button variant="ghost" size="sm" onClick={onHide}>
@@ -71,24 +80,29 @@ interface AttentionRow {
 	title: ReactNode;
 	detail?: ReactNode;
 	action?: ReactNode;
+	warning?: boolean;
 }
 
 export function OverviewAttention({
 	faults,
+	decisions,
 	unchecked,
 	checkedAt,
 	refreshFailed,
 	retrying,
 	onRetry,
 	statusNote,
+	allClear = true,
 }: {
 	faults: readonly AttentionRow[];
+	decisions?: readonly Omit<AttentionRow, "warning">[];
 	unchecked: readonly string[];
 	checkedAt: Date | string;
 	refreshFailed?: boolean;
 	retrying?: boolean;
 	onRetry: () => void;
 	statusNote?: ReactNode;
+	allClear?: boolean;
 }) {
 	const retry = (
 		<Button variant="outline" size="sm" onClick={onRetry} pending={retrying}>
@@ -96,7 +110,7 @@ export function OverviewAttention({
 		</Button>
 	);
 	return (
-		<Section title="Needs an admin">
+		<div className="grid gap-3" role="region" aria-label="Needs your attention">
 			{refreshFailed === true && (
 				<Alert variant="warning">
 					<AlertTitle>Could not refresh the overview</AlertTitle>
@@ -106,12 +120,26 @@ export function OverviewAttention({
 					<AlertDescription>{retry}</AlertDescription>
 				</Alert>
 			)}
-			{faults.length > 0 && (
-				<ItemGroup variant="outline" render={<ul />}>
-					{faults.map(({ id, title, action, detail }) => (
+			{(faults.length > 0 || (decisions?.length ?? 0) > 0) && (
+				<ItemGroup variant="outline" render={<ul />} className="overflow-hidden">
+					{faults.map(({ id, title, action, detail, warning }) => (
+						<li key={id} className={warning === true ? "bg-warning/5" : "bg-destructive/5"}>
+							<Item variant="row">
+								<ItemMedia className={warning === true ? "text-warning" : "text-destructive"}>
+									{warning === true ? <TriangleAlert aria-hidden /> : <CircleX aria-hidden />}
+								</ItemMedia>
+								<ItemContent>
+									<ItemTitle>{title}</ItemTitle>
+									{detail != null && <ItemDescription>{detail}</ItemDescription>}
+								</ItemContent>
+								{action != null && <ItemActions>{action}</ItemActions>}
+							</Item>
+						</li>
+					))}
+					{decisions?.map(({ id, title, detail, action }) => (
 						<Item key={id} render={<li />} variant="row">
-							<ItemMedia className="text-destructive">
-								<CircleX aria-hidden />
+							<ItemMedia className="text-muted-foreground">
+								<ClipboardCheck aria-hidden />
 							</ItemMedia>
 							<ItemContent>
 								<ItemTitle>{title}</ItemTitle>
@@ -128,17 +156,21 @@ export function OverviewAttention({
 					{refreshFailed !== true && <AlertDescription>{retry}</AlertDescription>}
 				</Alert>
 			)}
-			{unchecked.length === 0 && faults.length === 0 && refreshFailed !== true && (
-				<Alert>
-					<CircleCheck aria-hidden />
-					<AlertTitle>Nothing needs an admin</AlertTitle>
-					<AlertDescription>
-						Checked <RelativeTime value={checkedAt} />
-					</AlertDescription>
-				</Alert>
-			)}
-			{statusNote != null && <p className="text-sm font-medium">{statusNote}</p>}
-		</Section>
+			{allClear &&
+				(decisions?.length ?? 0) === 0 &&
+				unchecked.length === 0 &&
+				faults.length === 0 &&
+				refreshFailed !== true && (
+					<Alert>
+						<CircleCheck aria-hidden />
+						<AlertTitle>Nothing needs an admin</AlertTitle>
+						<AlertDescription>
+							Checked <RelativeTime value={checkedAt} />
+						</AlertDescription>
+					</Alert>
+				)}
+			{statusNote != null && <p className="text-sm font-medium empty:hidden">{statusNote}</p>}
+		</div>
 	);
 }
 
@@ -148,7 +180,9 @@ export function OverviewDecisions({ children }: { children: ReactNode }) {
 
 export function OverviewStatus({
 	rows,
+	title = "How it stands",
 }: {
+	title?: string;
 	rows: readonly {
 		id: string;
 		label: ReactNode;
@@ -159,7 +193,7 @@ export function OverviewStatus({
 	}[];
 }) {
 	return (
-		<Section title="How it stands">
+		<Section title={<span className="inline-flex min-h-8 items-center">{title}</span>}>
 			<ItemGroup variant="outline" render={<ul />}>
 				{rows.map(({ id, label, value, icon: Icon, link, status }) => (
 					<li key={id}>

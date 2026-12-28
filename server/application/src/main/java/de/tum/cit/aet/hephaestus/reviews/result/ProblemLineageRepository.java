@@ -33,8 +33,7 @@ public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, 
 
     /**
      * Whether {@code resultId} proved one of {@code problemIds} No longer present: it wrote an {@code ABSENT} row whose
-     * problem has that problem's identity, in the same practice, item and developer, and its review has the cited
-     * problem's review's team, or no team when that has none. Like {@link ProblemStandings#findStanding}, it counts only a cited
+     * problem has that problem's identity, in the same practice, item and developer. Like {@link ProblemStandings#findStanding}, it counts only a cited
      * problem that a lineage row names.
      */
     @Query(value = """
@@ -49,14 +48,9 @@ public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, 
               OR EXISTS (SELECT 1 FROM problem_lineage named WHERE named.workspace_id = p.workspace_id
                 AND named.prior_result_id = p.result_id AND named.prior_problem_id = p.id))
           JOIN result cited ON cited.id = p.result_id AND cited.workspace_id = p.workspace_id
-          JOIN review proving_review ON proving_review.id = proving.review_id
-            AND proving_review.workspace_id = proving.workspace_id
-          JOIN review cited_review ON cited_review.id = cited.review_id
-            AND cited_review.workspace_id = cited.workspace_id
           WHERE l.workspace_id = :workspaceId AND l.result_id = :resultId AND l.comparison = 'ABSENT'
             AND proving.practice_id = cited.practice_id AND proving.item_id = cited.item_id
-            AND proving.person_account_id IS NOT DISTINCT FROM cited.person_account_id
-            AND proving_review.audience_team_id IS NOT DISTINCT FROM cited_review.audience_team_id)
+            AND proving.person_account_id IS NOT DISTINCT FROM cited.person_account_id)
         """, nativeQuery = true)
     boolean namesAny(
             @Param("workspaceId") long workspaceId,

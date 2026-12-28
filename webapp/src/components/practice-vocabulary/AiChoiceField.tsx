@@ -103,9 +103,8 @@ export function AiChoiceField({
 			)}
 			<FieldError match="valueMissing">Choose an AI option before saving.</FieldError>
 			<FieldDescription>
-				Team projects and reviews of teammates’ work use the workspace’s model. It can be a cloud
-				model, and it can read your commits and comments. Hephaestus syncs your work whatever you
-				choose.
+				Reviews of boards and of teammates’ work use the workspace’s model. It can be a cloud model,
+				and it can read your commits and comments. Hephaestus syncs your work whatever you choose.
 			</FieldDescription>
 		</Field>
 	);

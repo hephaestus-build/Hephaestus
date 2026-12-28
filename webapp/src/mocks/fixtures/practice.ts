@@ -348,7 +348,6 @@ export function definitionOf(overrides: Partial<PracticeDefinition> = {}): Pract
 		script: null,
 		scan: null,
 		lineNotes: true,
-		questions: null,
 		guidance: {
 			whyItMatters: "Small changes are easier to review.",
 			whatGoodLooksLike: "One change with one clear purpose.",
@@ -371,7 +370,7 @@ export const mockAdmin: AccountRef = {
 
 export function inheritedFeedbackMode(
 	effective: FeedbackMode = "AUTOMATIC",
-	source = "WORKSPACE" as const,
+	source: "GROUP" | "WORKSPACE" = "WORKSPACE",
 	workCopyInEffect = true,
 ): FeedbackModeAssignment {
 	return { effective, override: null, source, workCopyEnabled: true, workCopyInEffect };
@@ -379,7 +378,7 @@ export function inheritedFeedbackMode(
 
 export function chosenFeedbackMode(
 	effective: FeedbackMode,
-	source = "PRACTICE" as const,
+	source: "PRACTICE" | "GROUP" = "PRACTICE",
 ): FeedbackModeAssignment {
 	return { effective, override: effective, source, workCopyEnabled: true, workCopyInEffect: true };
 }
@@ -459,7 +458,6 @@ export function mockPracticeOf({
 		currentVersion,
 		etag: `"${id}-${currentVersion.id}"`,
 		feedbackMode,
-		sendingDecided: state !== "DRAFT",
 		catalogOrigin: origin,
 		identity: {
 			key:

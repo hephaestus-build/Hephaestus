@@ -13,6 +13,7 @@ import {
 	createReviewScheduleMutation,
 	deleteReviewScheduleMutation,
 	getFeedbackModeRollupOptions,
+	getFeedbackSettingsOptions,
 	getReviewSettingsOptions,
 	getPracticeSettingsOptions,
 	getWorkspaceOptions,
@@ -60,8 +61,10 @@ import {
 	type PracticeReviewWorkspaceUpdate,
 } from "@/areas/practices/admin/practices/WorkspacePracticeReviewSettings";
 import { useBulkReviewerChange } from "@/areas/practices/hooks/use-bulk-reviewer-change";
+import { useFeedbackSettingsMutation } from "@/areas/practices/hooks/use-feedback-settings";
 import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-practice-feedback-mode-mutations";
 import { usePracticeReviewSettingsMutation } from "@/areas/practices/hooks/use-practice-review-settings";
+import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
 import { reviewModelOf, useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
 import { ReviewTabs } from "@/areas/reviews/admin/practice-reviews/ReviewTabs";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
@@ -86,7 +89,6 @@ const NO_SCOPE = {};
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/review")({
 	head: workspaceAdminHead(PAGE_LABELS["review-settings"]),
 	validateSearch: reviewSearchSchema,
-	codeSplitGroupings: [["loader", "component"], ["errorComponent"], ["notFoundComponent"]],
 	loaderDeps: ({ search }) => ({ section: search.section ?? DEFAULT_REVIEW_SECTION }),
 	// The router scrolls to a link's heading once, on the first render, so the data that draws the
 	// heading is in the cache by then. A failed read is left to the section's own error state.
@@ -107,6 +109,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 				: [
 						context.queryClient
 							.query({ ...getPracticeSettingsOptions({ path }), ...read })
+							.catch(noop),
+						context.queryClient
+							.query({ ...getFeedbackSettingsOptions({ path }), ...read })
 							.catch(noop),
 					],
 		);
@@ -171,16 +176,19 @@ function FeedbackModeSection({
 	onOverridesOnlyChange,
 }: FeedbackModeSectionProps) {
 	const practiceSettingsQuery = useQuery(getPracticeSettingsOptions({ path: { workspaceSlug } }));
+	const feedbackSettingsQuery = useQuery(getFeedbackSettingsOptions({ path: { workspaceSlug } }));
 	const rollupQuery = useQuery(getFeedbackModeRollupOptions({ path: { workspaceSlug } }));
 	const groupsQuery = useQuery(listPracticeGroupsOptions({ path: { workspaceSlug } }));
 	const practicesQuery = useQuery(listPracticesOptions({ path: { workspaceSlug } }));
 
 	const feedbackModes = usePracticeFeedbackModeMutations(workspaceSlug);
 	const reviewers = useBulkReviewerChange(workspaceSlug);
+	const updatePracticeSettings = usePracticeSettingsMutation(workspaceSlug);
+	const updateFeedbackSettings = useFeedbackSettingsMutation(workspaceSlug);
 
 	// Data first: a failed background refetch keeps the controls the reader already has.
-	if (practiceSettingsQuery.data === undefined) {
-		const failure = combineReadFailures([practiceSettingsQuery]);
+	if (practiceSettingsQuery.data === undefined || feedbackSettingsQuery.data === undefined) {
+		const failure = combineReadFailures([practiceSettingsQuery, feedbackSettingsQuery]);
 		return failure === undefined ? (
 			<FeedbackModeSkeleton />
 		) : (
@@ -207,13 +215,51 @@ function FeedbackModeSection({
 		<PracticeFeedbackModeSection
 			workspaceSlug={workspaceSlug}
 			practiceSettings={practiceSettingsQuery.data}
+			feedbackSettings={feedbackSettingsQuery.data}
 			tree={tree}
 			pending={{
+				workspaceDefault: updatePracticeSettings.isPending,
+				sending: updateFeedbackSettings.isPending,
+				groupSlugs: feedbackModes.pendingGroupSlugs,
 				practiceSlugs: feedbackModes.pendingPracticeSlugs,
 				bulk: feedbackModes.bulk ?? reviewers.bulk,
 			}}
 			overridesOnly={overridesOnly}
 			onOverridesOnlyChange={onOverridesOnlyChange}
+			onSetWorkspaceDefault={(defaultFeedbackMode) =>
+				updatePracticeSettings.mutate({ path: { workspaceSlug }, body: { defaultFeedbackMode } })
+			}
+			onClearWorkspaceDefault={() =>
+				updatePracticeSettings.mutate({
+					path: { workspaceSlug },
+					body: { reset: ["DEFAULT_FEEDBACK_MODE"] },
+				})
+			}
+			onSetWorkspaceWorkCopy={(workCopyEnabled) =>
+				updatePracticeSettings.mutate({ path: { workspaceSlug }, body: { workCopyEnabled } })
+			}
+			onSetSending={(update) =>
+				updateFeedbackSettings.mutate({ path: { workspaceSlug }, body: update })
+			}
+			onSetGroupFeedbackMode={(groupSlug, feedbackMode) =>
+				feedbackModes.setGroupFeedbackMode.mutate({
+					path: { workspaceSlug, groupSlug },
+					body: { feedbackMode, workCopyEnabled: null },
+				})
+			}
+			onClearGroupFeedbackMode={(groupSlug) =>
+				feedbackModes.setGroupFeedbackMode.mutate({
+					path: { workspaceSlug, groupSlug },
+					// Clearing the mode clears the choice with it, so a later mode starts from on.
+					body: { feedbackMode: null, workCopyEnabled: true },
+				})
+			}
+			onSetGroupWorkCopy={(group, workCopyEnabled) =>
+				feedbackModes.setGroupFeedbackMode.mutate({
+					path: { workspaceSlug, groupSlug: group.slug },
+					body: { feedbackMode: group.feedbackMode.effective, workCopyEnabled },
+				})
+			}
 			onSetPracticeFeedbackMode={(practiceSlug, feedbackMode) =>
 				feedbackModes.setPracticeFeedbackMode.mutate({
 					path: { workspaceSlug, practiceSlug },

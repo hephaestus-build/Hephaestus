@@ -60,16 +60,11 @@ const meta = preview.meta({
 		state: ready(quote),
 	},
 	argTypes: { state: { control: false }, path: { control: false } },
-	render: (args) => {
-		if (args.path === undefined) {
-			throw new Error("This story needs a drawer path.");
-		}
-		return (
-			<InLevelStack entry={{ kind: "calibration", id: "test" }} path={args.path}>
-				{(level) => <WorkspaceCalibrationLevel {...args} {...level} />}
-			</InLevelStack>
-		);
-	},
+	render: (args) => (
+		<InLevelStack entry={{ kind: "calibration", id: "test" }} path={args.path}>
+			{(level) => <WorkspaceCalibrationLevel {...args} {...level} />}
+		</InLevelStack>
+	),
 });
 
 export const Plan = meta.story({
@@ -130,7 +125,6 @@ const second: VersionTest = {
 	name: "Describe the test",
 	reviewId: "review-3",
 	state: "queued",
-	questions: [],
 	onCancel: fn(),
 };
 export const Running = meta.story({
@@ -176,8 +170,7 @@ export const StoppedAtBudget = meta.story({
 		}),
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("table"));
-		await expect(screen.getAllByText("Stopped at the budget")).toHaveLength(2);
+		await expectSettledVisible(await screen.findByText("Stopped at the budget"));
 		await expect(screen.getByText("The author describes the test.")).toBeVisible();
 	},
 });

@@ -44,7 +44,7 @@ class CompositionAdmissionsTest {
                 receipts,
                 mock(PublicHistoryContentSource.class),
                 mock(FeedbackCompositionService.class));
-        var request = new FeedbackPackage(List.of(), List.of(), false, null, null, null);
+        var request = new FeedbackPackage(List.of(), List.of(), false, null, null);
 
         assertThatThrownBy(() -> admissions.publishPackage(identity, request))
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);

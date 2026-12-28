@@ -5,8 +5,7 @@
 	"type": "module",
 	"imports": {
 		"#.storybook/preview": "./.storybook/preview.tsx",
-		"#screenshot-story": "./e2e/screenshots/story.ts",
-		"#screenshot/*": "./e2e/screenshots/*.ts"
+		"#screenshot-story": "./e2e/screenshots/story.ts"
 	},
 	"scripts": {
 		"dev": "vp dev",
@@ -44,7 +43,6 @@
 		"intl-messageformat": "12.2.0",
 		"lucide-react": "1.41.0",
 		"mdast-util-from-markdown": "2.1.0",
-		"monaco-editor": "0.56.0",
 		"motion": "13.5.1",
 		"react": "catalog:",
 		"react-dom": "catalog:",

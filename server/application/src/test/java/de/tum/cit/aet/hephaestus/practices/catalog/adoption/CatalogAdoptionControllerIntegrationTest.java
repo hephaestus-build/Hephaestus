@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryType;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.PracticeCatalogInstallationManager;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -176,7 +177,7 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
-    void shouldAdoptACatalogGroupsPracticesWithoutSending() {
+    void shouldAdoptACatalogGroupsPracticesWithNoModeSoTheyFollowTheGroup() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("adopt-group-mode", "Adopt", "adopt-org", AccountType.ORG, owner);
         var offer = catalog.effectiveCatalog().installableGroups().stream()
@@ -187,6 +188,7 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .orElseThrow();
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         groups.createGroup(ctx, offer.slug(), new GroupAttributes("Mine", null, null, null, null), true);
+        groups.setFeedbackMode(ctx, offer.slug(), FeedbackMode.OFF, null);
         var preview = client.get()
                 .uri(
                         "/workspaces/{workspace}/practice-catalog/adoption/groups/{slug}",
@@ -200,7 +202,7 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .jsonPath("$.practices[0].inheritedFeedbackMode")
                 .isEqualTo("OFF")
                 .jsonPath("$.practices[0].inheritedFeedbackModeSource")
-                .isEqualTo("PRACTICE")
+                .isEqualTo("GROUP")
                 .returnResult();
         client.post()
                 .uri(
@@ -221,7 +223,7 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 String.class,
                 workspace.getId(),
                 offer.slug());
-        assertThat(adoptedModes).isNotEmpty().containsOnly("OFF");
+        assertThat(adoptedModes).isNotEmpty().containsOnlyNulls();
         // The group was empty, so the adoption added every practice in it, with one audit row each.
         AuditedRequestCheck.acceptBulk(CatalogAdoptionController.class, "adoptGroup", adoptedModes.size());
     }
