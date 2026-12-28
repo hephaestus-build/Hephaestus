@@ -20,11 +20,14 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
@@ -89,11 +92,12 @@ public class ReviewInputFiles {
                     .put("workflow", name);
             var practiceText = new StringBuilder(definition.name()).append("\n\n");
             var about = definition.about();
+            var identities = value.putArray("identities");
             if (about == null || assignment.developerId() == null) value.putNull("person");
             else {
-                String role = about.name();
-                String person = nameOf(record, inputs, assignment, role);
-                value.putObject("person").put("role", role).put("name", person);
+                var person = personOf(record, inputs, assignment);
+                value.putObject("person").put("role", about.name()).put("name", person.name());
+                person.identities().forEach(identities::add);
             }
             practiceText.append(definition.criteria());
             if (!definition.reviewedBy().limits().isEmpty())
@@ -132,8 +136,8 @@ public class ReviewInputFiles {
         if (model != null && model.reasoningEffort() != null) {
             switch (model.reasoningEffort()) {
                 case LOW, MINIMAL -> efforts.add("low");
-                case MEDIUM -> efforts.add("medium");
-                case HIGH, XHIGH, MAX -> efforts.add("high");
+                case MEDIUM -> efforts.add("low").add("medium");
+                case HIGH, XHIGH, MAX -> efforts.add("low").add("medium").add("high");
                 case NONE -> {}
             }
         }
@@ -148,22 +152,46 @@ public class ReviewInputFiles {
         return Map.of(FILE, mapper.writeValueAsBytes(root));
     }
 
-    private String nameOf(JsonNode record, PreparedJobInputs inputs, ReviewAssignmentSnapshot practice, String role) {
-        if (role.equals("REVIEWER")) {
+    private record Person(String name, List<String> identities) {}
+
+    private Person personOf(JsonNode record, PreparedJobInputs inputs, ReviewAssignmentSnapshot practice) {
+        var role = Objects.requireNonNull(practice.practice().definition().about());
+        var item = practice.item().kind().value();
+        String account = String.valueOf(practice.developerId());
+        if (item.equals("chat.thread")) {
+            var identities = new LinkedHashSet<String>();
+            identities.add(account);
+            String name = role.name();
+            for (var message : record.path("messages")) {
+                if (!account.equals(message.path("accountId").asString())) continue;
+                String nativeAccount = message.path("author").asString("");
+                if (!nativeAccount.isBlank()) identities.add(nativeAccount);
+                name = message.path("authorName").asString(message.path("author").asString(name));
+            }
+            return new Person(name, List.copyOf(identities));
+        }
+        if (item.equals("scm.pull_request_review") && role.name().equals("REVIEWER")) {
             Path threads = inputs.filesOnDisk().get("context/review_threads.json");
-            if (threads != null)
-                return mapper.readTree(threads)
-                        .path("reviewRecipient")
-                        .path("author")
-                        .asString(role);
+            if (threads != null) {
+                var recipient = mapper.readTree(threads).path("reviewRecipient");
+                return new Person(
+                        recipient.path("author").asString(role.name()), identities(recipient, "authorId", "author"));
+            }
         }
-        if (practice.item().kind().value().equals("chat.thread")) {
-            String account = String.valueOf(practice.developerId());
-            for (var message : record.path("messages"))
-                if (account.equals(message.path("accountId").asString()))
-                    return message.path("author").asString(role);
+        if (item.startsWith("scm.")) {
+            if (role.name().equals("AUTHOR"))
+                return new Person(record.path("author").asString(role.name()), identities(record, "author_id", "author"));
+            if (role.name().equals("MERGER"))
+                return new Person(record.path("merged_by").asString(role.name()), identities(record, "merged_by_id", "merged_by"));
         }
-        return role.equals("AUTHOR") ? record.path("author").asString(role) : role;
+        return new Person(role.name().equals("AUTHOR") ? record.path("author").asString(role.name()) : role.name(), List.of());
+    }
+
+    private static List<String> identities(JsonNode person, String account, String login) {
+        return Stream.of(person.path(account).asString(""), person.path(login).asString(""))
+                .filter(value -> !value.isBlank())
+                .distinct()
+                .toList();
     }
 
     public void retainMetadata(ObjectNode capture, Map<String, byte[]> files) {

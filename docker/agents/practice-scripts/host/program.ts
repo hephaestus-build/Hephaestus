@@ -32,22 +32,28 @@ export interface ProgramRequest {
 	request: Request;
 	at?: string;
 	meta: Meta;
-	check: (answer: Json) => Promise<AnswerCheck>;
+	practiceMeta: Meta;
+	check: (answer: Json, normalized?: boolean) => Promise<AnswerCheck>;
+	session?: string;
+	branch?: string;
 	signal: AbortSignal;
 }
 
 interface ProgramActions {
 	signal: AbortSignal;
-	spent: () => number;
 	mark: (path: string) => void;
-	log: (line: string) => void;
+	log: (line: string, session?: string) => void;
+	markChange: (paths: readonly string[]) => void;
 	request: (request: ProgramRequest) => Promise<unknown>;
 	stop: (error: AttemptEndedError | AwayError) => void;
 }
 
 export async function runProgram(job: WorkflowJob, actions: ProgramActions): Promise<Json> {
 	actions.signal.throwIfAborted();
-	const process = forkedProgram({ execArgv: programFlags(readableRoots([])), timeoutMs: 0 });
+	const process = forkedProgram({
+		execArgv: programFlags(readableRoots([]), job.run === true),
+		timeoutMs: 0,
+	});
 	const closed = Promise.withResolvers<ProcessClose>();
 	const done = Promise.withResolvers<Json>();
 	const local = new AbortController();
@@ -79,22 +85,29 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	});
 	process.onError(fail);
 
-	async function ask(id: number, request: Request, place: string | undefined, declared: Meta) {
+	async function ask(
+		message: Extract<ReturnType<typeof workflowMessageSchema.parse>, { kind: "request" }>,
+		declared: Meta,
+	) {
+		const { id, request, at: place, session, branch } = message;
 		active.add(id);
 		try {
 			const value = await actions.request({
 				id,
 				request,
 				at: place,
-				meta: declared,
+				meta: message.meta ?? declared,
+				practiceMeta: declared,
+				session,
+				branch,
 				signal,
-				check: async (answer) => {
+				check: async (answer, normalized = false) => {
 					signal.throwIfAborted();
 					checkId += 1;
 					const check = checkId;
 					const reply = Promise.withResolvers<AnswerCheck>();
 					checks.set(check, reply.resolve);
-					process.send({ kind: "check", id: check, request: id, value: answer });
+					process.send({ kind: "check", id: check, request: id, value: answer, normalized });
 					return reply.promise;
 				},
 			});
@@ -105,7 +118,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					message: "The host response exceeds the workflow message limit.",
 				});
 			}
-			process.send({ kind: "reply", id, value, spent: actions.spent() });
+			process.send({ kind: "reply", id, value });
 		} catch (error) {
 			if (endsAttempt(error) || (job.root && request.op === "save")) {
 				fail(error);
@@ -142,19 +155,12 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					meta = message.meta;
 					break;
 				}
-				case "phase": {
-					if (meta?.phases.some(({ title }) => title === message.title) !== true) {
-						bad(`The phase ${message.title} is absent from meta.`);
-						return;
-					}
-					break;
-				}
 				case "request": {
 					if (meta === undefined || active.has(message.id) || active.size >= MAX_IN_FLIGHT) {
 						bad("The workflow sent too many requests or sent one before it started.");
 						return;
 					}
-					const task = ask(message.id, message.request, message.at, meta);
+					const task = ask(message, meta);
 					pending.add(task);
 					void (async () => {
 						try {
@@ -176,8 +182,12 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					actions.mark(message.path);
 					break;
 				}
+				case "change-read": {
+					actions.markChange(message.paths);
+					break;
+				}
 				case "log": {
-					actions.log(message.text);
+					actions.log(message.text, message.session);
 					break;
 				}
 				case "result": {

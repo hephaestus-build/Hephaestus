@@ -16,7 +16,24 @@ export type Json =
 	| { readonly [key: string]: Json };
 
 /** A source that a practice can declare, such as "scm.pull-request.diff". */
-export type Source = string;
+export const SOURCES = [
+	"scm.pull-request.core",
+	"scm.pull-request.checks",
+	"scm.pull-request.diff",
+	"scm.pull-request.comments",
+	"scm.repository.tree",
+	"scm.issue.core",
+	"scm.issue.comments",
+	"docs.document.core",
+	"slack.conversation.thread",
+	"scm.linked-work-items",
+	"scm.review-threads",
+	"scm.general-review-comments",
+	"team.work.elements",
+	"team.work.supporting",
+	"design.work.elements",
+] as const;
+export type Source = (typeof SOURCES)[number];
 
 export type ModelChoice = "quick" | "strong";
 export type Effort = "low" | "medium" | "high";
@@ -59,7 +76,7 @@ export interface AgentOptions {
 	phase?: string;
 	/** Default "strong". Without a quick model, the strong one serves both. */
 	model?: ModelChoice;
-	/** Default "medium". The host takes the nearest that the model knows. */
+	/** Default: what the settings chose, which is also the most. The host takes the nearest that the model knows. */
 	effort?: Effort;
 	/** The host adds the text with its line numbers, marked as captured work. */
 	work?: Part | readonly Part[];

@@ -1,34 +1,37 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { createHash } from "node:crypto";
 
-import type { Part } from "../lib/workflow.ts";
+import type { Part, Source } from "../lib/workflow.ts";
 
 export function contextSize(tokens: number) {
 	// Use three bytes per token. Keep 40% of the context for tools and the answer.
 	const bytes = tokens * 3;
 	return {
-		part: Math.max(20_000, Math.min(120_000, Math.floor(bytes / 3))),
+		part: Math.min(200_000, Math.floor(bytes / 2)),
 		prompt: Math.floor(bytes * 0.6),
 	};
 }
 
 export interface Section {
 	path: string;
-	source: string;
+	source: Source;
 	title: string;
+	file?: string;
 	start: number;
 	lines: string[];
 }
 
 interface Piece {
 	path: string;
-	source: string;
+	source: Source;
 	key: string;
+	file: string;
 	title: string;
 	text: string;
 }
 
 export interface PackedPart extends Part {
+	id: string;
 	pieces: readonly Piece[];
 }
 
@@ -86,7 +89,14 @@ function* split(section: Section, limit: number): Generator<Piece> {
 			.update(JSON.stringify([section.source, section.start, sequence, body]))
 			.digest("hex");
 		sequence += 1;
-		return { path: section.path, source: section.source, title: heading, key, text: body };
+		return {
+			path: section.path,
+			file: section.file ?? section.path,
+			source: section.source,
+			title: heading,
+			key,
+			text: body,
+		};
 	}
 	for (const row of numbered(section, limit - headerBytes)) {
 		const bytes = Buffer.byteLength(row);
@@ -119,6 +129,7 @@ export function packParts(sections: readonly Section[], limit: number): PackedPa
 				.digest("hex"),
 			title: titles.length === 1 ? first.title : `${first.title} and ${titles.length - 1} more`,
 			sources: [...new Set(pieces.map((piece) => piece.source))],
+			paths: [...new Set(pieces.map((piece) => piece.file))],
 			characters: pieces.reduce((sum, piece) => sum + piece.text.length, 0),
 			pieces,
 		});

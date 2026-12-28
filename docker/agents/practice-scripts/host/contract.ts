@@ -1,6 +1,6 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 /* oxlint-disable eslint/max-classes-per-file -- Both terminal errors belong to the host contract. */
-import type { Evidence, Result } from "../lib/result.ts";
+import type { Evidence, EvidenceQuote, Result } from "../lib/result.ts";
 /**
  * What the host of the workflows needs from outside: a server and agents. The review sandbox gives it the gateway of the
  * server and Pi sessions. A measurement gives it a folder and any function that calls a model.
@@ -38,13 +38,21 @@ export interface ReviewModel {
 	/** Part of the key of a call: another model is another question. */
 	id: string;
 	contextTokens: number;
-	/** What the model knows. Empty: the host sends none. */
+	/**
+	 * From the lowest to the one that the settings chose, which is also the default. An author can ask for less, not for
+	 * more. Empty when the model knows none: the host then sends none.
+	 */
 	efforts: readonly Effort[];
 }
 
 export interface ReviewPractice extends Practice {
 	/** The entry in `workflows`: "default", or the practice's own. */
 	workflow: string;
+	/**
+	 * How the captured records name the person of the review: account ids first, then logins. `mine` compares these and never
+	 * a display name. No author sees them.
+	 */
+	identities: readonly string[];
 	/** Tokens: what the review had at its start, divided by its practices. The same in each attempt. Null without a limit. */
 	budget: number | null;
 }
@@ -169,7 +177,10 @@ export interface Server {
 	/** `PUT …/review/calls/{id}/log`: all lines of this workflow so far. */
 	log: (id: string, lines: readonly { at: number; text: string }[]) => Promise<void>;
 	/** `POST …/review/evidence`: rule R1, the places in the order of the values. */
-	evidence: (practice: string, values: readonly Evidence[]) => Promise<readonly CheckedEvidence[]>;
+	evidence: (
+		practice: string,
+		values: readonly EvidenceQuote[],
+	) => Promise<readonly CheckedEvidence[]>;
 	/**
 	 * `POST …/review/results/check`: rules R2 and R3 on a result in an answer, and the search for a `missing` in the
 	 * repository. All reasons in one text, or undefined. Rule R4 is only in `save`: no agent can repair it.

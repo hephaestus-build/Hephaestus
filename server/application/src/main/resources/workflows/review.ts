@@ -1,17 +1,15 @@
-import { parallel, phase, workflow, type Practice, type Result } from "@hephaestus/workflow";
-import { save } from "@hephaestus/workflow/review";
+import { parallel, review, save, type Practice } from "@hephaestus/workflow/review";
 
-export const meta = { name: "Review", phases: [{ title: "Practices" }] };
+export const meta = { name: "Review", phases: [{ title: "Practices" }, { title: "Feedback" }] };
 
-export default async function review({ practices }: { practices: Practice[] }) {
-	phase("Practices");
+export default async function reviewPractices({ practices }: { practices: Practice[] }) {
 	await parallel(
 		practices.map((practice) => async () => {
-			let answer: Result | Error;
+			let answer: unknown;
 			try {
-				answer = await workflow<Result>(practice.workflow, { practice: { ...practice } });
+				answer = await review(practice, { phase: "Practices" });
 			} catch (error) {
-				answer = error instanceof Error ? error : new Error(String(error));
+				answer = error;
 			}
 			await save(practice, answer);
 		}),

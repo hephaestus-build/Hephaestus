@@ -1,42 +1,68 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.ts";
-import { evidence, result, type Evidence } from "../lib/result.ts";
+import { errorWith } from "../lib/core/workflow-failure.ts";
+import { quote, result, type EvidenceQuote } from "../lib/result.ts";
 import type { Json, Practice } from "../lib/workflow.ts";
-import type { Server, SourcesRead } from "./contract.ts";
+import type { Server } from "./contract.ts";
 import type { PackedPart } from "./parts.ts";
 
+/** The journal can trace a place to a call of this practice. The model never gets that id. */
+export function keepOrigins(value: Json, calls?: ReadonlySet<string>): Json {
+	if (Array.isArray(value)) {
+		return value.map((item: Json) => keepOrigins(item, calls));
+	}
+	if (value === null || typeof value !== "object") {
+		return value;
+	}
+	const isPlace = quote.safeParse(value).success;
+	return Object.fromEntries(
+		Object.entries(value).flatMap(([key, item]: [string, Json]) =>
+			isPlace && key === "from" && (typeof item !== "string" || calls?.has(item) !== true)
+				? []
+				: [[key, keepOrigins(item, calls)]],
+		),
+	);
+}
+
 function block(name: string, value: string): string {
-	let tag: string;
+	let round = 0;
+	let mark: string;
 	do {
-		tag = `${name}-${randomUUID()}`;
-	} while (value.includes(tag));
-	return `<${tag}>\n${value}\n</${tag}>`;
+		mark = createHash("sha256").update(value).update(String(round)).digest("hex").slice(0, 24);
+		round += 1;
+	} while (value.includes(mark));
+	return `<${name} ${mark}>\n${value}\n</${name} ${mark}>`;
 }
 
 export function promptFor(
 	prompt: string,
 	parts: readonly PackedPart[],
 	data: Json | undefined,
-	about: Practice["about"],
+	about: Practice["person"],
 	schema: boolean,
 	gaps: readonly string[],
 	maxBytes: number,
 ) {
-	const person = about === null ? "" : block("review-person", JSON.stringify(about));
+	const person = about === null ? "" : JSON.stringify({ person: about });
 	const material = parts.map(({ pieces }) => pieces.map(({ text }) => text).join("\n")).join("\n");
-	const workBlock = material === "" ? "" : block("captured-work", material);
-	const dataBlock = data === undefined ? "" : block("prior-data", JSON.stringify(data));
+	const workBlock = material === "" ? "" : block("work", material);
+	const dataText = data === undefined ? "" : JSON.stringify(keepOrigins(data));
+	const dataMaterial = [person, dataText].filter(Boolean).join("\n");
+	const gapText = gaps.join("\n");
+	const dataBlock = [dataMaterial, gapText].filter(Boolean).join("\n");
+	const markedData = dataBlock === "" ? "" : block("data", dataBlock);
 	const taskBytes = Buffer.byteLength(prompt);
 	const personBytes = Buffer.byteLength(person);
 	const workBytes = Buffer.byteLength(workBlock);
-	const dataBytes = Buffer.byteLength(dataBlock);
-	const total = taskBytes + personBytes + workBytes + dataBytes;
+	const dataBytes = Buffer.byteLength(dataText);
+	const total = taskBytes + workBytes + Buffer.byteLength(markedData);
 	if (total > maxBytes) {
-		throw new Error(
-			`The prompt uses ${total} bytes. The limit is ${maxBytes}. Task: ${taskBytes}, person: ${personBytes}, work: ${workBytes}, data: ${dataBytes}.`,
-		);
+		throw errorWith({
+			reason: "LIMIT",
+			message: `The prompt uses ${total} bytes. The limit is ${maxBytes}. Task: ${taskBytes}, person: ${personBytes}, work: ${workBytes}, data: ${dataBytes}.`,
+		});
 	}
 	const system = `You review captured work for Hephaestus.
 Read the task and the captured work that is relevant to it.
@@ -51,20 +77,10 @@ For a change, cite the source file and its line from the hunk.
 If the change removes a quoted line, set removed to true.
 When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
+	const finish = schema ? "Finish by calling the answer tool." : "Finish with your answer in text.";
 	return {
-		system,
-		prompt: [
-			prompt,
-			person,
-			gaps.length === 0
-				? ""
-				: `Hephaestus could not read all of the work. Never call something missing that can be in these gaps:\n${gaps.map((gap) => `- ${gap}`).join("\n")}`,
-			workBlock,
-			dataBlock,
-			schema ? "Finish by calling the answer tool." : "Finish with your answer in text.",
-		]
-			.filter(Boolean)
-			.join("\n\n"),
+		system: `${system}\n${finish}`,
+		prompt: [workBlock, markedData, prompt].filter(Boolean).join("\n\n"),
 	};
 }
 
@@ -72,18 +88,27 @@ export async function verifyEvidence(
 	server: Server,
 	practice: string,
 	value: Json,
+	row: string,
 ): Promise<{ accepted: Json } | { refused: string }> {
-	const values: Evidence[] = [];
+	const values: EvidenceQuote[] = [];
 	type EvidenceAt =
-		| { index: number }
+		| { index: number; fields: Map<string, EvidenceAt> }
 		| { object: Map<string, EvidenceAt> }
 		| { array: EvidenceAt[] }
 		| { value: Json };
 	function collect(item: Json): EvidenceAt {
-		const parsed = evidence.safeParse(item);
+		const parsed = quote.safeParse(item);
 		if (parsed.success) {
 			values.push(parsed.data);
-			return { index: values.length - 1 };
+			const index = values.length - 1;
+			const fields = new Map(
+				Object.entries(item ?? {}).flatMap(([key, child]: [string, Json]) =>
+					["path", "line", "quote", "removed", "added", "from"].includes(key)
+						? []
+						: [[key, collect(child)]],
+				),
+			);
+			return { index, fields };
 		}
 		if (Array.isArray(item)) {
 			return { array: item.map(collect) };
@@ -117,8 +142,16 @@ export async function verifyEvidence(
 			if (check === undefined || !("place" in check)) {
 				throw new Error("The server returned no evidence place.");
 			}
-			const { path, line, quote, removed } = check.place;
-			return { path, line, quote, ...(removed ? { removed } : {}) };
+			const { path, line, quote: text, removed, added } = check.place;
+			return {
+				...Object.fromEntries([...node.fields].map(([key, child]) => [key, rewrite(child)])),
+				path,
+				line,
+				quote: text,
+				added,
+				from: row,
+				...(removed ? { removed } : {}),
+			};
 		}
 		if ("object" in node) {
 			return Object.fromEntries([...node.object].map(([key, child]) => [key, rewrite(child)]));
@@ -135,12 +168,13 @@ export async function answerTo(options: {
 	value: Json;
 	result: boolean;
 	practice: string;
+	row: string;
 	server: Server;
 	size: number;
-	read: () => SourcesRead;
-	validate: (value: Json) => Promise<AnswerCheck>;
+	searched: readonly string[];
+	validate: (value: Json, normalized?: boolean) => Promise<AnswerCheck>;
 }): Promise<{ accepted: Json } | { refused: string }> {
-	const { value, size, validate, server, practice, read } = options;
+	const { value, size, validate, server, practice, searched } = options;
 	const answer = json.safeParse(value);
 	if (!answer.success) {
 		return { refused: "Give a JSON answer." };
@@ -154,16 +188,17 @@ export async function answerTo(options: {
 	if (author.malformed !== undefined) {
 		return { refused: author.malformed };
 	}
-	const checked = await verifyEvidence(server, practice, value);
-	const reasons = author.refused === undefined ? [] : [author.refused];
+	const checked = await verifyEvidence(server, practice, value, options.row);
 	if ("refused" in checked) {
-		reasons.push(checked.refused);
-		return { refused: reasons.join("\n") };
+		return checked;
 	}
+	const validated = await validate(checked.accepted, true);
+	const reason = validated.malformed ?? validated.refused;
+	const reasons = reason === undefined ? [] : [reason];
 	if (options.result) {
 		const parsed = result.safeParse(checked.accepted);
 		if (parsed.success) {
-			const refused = await server.check(practice, parsed.data, read());
+			const refused = await server.check(practice, parsed.data, searched);
 			if (refused !== undefined) {
 				reasons.push(refused);
 			}
