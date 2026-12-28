@@ -42,6 +42,7 @@ async function folder(t: TestContext) {
 			name: "Test issue",
 			item: {},
 			scope: "ITEM",
+			trial: false,
 			practices: [],
 			workflows: {},
 			review: {
