@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -447,8 +448,9 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         """, nativeQuery = true)
     List<TeamRow> findTeams(@Param("workspace") long workspace, @Param("organizationId") long organizationId);
 
-    default List<ActivityTeamDTO> teams(long workspace, long organizationId) {
+    default List<ActivityTeamDTO> teams(long workspace, long organizationId, Set<Long> excluded) {
         return findTeams(workspace, organizationId).stream()
+                .filter(row -> !excluded.contains(row.getId()))
                 .map(row -> new ActivityTeamDTO(row.getId(), row.getKey(), row.getName(), row.getParentId()))
                 .toList();
     }
