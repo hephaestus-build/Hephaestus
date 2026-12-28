@@ -268,6 +268,7 @@ export const orbitDetails: AdminWorkspaceDetails = {
 	sharedModels: [courseModel],
 	integrations: [
 		{ kind: "GITHUB", state: "ACTIVE", problems: [], refused: false },
+		{ kind: "OUTLINE", state: "ACTIVE", problems: [], refused: false },
 		{
 			kind: "SLACK",
 			state: "ACTIVE",

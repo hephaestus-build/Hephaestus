@@ -546,18 +546,11 @@ const courseGroups = [
 	...new Map(coursePractices.map(({ group }) => [group.slug, group])).values(),
 ].filter(({ slug }) => !catalog.groups.some((group) => group.slug === slug));
 const studioKind = {
-	kind: ITEM_KIND.teamBoard,
-	label: itemKindLabel(ITEM_KIND.teamBoard, 1),
+	kind: ITEM_KIND.board,
+	label: itemKindLabel(ITEM_KIND.board, 1),
 	events: [],
 	aboutRoles: [],
-	readSources: [
-		{
-			source: "team.work.elements",
-			label: "Submitted board",
-			needs: ["REQUIRED", "COMPLETE", "OPTIONAL"],
-			citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
-		},
-	],
+	readSources: [],
 	reviewOnStateDimensions: [],
 	scanSupported: false,
 	feedbackOnWork: false,
@@ -583,7 +576,7 @@ const extendedCatalog = {
 	practices: [
 		...catalog.practices,
 		...coursePractices.map((practice, position) => {
-			const isTeamBoard = practice.itemKind === studioKind.kind;
+			const isBoard = practice.itemKind === studioKind.kind;
 			return catalogPractice({
 				slug: practice.slug,
 				kind: practice.itemKind,
@@ -599,16 +592,11 @@ const extendedCatalog = {
 						guide: null,
 						visual: null,
 					},
-					about: isTeamBoard ? null : "AUTHOR",
-					reviewOn: { events: isTeamBoard ? [] : ["docs.document.updated"], state: {} },
+					about: isBoard ? null : "AUTHOR",
+					reviewOn: { events: isBoard ? [] : ["docs.document.updated"], state: {} },
 					reads: {
 						contract: MOCK_SOURCE_CONTRACT,
-						sources: [
-							{
-								source: isTeamBoard ? "team.work.elements" : "docs.document.core",
-								need: "REQUIRED",
-							},
-						],
+						sources: isBoard ? [] : [{ source: "docs.document.core", need: "REQUIRED" }],
 					},
 					reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 					lineNotes: false,
