@@ -145,10 +145,7 @@ function ChangedElsewhere(args: WorkspaceOnboardingSettingsPageProps) {
  * A requirement on an unavailable link stays clearable, so an owner is never locked into a broken
  * integration; only requiring a broken one is out of reach.
  *
- * The switch is a one-way door on purpose, and its description says so: the first time it is on,
- * the server latches the AI choice as required, and turning the page off afterwards hides the only
- * place a member can answer. The info alert is that latch made visible. An owner-authored welcome
- * text was tried and dropped: Hephaestus introduces the page, and words nobody maintains go stale.
+ * The form keeps its draft while the owner chooses required accounts. Save and discard apply to both.
  *
  * "Configure AI models" sits beside the switch although it edits nothing here: what a member can
  * accept is decided by the data handling each of this workspace's models declares, and declaring

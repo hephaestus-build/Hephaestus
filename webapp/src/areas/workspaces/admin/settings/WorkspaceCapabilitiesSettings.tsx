@@ -8,22 +8,13 @@ import {
 	MinusIcon,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { Section } from "@/components/patterns/page/Section";
+import { SettingGroup, SettingRow } from "@/components/patterns/forms/SettingGroup";
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { integrationDetail } from "@/lib/provider/integration-details";
 
 import { InlineLink } from "@/components/ui/inline-link";
-import {
-	ItemGroup,
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemMedia,
-	ItemTitle,
-} from "@/components/ui/item";
 
 export interface WorkspaceCapabilitiesSettingsProps {
 	workspaceSlug: string;
@@ -79,89 +70,79 @@ export function WorkspaceCapabilitiesSettings({
 		</InlineLink>
 	);
 	return (
-		<Section size="lg" title="Capabilities">
-			<ItemGroup variant="outline" render={<ul />}>
-				<Capability
-					icon={<Activity />}
-					title="Activity"
-					status={<StatusBadge def={CAPABILITY_STATUS.AVAILABLE} />}
-					description={CAPABILITY_STATUS.AVAILABLE.description}
-				>
-					{service.repositorySettings === true ? (
-						<div className="mt-1 grid gap-2 text-sm text-muted-foreground">
-							<div>
-								Show or hide members in{" "}
-								<InlineLink
-									tone="prose"
-									render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
-								>
-									{PAGE_LABELS.members}
-								</InlineLink>
-								, and teams or {service.resource.many} in{" "}
-								<InlineLink
-									tone="prose"
-									render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
-								>
-									{PAGE_LABELS["team-setup"]}
-								</InlineLink>
-								.
-							</div>
-							<div>
-								Hide nonmembers in {activity}. Show them again in{" "}
-								<InlineLink
-									tone="prose"
-									render={
-										<Link
-											to="/w/$workspaceSlug/settings"
-											params={{ workspaceSlug }}
-											hash="hidden-people"
-										/>
-									}
-								>
-									Hidden people
-								</InlineLink>
-								.
-							</div>
-						</div>
-					) : (
-						activity
-					)}
-				</Capability>
-				<Capability
-					icon={<Compass />}
-					title="Practice reviews"
-					status={<StatusBadge def={reviews} />}
-					description={reviews.description}
-					action={
-						<CapabilityLink
-							link={
-								<Link to="/w/$workspaceSlug/admin/practices/review" params={{ workspaceSlug }} />
-							}
+		<SettingGroup title="Capabilities" list>
+			<Capability
+				icon={<Activity />}
+				title="Activity"
+				status={<StatusBadge def={CAPABILITY_STATUS.AVAILABLE} />}
+				description={CAPABILITY_STATUS.AVAILABLE.description}
+				action={activity}
+			>
+				{service.repositorySettings === true ? (
+					<>
+						Manage visibility in{" "}
+						<InlineLink
+							tone="prose"
+							render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
 						>
-							{PAGE_LABELS["review-settings"]}
-						</CapabilityLink>
-					}
-				/>
-				<Capability
-					icon={<MessagesSquare />}
-					title="Ask Hephaestus"
-					description="Set up a conversation model so members can ask Hephaestus for help. Each member’s AI choice still applies."
-					action={
-						<CapabilityLink
-							link={
+							{PAGE_LABELS.members}
+						</InlineLink>{" "}
+						and{" "}
+						<InlineLink
+							tone="prose"
+							render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
+						>
+							{PAGE_LABELS["team-setup"]}
+						</InlineLink>
+						. Restore nonmembers in{" "}
+						<InlineLink
+							tone="prose"
+							render={
 								<Link
-									to="/w/$workspaceSlug/models"
+									to="/w/$workspaceSlug/settings"
 									params={{ workspaceSlug }}
-									search={{ purpose: "CONVERSATION" }}
+									hash="hidden-people"
 								/>
 							}
 						>
-							AI models
-						</CapabilityLink>
-					}
-				/>
-			</ItemGroup>
-		</Section>
+							Hidden people
+						</InlineLink>
+						.
+					</>
+				) : null}
+			</Capability>
+			<Capability
+				icon={<Compass />}
+				title="Practice reviews"
+				status={<StatusBadge def={reviews} />}
+				description={reviews.description}
+				action={
+					<CapabilityLink
+						link={<Link to="/w/$workspaceSlug/admin/practices/review" params={{ workspaceSlug }} />}
+					>
+						{PAGE_LABELS["review-settings"]}
+					</CapabilityLink>
+				}
+			/>
+			<Capability
+				icon={<MessagesSquare />}
+				title="Ask Hephaestus"
+				description="Choose a conversation model. Each member’s AI choice applies."
+				action={
+					<CapabilityLink
+						link={
+							<Link
+								to="/w/$workspaceSlug/models"
+								params={{ workspaceSlug }}
+								search={{ purpose: "CONVERSATION" }}
+							/>
+						}
+					>
+						AI models
+					</CapabilityLink>
+				}
+			/>
+		</SettingGroup>
 	);
 }
 
@@ -181,20 +162,19 @@ function Capability({
 	action?: ReactNode;
 }) {
 	return (
-		<Item render={<li />} variant="row">
-			<ItemMedia variant="icon" className="text-muted-foreground" aria-hidden>
-				{icon}
-			</ItemMedia>
-			<ItemContent>
-				<ItemTitle>
-					{title}
-					{status}
-				</ItemTitle>
-				<ItemDescription>{description}</ItemDescription>
-				{children}
-			</ItemContent>
-			{action !== undefined && <ItemActions>{action}</ItemActions>}
-		</Item>
+		<SettingRow
+			role="listitem"
+			media={icon}
+			label={title}
+			badge={status}
+			description={
+				<>
+					{description} {children}
+				</>
+			}
+		>
+			{action}
+		</SettingRow>
 	);
 }
 

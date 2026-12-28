@@ -1,20 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { Section } from "@/components/patterns/page/Section";
+import {
+	SettingGroup,
+	SettingRow,
+	SettingSkeleton,
+} from "@/components/patterns/forms/SettingGroup";
 
 import type { UserInfo } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import {
-	ItemGroup,
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemTitle,
-} from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 import { integrationDetail } from "@/lib/provider/integration-details";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -48,8 +43,7 @@ export function WorkspaceHiddenPeopleSettings({
 }: WorkspaceHiddenPeopleSettingsProps) {
 	const service = integrationDetail(provider);
 	return (
-		<Section
-			size="lg"
+		<SettingGroup
 			title="Hidden people"
 			description={
 				<>
@@ -74,20 +68,7 @@ export function WorkspaceHiddenPeopleSettings({
 				</>
 			}
 		>
-			{state.status === "loading" && (
-				<ItemGroup variant="outline" render={<ul />} aria-busy="true" aria-hidden="true">
-					<Item render={<li />} variant="row">
-						<Skeleton className="size-8 rounded-full" />
-						<ItemContent>
-							<Skeleton className="h-4 w-32" />
-							<Skeleton className="h-3 w-20" />
-						</ItemContent>
-						<ItemActions>
-							<Skeleton className="h-8 w-24" />
-						</ItemActions>
-					</Item>
-				</ItemGroup>
-			)}
+			{state.status === "loading" && <SettingSkeleton aria-busy="true" aria-hidden="true" />}
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
@@ -100,33 +81,32 @@ export function WorkspaceHiddenPeopleSettings({
 				<QueryErrorAlert title="Hidden people may be out of date" {...state.refreshFailure} />
 			)}
 			{state.status === "ready" && state.people.length === 0 && (
-				<p className="text-sm text-muted-foreground">No hidden nonmembers.</p>
+				<p className="py-3 text-sm text-muted-foreground">No hidden nonmembers.</p>
 			)}
 			{state.status === "ready" && state.people.length > 0 && (
-				<ItemGroup variant="outline" render={<ul />}>
+				<div role="list" className="divide-y">
 					{state.people.map((person) => (
-						<Item key={person.id} render={<li />} variant="row">
-							<PersonAvatar person={person} />
-							<ItemContent>
-								<ItemTitle>{person.name}</ItemTitle>
-								<ItemDescription>{person.login}</ItemDescription>
-							</ItemContent>
-							<ItemActions>
-								<Button
-									pending={restoring === person.id}
-									variant="outline"
-									size="sm"
-									disabled={restoring !== undefined}
-									focusableWhenDisabled
-									onClick={() => onShowAgain(person.id)}
-								>
-									Show again
-								</Button>
-							</ItemActions>
-						</Item>
+						<SettingRow
+							role="listitem"
+							key={person.id}
+							media={<PersonAvatar person={person} />}
+							label={person.name}
+							description={person.login}
+						>
+							<Button
+								pending={restoring === person.id}
+								variant="outline"
+								size="sm"
+								disabled={restoring !== undefined}
+								focusableWhenDisabled
+								onClick={() => onShowAgain(person.id)}
+							>
+								Show again
+							</Button>
+						</SettingRow>
 					))}
-				</ItemGroup>
+				</div>
 			)}
-		</Section>
+		</SettingGroup>
 	);
 }

@@ -1,18 +1,13 @@
-import { Section } from "@/components/patterns/page/Section";
+import {
+	SettingGroup,
+	SettingRow,
+	SettingSkeleton,
+} from "@/components/patterns/forms/SettingGroup";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
-import {
-	ItemGroup,
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemTitle,
-} from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime } from "@/lib/dates";
 
 /** One connected MCP client, as the workspace's admins see it. */
@@ -73,24 +68,11 @@ export function WorkspaceMcpClientGrantsSection({
 	onRevoke,
 }: WorkspaceMcpClientGrantsSectionProps) {
 	return (
-		<Section
-			size="lg"
+		<SettingGroup
 			title="Connected MCP clients"
-			description="An admin connected these clients to the workspace. Disconnect a client to end its access immediately. To change its permissions, disconnect it and connect it again."
+			description="Disconnect a client to end access immediately. Reconnect it to change permissions."
 		>
-			{state.status === "loading" && (
-				<ItemGroup variant="outline" render={<ul />} aria-busy="true" aria-hidden="true">
-					<Item render={<li />} variant="row">
-						<ItemContent>
-							<Skeleton className="h-4 w-32" />
-							<Skeleton className="h-3 w-56" />
-						</ItemContent>
-						<ItemActions>
-							<Skeleton className="h-8 w-24" />
-						</ItemActions>
-					</Item>
-				</ItemGroup>
-			)}
+			{state.status === "loading" && <SettingSkeleton aria-busy="true" aria-hidden="true" />}
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
@@ -108,54 +90,55 @@ export function WorkspaceMcpClientGrantsSection({
 					{...state.refreshFailure}
 				/>
 			)}
-			{state.status === "ready" && (grants.length === 0 || address !== undefined) && (
-				<div className="space-y-2 text-sm text-muted-foreground">
-					{grants.length === 0 && <p>No client is connected.</p>}
-					{address !== undefined && (
-						<div className="flex items-center gap-2">
-							<code className="wrap-anywhere">{address}</code>
-							<CopyButton value={address} aria-label="Copy MCP address" />
-						</div>
-					)}
-				</div>
+			{state.status === "ready" && grants.length === 0 && (
+				<p className="py-3 text-sm text-muted-foreground">No client is connected.</p>
+			)}
+			{address !== undefined && (
+				<SettingRow
+					label="MCP address"
+					description={<code className="wrap-anywhere">{address}</code>}
+				>
+					<CopyButton value={address} aria-label="Copy MCP address" />
+				</SettingRow>
 			)}
 			{state.status === "ready" && grants.length > 0 && (
-				<ItemGroup variant="outline" render={<ul />}>
+				<div role="list" className="divide-y">
 					{grants.map((grant) => (
-						<Item key={grant.id} render={<li />} variant="row">
-							<ItemContent>
-								<ItemTitle>{grant.clientHost}</ItemTitle>
-								{/* Outside the clamped description, so a long name never hides what the client may do. */}
-								<p className="text-sm font-medium">{allowedWords(grant.scopes)}</p>
-								<ItemDescription>
-									Calls itself {grant.clientName}. Allowed by {grant.approvedBy}
-									{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.
-								</ItemDescription>
-								{/* Outside the clamped description, so a long name never hides when the access ends. */}
-								<p className="text-sm text-muted-foreground">
-									{grant.lastUsedAt !== undefined &&
-										`Last used ${formatDateTime(grant.lastUsedAt)}. `}
-									Lapses on {formatDate(grant.expiresAt)} if unused.
-									{grant.passkeyBacked && " Confirmed with a passkey."}
-								</p>
-							</ItemContent>
-							<ItemActions>
-								<Button
-									pending={revokingId === grant.id}
-									variant="outline"
-									size="sm"
-									disabled={revokingId !== undefined}
-									focusableWhenDisabled
-									aria-label={`Disconnect ${grant.clientHost}`}
-									onClick={() => onRevoke(grant.id)}
-								>
-									Disconnect
-								</Button>
-							</ItemActions>
-						</Item>
+						<SettingRow
+							role="listitem"
+							key={grant.id}
+							label={grant.clientHost}
+							description={
+								<>
+									<p>{allowedWords(grant.scopes)}</p>
+									<p>
+										Calls itself {grant.clientName}. Allowed by {grant.approvedBy}
+										{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.
+									</p>
+									<p className="text-sm text-muted-foreground">
+										{grant.lastUsedAt !== undefined &&
+											`Last used ${formatDateTime(grant.lastUsedAt)}. `}
+										Lapses on {formatDate(grant.expiresAt)} if unused.
+										{grant.passkeyBacked && " Confirmed with a passkey."}
+									</p>
+								</>
+							}
+						>
+							<Button
+								pending={revokingId === grant.id}
+								variant="outline"
+								size="sm"
+								disabled={revokingId !== undefined}
+								focusableWhenDisabled
+								aria-label={`Disconnect ${grant.clientHost}`}
+								onClick={() => onRevoke(grant.id)}
+							>
+								Disconnect
+							</Button>
+						</SettingRow>
 					))}
-				</ItemGroup>
+				</div>
 			)}
-		</Section>
+		</SettingGroup>
 	);
 }

@@ -16,10 +16,9 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("On")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Reviews: Settings" })).toHaveAttribute(
-			"href",
-			"/w/ase/admin/practices/review",
-		);
+		await expect(
+			canvas.getByRole("link", { name: "Settings: Reviews and feedback" }),
+		).toHaveAttribute("href", "/w/ase/admin/practices/review");
 		await expect(canvas.getByRole("link", { name: "AI models" })).toHaveAttribute(
 			"href",
 			"/w/ase/models?purpose=CONVERSATION",

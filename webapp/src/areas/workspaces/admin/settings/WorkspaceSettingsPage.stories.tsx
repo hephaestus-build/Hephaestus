@@ -7,7 +7,9 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 
+import { WorkspaceOnboardingSettingsPage } from "@/areas/workspaces/admin/onboarding/WorkspaceOnboardingSettingsPage";
 import { WorkspaceNameSettings } from "./WorkspaceNameSettings";
+import { WorkspaceSetupLinks } from "./WorkspaceSetupLinks";
 import { WorkspaceSuspendSettings } from "./WorkspaceSuspendSettings";
 
 import {
@@ -82,9 +84,68 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	decorators: [withSettingsTab("workspace-settings", "ase")],
+	args: {
+		firstVisit: (
+			<WorkspaceOnboardingSettingsPage
+				embedded
+				workspaceSlug="ase"
+				state={{
+					status: "ready",
+					settings: { enabled: true, revision: 1, requiredConnectionIds: [1] },
+					links: [
+						{
+							connectionId: 1,
+							displayName: "Slack",
+							providerType: "SLACK",
+							teamName: "Engineering",
+							required: true,
+							available: true,
+							linked: true,
+						},
+					],
+					submission: { status: "idle" },
+					onSave: fn(async () => undefined),
+				}}
+			/>
+		),
+		showSetup: (
+			<WorkspaceSetupLinks
+				workspaceSlug="ase"
+				notices={{ status: "ready", open: 1 }}
+				setup={{
+					status: "ready",
+					facts: {
+						repositories: { status: "synced", repositories: 12 },
+						practiceReviews: { status: "on", automatic: true, onRequest: true },
+						practices: { status: "known", chosen: 5 },
+						reviewModel: { status: "known", serves: true },
+						feedbackMode: {
+							status: "known",
+							automatic: 2,
+							onRequest: 0,
+							off: 3,
+							automaticWorkCopyOff: 0,
+							defaultMode: "AUTOMATIC",
+							defaultModeChosen: false,
+							defaultWorkCopyEnabled: true,
+						},
+						firstReview: { status: "done" },
+					},
+				}}
+			/>
+		),
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Publish the page" })).not.toBeChecked();
-		await canvas.findByRole("button", { name: /^delete workspace$/iu });
+		await expect(canvas.getByRole("checkbox", { name: "Slack" })).toBeChecked();
+		await expect(canvas.getByRole("link", { name: "Setup" })).toHaveAttribute(
+			"href",
+			"/w/ase/overview#setup-summary",
+		);
+		const danger = within(canvas.getByRole("region", { name: "Suspend or delete" }));
+		await expect(danger.getByRole("button", { name: "Suspend workspace" })).toBeVisible();
+		await expect(danger.getByRole("button", { name: "Delete workspace" })).toBeVisible();
+		await expect(canvas.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
 	},
 });
 

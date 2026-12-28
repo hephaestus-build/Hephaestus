@@ -1,9 +1,8 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 
-import { Section } from "@/components/patterns/page/Section";
+import { SettingGroup, SettingField } from "@/components/patterns/forms/SettingGroup";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
 interface WorkspaceNameSettingsProps {
@@ -19,13 +18,12 @@ export function WorkspaceNameSettings({
 	error,
 	onSave,
 }: WorkspaceNameSettingsProps) {
-	const inputId = useId();
 	const [draft, setDraft] = useState(displayName);
 	const name = draft.trim();
 	const changed = name.length > 0 && name !== displayName;
 
 	return (
-		<Section size="lg" title="Name">
+		<SettingGroup title="Name" titleHidden>
 			<form
 				className="space-y-3"
 				onSubmit={(event) => {
@@ -35,29 +33,28 @@ export function WorkspaceNameSettings({
 					}
 				}}
 			>
-				<Field>
-					<FieldLabel htmlFor={inputId}>Workspace name</FieldLabel>
+				<SettingField label="Workspace name">
 					<Input
-						id={inputId}
 						value={draft}
 						onValueChange={setDraft}
 						maxLength={120}
 						required
 						readOnly={pending}
 					/>
-				</Field>
+					<Button
+						type="submit"
+						variant="outline"
+						pending={pending}
+						disabled={!changed}
+						data-agent-confirm="Changes this workspace’s display name."
+					>
+						{pending ? "Saving…" : "Save name"}
+					</Button>
+				</SettingField>
 				{error !== undefined && (
 					<QueryErrorAlert title="We could not save the workspace name" error={error} />
 				)}
-				<Button
-					type="submit"
-					pending={pending}
-					disabled={!changed}
-					data-agent-confirm="Changes this workspace’s display name."
-				>
-					{pending ? "Saving…" : "Save name"}
-				</Button>
 			</form>
-		</Section>
+		</SettingGroup>
 	);
 }

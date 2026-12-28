@@ -34,20 +34,18 @@ function WorkspaceSecurity() {
 	return (
 		<PageLayout>
 			<PageHeader title="Workspace settings" />
-			<div className="max-w-3xl space-y-8">
-				<WorkspacePasskeyPolicySection {...passkeys} />
-				{clients && (
-					<WorkspaceMcpClientGrantsSection
-						{...clients}
-						address={
-							new URL(
-								`/api/workspaces/${encodeURIComponent(path.workspaceSlug)}/mcp`,
-								window.location.origin,
-							).href
-						}
-					/>
-				)}
-			</div>
+			<WorkspacePasskeyPolicySection {...passkeys} />
+			{clients && (
+				<WorkspaceMcpClientGrantsSection
+					{...clients}
+					address={
+						new URL(
+							`/api/workspaces/${encodeURIComponent(path.workspaceSlug)}/mcp`,
+							window.location.origin,
+						).href
+					}
+				/>
+			)}
 		</PageLayout>
 	);
 }

@@ -1,16 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 
+import { SettingRow } from "@/components/patterns/forms/SettingGroup";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemGroup,
-	ItemTitle,
-} from "@/components/ui/item";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { workspaceSetupRows } from "./workspace-setup";
@@ -55,49 +48,34 @@ export function WorkspaceSetupLinks({
 	const setupId = useId();
 	const recoverFocus = useFocusOnLeave(setupId);
 	return (
-		<ItemGroup variant="outline" render={<ul />}>
-			<Item render={<li />} variant="row">
-				<ItemContent>
-					<ItemTitle>
-						<InlineLink
-							id={setupId}
-							render={<Link to="/w/$workspaceSlug/overview" params={params} hash="setup-summary" />}
-						>
-							Setup
-						</InlineLink>
-					</ItemTitle>
-					<ItemDescription>{setupStatus(setup)}</ItemDescription>
-				</ItemContent>
-			</Item>
-			<Item render={<li />} variant="row">
-				<ItemContent>
-					<ItemTitle>
-						<InlineLink render={<Link to="/w/$workspaceSlug/integrations" params={params} />}>
-							Connection notices
-						</InlineLink>
-					</ItemTitle>
-					<ItemDescription>{noticeStatus(notices)}</ItemDescription>
-				</ItemContent>
-			</Item>
+		<div className="divide-y">
+			<SettingRow label="Workspace setup" description={setupStatus(setup)}>
+				<InlineLink
+					id={setupId}
+					render={<Link to="/w/$workspaceSlug/overview" params={params} hash="setup-summary" />}
+				>
+					Setup
+				</InlineLink>
+			</SettingRow>
+			<SettingRow label="Integrations" description={noticeStatus(notices)}>
+				<InlineLink render={<Link to="/w/$workspaceSlug/integrations" params={params} />}>
+					Connection notices
+				</InlineLink>
+			</SettingRow>
 			{showAgain !== undefined && (
-				<Item render={<li />} variant="row">
-					<ItemContent>
-						<ItemTitle>Overview checklist</ItemTitle>
-					</ItemContent>
-					<ItemActions>
-						<Button
-							ref={recoverFocus}
-							variant="outline"
-							size="sm"
-							pending={showAgain.pending}
-							onClick={showAgain.onShow}
-							data-agent-confirm="Shows Get started again in this workspace."
-						>
-							Show Get started again
-						</Button>
-					</ItemActions>
-				</Item>
+				<SettingRow label="Overview checklist">
+					<Button
+						ref={recoverFocus}
+						variant="outline"
+						size="sm"
+						pending={showAgain.pending}
+						onClick={showAgain.onShow}
+						data-agent-confirm="Shows Get started again in this workspace."
+					>
+						Show Get started again
+					</Button>
+				</SettingRow>
 			)}
-		</ItemGroup>
+		</div>
 	);
 }

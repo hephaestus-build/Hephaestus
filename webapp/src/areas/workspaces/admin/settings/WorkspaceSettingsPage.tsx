@@ -1,25 +1,11 @@
-import {
-	PauseCircle,
-	StickyNote,
-	Type,
-	CircleAlert,
-	ClipboardList,
-	Blocks,
-	Globe,
-	LifeBuoy,
-	UserRoundX,
-} from "lucide-react";
 import type { ReactNode } from "react";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { Section } from "@/components/patterns/page/Section";
 import {
-	SettingsSections,
-	type SettingsSection,
-} from "@/components/patterns/page/SettingsSections";
+	SettingGroup,
+	SettingSwitch,
+	SettingSkeleton,
+} from "@/components/patterns/forms/SettingGroup";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import type { PanelState } from "@/lib/panel-state";
 import { integrationDetail } from "@/lib/provider/integration-details";
 import { rendersContent } from "@/lib/react-node";
@@ -79,36 +65,26 @@ export function WorkspaceSettingsPage({
 	const canUnpublish = publicActivity.state.status === "ready" && publicActivity.state.enabled;
 	const hasHiddenPeople =
 		hiddenPeople.state.status === "ready" && hiddenPeople.state.people.length > 0;
-	const sections: SettingsSection[] = [
+	const sections = [
 		{
 			id: "workspace-name",
-			label: "Name",
-			icon: <Type aria-hidden />,
 			content: name,
 		},
 		{
 			id: "first-visit",
-			label: "First visit",
-			icon: <ClipboardList aria-hidden />,
 			content: firstVisit,
 		},
 		{
 			id: "get-started",
-			label: "Get started",
-			icon: <ClipboardList aria-hidden />,
 			content: rendersContent(showSetup) && (
-				<Section title="Get started" size="lg">
-					{showSetup}
-				</Section>
+				<SettingGroup title="Get started">{showSetup}</SettingGroup>
 			),
 		},
 		{
 			id: "board-reviews",
-			label: "Board reviews",
-			icon: <StickyNote aria-hidden />,
 			content: (
-				<Section size="lg" title="Board reviews">
-					{boardReviews.status === "loading" && <Skeleton className="h-16 rounded-lg" />}
+				<SettingGroup title="Board reviews">
+					{boardReviews.status === "loading" && <SettingSkeleton />}
 					{boardReviews.status === "error" && (
 						<QueryErrorAlert
 							title="We could not load board review settings"
@@ -117,40 +93,27 @@ export function WorkspaceSettingsPage({
 						/>
 					)}
 					{boardReviews.status === "ready" && (
-						<Field orientation="horizontal" className="rounded-lg border p-4">
-							<FieldContent>
-								<FieldLabel>Enable board reviews</FieldLabel>
-								<FieldDescription>
-									Members can ask for a review of a FigJam board in the Hephaestus plugin.
-								</FieldDescription>
-							</FieldContent>
-							<Switch
-								checked={boardReviews.enabled}
-								pending={boardReviews.pending}
-								data-agent-hidden
-								data-agent-confirm="Turns board reviews on or off in this workspace."
-								onCheckedChange={(enabled, details) => {
-									details.cancel();
-									boardReviews.onChange(enabled);
-								}}
-							/>
-						</Field>
+						<SettingSwitch
+							label="Enable board reviews"
+							description="Members can ask for a review of a FigJam board in the Hephaestus plugin."
+							checked={boardReviews.enabled}
+							pending={boardReviews.pending}
+							data-agent-hidden
+							data-agent-confirm="Turns board reviews on or off in this workspace."
+							onChange={boardReviews.onChange}
+						/>
 					)}
-				</Section>
+				</SettingGroup>
 			),
 		},
 		{
 			id: "public-activity",
-			label: "Public activity page",
-			icon: <Globe aria-hidden />,
 			content: (repositoryActivity || canUnpublish) && (
 				<WorkspacePublicActivitySettings {...publicActivity} />
 			),
 		},
 		{
 			id: "capabilities",
-			label: "Capabilities",
-			icon: <Blocks aria-hidden />,
 			content: (
 				<WorkspaceCapabilitiesSettings
 					workspaceSlug={workspaceSlug}
@@ -161,8 +124,6 @@ export function WorkspaceSettingsPage({
 		},
 		{
 			id: "hidden-people",
-			label: "Hidden people",
-			icon: <UserRoundX aria-hidden />,
 			content: (repositoryActivity || hasHiddenPeople) && (
 				<WorkspaceHiddenPeopleSettings
 					workspaceSlug={workspaceSlug}
@@ -173,22 +134,33 @@ export function WorkspaceSettingsPage({
 		},
 		{
 			id: "support-resources",
-			label: "Support resources",
-			icon: <LifeBuoy aria-hidden />,
 			content: supportResources,
 		},
 		{
-			id: "suspend",
-			label: "Suspend workspace",
-			icon: <PauseCircle aria-hidden />,
-			content: suspend,
-		},
-		{
 			id: "danger-zone",
-			label: "Danger zone",
-			icon: <CircleAlert aria-hidden />,
-			content: <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />,
+			content: (
+				<WorkspaceDangerZoneSettings
+					workspaceSlug={workspaceSlug}
+					{...dangerZone}
+					suspend={suspend}
+				/>
+			),
 		},
 	];
-	return <SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />;
+	return (
+		<div className="space-y-6">
+			{sections
+				.filter(({ content }) => rendersContent(content))
+				.map(({ id, content }) => (
+					<div
+						key={id}
+						id={id}
+						tabIndex={-1}
+						className="min-w-0 scroll-mt-20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring [&_:focus]:scroll-mt-20"
+					>
+						{content}
+					</div>
+				))}
+		</div>
+	);
 }

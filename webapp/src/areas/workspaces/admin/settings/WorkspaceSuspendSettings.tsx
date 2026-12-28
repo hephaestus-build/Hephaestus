@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
-import { Section } from "@/components/patterns/page/Section";
+import { SettingRow } from "@/components/patterns/forms/SettingGroup";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 
@@ -21,9 +21,10 @@ export function WorkspaceSuspendSettings({
 	const [confirming, setConfirming] = useState(false);
 
 	return (
-		<Section
-			size="lg"
-			title="Suspend workspace"
+		<SettingRow
+			id="suspend"
+			tabIndex={-1}
+			label={<h3>Suspend workspace</h3>}
 			description="Pause sync, reviews, and feedback. An admin can resume the workspace."
 		>
 			{error !== undefined && (
@@ -41,6 +42,6 @@ export function WorkspaceSuspendSettings({
 				onConfirm={onSuspend}
 				onClose={() => setConfirming(false)}
 			/>
-		</Section>
+		</SettingRow>
 	);
 }
