@@ -5211,8 +5211,6 @@ tests:
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
           - exp_labels:
               severity: warning
-          - exp_labels:
-              severity: warning
               exported_job: saved_case_retention
             exp_annotations:
               summary: An hourly privacy sweep ended no run in four hours
