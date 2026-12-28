@@ -1,6 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import { storyLineage } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
+import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
 
 import { WORKSPACE, minutesAgo, orbitCourse, seminarCourse, story } from "#screenshot-story";
 import type {
@@ -14,7 +15,6 @@ import type {
 	ResultDetail,
 	ResultList,
 	ReviewDetail,
-	OffsetPageDtoReviewFeedback,
 	ReviewRef,
 	ReviewStep,
 	ReviewStepDetail,
@@ -43,13 +43,12 @@ import {
 	seminar,
 } from "./overview";
 import {
+	practiceKey,
 	caseCitations,
 	casePredecessor,
 	completeCaseContext,
 	caseWorkflowCalls,
-	completeCaseRecords,
 	exampleCalls,
-	previousCaseRecords,
 	unreturnedPractice,
 	visibleToAlex,
 } from "./review-case";
@@ -299,29 +298,7 @@ const partialCase = courseReviews.find(
 const completeCase = courseReviews.find(({ id }) => id === "10000000-0000-4000-8000-000000000005");
 const earlierCase = casePredecessor(completeCase);
 export const caseId = completeCase?.id ?? partialCase?.id ?? scanId;
-const featuredResults = completeCase === undefined ? [] : completeCaseRecords(completeCase);
-const allCourseResults = [
-	...featuredResults,
-	...(earlierCase === undefined ? [] : previousCaseRecords(earlierCase, featuredResults)),
-	...courseResults.filter(({ reviewId: id }) => id !== completeCase?.id && id !== earlierCase?.id),
-];
-
-const originalFeedback = courseFeedback.find(
-	({ row }) =>
-		row.reviewId === caseId && row.destination === "ON_WORK" && row.state === "DELIVERED",
-);
-const writtenResult = featuredResults.find(
-	({ practiceSlug }) => practiceSlug === "states-how-to-verify-the-change",
-);
-const sentText =
-	"Please add the test command to the description and say which error a timed-out retry should return.";
-const exampleFeedback =
-	originalFeedback === undefined
-		? undefined
-		: {
-				...originalFeedback.row,
-				bodyPreview: sentText,
-			};
+const featuredResults = courseResults.filter((row) => row.reviewId === caseId);
 
 const passages = [
 	{
@@ -346,11 +323,27 @@ const passages = [
 
 type CourseResult = (typeof courseResults)[number];
 
+function courseProblems(stored: CourseResult) {
+	return stored.problems.map((problem, position) => ({
+		...problem,
+		basis: null,
+		key: null,
+		citations: [],
+		position,
+		resultId: stored.id,
+		explanation: problem.summary,
+		nextStep: courseProblemAdvice(stored),
+	}));
+}
+
 function courseProblemAdvice(stored: CourseResult) {
+	if (stored.practiceSlug === practiceKey("engaging-with-inline-review-comments")) {
+		return "Explain why the generated settings must change with the retry policy.";
+	}
 	if (stored.reviewId !== completeCase?.id) {
 		return "Keep the queue behavior in this change and move unrelated settings to another change.";
 	}
-	return stored.practiceSlug === "describe-what-and-why"
+	return stored.practiceSlug === practiceKey("describe-what-and-why")
 		? "Explain why a retry needs its own timeout, and what the caller sees when it expires."
 		: "Give reviewers the test command and say which error a timed-out retry should return.";
 }
@@ -428,21 +421,12 @@ function asReviewRef(
 		createdAt: entry.createdAt,
 		completedAt: entry.completedAt ?? undefined,
 		itemVersion: entry.itemVersion ?? undefined,
+		feedbackAfterReview: entry.feedbackAfterReview ?? undefined,
 	};
 }
 
 function plannedPractices(entry: (typeof courseReviews)[number]) {
 	return entry.id === completeCase?.id ? entry.practices.map(unreturnedPractice) : entry.practices;
-}
-
-function featuredCounts() {
-	return {
-		met: featuredResults.filter(({ outcome }) => outcome === "MET").length,
-		notMet: featuredResults.filter(({ outcome }) => outcome === "NOT_MET").length,
-		doesNotApply: featuredResults.filter(({ outcome }) => outcome === "DOES_NOT_APPLY").length,
-		couldNotDetermine: featuredResults.filter(({ outcome }) => outcome === "COULD_NOT_DETERMINE")
-			.length,
-	};
 }
 
 function fixtureFeedbackDecision(entry: (typeof courseReviews)[number]) {
@@ -461,7 +445,6 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 	return {
 		...facts,
 		practices: plannedPractices(entry),
-		results: entry.id === caseId ? featuredCounts() : entry.results,
 		feedbackAfterReview: fixtureFeedbackDecision(entry),
 		item: { ...item, removedAt: undefined },
 		completedAt: completedAt === null ? null : new Date(completedAt),
@@ -495,6 +478,7 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 
 function courseSteps(entry: (typeof courseReviews)[number]): ReviewStep[] {
 	if (entry.id === caseId) {
+		const workflow = caseWorkflowCalls(entry, featuredResults);
 		return exampleCalls.map((call, index) => ({
 			...scanStep,
 			id: call.id,
@@ -504,8 +488,9 @@ function courseSteps(entry: (typeof courseReviews)[number]): ReviewStep[] {
 			name: call.label,
 			practice: null,
 			path: `review[0].agent[${index}]`,
-			startedAt: new Date(entry.createdAt),
-			endedAt: new Date(entry.completedAt ?? entry.createdAt),
+			reason: call.status === "failed" ? "TIMED_OUT" : null,
+			startedAt: new Date(workflow[index + 1]?.startedAt ?? entry.createdAt),
+			endedAt: new Date(workflow[index + 1]?.endedAt ?? entry.createdAt),
 		}));
 	}
 	return plannedPractices(entry).map((practice, index) => ({
@@ -534,7 +519,7 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 	if (trace.content === null || entry.audience === "PERSONAL") {
 		return { ...trace, content: null, contentState: "HIDDEN" };
 	}
-	const results = allCourseResults.filter((recorded) => recorded.reviewId === entry.id);
+	const results = courseResults.filter((recorded) => recorded.reviewId === entry.id);
 	const pieces = orbitCourse.feedback.filter(
 		(entryFeedback) => entryFeedback.reviewId === entry.id,
 	);
@@ -566,51 +551,30 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 			},
 			feedback: {
 				loaded: true,
-				onPracticePage: [],
-				onWork:
-					entry.id === caseId
-						? exampleSentFeedback()
-						: pieces
-								.filter(({ destination }) => destination === "ON_WORK")
-								.map((piece) => ({
-									id: piece.id,
-									resultIds: [piece.resultId],
-									state: piece.state,
-									text: piece.body,
-									textHidden: false,
-									deliveredAt: piece.deliveredAt,
-									comments: [],
-								})),
+				onPracticePage: pieces
+					.filter(({ destination }) => destination === "PRACTICE_PAGE")
+					.map((piece) => ({ id: piece.id, resultIds: [piece.resultId] })),
+				onWork: pieces
+					.filter(({ destination }) => destination === "ON_WORK")
+					.map((piece) => ({
+						id: piece.id,
+						resultIds: [piece.resultId],
+						state: piece.state,
+						text: piece.body,
+						textHidden: false,
+						deliveredAt: piece.deliveredAt,
+						comments: [],
+					})),
 			},
 		},
 	};
 }
 
-function exampleSentFeedback() {
-	if (exampleFeedback === undefined || writtenResult === undefined) {
-		return [];
-	}
-	return [
-		{
-			id: exampleFeedback.id,
-			resultIds: [writtenResult.id],
-			state: exampleFeedback.state,
-			text: sentText,
-			textHidden: false,
-			deliveredAt: exampleFeedback.deliveredAt,
-			comments: [],
-		},
-	];
-}
-
 function courseLineage(entry: (typeof courseReviews)[number]) {
 	const detail = reviewDetail(entry);
-	const pieces =
-		entry.id === caseId
-			? exampleSentFeedback()
-			: orbitCourse.feedback
-					.filter(({ reviewId: id, destination }) => id === entry.id && destination === "ON_WORK")
-					.map((piece) => ({ ...piece, resultIds: [piece.resultId] }));
+	const pieces = orbitCourse.feedback
+		.filter(({ reviewId: id, destination }) => id === entry.id && destination === "ON_WORK")
+		.map((piece) => ({ ...piece, resultIds: [piece.resultId] }));
 	return storyLineage({
 		root: { kind: "REVIEW", id: entry.id },
 		item: detail.item,
@@ -625,7 +589,7 @@ function courseLineage(entry: (typeof courseReviews)[number]) {
 				item: detail.item,
 			},
 		],
-		results: allCourseResults
+		results: courseResults
 			.filter((recorded) => recorded.reviewId === entry.id)
 			.map((stored) => ({
 				result: {
@@ -699,19 +663,55 @@ function orbitProfiles(actor: string): Wire<ProfileReview>[] {
 	return [
 		...(actor === "alex" ? ownProfiles : []),
 		...[...ordinary, ...featured].map((entry): Wire<ProfileReview> => ({
-			review: asReviewRef(entry),
-			results: allCourseResults
+			review: {
+				...asReviewRef(entry),
+				feedbackAfterReview: fixtureFeedbackDecision(entry) ?? undefined,
+			},
+			results: courseResults
 				.filter(
 					(recorded) =>
 						recorded.reviewId === entry.id &&
 						(!featured.includes(entry) || visibleToAlex(recorded)),
 				)
 				.map(profileResult),
-			feedback: [],
-			positionOnWork: 1,
-			totalOnWork: 1,
+			feedback: orbitCourse.feedback
+				.filter((piece) => piece.reviewId === entry.id && piece.state === "DELIVERED")
+				.map(({ id, destination, state, deliveredAt }) => ({
+					id,
+					destination,
+					state,
+					deliveredAt: deliveredAt ?? undefined,
+					copies: [],
+				})),
+			positionOnWork: courseReviews.filter(
+				(row) =>
+					allowed.has(row.id) && row.item.id === entry.item.id && row.createdAt <= entry.createdAt,
+			).length,
+			totalOnWork: courseReviews.filter(
+				(row) => allowed.has(row.id) && row.item.id === entry.item.id,
+			).length,
 		})),
 	];
+}
+
+function ownSteps({ review: ref, results }: Wire<ProfileReview>): Wire<ReviewSteps> {
+	return {
+		reviewId: ref.id,
+		contentState: "SHOWN",
+		steps: results.map(({ id, practiceName, practiceSlug }) => ({
+			...scanStep,
+			id,
+			jobId: ref.id,
+			contents: "UNAVAILABLE",
+			kind: "WORKFLOW",
+			name: practiceSlug,
+			label: practiceName,
+			path: `review[0].${practiceSlug}`,
+			practice: { name: practiceName, slug: practiceSlug },
+			startedAt: ref.createdAt,
+			endedAt: ref.completedAt ?? null,
+		})),
+	};
 }
 
 function orbitOwnReview(view: Wire<ProfileReview>) {
@@ -791,13 +791,12 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 					})
 				: HttpResponse.json(orbitOwnReview(found));
 		}),
-		http.get(`${prefix}/my-reviews/:reviewId/steps`, ({ request, params }) =>
-			profiles(request).some(({ review: entry }) => entry.id === params.reviewId)
-				? HttpResponse.json({ reviewId: params.reviewId, contentState: "SHOWN", steps: [] })
-				: unknown(),
-		),
+		http.get(`${prefix}/my-reviews/:reviewId/steps`, ({ request, params }) => {
+			const view = profiles(request).find((entry) => entry.review.id === params.reviewId);
+			return view ? HttpResponse.json(ownSteps(view)) : unknown();
+		}),
 		http.get(`${prefix}/practices/reviews/results/:id`, ({ params }) => {
-			const stored = allCourseResults.find(
+			const stored = courseResults.find(
 				({ id, item }) => id === params.id && item.id !== paging.id,
 			);
 			if (!admin || stored === undefined) {
@@ -814,16 +813,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				practiceName,
 				practiceSlug,
 				explanation: summary,
-				problems: stored.problems.map((problem, position) => ({
-					...problem,
-					basis: null,
-					key: null,
-					citations: [],
-					position,
-					resultId: stored.id,
-					explanation: "This part of the change needs a separate review.",
-					nextStep: courseProblemAdvice(stored),
-				})),
+				problems: courseProblems(stored),
 				example: null,
 				marks: [],
 				evidence: {
@@ -845,12 +835,12 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			if (params.id === resultId) {
 				return HttpResponse.json(ownResult);
 			}
-			const stored = allCourseResults.find(({ id }) => id === params.id);
+			const stored = courseResults.find(({ id }) => id === params.id);
 			return HttpResponse.json({
 				...ownResult,
 				...summary,
 				explanation: summary.summary,
-				problems: [],
+				problems: stored ? courseProblems(stored) : [],
 				evidence:
 					stored === undefined
 						? null
@@ -860,7 +850,12 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 								inapplicability: null,
 								search: null,
 							},
-				feedback: earlier?.feedback ?? [],
+				feedback:
+					earlier?.feedback.filter((piece) =>
+						orbitCourse.feedback.some(
+							(record) => record.id === piece.id && record.resultId === params.id,
+						),
+					) ?? [],
 			});
 		}),
 		http.get(`${prefix}/practices/feedback/practice-page`, ({ request }) => {
@@ -937,18 +932,21 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			);
 			return entry === undefined ? unknown() : HttpResponse.json(courseLineage(entry));
 		}),
-		http.get(`${prefix}/practices/reviews/:reviewId/coverage`, ({ params }) =>
-			admin && (params.reviewId === caseId || params.reviewId === partialCase?.id)
-				? HttpResponse.json({
-						contentState: "SHOWN",
-						fileCount: params.reviewId === caseId ? 4 : 1,
-						files: [],
-						practices: [],
-						excluded: null,
-						truncated: false,
-					})
-				: unknown(),
-		),
+		http.get(`${prefix}/practices/reviews/:reviewId/coverage`, ({ params }) => {
+			if (!admin || !courseReviews.some(({ id }) => id === params.reviewId)) {
+				return unknown();
+			}
+			const featured = params.reviewId === caseId || params.reviewId === partialCase?.id;
+			const count = params.reviewId === caseId ? 4 : 1;
+			return HttpResponse.json({
+				contentState: featured ? "SHOWN" : "UNAVAILABLE",
+				fileCount: featured ? count : null,
+				files: [],
+				practices: [],
+				excluded: null,
+				truncated: false,
+			});
+		}),
 		http.get(`${prefix}/practices/reviews/${scanId}`, () =>
 			admin ? HttpResponse.json(scan) : unknown(),
 		),
@@ -1017,7 +1015,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				params.reviewId === caseId
 					? exampleCalls.find(({ id }) => id === params.stepId)
 					: undefined;
-			const answer = allCourseResults.find(
+			const answer = courseResults.find(
 				(recorded) =>
 					recorded.reviewId === entry?.id && recorded.practiceSlug === step?.practice?.slug,
 			);
@@ -1034,25 +1032,23 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 					} satisfies ReviewStepDetail)
 				: unknown();
 		}),
-		http.get(`${prefix}/practices/reviews/feedback`, ({ request }) => {
-			if (new URL(request.url).searchParams.get("reviewId") !== caseId) {
+		http.get(`${prefix}/practices/reviews/feedback/:id`, ({ params }) => {
+			const piece = courseFeedback.find(({ row }) => row.id === params.id);
+			if (!admin || !piece) {
 				return;
 			}
-			return admin
-				? HttpResponse.json({
-						content: exampleFeedback === undefined ? [] : [exampleFeedback],
-						page: 0,
-						size: 25,
-						totalElements: Number(exampleFeedback !== undefined),
-						totalPages: 1,
-					} satisfies Wire<OffsetPageDtoReviewFeedback>)
-				: unknown();
+			const { row } = piece;
+			return HttpResponse.json({
+				...feedbackDetail(),
+				...row,
+				body: row.bodyPreview,
+				basis: [],
+				copies: [],
+				sends: [],
+				checks: [],
+				decisions: [],
+			});
 		}),
-		http.get(`${prefix}/practices/reviews/feedback/:id`, ({ params }) =>
-			admin && exampleFeedback !== undefined && params.id === exampleFeedback.id
-				? HttpResponse.json({ ...feedbackDetail(), ...exampleFeedback, body: sentText })
-				: undefined,
-		),
 		...seminarHandlers(role, instanceAdmin),
 		...courseHandlers(role, instanceAdmin),
 	];
@@ -1077,6 +1073,88 @@ const documentEvidence = {
 		},
 	],
 };
+
+const documentCall = "read-sources";
+
+function documentContext(results: { id: string }[], forStaff = false) {
+	const evidence = documentEvidence.citations.map(({ path, sourceKind, quote }) => ({
+		path,
+		source: sourceKind,
+		quote,
+		line: 2,
+		endLine: 2,
+		call: forStaff ? documentCall : undefined,
+		context: {
+			startLine: 1,
+			lines: [
+				"We collected material from January to June.",
+				quote,
+				"We removed duplicate records before coding the sample.",
+			],
+		},
+	}));
+	return { results: Object.fromEntries(results.map(({ id }) => [id, { person: null, evidence }])) };
+}
+
+function documentWorkflow(
+	entry: (typeof seminar.courseReviews)[number],
+	results: CourseResult[],
+): Call[] {
+	if (entry.completedAt === null || results.length === 0) {
+		return [];
+	}
+	const askedAt = entry.createdAt;
+	const startedAt = new Date(Date.parse(askedAt) + 12_000).toISOString();
+	const endedAt = entry.completedAt;
+	const path = "Method → Sources";
+	return [
+		{
+			id: "document",
+			kind: "WORKFLOW",
+			askedAt,
+			startedAt,
+			endedAt,
+			status: "SUCCEEDED",
+			asked: {
+				workflow: "Review the method",
+				people: [],
+				practices: results.map((row) => row.practiceSlug),
+			},
+			answer: results.map((row) => ({
+				practice: row.practiceSlug,
+				person: null,
+				outcome: row.outcome,
+				reason: row.summary ?? row.practiceName,
+			})),
+			facts: {
+				agents: { asked: 1, failed: 0 },
+				read: [{ source: "docs.document.core", read: 1, of: 1 }],
+				notCaptured: [],
+			},
+		},
+		{
+			id: documentCall,
+			parent: "document",
+			kind: "AGENT",
+			label: "Check the sources",
+			phase: "Read the method",
+			askedAt: startedAt,
+			startedAt,
+			endedAt,
+			status: "SUCCEEDED",
+			model: "quick",
+			tokens: 1124,
+			asked: {
+				prompt:
+					"Which sources did the authors include? Quote the selection rule if the method gives one.",
+				parts: [{ title: "Method", paths: [path] }],
+			},
+			did: [{ at: Date.parse(startedAt), tool: "Read", on: path }],
+			answer:
+				"The method identifies two public archives. It does not say how the authors chose the records.",
+		},
+	];
+}
 
 function documentProblems(stored: Wire<Pick<ResultList, "id" | "problems">>) {
 	return stored.problems.map((problem, position) => ({
@@ -1139,7 +1217,6 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 	}));
 
 	return [
-
 		http.get(`*/workspaces/${seminarCourse.slug}/practice-groups`, () =>
 			HttpResponse.json(seminarCourse.groups),
 		),
@@ -1165,6 +1242,7 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 				: HttpResponse.json({
 						item: entry.review.item,
 						review: entry.review,
+						caseContext: documentContext(entry.results),
 						results: entry.results,
 						events: [],
 						live: {
@@ -1178,13 +1256,12 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 						},
 					});
 		}),
-		http.get(`${ownPath}/:reviewId/steps`, ({ request, params }) =>
-			ownSeminarReviews(request, instanceAdmin).some(
-				({ review: owned }) => owned.id === params.reviewId,
-			)
-				? HttpResponse.json({ reviewId: params.reviewId, contentState: "SHOWN", steps: [] })
-				: unknown(),
-		),
+		http.get(`${ownPath}/:reviewId/steps`, ({ request, params }) => {
+			const view = ownSeminarReviews(request, instanceAdmin).find(
+				(entry) => entry.review.id === params.reviewId,
+			);
+			return view ? HttpResponse.json(ownSteps(view)) : unknown();
+		}),
 		http.get(`${prefix}/results/:resultId`, ({ request, params }) => {
 			const stored = ownSeminarReviews(request, instanceAdmin)
 				.flatMap(({ results }) => results)
@@ -1246,6 +1323,8 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 				...trace,
 				content: {
 					...trace.content,
+					calls: documentWorkflow(entry, results),
+					caseContext: documentContext(results, true),
 					results: {
 						total: results.length,
 						shown: results.map((stored) => ({
@@ -1260,7 +1339,6 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 									sourceKind,
 								}),
 							),
-
 						})),
 					},
 					feedback: { loaded: true, onWork: [], onPracticePage: [] },
@@ -1289,7 +1367,18 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 				? HttpResponse.json({ reviewId: params.reviewId, contentState: "SHOWN", steps: [] })
 				: unknown(),
 		),
-		http.get(`${prefix}/reviews/:reviewId/coverage`, () => unknown()),
+		http.get(`${prefix}/reviews/:reviewId/coverage`, ({ params }) =>
+			canAdminister && seminarReview(params.reviewId)
+				? HttpResponse.json({
+						contentState: "UNAVAILABLE",
+						fileCount: null,
+						files: [],
+						practices: [],
+						excluded: null,
+						truncated: false,
+					})
+				: unknown(),
+		),
 		http.get(`${prefix}/items/:itemId/trace`, ({ params }) => {
 			const entries = seminar.courseReviews.filter(({ item }) => item.id === params.itemId);
 			return canAdminister && entries[0] !== undefined

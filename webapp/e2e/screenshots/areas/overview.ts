@@ -165,6 +165,7 @@ function courseTables(course: OverviewCourse) {
 		const active = review.status === "RUNNING" || review.status === "QUEUED";
 		const revision = REVISIONS[index % REVISIONS.length] ?? REVISIONS[0];
 		const personal = isPersonal(review.item);
+		const audience = review.item.kind === ITEM_KIND.board ? "BOARD" : "OPERATIONAL";
 		const recorded = courseResults.filter(({ reviewId }) => reviewId === review.id);
 		const planned = practices.filter((practice) =>
 			personal
@@ -183,11 +184,7 @@ function courseTables(course: OverviewCourse) {
 		}
 		return {
 			activeJobCount: active ? 1 : 0,
-			audience: personal
-				? "PERSONAL"
-				: review.item.kind === ITEM_KIND.board
-					? "BOARD"
-					: "OPERATIONAL",
+			audience: personal ? "PERSONAL" : audience,
 			batchId: null,
 			change: null,
 			completedAt: review.completedAt,
@@ -449,6 +446,12 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		waiting: waiting.length,
 	} satisfies Wire<ReviewQueue>;
 
+	function actionableCount(id: string) {
+		return (observationsByReview.get(id) ?? []).filter(
+			(row) => row.outcome === "NOT_MET" && row.problemCount > 0,
+		).length;
+	}
+
 	function reviewList(query: URLSearchParams) {
 		const sorted = query.get("sort") === "OLDEST" ? reviews.toReversed() : reviews;
 		const queueState = query.get("queueState");
@@ -456,17 +459,52 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const kind = query.get("itemKind");
 		const reviewId = query.get("reviewId");
 		const statuses = query.getAll("status");
-		return sorted.filter(
-			(review) =>
+		const origin = query.get("origin");
+		const reviewKind = query.get("kind");
+		const failed = query.get("failedPractice");
+		const practice = practiceFilter(query);
+		const outcome = query.get("outcome");
+		const severity = query.get("severity");
+		const problem = query.get("hasProblem");
+		const mark = query.get("mark");
+		const actionable = query.get("mostActionable") === "true";
+		const filtersResults =
+			outcome !== null || severity !== null || problem !== null || mark !== null;
+		const rows = sorted.filter((review) => {
+			const recorded = observationsByReview.get(review.id) ?? [];
+			return (
 				inWindow(review.createdAt, query) &&
-				(reviewId == null || review.id === reviewId) &&
+				(reviewId === null || review.id === reviewId) &&
 				(item === null || item === review.item.id) &&
 				(kind === null || kind === review.item.kind) &&
+				(reviewKind === null || review.kind === reviewKind) &&
+				(origin === null || origin === review.origin) &&
+				(!query.has("batchId") || query.get("batchId") === review.batchId) &&
+				(query.get("excludeTrials") !== "true" || review.origin !== "TRIAL") &&
 				(queueState === null ||
 					(queueState === "RUNNING" && review.status === "RUNNING") ||
 					(queueState === "WAITING" && review.status === "QUEUED")) &&
-				(statuses.length === 0 || statuses.includes(review.status)),
-		);
+				(statuses.length === 0 || statuses.includes(review.status)) &&
+				(failed === null ||
+					review.practices.some((row) => row.practiceSlug === failed && row.status === "FAILED")) &&
+				((!query.has("practiceSlug") && !query.has("groupSlug")) ||
+					(review.audience !== "BOARD" && recorded.some((row) => practice(row.practiceSlug)))) &&
+				(!(filtersResults || actionable) || review.audience === "OPERATIONAL") &&
+				(!filtersResults ||
+					recorded.some(
+						(row) =>
+							(outcome === null || outcome === row.outcome) &&
+							(severity === null || severity === row.severity) &&
+							(problem === null || (problem === "true") === row.problemCount > 0) &&
+							(mark === null ||
+								(mark === "INCORRECT" && row.markedIncorrectAt !== null) ||
+								(mark === "ACCEPTED" && row.acceptedAt !== null)),
+					))
+			);
+		});
+		return actionable
+			? rows.toSorted((a, b) => actionableCount(b.id) - actionableCount(a.id))
+			: rows;
 	}
 
 	function practiceFilter(query: URLSearchParams) {
@@ -956,13 +994,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			}
 			const query = new URL(request.url).searchParams;
 			return HttpResponse.json(
-				pageOf(
-					reviewList(query).map((review) => ({
-						...review,
-						results: outcomes(results.filter(({ reviewId }) => reviewId === review.id)),
-					})),
-					query,
-				) satisfies Wire<OffsetPageDtoReviewSummary>,
+				pageOf(reviewList(query), query) satisfies Wire<OffsetPageDtoReviewSummary>,
 			);
 		}),
 		http.get(`${list}/queue`, () =>

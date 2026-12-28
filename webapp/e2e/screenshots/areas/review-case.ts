@@ -1,3 +1,4 @@
+import { orbitCourse } from "#screenshot-story";
 import type { EvidenceCitation } from "@/api/types.gen";
 import type { Call, Facts, Result } from "@/areas/reviews/admin/practice-reviews/review-call-types";
 import {
@@ -95,7 +96,9 @@ const caseFacts: Facts = {
 export function caseWorkflowCalls(review: CourseReview, records: CourseResult[]): Call[] {
 	const root = "review-workflow";
 	const start = new Date(review.createdAt).getTime();
-	const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+	const end = Date.parse(review.completedAt ?? review.createdAt);
+	const scale = (end - start) / 18;
+	const at = (tick: number) => new Date(start + tick * scale).toISOString();
 	const results: Result[] = records.map((result) => {
 		const subject = subjectOf(result);
 		return {
@@ -126,6 +129,7 @@ export function caseWorkflowCalls(review: CourseReview, records: CourseResult[])
 			const { prompt, output, paths, tokens } = call;
 			const ended = index + 2 + call.seconds;
 			const failed = call.status === "failed";
+			const byCall = [[DESCRIBE, VERIFY], [TESTS, FAILURE_PATH], [COMMENTS], [REVIEWABLE]];
 			return {
 				id: call.id,
 				parent: root,
@@ -143,8 +147,13 @@ export function caseWorkflowCalls(review: CourseReview, records: CourseResult[])
 					? { reason: "TIME", message: "The call reached its time limit." }
 					: undefined,
 				tokens,
+				practiceSlugs: byCall[index],
+				attempt: 0,
+				inputTokens: tokens - 120,
+				outputTokens: 120,
+				cachedTokens: 80,
 				did: paths.map((on) => ({
-					at: start + (index + 2) * 1000,
+					at: Date.parse(at(index + 2)),
 					tool: "Read",
 					on,
 					failed: failed ? true : undefined,
@@ -159,10 +168,19 @@ function examplePlace(number: number, input: Omit<ReviewCasePlace, "id">): Revie
 }
 
 const description = examplePlace(1, {
+	context: {
+		startLine: 1,
+		lines: [
+			"## Changes",
+			...descriptionText.split("\n"),
+			"## Related issue",
+			"Retry requests can outlive the client.",
+		],
+	},
 	source: "scm.pull-request.core",
 	path: "Pull request description",
-	line: 1,
-	endLine: 2,
+	line: 2,
+	endLine: 3,
 	quote: descriptionText,
 	by: alex.id,
 	call: exampleCalls[0].id,
@@ -221,12 +239,18 @@ const test = examplePlace(4, {
 	},
 });
 
-const COMMENTS = "engaging-with-inline-review-comments";
-const VERIFY = "states-how-to-verify-the-change";
-const DESCRIBE = "describe-what-and-why";
-const TESTS = "ships-tests-with-the-change";
-const FAILURE_PATH = "exercise-the-failure-path";
-const REVIEWABLE = "keep-the-change-reviewable";
+export function practiceKey(slug: string) {
+	return (
+		orbitCourse.practices.find((practice) => practice.slug === slug)?.workspacePracticeSlug ?? slug
+	);
+}
+
+const COMMENTS = practiceKey("engaging-with-inline-review-comments");
+const VERIFY = practiceKey("states-how-to-verify-the-change");
+const DESCRIBE = practiceKey("describe-what-and-why");
+const TESTS = practiceKey("ships-tests-with-the-change");
+const FAILURE_PATH = practiceKey("exercise-the-failure-path");
+const REVIEWABLE = practiceKey("keep-the-change-reviewable");
 
 const descriptionFacts: Facts = {
 	read: [{ source: "scm.pull-request.core", read: 1, of: 1 }],
@@ -264,78 +288,6 @@ export function casePredecessor(entry: CourseReview | undefined) {
 			);
 }
 
-export function completeCaseRecords(entry: CourseReview) {
-	const records = courseResults.filter(({ reviewId }) => reviewId === entry.id);
-	const comments = records.find(({ practiceSlug }) => practiceSlug === COMMENTS);
-	if (comments === undefined) {
-		return records;
-	}
-	return [
-		...records.map((result) => ({
-			...result,
-			summary: result.summary ?? evidenceSummary(result.practiceSlug),
-		})),
-		{
-			...comments,
-			id: "73000000-0000-4000-8000-000000000001",
-			outcome: "NOT_MET",
-			severity: "MINOR",
-			summary: "The reply does not explain why the settings change belongs here.",
-			problems: [
-				{
-					id: "73100000-0000-4000-8000-000000000001",
-					severity: "MINOR",
-					summary: "The reply does not explain why the settings change belongs here.",
-				},
-			],
-			problemCount: 1,
-		},
-		{
-			...comments,
-			id: "73000000-0000-4000-8000-000000000002",
-			outcome: "MET",
-			severity: null,
-			summary: "Sam answered how the worker handles a timeout.",
-			problems: [],
-			problemCount: 0,
-		},
-	] satisfies CourseResult[];
-}
-
-export function previousCaseRecords(entry: CourseReview, current: CourseResult[]): CourseResult[] {
-	return current
-		.filter((record) => {
-			const owner = subjectOf(record);
-			return owner.kind === "work" || owner.id === alex.id;
-		})
-		.map((record, index) => {
-			const previous = {
-				...record,
-				id: `74000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-				reviewId: entry.id,
-				item: entry.item,
-				recordedAt: entry.completedAt ?? entry.createdAt,
-			};
-			if (record.practiceSlug !== TESTS) {
-				return previous;
-			}
-			return {
-				...previous,
-				outcome: "NOT_MET",
-				severity: "MINOR",
-				summary: "The test checks that retries queue, but never exercises the timeout.",
-				problemCount: 1,
-				problems: [
-					{
-						id: "74100000-0000-4000-8000-000000000001",
-						severity: "MINOR",
-						summary: "Add a test for a request that runs past the timeout.",
-					},
-				],
-			};
-		});
-}
-
 function evidenceSummary(practice: string) {
 	switch (practice) {
 		case TESTS: {
@@ -361,11 +313,23 @@ const commentNumbers = new Map([
 function commentPlace(stored: CourseResult) {
 	const person = subjectOf(stored);
 	const number = commentNumbers.get(person.id) ?? 5;
+	const comments = new Map<number, [string, string]>([
+		[6, ["Comment on generated settings", "Why does this change include the generated settings?"]],
+		[7, ["Comment on the worker", "How does the worker handle a timeout?"]],
+	]);
+	const [path, question] = comments.get(number) ?? [
+		"Comment on the retry test",
+		"Can you add a test for a slow request?",
+	];
 	return examplePlace(number, {
 		source: "scm.pull-request.comments",
-		path: person.name,
-		line: 1,
-		endLine: 1,
+		path,
+		line: 2,
+		endLine: 2,
+		context: {
+			startLine: 1,
+			lines: [question, commentQuote(number)],
+		},
 		quote: commentQuote(number),
 		by: person.id,
 		call: exampleCalls[2].id,
@@ -441,7 +405,8 @@ export function unreturnedPractice(practice: CourseReview["practices"][number]) 
 }
 
 export function visibleToAlex(result: CourseResult) {
-	return subjectOf(result).id === alex.id;
+	const subject = subjectOf(result);
+	return subject.kind === "work" || subject.id === alex.id;
 }
 
 export function caseCitations(result: CourseResult, previous = false): EvidenceCitation[] {
