@@ -132,8 +132,7 @@ const WORKSPACE_SETTING_SWITCHES = [
 export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/": {
 		url: "/w/acme/admin",
-		heading: "Settings",
-		mustReach: WORKSPACE_SETTING_SWITCHES,
+		heading: "Overview",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/settings": {
 		url: "/w/acme/admin/settings",

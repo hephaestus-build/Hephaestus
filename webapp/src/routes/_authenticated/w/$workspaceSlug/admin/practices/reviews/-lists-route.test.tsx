@@ -589,7 +589,7 @@ describe("practice review list routes", () => {
 		}
 	});
 
-	it("opens review timing and practice outcomes from All reviews", async () => {
+	it("shows review timing and practice outcomes when All reviews opens", async () => {
 		const timingRequests: string[] = [];
 		server.use(...reviewHandlers());
 		server.use(
@@ -599,13 +599,6 @@ describe("practice review list routes", () => {
 			}),
 		);
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews");
-		const activity = await screen.findByRole(
-			"button",
-			{ name: "Review activity" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(timingRequests).toStrictEqual([]);
-		await userEvent.click(activity);
 		await screen.findByRole("region", { name: "Review time" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("table", { name: "Practices by priority" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(timingRequests).toHaveLength(1));

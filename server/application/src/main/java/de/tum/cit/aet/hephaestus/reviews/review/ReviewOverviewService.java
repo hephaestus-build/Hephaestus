@@ -60,6 +60,12 @@ public class ReviewOverviewService {
         return new TimeRange(first.filter(t -> t.isBefore(end)).orElse(end), end);
     }
 
+    @Transactional(readOnly = true)
+    public ReviewOverviewRepository.RecentReviews recent(long workspaceId, Instant from, Instant to) {
+        return counts.recent(
+                workspaceId, from, to, teamContent.read(workspaceId).teamsParameter());
+    }
+
     /** The counts over the whole UTC days of {@code requested}, with the buckets in UTC (ADR 0125 decision 14). */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReviewOverviewDTO overview(long ws, TimeRange requested) {

@@ -9957,6 +9957,21 @@ export const McpTokenResponseSchema = {
 	required: ["expires_in", "scope"],
 } as const;
 
+export const MeasuredSpendSchema = {
+	type: "object",
+	description: "What a purse's measured calls cost this month, and its cap.",
+	properties: {
+		budgetUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		spentUsd: {
+			type: "number",
+			format: "decimal",
+		},
+	},
+} as const;
+
 export const MemberReviewReadinessSchema = {
 	type: "object",
 	description:
@@ -11528,6 +11543,9 @@ export const OverviewIntegrationStateSchema = {
 export const OverviewModelStateSchema = {
 	type: "object",
 	properties: {
+		budget: {
+			$ref: "#/components/schemas/MeasuredSpend",
+		},
 		budgetReached: {
 			type: "boolean",
 		},
@@ -11536,6 +11554,9 @@ export const OverviewModelStateSchema = {
 		},
 		chatUnavailable: {
 			type: "boolean",
+		},
+		reviewModel: {
+			type: "string",
 		},
 		reviewNeedsBudget: {
 			type: "boolean",
@@ -11548,6 +11569,33 @@ export const OverviewModelStateSchema = {
 		},
 		unpricedUsage: {
 			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewPracticeUpdatesSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+} as const;
+
+export const OverviewReviewActivitySchema = {
+	type: "object",
+	properties: {
+		latest: {
+			type: "string",
+			format: "date-time",
+		},
+		total: {
+			type: "integer",
+			format: "int64",
 		},
 	},
 } as const;
@@ -27211,6 +27259,10 @@ export const WorkspaceOverviewSchema = {
 		feedback: {
 			$ref: "#/components/schemas/OverviewFeedbackState",
 		},
+		feedbackSent: {
+			type: "integer",
+			format: "int64",
+		},
 		firstReviewAvailable: {
 			type: "boolean",
 		},
@@ -27220,12 +27272,14 @@ export const WorkspaceOverviewSchema = {
 		models: {
 			$ref: "#/components/schemas/OverviewModelState",
 		},
-		pendingPracticeUpdates: {
-			type: "integer",
-			format: "int64",
+		practiceUpdates: {
+			$ref: "#/components/schemas/OverviewPracticeUpdates",
 		},
 		practicesChosen: {
 			type: "boolean",
+		},
+		reviewActivity: {
+			$ref: "#/components/schemas/OverviewReviewActivity",
 		},
 		reviews: {
 			$ref: "#/components/schemas/OverviewReviewState",

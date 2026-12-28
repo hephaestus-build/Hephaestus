@@ -25,6 +25,20 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             nativeQuery = true)
     Optional<Instant> first(long ws, String readableTeams);
 
+    @Query(
+            value = "SELECT count(*) AS total, max(" + TeamAudience.REVIEW_LISTED_AT
+                    + ") AS latest FROM review q WHERE q.workspace_id=:ws AND q." + ReviewRepository.REVIEWED_WORK
+                    + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW,
+            nativeQuery = true)
+    RecentReviews recent(long ws, Instant from, Instant to, String readableTeams);
+
+    interface RecentReviews {
+        long getTotal();
+
+        @Nullable
+        Instant getLatest();
+    }
+
     @Query(value = """
         SELECT r.practice_id AS practiceId, r.outcome, count(*) AS count, count(DISTINCT r.review_id) AS reviews
         FROM result r

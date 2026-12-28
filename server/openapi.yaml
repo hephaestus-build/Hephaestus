@@ -34161,6 +34161,16 @@ components:
       required:
       - expires_in
       - scope
+    MeasuredSpend:
+      type: object
+      description: "What a purse's measured calls cost this month, and its cap."
+      properties:
+        budgetUsd:
+          type: number
+          format: decimal
+        spentUsd:
+          type: number
+          format: decimal
     MemberReviewReadiness:
       type: object
       description: "Whether and how the workspace reviews one member's work, from\
@@ -35496,12 +35506,16 @@ components:
     OverviewModelState:
       type: object
       properties:
+        budget:
+          $ref: "#/components/schemas/MeasuredSpend"
         budgetReached:
           type: boolean
         chatReady:
           type: boolean
         chatUnavailable:
           type: boolean
+        reviewModel:
+          type: string
         reviewNeedsBudget:
           type: boolean
         reviewReady:
@@ -35510,6 +35524,23 @@ components:
           type: boolean
         unpricedUsage:
           type: boolean
+    OverviewPracticeUpdates:
+      type: object
+      properties:
+        name:
+          type: string
+        total:
+          type: integer
+          format: int32
+    OverviewReviewActivity:
+      type: object
+      properties:
+        latest:
+          type: string
+          format: date-time
+        total:
+          type: integer
+          format: int64
     OverviewReviewState:
       type: object
       properties:
@@ -48449,17 +48480,21 @@ components:
           type: boolean
         feedback:
           $ref: "#/components/schemas/OverviewFeedbackState"
+        feedbackSent:
+          type: integer
+          format: int64
         firstReviewAvailable:
           type: boolean
         integrations:
           $ref: "#/components/schemas/OverviewIntegrationState"
         models:
           $ref: "#/components/schemas/OverviewModelState"
-        pendingPracticeUpdates:
-          type: integer
-          format: int64
+        practiceUpdates:
+          $ref: "#/components/schemas/OverviewPracticeUpdates"
         practicesChosen:
           type: boolean
+        reviewActivity:
+          $ref: "#/components/schemas/OverviewReviewActivity"
         reviews:
           $ref: "#/components/schemas/OverviewReviewState"
         silentMode:
