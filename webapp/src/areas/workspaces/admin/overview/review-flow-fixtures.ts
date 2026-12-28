@@ -36,6 +36,7 @@ function scene(
 		finished: finishes[i] ?? 0,
 		failed: options.timeouts === true ? Math.min(arrived, 4) : 0,
 		other: 0,
+		timeouts: options.timeouts === true ? Math.min(arrived, 3) : 0,
 		open: 0,
 	}));
 	for (const point of [...pace].reverse()) {
@@ -44,7 +45,14 @@ function scene(
 	}
 	const holds =
 		options.model === true
-			? [{ reason: "MODEL", amount: 7635, recent: 132, oldest: ago(5 * 86_400) }]
+			? [
+					{
+						reason: "MODEL",
+						amount: 7635,
+						hourly: [14, 18, 9, 24, 31, 36],
+						oldest: ago(5 * 86_400),
+					},
+				]
 			: [];
 	const stages = [
 		{
@@ -107,21 +115,43 @@ function scene(
 			},
 		};
 	});
+	const stalled = verdict === "STALLED" || options.timeouts === true;
+	const aged = oldest >= 300 ? Math.max(1, Math.floor(waiting * 0.9)) : 0;
+	const oldestJob = { ...reviewQueueHead.waitingShort, since: ago(oldest) };
 	return {
 		...busyReviewQueue,
 		waiting,
 		oldestWaitingSince: waiting ? ago(oldest) : null,
 		running,
 		heldForBudget: 0,
-		head: active.map((row) => row.item),
+		head:
+			waiting > 0
+				? [oldestJob, ...active.map((row) => row.item)].slice(0, 5)
+				: active.map((row) => row.item),
 		profile: {
 			arrived: arrivals.at(-1) ?? 0,
 			finished: finishes.at(-1) ?? 0,
 			next:
-				waiting > 0 && options.timeouts !== true && verdict !== "STALLED"
-					? [{ ...reviewQueueHead.waitingLong, since: ago(Math.min(oldest, 60)) }]
+				waiting > 0 && !stalled
+					? [
+							waiting === 1
+								? oldestJob
+								: { ...reviewQueueHead.waitingLong, since: ago(Math.min(oldest, 60)) },
+						]
 					: [],
-			groups: [],
+			groups:
+				waiting > 0
+					? [
+							{
+								state: "WAITING" as const,
+								operation: "REVIEW" as const,
+								amount: waiting,
+								fiveOrMore: aged,
+								oneToFive: waiting - aged,
+								underMinute: 0,
+							},
+						]
+					: [],
 			flow: {
 				verdict,
 				pace,
@@ -131,7 +161,7 @@ function scene(
 						: stages,
 				holds,
 				active,
-				timeouts: options.timeouts === true ? 8 : 0,
+
 				growingSince: options.growth == null ? undefined : ago(options.growth),
 				drainSeconds: options.drain,
 			},

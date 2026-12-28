@@ -5,7 +5,8 @@
 Workspace admins can open **Overview** to set up reviews, find connection and model problems, and check whether feedback is stopped.
 
 Compare incoming reviews with the reviews that finished, failed or were cancelled.
-Find changes on hold before reviews start and see where reviews take longer than usual.
+Check recent timeouts and see where reviews take longer than usual.
+Find changes on hold before reviews start and see when they arrived.
 See active mentoring and Calibration alongside the queue. Conversation text stays in the conversation.
 
 The same period covers live reviews, all their recorded results, feedback, turns and resources.

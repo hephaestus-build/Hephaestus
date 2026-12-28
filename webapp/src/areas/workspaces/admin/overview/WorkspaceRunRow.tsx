@@ -59,12 +59,12 @@ export function WorkspaceRunRow({
 	return (
 		<li className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 text-sm @2xl:grid-cols-[minmax(0,1fr)_10rem_8rem_6rem]">
 			<InlineLink
-				className="max-w-full min-w-0 justify-start"
-				tone="action"
+				className="inline-flex max-w-full min-w-0 items-center"
+				tone="prose"
 				title={title}
 				render={openReview(item.reviewId)}
 			>
-				<Icon aria-hidden className="size-4 shrink-0" />
+				<Icon aria-hidden className="me-1.5 size-4 shrink-0" />
 				<span className="truncate">
 					{name}
 					{name !== title && <> · {title}</>}
@@ -76,28 +76,16 @@ export function WorkspaceRunRow({
 					<span className="font-medium text-warning">Try {item.attempt}</span>
 				)}
 			</div>
-			<div className="col-start-2 row-start-2 w-24 @2xl:col-start-auto @2xl:row-start-auto @2xl:w-full">
-				{high != null && high > 0 && stage?.median != null && (
-					<div
-						className="relative h-1.5 rounded-full bg-muted"
-						title={`Median ${stageTime(stage.median)} · 90% within ${stageTime(high)}`}
-					>
-						<div
-							className={
-								over
-									? "h-full w-(--share) rounded-full bg-warning"
-									: "h-full w-(--share) rounded-full bg-muted-foreground"
-							}
-							style={{ "--share": `${Math.min(100, (seconds * 100) / high)}%` }}
-						/>
-						<span
-							className="absolute -top-0.5 left-(--tick) h-2.5 w-px bg-foreground"
-							style={{ "--tick": `${(100 * stage.median) / high}%` }}
-						/>
-						<span className="sr-only">
-							Median {stageTime(stage.median)}, 90% within {stageTime(high)}
-						</span>
-					</div>
+			<div className="col-start-2 row-start-2 w-32 @2xl:col-start-auto @2xl:row-start-auto @2xl:w-full">
+				{over && (
+					<span className="block text-right text-xs text-muted-foreground">
+						90% within {stageTime(high)}
+					</span>
+				)}
+				{!over && stage?.median != null && (
+					<span className="block text-right text-xs text-muted-foreground">
+						Median {stageTime(stage.median)}
+					</span>
 				)}
 			</div>
 			<time

@@ -138,7 +138,7 @@ function Outcomes({
 	workspaceSlug?: string;
 }) {
 	return (
-		<ul aria-label={label} className={places ? "grid divide-y" : "flex flex-wrap gap-x-4 gap-y-1"}>
+		<ul aria-label={label} className={places ? "grid" : "flex flex-wrap gap-x-4 gap-y-1"}>
 			{slots
 				.filter((slot) => slot.count > 0 || (slot.missing ?? 0) > 0)
 				.map(({ key, def, label: word, count, missing, target }) => {
@@ -598,36 +598,32 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 	const delivery = stage("feedback");
 	const totalRuns = countRuns(runs);
 	return (
-		<div className="@container divide-y">
-			<div className="empty:hidden">
-				{reviews}
-				{results}
-			</div>
-			<div className="empty:hidden">
-				{props.activity && totalRuns > 0 && (
-					<ActivityRow
-						label="Mentoring"
-						icon={MessagesSquareIcon}
-						value={`${totalRuns} ${totalRuns === 1 ? "run" : "runs"}`}
-						comparison={
-							beforeRuns > 0
-								? { current: totalRuns, prior: beforeRuns, period: previousName }
-								: undefined
-						}
-						rows={mentorSeries}
-						timeline={timeline}
-						scaleMax={scaleMax}
-					>
-						<MentorWork rows={runs} participants={props.activity.knownParticipants} />
-					</ActivityRow>
-				)}
-				{delivery}
-			</div>
+		<div className="@container">
+			{reviews}
+			{results}
+			{props.activity && totalRuns > 0 && (
+				<ActivityRow
+					label="Mentoring runs"
+					icon={MessagesSquareIcon}
+					value={totalRuns.toLocaleString()}
+					comparison={
+						beforeRuns > 0
+							? { current: totalRuns, prior: beforeRuns, period: previousName }
+							: undefined
+					}
+					rows={mentorSeries}
+					timeline={timeline}
+					scaleMax={scaleMax}
+				>
+					<MentorWork rows={runs} participants={props.activity.knownParticipants} />
+				</ActivityRow>
+			)}
+			{delivery}
 			{props.activity?.calibration && totalTests > 0 && (
 				<ActivityRow
 					icon={FlaskConicalIcon}
-					label="Calibration"
-					value={totalTests + (totalTests === 1 ? " test" : " tests")}
+					label="Calibration tests"
+					value={totalTests.toLocaleString()}
 					timeline={timeline}
 					rows={testRows}
 					scaleMax={scaleMax}
