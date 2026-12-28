@@ -2671,6 +2671,13 @@ const overviewIntegrationStateSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const overviewReviewActivitySchemaResponseTransformer = (data: any) => {
+	if (data.latest) {
+		data.latest = new Date(data.latest);
+	}
+	return data;
+};
+
 const workspaceOverviewSchemaResponseTransformer = (data: any) => {
 	data.checkedAt = new Date(data.checkedAt);
 	if (data.feedback) {
@@ -2678,6 +2685,9 @@ const workspaceOverviewSchemaResponseTransformer = (data: any) => {
 	}
 	if (data.integrations) {
 		data.integrations = overviewIntegrationStateSchemaResponseTransformer(data.integrations);
+	}
+	if (data.reviewActivity) {
+		data.reviewActivity = overviewReviewActivitySchemaResponseTransformer(data.reviewActivity);
 	}
 	return data;
 };

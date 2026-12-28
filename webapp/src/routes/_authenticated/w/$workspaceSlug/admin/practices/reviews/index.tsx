@@ -10,6 +10,7 @@ import {
 	practiceReviewsHead,
 	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { queueTotal } from "@/areas/reviews/admin/practice-reviews/review-queue";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	REVIEW_PAGE_SIZE,
@@ -84,7 +85,9 @@ function ReviewsRoute() {
 	return (
 		<>
 			{stopped && <ReviewReadinessBanner workspaceSlug={workspaceSlug} readiness={readiness} />}
-			<ReviewQueueNow workspaceSlug={workspaceSlug} state={queue} />
+			{(queue.status !== "ready" || queueTotal(queue.queue) > 0) && (
+				<ReviewQueueNow workspaceSlug={workspaceSlug} state={queue} />
+			)}
 			<ReviewDiagnostics />
 			<ReviewsPage
 				search={search}

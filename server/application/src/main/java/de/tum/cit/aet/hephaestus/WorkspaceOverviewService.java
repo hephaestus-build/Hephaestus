@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseProposalDT
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeRollupService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewHealthService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +50,7 @@ class WorkspaceOverviewService {
     private final WorkspaceQueries workspaces;
     private final WorkspaceReviewRepositories sources;
     private final ReviewHealthService reviewHealth;
+    private final ReviewOverviewService reviewOverview;
     private final ReviewPracticeQueries practices;
     private final PracticeReleaseService releases;
     private final FeedbackSending sending;
@@ -64,11 +68,13 @@ class WorkspaceOverviewService {
 
     WorkspaceOverviewDTO overview(WorkspaceContext workspace, long reader) {
         long id = workspace.id();
+        var now = clock.instant();
+        var since = now.minus(Duration.ofDays(30));
         return new WorkspaceOverviewDTO(
-                clock.instant(),
+                now,
                 check("reviews", () -> reviews(workspace, reader)),
                 check("feedback", () -> feedback(id)),
-                check("models", () -> models(workspace)),
+                check("models", () -> models(workspace, true)),
                 check("integrations", () -> integrations(id)),
                 check("silent_mode", silentMode::isSilentModeEngaged),
                 check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(id)),
@@ -76,17 +82,27 @@ class WorkspaceOverviewService {
                 WorkspaceElevationContext.isElevated(id)
                         ? Boolean.FALSE
                         : check("first_review", () -> reviewHealth.hasFinishedOwnReview(id, reader)),
-                check(
-                        "practice_updates",
-                        () -> releases.list(workspace, false).stream()
-                                .filter(PracticeReleaseProposalDTO::pending)
-                                .count()));
+                check("practice_updates", () -> practiceUpdates(workspace)),
+                check("reviews", () -> {
+                    var activity = reviewOverview.recent(id, since, now);
+                    return new WorkspaceOverviewDTO.OverviewReviewActivity(activity.getTotal(), activity.getLatest());
+                }),
+                check("feedback", () -> delivery.countSent(id, since, now)));
+    }
+
+    private WorkspaceOverviewDTO.OverviewPracticeUpdates practiceUpdates(WorkspaceContext workspace) {
+        var pending = releases.list(workspace, false).stream()
+                .filter(PracticeReleaseProposalDTO::pending)
+                .toList();
+        return new WorkspaceOverviewDTO.OverviewPracticeUpdates(
+                pending.size(),
+                pending.size() == 1 ? pending.getFirst().current().name() : null);
     }
 
     boolean needsAttention(WorkspaceContext workspace, long reader) {
         var reviews = check("reviews", () -> reviews(workspace, reader));
         var integrations = check("integrations", () -> integrations(workspace.id()));
-        var models = check("models", () -> models(workspace));
+        var models = check("models", () -> models(workspace, false));
         return Boolean.TRUE.equals(
                         check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(workspace.id())))
                 || (reviews != null && !reviews.faults().isEmpty())
@@ -158,7 +174,7 @@ class WorkspaceOverviewService {
         return new WorkspaceOverviewDTO.OverviewIntegrationState(connected, open);
     }
 
-    private WorkspaceOverviewDTO.OverviewModelState models(WorkspaceContext workspace) {
+    private WorkspaceOverviewDTO.OverviewModelState models(WorkspaceContext workspace, boolean includeDetails) {
         long id = workspace.id();
         var review = routes.route(id, RunModelUse.PRACTICE_REVIEW, null)
                 .filter(route -> route.tier().isWithin(DataHandlingTier.CLOUD));
@@ -166,7 +182,8 @@ class WorkspaceOverviewService {
                 .filter(route -> route.tier().isWithin(DataHandlingTier.CLOUD));
         var reviewBudget = review.map(route -> budgets.verdict(id, route)).orElse(LlmBudgetBlockReason.NONE);
         var chatBudget = chat.map(route -> budgets.verdict(id, route)).orElse(LlmBudgetBlockReason.NONE);
-        var unavailable = assignments.getBindings(workspace).stream()
+        var bindings = assignments.getBindings(workspace);
+        var unavailable = bindings.stream()
                 .filter(binding -> binding.isEnabled() && !assignments.isReady(binding))
                 .map(binding -> binding.getPurpose())
                 .toList();
@@ -178,7 +195,23 @@ class WorkspaceOverviewService {
                 reviewBudget == LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED
                         || chatBudget == LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED,
                 unavailable.contains(ModelPurpose.PRACTICE_REVIEW),
-                unavailable.contains(ModelPurpose.CONVERSATION));
+                unavailable.contains(ModelPurpose.CONVERSATION),
+                includeDetails && review.isPresent()
+                        ? bindings.stream()
+                                .filter(binding ->
+                                        binding.getId().equals(review.get().assignmentId()))
+                                .findFirst()
+                                .map(binding -> binding.getWorkspaceModel() == null
+                                        ? java.util.Objects.requireNonNull(binding.getInstanceModel())
+                                                .getDisplayName()
+                                        : binding.getWorkspaceModel().getDisplayName())
+                                .orElse(null)
+                        : null,
+                includeDetails && review.isPresent()
+                        ? review.get().funding() == UsageFundingSource.WORKSPACE
+                                ? budgets.measuredWorkspaceSpend(id)
+                                : budgets.measuredInstanceSpend(id)
+                        : null);
     }
 
     private <T> @Nullable T check(String part, Supplier<@Nullable T> read) {

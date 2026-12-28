@@ -3,12 +3,13 @@ import { lazy, Suspense, useState } from "react";
 import { Section } from "@/components/patterns/page/Section";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const DiagnosticReads = lazy(async () => ({
-	default: (await import("./-ReviewDiagnosticReads")).DiagnosticReads,
-}));
+const DiagnosticReads = lazy(async () => {
+	const diagnostics = await import("./-ReviewDiagnosticReads");
+	return { default: diagnostics.DiagnosticReads };
+});
 
 export function ReviewDiagnostics({ delivery = false }: { delivery?: boolean }) {
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useState(!delivery);
 	return (
 		<Section
 			title={delivery ? "Delivery breakdown" : "Review activity"}

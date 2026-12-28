@@ -1,0 +1,28 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-ReviewDiagnosticReads.tsx",
+			"growthBytes": 129921,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Workspace Overview has its own route. The review activity and delivery breakdown use a separate chunk from the lists."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 8743,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Workspace Overview has its own route. The review activity and delivery breakdown use a separate chunk from the lists."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 17991,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Workspace Overview has its own route. The review activity and delivery breakdown use a separate chunk from the lists."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 18723,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Workspace Overview has its own route. The review activity and delivery breakdown use a separate chunk from the lists."
+		}
+	]
+}
