@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardFeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardFeedbackPacket;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
@@ -159,6 +161,9 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private BoardStorageData submitted;
+
+    @Autowired
+    private FeedbackQueryRepository feedbackQueries;
 
     /** The application's own connection, which joins the transaction of the commit. */
     @Autowired
@@ -637,6 +642,28 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                         lease)));
 
         assertThat(payload).contains("The route has no fallback").doesNotContainIgnoringCase("planted");
+    }
+
+    @Test
+    void shouldKeepABoardResultFromTheMentorsReadForTheMemberWhoAsked() {
+        assertThat(currentResultsAbout(null)).isEmpty();
+        assertThat(currentResultsAbout(student))
+                .as("a control: the same result, if it named the member")
+                .containsExactly(result);
+    }
+
+    /** What the Mentor reads for the member while the result is current and names {@code person}. */
+    private List<UUID> currentResultsAbout(@Nullable Long person) {
+        // A result never changes the person that it names, so the guards refuse this fixture write.
+        owner.execute("SET LOCAL session_replication_role = replica;"
+                + " UPDATE result SET ended_at = NULL, end_reason = NULL, person_account_id = " + person
+                + " WHERE id = '" + result + "'; SET LOCAL session_replication_role = origin");
+        long practice = Objects.requireNonNull(scenario.practice().getId());
+        return feedbackQueries
+                .findPageSupport(workspace, student, practice, Instant.EPOCH, ResultMarkKind.INCORRECT)
+                .stream()
+                .map(Result::getId)
+                .toList();
     }
 
     private MentorReviewDispatch fence() {

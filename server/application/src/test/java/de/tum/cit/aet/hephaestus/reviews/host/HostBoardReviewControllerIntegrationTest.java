@@ -369,6 +369,19 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(reviews()).containsExactly(started(asker, stored.versionId()));
     }
 
+    /** The Mentor's reads for one person have no rule about boards, because a board review has nobody to be about. */
+    @Test
+    void shouldFreezeNoPersonInTheAssignmentOfABoardReview() {
+        var stored =
+                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+
+        UUID review = started(asker, stored.versionId());
+
+        assertThat(jdbc.queryForList(
+                        "SELECT detail ->> 'developerId' FROM review_item WHERE review_id = ?", String.class, review))
+                .containsExactly((String) null);
+    }
+
     /** A review that ended without the whole answer does not keep the member from asking again. */
     @ParameterizedTest
     @CsvSource({"FAILED, EXECUTION_FAILED", "PARTIAL, EXECUTION_INCOMPLETE", "CANCELLED, MODEL_CHANGED"})
