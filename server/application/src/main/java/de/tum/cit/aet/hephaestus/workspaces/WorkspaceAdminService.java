@@ -92,11 +92,12 @@ public class WorkspaceAdminService {
 
     @Transactional(readOnly = true)
     public OffsetPageDTO<OwnerCandidateDTO> ownerCandidates(long id, @Nullable String search) {
-        workspaceRepository
+        var workspace = workspaceRepository
                 .findById(id)
-                .filter(workspace -> workspace.getKind() == WorkspaceKind.TEAM)
+                .filter(row -> row.getKind() == WorkspaceKind.TEAM)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", id));
-        if (!membershipRepository.findOwnerAccountIds(id).isEmpty()) {
+        if (!WorkspaceAdmission.admitsOwnerAppointment(workspace)
+                || !membershipRepository.findOwnerAccountIds(id).isEmpty()) {
             return OffsetPageDTO.from(Page.empty());
         }
         var page = membership.listMembers(id, search, null, true, PageRequest.of(0, 20, Sort.by("name")));

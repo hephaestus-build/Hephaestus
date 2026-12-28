@@ -127,6 +127,8 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 "/admin/overview",
                 "/admin/workspaces/health",
                 "/admin/workspaces/" + workspace.getId(),
+                "/admin/workspaces/" + workspace.getId() + "/owner-candidates",
+                "/admin/workspaces/" + workspace.getId() + "/usage",
                 "/admin/research-disclosures/availability")) {
             webTestClient
                     .get()
@@ -137,6 +139,41 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                     .isForbidden()
                     .expectBody(Void.class);
         }
+    }
+
+    @Test
+    void shouldShowOnlyCandidatesOfTheSelectedWorkspaceWhileAnOwnerCanBeAppointed() {
+        User inactiveOwner = persistUser("inactive-for-appointment");
+        Workspace selected = ownedWorkspace("needs-an-owner", inactiveOwner);
+        Workspace other = ownedWorkspace("another-workspace");
+        User candidate = persistUser("can-be-appointed");
+        User outside = persistUser("outside-workspace");
+        ensureMembership(selected, candidate, WorkspaceRole.MEMBER);
+        ensureMembership(other, outside, WorkspaceRole.MEMBER);
+        jdbcTemplate.update(
+                "UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?)", accountId(candidate), accountId(outside));
+        jdbcTemplate.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId(inactiveOwner));
+
+        var request = webTestClient
+                .get()
+                .uri("/admin/workspaces/{id}/owner-candidates", selected.getId())
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN));
+        request.exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].account.displayName")
+                .isEqualTo(candidate.getName());
+
+        jdbcTemplate.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", selected.getId());
+        request.exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content")
+                .isEmpty();
     }
 
     @Test
