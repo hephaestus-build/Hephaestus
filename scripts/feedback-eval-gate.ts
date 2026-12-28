@@ -148,7 +148,10 @@ function compose(caseIds: string[]): { run: RunFile; model: Model } | Panel {
 	if (recordedCalls().some((each) => each > gate.panel.callsPerCase)) {
 		return { status: "ceiling-reached", reason: ceilingReached(gate, recordedCalls()) ?? "" };
 	}
-	const head = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+	const head = spawnSync("git", ["rev-parse", "HEAD"], {
+		encoding: "utf8",
+		maxBuffer: 64 * 1024 * 1024,
+	}).stdout.trim();
 	const measured = measuredAt(
 		existsSync(checked)
 			? parseRun(readJson(checked), checked)

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -63,6 +64,12 @@ public class ReviewPractice {
     @Enumerated(EnumType.STRING)
     @Column(name = "level", nullable = false, updatable = false, length = 8)
     private PracticeLevel level;
+
+    /** Whom the pinned definition is about. Null for a practice that is about the work and no person. */
+    @Setter(AccessLevel.NONE)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "about", updatable = false, length = 16)
+    private @Nullable AboutRole about;
 
     @Default
     @Setter(AccessLevel.NONE)

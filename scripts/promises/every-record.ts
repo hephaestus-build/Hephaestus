@@ -17,7 +17,7 @@ import { STAND_IN } from "./stand-in.ts";
 import {
 	accountOf,
 	finishedWorkReview,
-	storedStep,
+	storedCall,
 	teamAtProvider,
 	type TeamWorkspace,
 } from "./state.ts";
@@ -278,7 +278,7 @@ export async function everyRecordWithClient() {
 	const values: Values = {
 		...base.values,
 		grant: idOf(asRecord(grant, "grant")),
-		step: await storedStep(asString(base.values.workReview, "work review")),
+		call: await storedCall(asString(base.values.workReview, "work review")),
 	};
 	return { ...base, values, client };
 }

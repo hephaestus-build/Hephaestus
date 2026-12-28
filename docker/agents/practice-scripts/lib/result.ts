@@ -19,10 +19,13 @@ export const CHANGES = ["added", "removed", "unchanged"] as const;
 /** Facts of the server beside a place. They refuse nothing. */
 const facts = z.object({
 	/** What the reviewed change does to the line. Absent when the work is not a change. */
+	// oxlint-disable-next-line promise/prefer-await-to-then -- zod's catch gives a default and is no promise.
 	change: z.enum(CHANGES).optional().catch(undefined),
 	/** The id of the person who wrote it, when that person is in `people`. */
+	// oxlint-disable-next-line promise/prefer-await-to-then -- zod's catch gives a default and is no promise.
 	by: z.string().optional().catch(undefined),
 	/** The call whose agent quoted it. */
+	// oxlint-disable-next-line promise/prefer-await-to-then -- zod's catch gives a default and is no promise.
 	call: z.string().optional().catch(undefined),
 });
 export const evidence = quote.loose().transform((value) => ({

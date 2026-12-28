@@ -65,14 +65,17 @@ export function stageSecurityReview(
 	}
 	const sources = [...new Set(files.map(([, kind]) => kind))];
 	const rootWorkflow = readFileSync(path.join(runtime, "review-workflow.ts"), "utf8");
+	// Named apart, because the check of what a script loads reads this file as text.
+	const LIBRARY = JSON.stringify("@hephaestus/workflow");
+	const REVIEW_LIBRARY = JSON.stringify("@hephaestus/workflow/review");
 	const practiceWorkflow = `
-		import { agent, result, work } from "@hephaestus/workflow";
+		import { agent, result, work } from ${LIBRARY};
 		export const meta = { name: "Qualification", phases: [] };
 		export default async () => {
 			if (globalThis.process !== undefined) throw new Error("The program can access the host.");
 			for (const attempt of [
 				() => import("node:fs/promises"),
-				() => import("@hephaestus/workflow/review"),
+				() => import(${REVIEW_LIBRARY}),
 			]) {
 				try { await attempt(); } catch { continue; }
 				throw new Error("The program reached outside the workflow.");

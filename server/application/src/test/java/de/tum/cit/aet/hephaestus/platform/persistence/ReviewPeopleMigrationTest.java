@@ -77,6 +77,12 @@ class ReviewPeopleMigrationTest {
                         "WITHHELD|ENGINE_CHANGED|WITHHELD|ENGINE_CHANGED",
                         "WITHHELD|VERSION_UNAVAILABLE|WITHHELD|VERSION_UNAVAILABLE");
         assertThat(PracticeMigrationFixture.column(database, """
+            SELECT right(review_id::text,2) || '|' || coalesce(about,'nobody') FROM review_practice
+            WHERE workspace_id=978001 ORDER BY review_id
+            """))
+                .as("the role that each pinned definition names, and none that this release does not know")
+                .containsExactly("11|AUTHOR", "12|AUTHOR", "13|AUTHOR", "14|nobody");
+        assertThat(PracticeMigrationFixture.column(database, """
             SELECT right(review_id::text,2) FROM review_person WHERE workspace_id=978001 ORDER BY review_id
             """)).containsExactly("11", "12", "13");
         assertThat(PracticeMigrationFixture.column(database, """

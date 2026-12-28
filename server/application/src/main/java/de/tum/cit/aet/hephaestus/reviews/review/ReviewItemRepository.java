@@ -46,8 +46,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     void freezePeople(long workspaceId, UUID reviewId, String[] roles, Long[] accounts);
 
     String PEOPLE = """
-        FROM review_practice p JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.id=p.practice_version_id
-        JOIN LATERAL public.review_people(p.workspace_id,p.review_id) a ON a.role=v.definition->>'about'
+        FROM review_practice p JOIN LATERAL public.review_people(p.workspace_id,p.review_id) a ON a.role=p.about
         """;
 
     interface Holder {
@@ -313,8 +312,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
           FROM result v WHERE v.workspace_id=m.workspace_id AND v.item_id=m.item_id
             AND v.practice_id=m.practice_id
             AND (v.person_account_id IS NULL OR EXISTS (SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a
-                JOIN practice_version pv ON pv.workspace_id=m.workspace_id AND pv.id=p.practice_version_id
-                WHERE a.role=pv.definition->>'about' AND a.account_id=v.person_account_id))
+                WHERE a.role=p.about AND a.account_id=v.person_account_id))
         ) history ON true WHERE m.workspace_id=:workspaceId
         AND m.review_id=:reviewId AND m.item_id=:itemId AND m.state='LISTED' AND p.status IN ('QUEUED','READY')
         AND r.status IN ('QUEUED','RUNNING') AND NOT

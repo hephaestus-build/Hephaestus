@@ -402,8 +402,9 @@ void test("parts use the capture of every supported kind and split long files by
 			parts.flatMap(({ pieces }) => pieces).some(({ title }) => title === item.heading),
 			item.kind,
 		);
+		const readsBefore = await scope.reads();
 		assert.deepEqual(
-			(await scope.reads()).map(({ read }) => read),
+			readsBefore.map(({ read }) => read),
 			[0],
 		);
 		scope.observeParts(parts);

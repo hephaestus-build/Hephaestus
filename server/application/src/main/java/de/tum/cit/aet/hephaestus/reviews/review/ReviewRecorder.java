@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
@@ -102,20 +103,21 @@ class ReviewRecorder {
         for (var selected : planned) {
             var practice = selected.practice();
             var version = selected.version();
+            var definedAbout = version.definition().path("about");
+            var about = definedAbout.isString() ? AboutRole.valueOf(definedAbout.stringValue()) : null;
             var assignment = assignments.save(ReviewPractice.builder()
                     .reviewId(review.getId())
                     .workspaceId(request.workspaceId())
                     .practiceId(practice.id())
                     .practiceVersionId(version.id())
                     .level(selected.level())
+                    .about(about)
                     .captureDecision(selected.reason() == null ? queuedSources : null)
                     .method(Objects.requireNonNull(plan.methods().get(practice.id())))
                     .build());
             // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
             if (selected.level() == PracticeLevel.ITEM) {
-                for (long account : selected.roles())
-                    people.add(new Holder(
-                            selected.version().definition().path("about").asString(), account));
+                if (about != null) for (long account : selected.roles()) people.add(new Holder(about, account));
                 var reason = selected.reason();
                 memberships.save(ReviewItem.builder()
                         .workspaceId(request.workspaceId())
@@ -137,7 +139,7 @@ class ReviewRecorder {
             memberships.freezePeople(
                     request.workspaceId(),
                     review.getId(),
-                    people.stream().map(Holder::role).toArray(String[]::new),
+                    people.stream().map(holder -> holder.role().name()).toArray(String[]::new),
                     people.stream().map(Holder::account).toArray(Long[]::new));
         if (request.kind().checksOneItem()
                 && memberships
@@ -150,5 +152,5 @@ class ReviewRecorder {
         return review.getId();
     }
 
-    private record Holder(String role, long account) {}
+    private record Holder(AboutRole role, long account) {}
 }

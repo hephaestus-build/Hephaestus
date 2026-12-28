@@ -43,4 +43,3 @@ Practices ScanDefinition
 Practices UncapturableReads
 Practices UnofferedItemCapabilities
 Practices practice reads
-Practices practice_version reads

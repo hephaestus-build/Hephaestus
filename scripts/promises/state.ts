@@ -505,8 +505,8 @@ export async function finishedWorkReview(
 	};
 }
 
-/** The one step, with its contents, of a program that reviewed a team's work. No agent runs here that could store it. */
-export async function storedStep(reviewId: string): Promise<string> {
+/** The one call, with its contents, of a workflow that reviewed a team's work. No agent runs here that could store it. */
+export async function storedCall(reviewId: string): Promise<string> {
 	return insert(
 		`WITH run AS (
 			INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, stop_reason, attempt, lease_epoch,
@@ -523,12 +523,12 @@ export async function storedStep(reviewId: string): Promise<string> {
 			FROM review r CROSS JOIN run WHERE r.id = $1
 			RETURNING id, workspace_id, run_id, attempt
 		)
-		INSERT INTO review_step (id, workspace_id, job_id, path, kind, evidence_copy_id, job_attempt, run_id, lease_epoch,
-			workflow_digest, input_digest, lost_calls, status, started_at, ended_at, content, content_bytes)
-		SELECT gen_random_uuid(), workspace_id, id, 'check', 'CODE', gen_random_uuid(), attempt, run_id, 1, $2, $2, 0,
-			'SUCCEEDED', now(), now(), $3::jsonb, octet_length($3::text)
+		INSERT INTO review_step (id, workspace_id, job_id, call_key, kind, evidence_copy_id, job_attempt, run_id, lease_epoch,
+			status, asked_at, started_at, ended_at, content, content_bytes)
+		SELECT gen_random_uuid(), workspace_id, id, $2, 'WORKFLOW', gen_random_uuid(), attempt, run_id, 1,
+			'SUCCEEDED', now(), now(), now(), $3::jsonb, octet_length($3::text)
 		FROM job`,
-		[reviewId, sha256("check"), JSON.stringify({ output: "The plan has no owner." })],
+		[reviewId, sha256("check"), JSON.stringify({ answer: "The plan has no owner." })],
 	);
 }
 

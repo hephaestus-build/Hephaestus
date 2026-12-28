@@ -10,6 +10,7 @@ const KIND: Readonly<Record<string, string>> = {
 	accountIds: "account",
 	actorId: "owner",
 	batchId: "batch",
+	callId: "call",
 	connectionId: "connection",
 	entityId: "practiceId",
 	entryId: "entry",
@@ -41,7 +42,6 @@ const KIND: Readonly<Record<string, string>> = {
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
-	stepId: "step",
 	team: "teamNameAtProvider",
 	trialId: "trial",
 	turnId: "turn",
@@ -84,8 +84,8 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 			versionId: "boardVersion",
 		},
 	],
-	// The steps of a personal review stay with its person.
-	[/^\/practices\/reviews\/\{reviewId\}\/steps\/\{/u, { reviewId: "workReview" }],
+	// The calls of a personal review stay with its person.
+	[/^\/practices\/reviews\/\{reviewId\}\/calls\/\{/u, { reviewId: "workReview" }],
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
 	// An owner reads there what a review says of the work, and never what one person was told.
 	[

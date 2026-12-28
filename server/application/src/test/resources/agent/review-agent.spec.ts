@@ -284,6 +284,7 @@ void test("a command that hangs ends after a minute and leaves the agent the res
 		{ command: "touch started; sleep 100", timeout: 90 },
 		undefined,
 		undefined,
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The command tool reads no session.
 		undefined as never,
 	);
 	while (!existsSync(path.join(folder, "started"))) {

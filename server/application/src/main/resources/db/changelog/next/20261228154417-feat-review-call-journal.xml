@@ -175,6 +175,14 @@ FROM public.review v WHERE f.workspace_id=v.workspace_id AND f.review_id=v.id AN
 UPDATE public.review SET status='CANCELLED', stop_reason='ENGINE_CHANGED', completed_at=now()
 WHERE status IN ('QUEUED','RUNNING');
 
+-- Whom a practice is about, frozen with the review as its version and level are.
+ALTER TABLE public.review_practice ADD COLUMN about varchar(16);
+UPDATE public.review_practice p SET about=pv.definition->>'about'
+FROM public.practice_version pv WHERE pv.workspace_id=p.workspace_id AND pv.id=p.practice_version_id
+  AND pv.definition->>'about' IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER');
+ALTER TABLE public.review_practice ADD CONSTRAINT ck_review_practice_about
+    CHECK (about IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER'));
+
 CREATE TABLE public.review_person (
     workspace_id bigint NOT NULL,
     review_id uuid NOT NULL,
@@ -187,12 +195,11 @@ CREATE TABLE public.review_person (
 CREATE INDEX idx_review_person_account ON public.review_person(account_id,workspace_id,review_id);
 
 INSERT INTO public.review_person(workspace_id,review_id,account_id,role)
-SELECT m.workspace_id,m.review_id,a.id,pv.definition->>'about'
+SELECT m.workspace_id,m.review_id,a.id,p.about
 FROM public.review_item m
 JOIN public.review_practice p ON p.workspace_id=m.workspace_id AND p.review_id=m.review_id AND p.practice_id=m.practice_id
-JOIN public.practice_version pv ON pv.workspace_id=p.workspace_id AND pv.id=p.practice_version_id
 JOIN public.account a ON a.id::text=m.detail->>'developerId'
-WHERE m.detail->>'developerId' IS NOT NULL AND pv.definition->>'about' IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER')
+WHERE m.detail->>'developerId' IS NOT NULL AND p.about IS NOT NULL
 ON CONFLICT DO NOTHING;
 
 ALTER TABLE public.review_person ENABLE ROW LEVEL SECURITY;
