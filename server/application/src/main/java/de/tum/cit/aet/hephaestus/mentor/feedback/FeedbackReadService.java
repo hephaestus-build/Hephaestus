@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackSendDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
+import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -72,8 +73,8 @@ public class FeedbackReadService {
         return new MentoringDeliverySummary(
                 from,
                 to,
-                counts.getSent() >= 5 ? counts.getSent() : null,
-                counts.getWithheld() >= 5 ? counts.getWithheld() : null,
+                SmallCounts.enough(counts.getSent()) ? counts.getSent() : null,
+                SmallCounts.enough(counts.getWithheld()) ? counts.getWithheld() : null,
                 failures);
     }
 

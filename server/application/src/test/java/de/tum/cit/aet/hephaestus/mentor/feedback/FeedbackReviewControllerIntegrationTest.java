@@ -718,6 +718,15 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 "feedback-other", "Other workspace", "other-org", AccountType.ORG, persistUser("other-owner"));
         ensureAdminMembership(other);
         client.get()
+                .uri("/workspaces/" + other.getWorkspaceSlug() + "/practices/reviews/feedback/delivery-summary")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.openFailures")
+                .isEmpty();
+        client.get()
                 .uri("/workspaces/" + other.getWorkspaceSlug() + "/practices/reviews/feedback/" + parent.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()

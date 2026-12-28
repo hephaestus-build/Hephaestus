@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -745,6 +746,12 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         workspaceMembershipService.leave(workspace, ada);
         workspaceMembershipService.leave(workspace, second);
+        assertThat(asOwner(
+                        ada,
+                        () -> jdbc.queryForList(
+                                "SELECT plan_id FROM own_mentoring_plans(?, NULL)", UUID.class, workspace)))
+                .as("a contact who left the workspace sees no plan")
+                .isEmpty();
 
         var left = get(plan);
         assertThat(left.people()).containsExactly(person(bo, "Bo Hidden"));
@@ -760,6 +767,22 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(own(ada).getFirst().ownMilestones().getFirst().status())
                 .as("a change counts again only when an admin names the person again")
                 .isEqualTo(OwnMilestoneStatus.DONE);
+    }
+
+    @Test
+    void shouldRefuseAContactWhoLosesAudienceWhileTheWriteWaits() throws Exception {
+        var plan = ok(publish(ok(contact(ok(audience(create(PLAN), PlanAudience.NAMED_PEOPLE, ada, bo)), bo))));
+        var removing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> plans.setAudience(workspace, plan.id(), plan.revision(), PlanAudience.NAMED_PEOPLE, Set.of(ada)));
+        var changing = CompletableFuture.supplyAsync(
+                () -> statusOf(change(bo, plan.id(), "merged", OwnMilestoneStatus.DONE, 0)));
+        removing.commitAfter(changing);
+        assertThat(changing.join()).isEqualTo(404);
+        assertThat(ownRows(bo)).isEmpty();
+        assertThat(own(bo).getFirst().youAreContact()).isTrue();
+        assertThat(own(bo).getFirst().planIsForYou()).isFalse();
     }
 
     @Test

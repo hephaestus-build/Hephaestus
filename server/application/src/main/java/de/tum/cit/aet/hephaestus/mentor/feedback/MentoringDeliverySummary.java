@@ -7,8 +7,8 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 record MentoringDeliverySummary(
-        Instant from,
-        Instant to,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,
 
         @Schema(description = "Private feedback sent in the period. Null means fewer than five.") @Nullable
         Long sent,
@@ -17,4 +17,4 @@ record MentoringDeliverySummary(
         @Nullable
         Long withheld,
 
-        List<ReasonCountDTO> openFailures) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReasonCountDTO> openFailures) {}

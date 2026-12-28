@@ -38,18 +38,18 @@ public record FeedbackQueryFilter(
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable
         Instant to) {
     FeedbackQueryFilter onWork() {
-        var publicDestinations = destination == null || destination.contains(FeedbackDestination.ON_WORK)
-                ? List.of(FeedbackDestination.ON_WORK)
-                : List.<FeedbackDestination>of();
+        var publicLocation = destination == null || destination.contains(FeedbackDestination.ON_WORK)
+                ? location
+                : FeedbackLocation.PRACTICE_PAGES;
         return new FeedbackQueryFilter(
                 reviewId,
                 itemId,
                 itemKind,
                 practiceSlug,
                 groupSlug,
-                publicDestinations,
+                List.of(FeedbackDestination.ON_WORK),
                 state,
-                location,
+                publicLocation,
                 stopReason,
                 withdrawn,
                 partlyDelivered,
