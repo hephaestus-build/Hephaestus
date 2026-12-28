@@ -357,7 +357,6 @@ ReviewItemCountsDTO.reused
 ReviewItemCountsDTO.reviewed
 ReviewItemCountsDTO.withheld
 ReviewJobDTO.attempt
-ReviewJobDTO.exitCode
 ReviewLivePracticeDTO.finished
 ReviewLivePracticeDTO.listed
 ReviewMethodDTO.epoch

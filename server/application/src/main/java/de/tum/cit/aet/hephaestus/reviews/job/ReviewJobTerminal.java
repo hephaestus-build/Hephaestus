@@ -116,7 +116,7 @@ public class ReviewJobTerminal {
     /**
      * Ends the composition attempt and settles its open model calls. If closing could not record every decision,
      * settlement keeps the admitted results and closes the review as composition-unconfirmed. Otherwise the job
-     * ends as its measurement did ({@link ReviewJob#getMeasuredStatus}).
+     * completes.
      * After the commit, the mentor releases what the review kept for its composition.
      *
      * @return false when the attempt no longer owns the job
@@ -126,11 +126,8 @@ public class ReviewJobTerminal {
         var job = jobs.findById(jobId);
         ReviewJobStatus status = job.filter(ReviewJob::compositionUnrecorded).isPresent()
                 ? ReviewJobStatus.FAILED
-                : job.map(ReviewJob::getMeasuredStatus)
-                        .map(MeasuredStatus::jobStatus)
-                        .orElse(ReviewJobStatus.COMPLETED);
-        String error = job.map(ReviewJob::getMeasuredError).orElse(null);
-        if (end(jobId, fence, status, Instant.now(), error) == 0) return false;
+                : ReviewJobStatus.COMPLETED;
+        if (end(jobId, fence, status, Instant.now(), null) == 0) return false;
         ReviewJob completed = jobs.findById(jobId).orElseThrow();
         if (status == ReviewJobStatus.COMPLETED) completed.setProcessingStatus(ProcessingStatus.PENDING);
         jobs.saveAndFlush(completed);

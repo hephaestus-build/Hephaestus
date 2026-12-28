@@ -267,6 +267,9 @@ ALTER TABLE public.review_item DROP COLUMN staged_attempt, DROP COLUMN staged_pa
     DROP CONSTRAINT ck_review_item_state,
     ADD CONSTRAINT ck_review_item_state CHECK (state IN ('LISTED','JUDGED','WITHHELD','TRIED'));
 
+-- The new engine reports no exit code and no measured end.
+ALTER TABLE public.review_job DROP COLUMN exit_code, DROP COLUMN measured_status, DROP COLUMN measured_error;
+
 CREATE OR REPLACE FUNCTION public.guard_review_item_write() RETURNS trigger
     LANGUAGE plpgsql
     AS $$

@@ -218,26 +218,6 @@ public class ReviewJob {
     @Column(name = "outcome", length = 32)
     private @Nullable RefusalOutcome outcome;
 
-    /**
-     * How the measurement ended, when it did not complete and its admitted review was handed on. The composition ends
-     * the job with it.
-     */
-    @Setter(AccessLevel.NONE)
-    @Enumerated(EnumType.STRING)
-    @Column(name = "measured_status", length = 20)
-    private @Nullable MeasuredStatus measuredStatus;
-
-    /** The error of that measurement, in the server's own words. */
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @Column(name = "measured_error", columnDefinition = "text")
-    @RawObservationAccess
-    private @Nullable String measuredError;
-
-    @Setter(AccessLevel.NONE)
-    @Column(name = "exit_code")
-    private @Nullable Integer exitCode;
-
     @ToString.Exclude
     @Column(name = "error_message", columnDefinition = "text")
     @RawObservationAccess
@@ -344,15 +324,13 @@ public class ReviewJob {
         return ended && this.attempt == attempt && this.runId.equals(runId);
     }
 
-    /** A refusal clears the report and the measurement that an earlier release could store. */
+    /** A refusal clears the report that an earlier release could store. */
     public void dropReport(RefusalOutcome outcome) {
         this.output = null;
         this.outcome = outcome;
-        this.measuredStatus = null;
-        this.measuredError = null;
     }
 
-    /** Keeps the report, the measurement and the admitted results when composition cannot record all its decisions. */
+    /** Keeps the admitted results when composition cannot record all its decisions. */
     public void markCompositionUnrecorded() {
         outcome = RefusalOutcome.COMPOSITION_UNCONFIRMED;
     }
