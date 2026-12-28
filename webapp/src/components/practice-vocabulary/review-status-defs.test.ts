@@ -36,12 +36,12 @@ describe("reasons that only old rows hold", () => {
 describe("legacy withholding reasons", () => {
 	it("describes retained ambiguity without selecting a result", () => {
 		expect(reviewReasonSentence("LEGACY_AMBIGUOUS_RESULTS")).toBe(
-			"This review keeps several historical observations for the same practice and work without choosing one as its answer.",
+			"This review keeps several historical results for the same practice and work without choosing one as its answer.",
 		);
 	});
 	it("describes an unbound historical reuse through the same registry", () => {
 		expect(reviewReasonSentence("LEGACY_REUSE_UNBOUND")).toBe(
-			"This review referred to an earlier observation that could not be identified exactly.",
+			"This review referred to an earlier result that could not be identified exactly.",
 		);
 	});
 	it("describes a practice whose evidence settings cannot be used for this work", () => {
@@ -69,7 +69,7 @@ describe("legacy withholding reasons", () => {
 		],
 		[
 			"RESULT_WITHHELD",
-			"The candidate observation failed one of Hephaestus’s checks, so it was not recorded.",
+			"The candidate result failed one of Hephaestus’s checks, so it was not recorded.",
 		],
 		[
 			"ROLE_AMBIGUOUS",
@@ -90,18 +90,18 @@ describe("legacy withholding reasons", () => {
 			"MODEL_PURPOSE_UNKNOWN",
 			"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",
 		],
-		["WORKSPACE_INACTIVE", "The workspace was not active when the candidate observation arrived."],
+		["WORKSPACE_INACTIVE", "The workspace was not active when the candidate result arrived."],
 		[
 			"COPY_AUTHORITY_UNAVAILABLE",
-			"Hephaestus could not confirm the record of whose data this review copied, so the candidate observation was not recorded.",
+			"Hephaestus could not confirm the record of whose data this review copied, so the candidate result was not recorded.",
 		],
 		[
 			"quote_unverified",
-			"The candidate observation failed one of Hephaestus’s checks, so it was not recorded.",
+			"The candidate result failed one of Hephaestus’s checks, so it was not recorded.",
 		],
 		[
 			"duplicate_problem_key",
-			"The candidate observation failed one of Hephaestus’s checks, so it was not recorded.",
+			"The candidate result failed one of Hephaestus’s checks, so it was not recorded.",
 		],
 	])("describes the withholding reason %s", (code, sentence) => {
 		expect(reviewReasonSentence(code)).toBe(sentence);
@@ -109,7 +109,7 @@ describe("legacy withholding reasons", () => {
 });
 
 describe("what a completed review says about feedback", () => {
-	it("keeps the observations and names a writing failure for the reader who sees it", () => {
+	it("keeps the results and names a writing failure for the reader who sees it", () => {
 		const work = shownReviewStatusDef(REVIEW_STATUS_DEFS, "COMPLETE", null, {
 			work: "NOT_WRITTEN",
 		});
@@ -118,7 +118,7 @@ describe("what a completed review says about feedback", () => {
 			personal: "NOT_WRITTEN",
 		});
 		expect(work.label).toBe("Complete, feedback not written");
-		expect(work.description).toContain("The observations still stand.");
+		expect(work.description).toContain("The results still stand.");
 		expect(personal).toStrictEqual(work);
 	});
 
