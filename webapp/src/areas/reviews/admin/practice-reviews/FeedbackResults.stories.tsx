@@ -220,7 +220,7 @@ export const EveryLocation = meta.story({
 		await expect(canvas.getByText("On GitLab")).toBeVisible();
 		canvas.getByText("On the work");
 		canvas.getByText("In conversation");
-		canvas.getByText("On the practice page");
+		canvas.getByText("In Hephaestus");
 		await expectNoPageOverflow();
 	},
 });

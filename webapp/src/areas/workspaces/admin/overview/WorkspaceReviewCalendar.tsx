@@ -28,6 +28,7 @@ import {
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
@@ -296,7 +297,7 @@ function Places({
 	const labels = {
 		GITHUB: "GitHub",
 		GITLAB: "GitLab",
-		PRACTICE_PAGES: "Practice pages",
+		PRACTICE_PAGES: "Hephaestus",
 		OTHER_WORK: "Other work",
 	} as const;
 	const where = held ? "Withheld" : "Delivered";
@@ -311,8 +312,7 @@ function Places({
 					return null;
 				}
 				const Icon = FEEDBACK_LOCATION_DEFS[location].icon;
-				const destination =
-					location === "PRACTICE_PAGES" && n === 1 ? "Practice page" : labels[location];
+				const destination = labels[location];
 				return (
 					<li key={location}>
 						<InlineLink
@@ -332,7 +332,11 @@ function Places({
 								/>
 							}
 						>
-							<Icon aria-hidden className="size-3.5" />
+							{location === "PRACTICE_PAGES" ? (
+								<HephaestusMark size={16} />
+							) : (
+								<Icon aria-hidden className="size-3.5" />
+							)}
 							{n} {destination}
 						</InlineLink>
 					</li>

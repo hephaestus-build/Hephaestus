@@ -87,7 +87,7 @@ export const Default = meta.story({
 		await expect(rowsOf(canvas, "Delivered")).toEqual([
 			"On GitHub: 8",
 			"On GitLab: 2",
-			"On the practice page: 4",
+			"In Hephaestus: 4",
 			"Partly delivered: 1",
 		]);
 		await expect(rowsOf(canvas, "Withheld by reason")).toEqual([

@@ -132,6 +132,10 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("43 in conversations")).toBeVisible();
 		await expect(canvas.getByText("11 people")).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: "Date in review activity" })).toBeNull();
+		await expect(canvas.getByRole("link", { name: "7 Hephaestus delivered" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("location=PRACTICE_PAGES"),
+		);
 		const github = canvas.getByRole<HTMLAnchorElement>("link", { name: /GitHub delivered/u });
 		await expect(new URL(github.href).searchParams.get("location")).toBe("GITHUB");
 		const withheld = canvas.getByRole<HTMLAnchorElement>("link", { name: /GitHub withheld/u });

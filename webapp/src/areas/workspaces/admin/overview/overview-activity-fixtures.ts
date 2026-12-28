@@ -266,7 +266,7 @@ function destinations(feedback: number, withheld: number) {
 					counts: [
 						{ reason: "GITHUB", count: posted - cards - notes, description: "On GitHub" },
 						{ reason: "GITLAB", count: notes, description: "On GitLab" },
-						{ reason: "PRACTICE_PAGES", count: cards, description: "On the practice page" },
+						{ reason: "PRACTICE_PAGES", count: cards, description: "In Hephaestus" },
 					],
 				};
 	const withheldLocations = withheld
