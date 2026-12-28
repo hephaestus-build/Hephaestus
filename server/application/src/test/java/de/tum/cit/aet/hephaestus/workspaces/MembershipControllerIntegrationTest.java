@@ -144,11 +144,14 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(asAdmin.get(Long.toString(accountId(unanswered)))).isFalse();
         assertThat(asAdmin.get(Long.toString(accountId(former)))).isNull();
 
-        // A member does not learn who answered.
-        var asMember =
-                publicActivityAnswered(workspace, headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"));
-        assertThat(asMember.get(Long.toString(accountId(answered)))).isNull();
-        assertThat(asMember.get(Long.toString(accountId(unanswered)))).isNull();
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
     }
 
     @Test
@@ -194,17 +197,13 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureAdminMembership(workspace);
         User usual = persistUser("own-settings-usual");
         User changed = persistUser("own-settings-changed");
-        User reader = persistUser("mentor");
-        for (User member : List.of(usual, changed, reader)) ensureMembership(workspace, member, WorkspaceRole.MEMBER);
+        for (User member : List.of(usual, changed)) ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         jdbc.update(
                 "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now(),feedback_delivery_enabled=false WHERE id=?",
                 accountId(changed));
 
-        for (Consumer<HttpHeaders> caller : List.<Consumer<HttpHeaders>>of(
-                TestAuthUtils.withCurrentUser(), headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))) {
-            var listed = listedMembers(workspace, caller);
-            assertSameButForTheAccount(listed.get(accountId(usual)), listed.get(accountId(changed)));
-        }
+        var listed = listedMembers(workspace, TestAuthUtils.withCurrentUser());
+        assertSameButForTheAccount(listed.get(accountId(usual)), listed.get(accountId(changed)));
         assertSameButForTheAccount(shown(workspace, usual), shown(workspace, changed));
     }
 
