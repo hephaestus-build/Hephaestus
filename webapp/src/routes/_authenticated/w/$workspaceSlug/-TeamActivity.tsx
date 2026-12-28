@@ -1,9 +1,10 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import type { MemberWork, UserInfo } from "@/api/types.gen";
-import { TeamReviews, teamReviews, ReviewCoverage } from "@/areas/workspaces/people/ReviewCoverage";
+import { TeamReviews, teamReviews, ReviewCoverage } from "@/areas/work/activity/ReviewCoverage";
 import { panelState } from "@/lib/panel-state";
 import { useMemberReviews } from "./-use-member-reviews";
+import { memberReviewLink } from "./-WorkReviews";
 
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
@@ -106,7 +107,7 @@ export function TeamActivity({
 				<Section title="Hephaestus reviews of members’ work">
 					{coverage.isSuccess && (
 						<TeamReviews
-							workspaceSlug={workspaceSlug}
+							reviewLink={memberReviewLink(workspaceSlug)}
 							reviews={teamReviews(reviewSubjects.members, reviewSubjects.work, coverage.data)}
 						/>
 					)}

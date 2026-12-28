@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { StatefulPatch } from "@/stories/stateful";
+import { directoryTeamWork } from "@/stories/work-and-people-panels";
 
 import { ExceptionStrip } from "@/components/patterns/page/ExceptionStrip";
 import { withStandardPage } from "@/stories/decorators";
@@ -8,8 +9,6 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { orbitPeople, orbitTeams } from "@/stories/work-and-people-story-data";
 import { PeopleDirectoryPage } from "./PeopleDirectoryPage";
-import { reviewActivity, rosterActivity, rosterWork } from "./team-roster-fixtures";
-import { TeamRoster } from "./TeamRoster";
 
 const meta = preview.meta({
 	component: PeopleDirectoryPage,
@@ -99,20 +98,7 @@ export const Directory = meta.story({
 
 export const Admin = meta.story({
 	args: {
-		teamWork: (
-			<TeamRoster
-				workspaceSlug="orbit"
-				teams={orbitTeams}
-				activity={{ status: "ready", people: rosterActivity }}
-				open={{ status: "ready", work: rosterWork }}
-				coverage={{ status: "ready", members: reviewActivity }}
-				period={{ kind: "preset", preset: "90d" }}
-				updating={false}
-				search=""
-				onSearch={fn()}
-				onPeriodChange={fn()}
-			/>
-		),
+		teamWork: directoryTeamWork,
 		exceptions: (
 			<ExceptionStrip
 				groups={[

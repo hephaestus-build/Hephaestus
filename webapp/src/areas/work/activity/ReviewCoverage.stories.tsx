@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { reviewActivity } from "@/stories/team-roster-fixtures";
 import { ReviewCoverage } from "./ReviewCoverage";
-import { reviewActivity } from "./team-roster-fixtures";
 
 const meta = preview.meta({
 	component: ReviewCoverage,

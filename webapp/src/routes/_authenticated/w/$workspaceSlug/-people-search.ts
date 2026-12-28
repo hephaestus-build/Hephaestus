@@ -5,6 +5,7 @@ import {
 	activityWeekSearch,
 	SELF_ACTIVITY_LEVEL_KINDS,
 } from "@/areas/work/activity/activity-search";
+import { memberFilters } from "@/areas/workspaces/admin/members/workspace-members";
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import { multiValue } from "@/lib/search-params";
 
@@ -36,3 +37,15 @@ export const personSearch = activityPeriodSearchSchema.extend({
 		.catch("all"),
 });
 export const teamSearch = activityPeriodSearchSchema.extend({ week: activityWeekSearch });
+
+export const manageSearch = directorySearch.extend({
+	choice: z.enum(memberFilters).optional().catch(undefined),
+	grouped: z.boolean().optional().catch(undefined),
+	tree: z.boolean().optional().catch(undefined),
+	former: z.boolean().optional().catch(undefined),
+	hidden: z.boolean().optional().catch(undefined),
+	sort: z.enum(["name", "username"]).optional().catch(undefined),
+	desc: z.boolean().optional().catch(undefined),
+	back: directorySearch.optional().catch(undefined),
+});
+export type ManageSearch = z.infer<typeof manageSearch>;

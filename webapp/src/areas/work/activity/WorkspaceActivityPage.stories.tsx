@@ -1,8 +1,8 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { AwaitingReview } from "@/areas/workspaces/people/MemberWork";
-import { rosterWork } from "@/areas/workspaces/people/team-roster-fixtures";
+import { waitingForReview } from "@/stories/work-and-people-panels";
+
 import {
 	OVERVIEW,
 	readyOverview,
@@ -407,7 +407,7 @@ export const WorkThisWeek = meta.story({
 					}}
 				/>
 			),
-		waiting: <AwaitingReview workspaceSlug="orbit" work={rosterWork} />,
+		waiting: waitingForReview,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Awaiting review" })).toBeVisible();

@@ -17,7 +17,8 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Item, ItemContent, ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { AwaitingReview, MemberWork, teamScope } from "./MemberWork";
+import { teamScope } from "@/lib/team-work";
+import { AwaitingReview, MemberWork } from "./MemberWork";
 
 interface TeamSettings {
 	changeTeam: (hidden: boolean) => void;

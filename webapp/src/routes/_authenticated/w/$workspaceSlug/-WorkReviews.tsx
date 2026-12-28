@@ -18,6 +18,20 @@ import { panelState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { membersRead, viewOf } from "./-members-read";
 
+function staffLink(workspaceSlug: string, entry: ReturnType<typeof reviewLevel>) {
+	return (
+		<Link
+			to="/w/$workspaceSlug/admin/practices/reviews"
+			params={{ workspaceSlug }}
+			search={detailSearch(entry)}
+		/>
+	);
+}
+
+export function memberReviewLink(workspaceSlug: string) {
+	return (id: string) => staffLink(workspaceSlug, reviewLevel(id));
+}
+
 export function ReviewedItems({
 	workspaceSlug,
 	personId,
@@ -28,16 +42,9 @@ export function ReviewedItems({
 	const params = { workspaceSlug };
 	const { state, more } = useReviewedWork(workspaceSlug, personId);
 	const staff = personId !== undefined;
-	const staffLink = (entry: ReturnType<typeof reviewLevel>) => (
-		<Link
-			to="/w/$workspaceSlug/admin/practices/reviews"
-			params={params}
-			search={detailSearch(entry)}
-		/>
-	);
 	const reviewLink = ({ reviewId, itemId }: ReviewedWork) =>
 		staff ? (
-			staffLink(reviewLevel(reviewId))
+			staffLink(workspaceSlug, reviewLevel(reviewId))
 		) : (
 			<Link
 				to="/w/$workspaceSlug/my-reviews"
@@ -65,7 +72,7 @@ export function ReviewedItems({
 			)}
 			feedbackLink={({ itemId }, id) =>
 				staff ? (
-					staffLink(feedbackLevel(id))
+					staffLink(workspaceSlug, feedbackLevel(id))
 				) : (
 					<Link to="/w/$workspaceSlug/feedback/$itemId" params={{ workspaceSlug, itemId }} />
 				)

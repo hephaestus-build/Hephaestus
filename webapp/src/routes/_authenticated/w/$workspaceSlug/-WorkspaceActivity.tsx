@@ -27,7 +27,7 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
-import { AwaitingReview, teamScope } from "@/areas/workspaces/people/MemberWork";
+import { AwaitingReview } from "@/areas/workspaces/people/MemberWork";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,7 @@ import { formatNumber } from "@/lib/numbers";
 import { queryLoadState } from "@/lib/panel-state";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
+import { teamScope } from "@/lib/team-work";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import type { ActivityPeople, MemberWork, TeamInfo } from "@/api/types.gen";
 import { periodSearch } from "@/areas/work/activity/activity-period";
 import { contributionWeekRows } from "@/areas/work/activity/activity-tally";
@@ -21,7 +21,7 @@ import { useNow } from "@/hooks/use-now";
 import { formatDate, formatDateTime, timeAgo } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import { teamScope, teamWaits } from "./MemberWork";
+import { teamScope, teamWaits } from "@/lib/team-work";
 import {
 	ReviewCoverage,
 	TeamReviews,
@@ -31,6 +31,7 @@ import {
 
 interface TeamRosterProps extends ActivityPeriodPickerProps {
 	workspaceSlug: string;
+	reviewLink: (id: string) => ReactElement;
 	teams: readonly TeamInfo[];
 	activity: PanelState<{ people: ActivityPeople }>;
 	coverage?: ReviewCoverageState;
@@ -41,6 +42,7 @@ interface TeamRosterProps extends ActivityPeriodPickerProps {
 
 export function TeamRoster({
 	workspaceSlug,
+	reviewLink,
 	teams,
 	activity,
 	open,
@@ -289,7 +291,7 @@ export function TeamRoster({
 										</div>
 										{coverage?.status === "ready" && open.status === "ready" && (
 											<TeamReviews
-												workspaceSlug={workspaceSlug}
+												reviewLink={reviewLink}
 												reviews={teamReviews(team.members, work, coverage.members)}
 											/>
 										)}

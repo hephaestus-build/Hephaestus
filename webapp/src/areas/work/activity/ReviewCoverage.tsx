@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactElement } from "react";
 import type { MemberReviewActivity, MemberWork, UserInfo } from "@/api/types.gen";
-import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { type ActivityPeriod, periodSearch } from "@/areas/work/activity/activity-period";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
@@ -96,10 +96,10 @@ export function teamReviews(
 }
 
 export function TeamReviews({
-	workspaceSlug,
+	reviewLink,
 	reviews,
 }: {
-	workspaceSlug: string;
+	reviewLink: (id: string) => ReactElement;
 	reviews: ReturnType<typeof teamReviews>;
 }) {
 	if (reviews.length === 0) {
@@ -114,15 +114,7 @@ export function TeamReviews({
 				<ul className="max-h-64 space-y-3 overflow-y-auto p-1">
 					{reviews.map(([reviewId, { createdAt, names, status, item }]) => (
 						<li key={reviewId} className="grid gap-1">
-							<InlineLink
-								render={
-									<Link
-										to="/w/$workspaceSlug/admin/practices/reviews"
-										params={{ workspaceSlug }}
-										search={detailSearch(reviewLevel(reviewId))}
-									/>
-								}
-							>
+							<InlineLink render={reviewLink(reviewId)}>
 								{item?.title ?? item?.label ?? "Unavailable work"}
 							</InlineLink>
 							<span className="text-xs text-muted-foreground">

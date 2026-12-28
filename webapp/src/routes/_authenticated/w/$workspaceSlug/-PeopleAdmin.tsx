@@ -60,6 +60,7 @@ import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibil
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { membersRead, viewOf } from "./-members-read";
+import type { ManageSearch } from "./-people-search";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/people_/manage");
 
@@ -105,7 +106,7 @@ export function PeopleAdminView({
 	subject,
 }: {
 	params: { workspaceSlug: string };
-	search: ReturnType<typeof Route.useSearch>;
+	search: ManageSearch;
 	subject?: { accountId: string; name: string; back: ReactElement; actions?: ReactElement };
 }) {
 	const router = useRouter();

@@ -2,8 +2,8 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { reviewActivity, rosterActivity, rosterWork } from "@/stories/team-roster-fixtures";
 import { orbitTeams } from "@/stories/work-and-people-story-data";
-import { reviewActivity, rosterActivity, rosterWork } from "./team-roster-fixtures";
 import { TeamRoster } from "./TeamRoster";
 
 const meta = preview.meta({
@@ -11,6 +11,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "orbit",
+		reviewLink: (id) => <a href={`#review-${id}`} />,
 		teams: orbitTeams,
 		activity: { status: "ready", people: rosterActivity },
 		open: { status: "ready", work: rosterWork },

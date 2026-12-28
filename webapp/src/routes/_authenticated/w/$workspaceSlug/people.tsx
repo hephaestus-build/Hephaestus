@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
-import { ReviewCoverage } from "@/areas/workspaces/people/ReviewCoverage";
+import { ReviewCoverage } from "@/areas/work/activity/ReviewCoverage";
 import { useMemberReviews } from "./-use-member-reviews";
+import { memberReviewLink } from "./-WorkReviews";
 
 import {
 	listMemberWorkOptions,
@@ -14,9 +15,9 @@ import {
 	periodSearch,
 	periodFromSearch,
 } from "@/areas/work/activity/activity-period";
+import { TeamRoster } from "@/areas/work/activity/TeamRoster";
 import { useActivityPeople } from "@/areas/work/hooks/use-activity";
 import { PeopleDirectoryPage } from "@/areas/workspaces/people/PeopleDirectoryPage";
-import { TeamRoster } from "@/areas/workspaces/people/TeamRoster";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
 
@@ -141,6 +142,7 @@ function People() {
 			teamWork={
 				teamView ? (
 					<TeamRoster
+						reviewLink={memberReviewLink(workspaceSlug)}
 						workspaceSlug={workspaceSlug}
 						teams={teams.data ?? []}
 						search={search.teamSearch ?? ""}
