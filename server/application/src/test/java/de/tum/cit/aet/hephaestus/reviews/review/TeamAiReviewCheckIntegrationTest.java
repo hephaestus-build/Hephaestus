@@ -8,6 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -49,6 +51,9 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private Practices practices;
+
+    @Autowired
+    private PracticeVersionService versions;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -153,8 +158,11 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         var scanned = scans.scenario();
         long owner = Objects.requireNonNull(scanned.owner().workspace().getId());
         UUID scan = scans.scan(scanned, ReviewStatus.RUNNING, Instant.now()).getId();
-        long pin = Objects.requireNonNull(
-                scanned.owner().practice().getCurrentVersion().getId());
+        var practice = scanned.owner().practice();
+        var pinned = practice.getCurrentVersion();
+        long pin = Objects.requireNonNull(pinned.getId());
+        versions.append(practice, DefinitionTestFixtures.rename(versions.definitionOf(pinned), "New scan title"), null);
+        assertThat(practice.getCurrentVersion().getId()).isNotEqualTo(pin);
         assertThat(listing(owner).permits(owner, scan)).isTrue();
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -164,7 +172,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
         var facts =
                 Objects.requireNonNull(practices.versions(owner, Set.of(pin)).get(pin));
-        assertThat(facts.practiceId()).isEqualTo(scanned.owner().practice().getId());
+        assertThat(facts.practiceId()).isEqualTo(practice.getId());
         assertThat(facts.readable()).isFalse();
         assertThat(listing(owner).permits(owner, scan)).isFalse();
     }
