@@ -11567,14 +11567,14 @@ export type WorkspaceGroupSplit = {
 };
 
 export type WorkspaceJoinLink = {
-	available?: boolean;
+	available: boolean;
 	expiresAt?: string;
 	token?: string;
 };
 
 export type WorkspaceJoinPreview = {
-	displayName?: string;
-	workspaceSlug?: string;
+	displayName: string;
+	workspaceSlug: string;
 };
 
 export type WorkspaceJoinRequest = {

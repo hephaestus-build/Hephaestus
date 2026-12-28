@@ -8837,14 +8837,14 @@ export const zWorkspaceAiOption = z.object({
 });
 
 export const zWorkspaceJoinLink = z.object({
-	available: z.boolean().optional(),
+	available: z.boolean(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	token: z.string().optional(),
 });
 
 export const zWorkspaceJoinPreview = z.object({
-	displayName: z.string().optional(),
-	workspaceSlug: z.string().optional(),
+	displayName: z.string(),
+	workspaceSlug: z.string(),
 });
 
 export const zWorkspaceJoinRequest = z.object({

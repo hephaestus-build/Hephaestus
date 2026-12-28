@@ -84,7 +84,7 @@ erDiagram
     }
 
     WorkspaceJoinLink {
-        BIGINT workspace_id PK
+        BIGINT workspace_id PK,FK
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ expires_at "NOT NULL"
         VARCHAR(43) token UK "NOT NULL"
@@ -117,6 +117,7 @@ erDiagram
     %% One-to-One relationships
     Organization ||--|| Workspace : has
     Account ||--|| Workspace : has
+    Workspace ||--|| WorkspaceJoinLink : has
     Workspace ||--|| WorkspaceOnboardingSetting : has
 
     %% One-to-Many relationships

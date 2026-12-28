@@ -43485,6 +43485,8 @@ components:
           format: date-time
         token:
           type: string
+      required:
+      - available
     WorkspaceJoinPreview:
       type: object
       properties:
@@ -43492,6 +43494,9 @@ components:
           type: string
         workspaceSlug:
           type: string
+      required:
+      - displayName
+      - workspaceSlug
     WorkspaceJoinRequest:
       type: object
       properties:

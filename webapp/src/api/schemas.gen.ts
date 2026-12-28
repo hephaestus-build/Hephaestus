@@ -24586,6 +24586,7 @@ export const WorkspaceJoinLinkSchema = {
 			type: "string",
 		},
 	},
+	required: ["available"],
 } as const;
 
 export const WorkspaceJoinPreviewSchema = {
@@ -24598,6 +24599,7 @@ export const WorkspaceJoinPreviewSchema = {
 			type: "string",
 		},
 	},
+	required: ["displayName", "workspaceSlug"],
 } as const;
 
 export const WorkspaceJoinRequestSchema = {
