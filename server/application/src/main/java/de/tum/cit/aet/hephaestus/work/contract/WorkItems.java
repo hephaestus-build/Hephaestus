@@ -9,6 +9,9 @@ import org.jspecify.annotations.Nullable;
 
 /** Stored item facts for a caller that checks the audience of its rows. These reads do not grant access. */
 public interface WorkItems {
+    /** Candidate items only. Provider subjects can collide. Check the source and account before showing a result. */
+    List<Long> possibleAuthoredItems(long workspaceId, String[] subjects);
+
     /**
      * The kind of each requested item in this workspace, including removed items for historical records.
      * Unknown ids and ids of other workspaces have no entry.

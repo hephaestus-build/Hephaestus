@@ -33,11 +33,16 @@ public class MyReviewsQueryService {
         if (!access.isMember(workspaceId, account))
             throw new EntityNotFoundException("Workspace", Long.toString(workspaceId));
         var enabled = live.enabled(workspaceId, items.practicesNamingPerson(workspaceId, account));
-        if (enabled.isEmpty()) return CursorPageDTO.empty();
+        var authored = live.workHistory(workspaceId, account, null).stream()
+                .map(row -> row.getReviewId())
+                .distinct()
+                .toArray(UUID[]::new);
+        if (enabled.isEmpty() && authored.length == 0) return CursorPageDTO.empty();
         var rows = items.ownItems(
                 workspaceId,
                 account,
                 enabled.toArray(Long[]::new),
+                authored,
                 before == null ? Instant.parse("9999-12-31T23:59:59Z") : before.at(),
                 before == null ? new UUID(-1, -1) : before.id(),
                 size + 1);

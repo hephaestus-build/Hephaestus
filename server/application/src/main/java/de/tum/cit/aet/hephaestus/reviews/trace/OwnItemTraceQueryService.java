@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.OwnItemTraceDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -61,7 +62,8 @@ public class OwnItemTraceQueryService {
         var review = reviewQuery.require(ws, reviewId);
         if (!BoardAudience.shown(review)) throw new EntityNotFoundException("Review", reviewId.toString());
         long account = developer.currentDeveloperIdElseThrow();
-        var found = found(ws, itemId, reviewId, account);
+        var found = new ArrayList<>(found(ws, itemId, reviewId, account));
+        found.addAll(liveReviews.workResults(ws, review, itemId, account));
         boolean requested = review.getKind() == ReviewKind.ITEM
                 && review.getOrigin() == ReviewOrigin.REQUEST
                 && Objects.equals(review.getRequestedById(), account)
@@ -85,15 +87,10 @@ public class OwnItemTraceQueryService {
         if (!live.status().isTerminal() || state.practices().isEmpty()) {
             return new FollowedItemTraceDTO(item, reviewQuery.ownRef(review), List.of(), List.of(), live);
         }
-        return FollowedItemTraceDTO.of(
-                trace(
-                        ws,
-                        itemId,
-                        item,
-                        review,
-                        results.ownItemAnswers(
-                                ws, reviewId, itemId, account, state.practices().toArray(Long[]::new))),
-                live);
+        var answers = new ArrayList<>(results.ownItemAnswers(
+                ws, reviewId, itemId, account, state.practices().toArray(Long[]::new)));
+        answers.addAll(state.work());
+        return FollowedItemTraceDTO.of(trace(ws, itemId, item, review, answers), live);
     }
 
     private List<Result> found(long ws, long itemId, UUID reviewId, long account) {

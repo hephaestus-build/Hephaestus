@@ -23,6 +23,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, ScanFiles {
     @Override
+    @Query(value = """
+        SELECT i.id FROM item i JOIN issue w ON w.id=i.source_id AND w.deleted_at IS NULL
+        JOIN "user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
+        WHERE i.workspace_id=:workspaceId AND i.removed_at IS NULL AND i.kind IN ('scm.issue','scm.pull_request')
+          AND CAST(a.native_id AS text)=ANY(CAST(:subjects AS text[]))
+        UNION ALL
+        SELECT i.id FROM item i JOIN outline_document d ON d.id=i.source_id AND d.workspace_id=i.workspace_id
+        WHERE i.workspace_id=:workspaceId AND i.removed_at IS NULL AND i.kind='docs.document'
+          AND d.created_by_subject=ANY(CAST(:subjects AS text[]))
+        """, nativeQuery = true)
+    List<Long> possibleAuthoredItems(long workspaceId, String[] subjects);
+
+    @Override
     default Map<Long, Long> repositorySources(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
         return repositoryParents(workspaceId, itemIds.toArray(Long[]::new)).stream()

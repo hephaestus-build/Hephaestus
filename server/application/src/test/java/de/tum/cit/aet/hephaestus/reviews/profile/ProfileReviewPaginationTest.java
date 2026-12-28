@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReusedResultQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
@@ -66,7 +67,8 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
             reviews,
             mock(OwnItemTraceQueryService.class),
             authorization,
-            mock(WorkItems.class));
+            mock(WorkItems.class),
+            mock(ReviewLiveQueryService.class));
 
     @Test
     void shouldKeepReviewsWithHiddenTextInsidePageBoundaries() {

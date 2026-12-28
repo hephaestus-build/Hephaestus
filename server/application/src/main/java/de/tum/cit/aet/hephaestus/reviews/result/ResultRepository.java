@@ -40,10 +40,20 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     Optional<UUID> latestOwnTraceId(long workspaceId, long itemId, long account);
 
-    /** A reused answer keeps its original review id. Only the practices admitted for this person may contribute. */
+    /** Candidates for the author check. No row from this read can be shown without its source check. */
+    @Query(value = """
+        SELECT r.* FROM result r JOIN review q ON r.workspace_id=q.workspace_id AND q.id=r.review_id AND q.item_id=r.item_id
+        WHERE r.workspace_id=:workspaceId AND r.item_id=ANY(CAST(:items AS bigint[])) AND r.person_account_id IS NULL
+          AND q.audience<>'BOARD' AND q.kind='ITEM' AND q.origin<>'TRIAL' AND q.status NOT IN ('QUEUED','RUNNING')
+        ORDER BY r.recorded_at,r.id
+        """, nativeQuery = true)
+    List<Result> workHistoryCandidates(long workspaceId, Long[] items);
+
+    /** A reused answer keeps its original review id. A null account selects results about the work for the author check. */
     @Query(value = """
         SELECT r.* FROM result r
-        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.person_account_id=:account
+        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId
+        AND r.person_account_id IS NOT DISTINCT FROM CAST(:account AS bigint)
         AND r.practice_id=ANY(CAST(:enabled AS bigint[]))
         AND (r.review_id=:reviewId OR EXISTS (
           SELECT 1 FROM review_item m WHERE m.workspace_id=r.workspace_id AND m.review_id=:reviewId
@@ -51,7 +61,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         AND\s""" + BoardAudience.RESULT + """
         ORDER BY r.recorded_at,r.id
         """, nativeQuery = true)
-    List<Result> ownItemAnswers(long workspaceId, UUID reviewId, long itemId, long account, Long[] enabled);
+    List<Result> ownItemAnswers(long workspaceId, UUID reviewId, long itemId, @Nullable Long account, Long[] enabled);
 
     /** Whether the developer has a result in (after, through] that today's readers show. */
     @Query(value = """

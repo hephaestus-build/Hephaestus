@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -29,6 +31,8 @@ public class ResultQueryService {
     private final ResultViewQuery views;
     private final ResultPresentation presentation;
     private final EvidenceAuthorization authorization;
+    private final ReviewLiveQueryService live;
+    private final ReviewSummaryQueryService reviews;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ResultListDTO> listOwnResults(long workspaceId, ResultFeedQuery query, Pageable page) {
@@ -57,7 +61,13 @@ public class ResultQueryService {
     public ResultDetailDTO ownResult(long ws, UUID id) {
         long developer = this.developer.currentDeveloperIdElseThrow();
         var r = results.findShown(id, ws)
-                .filter(row -> Objects.equals(row.getDeveloperId(), developer))
+                .filter(row -> Objects.equals(row.getDeveloperId(), developer)
+                        || (row.getDeveloperId() == null
+                                && live
+                                        .workResults(
+                                                ws, reviews.require(ws, row.getReviewId()), row.getItemId(), developer)
+                                        .stream()
+                                        .anyMatch(answer -> answer.getId().equals(id))))
                 .orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
         return presentation.detail(
                 r,
