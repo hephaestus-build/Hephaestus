@@ -365,6 +365,9 @@ async function ensureWorkspace(
 			}
 		}
 	} else {
+		if (config.provider === "github") {
+			throw new Error("Install the GitHub App and adopt the installation before running setup.");
+		}
 		await api("POST", "/workspaces", {
 			workspaceSlug: config.workspaceSlug,
 			displayName: "E2E Practice Detection",

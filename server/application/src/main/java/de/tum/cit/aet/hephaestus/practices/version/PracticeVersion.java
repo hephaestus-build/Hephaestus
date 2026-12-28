@@ -229,7 +229,7 @@ public class PracticeVersion {
         this.comparabilityClass = Objects.requireNonNull(comparabilityClass);
         this.proposed = proposed;
         this.practice = Objects.requireNonNull(practice);
-        this.workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
+        this.workspaceId = practice.getWorkspaceId();
         if (number < 1 || !definition.isObject()) {
             throw new IllegalArgumentException("A practice version needs a positive number and a definition.");
         }
