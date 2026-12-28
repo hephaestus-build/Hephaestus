@@ -128,7 +128,9 @@ public class AuthAuditController {
     private static @Nullable AuthAuditAccountDTO nameOf(
             @Nullable Long id, Map<Long, ConfigAuditActorRefDTO> identities) {
         var account = AuthAuditService.refOf(id, identities);
-        return account == null ? null : new AuthAuditAccountDTO(account.id(), account.displayName(), null);
+        if (account == null) return null;
+        var name = account.displayName();
+        return new AuthAuditAccountDTO(account.id(), name, name == null || name.isBlank() ? account.email() : null);
     }
 
     @GetMapping
