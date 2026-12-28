@@ -107,10 +107,11 @@ class HomeReads {
 
     private HomePlanDTO describe(HomeWorkspaceDTO workspace, OwnMentoringPlanDTO plan) {
         var definition = plan.plan();
-        var next = plan.ownMilestones().stream()
+        var milestones = plan.inAudience() ? plan.ownMilestones() : List.<OwnMentoringPlanDTO.OwnMilestoneDTO>of();
+        var next = milestones.stream()
                 .filter(milestone -> milestone.status() == OwnMilestoneStatus.OPEN)
                 .min(Comparator.comparing(OwnMentoringPlanDTO.OwnMilestoneDTO::date));
-        var lastDay = plan.ownMilestones().stream()
+        var lastDay = milestones.stream()
                 .filter(milestone -> milestone.status() == OwnMilestoneStatus.OPEN)
                 .map(OwnMentoringPlanDTO.OwnMilestoneDTO::date)
                 .filter(date -> date.isAfter(definition.endsOn()))

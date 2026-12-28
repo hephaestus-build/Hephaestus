@@ -42,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -279,8 +280,17 @@ public class PracticePageFeedbackService {
     }
 
     private List<Card> ownCards(long workspaceId, List<Feedback> rows, Instant now, boolean recordRead) {
+        var replaced = rows.stream()
+                .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE
+                        && row.getState() == FeedbackState.REPLACED)
+                .map(Feedback::getId)
+                .toList();
+        var kept = replaced.isEmpty()
+                ? Set.<UUID>of()
+                : Set.copyOf(feedbackRepository.findKeptForItsAnswer(workspaceId, replaced));
         var patterns = rows.stream()
                 .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE)
+                .filter(row -> row.getState() != FeedbackState.REPLACED || kept.contains(row.getId()))
                 .toList();
         var work = rows.stream()
                 .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
