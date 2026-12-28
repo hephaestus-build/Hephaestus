@@ -46,6 +46,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Nullable String providerAccountId,
             @Nullable Instant activatedAt,
             @Nullable Instant rotationFailedAt,
+            ConnectionConfig config,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
 
     /**
@@ -107,6 +108,28 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             return new ConnectionProblems.Facts(state, config.credentialUse(), rotationFailedAt, reported);
         }
     }
+
+    record AdminHealthRow(
+            long workspaceId,
+            IntegrationKind kind,
+            ConnectionState state,
+            @Nullable Instant rotationFailedAt,
+            ConnectionConfig config,
+            Map<ConnectionProblemType, ReportedProblem> reported) {}
+
+    @WorkspaceAgnostic("Instance administration reads health only for the selected team workspaces")
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$AdminHealthRow(
+                c.workspaceId, c.kind, c.state, c.credentialsReencryptionFailedAt, c.config, c.problems)
+            FROM Connection c
+            WHERE c.workspaceId IN :workspaceIds AND c.kind IN :kinds
+              AND (c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+                   OR (c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
+                       AND c.eraseAfter > :now))
+            ORDER BY c.id
+            """)
+    List<AdminHealthRow> findAdminHealthRows(
+            Collection<Long> workspaceIds, Collection<IntegrationKind> kinds, Instant now);
 
     String SELECT_SUMMARY = """
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SummaryRow(

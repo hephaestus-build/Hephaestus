@@ -791,11 +791,16 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) own ON own.workspace_id = w.id AND own.purse = 'WORKSPACE'"
                     + " LEFT JOIN llm_usage_event e ON"
                     + " e.workspace_id = w.id AND e.occurred_at >= :from AND e.occurred_at"
-                    + " < :to WHERE w.kind = 'TEAM' GROUP BY w.id, w.slug, w.display_name,"
+                    + " < :to WHERE w.kind = 'TEAM' AND (:workspaceId IS NULL OR w.id = :workspaceId) GROUP BY w.id, w.slug, w.display_name,"
                     + " shared.monthly_usd,  shared.origin,  shared.month_start,  shared.confirmed_usd,  shared.upper_bound_usd,  shared.unmeasured_calls,  shared.unknown_calls,  own.monthly_usd,  own.origin,  own.month_start,  own.confirmed_usd,  own.upper_bound_usd,  own.unmeasured_calls,  own.unknown_calls ORDER BY"
                     + " pricedTotalCostUsd DESC",
             nativeQuery = true)
-    List<WorkspaceAggregate> aggregateByWorkspace(@Param("from") Instant from, @Param("to") Instant to);
+    List<WorkspaceAggregate> aggregateByWorkspace(
+            @Param("from") Instant from, @Param("to") Instant to, @Param("workspaceId") @Nullable Long workspaceId);
+
+    default List<WorkspaceAggregate> aggregateByWorkspace(Instant from, Instant to) {
+        return aggregateByWorkspace(from, to, null);
+    }
 
     interface JobTypeAggregate {
         String getJobType();

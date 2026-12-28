@@ -61,6 +61,10 @@ public class ResearchDisclosureService {
         this.clock = clock;
     }
 
+    public boolean hasOpen() {
+        return recorder.hasOpen();
+    }
+
     public static final class ReleasedDataset {
         private final UUID datasetId;
         private final byte[] content;

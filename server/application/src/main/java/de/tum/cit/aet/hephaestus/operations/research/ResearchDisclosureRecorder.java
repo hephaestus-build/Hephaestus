@@ -177,6 +177,11 @@ class ResearchDisclosureRecorder {
             boolean useExpired,
             List<Obligation> removals) {}
 
+    @Transactional(readOnly = true)
+    public boolean hasOpen() {
+        return disclosures.hasOpen();
+    }
+
     /**
      * Compares every still-linked participant's original grant with the ledger today, records any new
      * obligation, and lists every open disclosure, including those with no removal owed. An obligation,

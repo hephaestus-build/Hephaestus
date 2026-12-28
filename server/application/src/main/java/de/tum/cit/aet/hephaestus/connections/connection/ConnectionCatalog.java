@@ -6,13 +6,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Sum
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Clock;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BinaryOperator;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +44,7 @@ public class ConnectionCatalog {
     private final ConnectionErasures erasures;
     private final ConnectedRepositories repositories;
     private final EndingTokens endingTokens;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
@@ -58,6 +66,50 @@ public class ConnectionCatalog {
                 .map(kind -> catalogEntry(workspaceId, kind, selected.get(kind), isErasing(kind.family(), rows)))
                 .toList();
     }
+
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("An instance admin reads integration state without accessing workspace content")
+    public Map<Long, List<AdminIntegrationHealthDTO>> adminHealth(Collection<Long> workspaceIds) {
+        if (workspaceIds.isEmpty()) return Map.of();
+        var byWorkspace = new LinkedHashMap<Long, EnumMap<IntegrationKind, ConnectionRepository.AdminHealthRow>>();
+        for (var row : connectionRepository.findAdminHealthRows(workspaceIds, tools.readableKinds(), clock.instant())) {
+            byWorkspace
+                    .computeIfAbsent(row.workspaceId(), ignored -> new EnumMap<>(IntegrationKind.class))
+                    .merge(
+                            row.kind(),
+                            row,
+                            (previous, next) ->
+                                    next.state() == ConnectionState.ACTIVE || previous.state() != ConnectionState.ACTIVE
+                                            ? next
+                                            : previous);
+        }
+        var result = new LinkedHashMap<Long, List<AdminIntegrationHealthDTO>>();
+        byWorkspace.forEach((workspaceId, rows) -> result.put(
+                workspaceId,
+                rows.values().stream()
+                        .map(row -> {
+                            var facts = new ConnectionProblems.Facts(
+                                    row.state(), row.config().credentialUse(), row.rotationFailedAt(), row.reported());
+                            var problems = ConnectionProblems.of(facts).stream()
+                                    .map(ConnectionProblem::type)
+                                    .toList();
+                            boolean refused = problems.contains(ConnectionProblemType.CREDENTIAL_REFUSED)
+                                    || problems.contains(ConnectionProblemType.PROVIDER_REFUSED)
+                                    || problems.contains(ConnectionProblemType.PROVIDER_SUSPENDED)
+                                    || row.reported().containsKey(ConnectionProblemType.CREDENTIAL_REFUSED);
+                            return new AdminIntegrationHealthDTO(row.kind(), row.state(), problems, refused);
+                        })
+                        .toList()));
+        return result;
+    }
+
+    public record AdminIntegrationHealthDTO(
+            @NonNull IntegrationKind kind,
+            @NonNull ConnectionState state,
+            @NonNull List<ConnectionProblemType> problems,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean refused) {}
 
     /**
      * Whether an ended connection of the family still waits for an erasure that is due. The owners erase by family, so

@@ -84,6 +84,72 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
+    void shouldReadOnlyTheSelectedTeamWorkspaceFromInstanceAdministration() {
+        Workspace selected = ownedWorkspace("selected");
+        Workspace other = ownedWorkspace("other");
+        WorkspaceTestFixtures.connectGitLab(connections, other, "https://gitlab.example.com");
+
+        webTestClient
+                .get()
+                .uri("/admin/workspaces/{id}", selected.getId())
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspace.id")
+                .isEqualTo(selected.getId())
+                .jsonPath("$.workspace.ownerLogin")
+                .isNotEmpty()
+                .jsonPath("$.usage.workspaceSlug")
+                .isEqualTo(selected.getWorkspaceSlug())
+                .jsonPath("$.integrations")
+                .isEmpty()
+                .jsonPath("$.feedback")
+                .doesNotExist()
+                .jsonPath("$.reviews")
+                .doesNotExist()
+                .jsonPath("$.work")
+                .doesNotExist();
+    }
+
+    @Test
+    void shouldRefuseInstanceReadsToASignedInMember() {
+        Workspace workspace = ownedWorkspace("refused-instance-detail");
+        persistUser("mentor");
+        for (String path : List.of(
+                "/admin/overview",
+                "/admin/workspaces/health",
+                "/admin/workspaces/" + workspace.getId(),
+                "/admin/research-disclosures/availability")) {
+            webTestClient
+                    .get()
+                    .uri(path)
+                    .headers(h -> h.setBearerAuth(MENTOR_TOKEN))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
+    }
+
+    @Test
+    void shouldKeepSilentModeOutOfTheOverviewRead() {
+        webTestClient
+                .get()
+                .uri("/admin/overview")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.checkedAt")
+                .isNotEmpty()
+                .jsonPath("$.silentMode")
+                .doesNotExist();
+    }
+
+    @Test
     void shouldWithholdASmallMemberCount() {
         User owner = persistUser("quiet-owner");
         Workspace ws = createWorkspace("quiet-space", "Quiet", "quiet", AccountType.ORG, owner);

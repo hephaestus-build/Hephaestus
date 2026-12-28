@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -54,6 +55,38 @@ public class LlmModelService {
     public List<LlmModel> list() {
         return modelRepository.findAllWithConnection();
     }
+
+    @Transactional(readOnly = true)
+    public List<SharedAdminModelDTO> sharedWithWorkspace(long workspaceId) {
+        var enabled = list().stream()
+                .filter(model -> model.isEnabled() && model.getConnection().isEnabled())
+                .toList();
+        var grants = grantedWorkspaceIdsByModelId(
+                enabled.stream().map(LlmModel::getId).toList());
+        return enabled.stream()
+                .filter(model -> model.getVisibility() == ModelVisibility.PUBLIC
+                        || grants.getOrDefault(model.getId(), List.of()).contains(workspaceId))
+                .map(LlmModelService::adminModel)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SharedAdminModelDTO> enabledSharedModels() {
+        return list().stream()
+                .filter(model -> model.isEnabled() && model.getConnection().isEnabled())
+                .map(LlmModelService::adminModel)
+                .toList();
+    }
+
+    private static SharedAdminModelDTO adminModel(LlmModel model) {
+        return new SharedAdminModelDTO(
+                model.getId(), model.getDisplayName(), model.getConnection().getKeyRefusedAt());
+    }
+
+    public record SharedAdminModelDTO(
+            @NonNull Long id,
+            @NonNull String name,
+            @Nullable Instant refusedAt) {}
 
     @Transactional(readOnly = true)
     public LlmModel get(Long id) {

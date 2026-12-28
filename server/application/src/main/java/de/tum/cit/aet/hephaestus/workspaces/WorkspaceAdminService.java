@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -54,6 +55,24 @@ public class WorkspaceAdminService {
                         owners.get(ws.getId()),
                         memberCount(members.getOrDefault(ws.getId(), 0L))))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("Instance administration reads metadata for a team workspace by id")
+    public Optional<AdminWorkspaceViewDTO> find(long id) {
+        return workspaceRepository
+                .findById(id)
+                .filter(workspace -> workspace.getKind() == WorkspaceKind.TEAM)
+                .map(workspace -> {
+                    var providerKind = provider.find(id)
+                            .map(ConnectedProvider.Provider::kind)
+                            .orElse(null);
+                    var owner = membershipRepository.findOwnerAccountIds(id).stream()
+                            .findFirst()
+                            .flatMap(accounts::find)
+                            .orElse(null);
+                    return toView(workspace, providerKind, owner, null);
+                });
     }
 
     /** By workspace ID, the longest-standing owner whose account is active, so who can act as an owner. */
