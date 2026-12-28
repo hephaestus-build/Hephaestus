@@ -32,6 +32,7 @@ interface WorkspaceTeamPageProps {
 	state: PanelState<{ team: TeamInfo; subteams: readonly TeamInfo[] }>;
 	settings?: TeamSettings;
 	recentWork?: ReactNode;
+	activityRepositories?: ReadonlySet<number>;
 }
 
 export function WorkspaceTeamPage({
@@ -39,6 +40,7 @@ export function WorkspaceTeamPage({
 	state,
 	settings,
 	recentWork,
+	activityRepositories,
 }: WorkspaceTeamPageProps) {
 	const team = state.status === "ready" ? state.team : undefined;
 	const repositories =
@@ -143,7 +145,9 @@ export function WorkspaceTeamPage({
 					<Section
 						title="Repositories"
 						description={
-							state.team.hidden ? "This team is hidden from workspace activity." : undefined
+							state.team.hidden
+								? "This team is hidden from workspace activity."
+								: "Labels filter the reviews that count."
 						}
 						actions={
 							settings ? (
@@ -167,6 +171,9 @@ export function WorkspaceTeamPage({
 										repository={repo}
 										team={state.team}
 										catalogLabels={repo.labels ?? []}
+										outsideActivity={
+											activityRepositories !== undefined && !activityRepositories.has(repo.id)
+										}
 										onToggleVisibility={
 											settings && ((hidden) => settings.changeRepository(repo.id, hidden))
 										}

@@ -60,7 +60,6 @@ export function PeopleTeams({ workspaceSlug, teams }: PeopleTeamsProps) {
 				renderLink={(person, props) => (
 					<Link
 						{...props}
-						aria-label={person.name}
 						to="/w/$workspaceSlug/people/$personId"
 						params={{ workspaceSlug, personId: `scm-${person.id}` }}
 					/>

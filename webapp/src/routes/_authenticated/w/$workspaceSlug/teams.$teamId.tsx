@@ -3,6 +3,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
 import {
 	addLabelToTeamMutation,
+	getActivityFacetsOptions,
 	getActivityWorkOptions,
 	getAllTeamsOptions,
 	getWorkspaceTeamOptions,
@@ -44,6 +45,12 @@ function Team() {
 	const teams = useQuery(getAllTeamsOptions({ path: { workspaceSlug } }));
 	useQueryReadRefusal(options.queryKey, team.isError, team.error);
 	const access = useWorkspaceAccess();
+	const facetsOptions = getActivityFacetsOptions({ path: { workspaceSlug } });
+	const facets = useQuery({
+		...facetsOptions,
+		enabled: access.isAdmin && access.role !== undefined,
+	});
+	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
 	const workOptions = getActivityWorkOptions({
 		path: { workspaceSlug },
 		query: { team: String(teamId), range: "30d", size: 4 },
@@ -90,6 +97,9 @@ function Team() {
 	return (
 		<WorkspaceTeamPage
 			workspaceSlug={workspaceSlug}
+			activityRepositories={
+				facets.isSuccess ? new Set(facets.data.repositories.map(({ id }) => id)) : undefined
+			}
 			state={panelState(team, (visible) => ({
 				status: "ready" as const,
 				team: visible,

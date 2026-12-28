@@ -19,7 +19,7 @@ export const Default = meta.story({
 			"href",
 			"/w/orbit/teams/21",
 		);
-		await expect(canvas.getByRole("link", { name: "Mina Sato" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /^Mina Sato/u })).toHaveAttribute(
 			"href",
 			"/w/orbit/people/scm-10",
 		);

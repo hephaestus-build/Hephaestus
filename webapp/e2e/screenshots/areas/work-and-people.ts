@@ -3,6 +3,7 @@ import { HttpResponse, http } from "msw";
 import { daysAgo, NOW, story, WORKSPACE } from "#screenshot-story";
 import type {
 	ActivityWork,
+	ActivityWorkList,
 	OpenWork,
 	ProfileReview,
 	TeamInfo,
@@ -42,6 +43,14 @@ function periodOf(request: Request) {
 	return {
 		from: params.get("from") ?? daysAgo(days),
 		to: params.get("to") ?? NOW.toISOString(),
+	};
+}
+function wholeWork(request: Request, content: Wire<ActivityWork>[]): Wire<ActivityWorkList> {
+	return {
+		...periodOf(request),
+		content,
+		coverage: { totalRepositories: 2, completeRepositories: 2, since: daysAgo(180) },
+		tooLong: false,
 	};
 }
 function feedbackFor(itemId: string): Wire<ProfileReview>[] {
@@ -279,6 +288,13 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
 			return HttpResponse.json({ content: content.slice(0, size) });
 		}),
+		http.get(`${path}/activity/work/list`, ({ request }) => {
+			const includes = teamScope(request);
+			const content = workspaceWork().filter((row) =>
+				row.people.some((person) => includes(row, person)),
+			);
+			return HttpResponse.json(wholeWork(request, content));
+		}),
 		http.get(`${path}/activity/people/:userId/work`, ({ params, request }) => {
 			const person = personById(Number(params.userId));
 			if (person === undefined) {
@@ -299,6 +315,17 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			const content = personWork(person.id).filter((row) => withinTeam(row, person));
 			return HttpResponse.json(ownActivity(person, content, periodOf(request)));
 		}),
+		http.get(`${path}/activity/people/:userId/work/list`, ({ params, request }) => {
+			const person = personById(Number(params.userId));
+			if (person === undefined) {
+				return new HttpResponse(null, { status: 404 });
+			}
+			const withinTeam = teamScope(request);
+			const content = filtered(request, personWork(person.id)).filter((row) =>
+				withinTeam(row, person),
+			);
+			return HttpResponse.json(wholeWork(request, content));
+		}),
 		http.get(`${path}/activity/me`, ({ request, cookies }) => {
 			const person = reader(cookies);
 			return HttpResponse.json(
@@ -307,6 +334,9 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		}),
 		http.get(`${path}/activity/me/work`, ({ request, cookies }) =>
 			HttpResponse.json({ content: filtered(request, personWork(reader(cookies).id)) }),
+		),
+		http.get(`${path}/activity/me/work/list`, ({ request, cookies }) =>
+			HttpResponse.json(wholeWork(request, filtered(request, personWork(reader(cookies).id)))),
 		),
 		http.get(`${path}/activity/me/open-work`, ({ request, cookies }) => {
 			const person = reader(cookies);

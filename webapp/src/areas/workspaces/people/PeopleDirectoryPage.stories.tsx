@@ -34,7 +34,7 @@ const meta = preview.meta({
 export const Directory = meta.story({
 	args: { showAll: true },
 	play: async ({ canvas, args, userEvent }) => {
-		await expect(canvas.getByRole("link", { name: "Alex Rivera" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /^Alex Rivera/u })).toHaveAttribute(
 			"href",
 			"/w/orbit/people/7",
 		);
@@ -45,7 +45,7 @@ export const Directory = meta.story({
 
 export const Teams = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
-		await expect(canvas.getByRole("link", { name: "Alex Rivera" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /^Alex Rivera/u })).toHaveAttribute(
 			"href",
 			"/w/orbit/people/scm-7",
 		);

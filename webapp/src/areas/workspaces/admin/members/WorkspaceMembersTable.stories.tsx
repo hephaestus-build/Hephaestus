@@ -22,7 +22,7 @@ const members = workspaceMemberRows(mockMemberships);
 type Scope = StoryContext["canvas"];
 
 function rowOf(canvas: Scope, name: string): HTMLElement {
-	const row = canvas.getByText(name, { selector: "div" }).closest("tr");
+	const row = canvas.getByText(name, { selector: "span" }).closest("tr");
 	if (row === null) {
 		throw new Error(`No row for ${name}`);
 	}
@@ -118,7 +118,7 @@ export const MemberWhoLeft = meta.story({
 export const InReviewScope = meta.story({
 	args: { members: workspaceMemberRows([unclaimedMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
-		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Included")).toBeVisible();
+		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Yes")).toBeVisible();
 	},
 });
 
@@ -134,7 +134,7 @@ export const OutOfReviewScope = meta.story({
 		rowCount: 1,
 	},
 	play: async ({ canvas }) => {
-		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Excluded")).toBeVisible();
+		await expect(within(rowOf(canvas, "Bob Smith")).getByText("No")).toBeVisible();
 	},
 });
 

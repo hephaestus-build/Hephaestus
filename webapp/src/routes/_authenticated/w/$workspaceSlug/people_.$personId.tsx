@@ -4,6 +4,7 @@ import { EllipsisIcon } from "lucide-react";
 import { z } from "zod";
 
 import {
+	getActivityFacetsOptions,
 	getWorkspacePersonOptions,
 	updateActivityAutomationMutation,
 	updatePublicActivityObjectionMutation,
@@ -116,6 +117,18 @@ function Person() {
 		repo: search.repo,
 		enabled: userId !== undefined && role !== undefined,
 	};
+	const hasScope = search.team !== undefined || search.repo !== undefined;
+	const facetsOptions = getActivityFacetsOptions({ path: { workspaceSlug } });
+	const facets = useQuery({ ...facetsOptions, enabled: scope.enabled && hasScope });
+	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
+	const knownScope = facets.isError ? undefined : facets.data;
+	const teamName = knownScope?.teams.find(
+		({ id, key }) => String(id) === search.team || key === search.team,
+	)?.name;
+	const repositoryNames =
+		knownScope?.repositories
+			.filter(({ key }) => search.repo?.includes(key))
+			.map(({ key }) => key) ?? [];
 	const overview = useActivityPerson(scope);
 	const copy = { title: person?.name ?? "Work", providerType, people: false };
 	const work = useActivityWork({ ...scope, kinds: category?.kinds, copy });
@@ -125,6 +138,25 @@ function Person() {
 		enabled: scope.enabled && detail?.kind === "activity",
 		copy,
 	});
+	const workMissing = work.status === "error" && problemStatusOf(work.error) === 404;
+	const scopeMissing = hasScope && workMissing;
+	const unavailableScope = scopeMissing ? (
+		<div className="space-y-2">
+			<p className="text-sm text-muted-foreground">This work scope is unavailable.</p>
+			<Button
+				variant="outline"
+				onClick={() => {
+					void navigate({
+						search: (previous) => ({ ...previous, team: undefined, repo: undefined }),
+						replace: true,
+						resetScroll: false,
+					});
+				}}
+			>
+				Reset work filters
+			</Button>
+		</div>
+	) : undefined;
 	const queryClient = useQueryClient();
 	const refresh = async (slug: string) =>
 		invalidateWorkspaceReads(
@@ -190,18 +222,27 @@ function Person() {
 				own={getUserId() === personId}
 				adminActions={adminActions}
 				work={
-					!scope.enabled ||
-					(work.status === "error" && problemStatusOf(work.error) === 404) ? undefined : (
-						<PersonActivitySections
-							level={3}
-							period={period}
-							summary={<ActivityTiles state={overview} providerType={providerType} />}
-							repositories={memberRepositoryState(overview)}
-							workLog={work}
-							providerType={providerType}
-							subject={{ people: "one", login: person?.login ?? undefined }}
-						/>
-					)
+					unavailableScope ??
+					(!scope.enabled || workMissing ? undefined : (
+						<>
+							{(teamName !== undefined || repositoryNames.length > 0) && (
+								<p className="text-sm text-muted-foreground">
+									{[teamName, ...repositoryNames]
+										.filter((label) => label !== undefined)
+										.join(" · ")}
+								</p>
+							)}
+							<PersonActivitySections
+								level={3}
+								period={period}
+								summary={<ActivityTiles state={overview} providerType={providerType} />}
+								repositories={memberRepositoryState(overview)}
+								workLog={work}
+								providerType={providerType}
+								subject={{ people: "one", login: person?.login ?? undefined }}
+							/>
+						</>
+					))
 				}
 				workActions={
 					scope.enabled ? (

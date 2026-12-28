@@ -8,6 +8,7 @@ import { parseSearch } from "@/lib/router-search";
 import type { WorkspacePerson } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ownActivity } from "@/test/confirm-sweep-fixtures";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -53,6 +54,9 @@ function workspace(role: "MEMBER" | "ADMIN" = "MEMBER") {
 		http.get("*/workspaces/acme/teams", () => HttpResponse.json([team])),
 		http.get("*/workspaces/acme/teams/21", () => HttpResponse.json(team)),
 		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/activity/facets", () =>
+			HttpResponse.json({ teams: [], repositories: [] }),
+		),
 	);
 }
 
@@ -93,6 +97,31 @@ describe("People", () => {
 		await screen.findByText("We could not load people");
 		await screen.findByRole("link", { name: "Telemetry" });
 		expect(screen.queryByText("No people yet")).toBeNull();
+	});
+
+	it("keeps the selected Work scope through the canonical person link and category", async () => {
+		workspace();
+		const person = { ...alex, workAuthorId: 7 };
+		const reads: URLSearchParams[] = [];
+		server.use(
+			http.get("*/workspaces/acme/people/:personId", () => HttpResponse.json(person)),
+			http.get("*/workspaces/acme/activity/people/7", () => HttpResponse.json(ownActivity)),
+			http.get("*/workspaces/acme/activity/people/7/work", ({ request }) => {
+				reads.push(new URL(request.url).searchParams);
+				return HttpResponse.json({ content: [] });
+			}),
+		);
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/people/scm-7?team=21&repo=orbit-labs/service&range=30d&category=reviews",
+		);
+
+		await screen.findByRole("heading", { name: "Alex Rivera" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(reads).toHaveLength(1));
+		expect(router.state.location.pathname).toBe("/w/acme/people/7");
+		expect(reads[0]?.get("team")).toBe("21");
+		expect(reads[0]?.getAll("repo")).toStrictEqual(["orbit-labs/service"]);
+		expect(reads[0]?.get("range")).toBe("30d");
+		expect(reads[0]?.getAll("kinds")).toContain("REVIEW_APPROVED");
 	});
 });
 

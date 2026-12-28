@@ -15,6 +15,7 @@ export interface RepositoryCardProps {
 	repository: RepositoryInfo;
 	team: TeamInfo;
 	catalogLabels: LabelInfo[];
+	outsideActivity?: boolean;
 	visibilityPending?: boolean;
 	isLabelPending?: (labelId: number) => boolean;
 	onAddLabel?: (teamId: number, labelId: number) => Promise<void>;
@@ -26,6 +27,7 @@ export function RepositoryCard({
 	repository,
 	team,
 	catalogLabels,
+	outsideActivity,
 	visibilityPending,
 	isLabelPending,
 	onAddLabel,
@@ -68,6 +70,7 @@ export function RepositoryCard({
 						<Badge variant="secondary">Hidden from team work</Badge>
 					</div>
 				)}
+				{outsideActivity === true && <Badge variant="secondary">Outside workspace activity</Badge>}
 				{hasText(repository.description) && (
 					<ItemDescription>{repository.description}</ItemDescription>
 				)}
