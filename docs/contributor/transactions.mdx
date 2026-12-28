@@ -277,7 +277,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
   A removal that starts later waits for it, and then removes what it indexed.
   If a removal runs already, the claim fails and the caller tries again.
-- **The workspace row, by the review intake pass.** The pass, for a person or a project team, tries each event's workspace row shared, and a team's attempts hold theirs.
+- **The workspace row, by the review intake pass.** The pass, for a person or a board, tries each event's workspace row shared, and a board's attempts hold theirs.
   The purge holds that row first, so neither opens a request between the purge's lock passes.
   A writer that holds a mentor event or effect never waits on a source or a request.
 - **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).

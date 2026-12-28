@@ -132,7 +132,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.WorkspaceInactiveStopReasonMigrationTest": 3.9,
 		"de.tum.cit.aet.hephaestus.platform.schema.ProductionSchemaContractIntegrationTest": 32.9,
 		"de.tum.cit.aet.hephaestus.work.scm.privacy.ItemTextErasureParityDatabaseTest": 2.9,
-		"de.tum.cit.aet.hephaestus.work.submission.SubmittedVersionTitlesDatabaseTest": 0,
 		"de.tum.cit.aet.hephaestus.workspaces.validation.ConversationSlugDatabaseTest": 0,
 		"de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSubdomainDatabaseTest": 5
 	}
