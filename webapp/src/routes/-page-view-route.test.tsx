@@ -95,7 +95,7 @@ describe("the tab that an entry opens", () => {
 				http.get("*/workspaces/acme/activity/me", () =>
 					HttpResponse.json({ ...ownActivity, counts: {} }),
 				),
-				http.get("*/workspaces/acme/activity/members/:login/open-work", () =>
+				http.get("*/workspaces/acme/activity/me/open-work", () =>
 					HttpResponse.json(openWork),
 				),
 			);
