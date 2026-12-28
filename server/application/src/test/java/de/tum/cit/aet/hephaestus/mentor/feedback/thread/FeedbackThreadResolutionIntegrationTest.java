@@ -81,7 +81,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -115,6 +114,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1046,20 +1046,14 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).isEmpty();
     }
 
-    /** Another model that finds nothing closes nothing, whether the text is still there or it did not read all of it. */
+    /** Another model that finds nothing closes nothing while the quoted text can still be there. */
     @ParameterizedTest
-    @CsvSource({"PRESENT,true", "UNKNOWN,true", "GONE,false"})
-    void shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof(
-            CapturedTextProbe.Presence quotedText, boolean readWhole) {
+    @EnumSource(names = {"PRESENT", "UNKNOWN"})
+    void shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWhileTheTextCanStand(CapturedTextProbe.Presence quotedText) {
         var first = sealed("n1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
 
-        sealed(
-                "n2",
-                20,
-                ResultOutcome.MET,
-                c -> withProblems(readWhole ? withOtherModel(c) : readInPart(withOtherModel(c)), List.of()),
-                cited -> quotedText);
+        sealed("n2", 20, ResultOutcome.MET, c -> withProblems(withOtherModel(c), List.of()), cited -> quotedText);
 
         assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
         assertThat(provider.changes).isEmpty();
@@ -1455,24 +1449,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         WHERE review_id = (SELECT id FROM review WHERE item_version = ?)
                         """, c.itemVersion())).isOne();
         return c;
-    }
-
-    /** The same candidate, of a review that did not read the work whole. */
-    private static ResultCandidate readInPart(ResultCandidate c) {
-        var host = (WorkflowFacts) c.facts();
-        return new ResultCandidate(
-                c.practiceId(),
-                c.practiceVersionId(),
-                c.itemId(),
-                c.itemVersion(),
-                c.developerId(),
-                c.outcome(),
-                c.summary(),
-                c.explanation(),
-                c.evidence(),
-                c.example(),
-                WorkflowFacts.empty(),
-                c.problems());
     }
 
     private static ResultCandidate withProblems(ResultCandidate c, List<ProblemCandidate> problems) {

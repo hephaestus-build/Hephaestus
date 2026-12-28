@@ -65,11 +65,11 @@ class AttemptServerErrorsIntegrationTest extends BaseIntegrationTest {
                 new IllegalStateException("another attempt"));
         assertThat(capture(job)).as("another attempt writes nothing").doesNotContain("serverError");
 
-        errors.record(identity, Request.STAGE, new DataAccessResourceFailureException("connection to db-host lost"));
+        errors.record(identity, Request.SAVE, new DataAccessResourceFailureException("connection to db-host lost"));
 
         ReviewJob stored = jobs.findById(job.getId()).orElseThrow();
         assertThat(AttemptServerErrors.describe(stored.getCapture(), stored.getAttempt()))
-                .isEqualTo("The server answered the review's results with its own error when it staged a result: a"
+                .isEqualTo("The server answered the review's results with its own error when it saved a result: a"
                         + " database operation failed.");
         assertThat(capture(job)).as("never the exception's message").doesNotContain("db-host");
     }

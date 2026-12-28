@@ -372,7 +372,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The members of one review about the developer on the reviewed item, as the run's row states them. */
-    private record Counts(long total, long judged, long reused, long withheld, long pending) {}
+    private record Counts(long total, long judged, long withheld, long pending) {}
 
     /**
      * The run reads alike in the overview and in its reviewed item's own resource: its own state, beside how its review
@@ -399,12 +399,11 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
             else assertThat(row.path("reviewStopReason").asString()).isEqualTo(stopReason);
             var recorded = row.path("assignmentCounts");
             assertThat(recorded.propertyNames())
-                    .containsExactlyInAnyOrder("scope", "total", "judged", "reused", "withheld", "pending");
+                    .containsExactlyInAnyOrder("scope", "total", "judged", "withheld", "pending");
             assertThat(recorded.path("scope").asString()).isEqualTo("REVIEWED_ITEM");
             assertThat(new Counts(
                             recorded.path("total").asLong(),
                             recorded.path("judged").asLong(),
-                            recorded.path("reused").asLong(),
                             recorded.path("withheld").asLong(),
                             recorded.path("pending").asLong()))
                     .isEqualTo(counts);
@@ -726,7 +725,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .extracting(ReviewAssignmentQuery.Retained::id)
                 .containsExactlyInAnyOrderElementsOf(requested)
                 .doesNotContain(unsupported);
-        assertReadAsRecorded(jobId, "PARTIAL", "EXECUTION_INCOMPLETE", new Counts(4, 2, 0, 2, 0));
+        assertReadAsRecorded(jobId, "PARTIAL", "EXECUTION_INCOMPLETE", new Counts(4, 2, 2, 0));
     }
 
     @Test
@@ -744,7 +743,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         member(reviewId, judged, jobId, ReviewItemState.JUDGED, null, developerId);
         member(reviewId, alsoJudged, jobId, ReviewItemState.JUDGED, null, developerId);
 
-        assertReadAsRecorded(jobId, "COMPLETE", null, new Counts(2, 2, 0, 0, 0));
+        assertReadAsRecorded(jobId, "COMPLETE", null, new Counts(2, 2, 0, 0));
     }
 
     /** Another file of the scan's repository. */
