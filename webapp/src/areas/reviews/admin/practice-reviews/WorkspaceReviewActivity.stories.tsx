@@ -29,6 +29,7 @@ const meta = preview.meta({
 	},
 });
 
+/** The queue shows current work. The chosen period covers timing, the calendar and practice results. Select a day to open the corresponding lists. */
 export const SelectDate = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const date = canvas.getByRole("combobox", { name: "Date in review activity" });
@@ -70,6 +71,7 @@ export const SidebarAt1280 = meta.story({
 	},
 });
 
+/** Document reviews produce results without sending feedback. The calendar and practice table omit delivery figures. */
 export const DocumentsOnly = meta.story({
 	args: {
 		feedbackSupported: false,

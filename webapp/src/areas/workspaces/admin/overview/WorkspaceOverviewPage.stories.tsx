@@ -3,6 +3,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { WorkspaceOverview } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
+import { workspaceOverviewSections } from "@/stories/workspace-overview-sections";
 
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 
@@ -38,6 +39,33 @@ const meta = preview.meta({
 	args: { workspaceSlug: "orbit", state: { status: "ready", overview: healthy }, onRetry: fn() },
 });
 
+/** The complete page with an active queue and a practice update. Open setup to inspect the checklist.
+ * Choose a date on any chart to compare reviews, results and feedback for that day.
+ */
+export const FullOverview = meta.story({
+	args: {
+		...workspaceOverviewSections("orbit"),
+		state: {
+			status: "ready",
+			overview: {
+				...healthy,
+				integrations: { connected: ["GITHUB"], faults: [] },
+				practiceUpdates: { total: 1, name: "Describe what changed and why" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Review update" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Feedback by delivery" })).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Practices by priority" })).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Integrations" })).toBeVisible();
+		await expect(
+			canvas.getByRole("progressbar", { name: "Shared models budget used" }),
+		).toBeVisible();
+	},
+});
+
+/** No faults, pending decisions or unchecked settings. */
 export const AllWell = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
@@ -90,6 +118,7 @@ export const SilentMode = meta.story({
 	},
 });
 
+/** A stopped queue, model problems and a rejected connection each have their own repair action. */
 export const ThreeFaults = meta.story({
 	args: {
 		state: {
@@ -218,6 +247,7 @@ export const ReadError = meta.story({
 	args: { state: { status: "error", error: { status: 503 } } },
 });
 
+/** A failed refresh keeps the last successful read visible and marks it as out of date. */
 export const RefreshFailed = meta.story({
 	args: { state: { status: "ready", overview: healthy, refreshFailed: true } },
 	play: async ({ canvas }) => {
