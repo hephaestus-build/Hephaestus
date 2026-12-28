@@ -20,6 +20,7 @@ it("keeps the setup summary in error until all reads Retry started finish", asyn
 		...[
 			"",
 			"/connections/catalog",
+			"/setup",
 			"/onboarding/settings",
 			"/practices/feedback-modes",
 			"/practices/reviews",
