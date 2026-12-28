@@ -384,7 +384,7 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	await screen.findAllByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
 	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.getByText("This review")).not.toBeNull();
+	expect(screen.getByRole("columnheader", { name: "This review" })).not.toBeNull();
 	await screen.findAllByText("Quoted text changed", undefined, ROUTE_RENDER_WAIT);
 });
 

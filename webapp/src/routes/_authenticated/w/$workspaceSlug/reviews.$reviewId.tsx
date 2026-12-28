@@ -706,8 +706,8 @@ function ComparedResults({
 			renderQuotes={(previousResult, currentResult) => (
 				<ReviewQuoteComparison
 					workspaceSlug={workspaceSlug}
-					before={before}
-					after={after}
+					before={previousResult}
+					after={currentResult}
 					staff={own === undefined}
 				/>
 			)}

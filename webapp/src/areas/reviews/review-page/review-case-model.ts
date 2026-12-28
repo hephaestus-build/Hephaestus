@@ -123,9 +123,10 @@ function caseSubject(
 		return { kind: "work", id: "work", name: "Work as a whole" };
 	}
 	const name = people?.[person];
-	if (name !== undefined) {
-		return { kind: "person", id: person, name };
+	if (name === undefined) {
+		return;
 	}
+	return { kind: "person", id: person, name };
 }
 
 export function caseSubjectKey(subject: ReviewCaseSubject | undefined) {
