@@ -84,6 +84,17 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "FeedbackPractices",
+			"kind": "call",
+			"calls": [
+				"bundleMatches(workspaceId: long, practiceIds: Set<Long>, versionIds: Set<Long>): BundleMatch",
+				"feedbackContext(workspaceId: long, versionIds: Set<Long>): Map<Long, FeedbackContext>",
+				"list(workspaceId: long): List<CatalogPractice>",
+				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeDeletion",
 			"kind": "port",
 			"calls": ["beforePracticeDeletion(workspaceId: long, practiceId: long): void"]
@@ -128,26 +139,24 @@
 			"contract": "Practices",
 			"kind": "call",
 			"calls": [
-				"bundleMatches(workspaceId: long, practiceIds: Set<Long>, versionIds: Set<Long>): BundleMatch",
 				"bySlug(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
-				"feedbackContext(workspaceId: long, versionIds: Set<Long>): Map<Long, FeedbackContext>",
 				"groups(workspaceId: long): List<PresentPractice.Group>",
 				"inUse(workspaceId: long): List<PresentPractice>",
-				"list(workspaceId: long): List<CatalogPractice>",
 				"meaningKeysAt(workspaceId: long, practiceIds: Set<Long>, at: Instant): Map<Long, Long>",
 				"meanings(workspaceId: long, practiceIds: Set<Long>): MeaningKeys",
 				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"questionChangedAt(workspaceId: long, versions: Set<VersionAt>): Map<VersionAt, Instant>",
-				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
-				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
-				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
+				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
 			]
 		},
 		{
 			"module": "Practices",
 			"contract": "ReviewDigests",
 			"kind": "call",
-			"calls": ["withSameDigest(workspaceId: long, versionId: long): Set<Long>"]
+			"calls": [
+				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
+				"withSameDigest(workspaceId: long, versionId: long): Set<Long>"
+			]
 		},
 		{
 			"module": "Reviews",
@@ -517,26 +526,7 @@
 		{
 			"module": "Practices",
 			"value": "PracticeFeedbackMode",
-			"parts": [
-				"PracticeFeedbackMode.NotDecided",
-				"PracticeFeedbackMode.FollowsWorkspace",
-				"PracticeFeedbackMode.Own"
-			]
-		},
-		{
-			"module": "Practices",
-			"value": "PracticeFeedbackMode.FollowsWorkspace",
-			"parts": []
-		},
-		{
-			"module": "Practices",
-			"value": "PracticeFeedbackMode.NotDecided",
-			"parts": []
-		},
-		{
-			"module": "Practices",
-			"value": "PracticeFeedbackMode.Own",
-			"parts": ["mode: FeedbackMode"]
+			"parts": ["NOT_DECIDED", "FOLLOWS_WORKSPACE", "OFF", "ON_REQUEST", "AUTOMATIC"]
 		},
 		{
 			"module": "Practices",
