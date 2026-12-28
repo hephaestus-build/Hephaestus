@@ -50,7 +50,8 @@ class ActivityScopeResolver {
     public List<Team> memberTeams(long workspaceId, long userId) {
         Set<Long> workspaceTeamIds =
                 workspaceTeams(workspaceId).stream().map(Team::getId).collect(Collectors.toSet());
-        return scm.userReference(userId).getTeamMemberships().stream()
+        return scm.userWithTeams(userId).stream()
+                .flatMap(user -> user.getTeamMemberships().stream())
                 .map(membership -> membership.getTeam())
                 .filter(team -> team != null && workspaceTeamIds.contains(team.getId()))
                 .toList();
