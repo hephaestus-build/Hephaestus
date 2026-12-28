@@ -33,7 +33,7 @@ const pages = [
 	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },
 ];
-const adminPages = ["scm", "slack", "outline"].map((tool) => ({
+const adminPages = ["github", "slack", "outline"].map((tool) => ({
 	page: `/w/acme/integrations/${tool}`,
 	origin: ORIGIN,
 	parent: "Integrations",

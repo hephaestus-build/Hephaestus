@@ -12,6 +12,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
+import { ConversationFake } from "@/test/conversation-server";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
@@ -256,6 +257,7 @@ describe("provider resource cleanup routes", () => {
 		let visible = [{ ...cleanup, owners: [{ connectionId: 7, workspaceSlug: "own" }] }];
 		let releasedConnection: unknown;
 		server.use(
+			...new ConversationFake("own").handlers(),
 			http.get("*/admin/provider-resource-cleanup", () =>
 				HttpResponse.json(page(visible.map((held) => ({ ...held, release: "AT_CONNECTION" })))),
 			),

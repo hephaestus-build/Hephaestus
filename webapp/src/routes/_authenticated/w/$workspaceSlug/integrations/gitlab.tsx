@@ -4,13 +4,14 @@ import { redirectWorkspaceAdminLink } from "@/routes/_authenticated/w/$workspace
 import { workspaceAdminHead } from "@/lib/page-title";
 
 import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
-import { ScmIntegrationPage, scmSearch } from "./-ScmIntegrationPage";
+import { scmSearch, workspaceScmKind } from "./-scm-route-data";
+import { ScmIntegrationPage } from "./-ScmIntegrationPage";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/gitlab")({
 	beforeLoad: async (options) => {
 		await requireWorkspaceAdmin(options);
-		const { context, params, location } = options;
-		const kind = context.workspace?.providerType ?? context.administrationWorkspace?.kind;
+		const { params, location } = options;
+		const kind = await workspaceScmKind(options);
 		if (kind === "GITHUB") {
 			redirectWorkspaceAdminLink(params.workspaceSlug, "integrations/github", location);
 		}

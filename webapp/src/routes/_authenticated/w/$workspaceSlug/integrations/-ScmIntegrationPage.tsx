@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { z } from "zod";
+import type { z } from "zod";
 import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
@@ -34,7 +34,7 @@ import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 
 import { useConnectResult } from "./-connect-result";
-import { connectResultSearch } from "./-connect-result-search";
+import type { scmSearch } from "./-scm-route-data";
 
 const SYNC_HISTORY_ID = "scm-sync-history";
 
@@ -82,12 +82,6 @@ function followSyncJob(
 		activeJob,
 	);
 }
-
-export const scmSearch = z.object({
-	cleanupConnection: z.number().int().positive().optional().catch(undefined),
-	repository: z.string().min(1).optional().catch(undefined),
-	...connectResultSearch,
-});
 
 export function ScmIntegrationPage({
 	workspaceSlug: slug,
@@ -247,6 +241,7 @@ export function ScmIntegrationPage({
 						search={{
 							query: repository ?? "",
 							onChange: (query) => {
+								setShowSyncDetails(true);
 								void setSearch((previous) => ({ ...previous, repository: query || undefined }), {
 									replace: true,
 								});

@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { redirectWorkspaceAdminLink } from "@/routes/_authenticated/w/$workspaceSlug/-redirect-workspace-admin-link";
+import { workspaceScmKind } from "../../integrations/-scm-route-data";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
-	beforeLoad: ({ params, location, context }) => {
-		const kind = context.workspace?.providerType ?? context.administrationWorkspace?.kind;
+	beforeLoad: async (options) => {
+		const { params, location } = options;
+		const kind = await workspaceScmKind(options);
 		const service = kind === "GITLAB" ? "gitlab" : "github";
 		redirectWorkspaceAdminLink(params.workspaceSlug, `integrations/${service}`, location);
 	},
