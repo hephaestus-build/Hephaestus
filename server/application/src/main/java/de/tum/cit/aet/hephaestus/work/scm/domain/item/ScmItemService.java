@@ -152,7 +152,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         String title = title(work.getTitle());
         var version = ScmVersion.pullRequest(base, head, title, work.getBody());
         var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
-                head, title, work.getBody(), items.closingIssues(sourceId));
+                repositoryId, head, title, work.getBody(), items.closingIssues(sourceId));
         return Optional.of(linkedVersion
                 .map(context -> ScmVersion.withContext(version, context))
                 .orElse(version));

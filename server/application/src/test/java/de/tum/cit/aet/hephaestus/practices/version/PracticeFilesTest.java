@@ -319,7 +319,7 @@ class PracticeFilesTest extends BaseUnitTest {
         var written = files.write(document, workflow);
         var read = files.read("a-practice", written);
 
-        assertThat(written).containsKeys("workflow/workflow.ts", "workflow/prompts/check.md");
+        assertThat(written).containsKeys("workflow/workflow.ts", "workflow/prompts/check.ts");
         assertThat(read.problems()).isEmpty();
         assertThat(read.document()).isEqualTo(document);
         assertThat(read.workflow()).isEqualTo(workflow);

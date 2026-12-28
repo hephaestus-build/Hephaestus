@@ -239,15 +239,22 @@ public class ReviewAttemptResults {
                 new JobPreparationException(
                         JobPreparationException.Reason.WORKSPACE_RENDERING_FAILED,
                         "The sandbox could not open the captured work."));
-        jobRepository.recordPreparationFailure(
-                job.getId(),
-                job.getWorkspaceId(),
-                job.getAttempt(),
-                fence.runId(),
-                failure.diagnosis(job.getAttempt()));
-        boolean ended =
-                terminal.transition(job.getId(), fence, ReviewJobStatus.FAILED, Instant.now(), failure.message()) != 0;
-        if (ended) jobTelemetry.preparationFailed(job, failure, ReviewJobStatus.FAILED.name());
+        boolean ended = terminal.transition(
+                        job.getId(),
+                        fence,
+                        ReviewJobStatus.FAILED,
+                        Instant.now(),
+                        "The sandbox could not open the captured work.")
+                != 0;
+        if (ended) {
+            jobRepository.recordPreparationFailure(
+                    job.getId(),
+                    job.getWorkspaceId(),
+                    job.getAttempt(),
+                    fence.runId(),
+                    failure.diagnosis(job.getAttempt()));
+            jobTelemetry.preparationFailed(job, failure, ReviewJobStatus.FAILED.name());
+        }
         return ended;
     }
 

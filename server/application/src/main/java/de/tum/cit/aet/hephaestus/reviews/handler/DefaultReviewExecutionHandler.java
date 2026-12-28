@@ -123,36 +123,31 @@ public class DefaultReviewExecutionHandler {
         if (pinned.isEmpty()) return withoutCapture(job, review.id(), refused.values());
         var occasion = review.occasion();
         boolean saved = review.kind() == ReviewKind.TRIAL && assignments.savedTrial(job);
+        Instant expiresAt = saved ? assignments.checkSavedTrial(job) : review.evidenceExpiresAt();
+        boolean hasStaged = assignments.hasStaged(job);
+        // A kept result belongs to this copy even when the provider has moved on. The claim has already verified
+        // access, and reuse verifies the writers of the copy before it restores their words.
+        if (hasStaged) {
+            var kept = copies.reuse(job, review, pinned, expiresAt);
+            if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
+            if (admission.restartAfterCopyLoss(
+                    new ResultAdmissionService.AdmissionIdentity(
+                            job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
+                    true)) {
+                job.setCapture(null);
+                return prepareInputs(job);
+            }
+        }
+
         @Nullable ItemSnapshot snapshot = null;
-        @Nullable Instant expiresAt;
-        if (saved) {
-            expiresAt = assignments.checkSavedTrial(job);
-        } else {
+        if (!saved) {
             var readable = attemptItems.pin(job, source, item, pinned.getFirst().version(), occasion);
-            // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
             if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
             snapshot = readable.orElseThrow();
-            expiresAt = review.evidenceExpiresAt();
         }
-        // The job may read the work now, as the pin or the check of the saved case has just decided.
-        var kept = copies.reuse(job, review, pinned, expiresAt);
-        if (kept.isPresent()) {
-            var prepared = kept.orElseThrow();
-            try {
-                if (!refused.isEmpty()) record(job, review.id(), null, refused.values());
-            } catch (RuntimeException failure) {
-                prepared.close();
-                throw failure;
-            }
-            return prepared;
-        }
-        if (assignments.hasStaged(job)
-                && admission.restartAfterCopyLoss(
-                        new ResultAdmissionService.AdmissionIdentity(
-                                job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
-                        true)) {
-            job.setCapture(null);
-            return prepareInputs(job);
+        if (!hasStaged) {
+            var kept = copies.reuse(job, review, pinned, expiresAt);
+            if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
         }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.
@@ -297,6 +292,17 @@ public class DefaultReviewExecutionHandler {
             }
         } catch (RuntimeException failure) {
             files.abortPersonCapture(job);
+            throw failure;
+        }
+    }
+
+    private PreparedJobInputs kept(
+            ReviewJob job, UUID reviewId, PreparedJobInputs prepared, Collection<ReviewCaptureDecision> refused) {
+        try {
+            if (!refused.isEmpty()) record(job, reviewId, null, refused);
+            return prepared;
+        } catch (RuntimeException failure) {
+            prepared.close();
             throw failure;
         }
     }

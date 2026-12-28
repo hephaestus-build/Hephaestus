@@ -287,6 +287,6 @@ public final class DefinitionTestFixtures {
         return Map.of("workflow.ts", """
                 export const meta = {name: "Hand-off", phases: [{title: "Reading the linked issue"}], models: ["strong"]};
                 export default async () => ({status: "MET"});
-                """, "prompts/check.md", prompt);
+                """, "prompts/check.ts", "// " + prompt.replace("\n", "\n// "));
     }
 }

@@ -154,7 +154,8 @@ public class LinkedWorkItemContentSource {
             if (occasion != null
                     && !Objects.equals(
                             occasion.linkedContextVersion(),
-                            currentClosingMaterialVersion(m.head(), title, body, List.copyOf(closing.values()))
+                            currentClosingMaterialVersion(
+                                            repositoryId, m.head(), title, body, List.copyOf(closing.values()))
                                     .map(ItemVersion::value)
                                     .orElse(null)))
                 return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
@@ -268,12 +269,20 @@ public class LinkedWorkItemContentSource {
     public static Optional<ItemVersion> currentClosingMaterialVersion(
             PullRequest pullRequest, List<Issue> closingIssues) {
         return currentClosingMaterialVersion(
-                pullRequest.getHeadRefOid(), pullRequest.getTitle(), pullRequest.getBody(), closingIssues);
+                pullRequest.requireRepository().getId(),
+                pullRequest.getHeadRefOid(),
+                pullRequest.getTitle(),
+                pullRequest.getBody(),
+                closingIssues);
     }
 
     /** The same context from a pull request's stored head, title and description, without its entity. */
     public static Optional<ItemVersion> currentClosingMaterialVersion(
-            @Nullable String head, @Nullable String title, @Nullable String body, List<Issue> closingIssues) {
+            long repositoryId,
+            @Nullable String head,
+            @Nullable String title,
+            @Nullable String body,
+            List<Issue> closingIssues) {
         if (closingIssues.isEmpty() || closingIssues.stream().anyMatch(issue -> issue.getDeletedAt() != null)) {
             return Optional.empty();
         }
@@ -285,7 +294,11 @@ public class LinkedWorkItemContentSource {
                 .sorted(Comparator.comparingLong((Issue issue) -> key(issue).repositoryId())
                         .thenComparingInt(Issue::getNumber))
                 .forEach(issue -> {
-                    parts.add(key(issue).repositoryId() + "#" + issue.getNumber());
+                    long linkedRepository = key(issue).repositoryId();
+                    parts.add(
+                            linkedRepository == repositoryId
+                                    ? Integer.toString(issue.getNumber())
+                                    : linkedRepository + "#" + issue.getNumber());
                     parts.add(text(issue));
                 });
         return Optional.of(ScmVersion.ofContentDigest(parts.toArray(String[]::new)));
@@ -307,7 +320,7 @@ public class LinkedWorkItemContentSource {
     }
 
     public static Optional<Boolean> capturedClosingMaterialMatches(
-            List<SourceCapture> sources, List<Issue> closingIssues) {
+            List<SourceCapture> sources, long repositoryId, List<Issue> closingIssues) {
         var capture = sources.stream()
                 .filter(source -> KIND.equals(source.kind()) && source.state() instanceof SourceCaptureState.Available)
                 .findFirst()
@@ -316,7 +329,7 @@ public class LinkedWorkItemContentSource {
                 || closingIssues.isEmpty()
                 || closingIssues.stream().anyMatch(issue -> issue.getDeletedAt() != null)) return Optional.empty();
         for (Issue issue : closingIssues) {
-            String path = ITEMS_PREFIX + issue.getNumber() + ".md";
+            String path = path(key(issue), repositoryId);
             var file = capture.files().stream()
                     .filter(candidate -> path.equals(candidate.path()))
                     .findFirst()

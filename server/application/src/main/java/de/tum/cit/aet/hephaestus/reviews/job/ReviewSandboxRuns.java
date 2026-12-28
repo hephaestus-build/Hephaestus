@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -219,18 +220,16 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         }
     }
 
-    /**
-     * The review kind reports a crash of its review programs as the end's cause. The attempt keeps it, as no sandbox log
-     * reaches the server, before the end hands the attempt on. The write shares the end's transaction: it is fenced on
-     * the attempt's run, so it changes nothing that the end would not.
-     */
     @Override
-    public boolean end(SandboxRun run, Outcome outcome, @Nullable String cause) {
+    public boolean end(SandboxRun run, Outcome outcome, @Nullable String cause, @Nullable String answer) {
         var fence = run.fence();
         var job = job(run).orElse(null);
         if (job == null) return true;
         var attempt = ReviewAttemptMeasurements.identity(run, job);
         try {
+            if (outcome == Outcome.HANDED_ON && "WORKFLOW_FAILED".equals(cause))
+                return requeueWorkflowFailure(job, fence, answer);
+            if (answer != null) return SandboxRunKind.super.end(run, outcome, cause, answer);
             if (outcome == Outcome.HANDED_ON && "NOT_CAPTURED".equals(cause)) return results.invalidCapture(job, fence);
             if (outcome == Outcome.HANDED_ON
                     && cause != null
@@ -243,6 +242,27 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         } finally {
             custody.release(attempt);
         }
+    }
+
+    private boolean requeueWorkflowFailure(ReviewJob job, AgentRunFence fence, @Nullable String answer) {
+        receipts.holdCopyAdmission();
+        jobs.lockParentOfJob(job.getId());
+        var spent = runs.requireFacts(fence.run()).spentAttempts();
+        var diagnosis = RunnerEnd.workflowFailure(job.getAttempt(), spent, answer);
+        if (jobs.recordDiagnosis(
+                        job.getId(),
+                        job.getWorkspaceId(),
+                        job.getAttempt(),
+                        fence.runId(),
+                        RunnerEnd.PROGRAM_FAILURE_KEY,
+                        diagnosis)
+                == 0) return false;
+        return reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.SPEND, Duration.ZERO, null);
+    }
+
+    @Override
+    public boolean end(SandboxRun run, Outcome outcome, @Nullable String cause) {
+        return end(run, outcome, cause, null);
     }
 
     @Override

@@ -2158,10 +2158,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var practice = wholeDiscussion(work, "discussion");
         var saved = saved(work, work.item(), practice, owner);
         var versions = List.of(
-                Objects.requireNonNull(runtime.useModelProgram(ws, practice, "export {};\n")
+                Objects.requireNonNull(runtime.useModelProgram(
+                                        ws, practice, "export default async () => ({status: \"MET\"});\n")
                                 .getId())
                         .toString(),
-                Objects.requireNonNull(runtime.useModelProgram(ws, practice, "export {}; // changed\n")
+                Objects.requireNonNull(runtime.useModelProgram(
+                                        ws, practice, "export default async () => ({status: \"MET\"}); // changed\n")
                                 .getId())
                         .toString());
         var act = PersonActFixture.self(owner);

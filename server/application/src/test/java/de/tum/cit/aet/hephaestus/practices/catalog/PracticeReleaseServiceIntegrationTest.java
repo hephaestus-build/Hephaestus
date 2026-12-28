@@ -120,7 +120,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         long first = packages.save(ws, "hand-off", files, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(first, "names-issue"), null);
         files.remove("lib/check.ts");
-        files.put("prompts/check.md", "Keep this change private.");
+        files.put("prompts/check.ts", "Keep this change private.");
         files.put("lib/next.ts", "export {};\n");
         long second = packages.save(ws, "hand-off", files, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(second, "names-issue"), null);
@@ -148,7 +148,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var loss = Objects.requireNonNull(preview.packageChanges());
         assertThat(Objects.requireNonNull(loss.before()).version()).isEqualTo(2);
         assertThat(loss.after()).isNull();
-        assertThat(loss.removed()).containsExactly("lib/next.ts", "prompts/check.md", "workflow.ts");
+        assertThat(loss.removed()).containsExactly("lib/next.ts", "prompts/check.ts", "workflow.ts");
         assertThat(mapper.writeValueAsString(preview)).doesNotContain("Keep this change private.");
         if (!reset) {
             var pending = releases.get(ctx, source.slug(), false);
@@ -172,10 +172,10 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(entries.getFirst().packageChanges()).isEqualTo(loss);
         var edit = Objects.requireNonNull(entries.get(1).packageChanges());
         assertThat(edit.added()).containsExactly("lib/next.ts");
-        assertThat(edit.changed()).containsExactly("prompts/check.md");
+        assertThat(edit.changed()).containsExactly("prompts/check.ts");
         assertThat(edit.removed()).containsExactly("lib/check.ts");
         assertThat(Objects.requireNonNull(entries.get(2).packageChanges()).added())
-                .containsExactly("lib/check.ts", "prompts/check.md", "workflow.ts");
+                .containsExactly("lib/check.ts", "prompts/check.ts", "workflow.ts");
         assertThat(mapper.writeValueAsString(entries))
                 .doesNotContain("Keep this text private.", "Keep this change private.");
     }

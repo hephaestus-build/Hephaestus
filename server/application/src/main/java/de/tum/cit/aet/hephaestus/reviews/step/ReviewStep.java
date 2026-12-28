@@ -49,7 +49,7 @@ public class ReviewStep {
 
     @Enumerated(EnumType.STRING)
     @Column(length = 6)
-    private @Nullable ReviewStepView.Model model;
+    private ReviewStepView.@Nullable Model model;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -74,7 +74,7 @@ public class ReviewStep {
 
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
-    private @Nullable ReviewStepView.FailureReason reason;
+    private ReviewStepView.@Nullable FailureReason reason;
 
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;

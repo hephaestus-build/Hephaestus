@@ -221,7 +221,8 @@ public class ReviewRunKind implements RunOwner {
         var charge = progressed(job) ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
         int spent = spentAttempts(job) + (charge == AgentRuns.Charge.SPEND ? 1 : 0);
         if (!ResultAdmissionService.isAdmitted(job)
-                && spent > runs.capacity().reviewRetries() + (assignments.hasStaged(job) ? 1 : 0)) {
+                && !assignments.hasStaged(job)
+                && spent > runs.capacity().reviewRetries()) {
             jobs.transitionStatusOwnedBy(
                     job.getId(), ReviewJobStatus.FAILED, Instant.now(), LOST_AT_LIMIT, lost.runId(), job.getAttempt());
             log.info("Review attempt lost its lease at the retry limit, so the review fails: jobId={}", job.getId());
@@ -520,15 +521,12 @@ public class ReviewRunKind implements RunOwner {
     }
 
     /**
-     * Whether a queued job spent every attempt its retry limit gives it: one more for a review with staged results,
-     * which seals and withholds them, and {@link #WITHHOLD_ATTEMPTS} more for an admitted review, which withholds what
-     * it has open.
+     * Whether a queued job spent every attempt its retry limit gives it. A review with staged results can still seal
+     * them. An admitted review gets {@link #WITHHOLD_ATTEMPTS} more to withhold what it has open.
      */
     boolean retriesExhausted(ReviewJob job, boolean staged) {
         int limit = runs.capacity().reviewRetries();
         int spent = spentAttempts(job);
-        return ResultAdmissionService.isAdmitted(job)
-                ? spent >= limit + WITHHOLD_ATTEMPTS
-                : spent > limit + (staged ? 1 : 0);
+        return ResultAdmissionService.isAdmitted(job) ? spent >= limit + WITHHOLD_ATTEMPTS : !staged && spent > limit;
     }
 }

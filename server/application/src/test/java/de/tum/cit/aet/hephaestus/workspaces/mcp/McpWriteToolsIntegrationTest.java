@@ -638,15 +638,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("STANDARD");
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .path("workflow/prompts/check.md")
+                        .path("workflow/prompts/check.ts")
                         .asString())
-                .isEqualTo("Read all.");
+                .isEqualTo("// Read all.");
 
         practice(use("mcp-package", packaged, standard));
         assertThat(currentVersion("mcp-package")).isEqualTo(standard);
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .has("workflow/prompts/check.md"))
+                        .has("workflow/prompts/check.ts"))
                 .isFalse();
     }
 
@@ -1752,7 +1752,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var changes = resetPreview.path("packageChanges");
         assertThat(changes.path("before").path("key").asString()).isEqualTo("hand-off");
         assertThat(changes.path("after").isNull()).isTrue();
-        assertThat(changes.path("removed")).isEqualTo(JSON.valueToTree(List.of("prompts/check.md", "workflow.ts")));
+        assertThat(changes.path("removed")).isEqualTo(JSON.valueToTree(List.of("prompts/check.ts", "workflow.ts")));
         assertThat(resetPreview.toString()).doesNotContain("Private prompt.");
         JsonNode reset = structured(call(writeToken, "reset_practice", resetRequest(slug, resetPreview)));
         AuditedRequestCheck.acceptBulk(

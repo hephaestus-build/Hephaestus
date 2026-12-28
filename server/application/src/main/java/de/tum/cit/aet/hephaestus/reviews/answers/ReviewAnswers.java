@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.ArrayList;
@@ -76,6 +77,7 @@ public class ReviewAnswers {
     private final ResultAdmissionService admission;
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads files;
+    private final ItemDescriptorRegistry items;
 
     public ReviewAnswers(
             List<CitationVerifier> verifiers,
@@ -83,7 +85,8 @@ public class ReviewAnswers {
             ObjectMapper mapper,
             ResultAdmissionService admission,
             ReviewJobAssignments assignments,
-            EvidenceFileReads files) {
+            EvidenceFileReads files,
+            ItemDescriptorRegistry items) {
         var byKind = new HashMap<ItemKind, CitationVerifier>();
         for (var verifier : verifiers)
             for (var kind : verifier.kinds())
@@ -95,6 +98,7 @@ public class ReviewAnswers {
         this.admission = admission;
         this.assignments = assignments;
         this.files = files;
+        this.items = items;
     }
 
     List<Answer.CheckedEvidence> evidence(AdmissionIdentity identity, Answer.EvidenceRequest request) {
@@ -219,10 +223,17 @@ public class ReviewAnswers {
                         && captured.evidence.availableSources().contains(source))
                 .toList();
         boolean claimsAbsence = result.findings().stream().anyMatch(problem -> problem.missing() != null);
+        var itemSources = result.outcome() == ResultOutcome.COULD_NOT_DETERMINE
+                ? items.descriptorFor(assignment.item().kind())
+                        .orElseThrow()
+                        .evidence()
+                        .itemSources()
+                : Set.<SourceKind>of();
         var required = captured.sources.entrySet().stream()
                 .filter(entry -> entry.getValue() != ReadNeed.OPTIONAL)
                 .map(Map.Entry::getKey)
                 .filter(source -> claimsAbsence || !source.equals(TREE))
+                .filter(source -> result.outcome() != ResultOutcome.COULD_NOT_DETERMINE || itemSources.contains(source))
                 .toList();
         if (result.outcome() != ResultOutcome.NOT_MET || claimsAbsence) {
             for (var source : required)
@@ -284,7 +295,7 @@ public class ReviewAnswers {
                         assignment.version().value(),
                         assignment.developerId(),
                         result.outcome(),
-                        summary(result.outcome()),
+                        summary(reason),
                         reason,
                         evidence,
                         example == null || exampleCitation == null
@@ -377,7 +388,13 @@ public class ReviewAnswers {
                     receipts,
                     null,
                     null,
-                    workflowDigests(files.capture(), assignment.practiceSlug()));
+                    workflowDigests(files.capture(), assignment.practiceSlug()),
+                    sources.keySet().stream()
+                            .map(SourceKind::value)
+                            .filter(read::containsKey)
+                            .collect(Collectors.toMap(
+                                    Function.identity(),
+                                    source -> read.get(source).name())));
         }
 
         @Nullable

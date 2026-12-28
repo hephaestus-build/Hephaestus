@@ -258,6 +258,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
     void tombstonedClosingIssueHasNoCurrentMaterialKey() {
         var pr = new PullRequest();
         pr.setId(PR_ID);
+        var repository = new Repository();
+        repository.setId(REPO_ID);
+        pr.setRepository(repository);
         pr.setHeadRefOid(HEAD);
         pr.setTitle("Closes #18");
         Issue linked = issue(18, "Acceptance criteria", "- [x] Confirm repair");
@@ -274,17 +277,20 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         Issue second = issue(19, "Release check", "- [x] Verify release");
         var captured = closingManifest(List.of(first, second));
 
-        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(captured, List.of(second, first)))
+        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
+                        captured, REPO_ID, List.of(second, first)))
                 .contains(true);
         second.setBody("- [ ] Verify release");
-        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(captured, List.of(first, second)))
+        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
+                        captured, REPO_ID, List.of(first, second)))
                 .contains(false);
         second.setBody("- [x] Verify release");
         assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
-                        closingManifest(List.of(first)), List.of(first, second)))
+                        closingManifest(List.of(first)), REPO_ID, List.of(first, second)))
                 .isEmpty();
         first.setDeletedAt(Instant.now());
-        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(captured, List.of(first, second)))
+        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
+                        captured, REPO_ID, List.of(first, second)))
                 .isEmpty();
     }
 

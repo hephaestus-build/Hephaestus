@@ -45,10 +45,7 @@ class ReviewRequestAdmission {
 
         record Admitted(ItemRef item, boolean budgetAvailable) implements Admission {
             ReviewPlanner.Plan checkBudget(ReviewPlanner.Plan plan) {
-                if (!budgetAvailable
-                        && plan.planned().stream()
-                                .anyMatch(p -> p.reason() == null
-                                        && !p.models().known().isEmpty()))
+                if (!budgetAvailable && plan.planned().stream().anyMatch(p -> p.reason() == null && p.needsModel()))
                     throw ReviewRequestRejected.budgetUnavailable();
                 return plan;
             }
