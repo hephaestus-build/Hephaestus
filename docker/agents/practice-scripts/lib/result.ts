@@ -26,7 +26,7 @@ export type Evidence = z.infer<typeof evidence>;
 export const SEVERITIES = ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const;
 
 const SUBJECT =
-	"The first quote is what the sentence is about, written by the person of the review. The others are context";
+	"The first quote is what the sentence is about, the others are context. In a conversation, the first one is by the person of the review";
 
 export const problem = z.strictObject({
 	evidence: z.array(evidence).min(1).describe(SUBJECT),
