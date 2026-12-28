@@ -29,11 +29,13 @@ import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkCapture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -175,7 +177,8 @@ class ResultFreshnessTest {
     @Test
     void shouldKeepTheDiffResultCurrentWhenAnotherPracticeNeedsAnExpiredOccasionRecord() {
         var source = mock(ScmItemService.class);
-        var reader = new ScmSourceFingerprints(source, mock(ScmWorkCapture.class), mock(ScmItemTransactions.class));
+        var capture = mock(ScmWorkCapture.class);
+        var reader = new ScmSourceFingerprints(source, capture, new ScmItemTransactions());
         var query = new ProductItemQuery(
                 mock(WorkItems.class),
                 List.of(source),
@@ -190,9 +193,10 @@ class ResultFreshnessTest {
         var occasion = UUID.randomUUID();
         var base = "a".repeat(40);
         var head = "b".repeat(40);
-        var version = ScmVersion.pullRequest(base, head, "Pull request", null);
+        var version = ScmVersion.pullRequest("c".repeat(40), head, "Pull request", null);
         var snapshot = mock(ItemSnapshot.class);
         when(snapshot.version()).thenReturn(version);
+        when(capture.currentReviewRange(snapshot)).thenReturn(new PreparedReview(new RepositoryKey(1, 7), head, base));
         when(source.supports(item)).thenReturn(true);
         when(source.pin(item, null)).thenReturn(snapshot);
         when(source.pinOccasion(item, version, occasion))

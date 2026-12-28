@@ -311,6 +311,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(tree.resolve(any(), eq("refs/heads/main"))).thenReturn(COMMIT);
         when(tree.inventory(any(), eq(COMMIT)))
                 .thenReturn(List.of(new ScmFileVersions.Entry("src/a.ts", "100644", "d".repeat(40))));
+        when(git.reviewBase(any(), anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         var built = pipeline(git);
         sources = built.sources();
         reader = built.reader();
@@ -1168,7 +1169,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheDiffFingerprintWhenThisServerHasNoMirror(@TempDir Path root) {
+    void shouldLeaveTheDiffFingerprintUnreadWhenThisServerHasNoMirror(@TempDir Path root) {
         var noMirror = new GitRepositoryManager(
                 new GitRepositoryProperties(true, 2, 64 * 1024 * 1024, 1L << 40),
                 new GitRepositoryLockManager(),
@@ -1182,7 +1183,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var read = new TransactionTemplate(transactions)
                 .execute(status -> cold.fingerprints(pullRef, kinds, null, mapper));
 
-        assertThat(read).containsKey(PullRequestContentSource.DIFF).doesNotContainKey(LinkedWorkItemContentSource.KIND);
+        assertThat(read).isEmpty();
         assertThat(transactionAtProvider).isEmpty();
     }
 

@@ -180,7 +180,12 @@ public class ReviewRepositoryPreparer {
      * is not on this server, as after an eviction, does not hold the range.
      */
     public PreparedReview prepare(ScmCaptureContext capture) {
-        return inMirror(authorized(capture.pinned(), capture.work())).orElseThrow(ReviewRepositoryPreparer::noRange);
+        return prepareFromMirror(authorized(capture.pinned(), capture.work()));
+    }
+
+    /** Resolves the review range from an authorized repository without contacting the provider. */
+    public PreparedReview prepareFromMirror(Remote remote) {
+        return inMirror(remote).orElseThrow(ReviewRepositoryPreparer::noRange);
     }
 
     /**
@@ -191,7 +196,7 @@ public class ReviewRepositoryPreparer {
         var held = inMirror(remote);
         if (held.isPresent()) return held.orElseThrow();
         fetch(remote);
-        return inMirror(remote).orElseThrow(ReviewRepositoryPreparer::noRange);
+        return prepareFromMirror(remote);
     }
 
     private Optional<PreparedReview> inMirror(Remote remote) {

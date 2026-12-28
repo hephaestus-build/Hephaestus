@@ -123,6 +123,22 @@ public class ScmWorkCapture {
         return preparer.remote(pinned, ScmCapturedWork.of(current.work(), current.review()));
     }
 
+    /** Reads the current review range without a provider request. */
+    public ReviewRepositoryPreparer.@Nullable PreparedReview currentReviewRange(ItemSnapshot pinned) {
+        if (!readsCommits(pinned.item().kind())) return null;
+        var pair = ScmVersion.parse(pinned.version()).orElse(null);
+        if (pair == null) return null;
+        var remote = reviewedRepository(pinned, null);
+        if (!pair.head().equals(remote.work().head())
+                || !pair.base().equals(remote.work().base())) return null;
+        try {
+            return preparer.prepareFromMirror(remote);
+        } catch (ItemCaptureException failure) {
+            if (failure.code() == ItemCaptureCode.VERSION_UNAVAILABLE) return null;
+            throw failure;
+        }
+    }
+
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {
         preparer.fetch(reviewed);
