@@ -61,8 +61,7 @@ public class SyncRuns {
     /** A source that waits after a job is read again after this time, so that the jobs do not follow each other. */
     private static final Duration REST = Duration.ofMinutes(5);
 
-    // A long read must leave room for another workspace and for the other tools. Two runs each keep GitHub and
-    // GitLab together at four, or up to eight database connections. The executor has room for all four tools.
+    // A long read leaves room for another workspace and for the other tools.
     private static final int RUNS_PER_TOOL = 2;
 
     private static final Logger log = LoggerFactory.getLogger(SyncRuns.class);

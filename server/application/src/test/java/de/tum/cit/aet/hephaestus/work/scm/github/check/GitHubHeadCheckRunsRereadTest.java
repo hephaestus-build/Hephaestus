@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -102,6 +105,22 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
 
         verify(pullRequests, never()).findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(any(), any());
         verify(checkRuns, never()).read(any(Long.class), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldStopTheSyncWhenTheCheckRunReadLosesTheJob() {
+        var repository = new Repository();
+        repository.setId(7L);
+        repository.setNameWithOwner(REPOSITORY);
+        when(repositories.findByNameWithOwnerAndProviderId(REPOSITORY, GITHUB)).thenReturn(Optional.of(repository));
+        String sha = "a".repeat(40);
+        var pending = pullRequest(sha, sha, RUNNING, NOW.minus(Duration.ofHours(1)));
+        when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, Issue.State.OPEN))
+                .thenReturn(List.of(pending));
+        var lost = mock(SyncRunLostException.class);
+        doThrow(lost).when(checkRuns).read(eq(3L), eq(REPOSITORY), eq(sha), any());
+
+        assertThatThrownBy(() -> reread.reread(3L, REPOSITORY)).isSameAs(lost);
     }
 
     private static PullRequest pullRequest(String runsSha, String head, HeadCheckRuns.Run run, Instant readAt) {

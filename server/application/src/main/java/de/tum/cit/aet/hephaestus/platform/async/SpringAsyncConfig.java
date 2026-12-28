@@ -81,7 +81,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
     /** The jobs that continue after a restart. Their scheduled reads must not refuse a manual sync of another tool. */
     @Bean(name = "syncRunExecutor")
     public AsyncTaskExecutor syncRunExecutor() {
-        // SyncRuns admits two runs for each of GitHub, GitLab, Slack and Outline.
+        // Two runs per tool, with room for four tools.
         return syncExecutor("sync-run-", 8);
     }
 

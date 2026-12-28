@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashSet;
@@ -39,10 +41,12 @@ public class GitHubHeadCheckRunsReread {
     private final HeadCheckRunsRecorder recorder;
     private final Clock clock;
 
-    /** Reads the heads of one repository again. A failure is logged and leaves the scope's sync running. */
+    /** Reads the heads again and stops the sync if the job or the connection ends. */
     public void reread(long scopeId, String nameWithOwner) {
         try {
             rereadHeads(scopeId, nameWithOwner);
+        } catch (ConnectionEndedException | SyncRunLostException e) {
+            throw e;
         } catch (RuntimeException e) {
             log.warn(
                     "Check run re-read failed: repoName={}, error={}",
