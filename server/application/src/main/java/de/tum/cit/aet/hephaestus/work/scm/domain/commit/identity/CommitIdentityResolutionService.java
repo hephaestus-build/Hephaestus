@@ -5,11 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolution.State;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Clock;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +24,6 @@ public class CommitIdentityResolutionService {
     private final CommitErasure erasure;
     private final Removals removals;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
 
     /** The account that the provider named is erased by now. Nothing changed: apply {@link Answer.Erased}. */
     static final Result PERSON_ERASED = new Result("person_erased", 0);
@@ -117,10 +114,6 @@ public class CommitIdentityResolutionService {
 
     private Result finish(long resolutionId, State state, String outcome, int changedLinks) {
         resolutions.finish(resolutionId, state.name(), clock.instant());
-        // The removal corrects the activity by itself. This event would take a person's fence after the commit locks.
-        if (!outcome.equals("erased") && (state == State.RESOLVED || state == State.NO_ACCOUNT)) {
-            events.publishEvent(new ScmDomainEvent.CommitIdentityCorrected(resolutionId));
-        }
         return new Result(outcome, changedLinks);
     }
 }

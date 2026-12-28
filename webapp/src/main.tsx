@@ -70,7 +70,7 @@ const faults = installBrowserFaults(router);
 reportFailedRequests(client, faults);
 nameResponseStatus(client);
 installPasskeyChallenge(router);
-reportVisitVitals(router, TanstackQuery.getContext().queryClient);
+reportVisitVitals(router);
 installPreloadErrorReload(router, faults);
 installEarlyRouteCode(router);
 installPageIdle(router, TanstackQuery.getContext().queryClient);

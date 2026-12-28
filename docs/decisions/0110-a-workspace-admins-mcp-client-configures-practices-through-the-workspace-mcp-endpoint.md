@@ -869,3 +869,11 @@ It also checks what a second admin on the same team can read and change.
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
 The tools `list_team_projects`, `set_team_review_setup` and `remove_team_review_setup` are removed, and no trial runs on a board.
+
+## Update — 2026-12-28: the workspace MCP endpoint offers practice permissions
+
+No tool offered or accepted `plans:read` or `plans:draft`. This update withdraws both permissions.
+Every tool on the endpoint serves practices, and a client with a practice grant can list them.
+Each call still checks the scope that the tool requires.
+
+Before adding a plan tool, give it a separate permission and limit its listing to clients that have a plan grant.

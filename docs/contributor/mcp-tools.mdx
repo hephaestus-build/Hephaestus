@@ -28,7 +28,6 @@ The tool runs on the request thread, so the workspace context and the authentica
      The catalog preview tools require only `practices:read`.
    - A read whose result only `practices:write` may read, such as trial output, takes `PRACTICES_WRITE` too.
      It still uses `McpTools.readTool` and carries no audit annotation.
-   - A tool for plans takes `PLANS_READ` or `PLANS_DRAFT`. No scope and no tool publishes a plan.
 
    When the grant lacks the scope, `McpScopeFilter` answers 403 `insufficient_scope` before the tool runs.
    A client can ask for a scope as soon as one tool names it.

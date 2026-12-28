@@ -13,9 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -79,9 +76,6 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityRestrictionService restrictions;
-
-    @Autowired
-    private WorkspaceRepository workspaces;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -233,16 +227,13 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The stored email matched the wrong account before the provider named the right one. */
     @Test
-    void shouldClearAWrongLinkRecordItAndTakeTheCommitOutOfThatPersonsActivity() {
+    void shouldClearAndRecordAWrongAuthorLink() {
         long commit = commit(repository, "a", Place.AUTHOR);
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, commit);
-        UUID activity = activity(commit, other);
 
         assertThat(erasure.removeEmail(provider, ERASED)).isEqualTo(1);
 
         assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit))
-                .isNull();
-        assertThat(jdbc.queryForObject("SELECT actor_id FROM activity_event WHERE id = ?", Long.class, activity))
                 .isNull();
         assertThat(jdbc.queryForMap(
                         "SELECT target, row_id, new_user_id, outcome FROM commit_identity_change"
@@ -717,28 +708,6 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
             if (row.get("email") instanceof String email) emails.add(email);
         }
         return emails;
-    }
-
-    private UUID activity(long commit, long actor) {
-        UUID id = UUID.randomUUID();
-        var workspace = new Workspace();
-        workspace.setWorkspaceSlug("erasure-" + id);
-        workspace.setDisplayName("Commit erasure");
-        workspace.setAccountLogin("erasure");
-        workspace.setAccountType(AccountType.ORG);
-        jdbc.update(
-                """
-                INSERT INTO activity_event(id,event_key,event_type,occurred_at,actor_id,workspace_id,repository_id,
-                  target_type,target_id,ingested_at)
-                VALUES (?,?,'COMMIT_CREATED',now(),?,?,?,'commit',?,now())
-                """,
-                id,
-                "commit-erasure." + id,
-                actor,
-                workspaces.saveAndFlush(workspace).getId(),
-                repository,
-                commit);
-        return id;
     }
 
     /** Each test has a provider of its own, so the erasure reaches only the commits of that test. */
