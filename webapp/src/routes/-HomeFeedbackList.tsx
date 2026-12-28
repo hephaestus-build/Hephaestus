@@ -55,6 +55,7 @@ interface HomeFeedbackListProps {
 	selected: string | undefined;
 	onSelect: (id: string | undefined) => void;
 	onDiscuss?: (row: HomeFeedback, label: string) => void;
+	onOpenObservation?: (observationId: string) => void;
 }
 
 export function HomeFeedbackList({
@@ -63,6 +64,7 @@ export function HomeFeedbackList({
 	selected,
 	onSelect,
 	onDiscuss,
+	onOpenObservation,
 }: HomeFeedbackListProps) {
 	const queryClient = useQueryClient();
 	const mark = useMutation(markOwnFeedbackSeenMutation()).mutateAsync;
@@ -121,6 +123,7 @@ export function HomeFeedbackList({
 					open={selected === row.feedback.id}
 					onOpen={() => onSelect(selected === row.feedback.id ? undefined : row.feedback.id)}
 					onDiscuss={onDiscuss}
+					onOpenObservation={onOpenObservation}
 				/>
 			))}
 		</div>
@@ -133,12 +136,14 @@ function FeedbackCardWithActions({
 	open,
 	onOpen,
 	onDiscuss,
+	onOpenObservation,
 }: {
 	row: HomeFeedback;
 	showWorkspace: boolean;
 	open: boolean;
 	onOpen: () => void;
 	onDiscuss: HomeFeedbackListProps["onDiscuss"];
+	onOpenObservation: HomeFeedbackListProps["onOpenObservation"];
 }) {
 	const queryClient = useQueryClient();
 	const workspaceSlug = row.workspace.slug;
@@ -241,6 +246,11 @@ function FeedbackCardWithActions({
 				)
 			}
 			{...details}
+			onOpenObservation={
+				onOpenObservation === undefined
+					? details.onOpenObservation
+					: ({ observationId }) => onOpenObservation(observationId)
+			}
 			onResolve={
 				writable
 					? (resolution) => {
