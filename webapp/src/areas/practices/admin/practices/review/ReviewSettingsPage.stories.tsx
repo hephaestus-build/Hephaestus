@@ -223,7 +223,7 @@ export const SectionsAreRealTabs = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		const list = canvas.getByRole("tablist");
-		await expect(list).toHaveAttribute("aria-orientation", "vertical");
+		await expect(list).toHaveAttribute("aria-orientation", "horizontal");
 		await expect(
 			within(list)
 				.getAllByRole("tab")
@@ -243,7 +243,7 @@ export const SectionsAreRealTabs = meta.story({
 		await waitFor(async () =>
 			expect(canvas.queryByRole("heading", { name: "Workspace default" })).not.toBeInTheDocument(),
 		);
-		await userEvent.keyboard("{ArrowDown}");
+		await userEvent.keyboard("{ArrowRight}");
 		await expect(canvas.getByRole("tab", { name: "Past work", selected: true })).toHaveFocus();
 		await expect(await canvas.findByRole("heading", { name: "Review past work" })).toBeVisible();
 		await userEvent.keyboard("{Home}");

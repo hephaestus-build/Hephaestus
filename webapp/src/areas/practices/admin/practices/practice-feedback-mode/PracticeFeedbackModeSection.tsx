@@ -21,6 +21,7 @@ import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { SettingGroup, SettingRow, SettingSwitch } from "@/components/patterns/forms/SettingGroup";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -51,7 +52,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
 	DropdownMenu,
@@ -62,7 +62,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
 	Item,
@@ -75,7 +75,6 @@ import {
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { currentDefinition } from "@/lib/practice-definition";
 import {
-	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
 	FEEDBACK_MODE_ORDER,
 	type FeedbackMode,
@@ -189,7 +188,7 @@ export function PracticeFeedbackModeSection({
 	const [peopleReason, setPeopleReason] = useState<{ slugs: string[]; reason: string } | null>(
 		null,
 	);
-	const [openGroups, setOpenGroups] = useState<string[]>([]);
+	const [openGroups, setOpenGroups] = useState<string[]>();
 	const [automaticPromotion, setAutomaticPromotion] = useState<AutomaticPromotion | null>(null);
 
 	const buckets =
@@ -197,7 +196,11 @@ export function PracticeFeedbackModeSection({
 			? groupPracticesByGroup(tree.groups, tree.practices, { overridesOnly })
 			: [];
 	const workspaceCopy = workspaceWorkCopy(practiceSettings);
-	const openValue = overridesOnly ? buckets.map((bucket) => bucket.key) : openGroups;
+	// A group's own override is visible in its row. Open the groups that hide practice overrides.
+	const openValue = overridesOnly
+		? buckets.map((bucket) => bucket.key)
+		: (openGroups ??
+			buckets.filter((bucket) => bucket.overriddenCount > 0).map((bucket) => bucket.key));
 
 	const shownSlugs = new Set(
 		buckets.flatMap((bucket) => bucket.practices.map((practice) => practice.slug)),
@@ -296,7 +299,7 @@ export function PracticeFeedbackModeSection({
 					})
 				}
 			/>
-			<WorkspaceDecisionCard
+			<WorkspaceFeedbackSettings
 				settings={practiceSettings}
 				pending={pending.workspaceDefault}
 				onSetWorkspaceDefault={(feedbackMode) => {
@@ -366,7 +369,7 @@ export function PracticeFeedbackModeSection({
 							}
 						/>
 					) : (
-						<Accordion value={openValue} onValueChange={setOpenGroups} className="space-y-2">
+						<Accordion value={openValue} onValueChange={setOpenGroups}>
 							{buckets.map((bucket) => (
 								<GroupSection
 									key={bucket.key}
@@ -451,7 +454,7 @@ function applyAutomaticPromotion(
 	}
 }
 
-function WorkspaceDecisionCard({
+function WorkspaceFeedbackSettings({
 	settings,
 	pending,
 	onSetWorkspaceDefault,
@@ -468,49 +471,59 @@ function WorkspaceDecisionCard({
 	const chosen = settings.defaultFeedbackModeOverride !== null;
 
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>
-					<h2>Workspace default</h2>
-				</CardTitle>
-				<CardDescription>
-					One feedback mode for the whole workspace. Every group and practice below follows it,
-					unless you set that group or practice by hand. Feedback mode decides where observations
-					become feedback. It does not decide what Hephaestus reviews.
-				</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<div className="flex flex-col gap-2">
-					<FieldTitle>Feedback mode</FieldTitle>
-					<FeedbackModeLadder
-						label="Workspace feedback mode"
-						confirm="Changes how feedback reaches developers for every practice in this workspace that follows the workspace."
-						variant="full"
-						value={settings.defaultFeedbackMode}
-						disabled={pending}
-						onChange={onSetWorkspaceDefault}
-					/>
-					<DecisionNote
-						follows={
-							chosen
-								? null
-								: `Not chosen yet, so ${FEEDBACK_MODE_LABELS[settings.defaultFeedbackMode]} applies.`
+		<SettingGroup title="Workspace default">
+			<SettingRow
+				label="Feedback mode"
+				description={
+					<>
+						Automatic sends feedback to practice pages and conversations. Off keeps reviews running
+						without sending feedback.
+						<DecisionNote
+							follows={
+								chosen
+									? null
+									: `Not chosen yet, so ${FEEDBACK_MODE_LABELS[settings.defaultFeedbackMode]} applies.`
+							}
+							resetLabel="Use the default feedback mode for the workspace"
+							disabled={pending}
+							onClear={onClearWorkspaceDefault}
+						/>
+					</>
+				}
+			>
+				<SegmentedControl<FeedbackMode>
+					aria-label="Workspace feedback mode"
+					data-agent-confirm="Changes how feedback reaches developers for every practice in this workspace that follows the workspace."
+					value={settings.defaultFeedbackMode}
+					disabled={pending}
+					onValueChange={(next, details) => {
+						details.cancel();
+						if (next !== null && next !== settings.defaultFeedbackMode) {
+							onSetWorkspaceDefault(next);
 						}
-						resetLabel="Use the default feedback mode for the workspace"
-						disabled={pending}
-						onClear={onClearWorkspaceDefault}
-					/>
-					<WorkCopySwitch
-						label="Post on the work for the workspace"
-						confirm="Lets Hephaestus post a copy of its feedback on the work, for every practice in this workspace that does not turn it off."
-						checked={workCopy.allowed}
-						lockedBecause={workCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[workCopy.lock]}
-						pending={pending}
-						onChange={onSetWorkspaceWorkCopy}
-					/>
-				</div>
-			</CardContent>
-		</Card>
+					}}
+				>
+					{FEEDBACK_MODE_ORDER.map((mode) => (
+						<SegmentedControlItem key={mode} value={mode}>
+							{FEEDBACK_MODE_LABELS[mode]}
+						</SegmentedControlItem>
+					))}
+				</SegmentedControl>
+			</SettingRow>
+			<SettingSwitch
+				label="Post on the work for the workspace"
+				data-agent-confirm="Lets Hephaestus post a copy of its feedback on the work, for every practice in this workspace that does not turn it off."
+				checked={workCopy.allowed && workCopy.lock === null}
+				disabled={workCopy.lock !== null}
+				description={
+					workCopy.lock === null
+						? "Each practice can turn off its own copy."
+						: WORK_COPY_LOCK_REASONS[workCopy.lock]
+				}
+				pending={pending}
+				onChange={onSetWorkspaceWorkCopy}
+			/>
+		</SettingGroup>
 	);
 }
 
@@ -693,7 +706,7 @@ function GroupSection({
 	const allSelected = slugs.length > 0 && slugs.every((slug) => selected.has(slug));
 
 	return (
-		<AccordionItem value={bucket.key} variant="card" className="scroll-mt-24 px-3">
+		<AccordionItem value={bucket.key} className="scroll-mt-24">
 			<div className={cn("grid gap-2 py-1 sm:items-center sm:gap-4", GROUP_GRID)}>
 				<AccordionTrigger>
 					<span className="flex min-w-0 flex-col gap-1">
@@ -704,6 +717,12 @@ function GroupSection({
 							)}
 						</span>
 						<span className="text-xs font-normal text-muted-foreground">
+							{bucket.totalPractices > 0 && (
+								<>
+									{bucket.totalPractices - bucket.overriddenCount} follow{" "}
+									{group === null ? "the default" : "the group"}.{" "}
+								</>
+							)}
 							{feedbackModeDistributionSentence(bucket.counts)}
 						</span>
 					</span>
@@ -717,6 +736,7 @@ function GroupSection({
 				) : (
 					<div className={cn("min-w-0 space-y-1", DECISION_COLUMN)}>
 						<FeedbackModeLadder
+							className="grid-cols-2"
 							label={`Feedback mode for ${bucket.name}`}
 							confirm={`Changes how feedback reaches developers for the practices in ${bucket.name}.`}
 							value={group.feedbackMode.effective}
@@ -857,6 +877,7 @@ function PracticeFeedbackModeRow({
 				)}
 			>
 				<FeedbackModeLadder
+					className="grid-cols-2"
 					label={`Feedback mode for ${name}`}
 					confirm={`Changes how feedback reaches developers for ${name}.`}
 					value={practice.feedbackMode.effective}
@@ -907,7 +928,7 @@ function alsoSetsSentence(
 }
 
 function OffNote() {
-	return <p className="text-xs text-muted-foreground">{FEEDBACK_MODE_DESCRIPTIONS.OFF}</p>;
+	return <p className="text-xs text-muted-foreground">Reviews continue without feedback.</p>;
 }
 
 function ReviewedByNote({ practice }: { practice: Practice }) {

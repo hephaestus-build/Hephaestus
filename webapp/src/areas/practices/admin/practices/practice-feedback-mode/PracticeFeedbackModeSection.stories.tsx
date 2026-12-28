@@ -228,7 +228,9 @@ export const WorkspaceDefaultUnset = meta.story({
 		await expect(canvas.getByText("Not chosen yet, so Automatic applies.")).toBeVisible();
 		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
 		await expect(within(ladder).getByRole("radio", { name: "Off" })).toBeVisible();
-		await expect(canvas.getByText(/It does not decide what Hephaestus reviews\./u)).toBeVisible();
+		await expect(
+			canvas.getByText(/Off keeps reviews running without sending feedback\./u),
+		).toBeVisible();
 		await expectNoPageOverflow();
 		const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 		await expect(headings.slice(0, 2)).toEqual(["Workspace default", "Sending feedback"]);
@@ -374,7 +376,10 @@ export const WorkspaceAutomaticCanBeCancelled = meta.story({
 export const PracticeAutomaticRequiresConfirmation = meta.story({
 	args: from(smallOff),
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
+		await expect(canvas.getByRole("button", { name: /^Pull request hygiene/u })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
 		const row = canvas.getByText("States the motivation").closest("li");
 		if (!(row instanceof HTMLElement)) {
 			throw new Error("Practice row not rendered");
@@ -392,7 +397,10 @@ export const PracticeAutomaticRequiresConfirmation = meta.story({
 
 export const PracticeSetByHandWithReset = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
+		await expect(canvas.getByRole("button", { name: /^Pull request hygiene/u })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
 		const row = canvas.getByText("Links the issue it closes").closest("li");
 		if (!(row instanceof HTMLElement)) {
 			throw new Error("Practice row not rendered");
@@ -482,7 +490,10 @@ const SELECTED_HYGIENE = [
 type Actors = Pick<StoryContext, "canvas" | "userEvent">;
 
 async function selectHygiene({ canvas, userEvent }: Actors) {
-	await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
+	await expect(canvas.getByRole("button", { name: /^Pull request hygiene/u })).toHaveAttribute(
+		"aria-expanded",
+		"true",
+	);
 	await userEvent.click(
 		canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
 	);
@@ -643,12 +654,8 @@ export const AtScale = meta.story({
 				name: /^100 practices: 5 set to off and 95 set to automatic\.$/u,
 			}),
 		).toBeVisible();
-		await expect(
-			canvas
-				.getAllByRole("radiogroup")
-				.filter((group) => !group.matches("[data-slot=segmented-control]")),
-		).toHaveLength(26);
-		await expect(canvas.queryByRole("checkbox", { name: /^Select /u })).not.toBeInTheDocument();
+		await expect(canvas.getAllByRole("button", { expanded: true })).toHaveLength(2);
+		await expect(canvas.getAllByRole("checkbox", { name: /^Select /u })).toHaveLength(8);
 		await expectNoPageOverflow();
 	},
 });
@@ -656,11 +663,14 @@ export const AtScale = meta.story({
 export const DecisionsShareOneColumn = meta.story({
 	globals: { viewport: { value: "desktop" } },
 	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		// Assert the desktop breakpoint; a narrow layout would align every ladder regardless of the grid.
 		await expect(window.innerWidth).toBeGreaterThanOrEqual(640);
 
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
+		await expect(canvas.getByRole("button", { name: /^Pull request hygiene/u })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
 
 		const lefts = canvas
 			.getAllByRole("radiogroup", { name: /^Feedback mode for /u })
@@ -715,10 +725,12 @@ export const EveryPracticeSetByHand = meta.story({
 
 export const OffDirectAndInherited = meta.story({
 	args: from(offByGroup),
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Testing\b/u }));
-		const off =
-			"Reviews still record observations. Hephaestus sends no feedback on the work, on practice pages, or in conversations.";
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /^Testing\b/u })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
+		const off = "Reviews continue without feedback.";
 		const inherited = canvas.getByText("Covers the new branch").closest("li");
 		const direct = canvas.getByText("Names what it asserts").closest("li");
 		if (!(inherited instanceof HTMLElement) || !(direct instanceof HTMLElement)) {

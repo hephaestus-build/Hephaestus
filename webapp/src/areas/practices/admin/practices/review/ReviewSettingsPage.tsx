@@ -35,16 +35,12 @@ export function ReviewSettingsPage({
 
 	return (
 		<PageLayout>
-			<PageHeader title={PAGE_LABELS["review-settings"]} description={active?.description} />
-			{readiness && (
-				<ReviewReadinessBanner
-					readiness={readiness}
-					workspaceSlug={workspaceSlug}
-					inReviewSettings
-				/>
-			)}
+			<PageHeader
+				title={PAGE_LABELS["review-settings"]}
+				description={shown === "feedback-mode" ? undefined : active?.description}
+			/>
 			<Tabs
-				orientation="vertical"
+				orientation="horizontal"
 				value={shown}
 				onValueChange={(next) => {
 					const opened = REVIEW_SECTIONS.find((candidate) => candidate.id === next);
@@ -55,15 +51,24 @@ export function ReviewSettingsPage({
 						});
 					}
 				}}
-				className="flex-col gap-6 @3xl/surface:flex-row"
+				className="gap-5"
 			>
-				<TabsList aria-label="Review settings" variant="line" className="shrink-0">
-					{REVIEW_SECTIONS.map((candidate) => (
-						<TabsTrigger key={candidate.id} value={candidate.id} className="flex-none">
-							{candidate.label}
-						</TabsTrigger>
-					))}
-				</TabsList>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<TabsList aria-label="Review settings" className="flex-wrap">
+						{REVIEW_SECTIONS.map((candidate) => (
+							<TabsTrigger key={candidate.id} value={candidate.id} className="flex-none">
+								{candidate.label}
+							</TabsTrigger>
+						))}
+					</TabsList>
+					{readiness && (
+						<ReviewReadinessBanner
+							readiness={readiness}
+							workspaceSlug={workspaceSlug}
+							inReviewSettings
+						/>
+					)}
+				</div>
 				{REVIEW_SECTIONS.map((candidate) => (
 					<TabsContent key={candidate.id} value={candidate.id}>
 						{sections[candidate.id]}
