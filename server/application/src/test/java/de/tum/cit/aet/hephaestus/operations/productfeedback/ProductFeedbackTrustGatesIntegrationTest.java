@@ -198,6 +198,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @AfterEach
     void tearDown() {
+        // A removal without a confirmed close runs again after its backoff, and the next tests reuse its issue numbers.
+        jdbc.update("DELETE FROM agent_action WHERE kind = 'FILE_ISSUE'");
         ProductFeedbackDestination destination = destination();
         destination.setPublicRepository(previousPublic);
         destination.setPrivateRepository(previousPrivate, null);
