@@ -90,6 +90,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
         verifyNoInteractions(runs);
 
         when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
+        when(runs.resumeType(IntegrationKind.GITHUB)).thenReturn(SyncJobType.INITIAL);
         stored.start(CONTEXT, true);
 
         verify(runs)

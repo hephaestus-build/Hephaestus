@@ -31,15 +31,6 @@ public interface SyncTargetProvider
      */
     List<SyncTarget> getSyncTargetsForScope(Long scopeId);
 
-    /** Repositories of this connection that still need their first read. A failed read waits for the scheduled sync. */
-    default List<SyncTarget> waitingRepositories(long workspaceId, long connectionId, IntegrationKind kind) {
-        return waitingRepositories(workspaceId, connectionId, kind, null);
-    }
-
-    /** Repositories waiting for a read, and saved warnings from this job when it restarts. */
-    List<SyncTarget> waitingRepositories(
-            long workspaceId, long connectionId, IntegrationKind kind, @Nullable Instant jobStartedAt);
-
     /**
      * Checks if a scope is active and eligible for synchronization: not SUSPENDED or PURGED, and
      * its credential not refused by the provider. Check before initiating sync to avoid wasted API
@@ -53,9 +44,6 @@ public interface SyncTargetProvider
                 .filter(target -> !isRepositoryUnavailable(scopeId, target.id()))
                 .toList();
     }
-
-    /** Store the outcome of a recent repository read together with the time of that read. */
-    void finishRecentRead(Long syncTargetId, Instant readAt, @Nullable String error);
 
     void updateSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt);
 

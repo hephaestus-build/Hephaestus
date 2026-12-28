@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncServ
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
@@ -108,6 +109,7 @@ public class GitHubDataSyncService {
 
     private final IdentityProviderLookup identityProviders;
     private final SyncTargetProvider syncTargetProvider;
+    private final RecentRepositoryReads recentReads;
     private final WorkspaceOrganizationMembershipAdapter organizationMembershipListener;
     private final RepositoryRepository repositoryRepository;
 
@@ -135,6 +137,7 @@ public class GitHubDataSyncService {
             SyncSchedulerProperties syncSchedulerProperties,
             IdentityProviderLookup identityProviders,
             SyncTargetProvider syncTargetProvider,
+            RecentRepositoryReads recentReads,
             WorkspaceOrganizationMembershipAdapter organizationMembershipListener,
             RepositoryRepository repositoryRepository,
             GitHubLabelSyncService labelSyncService,
@@ -161,6 +164,7 @@ public class GitHubDataSyncService {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.identityProviders = identityProviders;
         this.syncTargetProvider = syncTargetProvider;
+        this.recentReads = recentReads;
         this.organizationMembershipListener = organizationMembershipListener;
         this.repositoryRepository = repositoryRepository;
         this.labelSyncService = labelSyncService;
@@ -278,7 +282,7 @@ public class GitHubDataSyncService {
                 if (Thread.currentThread().isInterrupted()) return false;
                 exceptionClassifier.recordFailure(e);
                 syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
-                syncTargetProvider.finishRecentRead(
+                recentReads.finishRecentRead(
                         syncTarget.id(), readersRead.requestedAt(), "Repository metadata sync failed");
                 return false;
             }
@@ -291,7 +295,7 @@ public class GitHubDataSyncService {
                         "Skipped sync (transient): reason=syncReturnedEmpty, scopeId={}, repoName={}",
                         scopeId,
                         safeNameWithOwner);
-                syncTargetProvider.finishRecentRead(
+                recentReads.finishRecentRead(
                         syncTarget.id(), readersRead.requestedAt(), "Repository metadata sync failed");
                 return false;
             }
@@ -316,7 +320,7 @@ public class GitHubDataSyncService {
                 } else {
                     if (Thread.currentThread().isInterrupted()) return false;
                     syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
-                    syncTargetProvider.finishRecentRead(
+                    recentReads.finishRecentRead(
                             syncTarget.id(), readersRead.requestedAt(), "Repository metadata sync failed");
                     return false;
                 }
@@ -472,7 +476,7 @@ public class GitHubDataSyncService {
                 if (error == null) error = "Activity ledger repair failed";
             }
             if (Thread.currentThread().isInterrupted()) return false;
-            syncTargetProvider.finishRecentRead(syncTarget.id(), readersRead.requestedAt(), error);
+            recentReads.finishRecentRead(syncTarget.id(), readersRead.requestedAt(), error);
             return error == null;
         } catch (StaleRepositoryMetadataException e) {
             return false;
@@ -544,7 +548,7 @@ public class GitHubDataSyncService {
                             classification.message(),
                             e);
             }
-            syncTargetProvider.finishRecentRead(
+            recentReads.finishRecentRead(
                     syncTarget.id(), readersRead.requestedAt(), "Repository sync failed: " + category);
             return false;
         }

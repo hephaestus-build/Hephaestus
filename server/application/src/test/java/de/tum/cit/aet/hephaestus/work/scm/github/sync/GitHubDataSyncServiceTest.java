@@ -62,6 +62,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
@@ -141,6 +142,9 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private SyncTargetProvider syncTargetProvider;
 
     @Mock
+    private RecentRepositoryReads recentReads;
+
+    @Mock
     private WorkspaceOrganizationMembershipAdapter organizationMembershipListener;
 
     @Mock
@@ -217,6 +221,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 properties,
                 identityProviders,
                 syncTargetProvider,
+                recentReads,
                 organizationMembershipListener,
                 repositoryRepository,
                 labelSyncService,
@@ -479,7 +484,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(repositorySyncService, times(unavailable ? 0 : 1))
                 .syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any());
         verify(syncTargetProvider).reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, "owner/renamed");
-        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -734,7 +739,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .readCommits(eq(SCOPE_ID), any(), eq(target.lastPullRequestsSyncedAt()));
         order.verify(commitAuthorEnrichmentService).enrichCommitAuthors(any(), any(), any(), any(), any());
         order.verify(commitMetadataEnrichmentService).enrichCommitMetadata(any(), any(), any());
-        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -750,7 +755,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
         verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
         assertThat(result).isTrue();
-        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @ParameterizedTest
@@ -765,7 +770,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         }
 
         assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
-        verify(syncTargetProvider, never()).finishRecentRead(eq(SYNC_TARGET_ID), any(), any());
+        verify(recentReads, never()).finishRecentRead(eq(SYNC_TARGET_ID), any(), any());
         if (commentRepair) verifyNoInteractions(activityLedgerRepair);
     }
 
@@ -776,8 +781,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenThrow(new IllegalStateException("Database unavailable"));
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider)
-                .finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Activity ledger repair failed");
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Activity ledger repair failed");
     }
 
     @Test
@@ -789,10 +793,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                         new RecentSyncResult(SyncResult.completed(3), null));
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Issue sync: ABORTED_ERROR");
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Issue sync: ABORTED_ERROR");
 
         assertThat(service.syncSyncTarget(target)).isTrue();
-        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -804,11 +808,11 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .backfillCommits(any(), any(), any());
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider)
+        verify(recentReads)
                 .finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Commit backfill failed (IllegalStateException)");
 
         assertThat(service.syncSyncTarget(target)).isTrue();
-        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
         verify(issueSyncService, times(2)).syncForRepository(any(), any(), any(), any());
     }
 
@@ -823,7 +827,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .backfillCommits(any(), any(), any());
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider)
+        verify(recentReads)
                 .finishRecentRead(
                         SYNC_TARGET_ID,
                         REPOSITORY_READ_AT,
@@ -831,7 +835,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                                 + " \"Contents: read\"");
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Issue sync: ABORTED_ERROR");
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Issue sync: ABORTED_ERROR");
     }
 
     /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
@@ -880,7 +884,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.ISSUES), issues.capture());
         verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.PULL_REQUESTS), pulls.capture());
         var completion = ArgumentCaptor.forClass(Instant.class);
-        verify(syncTargetProvider).finishRecentRead(eq(SYNC_TARGET_ID), completion.capture(), isNull());
+        verify(recentReads).finishRecentRead(eq(SYNC_TARGET_ID), completion.capture(), isNull());
         var completed = recentlySynced()
                 .lastFullSyncAt(completion.getValue())
                 .lastIssuesSyncedAt(issues.getValue())

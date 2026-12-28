@@ -115,6 +115,10 @@ public class SyncRuns {
         return runners.containsKey(kind);
     }
 
+    public SyncJobType resumeType(IntegrationKind kind) {
+        return runner(kind).resumeType();
+    }
+
     Set<IntegrationKind> kindsThatDoNotContinue() {
         return Arrays.stream(IntegrationKind.values())
                 .filter(kind -> !continues(kind))

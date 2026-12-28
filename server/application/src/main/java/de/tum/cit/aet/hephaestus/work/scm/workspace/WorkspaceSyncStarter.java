@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -99,7 +98,7 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
                             workspaceId,
                             source.connectionId(),
                             source.kind(),
-                            source.kind() == IntegrationKind.GITHUB ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION,
+                            stored.resumeType(source.kind()),
                             SyncJobTrigger.LIFECYCLE,
                             null),
                     null);

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -31,6 +32,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
     private final GitHubDataSyncService dataSync;
     private final GitHubScopeSync scopeSync;
     private final SyncTargetProvider syncTargetProvider;
+    private final RecentRepositoryReads recentReads;
     private final GitHubHistoricalBackfillService backfillService;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
@@ -38,11 +40,13 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
             GitHubDataSyncService dataSync,
             GitHubScopeSync scopeSync,
             SyncTargetProvider syncTargetProvider,
+            RecentRepositoryReads recentReads,
             GitHubHistoricalBackfillService backfillService,
             SyncSchedulerProperties syncSchedulerProperties) {
         this.dataSync = dataSync;
         this.scopeSync = scopeSync;
         this.syncTargetProvider = syncTargetProvider;
+        this.recentReads = recentReads;
         this.backfillService = backfillService;
         this.syncSchedulerProperties = syncSchedulerProperties;
     }
@@ -53,21 +57,26 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
+    public SyncJobType resumeType() {
+        return SyncJobType.INITIAL;
+    }
+
+    @Override
     public Optional<String> schedule() {
         return Optional.of(syncSchedulerProperties.cron());
     }
 
     @Override
     public boolean sourcesWait(long workspaceId, long connectionId) {
-        return !syncTargetProvider
-                .waitingRepositories(workspaceId, connectionId, kind())
+        return !recentReads
+                .waitingRepositories(workspaceId, connectionId, kind(), null)
                 .isEmpty();
     }
 
     @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         try {
-            for (var target : syncTargetProvider.waitingRepositories(
+            for (var target : recentReads.waitingRepositories(
                     ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
                 if (handle.stopsHere()) return;
                 if (target.readSince(handle.startedAt()) || !dataSync.syncAddedTarget(target)) {

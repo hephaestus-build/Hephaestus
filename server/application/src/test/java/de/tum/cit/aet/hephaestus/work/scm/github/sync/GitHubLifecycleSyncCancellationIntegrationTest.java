@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.sync.status.GitHubIntegrationSy
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
@@ -152,6 +153,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private SyncTargetProvider syncTargets;
+
+    @Autowired
+    private RecentRepositoryReads recentReads;
 
     @Autowired
     private SourceWrites sourceWrites;
@@ -585,8 +589,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(processed).containsExactlyInAnyOrder(first.getId(), second.getId());
         assertIssuesIncomplete(first);
         assertCompleted(second);
-        assertThat(syncTargets.waitingRepositories(
-                        workspace.getId(), run.connection().getId(), IntegrationKind.GITHUB))
+        assertThat(recentReads.waitingRepositories(
+                        workspace.getId(), run.connection().getId(), IntegrationKind.GITHUB, null))
                 .isEmpty();
         SyncJob warning = assertWarnings(run, SyncJobType.RECONCILIATION, SyncJobTrigger.SYSTEM);
 
@@ -690,6 +694,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 properties,
                 identityProviders,
                 syncTargets,
+                recentReads,
                 mock(WorkspaceOrganizationMembershipAdapter.class),
                 repositoryRepository,
                 mock(GitHubLabelSyncService.class),
@@ -736,7 +741,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitHubHeadCheckRunsReread.class),
                 sourceWrites);
         var runner = new GitHubIntegrationSyncRunner(
-                service, scope, syncTargets, mock(GitHubHistoricalBackfillService.class), properties);
+                service, scope, syncTargets, recentReads, mock(GitHubHistoricalBackfillService.class), properties);
         return new Run(connection, server(serverJobs, runner), runner, previousSuccessfulAt);
     }
 
