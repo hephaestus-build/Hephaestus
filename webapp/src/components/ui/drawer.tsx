@@ -265,8 +265,8 @@ function DrawerTitle({
 			className={cn(
 				"text-foreground",
 				size === "lg"
-					? "text-lg leading-snug type-display wrap-anywhere @md/drawer-heading:text-xl"
-					: "text-base leading-snug font-semibold wrap-anywhere",
+					? "text-lg type-display wrap-anywhere @md/drawer-heading:text-xl"
+					: "text-base font-semibold wrap-anywhere",
 				className,
 			)}
 		/>
@@ -280,7 +280,7 @@ function DrawerDescription({
 }: Styled<ComponentProps<typeof DrawerDescriptionPrimitive>>) {
 	return (
 		<DrawerDescriptionPrimitive
-			className={cn("text-sm leading-relaxed wrap-anywhere text-muted-foreground", className)}
+			className={cn("text-sm wrap-anywhere text-muted-foreground", className)}
 			{...props}
 		/>
 	);

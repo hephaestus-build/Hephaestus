@@ -371,7 +371,7 @@ export const navigationPreviews = {
 						<DescriptionListRow label="Previous expiry">30 days</DescriptionListRow>
 						<DescriptionListRow label="New expiry">7 days</DescriptionListRow>
 					</DescriptionList>
-					<p className="mt-4 leading-relaxed">Existing links keep their original expiry dates.</p>
+					<p className="mt-4">Existing links keep their original expiry dates.</p>
 				</SheetBody>
 				<SheetFooter>
 					<SheetClose render={<Button />}>Done</SheetClose>

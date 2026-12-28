@@ -76,7 +76,7 @@ export function HephaestusVersionPanel({
 							/>
 							<CollapsibleContent
 								render={<dl />}
-								className="mt-2 space-y-3 rounded-md border bg-muted/40 p-3"
+								className="mt-2 space-y-3 rounded-md border bg-muted/50 p-3"
 							>
 								{shipped.map(({ label, value, mono }) => (
 									<div key={label} className="space-y-1">

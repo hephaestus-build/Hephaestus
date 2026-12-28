@@ -157,10 +157,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 function SheetTitle({ className, ...props }: Styled<React.ComponentProps<typeof DialogTitle>>) {
 	return (
 		<DialogTitle
-			className={cn(
-				"text-base leading-snug font-semibold wrap-anywhere text-foreground",
-				className,
-			)}
+			className={cn("text-base font-semibold wrap-anywhere text-foreground", className)}
 			{...props}
 		/>
 	);
@@ -173,7 +170,7 @@ function SheetDescription({
 }: Styled<React.ComponentProps<typeof DialogDescription>>) {
 	return (
 		<DialogDescription
-			className={cn("text-sm leading-relaxed wrap-anywhere text-muted-foreground", className)}
+			className={cn("text-sm wrap-anywhere text-muted-foreground", className)}
 			{...props}
 		/>
 	);

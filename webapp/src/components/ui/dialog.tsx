@@ -250,7 +250,7 @@ function DialogTitle({
 }: Styled<React.ComponentProps<typeof DialogTitlePrimitive>>) {
 	return (
 		<DialogTitlePrimitive
-			className={cn("text-base leading-snug font-semibold wrap-anywhere", className)}
+			className={cn("text-base font-semibold wrap-anywhere", className)}
 			{...props}
 		/>
 	);
@@ -264,7 +264,7 @@ function DialogDescription({
 	return (
 		<DialogDescriptionPrimitive
 			className={cn(
-				"text-sm leading-relaxed wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+				"text-sm wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
 			)}
 			{...props}

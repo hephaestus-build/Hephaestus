@@ -145,7 +145,7 @@ function TimelineDescription({
 	return (
 		<TimelineDescriptionPrimitive
 			className={partClass(
-				"col-span-full max-w-prose text-sm leading-relaxed wrap-anywhere text-muted-foreground",
+				"col-span-full max-w-prose text-sm wrap-anywhere text-muted-foreground",
 				className,
 			)}
 			{...props}

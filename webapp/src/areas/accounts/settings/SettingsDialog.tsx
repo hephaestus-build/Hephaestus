@@ -158,7 +158,7 @@ export function SettingsDialog({
 						>
 							<div className="p-4 pb-10 md:px-6 md:pt-5">
 								{/* On a phone, the dialog itself has this title. */}
-								<h3 className="pb-4 text-lg leading-snug font-semibold max-md:sr-only">
+								<h3 className="pb-4 text-lg font-semibold max-md:sr-only">
 									{SETTINGS_LABELS[section]}
 								</h3>
 								<div className="space-y-8">{children}</div>

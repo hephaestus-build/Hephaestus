@@ -83,7 +83,7 @@ const YOU_BRACKET = "h-1.5 rounded-t-sm border-x-2 border-t-2 border-current";
 function YouBracket() {
 	return (
 		<>
-			<span className="text-xs leading-3 font-semibold">You</span>
+			<span className="text-xs font-semibold">You</span>
 			<span aria-hidden data-slot="you-bracket" className={cn("w-full", YOU_BRACKET)} />
 		</>
 	);

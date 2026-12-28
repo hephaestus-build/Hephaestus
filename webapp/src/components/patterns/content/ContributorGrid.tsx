@@ -64,8 +64,8 @@ export function ContributorGrid({
 						)}
 					>
 						<PersonAvatar className={avatar} person={{ avatarUrl, name, login }} />
-						<span className="flex w-full flex-col gap-0.5 px-1 text-center text-xs leading-tight wrap-anywhere">
-							<span className={cn("font-medium", !compact && "text-sm leading-tight")}>
+						<span className="flex w-full flex-col gap-0.5 px-1 text-center text-xs wrap-anywhere">
+							<span className={cn("font-medium", !compact && "text-sm")}>
 								{name}
 								<OutboundMark />
 							</span>

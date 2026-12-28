@@ -33,9 +33,9 @@ export const SPAN_ICONS: Record<TraceSpanKind, LucideIcon> = {
  */
 const FRAME: Record<BadgeVariant, string> = {
 	default: "border-foreground/40 bg-foreground/5",
-	secondary: "border-border bg-muted/40",
+	secondary: "border-border bg-muted/50",
 	destructive: "border-destructive/40 bg-destructive/5",
-	outline: "border-border bg-muted/40",
+	outline: "border-border bg-muted/50",
 	success: "border-success/40 bg-success/5",
 	warning: "border-warning/50 bg-warning/5",
 };

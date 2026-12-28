@@ -161,11 +161,14 @@ The parts do this. A page adds none of it.
 - Forced colors remove fills and shadows. A state that only a fill shows also needs a border there.
 - Back closes a layer that has its own address. Another layer adds no step to the history.
 
-### Large headings
+### Headings and text
 
 Use the system font for headings and interface text. Use monospace for code.
 Only the Hephaestus wordmark uses the Funnel Display subset in `font-wordmark`.
 The `type-display` utility sets weight, tracking and line breaks in the body font.
+A text size brings its own line height, so never add `leading-snug` or `leading-relaxed`.
+A gray fill is `bg-muted` or `bg-muted/50`, and text takes no opacity.
+
 `PageHeader` uses `text-xl` below 36 rem of available header width and `text-2xl` from 36 rem.
 `DrawerTitle size="lg"` uses `text-lg` below 28 rem of header width and `text-xl` from 28 rem.
 

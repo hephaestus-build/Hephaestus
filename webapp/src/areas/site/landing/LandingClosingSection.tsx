@@ -23,7 +23,7 @@ export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) 
 						>
 							Start with the work in front of you.
 						</h2>
-						<p className="mt-3 max-w-xl text-lg leading-relaxed">
+						<p className="mt-3 max-w-xl text-lg">
 							Sign in and tell Hephaestus what you want to get better at.
 						</p>
 					</div>

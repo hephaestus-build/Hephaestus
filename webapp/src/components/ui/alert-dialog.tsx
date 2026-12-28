@@ -118,7 +118,7 @@ function AlertDialogTitle({
 	return (
 		<AlertDialogTitlePrimitive
 			className={cn(
-				"max-w-full text-base leading-snug font-semibold wrap-anywhere group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
+				"max-w-full text-base font-semibold wrap-anywhere group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
 				className,
 			)}
 			{...props}
@@ -134,7 +134,7 @@ function AlertDialogDescription({
 	return (
 		<AlertDialogDescriptionPrimitive
 			className={cn(
-				"max-w-full text-sm leading-relaxed text-pretty wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+				"max-w-full text-sm text-pretty wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
 			)}
 			{...props}

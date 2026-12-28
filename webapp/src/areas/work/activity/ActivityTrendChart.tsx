@@ -151,7 +151,7 @@ function Figure({ term, value, note }: { term: string; value: string; note?: str
 	return (
 		<div className="min-w-0 space-y-0.5">
 			<dt className="text-xs text-muted-foreground">{term}</dt>
-			<dd className="text-lg leading-tight font-semibold text-foreground">
+			<dd className="text-lg font-semibold text-foreground">
 				{value}
 				{note !== undefined && (
 					<span className="ml-1.5 text-xs font-normal text-muted-foreground">

@@ -41,7 +41,7 @@ function WorkspaceIdentity({
 					{workspace ? name.slice(0, 2).toUpperCase() : <Building2 aria-hidden />}
 				</AvatarFallback>
 			</Avatar>
-			<span className="grid min-w-0 flex-1 text-start leading-4.5 wrap-anywhere group-data-[collapsible=icon]:sr-only">
+			<span className="grid min-w-0 flex-1 text-start wrap-anywhere group-data-[collapsible=icon]:sr-only">
 				<span
 					className={cn("font-medium", !withLogin && (suspended ? "truncate" : "line-clamp-2"))}
 				>

@@ -352,7 +352,7 @@
    animates its adjacent panel. Leave room for keyboard focus at the clip edge. */
 @utility disclosure-summary {
 	& + [data-slot="collapsible-panel"] {
-		@apply h-(--collapsible-panel-height) overflow-clip ps-5.5 text-sm leading-relaxed wrap-anywhere focus-within:overflow-visible;
+		@apply h-(--collapsible-panel-height) overflow-clip ps-5.5 text-sm wrap-anywhere focus-within:overflow-visible;
 		@media (prefers-reduced-motion: no-preference) {
 			@apply transition-[height,opacity] duration-200 ease-enter;
 			&[data-starting-style],

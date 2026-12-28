@@ -11,7 +11,7 @@ const cardVariants = cva(
 		variants: {
 			variant: {
 				default: "",
-				muted: "bg-muted/40",
+				muted: "bg-muted/50",
 				interactive:
 					"transition-colors duration-150 ease-out hover:border-foreground/20 hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring active:bg-accent motion-reduce:transition-none",
 				destructive: "border-destructive/50",
@@ -80,7 +80,7 @@ function CardHeader({
 			data-band={band || undefined}
 			className={cn(
 				"group/card-header @container/card-header grid auto-rows-min items-start gap-x-3 gap-y-1 px-(--card-spacing) has-[>[data-slot=card-action]]:grid-cols-[minmax(0,1fr)_fit-content(45%)] [.border-b]:pb-(--card-spacing)",
-				band && "border-b bg-muted/40 pt-(--card-spacing)",
+				band && "border-b bg-muted/50 pt-(--card-spacing)",
 				className,
 			)}
 			{...props}
@@ -96,7 +96,7 @@ function CardTitle({ className, render, ...props }: ElementProps<"div">) {
 			{
 				"data-slot": "card-title",
 				className: cn(
-					"min-w-0 text-base leading-snug font-semibold wrap-anywhere group-data-[size=sm]/card:text-sm",
+					"min-w-0 text-base font-semibold wrap-anywhere group-data-[size=sm]/card:text-sm",
 					className,
 				),
 			},
@@ -111,10 +111,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="card-description"
-			className={cn(
-				"min-w-0 text-sm leading-normal wrap-anywhere text-muted-foreground",
-				className,
-			)}
+			className={cn("min-w-0 text-sm wrap-anywhere text-muted-foreground", className)}
 			{...props}
 		/>
 	);

@@ -116,7 +116,7 @@ export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceS
 
 			{projects}
 
-			<div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+			<div className="space-y-2 rounded-lg border bg-muted/50 p-3">
 				<h2 id="workspace-summary-heading" className="text-sm font-medium">
 					Summary
 				</h2>
