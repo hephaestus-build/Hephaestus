@@ -43,7 +43,7 @@ public final class RepositoryDiff {
             walk.setRetainBody(false);
             walk.markStart(walk.parseCommit(target));
             walk.markUninteresting(walk.parseCommit(head));
-            for (RevCommit commit : walk) {
+            for (RevCommit commit = walk.next(); commit != null; commit = walk.next()) {
                 RevCommit[] parents = commit.getParents();
                 if (parents.length >= 2 && parents[1].getId().equals(head)) {
                     return parents[0].getId();
