@@ -147,8 +147,10 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var list = body(ONE_DAY + "&itemKind=scm.pull_request&status=COMPLETE");
 
         assertThat(list.path("totalElements").asInt()).isEqualTo(2);
-        assertThat(list.at("/content/0/contentState").asString()).isEqualTo("HIDDEN");
-        assertThat(list.at("/content/0/createdAt").asString()).isEqualTo(DAY.toString());
+        assertThat(list.at("/content/1/id").asString())
+                .isEqualTo(privateResult.getReviewId().toString());
+        assertThat(list.at("/content/1/contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(list.at("/content/1/createdAt").asString()).isEqualTo(DAY.toString());
         assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(2);
         assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(2);
         assertThat(overview.at("/workKinds/scm.pull_request").asInt()).isEqualTo(2);
