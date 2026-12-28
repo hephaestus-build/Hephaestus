@@ -22,7 +22,7 @@ const meta = preview.meta({
 		openReview: (id) => <DetailStackLink entry={reviewLevel(id)} single />,
 	},
 });
-/** The subject comes from the work. The requester is a different role. */
+/** The requester and the subject are separate. The running indicator stays still with reduced motion. */
 export const Review = meta.story({});
 export const Delayed = meta.story({
 	args: { item: { ...reviewQueueHead.waitingLong, delayReason: "MODEL_POOL" } },

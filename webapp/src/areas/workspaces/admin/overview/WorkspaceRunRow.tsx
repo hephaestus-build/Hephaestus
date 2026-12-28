@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Spinner } from "@/components/ui/spinner";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { durationText } from "@/lib/dates";
 import { itemName } from "@/lib/item-kinds";
@@ -182,7 +183,7 @@ export function RunRow({
 	label?: string;
 }) {
 	const def = QUEUE_ITEM_DEFS[state];
-	const StateIcon = def.icon;
+	const StateIcon = state === "running" ? Spinner : def.icon;
 	const started = since.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 	return (
 		<Collapsible render={<tbody />}>
@@ -210,7 +211,7 @@ export function RunRow({
 							aria-hidden
 							className={cn(
 								"size-3.5 shrink-0",
-								state === "running" && "motion-safe:animate-pulse",
+
 								statusToneClass(def.badgeVariant),
 							)}
 						/>

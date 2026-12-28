@@ -1,11 +1,5 @@
 import { cn } from "cn";
-import {
-	ActivityIcon,
-	FlaskConicalIcon,
-	MessageCircleIcon,
-	PenLineIcon,
-	ArrowRightIcon,
-} from "lucide-react";
+import { FlaskConicalIcon, MessageCircleIcon, PenLineIcon, ArrowRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type {
 	MentoringActivity,
@@ -42,6 +36,7 @@ import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Popover, PopoverTrigger, PopoverTitle, PopoverContent } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { durationText } from "@/lib/dates";
 import { isKnownItemKind, itemKindNoun, itemKindIcon } from "@/lib/item-kinds";
@@ -73,7 +68,13 @@ function dayDetails(
 		.filter(([, n]) => n > 0)
 		.map(([state, count]) => {
 			const def = definitionFor(registries[key], state);
-			return { key: state, label: def.label.toLowerCase(), def, count };
+			return {
+				key: state,
+				label: def.label.toLowerCase(),
+				def,
+				Icon: state === "RUNNING" ? Spinner : def.icon,
+				count,
+			};
 		});
 	const kinds =
 		key === "reviews"
@@ -100,9 +101,9 @@ function dayDetails(
 		detail: (
 			<div className="space-y-1">
 				<div className="flex flex-wrap gap-x-3 gap-y-1">
-					{outcomes.map(({ key: state, count, label, def }) => (
+					{outcomes.map(({ key: state, count, label, def, Icon }) => (
 						<span key={state} className="inline-flex items-center gap-1">
-							<def.icon aria-hidden className={cn("size-3.5", statusToneClass(def.badgeVariant))} />
+							<Icon aria-hidden className={cn("size-3.5", statusToneClass(def.badgeVariant))} />
 							{count} {label}
 						</span>
 					))}
@@ -138,16 +139,12 @@ function Outcomes({
 			{slots
 				.filter((slot) => slot.count > 0 || (slot.missing ?? 0) > 0)
 				.map(({ key, def, label: word, count, missing, target }) => {
-					const Icon = key === "RUNNING" ? ActivityIcon : def.icon;
+					const Icon = key === "RUNNING" ? Spinner : def.icon;
 					const body = (
 						<>
 							<Icon
 								aria-hidden
-								className={cn(
-									"size-3.5 shrink-0",
-									statusToneClass(def.badgeVariant),
-									key === "RUNNING" && "motion-safe:animate-pulse",
-								)}
+								className={cn("size-3.5 shrink-0", statusToneClass(def.badgeVariant))}
 							/>
 							{(missing ?? 0) > 0 ? "—" : count} {word}
 						</>
