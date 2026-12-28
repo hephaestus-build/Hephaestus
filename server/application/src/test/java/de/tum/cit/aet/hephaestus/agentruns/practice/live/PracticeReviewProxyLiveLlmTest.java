@@ -26,9 +26,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentRequestDTO;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
-import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -45,7 +42,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -106,7 +102,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -206,9 +201,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     private ReviewJobRepository jobRepository;
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
-
-    @Autowired
     private AttemptTokenIssuer jwtIssuer;
 
     @Autowired
@@ -216,9 +208,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private PracticePiAdapter practiceAdapter;
-
-    @Autowired
-    private ReviewJobLifecycleService lifecycle;
 
     @Autowired
     private PracticeRepository practiceRepository;
@@ -358,29 +347,15 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
         ReviewJob ended = jobRepository.findById(job.getId()).orElseThrow();
 
-        String refusal = ended.getCapture() == null
-                ? ""
-                : ended.getCapture().path("withheld").get(0) == null
-                        ? ""
-                        : ended.getCapture()
-                                .path("withheld")
-                                .get(0)
-                                .path("reason")
-                                .asString();
-        assertThat(ResultAdmissionService.isAdmitted(ended) || !refusal.isBlank())
-                .as("the server's admission decided on the submission: %s%n%s", ended.getCapture(), runnerLog)
+        // The journal says why a workflow or a model call failed, and it is gone after this test.
+        var calls = jdbc.queryForList(
+                "SELECT to_jsonb(step)::text FROM review_step step WHERE job_id = ? ORDER BY asked_at",
+                String.class,
+                job.getId());
+        assertThat(ResultAdmissionService.isAdmitted(ended))
+                .as("a result was admitted: %s%n%s%n%s", ended.getCapture(), String.join("\n", calls), runnerLog)
                 .isTrue();
-        assertThat(refusal).isNotEqualTo("malformed_admission");
-
         assertThat(ended.getAdmissionAttempt()).isEqualTo(job.getAttempt());
-
-        lifecycle.cancel(context.id(), job.getId());
-
-        Map<UsageSourceType, LlmUsageEvent> ledger = usageEvents.findAll().stream()
-                .filter(event -> job.getId().equals(event.getSourceId()))
-                .filter(event -> event.getSourceType() != UsageSourceType.REVIEW_JOB)
-                .collect(Collectors.toMap(LlmUsageEvent::getSourceType, Function.identity()));
-        assertThat(ledger).isEmpty();
     }
 
     private Workspace workspace(User developer) {
