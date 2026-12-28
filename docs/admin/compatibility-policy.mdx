@@ -100,14 +100,16 @@ The public contract covers these destinations for provider comments, Slack messa
 | Workspace | `/w/<short name>` |
 | Feedback on work | `/w/<short name>/feedback/<item>` |
 | Conversation entry | `/w/<short name>/conversation?entry=<entry>` |
-| Workspace settings | `/w/<short name>/admin/settings` |
-| Workspace audit log | `/w/<short name>/admin/audit` |
-| Workspace integration | `/w/<short name>/admin/integrations/<scm, slack or outline>` |
+| Workspace settings | `/w/<short name>/settings` |
+| Workspace audit log | `/w/<short name>/settings/audit` |
+| Workspace integration | `/w/<short name>/integrations/<github, gitlab, slack or outline>` |
 | Review details from the extension | `/w/<short name>/admin/practices/reviews/?itemId=<item>&detail=item:<item>` |
 | Instance product feedback | `/admin/feedback` |
 | Instance audit log | `/admin/audit` |
 | Your product feedback | `/product-feedback` |
 | Account settings | `/settings` |
+
+Earlier addresses for settings, audit, and integrations under `/w/<short name>/admin/` redirect to these pages.
 | Practice feedback on your work | `/settings#practice-feedback` |
 | Email unsubscribe confirmation | `/unsubscribe?token=<token>` |
 | One-click email unsubscribe | `POST /api/notifications/unsubscribe/<token>` |
