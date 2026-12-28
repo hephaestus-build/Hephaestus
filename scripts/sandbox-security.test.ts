@@ -30,6 +30,10 @@ void test("qualification stages the compiled review kind and captured manifest",
 		const workspace = path.join(root, "workspace");
 		await mkdir(runtime);
 		await writeFile(path.join(runtime, "review-kind.js"), "export const artifact = 'packaged';");
+		await writeFile(
+			path.join(runtime, "review-workflow.ts"),
+			"export const meta = { name: 'fixture' };",
+		);
 		stageSecurityReview(workspace, runtime, undefined, "owned-marker");
 		const artifact = await readFile(path.join(workspace, ".runtime/review-kind.js"), "utf8");
 		assert.equal(artifact.trim(), "export const artifact = 'packaged';");
