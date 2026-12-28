@@ -226,7 +226,8 @@ const DATA = {
 	practiceSettings: [
 		{
 			name: "Clear descriptions",
-			level: { kind: "practice-edit", id: "clear-descriptions" },
+			id: "214",
+			slug: "clear-descriptions",
 		},
 	],
 	repositories: ["acme/api"],
