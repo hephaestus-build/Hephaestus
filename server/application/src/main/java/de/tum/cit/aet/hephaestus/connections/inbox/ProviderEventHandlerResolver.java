@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -8,7 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Pure-function dispatcher: event subject → {@link ProviderEventHandler}.
+ * Pure-function dispatcher: event subject → {@link EventHandler}.
  *
  * <p>Splits the routing problem into three independent steps:
  * <ol>
@@ -57,8 +58,8 @@ public class ProviderEventHandlerResolver {
      * Look up the handler that owns the given subject. Returns empty if any link in the
      * chain (prefix → kind → key → handler) is missing.
      */
-    public Optional<ProviderEventHandler<?>> dispatch(String fullSubject) {
-        return parse(fullSubject).flatMap(registry::resolve).filter(ProviderEventHandler::isEnabled);
+    public Optional<EventHandler> dispatch(String fullSubject) {
+        return parse(fullSubject).flatMap(registry::resolve).filter(EventHandler::isEnabled);
     }
 
     /** The event that the subject names, also one without a handler. Empty for a malformed subject. */

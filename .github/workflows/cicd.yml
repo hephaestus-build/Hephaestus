@@ -903,7 +903,6 @@ jobs:
               - 'server/public-api-operations.json'
               - 'scripts/client-generators/**'
               - 'scripts/check-api-compatibility.ts'
-              - 'scripts/check-client-generators.test.ts'
               - 'scripts/check-client-generators.ts'
               - 'scripts/ci-tool.ts'
               - 'scripts/lib/api-operation-classification.ts'
@@ -1343,8 +1342,6 @@ jobs:
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
               - 'scripts/feedback-eval-gate.ts'
-              - 'scripts/feedback-eval-decision.ts'
-              - 'scripts/feedback-eval-configuration.ts'
               - 'scripts/feedback-eval/**'
               # G6 runs the practice-script corpus and its snapshots.
               - 'docker/agents/practice-scripts/**'
