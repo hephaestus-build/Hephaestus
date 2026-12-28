@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
@@ -109,6 +110,11 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      */
     @Transactional
     public @Nullable IssueComment process(@Nullable GitHubCommentDTO dto, int issueNumber, ProcessingContext context) {
+        return process(dto, issueNumber, context, new CommentRead(null, true));
+    }
+
+    @Transactional
+    public @Nullable IssueComment process(@Nullable GitHubCommentDTO dto, int issueNumber, ProcessingContext context, CommentRead read) {
         if (dto == null || dto.id() == null) {
             log.warn("Skipped comment processing: reason=nullOrMissingId");
             return null;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
@@ -121,6 +122,11 @@ public class GitLabPullRequestReviewCommentProcessor {
     @Transactional
     @Nullable
     public PullRequestReviewComment findOrCreateComment(DiffNoteData data, CommentContext context) {
+        return findOrCreateComment(data,context,new CommentRead(null,false));
+    }
+
+    @Transactional
+    public @Nullable PullRequestReviewComment findOrCreateComment(DiffNoteData data, CommentContext context, CommentRead read) {
         long nativeId;
         try {
             nativeId = GitLabSyncConstants.extractNumericId(data.noteGlobalId());

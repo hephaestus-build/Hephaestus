@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
@@ -204,6 +205,11 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     @Nullable
     public IssueComment processFromSync(
             SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId, @Nullable String discussionId) {
+        return processFromSync(data,suppliedParent,providerId,scopeId,discussionId,new CommentRead(null,false));
+    }
+
+    @Transactional
+    public @Nullable IssueComment processFromSync(SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId, @Nullable String discussionId, CommentRead read) {
         if (suppliedParent == null) {
             log.warn("Skipped sync note: reason=nullParent, noteId={}", data.id());
             return null;

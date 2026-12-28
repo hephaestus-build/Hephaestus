@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCom
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -62,6 +63,11 @@ class GitHubReviewCommandTest extends BaseUnitTest {
             pullRequests,
             new ReviewCommandPublisher(Optional.of(mock(StoredEvents.class)), mock(Removals.class), items, events),
             mock(GitHubWaitingEvents.class));
+
+    @Test
+    void shouldRequireBothTimesWhenSyncFindsACommand() {
+        assertThat(ReviewCommand.matchesNewlySynced("/hephaestus review", Instant.now(), null)).isFalse();
+    }
 
     @BeforeEach
     void workspaceItem() {
