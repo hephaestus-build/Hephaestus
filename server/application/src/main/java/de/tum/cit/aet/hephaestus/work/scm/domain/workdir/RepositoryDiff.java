@@ -40,6 +40,7 @@ public final class RepositoryDiff {
      */
     public static @Nullable ObjectId reviewBase(Repository repo, ObjectId target, ObjectId head) throws IOException {
         if (target.equals(head)) return head;
+        ObjectId compared = target;
         try (RevWalk walk = new RevWalk(repo)) {
             walk.setRetainBody(false);
             walk.markStart(walk.parseCommit(target));
@@ -47,14 +48,14 @@ public final class RepositoryDiff {
             for (RevCommit commit = walk.next(); commit != null; commit = walk.next()) {
                 RevCommit[] parents = commit.getParents();
                 if (parents.length >= 2 && parents[1].getId().equals(head)) {
-                    target = parents[0].getId();
+                    compared = parents[0].getId();
                     break;
                 }
             }
         }
         try (RevWalk walk = new RevWalk(repo)) {
             walk.setRevFilter(RevFilter.MERGE_BASE);
-            walk.markStart(walk.parseCommit(target));
+            walk.markStart(walk.parseCommit(compared));
             walk.markStart(walk.parseCommit(head));
             RevCommit base = walk.next();
             return base == null || base.getId().equals(head) ? null : base.getId();

@@ -33,6 +33,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewRepositoryPreparer {
+    private static final String NO_RANGE = "Pinned review diff range is unavailable";
+
     private final GitRepositoryManager git;
     private final PullRequestRepository pullRequests;
     private final ActiveConnections connections;
@@ -203,7 +205,8 @@ public class ReviewRepositoryPreparer {
         try {
             base = git.reviewBase(key, range.target(), range.head());
         } catch (GitRepositoryManager.GitOperationException failure) {
-            if (failure.getCause() instanceof MissingObjectException) throw noRange();
+            if (failure.getCause() instanceof MissingObjectException)
+                throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, NO_RANGE, failure);
             throw failure;
         }
         if (base == null) throw noRange();
@@ -211,7 +214,7 @@ public class ReviewRepositoryPreparer {
     }
 
     private static ItemCaptureException noRange() {
-        return new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned review diff range is unavailable");
+        return new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, NO_RANGE);
     }
 
     private record Range(String head, String target) {}
