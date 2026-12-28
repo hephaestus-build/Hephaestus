@@ -3535,7 +3535,7 @@ export const zPersonalAiSettings = z.object({
 
 export const zPhase = z.object({
 	detail: z.string().optional(),
-	title: z.string().optional(),
+	title: z.string(),
 });
 
 export const zPlace = z.object({
@@ -9254,9 +9254,9 @@ export const zWorkflowFacts = z.object({
 });
 
 export const zWorkflowMeta = z.object({
-	models: z.array(z.string()).optional(),
-	name: z.string().optional(),
-	phases: z.array(zPhase).optional(),
+	models: z.array(z.string()),
+	name: z.string(),
+	phases: z.array(zPhase),
 });
 
 export const zWorkflow = z.object({
@@ -9276,10 +9276,10 @@ export const zReviewCalls = z.object({
  * The files fixed for a practice version, or the default that the current release provides.
  */
 export const zWorkflowContent = z.object({
-	digest: z.string().optional(),
-	files: z.record(z.string(), z.string()).optional(),
+	digest: z.string(),
+	files: z.record(z.string(), z.string()),
 	meta: zWorkflowMeta.optional(),
-	name: z.string().optional(),
+	name: z.string(),
 });
 
 /**

@@ -11921,6 +11921,7 @@ export const PhaseSchema = {
 			type: "string",
 		},
 	},
+	required: ["title"],
 } as const;
 
 export const PlaceSchema = {
@@ -26235,6 +26236,7 @@ export const WorkflowContentSchema = {
 			type: "string",
 		},
 	},
+	required: ["digest", "files", "name"],
 } as const;
 
 export const WorkflowFactsSchema = {
@@ -26281,6 +26283,7 @@ export const WorkflowMetaSchema = {
 			},
 		},
 	},
+	required: ["models", "name", "phases"],
 } as const;
 
 export const WorkflowPackageSchema = {

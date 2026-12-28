@@ -6274,7 +6274,7 @@ export type PersonalModelProblem = "DISABLED" | "PRICE_INCOMPLETE" | "LIMITS_UNK
 
 export type Phase = {
 	detail?: string;
-	title?: string;
+	title: string;
 };
 
 export type Place = {
@@ -12252,12 +12252,12 @@ export type WorkflowChoice = {
  * The files fixed for a practice version, or the default that the current release provides.
  */
 export type WorkflowContent = {
-	digest?: string;
-	files?: {
+	digest: string;
+	files: {
 		[key: string]: string;
 	};
 	meta?: WorkflowMeta;
-	name?: string;
+	name: string;
 };
 
 export type WorkflowFacts = {
@@ -12268,9 +12268,9 @@ export type WorkflowFacts = {
 };
 
 export type WorkflowMeta = {
-	models?: Array<string>;
-	name?: string;
-	phases?: Array<Phase>;
+	models: Array<string>;
+	name: string;
+	phases: Array<Phase>;
 };
 
 /**
