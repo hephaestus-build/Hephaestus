@@ -38,13 +38,13 @@ const sample = {
 	cpuUsec: 100,
 	throttledUsec: 0,
 	pids: 2,
-	procs: [{ pid: 7, cmd: "node gateway-run.ts", rss: 5, hwm: 6, anon: 4, file: 1, shmem: 0 }],
+	procs: [{ pid: 7, cmd: "node driver.js", rss: 5, hwm: 6, anon: 4, file: 1, shmem: 0 }],
 };
 
 const clean = (index: number): ReviewOutcome => ({
 	index,
 	runtimeExit: 0,
-	uploads: 1,
+	finished: true,
 	runtimeSamples: RUNTIME_SAMPLE_FLOOR,
 });
 
@@ -122,8 +122,8 @@ await test("verdict fails a runtime without samples", () => {
 });
 
 await test("verdict fails a review whose result the gateway did not receive", () => {
-	assert.deepEqual(run([clean(0), { ...clean(1), uploads: 0 }]).reasons, [
-		"review 1: the gateway received no result upload",
+	assert.deepEqual(run([clean(0), { ...clean(1), finished: false }]).reasons, [
+		"review 1: the review did not finish with all practices saved",
 	]);
 });
 
@@ -134,7 +134,9 @@ await test("verdict names a runtime that the kernel or a signal killed", () => {
 });
 
 await test("verdict reports a runtime that did not start once, not as missing samples", () => {
-	const decided = run([{ ...clean(0), runtimeExit: NOT_STARTED, runtimeSamples: 0, uploads: 0 }]);
+	const decided = run([
+		{ ...clean(0), runtimeExit: NOT_STARTED, runtimeSamples: 0, finished: false },
+	]);
 	assert.deepEqual(decided.reasons, ["review 0: the runtime did not start"]);
 });
 

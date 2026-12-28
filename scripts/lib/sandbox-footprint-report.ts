@@ -191,8 +191,8 @@ export function largest<T>(entries: readonly T[], size: (entry: T) => number, li
 export interface ReviewOutcome {
 	index: number;
 	runtimeExit: number;
-	/** The result uploads that the stand-in gateway received for the review's session. */
-	uploads: number;
+	/** Whether the review ended after it saved a result for each practice. */
+	finished: boolean;
 	runtimeSamples: number;
 }
 
@@ -222,8 +222,8 @@ function reviewFailures(review: ReviewOutcome): string[] {
 			`the runtime has ${String(review.runtimeSamples)} samples, fewer than ${String(RUNTIME_SAMPLE_FLOOR)}`,
 		);
 	}
-	if (review.uploads < 1) {
-		failures.push("the gateway received no result upload");
+	if (!review.finished) {
+		failures.push("the review did not finish with all practices saved");
 	}
 	return failures;
 }
