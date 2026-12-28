@@ -59,7 +59,7 @@ import { durationBetween, formatCalendarDate } from "@/lib/dates";
 import { ITEM_KIND, reviewedWorkVersion, workFeedbackDestinationNote } from "@/lib/item-kinds";
 import { pageHead } from "@/lib/page-title";
 import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
-import { useSearchState } from "@/lib/search-params";
+import { useSearchPatch, useSearchState } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
@@ -321,7 +321,7 @@ function AdminTrace({
 	const { steps, trace } = reads;
 	const content = trace?.status === "ready" ? trace.data.content : undefined;
 	const calls = caseCalls(content);
-	const setSearch = useSearchState();
+	const patchSearch = useSearchPatch<{ step: string | undefined }>();
 	const focused =
 		calls === undefined && steps?.status === "ready" && steps.data.contentState === "SHOWN"
 			? steps.data.steps.find(({ id }) => id === stepId)
@@ -347,9 +347,18 @@ function AdminTrace({
 				{calls !== undefined && (
 					<ReviewCalls
 						state={{ status: "ready", calls }}
+						names={{
+							people: context?.people ?? {},
+							practices: Object.fromEntries(
+								review.practices.map(({ practiceSlug, practiceName }) => [
+									practiceSlug,
+									practiceName,
+								]),
+							),
+						}}
 						detail={{
 							selected: stepId,
-							onSelect: (id) => void setSearch((previous) => ({ ...previous, step: id })),
+							onSelect: (step) => patchSearch({ step }),
 							renderRelated: related,
 						}}
 					/>
@@ -420,9 +429,11 @@ function CallEvidenceLinks({
 }) {
 	const links = caseResults(review.practices, content?.results.shown ?? [], context).flatMap(
 		(result) =>
-			(result.context?.places ?? [])
-				.filter((place) => place.call === call && place.id !== undefined)
-				.map((place) => ({ result, place })),
+			(result.context?.places ?? []).flatMap(({ id, path, label, call: from }) =>
+				from === call && id !== undefined
+					? [{ resultId: result.id, id, label: label ?? path }]
+					: [],
+			),
 	);
 	if (links.length === 0) {
 		return null;
@@ -430,18 +441,18 @@ function CallEvidenceLinks({
 	return (
 		<Section level={4} title="Evidence from this call">
 			<ul className="space-y-1">
-				{links.map(({ result, place }) => (
-					<li key={`${result.id}:${place.id}`}>
+				{links.map(({ resultId, id, label }) => (
+					<li key={`${resultId}:${id}`}>
 						<InlineLink
 							render={
 								<Link
 									to="."
 									resetScroll
-									search={{ view: "evidence", result: result.id, quote: place.id }}
+									search={{ view: "evidence", result: resultId, quote: id }}
 								/>
 							}
 						>
-							{place.label ?? place.path}
+							{label}
 						</InlineLink>
 					</li>
 				))}

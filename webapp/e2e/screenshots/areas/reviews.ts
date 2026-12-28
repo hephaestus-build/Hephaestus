@@ -545,7 +545,7 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 			calls: entry.id === caseId ? caseWorkflowCalls(entry, results) : undefined,
 			caseContext:
 				entry.id === caseId || entry.id === earlierCase?.id
-					? completeCaseContext(results)
+					? completeCaseContext(results, entry.id === caseId)
 					: undefined,
 			results: {
 				total: results.length,

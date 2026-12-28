@@ -14,13 +14,14 @@ export function ReviewCaseFacts({
 	if (context?.facts !== undefined) {
 		return <WorkflowFacts facts={context.facts} />;
 	}
-	if (reads === undefined && !failedReads) {
+	const failures = failedReads ?? 0;
+	if (reads === undefined && failures === 0) {
 		return null;
 	}
 	return (
 		<ul className="space-y-1 text-sm text-muted-foreground">
 			{reads !== undefined && <li>{reads} source reads recorded</li>}
-			{!!failedReads && <li>{failedReads} source reads failed</li>}
+			{failures > 0 && <li>{failures} source reads failed</li>}
 		</ul>
 	);
 }

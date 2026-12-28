@@ -377,7 +377,10 @@ function resultPlaces(result: CourseResult) {
 	}
 }
 
-export function completeCaseContext(records: CourseResult[]): ReviewCaseContext {
+export function completeCaseContext(
+	records: CourseResult[],
+	includeCalls = false,
+): ReviewCaseContext {
 	const people = records.map(subjectOf).filter(({ kind }) => kind === "person");
 	return {
 		people: Object.fromEntries(people.map(({ id, name }) => [id, name])),
@@ -389,7 +392,9 @@ export function completeCaseContext(records: CourseResult[]): ReviewCaseContext 
 					{
 						person: subject.kind === "work" ? null : subject.id,
 						reason: result.summary ?? undefined,
-						evidence: resultPlaces(result),
+						evidence: resultPlaces(result).map((place) =>
+							includeCalls ? place : { ...place, call: undefined },
+						),
 					},
 				];
 			}),
