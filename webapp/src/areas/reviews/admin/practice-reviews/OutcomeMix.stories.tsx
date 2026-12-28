@@ -55,8 +55,8 @@ export const Results = meta.story({
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Observations by outcome" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-			"35 met observations",
-			"27 not met observations",
+			"35 met results",
+			"27 not met results",
 			"10 does not apply",
 			"6 could not determine",
 		]);
@@ -193,8 +193,8 @@ export const PartlyWithheld = meta.story({
 		canvas.getByText("45");
 		const legend = within(canvas.getByRole("list", { name: "Observations by outcome" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-			"35 met observations",
-			"not met observations: Not shown",
+			"35 met results",
+			"not met results: Not shown",
 			"10 does not apply",
 		]);
 		await expect(legend.getAllByRole("link")).toHaveLength(2);
