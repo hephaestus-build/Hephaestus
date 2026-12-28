@@ -17,7 +17,7 @@ export const getRepositoriesToMonitorQueryKey = (options: Options<GetRepositorie
 /**
  * List repositories monitored by a workspace
  *
- * Workspace admins can list every monitored repository. Members can list the repositories that every current workspace member can read on the provider.
+ * Workspace admins can list every monitored repository. Members can list a repository when Hephaestus confirms that every current member can read it on the provider.
  */
 export const getRepositoriesToMonitorOptions = (options: Options<GetRepositoriesToMonitorData>) =>
 	queryOptions<
