@@ -6,11 +6,16 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Min;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @WorkspaceScopedController
 @TeamOnly
@@ -24,7 +29,13 @@ public class PracticePageFeedbackController {
 
     @GetMapping
     @Operation(operationId = "getOwnPracticePageFeedback", summary = "Read your practice feedback")
-    public List<PracticePageCardDTO> getOwnPracticePageFeedback(WorkspaceContext workspace) {
-        return feedback.getOwnPracticePageFeedback(workspace.id());
+    public List<PracticePageCardDTO> getOwnPracticePageFeedback(
+            WorkspaceContext workspace,
+            @Parameter(schema = @Schema(type = "string", pattern = "^[1-9][0-9]*$", maxLength = 19))
+                    @RequestParam(required = false)
+                    @Min(1)
+                    @Nullable
+                    Long practiceId) {
+        return feedback.getOwnPracticePageFeedback(workspace.id(), practiceId);
     }
 }

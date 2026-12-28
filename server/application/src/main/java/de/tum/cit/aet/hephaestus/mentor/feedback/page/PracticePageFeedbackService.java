@@ -101,6 +101,11 @@ public class PracticePageFeedbackService implements DeliveredPracticeFeedback {
      */
     @Transactional
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
+        return getOwnPracticePageFeedback(workspaceId, null);
+    }
+
+    @Transactional
+    public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId, @Nullable Long practiceId) {
         var current = currentDeveloperLookup.currentDeveloperId();
         if (current.isEmpty()) {
             return List.of();
@@ -120,8 +125,15 @@ public class PracticePageFeedbackService implements DeliveredPracticeFeedback {
                 .collect(Collectors.toUnmodifiableSet());
         Instant now = clock.instant();
         // The gate and the page check the same evidence, so they share one read of its sources.
-        var page = resultVisibility.asOneRead(
-                workspaceId, () -> page(workspaceId, words.worded(workspaceId, locked, true), now, stays));
+        var page = resultVisibility.asOneRead(workspaceId, () -> {
+            var worded = words.worded(workspaceId, locked, true);
+            if (practiceId != null) {
+                worded = worded.stream()
+                        .filter(card -> card.practice().id() == practiceId)
+                        .toList();
+            }
+            return page(workspaceId, worded, now, stays);
+        });
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
                         card.evidence().stream().map(ResultFacts::itemId),
@@ -139,6 +151,8 @@ public class PracticePageFeedbackService implements DeliveredPracticeFeedback {
             var copy = copies.cards().get(card.feedback().getId());
             shown.put(card.feedback().getId(), toCard(card, references, readAt, copy == null ? null : copy.summary()));
         }
+        if (practiceId != null)
+            return shown.values().stream().sorted(NEWEST_FIRST).toList();
         Stream.concat(locked.stream().filter(piece -> stays.contains(piece.getId())), copies.copyOnly().stream())
                 .filter(piece -> !shown.containsKey(piece.getId()))
                 .forEach(piece -> {

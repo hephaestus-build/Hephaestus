@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -108,7 +109,10 @@ public class PracticeTrialController {
     @Operation(operationId = "listPracticeTests")
     public PracticeTrialService.PracticeTests history(
             WorkspaceContext context,
-            @RequestParam @Min(1) long practiceId,
+            @Parameter(schema = @Schema(type = "string", pattern = "^[1-9][0-9]*$", maxLength = 19))
+                    @RequestParam
+                    @Min(1)
+                    long practiceId,
             @RequestParam(defaultValue = "0") @Min(0) @Max(10000) int page) {
         return trials.history(
                 context.id(), practiceId, SecurityUtils.getCurrentAccountId().orElseThrow(), page);
