@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-Internal change to how Hephaestus reads practices.
+Hephaestus stops a scan when it cannot identify the kind of work from an unreadable practice version.
