@@ -139,7 +139,7 @@ describe("instance GitHub installations route", () => {
 		await userEvent.setup().click(adopt);
 
 		const workspace = await screen.findByRole("link", { name: "Open Octo Org" }, ROUTE_RENDER_WAIT);
-		expect(workspace).toHaveAttribute("href", "/admin/workspaces/1");
+		expect(workspace.getAttribute("href")).toBe("/admin/workspaces/1");
 		expect(served.decisions).toStrictEqual(["adopt 101"]);
 		expect(toast.success).toHaveBeenCalledWith("Adopted the installation on octo-org");
 	});
