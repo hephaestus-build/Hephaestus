@@ -3,6 +3,7 @@
  * a default export, an async function. What the function returns is the result of the practice.
  */
 import type { z } from "zod";
+import type { WorkViews } from "./work.ts";
 
 export type Json =
 	| string
@@ -32,6 +33,8 @@ export interface Practice {
 	readonly name: string;
 	/** What the practice asks, in the words of its author. */
 	readonly criteria: string;
+	/** What the practice says it cannot judge. */
+	readonly limits: readonly string[];
 	/** The person of the review in this work, such as the author of a pull request or a reviewer. Null for a scan. */
 	readonly about: { readonly role: string; readonly name: string } | null;
 	/** The name for `workflow()`: "default", or the practice's own. */
@@ -91,7 +94,7 @@ export interface Pipeline {
 	): Promise<C[]>;
 }
 
-/** Runs "default" or another workflow of the workspace or of Hephaestus, in a process of its own. */
+/** Runs a workflow in the same package, in its own process. */
 export type CallWorkflow = <T = unknown>(name: string, args?: Json) => Promise<T>;
 
 export interface Budget {
@@ -105,6 +108,7 @@ export interface Budget {
 export interface Work {
 	readonly kind: string;
 	readonly name: string;
+	as: <K extends keyof WorkViews>(kind: K) => WorkViews[K];
 	/**
 	 * The work in parts that fit one agent: a change by file, a board by section, a document by heading, a conversation by
 	 * messages. `atMost` leaves the rest out, and says so in the log: the practice can then not be met.

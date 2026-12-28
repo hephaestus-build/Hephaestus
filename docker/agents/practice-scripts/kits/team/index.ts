@@ -3,6 +3,7 @@ import {
 	readRecordJson,
 	type ReadingContext,
 } from "../../lib/core/practice-script.ts";
+import type { WithEvidence } from "../../lib/work.ts";
 import {
 	boardKindSchema,
 	boardRecordSchema,
@@ -13,7 +14,7 @@ import {
 /** The record that the server stages beside the snapshot's text, for scripts only: a citation names the text. */
 const BOARD = "board.json";
 
-export type BoardElement = StagedBoard["elements"][number];
+export type BoardElement = WithEvidence<StagedBoard["elements"][number]>;
 export type BoardSection = Extract<BoardElement, { kind: "section" }>;
 export type BoardTable = Extract<BoardElement, { kind: "table" }>;
 export type BoardCell = Extract<BoardElement, { kind: "cell" }>;
@@ -63,7 +64,7 @@ export interface BoardConnection {
 	readonly to: BoardEnd;
 }
 
-interface Board {
+export interface Board {
 	text: string;
 	elements: readonly BoardElement[];
 	tree: readonly BoardTreeNode[];
@@ -123,13 +124,13 @@ function place(cell: BoardCell, table: TableParts | undefined): PlacedCell {
  * The board, with every relation checked against the ids the document gave. No relation is read from a text, so a
  * note that reads like a cell label or a header changes no record.
  */
-function assemble(staged: StagedBoard): Board {
+function assemble(staged: StagedBoard, elements: BoardElement[]): Board {
 	const byId = new Map<string, BoardElement>();
 	const nodes = new Map<string, TreeNode>();
 	const roots: TreeNode[] = [];
 	const tableParts = new Map<string, TableParts>();
 	const cellsById = new Map<string, PlacedCell>();
-	for (const element of staged.elements) {
+	for (const element of elements) {
 		if (byId.has(element.id)) {
 			throw invalid(`element ${element.id} is there twice`);
 		}
@@ -168,7 +169,7 @@ function assemble(staged: StagedBoard): Board {
 		}
 		return { end: "element", element };
 	};
-	for (const element of staged.elements) {
+	for (const element of elements) {
 		if (element.kind === "connector") {
 			connections.push({
 				connector: element,
@@ -211,7 +212,7 @@ function assemble(staged: StagedBoard): Board {
 	}
 	return deepFreeze({
 		text: staged.text,
-		elements: staged.elements,
+		elements,
 		tree: roots,
 		tables,
 		connections,
@@ -237,7 +238,10 @@ function deepFreeze<T>(value: T, seen = new Set<unknown>()): T {
 	return Object.freeze(value);
 }
 
-async function readBoard(evidence: Pick<ReadingContext["evidence"], "record">): Promise<Board> {
+export async function readBoard(
+	evidence: Pick<ReadingContext["evidence"], "record">,
+	pathOf: (name: string) => string = (name) => name,
+): Promise<Board> {
 	const json = await readRecordJson(evidence, BOARD);
 	if (json === null) {
 		throw captureFailure("unavailable", "the board of this version was not captured");
@@ -251,12 +255,23 @@ async function readBoard(evidence: Pick<ReadingContext["evidence"], "record">): 
 	if (text.status === "ABSENT") {
 		throw captureFailure("unavailable", "the text of this version's board was not captured");
 	}
-	const lines = text.text.split("\n").length;
-	const outside = parsed.data.elements.find((element) => element.lastLine > lines);
+	const lines = text.text.split("\n");
+	const outside = parsed.data.elements.find((element) => element.lastLine > lines.length);
 	if (outside !== undefined) {
 		throw invalid(`element ${outside.id} ends after the text`);
 	}
-	return assemble(parsed.data);
+	return assemble(
+		parsed.data,
+		parsed.data.elements.map((element) => ({
+			...element,
+			mine: false,
+			evidence: {
+				path: pathOf(parsed.data.text),
+				line: element.firstLine,
+				quote: lines.slice(element.firstLine - 1, element.lastLine).join("\n"),
+			},
+		})),
+	);
 }
 
 /**

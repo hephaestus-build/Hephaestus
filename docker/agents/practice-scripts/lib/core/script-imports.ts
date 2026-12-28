@@ -12,7 +12,7 @@ import { z } from "zod";
 
 const manifestSchema = z.object({ exports: z.record(z.string(), z.string()) });
 const INSTALL = path.resolve(import.meta.dirname, "../..");
-const PACKAGE_NAME = "@hephaestus/practice-scripts";
+const PACKAGE_NAME = "@hephaestus/workflow";
 
 /** The file of each name in the toolkit's export map. */
 export function publicEntries(): ReadonlyMap<string, string> {
