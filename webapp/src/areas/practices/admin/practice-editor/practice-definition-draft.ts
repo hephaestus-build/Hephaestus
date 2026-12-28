@@ -5,7 +5,6 @@ import type {
 	PracticeDefinitionOptions,
 	PracticeGuide,
 	PracticeItemTypeOption,
-	PracticeQuestion,
 	PracticeVisual,
 	ScanDefinition,
 } from "@/api/types.gen";
@@ -64,8 +63,6 @@ export interface PracticeDefinitionDraft {
 	criteria: string;
 	/** Kept unchanged because this form does not edit scan settings. */
 	scan: ScanDefinition | null;
-	/** Kept unchanged because this form does not edit questions. */
-	questions: PracticeQuestion[] | null;
 	lineNotes: boolean;
 	whyItMatters: string;
 	whatGoodLooksLike: string;
@@ -110,7 +107,6 @@ export function blankDraft(itemType: PracticeItemTypeOption | undefined): Practi
 		...freshKindDraft(itemType),
 		reviewedBy: reviewedByDraftOf({ by: "HEPHAESTUS", humanReason: null, limits: [] }),
 		criteria: "",
-		questions: null,
 		lineNotes: true,
 		whyItMatters: "",
 		whatGoodLooksLike: "",
@@ -137,7 +133,6 @@ export function draftOf(value: PracticeDefinitionValue): PracticeDefinitionDraft
 		reviewedBy: reviewedByDraftOf(definition.reviewedBy),
 		criteria: definition.criteria,
 		scan: definition.scan,
-		questions: definition.questions ?? null,
 		lineNotes: definition.lineNotes,
 		whyItMatters: guidance.whyItMatters ?? "",
 		whatGoodLooksLike: guidance.whatGoodLooksLike ?? "",
@@ -155,7 +150,6 @@ export function keptUnused(draft: PracticeDefinitionDraft): string[] {
 	return [
 		draft.settings.reads.length > 0 && "the read sources",
 		draft.scan !== null && "the repository review settings",
-		draft.questions !== null && "the questions",
 		draft.reviewedBy.limits.length > 0 && "the review limits",
 	].filter((phrase): phrase is string => phrase !== false);
 }
@@ -188,7 +182,6 @@ export function definitionOfDraft(
 		scan: draft.scan,
 		lineNotes: draft.lineNotes,
 		// Null when absent: the server stores a definition without questions in its old form.
-		questions: draft.questions,
 		guidance: {
 			whyItMatters: reviewTextOrNull(draft.whyItMatters),
 			whatGoodLooksLike: textOrNull(draft.whatGoodLooksLike),

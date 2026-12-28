@@ -238,8 +238,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                new PracticeGuidance(whyItMatters, null, null, null, null),
-                null);
+                new PracticeGuidance(whyItMatters, null, null, null, null));
     }
 
     private static PracticeDefinition withCriteria(PracticeDefinition d, String criteria) {
@@ -254,8 +253,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
     }
 
     private SetupReviewRequest request(Upstream upstream, UUID setup) {

@@ -292,8 +292,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
     }
 
     private ReviewAdmissionData.Pending pending(PracticeDefinition definition) {
@@ -986,8 +985,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null));
+                d.guidance()));
         var practiceRow = practiceRows.findById(scenario.practice().getId()).orElseThrow();
         practiceRow.setCurrentVersion(versionRows.saveAndFlush(TestEntities.version(practiceRow, 2, retained, null)));
         practiceRows.saveAndFlush(practiceRow);
@@ -1077,8 +1075,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null));
+                d.guidance()));
         var row = practiceRows.findById(unsupported.getId()).orElseThrow();
         row.setCurrentVersion(versionRows.saveAndFlush(TestEntities.version(row, 2, retained, null)));
         practiceRows.saveAndFlush(row);
@@ -1182,8 +1179,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
     }
 
     /**

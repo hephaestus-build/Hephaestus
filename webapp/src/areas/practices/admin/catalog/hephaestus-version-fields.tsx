@@ -74,7 +74,6 @@ export function practiceVersionFields(
 		{ label: "Reads", value: readLines(shipped.reads, sourceLabel).join("\n") },
 		{ label: "Reviewed by", value: definitionFieldText(shipped, "REVIEWED_BY") },
 		{ label: "Criteria", value: shipped.criteria },
-		{ label: "Questions", value: definitionFieldText(shipped, "QUESTIONS") },
 		shipped.script !== null && !workflowPackage
 			? { label: "Script", value: shipped.script, mono: true }
 			: {

@@ -476,7 +476,7 @@ The catalog grants no access to the underlying decision.
 | **Stage**                      | The admission of one practice's candidate when the practice ends. The candidate waits on its membership row until the seal. | review_item.state = STAGED |
 | **Seal**                       | The one transaction that writes a review's staged results and moves each staged membership to judged or withheld. | result, review_item.state = JUDGED or WITHHELD |
 | **Send**                       | One leased provider post, quiet correction, readback or retraction of on-work feedback, with its reconciliation state.               | agent_action                   |
-| **Review digest**              | The digest of the definition inputs that can change an observation from the same evidence, with the practice's questions. | practice_version.review_digest |
+| **Review digest**              | The digest of the definition inputs that can change an observation from the same evidence. | practice_version.review_digest |
 | **Meaning key**                | What a practice version expects. Versions of one practice with the same key expect the same, so their results stay current and are compared ([catalog guide](./practice-catalog.mdx#meaning-key)). | practice_version.meaning_key |
 | **Publication of a version** | The record that an admin published a practice version: the answer about its expectation, the reason, and if the version was tested ([catalog guide](./practice-catalog.mdx#save-publish-use)). It is not the publication of feedback. | practice_version_publication |
 | **Workflow package** | A versioned set of files that checks one or more practices ([catalog guide](./practice-catalog.mdx#workflow-packages)). | workflow_version |

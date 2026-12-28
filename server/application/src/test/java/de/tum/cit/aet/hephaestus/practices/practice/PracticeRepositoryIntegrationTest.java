@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -463,27 +462,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(contract.matching(workspace, foreign.getSlug(), null)).isEmpty();
         assertThat(contract.matching(foreignWorkspace, null, "matching-group")).isEmpty();
         assertThat(contract.matching(workspace, null, null)).isEmpty();
-    }
-
-    @Test
-    void shouldGiveTheQuestionsOfAVersionByTheirKey() {
-        var plain = create("questions");
-        long plainId = Objects.requireNonNull(plain.getCurrentVersion().getId());
-        var asking = versions.append(
-                plain,
-                DefinitionTestFixtures.withQuestions(
-                        DefinitionTestFixtures.definition(),
-                        List.of(
-                                new PracticeQuestion("names-goal", "Does it name the goal?"),
-                                new PracticeQuestion("names-risk", "Does it name the risk?"))),
-                null);
-        long askingId = Objects.requireNonNull(asking.getId());
-
-        var answer = contract.versions(plain.getWorkspace().getId(), Set.of(plainId, askingId));
-
-        assertThat(Objects.requireNonNull(answer.get(askingId)).questions())
-                .isEqualTo(Map.of("names-goal", "Does it name the goal?", "names-risk", "Does it name the risk?"));
-        assertThat(Objects.requireNonNull(answer.get(plainId)).questions()).isEmpty();
     }
 
     @Test

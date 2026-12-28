@@ -269,8 +269,6 @@ export const sessionScriptSchema = z.strictObject({
 	reads: z.string().optional(),
 	/** A file that a scan's session also reads with its governed reader. Pi then checks what the session submits. */
 	scanReads: z.string().optional(),
-	/** On the real SDK: the answer_question arguments of its model calls, one per call, in place of a result. */
-	answers: z.array(z.unknown()).optional(),
 	/** On the real SDK: the tool that each model call calls, in turn, over all sessions of the practice. */
 	calls: z.array(scriptedToolSchema).optional(),
 	/**
@@ -302,8 +300,6 @@ export interface StagedPractice {
 	readsSources?: readonly string[];
 	/** Context paths make the runner measure its practices one at a time, on the serial path. */
 	contextPaths?: readonly string[];
-	/** A practice with questions is reviewed one question per model call. */
-	questions?: readonly { key: string; text: string }[];
 	session?: SessionScript;
 }
 
@@ -401,7 +397,6 @@ export function stagePractices(
 					slug,
 					readsSources = ["scm.pull-request.core", "scm.pull-request.diff"],
 					contextPaths,
-					questions,
 				}) => ({
 					slug,
 					name: "Authentication review",
@@ -410,7 +405,6 @@ export function stagePractices(
 					practiceId: "17",
 					versionId: "7",
 					...(contextPaths === undefined ? {} : { contextPaths }),
-					...(questions === undefined ? {} : { questions }),
 				}),
 			),
 		),
@@ -665,7 +659,6 @@ function seenByProvider(request: unknown) {
 			field(field(tool, "function"), "name"),
 		),
 		toolChoice: field(request, "tool_choice") ?? null,
-		question: /## Question (?<at>\d+) of/u.exec(turn)?.groups?.at ?? null,
 		correction: turn.includes("### Correction"),
 		system: textOf(request, "system", "developer"),
 		turn,
@@ -673,20 +666,16 @@ function seenByProvider(request: unknown) {
 }
 
 /**
- * The model submits the harness's candidate, then ends its turn once the tool has answered. A practice whose session
- * script has answers gets the next of them for each call of a question session instead.
+ * The model submits the harness's candidate, then ends its turn once the tool has answered.
  */
-function modelAnswer(request: unknown, answers: unknown[]): string {
+function modelAnswer(request: unknown): string {
 	const messages = field(request, "messages");
 	const answered =
 		Array.isArray(messages) && messages.some((message) => field(message, "role") === "tool");
 	if (answered) {
 		return answerStream({ content: "Done." }, "stop");
 	}
-	const next = answers.shift();
-	return next === undefined
-		? toolCallStream("call-1", { tool: "submit_result", args: SESSION_CANDIDATE })
-		: toolCallStream("call-1", { tool: "answer_question", args: next });
+	return toolCallStream("call-1", { tool: "submit_result", args: SESSION_CANDIDATE });
 }
 
 /** A model's answer that calls one tool. */
@@ -747,9 +736,6 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	// admission, or with PI_HOST_MODEL=refuses it refuses each call, so the review ends as the model unreachable.
 	let stagedResults = 0;
 	const scripts = sessionScripts(cwd);
-	const answersOf = new Map(
-		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.answers ?? [])]]),
-	);
 	const callCounts = new Map<string, number>();
 	const callsOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.calls ?? [])]]),
@@ -810,9 +796,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		const call = callsOf.get(asked.slug)?.shift();
 		called += 1;
 		const answer =
-			call === undefined
-				? modelAnswer(request, answersOf.get(asked.slug) ?? [])
-				: toolCallStream(`call-${called}`, call);
+			call === undefined ? modelAnswer(request) : toolCallStream(`call-${called}`, call);
 		armFailingRead();
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	};

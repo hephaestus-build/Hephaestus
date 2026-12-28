@@ -408,7 +408,6 @@ it("tests the saved draft on the supplied work and publishes the version that an
 		itemId: "25",
 		createdAt: "2026-10-01T10:00:00Z",
 		outcomeRemoved: false,
-		questions: [],
 	};
 	let saved = draft;
 	server.use(
@@ -622,7 +621,6 @@ function runningTest() {
 						reviewId: "review-1",
 						practiceVersionId: draft.id,
 						version: 2,
-						questions: [],
 						state: cancelled ? "incomplete" : "running",
 						reason: cancelled ? "CANCELLED_BY_REQUESTER" : undefined,
 					},
@@ -665,7 +663,6 @@ const answered = {
 	version: 1,
 	model: "Used model",
 	state: "finished",
-	questions: [],
 	outcome: {
 		outcome: "MET",
 		summary: "Answer 1",

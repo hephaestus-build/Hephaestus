@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import java.util.HashSet;
-import java.util.List;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -101,11 +99,6 @@ public class PracticeDefinitionValidator {
                 }
             }
         }
-        questions(
-                definition.questions(),
-                scan != null,
-                definition.reads().sources().stream()
-                        .anyMatch(source -> capabilities.toolReadSources().contains(source.source())));
         var guidance = definition.guidance();
         guidance(guidance.whyItMatters());
         guidance(guidance.whatGoodLooksLike());
@@ -150,35 +143,6 @@ public class PracticeDefinitionValidator {
         }
         if (automated && reads.sources().stream().noneMatch(source -> source.need() != ReadNeed.OPTIONAL)) {
             throw new InvalidInputException("Hephaestus needs at least one required read source.");
-        }
-    }
-
-    /**
-     * Each question is asked on its own and decides in its order, so a key names one question and a text is one line.
-     * A scan reviews its files in a session of their own, which asks no questions. Each answer cites lines of the brief,
-     * and a source that a session reads only with tools is in no brief.
-     */
-    private static void questions(@Nullable List<PracticeQuestion> questions, boolean scans, boolean readsWithTools) {
-        if (questions == null) return;
-        if (scans) throw new InvalidInputException("A practice that scans files cannot have questions.");
-        if (readsWithTools) {
-            throw new InvalidInputException(
-                    "A practice that reads the repository files cannot have questions. Remove the questions or the repository files.");
-        }
-        if (questions.size() > PracticeQuestion.MAX_COUNT) {
-            throw new InvalidInputException("Ask at most " + PracticeQuestion.MAX_COUNT + " questions.");
-        }
-        var keys = new HashSet<String>();
-        for (var question : questions) {
-            if (!question.key().matches(PracticeQuestion.KEY_PATTERN)) {
-                throw new InvalidInputException(
-                        "Give each question a key of lowercase letters, digits and hyphens, at most 64 characters.");
-            }
-            if (!keys.add(question.key())) throw new InvalidInputException("Give each question its own key.");
-            text(question.text(), 1, PracticeQuestion.TEXT_MAX_LENGTH, "question");
-            if (question.text().indexOf('\n') >= 0 || question.text().indexOf('\r') >= 0) {
-                throw new InvalidInputException("Write each question on one line.");
-            }
         }
     }
 

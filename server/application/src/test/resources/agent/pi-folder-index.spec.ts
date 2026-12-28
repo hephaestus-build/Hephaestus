@@ -44,7 +44,6 @@ await test("only a source captured whole counts as complete", () => {
 	});
 	assert.equal(result.availableSourceKinds.has("scm.repository.tree"), true);
 	assert.deepEqual([...result.completeSourceKinds], ["scm.pull-request.diff"]);
-	assert.deepEqual([...result.partialSourceKinds], ["scm.repository.tree"]);
 });
 
 await test("a source keeps the extent that its sender gave, and stays captured whole", () => {
@@ -61,7 +60,6 @@ await test("a source keeps the extent that its sender gave, and stays captured w
 	});
 	assert.deepEqual([...result.sourceExtents], [[kind, "PART_OF_PAGE"]]);
 	assert.equal(result.completeSourceKinds.has(kind), true);
-	assert.equal(result.partialSourceKinds.has(kind), false);
 });
 
 await test("a file derived for scripts is no source file: no session must read it and no citation names it", () => {

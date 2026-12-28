@@ -137,7 +137,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
 
         // The runner keeps its result when a check fails, so the failure is no terminal error of the attempt.
         assertThatThrownBy(() -> controller.checkResult(
-                        new AdmissionRequestDTO(3, UUID.randomUUID(), jwt.id(), 0, List.of(), List.of(), null),
+                        new AdmissionRequestDTO(3, UUID.randomUUID(), jwt.id(), 0, List.of(), List.of()),
                         JobTokens.signedIn(jwt)))
                 .isSameAs(failure);
         verifyNoInteractions(serverErrors);

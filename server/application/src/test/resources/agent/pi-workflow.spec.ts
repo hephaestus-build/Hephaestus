@@ -686,25 +686,9 @@ void test("Standard sends the same model input with packaged neighbors", async (
 	assert.deepEqual(await input([[A, B]]), await input([]));
 });
 
-void test("a review by questions gets what the program prepared, and each model call names its step", async () => {
-	const answers = [
-		{
-			answer: "no",
-			summary: "The record marks the change as no draft.",
-			citations: [{ path: "evidence/metadata.json", startLine: 1, quote: '"is_draft":false' }],
-			nextStep: "Mark the change as a draft until it is ready.",
-			prerequisite: null,
-		},
-	];
+void test("a packaged review gets what the program prepared and its model calls name the step", async () => {
 	const { exit, outcomeOf, requests } = await attempt({
-		practices: [
-			{
-				slug: A,
-				questions: [{ key: "names-target", text: "Does the record name a draft change?" }],
-				session: { answers },
-			},
-			{ slug: "alone" },
-		],
+		practices: [{ slug: A }, { slug: "alone" }],
 		runs: [[A]],
 		realSdk: true,
 	});

@@ -1134,7 +1134,6 @@ Each review session opens with a brief of only the sources that its practice dec
 The brief shows them in one order: the change, the core text, linked work, the discussion, then the checks.
 It ends with the practice's own index of those sources.
 Practices that declare the same sources get the same opening, so a prompt cache can share it.
-A question session has its own opening ([Ask a practice's questions](./practice-script-runner.mdx#ask-a-practices-questions)).
 
 The server orders item-review practices whose feedback reaches someone first, ahead of practices in feedback mode Off.
 Within each group, practices without a current result come first, then the oldest last verdict.
@@ -1251,7 +1250,6 @@ A practice that a partial capture cannot support declares that source `COMPLETE`
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
 Its `criterionQuote` names the words of the criteria that the problem rests on.
 Admission does not compare it with the criteria.
-A practice that asks questions names the question that was not answered yes this way ([Workflow runner](./practice-script-runner.mdx#ask-a-practices-questions)).
 
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
@@ -2444,13 +2442,6 @@ A workflow program sees a trial as origin `REQUEST`, so it runs as it would in p
 
 Capture, the runner and admission run unchanged.
 Admission keeps an accepted candidate in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
-
-For a practice that asks questions, staging also keeps the answers in the report, but only beside a result that it stages.
-A result that staging withholds, by the team rule or by a refusal, keeps no answer, and nor does a run that stopped.
-`TrialDTO.questions` and the MCP trial tools show them only with an outcome that admission accepted and that the requester may read.
-A run that stopped, or a result that admission refused, shows its reason and no answer.
-A refused answer must never read as a claim about the work.
-The MCP trial tools send the answers only with the rest of the detail.
 
 A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a result for a trial review.

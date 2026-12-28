@@ -173,7 +173,6 @@ class SourceContractPinsTest extends BaseUnitTest {
                 new ScanDefinition(
                         new ItemKind("scm.file"), List.of("src/**"), List.of(), List.of("src/**"), scanReads),
                 original.lineNotes(),
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 }

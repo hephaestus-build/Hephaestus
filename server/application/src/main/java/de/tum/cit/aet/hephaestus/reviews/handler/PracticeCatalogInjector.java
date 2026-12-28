@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import java.nio.charset.StandardCharsets;
@@ -51,8 +50,7 @@ public class PracticeCatalogInjector {
                     definition.reviewedBy().limits().stream()
                             .map(limit -> limit.description())
                             .toList(),
-                    definition.guidance().whyItMatters(),
-                    definition.questions()));
+                    definition.guidance().whyItMatters()));
             files.put(
                     SandboxLayout.PRACTICES_PREFIX + assignment.practiceSlug() + ".md",
                     definition.criteria().getBytes(StandardCharsets.UTF_8));
@@ -70,6 +68,5 @@ public class PracticeCatalogInjector {
             List<String> readsSources,
             List<String> exhaustiveSources,
             List<String> knownLimitations,
-            @Nullable String whyItMatters,
-            @Nullable List<PracticeQuestion> questions) {}
+            @Nullable String whyItMatters) {}
 }

@@ -806,8 +806,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             definition.script(),
                             definition.scan(),
                             definition.lineNotes(),
-                            definition.guidance(),
-                            null),
+                            definition.guidance()),
                     null,
                     0,
                     null));

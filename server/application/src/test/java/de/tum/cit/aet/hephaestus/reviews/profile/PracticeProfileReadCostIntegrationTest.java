@@ -504,8 +504,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         original.script(),
                         original.scan(),
                         original.lineNotes(),
-                        new PracticeGuidance("Present reason.", "Present example.", null, null, null),
-                        null),
+                        new PracticeGuidance("Present reason.", "Present example.", null, null, null)),
                 null);
 
         assertThat(practicePageFeedback.getOwnPracticePageFeedback(
@@ -906,8 +905,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         return practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,

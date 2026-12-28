@@ -38,7 +38,6 @@ Practices AppliesWhenClause x2
 Practices GroupRefDTO x5
 Practices PracticeDefinition x24
 Practices PracticeGuidance x2
-Practices PracticeQuestion x3
 Practices PracticeReadSource x6
 Practices PracticeReads x6
 Practices PracticeState x3

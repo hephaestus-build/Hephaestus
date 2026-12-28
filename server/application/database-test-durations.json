@@ -73,8 +73,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeCurrentResultDatabaseTest": 5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeDefinitionCompleteDatabaseTest": 6.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeHistoryDatabaseTest": 11.4,
-		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeQuestionDigestMigrationTest": 6.5,
-		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeQuestionsDatabaseTest": 5.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeSettingsMigrationTest": 34.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeV1ConcurrentResultDatabaseTest": 4.9,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeV1ConstraintDatabaseTest": 8.2,

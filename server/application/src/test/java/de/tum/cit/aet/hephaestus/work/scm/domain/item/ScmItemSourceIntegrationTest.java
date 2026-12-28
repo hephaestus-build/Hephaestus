@@ -1923,8 +1923,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 base.script(),
                 base.scan(),
                 base.lineNotes(),
-                base.guidance(),
-                base.questions());
+                base.guidance());
     }
 
     @Test

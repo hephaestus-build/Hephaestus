@@ -7,7 +7,6 @@ import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withAbout;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withCriteria;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withLineNotes;
-import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withQuestions;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withReviewOn;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -117,13 +116,7 @@ class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrati
                         base,
                         withGuidance(base, "guide", new PracticeGuide("Do it.", Map.of())),
                         false,
-                        false),
-                new Change(
-                        "questions",
-                        base,
-                        withQuestions(base, List.of(new PracticeQuestion("purpose", "Is the purpose named?"))),
-                        true,
-                        true));
+                        false));
 
         assertThat(changes.stream().map(Change::field).distinct())
                 .as("each field of a definition and of its guidance has a row")

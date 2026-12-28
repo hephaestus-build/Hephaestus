@@ -68,7 +68,6 @@ public class PracticeFiles {
             "reviewedBy",
             "lineNotes",
             "scan",
-            "questions",
             "workflow",
             "guidance");
     private static final Map<String, String> FIELD_LABELS = Map.of(
@@ -76,7 +75,6 @@ public class PracticeFiles {
             "criteria", "Criteria",
             "appliesWhen", "Applies when",
             "reviewedBy", "Reviewed by",
-            "questions", "the questions",
             "whyItMatters", "Why it matters",
             "whatGoodLooksLike", "What good looks like",
             "goingWell", "Going well",
@@ -156,7 +154,6 @@ public class PracticeFiles {
         front.set("reviewedBy", reviewedBy);
         if (definition.lineNotes()) front.put("lineNotes", true);
         if (definition.scan() != null) front.set("scan", tree.get("scan"));
-        if (definition.questions() != null) front.set("questions", tree.get("questions"));
         if (workflow != null)
             front.putObject("workflow").put("key", workflow.key()).put("practice", workflow.practice());
         var guidance = definition.guidance();
@@ -547,7 +544,6 @@ public class PracticeFiles {
         definition.set(
                 "lineNotes",
                 front.has("lineNotes") ? front.get("lineNotes") : JsonNodeFactory.instance.booleanNode(false));
-        if (front.has("questions")) definition.set("questions", front.get("questions"));
         var authored = front.path("guidance");
         var guidance = definition.putObject("guidance");
         for (var key : List.of("whyItMatters", "whatGoodLooksLike", "goingWell"))

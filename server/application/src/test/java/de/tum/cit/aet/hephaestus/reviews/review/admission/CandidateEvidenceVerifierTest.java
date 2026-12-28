@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
@@ -919,8 +918,6 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         lenient()
                 .when(files.verificationDirectory())
                 .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
-        var asking = RuntimeReviewTestData.asking(
-                assignment(), List.of(new PracticeQuestion("names-clear", "Does the document use clear names?")));
 
         assertThat(verifier.verifyCandidate(
                                 files,
@@ -930,7 +927,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                                 captured(true))
                         .outcome())
                 .isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(verifier.verifyCandidate(files, asking, ReviewKind.ITEM, inapplicable("clear"), captured(true))
+        assertThat(verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, inapplicable("clear"), captured(true))
                         .outcome())
                 .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
     }

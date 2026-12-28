@@ -6,9 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewLimit;
@@ -78,8 +76,7 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
         var assignment = new ReviewAssignmentSnapshot(
                 original.id(),
                 original.item(),
@@ -95,37 +92,6 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                         .get(0)
                         .path("knownLimitations"))
                 .isEqualTo(mapper.valueToTree(List.of(limit.description())));
-    }
-
-    @Test
-    void shouldStageThePinnedQuestionsInOrder() {
-        var original = RuntimeReviewTestData.assignment(null, null);
-        var p = original.practice();
-        var questions = List.of(
-                new PracticeQuestion("names-goal", "Does the description name the goal?"),
-                new PracticeQuestion("names-risk", "Does the description name a risk?"));
-        var assignment = new ReviewAssignmentSnapshot(
-                original.id(),
-                original.item(),
-                original.version(),
-                original.developerId(),
-                original.practiceSlug(),
-                new PinnedPractice(
-                        p.practiceId(),
-                        p.practiceVersionId(),
-                        DefinitionTestFixtures.withQuestions(p.definition(), questions),
-                        p.reviewDigest(),
-                        p.method(),
-                        p.level()));
-        var mapper = JsonMapper.builder().build();
-        var files = new LinkedHashMap<String, byte[]>();
-        new PracticeCatalogInjector(mapper).inject(files, List.of(assignment), Map.of());
-        assertThat(mapper.readTree(files.get(SandboxLayout.PRACTICES_PREFIX + "index.json"))
-                        .get(0)
-                        .path("questions"))
-                .isEqualTo(mapper.valueToTree(List.of(
-                        Map.of("key", "names-goal", "text", "Does the description name the goal?"),
-                        Map.of("key", "names-risk", "text", "Does the description name a risk?"))));
     }
 
     @Test
@@ -159,8 +125,7 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 d.script(),
                 scan,
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
         return new ReviewAssignmentSnapshot(
                 original.id(),
                 original.item(),

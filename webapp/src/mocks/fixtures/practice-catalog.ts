@@ -28,7 +28,6 @@ export const realPracticeDefinition = {
 	script: null,
 	scan: null,
 	lineNotes: definition.lineNotes,
-	questions: null,
 	guidance: {
 		whyItMatters,
 		whatGoodLooksLike: definition.guidance.whatGoodLooksLike,

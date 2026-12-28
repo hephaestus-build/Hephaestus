@@ -12,7 +12,7 @@ export interface TestPlan {
 
 export interface VersionTest extends Pick<
 	ComparisonTest,
-	"reviewId" | "state" | "reason" | "model" | "elapsedSeconds" | "cost" | "outcome" | "questions"
+	"reviewId" | "state" | "reason" | "model" | "elapsedSeconds" | "cost" | "outcome"
 > {
 	title: string;
 	name: string;

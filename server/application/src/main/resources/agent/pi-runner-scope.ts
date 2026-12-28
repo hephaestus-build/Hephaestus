@@ -20,17 +20,9 @@ import { errorText } from "./pi-error-text.ts";
 import type { CitableText } from "./pi-folder-index.ts";
 import type { PracticeCoverage } from "./pi-practice-coverage.ts";
 import { ProblemDrafts } from "./pi-problem-drafts.ts";
-import {
-	ANSWER_TOOL,
-	type KeepRefusal,
-	type PracticeQuestion,
-	type QuestionAnswer,
-	type StoredAnswer,
-	reviewByQuestions,
-} from "./pi-question-review.ts";
 import { validateChangeBasis } from "./pi-result-normalize.ts";
 import { RESULT_TOOL_NAMES } from "./pi-result-tools.ts";
-import type { BriefSource, buildBrief } from "./pi-review-brief.ts";
+import type { buildBrief } from "./pi-review-brief.ts";
 import { type Work, canReadBeforeSubmitting, spent, workOf } from "./pi-review-turns.ts";
 import { addAssistantUsage, type UsageLedger } from "./pi-runner-usage.ts";
 import type {
@@ -114,7 +106,6 @@ export interface ScopeLimits {
 export interface ScopePractices {
 	practiceAt: (slug: string) => number | undefined;
 	briefOf: (slug: string) => ReturnType<typeof buildBrief>;
-	questionsOf: (slug: string) => readonly PracticeQuestion[] | undefined;
 	sourcesForPractice: (slug: string, sources: EvidenceSources) => EvidenceSources;
 	requiredSourcesOf: (slug: string) => ProgramSources;
 	/** Whether the practice reads linked issues and the capture names one that nobody read. */
@@ -122,31 +113,6 @@ export interface ScopePractices {
 	jobFiles: (inputs: PracticeInputs, evidence: EvidenceSources) => JobFiles | null;
 	practiceTurnText: (heading: string, slug: string, brief: string, prepared: string) => string;
 	buildReviewResultTools: (review: ActiveReview) => CustomTools;
-	questionTurnText: (
-		heading: string,
-		slug: string,
-		brief: string,
-		questions: readonly PracticeQuestion[],
-		index: number,
-		earlier: readonly QuestionAnswer[],
-		correction: string | null,
-		prepared: string,
-	) => string;
-	buildAnswerTools: (
-		slug: string,
-		onAnswer: (answer: QuestionAnswer | "no-access" | null) => void,
-	) => CustomTools;
-	/** Checks a derived result as submit_result would. Null: it holds; else why not. Throws when it cannot check. */
-	checkDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<string | null>;
-	/**
-	 * Keeps a derived result through submit_result's path. Null: the review's draft holds it; else the refusal that a
-	 * correction answers. Throws when its check did not finish.
-	 */
-	submitDerived: (
-		review: ActiveReview,
-		raw: Record<string, unknown>,
-	) => Promise<KeepRefusal | null>;
-	citedSourceKinds: (slug: string, citations: readonly Record<string, unknown>[]) => string[];
 }
 
 /** What the run has recorded for each practice. Every scope writes to the same records. */
@@ -163,8 +129,6 @@ export interface ScopeRecords {
 	practiceSources: Record<string, RequiredSourceTrace[]>;
 	/** The files that the review sessions of a practice got text of, as the host saw it, relative to the workspace. */
 	sessionFiles: Map<string, Set<string>>;
-	/** The answers to a practice's questions, staged beside its result for a trial. */
-	questionAnswers: Map<string, StoredAnswer[]>;
 	/** The stored step that a workflow package has the result of a practice from. */
 	resultSteps: Map<string, StepPath>;
 	/** Why a practice of a workflow package has no result, if no review session is the cause. */
@@ -374,11 +338,6 @@ export interface WorkflowReview {
 	stepId: string;
 }
 
-/** Where the turn says that the full input is. A question session has no tool that opens a file. */
-function fullInputPlace(file: string, questions: readonly PracticeQuestion[] | undefined): string {
-	return questions === undefined ? `\`${file}\`` : "a file that this session cannot open";
-}
-
 export async function runScope(
 	context: ScopeContext,
 	label: string,
@@ -403,17 +362,11 @@ export async function runScope(
 	const {
 		practiceAt,
 		briefOf,
-		questionsOf,
 		sourcesForPractice,
 		requiredSourcesOf,
 		jobFiles,
 		practiceTurnText,
 		buildReviewResultTools,
-		questionTurnText,
-		buildAnswerTools,
-		checkDerived,
-		submitDerived,
-		citedSourceKinds,
 	} = context.practices;
 	const {
 		reviewState,
@@ -424,7 +377,6 @@ export async function runScope(
 		blockedPractices,
 		hostCheckFailures,
 		practiceSources,
-		questionAnswers,
 	} = context.records;
 	const {
 		persistReviewState,
@@ -560,150 +512,6 @@ export async function runScope(
 		}
 		return blockedPractices.get(slug) ?? unrecordedReason(slug);
 	}
-	/**
-	 * Reviews a practice by its questions: one fresh session per call, whose only tool is the answer tool. Every answer
-	 * cites lines of the brief, so each relevant source must be in it whole. No brief holds the checkout.
-	 */
-	async function reviewQuestions(
-		review: ActiveReview,
-		questions: readonly PracticeQuestion[],
-		practiceHeading: string,
-		brief: string,
-		prepared: string,
-		relevantBrief: readonly BriefSource[],
-		signal: AbortSignal,
-	): Promise<Candidate> {
-		const { slug } = review;
-		// An invariant only: the server refuses questions on a practice that reads the checkout when it is saved.
-		const readsCheckout = practiceIndex
-			.find((practice) => practice.slug === slug)
-			?.readsSources.includes(TREE_SOURCE);
-		if (
-			readsCheckout === true ||
-			relevantBrief.some((source) => !source.supplied || source.omitted !== undefined)
-		) {
-			throw new UnratedError("too-large", `a source of ${slug} is not in its brief whole`);
-		}
-		const ended = () => {
-			if (stopFailure.error !== null) {
-				throw stopFailure.error;
-			}
-			if (stoppedBy() !== null || pastSafety() || signal.aborted || trace.modelError) {
-				throw new UnratedError(
-					review.refusedCall ?? noResultReason(slug, signal),
-					`the questions of ${slug} ended early`,
-				);
-			}
-			const blocked = blockedPractices.get(slug);
-			if (blocked !== undefined) {
-				throw new UnratedError(blocked, `this review asks no more about ${slug}`);
-			}
-		};
-		const { usage } = sessionFacts(slug);
-		const outcome = await reviewByQuestions(
-			questions,
-			{
-				sourceKinds: (citations) => citedSourceKinds(slug, citations),
-			},
-			{
-				ask: async (_question, index, earlier, correction) => {
-					ended();
-					let answered: QuestionAnswer | null = null;
-					review.forcedTool = ANSWER_TOOL;
-					trace.step = "session_open";
-					// The SDK offers a session only the tools these names allow, custom tools too.
-					const opened = await openSession(
-						[ANSWER_TOOL],
-						buildAnswerTools(slug, (answer) => {
-							if (answer === "no-access") {
-								blockedPractices.set(slug, answer);
-							} else {
-								answered = answer;
-							}
-						}),
-					);
-					const unsubscribe = opened.session.subscribe((event) => {
-						review.reads.note(event);
-						if (event.type === "message_end") {
-							addAssistantUsage(usage, event.message);
-						}
-					});
-					// One call answers one question: the session ends after it, with or without an answer.
-					opened.session.agent.finishTurn = async () => ({ action: "end" });
-					const interrupted = Promise.withResolvers<undefined>();
-					const stop = () => {
-						interrupted.resolve(undefined);
-						void abortSession(opened.session);
-					};
-					signal.addEventListener("abort", stop, { once: true });
-					try {
-						// A cancel during the open has no listener to call: it must not send the question.
-						signal.throwIfAborted();
-						await Promise.race([
-							promptPractice(
-								opened.session,
-								() =>
-									questionTurnText(
-										practiceHeading,
-										slug,
-										brief,
-										questions,
-										index,
-										earlier,
-										correction,
-										prepared,
-									),
-								slug,
-							),
-							safety.elapsed,
-							interrupted.promise,
-						]);
-					} catch (error) {
-						diagnose("practice.failed", {
-							...placeOf(label),
-							practice: practiceAt(slug),
-							error: errorKind(error),
-						});
-					} finally {
-						signal.removeEventListener("abort", stop);
-						trace.step = "session_close";
-						const closed = await closeSession(opened)
-							.then(() => null)
-							.catch((error: unknown) =>
-								error instanceof Error ? error : new Error(String(error)),
-							);
-						unsubscribe();
-						stopFailure.error ??= closed;
-					}
-					ended();
-					return answered;
-				},
-				check: async (raw) => checkDerived(review, raw),
-				keep: async (raw) => submitDerived(review, raw),
-			},
-		);
-		questionAnswers.set(slug, outcome.answers);
-		diagnose("practice.questions", {
-			...placeOf(label),
-			practice: practiceAt(slug),
-			answered: outcome.answers.filter((answer) => answer.answer !== null).length,
-			corrected: outcome.answers.some((answer) => answer.corrected),
-		});
-		if (outcome.kind === "stopped") {
-			throw new UnratedError(outcome.reason, `an answer of ${slug} failed its check`);
-		}
-		review.forcedTool = undefined;
-		// A cancel while the last answer was kept ends the scope: its draft is not this run's result.
-		signal.throwIfAborted();
-		if (review.draft === null) {
-			throw new UnratedError(
-				"unavailable",
-				`the result that the answers of ${slug} decided was not kept`,
-			);
-		}
-		return review.draft;
-	}
-
 	function prepareDiff(
 		review: ActiveReview,
 		isScan: boolean,
@@ -711,10 +519,7 @@ export async function runScope(
 		resultTools: CustomTools,
 	) {
 		const { slug } = review;
-		const diff =
-			!isScan && questionsOf(slug) === undefined && readSources.has(DIFF_SOURCE)
-				? context.job.diff
-				: undefined;
+		const diff = !isScan && readSources.has(DIFF_SOURCE) ? context.job.diff : undefined;
 		const cap = perPracticeWork.modelCalls;
 		const logScope = (lines: number, files: number) => {
 			diagnose("practice.scope", {
@@ -783,9 +588,8 @@ export async function runScope(
 			mkdirSync(`${cwd}/${reviewInputRoot}`, { recursive: true });
 			writeFileSync(`${cwd}/${fullInput}`, JSON.stringify({ ...options, leads }, null, 2));
 		}
-		const questions = questionsOf(slug);
 		const prepared = preparing
-			? renderReviewInput(options, leads, paths.contextRoot, fullInputPlace(fullInput, questions))
+			? renderReviewInput(options, leads, paths.contextRoot, `\`${fullInput}\``)
 			: "";
 		const domainReads = noReceipts();
 		const assignment = assignedInputs.get(slug);
@@ -869,21 +673,6 @@ export async function runScope(
 			sessionState().activeReview = null;
 			sessionState().activePractice = null;
 		};
-		if (questions !== undefined) {
-			try {
-				return await reviewQuestions(
-					review,
-					questions,
-					practiceHeading,
-					brief,
-					prepared,
-					relevantBrief,
-					signal,
-				);
-			} finally {
-				endReview();
-			}
-		}
 		let opened: Awaited<ReturnType<typeof openSession>>;
 		try {
 			trace.step = "session_open";

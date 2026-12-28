@@ -17,7 +17,6 @@ export function catalogPracticeDefinition(
 		script: null,
 		scan: null,
 		lineNotes: true,
-		questions: null,
 		guidance: {
 			whyItMatters: "Reviewers should not need to reconstruct the author's intent.",
 			whatGoodLooksLike: "The description states why, what changed, and how it was verified.",

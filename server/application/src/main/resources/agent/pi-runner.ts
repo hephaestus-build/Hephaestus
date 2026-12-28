@@ -35,7 +35,6 @@ import {
 	createBashToolDefinition,
 	createGrepToolDefinition,
 	defineTool,
-	type ToolDefinition,
 	ModelRuntime,
 	SessionManager,
 	SettingsManager,
@@ -100,23 +99,10 @@ import {
 	submissionExtension,
 } from "./pi-provider.ts";
 import {
-	ANSWER_TOOL,
-	QUESTION_PROMPT,
-	answerOf,
-	answerToolSchema,
-	checkRefusal,
-	type KeepRefusal,
-	type PracticeQuestion,
-	type QuestionAnswer,
-	type StoredAnswer,
-} from "./pi-question-review.ts";
-import {
 	CONVERSATION_THREAD,
-	CITE_THE_BRIEF,
 	citationCorrectionExample,
 	citesReviewedTurn,
 	normalizeSubmission,
-	normalizeCitation,
 	normalizeProblem,
 	validateCitationSources,
 	type CitationSources,
@@ -129,7 +115,6 @@ import {
 	validateSearchScope,
 	RefusalError,
 } from "./pi-result-normalize.ts";
-import { resultToolSchemas } from "./pi-result-schema.ts";
 import {
 	buildResultTools,
 	asRefusal,
@@ -175,7 +160,6 @@ import { REPAIR_LIMIT, type SessionReads, insideRoot } from "./pi-session-reads.
 import { openRunSession } from "./pi-session.ts";
 import { SUPPORTED_SCHEMA_VERSION, taskPaths, resolveTaskPaths } from "./pi-task-paths.ts";
 import { hasText, isBlank } from "./pi-text.ts";
-import { toolArgumentValidator, unwrapToolArguments } from "./pi-tool-validation.ts";
 import { proveSearches } from "./pi-verified-search.ts";
 import { readWorkflowRuns, runWorkflowRun } from "./pi-workflow.ts";
 import { reviewSteps } from "./review-steps.ts";
@@ -397,14 +381,11 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
 };
 
-function correctionText(refusals: ResultCheck["refusals"], briefOnly: boolean): string {
+function correctionText(refusals: ResultCheck["refusals"]): string {
 	const named = refusals.map((refusal) => `\`${refusal.reason}\`: ${refusal.message}`).join("; ");
 	const asks = [...new Set(refusals.map((refusal) => CORRECTION_ASKS[refusal.reason]))]
 		.filter((ask) => ask !== undefined)
 		.join(" ");
-	if (briefOnly) {
-		return `admission would withhold the result of this answer — ${named}. ${asks}`;
-	}
 	return `admission would withhold this result — ${named}. ${asks} Submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
 }
 
@@ -562,7 +543,7 @@ export interface ActiveReview {
 	reads: SessionReads;
 	reader?: EvidenceReader;
 	domainReads: Receipts;
-	/** The tool that every call of this review's session must use; a question session answers only with its tool. */
+	/** The tool that the open call of a review session must use. */
 	forcedTool?: string;
 	scopeRefused?: boolean;
 	/** The row of the open step that asked for this review; a practice without a package has none. */
@@ -762,11 +743,6 @@ ${subject} Each captured record keeps the attribution it was captured with: its 
 `;
 }
 
-/** How a question session starts. It gets no task prompt: that one asks for a result through the governed tools. */
-function questionOpening(brief: string): string {
-	return `${brief}\n\n`;
-}
-
 // An error that the runner has no class for.
 const FATAL_EXIT = 2;
 
@@ -944,7 +920,6 @@ async function runReview(): Promise<void> {
 	const {
 		availableSourceKinds,
 		completeSourceKinds,
-		partialSourceKinds,
 		sourceExtents,
 		sourceFileSources,
 		derivedFileSources,
@@ -997,13 +972,6 @@ async function runReview(): Promise<void> {
 	}
 	const noUnreadIssue =
 		"This practice has no captured link to an issue of another repository. Check the work again.";
-
-	/** A scan has no questions: the server refuses them, and this keeps a scan's review its own. */
-	function questionsOf(slug: string): readonly PracticeQuestion[] | undefined {
-		return assignedInputs.get(slug)?.scope.kind === "SCAN"
-			? undefined
-			: practiceIndex.find((practice) => practice.slug === slug)?.questions;
-	}
 
 	function declaredSourcesOf(slug: string | null): DeclaredSources {
 		return {
@@ -1067,8 +1035,6 @@ async function runReview(): Promise<void> {
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
 	const sessionFiles = new Map<string, Set<string>>();
 	const runtimeNonResults: { practiceSlug: string; reason: string }[] = [];
-	/** The answers to each practice's questions; a trial keeps them beside its result. */
-	const questionAnswers = new Map<string, StoredAnswer[]>();
 	const resultSteps: ScopeContext["records"]["resultSteps"] = new Map();
 	const workflowStops: ScopeContext["records"]["workflowStops"] = new Map();
 	/** The practices whose last answer was refused because the evidence that it needs was not read. */
@@ -1172,9 +1138,6 @@ async function runReview(): Promise<void> {
 						results.length > 0
 							? []
 							: [{ practiceSlug, reason: nonResultReason(practiceSlug, stop) }],
-					...(questionAnswers.has(practiceSlug)
-						? { questions: [{ practiceSlug, answers: questionAnswers.get(practiceSlug) }] }
-						: {}),
 				},
 				async (body, signal) =>
 					fetch(`${LLM_PROXY_URL}/stage-result`, {
@@ -1407,7 +1370,6 @@ async function runReview(): Promise<void> {
 			headRevision:
 				scan?.headRevision ?? checkoutCommit ?? readChange(INPUT_PATHS.contextRoot)?.head ?? null,
 			...(scan === null ? {} : { treeSourceFile: scan.treeSourceFile }),
-			...(questionsOf(slug) === undefined ? {} : { briefOnly: true }),
 		};
 	}
 
@@ -1505,8 +1467,6 @@ async function runReview(): Promise<void> {
 		signal: AbortSignal,
 	): Promise<Validated> {
 		const notes: string[] = [];
-		// A question session cannot read more, so no refusal of its result tells it to.
-		const briefOnly = questionsOf(slug) !== undefined;
 		const submission = normalizeSubmission(
 			raw,
 			notes,
@@ -1520,7 +1480,7 @@ async function runReview(): Promise<void> {
 			validateEvidenceSources(submission, availableSourceKinds, sourceFileSources);
 		} catch (error) {
 			throw new Error(
-				`${errorText(error)}. ${briefOnly ? CITE_THE_BRIEF : `Correction example: read(${JSON.stringify({ path: taskEnvelope.paths.manifest })}), then cite a captured source listed there.`}`,
+				`${errorText(error)}. Correction example: read(${JSON.stringify({ path: taskEnvelope.paths.manifest })}), then cite a captured source listed there.`,
 				{ cause: error },
 			);
 		}
@@ -1563,9 +1523,7 @@ async function runReview(): Promise<void> {
 		if (!parsed.ok) {
 			if (parsed.reasonCode === "met_coverage_incomplete") {
 				throw new UnreadEvidenceError(
-					briefOnly
-						? `the answer cites a file that the brief does not show whole. ${CITE_THE_BRIEF}`
-						: incompleteCoverageText(coverage, reads, scan),
+					incompleteCoverageText(coverage, reads, scan),
 					coverage.scope ? rangeLines(reads.remaining(DIFF_PATCH) ?? []) : 0,
 				);
 			}
@@ -1600,7 +1558,6 @@ async function runReview(): Promise<void> {
 		signal?: AbortSignal,
 	): Promise<void> {
 		const slug = sessionState().activeReview?.slug;
-		const briefOnly = slug !== undefined && questionsOf(slug) !== undefined;
 		const preparedInput = slug === undefined ? null : `${REVIEW_INPUT_ROOT}/${slug}.json`;
 		if (
 			preparedInput !== null &&
@@ -1626,9 +1583,7 @@ async function runReview(): Promise<void> {
 				commit === undefined
 					? -1
 					: (text?.split("\n").findIndex((textLine) => textLine.includes(commit)) ?? -1);
-			const readCommits = briefOnly
-				? CITE_THE_BRIEF
-				: `Read the captured commit record, for example read(${JSON.stringify({ path: recordPath ?? `${taskEnvelope.paths.contextRoot}/commits.json` })}), then quote its exact text.`;
+			const readCommits = `Read the captured commit record, for example read(${JSON.stringify({ path: recordPath ?? `${taskEnvelope.paths.contextRoot}/commits.json` })}), then quote its exact text.`;
 			const example =
 				recordPath !== undefined && commit !== undefined && line >= 0
 					? `Corrected citation example: ${JSON.stringify({ path: recordPath, startLine: line + 1, quote: commit })}. ` +
@@ -1648,7 +1603,7 @@ async function runReview(): Promise<void> {
 		if ("mismatch" in resolved) {
 			throw new RefusalError(
 				`citation does not match ${citation.path}:${citation.startLine}-${citation.endLine} ` +
-					`(${citation.side ?? "text"}) in '${citation.sourcePath}': ${resolved.mismatch}. ${citationCorrectionExample(citation, typeof content === "string" ? content : null, briefOnly)}`,
+					`(${citation.side ?? "text"}) in '${citation.sourcePath}': ${resolved.mismatch}. ${citationCorrectionExample(citation, typeof content === "string" ? content : null)}`,
 			);
 		}
 		const cited = `${citation.path}:${citation.startLine}-${citation.endLine}`;
@@ -2137,7 +2092,7 @@ async function runReview(): Promise<void> {
 		const undeclared = undeclaredCitedKinds(candidate, readable);
 		return undeclared.length === 0
 			? null
-			: `the result cites or consulted ${undeclared.map((kind) => `\`${kind}\``).join(", ")}, which ${slug} does not declare. ${questionsOf(slug) === undefined ? `Cite only: ${[...readable].toSorted().join(", ")}.` : CITE_THE_BRIEF}`;
+			: `the result cites or consulted ${undeclared.map((kind) => `\`${kind}\``).join(", ")}, which ${slug} does not declare. Cite only: ${[...readable].toSorted().join(", ")}.`;
 	}
 
 	async function record(raw: unknown): Promise<Recorded> {
@@ -2298,13 +2253,12 @@ async function runReview(): Promise<void> {
 			return null;
 		}
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
-		const briefOnly = questionsOf(slug) !== undefined;
 		runnerDebug.corrections = {
 			...runnerDebug.corrections,
 			[slug]: [...(runnerDebug.corrections?.[slug] ?? []), codes],
 		};
 		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
-		return correctionText(check.refusals, briefOnly);
+		return correctionText(check.refusals);
 	}
 
 	function persistRecordedNotes(): void {
@@ -2480,167 +2434,6 @@ async function runReview(): Promise<void> {
 			validateProblem: async (raw) => validateProblemDraft(raw, requireOpenReview(review).slug),
 			submit: submitFor(review),
 		});
-	}
-
-	/** The only tool of a question session. It keeps the answer; the host checks it after the call. */
-	function buildAnswerTools(
-		slug: string,
-		onAnswer: (answer: QuestionAnswer | "no-access" | null) => void,
-	) {
-		const parameters: ToolDefinition["parameters"] = answerToolSchema(
-			resultToolSchemas(availableSourceKindValues).citation,
-		);
-		const validate = toolArgumentValidator(parameters);
-		return [
-			defineTool({
-				name: ANSWER_TOOL,
-				exposure: "model-only",
-				executionMode: "sequential",
-				label: "Answer Question",
-				description:
-					"Answer the one question of this session: yes, no, open or inapplicable, the summary that decides it, and the lines of the brief that show it. " +
-					'Citation example: {"path":"src/Auth.java","startLine":10,"quote":"insecure();"}. The example shows the shape, not evidence for this review.',
-				parameters,
-				prepareArguments: (raw) => validate(unwrapToolArguments(raw)),
-				execute: async (_id, params) => {
-					if (isRecord(params) && params.answer === "no-access" && !canReportUnreadIssue(slug)) {
-						throw new Error(noUnreadIssue);
-					}
-					onAnswer(
-						isRecord(params) && params.answer === "no-access" ? "no-access" : answerOf(params),
-					);
-					return {
-						content: [{ type: "text" as const, text: "Answer received. The host checks it." }],
-						details: {},
-						terminate: true,
-					};
-				},
-			}),
-		];
-	}
-
-	/** Checks a result that the host derived from a practice's answers, as submit_result would; nothing is kept. */
-	async function checkDerived(
-		review: ActiveReview,
-		raw: Record<string, unknown>,
-	): Promise<string | null> {
-		const submit = submitTool(review);
-		const deadline = new AbortController();
-		const timer = setTimeout(() => deadline.abort(), SUBMIT_VERIFICATION_MS);
-		try {
-			let prepared: unknown;
-			try {
-				prepared = submit.prepareArguments?.(raw) ?? raw;
-			} catch (error) {
-				// The arguments are the derived result alone, so whatever their check throws is about the result.
-				throw asRefusal(error);
-			}
-			const { candidate } = await validateFor(review, prepared, deadline.signal);
-			return undeclaredReason(review.slug, candidate);
-		} catch (error) {
-			return checkRefusal(error);
-		} finally {
-			clearTimeout(timer);
-		}
-	}
-
-	/**
-	 * Keeps the result that a practice's last answer decided, through the path that keeps a submit_result. Null: the
-	 * review's draft holds it. Otherwise the refusal that the review's one correction answers, which admission's
-	 * correction is too. A check that did not finish ends the review as unavailable. Only the model reads a reason.
-	 */
-	async function submitDerived(
-		review: ActiveReview,
-		raw: Record<string, unknown>,
-	): Promise<KeepRefusal | null> {
-		requireOpenReview(review);
-		let prepared: unknown;
-		try {
-			prepared = submitTool(review).prepareArguments?.(raw) ?? raw;
-		} catch (error) {
-			// The arguments are the derived result alone, so whatever their check throws is about the result.
-			const reason = checkRefusal(asRefusal(error));
-			logRefusal(review.slug, reason);
-			return { reason, admission: false };
-		}
-		let outcome: Recorded;
-		try {
-			outcome = await record(prepared);
-		} catch (error) {
-			const kind = error instanceof Error ? error.name : typeof error;
-			throw new UnratedError("unavailable", `the result of ${review.slug} was not kept (${kind})`);
-		}
-		if (outcome.kind === "refused") {
-			logRefusal(outcome.slug, outcome.reason, outcome.unfinished);
-			if (outcome.unfinished !== undefined) {
-				throw new UnratedError(
-					"unavailable",
-					`the check of the result of ${review.slug} did not finish (${outcome.unfinished.reason})`,
-				);
-			}
-			return { reason: outcome.reason, admission: outcome.admission === true };
-		}
-		const state = sessionState();
-		const stored = outcome.kind === "duplicate" ? 0 : 1;
-		if (state.currentTurn) {
-			state.currentTurn.stored += stored;
-			state.sessionGuards.stored += stored;
-		}
-		if (stored > 0) {
-			persistRecordedNotes();
-		}
-		return null;
-	}
-
-	function submitTool(review: ActiveReview) {
-		const tool = buildReviewResultTools(review).find((entry) => entry.name === "submit_result");
-		if (tool === undefined) {
-			throw new Error("submit_result is not built");
-		}
-		return tool;
-	}
-
-	/** The source kinds that the runner resolves for an answer's citations; an unresolved one names none. */
-	function citedSourceKinds(slug: string, citations: readonly Record<string, unknown>[]): string[] {
-		return citations.flatMap((citation) => {
-			try {
-				return [normalizeCitation(citation, "", { sources: citationSources(slug) }).sourceKind];
-			} catch {
-				return [];
-			}
-		});
-	}
-
-	/** One question of a practice, in a fresh session that may only answer it. */
-	function questionTurnText(
-		heading: string,
-		slug: string,
-		brief: string,
-		questions: readonly PracticeQuestion[],
-		index: number,
-		earlier: readonly QuestionAnswer[],
-		correction: string | null,
-		prepared: string,
-	): string {
-		const question = questions[index];
-		if (question === undefined) {
-			throw new Error(`question ${index + 1} of ${slug} does not exist`);
-		}
-		const answered = earlier.map((answer, at) => {
-			const cited = answer.citations
-				.map((citation) => `${String(citation.path)}:${String(citation.startLine)}`)
-				.join(", ");
-			return `- ${questions[at]?.text ?? ""}\n  yes: ${answer.summary} (cites ${cited})`;
-		});
-		// Each question has a fresh session, so every turn carries the opening.
-		return `${questionOpening(brief)}${heading}
-
-${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}${preparedSectionOf(slug, prepared)}
-
-## Question ${index + 1} of ${questions.length}
-${question.text}
-${answered.length === 0 ? "" : `\n### Answered before, and checked\n${answered.join("\n")}\n`}${correction === null ? "" : `\n### Correction\nThe host refused your last answer to this question: ${correction}\nAnswer it again from the brief alone. This is the only correction of this practice.\n`}
-Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quote each line you cite exactly as the brief shows it, without its [L<n>] prefix. Answer yes only when the cited lines show it. Answer no when they show the opposite, and name the one change that would make it yes. Answer open when they do not settle it, and name the evidence that would. Answer inapplicable only for the first question, when the work lacks the subject that the criteria require, and name that subject as the prerequisite. The host derives the result from your answers.`;
 	}
 
 	function accumulateUsage(report: UsageReport): void {
@@ -3042,13 +2835,9 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			.map((slug) => {
 				const criteria = criteriaFileOf(slug) ?? "(criteria file missing)";
 				const exhaustive = [...(practiceExhaustiveSources.get(slug) ?? [])];
-				const rule =
-					questionsOf(slug) === undefined
-						? "an absence claim must have searched all of them"
-						: "say that something is absent only when none of them shows it";
 				const scope =
 					exhaustive.length > 0
-						? `Exhaustive sources (${rule}): ${exhaustive.join(", ")}.\n\n`
+						? `Exhaustive sources (an absence claim must have searched all of them): ${exhaustive.join(", ")}.\n\n`
 						: "";
 				return `### Practice \`${slug}\`\n${scope}${criteria}`;
 			})
@@ -3194,7 +2983,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		// Disable instruction discovery; load only the server-staged orchestrator (see pi-agent-sandbox.ts).
 		const orchestratorPath = `${AGENT_DIR}/AGENTS.md`;
 		const orchestrator = promptWithPaths(readFileSync(orchestratorPath, "utf8"));
-		const questionPrompt = promptWithPaths(QUESTION_PROMPT);
 		const modelRuntime = await ModelRuntime.create({
 			authPath: `${AGENT_DIR}/auth.json`,
 			modelsPath: `${AGENT_DIR}/models.json`,
@@ -3422,12 +3210,11 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			availableSourceKinds.has(DIFF_SOURCE) && existsSync(patch)
 				? indexDiff(readFileSync(patch, "utf8"))
 				: undefined;
-		// One brief for each declared set and kind of session: practices that share both share its bytes.
+		// One brief for each declared set of sources.
 		const briefs = new Map<string, ReturnType<typeof buildBrief>>();
 		function briefOf(slug: string): ReturnType<typeof buildBrief> {
 			const declared = declaredOf(slug);
-			const asksQuestions = questionsOf(slug) !== undefined;
-			const key = JSON.stringify([asksQuestions, ...[...declared].toSorted()]);
+			const key = JSON.stringify([...declared].toSorted());
 			const known = briefs.get(key);
 			if (known !== undefined) {
 				return known;
@@ -3440,14 +3227,10 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				},
 				{
 					declared,
-					scopeDiff:
-						!asksQuestions &&
-						diff !== undefined &&
-						callsNeeded(diff.lines) > PER_PRACTICE_WORK.modelCalls,
+					scopeDiff: diff !== undefined && callsNeeded(diff.lines) > PER_PRACTICE_WORK.modelCalls,
 					fileKinds: sourceFileSources,
 					available: availableSourceKinds,
 					extents: sourceExtents,
-					...(asksQuestions ? { briefOnly: { partialKinds: partialSourceKinds } } : {}),
 				},
 			);
 			briefs.set(key, built);
@@ -3477,12 +3260,13 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				return { system: orchestrator, text: "", cacheBoundaries: [] };
 			}
 			const { text: brief, cacheBoundaries } = briefOf(practice);
-			const [system, text] =
-				questionsOf(practice) === undefined
-					? [orchestrator, assessmentOpening(brief)]
-					: [questionPrompt, questionOpening(brief)];
+			const text = assessmentOpening(brief);
 			const briefStart = text.indexOf(brief);
-			return { system, text, cacheBoundaries: cacheBoundaries.map((end) => briefStart + end) };
+			return {
+				system: orchestrator,
+				text,
+				cacheBoundaries: cacheBoundaries.map((end) => briefStart + end),
+			};
 		}
 
 		const cacheConfig = providerConfig ?? {};
@@ -3750,18 +3534,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			practices: {
 				practiceAt,
 				briefOf,
-				questionsOf,
 				sourcesForPractice,
 				requiredSourcesOf,
 				canReportUnreadIssue,
 				jobFiles,
 				practiceTurnText,
 				buildReviewResultTools,
-				questionTurnText,
-				buildAnswerTools,
-				checkDerived,
-				submitDerived,
-				citedSourceKinds,
 			},
 			records: {
 				reviewState,
@@ -3773,7 +3551,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				hostCheckFailures,
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
-				questionAnswers,
 				resultSteps,
 				workflowStops,
 				unreadEvidence,

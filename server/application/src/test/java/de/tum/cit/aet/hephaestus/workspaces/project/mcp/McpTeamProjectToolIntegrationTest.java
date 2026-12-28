@@ -990,8 +990,7 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
                         board.script(),
                         board.scan(),
                         board.lineNotes(),
-                        board.guidance(),
-                        null),
+                        board.guidance()),
                 course.account().getId()));
     }
 

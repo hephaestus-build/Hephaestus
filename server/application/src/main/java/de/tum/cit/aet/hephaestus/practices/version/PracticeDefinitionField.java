@@ -11,8 +11,7 @@ public enum PracticeDefinitionField {
     SCRIPT("script"),
     SCAN("scan"),
     LINE_NOTES("lineNotes"),
-    GUIDANCE("guidance"),
-    QUESTIONS("questions");
+    GUIDANCE("guidance");
 
     private final String key;
 

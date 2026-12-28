@@ -926,8 +926,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 identity.attempt(),
                 List.of(new SubmittedResultDTO(
                         practiceSlug, sent.itemId(), sent.itemVersion(), sent.candidate(), sent.readReceipts(), null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     private ScmCaptureConsent.Contributor contributor(PersonCopyIdentity person) {
@@ -1106,8 +1105,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             identity.jobId(),
                             identity.attempt(),
                             List.of(),
-                            List.of(new RuntimeNonResultDTO(review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED)),
-                            null));
+                            List.of(new RuntimeNonResultDTO(
+                                    review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
@@ -1122,8 +1121,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.candidate(),
                                     sent.readReceipts(),
                                     null)),
-                            List.of(),
-                            null));
+                            List.of()));
             var sealed = compositionAdmissions.admit(
                     identity,
                     new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
@@ -1201,8 +1199,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 identity.jobId(),
                                 identity.attempt(),
                                 List.of(),
-                                List.of(new RuntimeNonResultDTO(third.getSlug(), ReviewStopReason.EXECUTION_FAILED)),
-                                null));
+                                List.of(new RuntimeNonResultDTO(third.getSlug(), ReviewStopReason.EXECUTION_FAILED))));
                 admission.stage(identity, answer(review, first.getSlug(), checkedFirst));
                 assertThat(resultIds(review)).as("before the seal").isEmpty();
 
@@ -1414,8 +1411,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         sent.candidate(),
                         sent.readReceipts(),
                         stepPath)),
-                List.of(),
-                null);
+                List.of());
     }
 
     @Test
@@ -1457,8 +1453,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.candidate(),
                                     sent.readReceipts(),
                                     null)),
-                            List.of(),
-                            null));
+                            List.of()));
             assertThat(compositionBases
                             .findByWorkspaceIdAndJobId(
                                     review.workspaceId(), review.identity().jobId())
@@ -2128,8 +2123,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                         other.candidate(),
                                         other.readReceipts(),
                                         null)),
-                        List.of(),
-                        null));
+                        List.of()));
         assertThat(response.admitted())
                 .as("Expected both practices to be admitted. Withheld practices: %s", response.withheld())
                 .hasSize(2);
@@ -3071,11 +3065,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var request = request(review);
             var otherReview = new AdmissionRequestDTO(
-                    3, UUID.randomUUID(), review.identity().jobId(), 0, request.results(), List.of(), null);
-            var otherJob = new AdmissionRequestDTO(
-                    3, review.reviewId(), UUID.randomUUID(), 0, request.results(), List.of(), null);
+                    3, UUID.randomUUID(), review.identity().jobId(), 0, request.results(), List.of());
+            var otherJob =
+                    new AdmissionRequestDTO(3, review.reviewId(), UUID.randomUUID(), 0, request.results(), List.of());
             var otherAttempt = new AdmissionRequestDTO(
-                    3, review.reviewId(), review.identity().jobId(), 1, request.results(), List.of(), null);
+                    3, review.reviewId(), review.identity().jobId(), 1, request.results(), List.of());
 
             for (var mismatched : List.of(otherReview, otherJob, otherAttempt))
                 assertThatThrownBy(() -> admitStaged(review.identity(), mismatched))
@@ -3201,8 +3195,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     valid.candidate(),
                                     valid.readReceipts(),
                                     null)),
-                    List.of(),
-                    null);
+                    List.of());
 
             var response = admitStaged(review.identity(), request);
 
@@ -3260,8 +3253,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, definition)) {
             var sibling = sibling(review, "declared-sibling", d);
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
@@ -3288,8 +3280,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     unreadIssue
                             ? List.of(new RuntimeNonResultDTO(
                                     review.practiceSlug(), ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))
-                            : List.of(),
-                    null);
+                            : List.of());
 
             var response = admitStaged(review.identity(), request);
 
@@ -4650,8 +4641,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     candidate,
                                     submitted.readReceipts(),
                                     null)),
-                            List.of(),
-                            null));
+                            List.of()));
             var result = response.admitted().getFirst();
             UUID answered = result.problems().getFirst().id();
             UUID unanswered = result.problems().get(1).id();
@@ -4752,8 +4742,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                         submitted.candidate(),
                                         submitted.readReceipts(),
                                         null)),
-                        List.of(),
-                        null);
+                        List.of());
             }
             var admitted = admitStaged(review.identity(), request).admitted();
             var first = admitted.getFirst();
@@ -6445,24 +6434,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
-                            3,
-                            request.reviewId(),
-                            request.jobId(),
-                            request.attempt(),
-                            List.of(result),
-                            List.of(),
-                            null));
+                            3, request.reviewId(), request.jobId(), request.attempt(), List.of(result), List.of()));
         for (var nonResult : request.nonResults())
             admission.stage(
                     identity,
                     new AdmissionRequestDTO(
-                            3,
-                            request.reviewId(),
-                            request.jobId(),
-                            request.attempt(),
-                            List.of(),
-                            List.of(nonResult),
-                            null));
+                            3, request.reviewId(), request.jobId(), request.attempt(), List.of(), List.of(nonResult)));
         return compositionAdmissions.admit(
                 identity,
                 new SealResultsRequestDTO(3, request.reviewId(), request.jobId(), request.attempt()),
@@ -6518,8 +6495,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         candidate,
                         List.of(),
                         null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     /* One summary on the work, composed from the public history named by publicationContext. */

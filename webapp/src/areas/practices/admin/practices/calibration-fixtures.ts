@@ -40,18 +40,6 @@ export function finished(version: number, met: boolean): VersionTest {
 		model: "Review model",
 		cost: 0.13,
 		elapsedSeconds: 12,
-		questions: [
-			{
-				key: "steps",
-				question: "Can a reader repeat the test?",
-				answer: met ? "YES" : "NO",
-				corrected: false,
-				summary: met
-					? "The steps are in the description."
-					: "The reader needs to know which browser to use.",
-				citations: [{ path: "description.md", startLine: 4, endLine: 5 }],
-			},
-		],
 		outcome: {
 			outcome: met ? "MET" : "NOT_MET",
 			summary: met ? "The author describes the test." : "The instructions leave out the browser.",

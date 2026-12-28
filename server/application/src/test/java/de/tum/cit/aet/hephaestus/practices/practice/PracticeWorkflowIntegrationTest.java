@@ -355,8 +355,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 DEFINITION.script(),
                 DEFINITION.scan(),
                 DEFINITION.lineNotes(),
-                DEFINITION.guidance(),
-                DEFINITION.questions());
+                DEFINITION.guidance());
         assertThatThrownBy(() -> versions.create(
                         new PracticeVersionService.NewPractice(workspace, "too-large", KIND, large, null, 0, null)))
                 .hasMessageContaining("within 768 KiB");

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /** Practices as the contract answers them, for the tests of its readers. */
@@ -11,16 +10,7 @@ public final class PracticeContractFixtures {
 
     public static VersionFacts version(long id, int number, String title, @Nullable String about) {
         return new VersionFacts(
-                id,
-                5,
-                "focused-tests",
-                number,
-                title,
-                number,
-                about,
-                title + " matters.",
-                title + " looks good.",
-                Map.of());
+                id, 5, "focused-tests", number, title, number, about, title + " matters.", title + " looks good.");
     }
 
     public static PresentPractice practice(VersionFacts current) {

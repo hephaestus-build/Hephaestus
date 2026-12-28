@@ -2,21 +2,16 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
@@ -24,8 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -336,57 +329,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 practiceStatus.equals("DONE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
                 trial);
         return trial;
-    }
-
-    @Test
-    void shouldReadTheAnswersOfATrialAndNoneFromAReportOfTheFirstVersion() {
-        scenario = data.scenario(DefinitionTestFixtures.withQuestions(
-                DefinitionTestFixtures.definition(),
-                List.of(new PracticeQuestion("names-goal", "Does the description name the goal?"))));
-        var first = endedTrial(Instant.now().minus(Duration.ofDays(1)));
-        assertThat(getTrial(first).questions()).isEmpty();
-
-        var answers = """
-                "questions":[{"practiceId":%d,"itemId":%d,"answers":[
-                 {"key":"names-goal","answer":"YES","summary":"The description names the goal.","nextStep":null,
-                  "citations":[{"path":"work/context/description.md","side":null,"startLine":1,"endLine":2}],
-                  "corrected":false,"refused":null},
-                 {"key":"names-risk","answer":null,"summary":null,"nextStep":null,"citations":[],
-                  "corrected":true,"refused":"EVIDENCE"}]}]
-                """.formatted(scenario.practice().getId(), scenario.item().getId());
-        // The answers go out only with an outcome: without one, they stay out.
-        var withoutOutcome = endedTrial(
-                Instant.now().minus(Duration.ofDays(1)),
-                trial -> "{\"schemaVersion\":2,\"candidates\":[]," + answers + "}");
-        assertThat(getTrial(withoutOutcome).questions()).isEmpty();
-
-        var answered = endedTrial(
-                Instant.now().minus(Duration.ofDays(1)),
-                trial -> "{\"schemaVersion\":2,\"candidates\":["
-                        + mapper.writeValueAsString(admissions.candidate(trial, ResultOutcome.NOT_MET))
-                        + "],"
-                        + answers
-                        + "}");
-
-        var read = getTrial(answered);
-
-        assertThat(read.questions())
-                .extracting(
-                        TrialQuestionAnswerDTO::key,
-                        TrialQuestionAnswerDTO::question,
-                        TrialQuestionAnswerDTO::answer,
-                        TrialQuestionAnswerDTO::corrected,
-                        TrialQuestionAnswerDTO::refused)
-                .containsExactly(
-                        tuple(
-                                "names-goal",
-                                "Does the description name the goal?",
-                                QuestionAnswer.Answer.YES,
-                                false,
-                                null),
-                        tuple("names-risk", null, null, true, QuestionAnswer.Check.EVIDENCE));
-        assertThat(read.questions().getFirst().citations())
-                .containsExactly(new TrialAnswerCitationDTO("work/context/description.md", null, 1, 2));
     }
 
     private UUID endedTrial(Instant endedAt) {

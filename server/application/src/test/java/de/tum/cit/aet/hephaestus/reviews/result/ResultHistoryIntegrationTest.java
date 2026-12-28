@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResponseService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
@@ -432,8 +431,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         versions.append(scenario.practice(), changed, scenarioAccountId);
         var entry = history.find(
                         result.getWorkspaceId(),
@@ -653,8 +651,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                null);
+                definition.guidance());
         var appended = versions.append(scenario.practice(), changed, scenarioAccountId);
         var foreign = data.scenario();
         var ids = List.of(practiceId, foreign.practice().getId());
@@ -842,27 +839,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertCurrentness(recorded, Currentness.STALE);
         assertOpenProblem(recorded, 0);
         assertStillAsRecorded(recorded);
-    }
-
-    /** The answers of the result are answers to the old question. */
-    @Test
-    void shouldRenderAResultAsStaleWhenOnlyAQuestionOfItsPracticeChanged() {
-        var definition = DefinitionTestFixtures.definition();
-        versions.append(scenario.practice(), asking(definition, "Does the title name the change?"), scenarioAccountId);
-        var recorded = capturedResult(IdentityProviderType.GITHUB);
-        assertCurrentness(recorded, Currentness.CURRENT);
-
-        versions.append(
-                scenario.practice(), asking(definition, "Does the description name the change?"), scenarioAccountId);
-
-        assertCurrentness(recorded, Currentness.STALE);
-        assertOpenProblem(recorded, 0);
-        assertStillAsRecorded(recorded);
-    }
-
-    private static PracticeDefinition asking(PracticeDefinition definition, String question) {
-        return DefinitionTestFixtures.withQuestions(
-                definition, List.of(new PracticeQuestion("names-change", question)));
     }
 
     /** A result on monitored work whose captured sources still match the stored work. */

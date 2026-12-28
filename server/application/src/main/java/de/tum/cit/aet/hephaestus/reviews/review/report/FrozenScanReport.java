@@ -78,8 +78,7 @@ public record FrozenScanReport(
     }
 
     /**
-     * One version keeps its check, also when an upgrade gave it another form of the digest. The report of a practice
-     * with questions can hold the older form. Then a later version with the same check reads as corrected too.
+     * One version keeps its check, also when an upgrade gave it another form of the digest. A stored report can hold an earlier form of the digest. A later version with the same digest is not a correction.
      */
     private static boolean corrected(ScanPracticeReportDTO before, ScanPracticeReportDTO after) {
         return !before.practiceVersionId().equals(after.practiceVersionId())
