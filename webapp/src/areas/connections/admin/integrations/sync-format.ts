@@ -24,15 +24,6 @@ import type { FreshnessTone } from "@/components/patterns/content/RelativeTime";
 import { asDate } from "@/lib/dates";
 
 /**
- * How often the Integrations pages read again: every 5 seconds what a running sync changes, and
- * every 60 seconds anything else, so that a sync or a change that somebody else started shows up.
- * When a sync ends, `useConnectionSyncStatus` reads all of it again at once.
- */
-export function syncPollInterval(isSyncing: boolean): number {
-	return isSyncing ? 5000 : 60_000;
-}
-
-/**
  * Human "5 minutes ago" phrasing for a timestamp against the caller's `now`. A missing/invalid value
  * renders the {@link fallback} dash — never "now" — so an absent timestamp can't masquerade as a
  * fresh one.

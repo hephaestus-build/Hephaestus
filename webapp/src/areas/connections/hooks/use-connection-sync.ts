@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { combineReadFailures } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -17,7 +18,6 @@ import {
 	isActiveSyncJob,
 	returnedJobMessage,
 	type SyncTriggerType,
-	syncPollInterval,
 } from "@/areas/connections/admin/integrations/sync-format";
 import type { WorkspaceSyncJobsTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncJobsTable";
 import type { WorkspaceSyncResourcesTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";

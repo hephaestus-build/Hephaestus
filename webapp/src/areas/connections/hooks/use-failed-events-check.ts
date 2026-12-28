@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 
 import { listFailedEventsOptions } from "@/api/@tanstack/react-query.gen";
-import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import { readRetry } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

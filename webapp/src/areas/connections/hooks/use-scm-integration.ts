@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
@@ -27,7 +28,6 @@ import type {
 	IntegrationCatalogEntry,
 	Workspace,
 } from "@/api/types.gen";
-import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import type { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
 import type { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
 import type { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";

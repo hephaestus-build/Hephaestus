@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
@@ -19,7 +20,6 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
-import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { problemDetailOf } from "@/lib/problem-detail";

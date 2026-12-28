@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SlackConsentTarget } from "@/areas/connections/admin/integrations/slack-channels/consent-terms";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { combineReadFailures, panelState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
@@ -16,7 +17,6 @@ import {
 	updateSlackChannelConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
 
-import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import type { WorkspaceSlackChannelsSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
 import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";

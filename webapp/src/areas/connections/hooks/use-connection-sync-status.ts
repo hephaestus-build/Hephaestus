@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 
 import {
 	getConnectionSyncStatusOptions,
@@ -17,7 +18,6 @@ import {
 	listSlackChannelCandidatesQueryKey,
 	listSlackChannelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

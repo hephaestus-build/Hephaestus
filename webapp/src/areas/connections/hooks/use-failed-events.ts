@@ -5,6 +5,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 
 import {
 	listFailedEventsInfiniteOptions,
@@ -14,7 +15,6 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FailedEvent, CursorPageDtoFailedEvent } from "@/api/types.gen";
 import type { FailedEventsProps } from "@/areas/connections/admin/integrations/FailedEvents";
-import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import {
 	problemDetailOf,
