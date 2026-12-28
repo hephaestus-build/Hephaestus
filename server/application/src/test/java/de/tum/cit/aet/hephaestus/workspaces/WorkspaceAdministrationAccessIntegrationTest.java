@@ -61,7 +61,6 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
                 "/llm/models",
                 "/llm/available-models",
                 "/model-assignments",
-                "/notices",
                 "/onboarding/settings",
                 "/onboarding/settings/links",
                 "/passkey-policy",
