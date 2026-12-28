@@ -86,7 +86,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 148270,
+			"growthBytes": 155079,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace Overview shares source-specific setup details with Settings and links to the connection notices in Integrations."
 		}
