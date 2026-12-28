@@ -109,6 +109,48 @@ class ThreadMessageMigrationTest {
                 .containsExactly("11");
     }
 
+    @Test
+    void shouldCancelQueuedReopensAndKeepTheClosingActionAndItsAddresses() throws Exception {
+        String name = "close_thread_" + UUID.randomUUID().toString().replace("-", "");
+        String closeOnly = "-refactor-no-reopening-of-threads.xml";
+        var database = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", closeOnly);
+        PracticeMigrationFixture.execute(database, file("comment-placements.seed.sql"));
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO agent_action (id,workspace_id,kind,lane_key,idempotency_key,delivery_key,payload,
+                    state,wanted,wanted_revision,seen,max_attempts,next_attempt_at,created_at,updated_at)
+                SELECT gen_random_uuid(),984100,'WORK_THREAD',key,key,key,
+                    jsonb_build_object('resolutionId',id,'generation',generation),
+                    'ADMITTED','PRESENT',1,'NOTHING',8,now(),now(),now()
+                FROM (
+                    SELECT id,generation,'feedback-thread:'||id||':'||generation||':'||
+                        CASE WHEN wanted THEN 'RESOLVE' ELSE 'REOPEN' END AS key
+                    FROM thread_message WHERE workspace_id=984100 AND generation IN (4,7)
+                ) seed;
+                """);
+
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = liquibase(connection)) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", closeOnly);
+        }
+
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT split_part(idempotency_key,':',4)||' '||state||' '||seen||' '||(payload IS NULL)
+                FROM agent_action WHERE workspace_id=984100 AND kind='WORK_THREAD' ORDER BY 1
+                """))
+                .containsExactly("REOPEN CANCELLED NOTHING true", "RESOLVE ADMITTED NOTHING false");
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT stop_reason||' '||resolve_written||' '||(wanted IS NULL)
+                FROM feedback_thread_resolution JOIN thread_message USING (workspace_id,id)
+                WHERE workspace_id=984100 AND generation=4
+                """)).containsExactly("WITHDRAWN true true");
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT actor FROM thread_message WHERE workspace_id=984100 AND generation=8
+                """)).containsExactly("75");
+    }
+
     private static TestDatabase before() throws Exception {
         String name = "thread_message_" + UUID.randomUUID().toString().replace("-", "");
         var database = PostgreSQLTestContainer.createDatabase(name);

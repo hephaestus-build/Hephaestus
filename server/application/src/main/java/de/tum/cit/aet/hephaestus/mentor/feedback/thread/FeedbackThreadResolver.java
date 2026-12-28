@@ -18,12 +18,8 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Decides which of the developer's threads on an item Hephaestus resolves or reopens, after the seal recorded problem
- * lineage or a person marked a result. A thread resolves only when every problem its note cites is No longer present,
- * and reopens when one of them is present again. A person who marks the proof incorrect takes back its claim, so a
- * resolved thread whose problems that result proved gone reopens too. A thread that a person took over is never
- * touched. The decision runs after the commit through the event publication registry: it never undoes the result it
- * follows, and a failed decision is delivered again.
+ * Resolves the developer's threads when every problem their notes cite is No longer present.
+ * The decision runs after the commit through the event publication registry.
  */
 @Component
 @ConditionalOnServerRole
@@ -48,9 +44,6 @@ class FeedbackThreadResolver {
         if (mark.kind() == ResultMarkKind.INCORRECT) decide(mark.workspaceId(), mark.resultId(), mark);
     }
 
-    /**
-     * A mark on the proof can reopen a resolved thread. A mark on the note itself retracts the note instead.
-     */
     private void decide(long workspaceId, UUID resultId, @Nullable ResultMarkChanged mark) {
         var owner = results.owner(workspaceId, resultId).orElse(null);
         if (owner == null || owner.developerId() == null) return;
@@ -73,28 +66,18 @@ class FeedbackThreadResolver {
             if (resolutions.humanControlled(workspaceId, itemId, thread.getThreadRef())) continue;
             var cited = evidence.cited(workspaceId, thread.getReviewId(), thread.getFeedbackId(), thread.getPosition());
             var verdict = evidence.standing(workspaceId, cited).verdict();
-            if (verdict == FeedbackThreadEvidence.Verdict.GONE) ask(workspaceId, itemId, developerId, thread, true);
-            else if (verdict == FeedbackThreadEvidence.Verdict.PRESENT
-                    || (mark != null
-                            && !mark.removed()
-                            && evidence.proved(workspaceId, resultId, thread.getFeedbackId(), cited)))
-                ask(workspaceId, itemId, developerId, thread, false);
+            if (verdict == FeedbackThreadEvidence.Verdict.GONE) ask(workspaceId, itemId, developerId, thread);
             else withdrawUnstarted(workspaceId, itemId, thread);
         }
     }
 
     private void ask(
-            long workspaceId,
-            long itemId,
-            long developerId,
-            FeedbackThreadResolutionRepository.OwnedThread thread,
-            boolean resolve) {
+            long workspaceId, long itemId, long developerId, FeedbackThreadResolutionRepository.OwnedThread thread) {
         var now = clock.instant();
         var row = resolutions
                 .lockThread(workspaceId, itemId, thread.getThreadRef())
                 .orElse(null);
         if (row == null) {
-            if (!resolve) return;
             resolutions.insertFirstResolve(
                     UUID.randomUUID(), workspaceId, itemId, thread.getThreadRef(), thread.getCopyId(), now);
             row = resolutions
@@ -103,9 +86,8 @@ class FeedbackThreadResolver {
         }
         var stop = row.getStopReason();
         if (stop != null && stop.isFinal()) return;
-        switch (messages.want(workspaceId, row.getId(), developerId, resolve, stop != null)) {
+        switch (messages.want(workspaceId, row.getId(), developerId, stop != null)) {
             case NEW, WAITING -> row.follow(thread.getCopyId(), now);
-            case WITHDRAWN -> row.record(FeedbackThreadStopReason.WITHDRAWN, now);
             case UNCHANGED -> {}
         }
     }

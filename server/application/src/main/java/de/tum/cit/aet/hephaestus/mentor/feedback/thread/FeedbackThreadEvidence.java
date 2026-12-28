@@ -68,17 +68,6 @@ class FeedbackThreadEvidence {
         return List.copyOf(problems);
     }
 
-    /**
-     * Whether {@code resultId} proved one of the cited problems No longer present. A result that the note itself rests on
-     * proves nothing about its repair.
-     */
-    boolean proved(long workspaceId, UUID resultId, UUID feedbackId, List<UUID> cited) {
-        return !cited.isEmpty()
-                && results.basis(workspaceId, feedbackId).stream()
-                        .noneMatch(result -> result.id().equals(resultId))
-                && results.namesAny(workspaceId, resultId, cited);
-    }
-
     Standing standing(long workspaceId, List<UUID> cited) {
         if (cited.isEmpty()) return new Standing(Verdict.UNKNOWN, Set.of());
         var rows = results.standing(workspaceId, cited);

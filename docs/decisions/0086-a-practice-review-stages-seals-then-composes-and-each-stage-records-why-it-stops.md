@@ -343,6 +343,8 @@ Enforced by:
 
 ## Update — 2026-11-21: problem lineage resolves and reopens threads
 
+A later change removed automatic reopen requests. The [thread resolution guide](../contributor/practice-review-pipeline.mdx#thread-resolution) describes the current rules.
+
 This update ships the second part of decision 19: the server resolves a thread from problem lineage, and reopens it.
 Repeats by identity and the composer's view of lineage stay decided, not shipped.
 [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) keeps the rule: resolution is a server path, not a model tool.

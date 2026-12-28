@@ -3794,7 +3794,7 @@ tests:
         values: "0 0 0 1x30"
       - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="done"}'
         values: "0+1x33"
-      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="reopen",outcome="human_controlled"}'
+      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="human_controlled"}'
         values: "0+1x33"
     alert_rule_test:
       - eval_time: 2m
@@ -3813,7 +3813,7 @@ tests:
   - name: a thread change that fails before the first scrape fires
     interval: 1m
     input_series:
-      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="reopen",outcome="failed"}'
+      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="failed"}'
         values: "_ _ _ 1x30"
     alert_rule_test:
       - eval_time: 10m
@@ -3821,9 +3821,9 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              direction: reopen
+              direction: resolve
             exp_annotations:
-              summary: Hephaestus could not reopen a thread on the work
+              summary: Hephaestus could not resolve a thread on the work
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: an actor mismatch before the first scrape fires

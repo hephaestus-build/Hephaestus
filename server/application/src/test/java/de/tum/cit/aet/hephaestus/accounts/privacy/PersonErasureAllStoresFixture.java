@@ -699,8 +699,6 @@ final class PersonErasureAllStoresFixture {
                             identity[0],
                             "provider",
                             identity[1],
-                            "reopens",
-                            true,
                             "resolve_written",
                             true);
                 });
