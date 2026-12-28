@@ -35,7 +35,7 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	},
 	{ url: "/w/acme/admin/settings", heading: "Workspace settings", search: {} },
 	{ url: "/w/acme/admin/audit", heading: "Workspace settings", search: {} },
-	{ url: "/w/acme/admin/integrations/scm", heading: "Source control", search: {} },
+	{ url: "/w/acme/admin/integrations/scm", heading: "GitHub", search: {} },
 	{ url: "/w/acme/admin/integrations/slack", heading: "Slack", search: {} },
 	{ url: "/w/acme/admin/integrations/outline", heading: "Outline", search: {} },
 	{
