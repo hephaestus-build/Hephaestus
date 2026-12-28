@@ -131,13 +131,13 @@ function AdminWorkspaceContents({
 						setEditing(null);
 					}
 				}}
-				onSubmit={(monthlyLlmBudgetUsd) => {
+				onSubmit={(monthlyBudgetUsd) => {
 					if (editing === null) {
 						return;
 					}
 					update.mutate({
 						path: { workspaceSlug: editing.workspaceSlug },
-						body: monthlyLlmBudgetUsd === null ? { unlimited: true } : { monthlyLlmBudgetUsd },
+						body: monthlyBudgetUsd === null ? { unlimited: true } : { monthlyBudgetUsd },
 					});
 				}}
 			/>

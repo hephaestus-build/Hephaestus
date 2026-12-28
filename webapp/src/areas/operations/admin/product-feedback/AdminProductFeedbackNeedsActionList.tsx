@@ -81,20 +81,20 @@ export function AdminProductFeedbackNeedsActionList({
 	}
 	return (
 		<ul className="flex flex-col divide-y rounded-lg border">
-			{state.items.map((item) => (
-				<NeedsActionRow
-					key={item.id}
-					item={item}
-					pending={pendingIds.has(item.id)}
-					onRetryFiling={onRetryFiling}
-				/>
-			))}
 			{state.cleanups.map((cleanup) => (
 				<CleanupRow
 					key={cleanup.id}
 					cleanup={cleanup}
 					pending={pendingIds.has(cleanup.id)}
 					onConfirm={onConfirmCleanup}
+				/>
+			))}
+			{state.items.map((item) => (
+				<NeedsActionRow
+					key={item.id}
+					item={item}
+					pending={pendingIds.has(item.id)}
+					onRetryFiling={onRetryFiling}
 				/>
 			))}
 		</ul>

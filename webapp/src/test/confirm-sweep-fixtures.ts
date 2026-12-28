@@ -117,9 +117,9 @@ import {
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
 import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
+import { orbitDetails, openServer } from "@/stories/server-fixtures";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
-import { orbitDetails, openServer } from "../../e2e/screenshots/areas/server";
 
 /**
  * The reads of a populated instance and of the workspace `acme`, where the reader is an instance

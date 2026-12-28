@@ -184,7 +184,9 @@ function InstallationFailedEvents() {
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {
-					if (!open) closeChallenge();
+					if (!open) {
+						closeChallenge();
+					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
 				{...confirmAccess}

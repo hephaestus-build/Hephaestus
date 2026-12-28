@@ -33,11 +33,12 @@ export const ByUseAndDay = meta.story({
 
 export const Loading = meta.story({ args: { detail: { status: "loading" } } });
 
+const retry = fn();
 export const Unavailable = meta.story({
-	args: { detail: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
-	play: async ({ canvas, userEvent, args }) => {
+	args: { detail: { status: "error", error: { status: 503 }, pending: false, onRetry: retry } },
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
-		if (args.detail.status === "error") await expect(args.detail.onRetry).toHaveBeenCalledOnce();
+		await expect(retry).toHaveBeenCalledOnce();
 	},
 });
 

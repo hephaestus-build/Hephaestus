@@ -64,12 +64,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
-import {
-	problemDetailOf,
-	problemStatusOf,
-	type StepUpChallenge,
-	stepUpChallengeOf,
-} from "@/lib/problem-detail";
+import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/admin/models/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-ai-models"]),
@@ -156,9 +151,8 @@ function AdminLlmPage() {
 
 	const invalidateConnections = async () =>
 		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
-	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
 	const invalidateModels = async () =>
-		Promise.all([queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() })]);
+		queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() });
 
 	const capabilityProbe = useMutation({
 		...adminProbeLlmModelCapabilitiesMutation(),

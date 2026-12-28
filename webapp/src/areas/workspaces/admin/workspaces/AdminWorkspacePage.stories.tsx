@@ -4,8 +4,8 @@ import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { AdminWorkspaceBudget } from "@/areas/ai-models/admin/usage/AdminWorkspaceBudget";
-import { orbitDetails } from "../../../../../e2e/screenshots/areas/server";
+import { orbitDetails } from "@/stories/server-fixtures";
+import { ServerStoryWorkspaceBudget } from "@/stories/ServerStoryParts";
 import { AdminWorkspacePage } from "./AdminWorkspacePage";
 
 const withoutBudget = {
@@ -24,7 +24,7 @@ const meta = preview.meta({
 	args: {
 		state: { status: "ready", details: orbitDetails },
 		onChangeBudget: fn(),
-		budget: <AdminWorkspaceBudget details={orbitDetails} />,
+		budget: <ServerStoryWorkspaceBudget details={orbitDetails} />,
 	},
 });
 
@@ -46,7 +46,7 @@ export const WithoutBudget = meta.story({
 			status: "ready",
 			details: withoutBudget,
 		},
-		budget: <AdminWorkspaceBudget details={withoutBudget} />,
+		budget: <ServerStoryWorkspaceBudget details={withoutBudget} />,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not chosen", { exact: true })).toBeVisible();

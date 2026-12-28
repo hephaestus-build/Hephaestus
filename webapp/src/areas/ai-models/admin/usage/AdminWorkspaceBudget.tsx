@@ -3,7 +3,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 
-import { CAP_STATE_DEFS } from "../../vocabulary/cap-state-defs";
+import { CAP_STATE_DEFS } from "@/areas/ai-models/vocabulary/cap-state-defs";
 import { CapMeter } from "./CapMeter";
 import { formatMonthLabel, purseCap, unchosenState, unmeasuredSpendText } from "./usage-utils";
 

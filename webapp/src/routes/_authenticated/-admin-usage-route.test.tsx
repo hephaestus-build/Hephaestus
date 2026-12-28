@@ -3,11 +3,8 @@ import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
-import { adminUsageReport } from "@/areas/ai-models/admin/models/usage/fixtures";
-import {
-	currentMonthUtc,
-	formatMonthLabel,
-} from "@/areas/ai-models/admin/models/usage/usage-utils";
+import { adminUsageReport } from "@/areas/ai-models/admin/usage/fixtures";
+import { currentMonthUtc, formatMonthLabel } from "@/areas/ai-models/admin/usage/usage-utils";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import {
@@ -109,11 +106,9 @@ describe("instance AI usage route", () => {
 			http.get("*/admin/workspaces", () => HttpResponse.json([{ id: 1, workspaceSlug: "acme" }])),
 		);
 		await renderUsageRoute();
-		const link = await screen.findByRole("link", { name: "Acme" });
+		const link = await screen.findByRole<HTMLAnchorElement>("link", { name: "Acme" });
 		expect(link.getAttribute("href")).toMatch(/^\/admin\/workspaces\/1\?.*#usage-details$/u);
-		expect(
-			new URL(link.getAttribute("href") ?? "", window.location.origin).searchParams.get("month"),
-		).toBe(MONTH);
+		expect(new URL(link.href).searchParams.get("month")).toBe(MONTH);
 	});
 
 	// A null amount alone no longer means no limit: the server refuses it with 422.

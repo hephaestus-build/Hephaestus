@@ -44,7 +44,7 @@ const POSTED_LINKS: readonly PostedLink[] = [
 		search: { itemId: "101", detail: "item:101" },
 	},
 	{ url: "/admin/feedback", heading: "Product feedback", search: {} },
-	{ url: "/admin/audit", heading: "Settings", search: {} },
+	{ url: "/admin/audit?tab=settings", heading: "Settings", search: { tab: "settings" } },
 	{ url: "/product-feedback", heading: "Product feedback you sent", search: {} },
 	{ url: "/settings", heading: "Your settings", search: {} },
 	{
@@ -73,6 +73,9 @@ it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, search
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
 	expect(router.state.location.search).toMatchObject(search);
+	if (url.startsWith("/admin/audit")) {
+		expect(router.state.location.pathname).toBe("/admin/settings/audit");
+	}
 });
 
 it("opens the setting that the footer of a comment names", async () => {

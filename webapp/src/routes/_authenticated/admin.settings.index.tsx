@@ -50,7 +50,6 @@ import {
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import { panelState, queryLoadState, readRetry } from "@/lib/panel-state";
@@ -76,6 +75,9 @@ export const Route = createFileRoute("/_authenticated/admin/settings/")({
 
 function InstanceSettingsPage() {
 	const queryClient = useQueryClient();
+
+	const [challenge, setChallenge] = useState<StepUpChallenge>();
+	const confirmAccess = useConfirmAccess(challenge !== undefined);
 
 	const emailState = panelState(useQuery(getEmailStatusOptions()), (email) => ({
 		status: "ready" as const,

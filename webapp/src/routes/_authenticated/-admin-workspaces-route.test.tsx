@@ -18,9 +18,9 @@ import type {
 import { zAppointOwnerRequest } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
+import { orbitDetails } from "@/stories/server-fixtures";
 import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
-import { orbitDetails } from "../../../e2e/screenshots/areas/server";
 
 beforeAll(
 	async () => loadRouteCode("/admin/workspaces", "/admin/workspaces/3"),

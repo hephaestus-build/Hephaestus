@@ -1,21 +1,17 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { SilentModeCard } from "@/areas/delivery/admin/instance/SilentModeCard";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { ServerStorySilentMode } from "@/stories/ServerStoryParts";
 
 import { NOW, story } from "#screenshot-story";
-import {
-	openServer,
-	pilotServer,
-	silentModeOff,
-} from "../../../../../e2e/screenshots/areas/server";
+import { openServer, pilotServer, silentModeOff } from "@/stories/server-fixtures";
 import { InstanceOverviewPage } from "./InstanceOverviewPage";
 
 const onEngage = fn();
 const silentMode = (engaged = false) => (
-	<SilentModeCard
+	<ServerStorySilentMode
 		silentMode={{ ...silentModeOff, engaged, changedAt: NOW }}
 		readerId={String(story.people.ines.id)}
 		pending={false}
