@@ -200,8 +200,7 @@ class ReviewSteps {
                 update.set("places", places);
             }
             if (!State.RUNNING.name().equals(row.getStatus())) {
-                if (update.properties().stream()
-                        .allMatch(field -> field.getValue().equals(content.get(field.getKey()))))
+                if (steps.sameEnd(fence.workspaceId(), id, json.writeValueAsString(update)))
                     return new Ended(kind, answer(content), false);
                 throw refused("The call already ended with a different value.");
             }
@@ -215,7 +214,7 @@ class ReviewSteps {
                     state.name(),
                     end.reason() == null ? null : end.reason().name(),
                     json.writeValueAsString(content));
-            return new Ended(kind, answer(content), true);
+            return new Ended(kind, answer(content(lock(fence, job, id))), true);
         });
         if (ended.changed())
             measuredEnd(ended.kind().name(), end.reason() == null ? "succeeded" : "failed", end.reason());

@@ -175,6 +175,12 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         """ + CURRENT + " AND id=:id")
     int started(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("id") UUID id);
 
+    @NativeQuery("""
+        SELECT (content - ARRAY['asked','label','log','places']) = (CAST(:content AS jsonb) - 'places')
+        FROM review_step WHERE workspace_id=:workspaceId AND id=:id
+        """)
+    boolean sameEnd(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("content") String content);
+
     @Modifying
     @NativeQuery("""
         UPDATE review_step SET status=:state, reason=:reason, ended_at=clock_timestamp(),
