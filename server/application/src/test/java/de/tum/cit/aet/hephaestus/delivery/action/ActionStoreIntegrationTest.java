@@ -129,10 +129,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
         UUID id = actions.enqueue(request);
         assertThat(actions.enqueue(request)).isEqualTo(id);
-        var withoutMentorProof = new ActionAdmission(context.getBean(ObjectMapper.class)
-                .writeValueAsString(Map.of(
-                        ActionKind.MENTOR_EFFECT.name(), ActionVariants.none().path())));
-        assertThat(store.claim(id, LEASE, withoutMentorProof)).isEmpty();
+        assertThat(store.claim(id, LEASE, new ActionAdmission(ActionKind.MENTOR_EFFECT.name())))
+                .isEmpty();
         var claim = claimOwn(List.of(id)).getFirst();
         assertThat(claim.kind()).isEqualTo(ActionKind.MENTOR_EFFECT);
         assertThat(context.getBean(ObjectMapper.class).readTree(claim.payload()))

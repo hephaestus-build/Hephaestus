@@ -22,7 +22,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
-    private static final ActionAdmission ADMISSION = new ActionAdmission("{\"WORK_COMMENT\":\"$\"}");
+    private static final ActionAdmission ADMISSION = new ActionAdmission("");
 
     @Autowired
     private AgentActions actions;

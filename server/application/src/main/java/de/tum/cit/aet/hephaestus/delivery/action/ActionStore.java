@@ -222,7 +222,7 @@ class ActionStore {
     /** Takes one admitted lane head now ({@link AgentActionRepository#claimById}). */
     @Transactional
     public Optional<Claim> claim(UUID id, Duration lease, ActionAdmission admission) {
-        return actions.claimById(id, lease.toSeconds(), admission.json()).map(ActionStore::claim);
+        return actions.claimById(id, lease.toSeconds(), admission.disabled()).map(ActionStore::claim);
     }
 
     @Transactional(readOnly = true)
@@ -279,7 +279,7 @@ class ActionStore {
     /** Takes up to {@code limit} due lane heads under a new lease ({@link AgentActionRepository#claim}). */
     @Transactional
     public List<Claim> claim(int limit, Duration lease, ActionAdmission admission) {
-        return actions.claim(limit, lease.toSeconds(), AT_MOST_ONCE, admission.json()).stream()
+        return actions.claim(limit, lease.toSeconds(), AT_MOST_ONCE, admission.disabled()).stream()
                 .map(ActionStore::claim)
                 .toList();
     }
@@ -506,7 +506,7 @@ class ActionStore {
     /** Up to {@code limit} actions that {@link #endStale} can end. */
     @Transactional(readOnly = true)
     public List<UUID> findStale(int limit, ActionAdmission admission) {
-        return actions.findStale(AT_MOST_ONCE, admission.json(), limit);
+        return actions.findStale(AT_MOST_ONCE, admission.disabled(), limit);
     }
 
     /**
@@ -517,7 +517,7 @@ class ActionStore {
     @Transactional
     public Optional<Settled> endStale(UUID id, ActionAdmission admission, ActionOwners owners) {
         actions.findRef(id).ifPresent(owners::hold);
-        return actions.lockLive(id, admission.json())
+        return actions.lockLive(id, admission.disabled())
                 .flatMap(row -> MessageRule.due(message(row, row.getWriteStarted(), Seen.valueOf(row.getSeen())))
                                 instanceof MessageRule.Step.End end
                         ? record(id, row.getEpoch(), end, null, null, owners)
@@ -532,7 +532,7 @@ class ActionStore {
     /** Deletes what ended more than {@code retention} ago. */
     @Transactional
     public int deleteEnded(Duration retention) {
-        return actions.deleteEndedBefore((int) retention.toDays(), ActionKind.names());
+        return actions.deleteEndedBefore((int) retention.toDays());
     }
 
     static Settled settled(AgentActionRepository.SettledRow row) {

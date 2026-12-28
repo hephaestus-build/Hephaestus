@@ -114,7 +114,7 @@ public class RestoreCheckStore {
 
     @Transactional
     public List<CheckClaim> claim(int limit, Duration lease, ActionAdmission admission) {
-        return barrier.claim(limit, lease.toSeconds(), RestoreBarrier.CHECK, admission.json()).stream()
+        return barrier.claim(limit, lease.toSeconds(), RestoreBarrier.CHECK, admission.disabled()).stream()
                 .map(row -> new CheckClaim(
                         row.getId(),
                         row.getWorkspaceId(),

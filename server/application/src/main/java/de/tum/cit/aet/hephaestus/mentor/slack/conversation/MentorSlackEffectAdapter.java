@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
@@ -118,8 +117,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     @Override
-    public ActionVariants variants() {
-        return runtime.getIfAvailable() == null ? ActionVariants.none() : ActionVariants.one(Payload.class);
+    public boolean disabled() {
+        return runtime.getIfAvailable() == null;
     }
 
     /** Every write passes its proof to the fence ({@link MentorSlackWire}), which checks more than a payload holds. */

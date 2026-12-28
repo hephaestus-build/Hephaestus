@@ -113,10 +113,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     private final List<String> seenDeliveryKeys = new CopyOnWriteArrayList<>();
 
     /** The variant of this build. A row whose key ends in another one belongs to a newer build. */
-    private enum Variant {
-        KNOWN
-    }
-
     private record ReadTarget(String target) implements RestoreFollowUp.Data {}
 
     private final class Scripted implements ActionAdapter, RestoreFollowUp {
@@ -133,11 +129,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         @Override
         public void holdOwner(ActionRef action) {}
-
-        @Override
-        public ActionVariants variants() {
-            return ActionVariants.keySuffix(List.of(Variant.KNOWN));
-        }
 
         @Override
         public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
@@ -781,11 +772,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             public void holdOwner(ActionRef action) {}
 
             @Override
-            public ActionVariants variants() {
-                return scripted.variants();
-            }
-
-            @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
             }
@@ -930,23 +916,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 RestoreScope.NotNeeded.INSTANCE,
                 Wanted.GONE,
                 null);
-    }
-
-    @Test
-    void shouldListAnActionThatThisBuildCannotDecodeWithoutHoldingTheLift() {
-        // A newer build's variant, which this build's adapter does not declare.
-        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.FILE_ISSUE,
-                null,
-                "lane:" + UUID.randomUUID(),
-                "restore:" + UUID.randomUUID() + ":NEWER",
-                payload("found"),
-                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
-        raise(List.of(id));
-
-        assertThat(row(id)).containsEntry("restore_outcome", "NOT_DECODED");
-        restoreChecks().runDue();
-        assertThat(barrier.isUp()).isFalse();
     }
 
     @Test

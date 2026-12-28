@@ -17,7 +17,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The outbox backlog as gauges: actions that have not ended and that this build can decode, by kind and state, how long
+ * The outbox backlog as gauges: actions that have not ended and that this server can run, by kind and state, how long
  * the oldest due action of each kind has waited, and how long ago its oldest open action was admitted. It also measures
  * how long the oldest pending restore check has waited, and how many work-copy lanes wait for proof of an uncertain
  * write. A failed pass keeps the last values, so a
@@ -99,7 +99,7 @@ public class ActionBacklogSampler {
             Map<ActionKind, Map<ActionState, Long>> counts = new EnumMap<>(ActionKind.class);
             Map<ActionKind, Long> ages = new EnumMap<>(ActionKind.class);
             Map<ActionKind, Long> openAges = new EnumMap<>(ActionKind.class);
-            for (var row : actions.backlog(admission.json())) {
+            for (var row : actions.backlog(admission.disabled())) {
                 ActionKind kind = ActionKind.valueOf(row.getKind());
                 counts.computeIfAbsent(kind, ignored -> new EnumMap<>(ActionState.class))
                         .put(ActionState.valueOf(row.getState()), row.getActions());

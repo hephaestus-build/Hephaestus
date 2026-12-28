@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
@@ -89,11 +88,6 @@ class SlackJoinAdapter implements ActionAdapter {
     @Override
     public ActionKind kind() {
         return ActionKind.SLACK_JOIN;
-    }
-
-    @Override
-    public ActionVariants variants() {
-        return ActionVariants.one(SlackChannelJoin.class);
     }
 
     /** A join that ends has no way back, so it waits for the resume. */

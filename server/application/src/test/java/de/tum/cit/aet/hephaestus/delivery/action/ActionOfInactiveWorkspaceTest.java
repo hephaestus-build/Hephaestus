@@ -256,11 +256,6 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
             }
 
             @Override
-            public ActionVariants variants() {
-                return ActionVariants.one(ActionTestSupport.Untyped.class);
-            }
-
-            @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
             }

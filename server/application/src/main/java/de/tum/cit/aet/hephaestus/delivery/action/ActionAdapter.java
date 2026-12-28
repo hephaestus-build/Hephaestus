@@ -15,11 +15,10 @@ import tools.jackson.databind.JsonNode;
 public interface ActionAdapter {
     ActionKind kind();
 
-    /**
-     * The values of every discriminator that this adapter decodes, so that a row of a newer build with another value is
-     * left to that build. Declare {@link ActionVariants#one} when the payload names no variant.
-     */
-    ActionVariants variants();
+    /** Whether this server lacks the runtime for this action. */
+    default boolean disabled() {
+        return false;
+    }
 
     ActionResult execute(ActionAttempt attempt);
 

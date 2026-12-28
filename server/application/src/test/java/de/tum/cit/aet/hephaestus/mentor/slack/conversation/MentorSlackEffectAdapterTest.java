@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
@@ -931,7 +930,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldDeclineAllClaimsWithoutTheMentorRuntimeProof() {
-        assertThat(adapter().variants()).isSameAs(ActionVariants.none());
+        assertThat(adapter().disabled()).isTrue();
     }
 
     @Test

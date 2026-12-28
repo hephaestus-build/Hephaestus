@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
@@ -98,13 +97,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     record FoundReply(UUID questionId, String teamId, String channelId) implements RestoreFollowUp.Data {}
 
     SlackMessageAdapter adapter(ActionKind kind) {
-        var variants = switch (kind) {
-            case SLACK_POST -> ActionVariants.one(ConversationSlackReplies.Payload.class);
-            case SLACK_NOTICE -> ActionVariants.one(SlackNotice.class);
-            case SLACK_CONSENT -> ActionVariants.one(SlackConsentAnnouncement.class);
-            default -> throw new IllegalArgumentException(kind.name());
-        };
-        return new SlackMessageAdapter(kind, this, variants);
+        return new SlackMessageAdapter(kind, this);
     }
 
     @Override

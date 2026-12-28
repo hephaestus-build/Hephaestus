@@ -18,26 +18,10 @@ import org.springframework.data.repository.query.Param;
  * The compare-and-set statements of the outbox. Every time is the database clock, so replicas with drifting clocks
  * agree on a lease. Every write after a claim names the claim's epoch and changes nothing when another claim took the
  * row. The trigger {@code guard_agent_action} refuses what {@link ActionState} does not allow.
- *
- * <p>During a rolling update, a newer replica may write a row that this build cannot decode: a kind that it does not
- * declare, or a known kind with a variant that its adapter does not declare ({@link ActionVariants}). The executor's
- * claims, the reaper and the backlog gauges select only {@link #DECODABLE} rows, so such a row stays as it is. The
- * retention sweep reads ended rows, which have no payload, and takes {@link ActionKind#names()}. An undecodable row
- * still holds its lane: the statements that look for a blocker do not filter. A statement of one claimed attempt (id
- * and epoch), a lane withdrawal, an erasure and a read of one lane or of named keys do not filter. A lane read that
- * skipped a newer build's row would let its caller enqueue under that row's generation.
  */
 interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
-    /**
-     * Whether this build can decode the row, for a live row (it has a payload): the JSON path of its kind in
-     * {@code :decodable} ({@link ActionAdmission}) must select {@code {key, payload}}. A kind without a path, and a row
-     * that the path does not select, give no match.
-     */
-    String DECODABLE = """
-            jsonb_path_exists(jsonb_build_object('key', idempotency_key, 'payload', payload),
-              CAST(CAST(:decodable AS jsonb) ->> kind AS jsonpath), '{}', true)
-            """;
+    String ENABLED = "kind <> ALL(string_to_array(:disabled, ','))";
 
     String UNRESOLVED_WORK_WRITE = """
             state = 'UNCERTAIN' AND write_started_at IS NOT NULL AND uncertainty_resolution IS NULL
@@ -260,7 +244,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               UPDATE agent_action candidate
                  SET state = 'EXECUTING', lease_epoch = candidate.lease_epoch + 1, attempts = candidate.attempts + 1,
                      leased_until = clock_timestamp() + make_interval(secs => :lease), updated_at = clock_timestamp()
-               WHERE candidate.id = :id AND candidate.state = 'ADMITTED' AND\s""" + DECODABLE + """
+               WHERE candidate.id = :id AND candidate.state = 'ADMITTED' AND\s""" + ENABLED + """
                  AND\s""" + MaintenanceBarrier.LIFTED + """
                  AND\s""" + RestoreBarrier.DOWN + """
                  AND candidate.restore_outcome IS DISTINCT FROM 'PENDING'
@@ -273,7 +257,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                     + " FROM a",
             nativeQuery = true)
     Optional<ClaimRow> claimById(
-            @Param("id") UUID id, @Param("lease") long leaseSeconds, @Param("decodable") String decodable);
+            @Param("id") UUID id, @Param("lease") long leaseSeconds, @Param("disabled") String disabled);
 
     /** Takes the maintenance barrier for the transaction; false while a migration runs or waits. Reads no table. */
     @WorkspaceAgnostic("Reads a database-wide advisory lock and no table")
@@ -681,10 +665,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                        AS "oldestDueSeconds",
                    COALESCE(floor(max(EXTRACT(EPOCH FROM clock_timestamp() - created_at))), 0)::bigint
                        AS "oldestOpenSeconds"
-              FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND\s""" + DECODABLE + """
+              FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND\s""" + ENABLED + """
              GROUP BY kind, state
             """, nativeQuery = true)
-    List<BacklogRow> backlog(@Param("decodable") String decodable);
+    List<BacklogRow> backlog(@Param("disabled") String disabled);
 
     /** A check starts waiting at the later of the barrier's raise and the action's admission. */
     @WorkspaceAgnostic("Samples the pending restore checks of the whole instance")
@@ -710,7 +694,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             value = """
             WITH due AS (
               SELECT candidate.id FROM agent_action candidate
-               WHERE\s""" + DECODABLE + """
+               WHERE\s""" + ENABLED + """
                  AND\s""" + MaintenanceBarrier.LIFTED + """
                  AND\s""" + RestoreBarrier.DOWN + """
                  AND candidate.restore_outcome IS DISTINCT FROM 'PENDING'
@@ -739,7 +723,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("limit") int limit,
             @Param("lease") long leaseSeconds,
             @Param("atMostOnce") Collection<String> atMostOnceKinds,
-            @Param("decodable") String decodable);
+            @Param("disabled") String disabled);
 
     /**
      * Locks the claim in its workspace after its source answered. Instance actions have a null workspace. An action
@@ -859,9 +843,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     /** Locks an action that {@link #findStale} found, if it is still live. */
     @WorkspaceAgnostic("The reaper ends stale actions of every workspace")
     @Query(
-            value = LIVE + " WHERE id = :id AND state IN ('ADMITTED', 'EXECUTING') AND " + DECODABLE + " FOR UPDATE",
+            value = LIVE + " WHERE id = :id AND state IN ('ADMITTED', 'EXECUTING') AND " + ENABLED + " FOR UPDATE",
             nativeQuery = true)
-    Optional<LiveRow> lockLive(@Param("id") UUID id, @Param("decodable") String decodable);
+    Optional<LiveRow> lockLive(@Param("id") UUID id, @Param("disabled") String disabled);
 
     /**
      * Ends the action. An action that ends {@code DONE} under a pending restore check answers that check: the write is
@@ -959,7 +943,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("The reaper finds stale actions of every workspace")
     @Query(value = """
             SELECT id FROM agent_action
-             WHERE\s""" + DECODABLE + """
+             WHERE\s""" + ENABLED + """
                AND\s""" + RestoreBarrier.DOWN + """
                AND restore_outcome IS DISTINCT FROM 'PENDING'
                AND ((state = 'ADMITTED' AND expires_at <= clock_timestamp())
@@ -970,7 +954,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     List<UUID> findStale(
             @Param("atMostOnce") Collection<String> atMostOnceKinds,
-            @Param("decodable") String decodable,
+            @Param("disabled") String disabled,
             @Param("limit") int limit);
 
     /** Waits for an in-flight settlement before checking which scoped outcomes can be forgotten. */
@@ -990,22 +974,22 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     void deleteEndedByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
     /**
-     * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and
+     * Deletes ended actions after retention, except Slack outcomes needed by their conversation and
      * replay key. A reply that was taken back has no such conversation. The action of a report's issue stays with the
      * report, and after an erasure until an instance admin finished its step. Only a removal whose search showed that
-     * nothing is left goes. A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
+     * nothing is left goes.
      */
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying
     @Query(value = """
             DELETE FROM agent_action
              WHERE ended_at < clock_timestamp() - make_interval(days => :days)
-               AND kind IN (:kinds) AND (kind <> 'SLACK_POST' OR wanted = 'GONE')
+               AND (kind <> 'SLACK_POST' OR wanted = 'GONE')
                AND (kind <> 'FILE_ISSUE' OR COALESCE(wanted = 'GONE' AND stop_reason = 'ABSENT', false))
                AND NOT (""" + UNRESOLVED_WORK_WRITE + """
                )
             """, nativeQuery = true)
-    int deleteEndedBefore(@Param("days") int retentionDays, @Param("kinds") Collection<String> kinds);
+    int deleteEndedBefore(@Param("days") int retentionDays);
 
     @Modifying
     @Query(

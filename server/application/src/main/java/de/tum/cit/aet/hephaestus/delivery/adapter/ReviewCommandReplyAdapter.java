@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -87,11 +86,6 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     @Override
     public ActionKind kind() {
         return ActionKind.REVIEW_COMMAND_REPLY;
-    }
-
-    @Override
-    public ActionVariants variants() {
-        return ActionVariants.one(Payload.class);
     }
 
     private Optional<ScmCommentReplySink> sink(Payload payload) {

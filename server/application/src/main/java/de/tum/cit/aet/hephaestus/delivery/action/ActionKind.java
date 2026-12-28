@@ -7,8 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * What an action does in the outside world. The database CHECK lists the same names, and each kind has exactly one
- * {@link ActionAdapter}. A build selects only what its adapters declare ({@link ActionAdapter#variants()}): a row that a
- * newer build wrote under another kind or variant stays as it is, and still holds its lane.
+ * {@link ActionAdapter}.
  */
 public enum ActionKind {
     /**

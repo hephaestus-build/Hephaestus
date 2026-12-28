@@ -49,9 +49,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     Instant raise(@Param("raisedForRestorePoint") @Nullable Instant raisedForRestorePoint);
 
     /**
-     * Gives every live action the barrier and its first outcome, replacing an older barrier's. A row that this build
-     * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
-     * decoding test is NULL, not false, so it counts as undecodable explicitly. It locks the rows in id order, as a
+     * Gives every live action the barrier and its first outcome, replacing any earlier barrier. A disabled action
+     * does not hold the lift. The update locks the rows in id order, as a
      * claim does that moves the actions of an account, so the two never wait for each other in a cycle. The removal of a
      * Slack reply, and the correction and the removal of a comment on the work, repeat, although their kinds are checked
      * ({@link ActionKind#restoreScopeRule(Wanted, FeedbackSendAction)}). A withdrawn action can never have written, so
@@ -59,23 +58,21 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
-    @Query(
-            value = """
+    @Query(value = """
             WITH locked AS MATERIALIZED (
               SELECT id, (kind = 'SLACK_POST' AND wanted = 'GONE')
                        OR COALESCE(operation = 'RETRACT', false) AS repeats
                 FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND wanted <> 'NOT_SENT'
                ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
-                   restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
+                   restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.ENABLED + """
                      , false) THEN 'NOT_DECODED' WHEN locked.repeats THEN 'REPEATS' ELSE 'PENDING' END,
-                   check_after = CASE WHEN COALESCE(\s""" + AgentActionRepository.DECODABLE + """
+                   check_after = CASE WHEN COALESCE(\s""" + AgentActionRepository.ENABLED + """
                      , false) AND NOT locked.repeats THEN clock_timestamp() END,
                    check_leased_until = NULL, check_token = NULL, checks = 0
              FROM locked WHERE agent_action.id = locked.id
-            """,
-            nativeQuery = true)
-    int mark(@Param("heldSince") Instant heldSince, @Param("decodable") String decodable);
+            """, nativeQuery = true)
+    int mark(@Param("heldSince") Instant heldSince, @Param("disabled") String disabled);
 
     /**
      * Waits for a raise that is still marking actions. Lift's own statement then reads the marks: an UPDATE that waits
@@ -291,7 +288,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
                  AND (d.check_leased_until IS NULL OR d.check_leased_until <= clock_timestamp())
                  AND (d.state <> 'EXECUTING' OR d.leased_until <= clock_timestamp())
                  AND\s""" + MaintenanceBarrier.LIFTED + """
-                 AND\s""" + AgentActionRepository.DECODABLE + """
+                 AND\s""" + AgentActionRepository.ENABLED + """
                ORDER BY d.check_after, d.id
                LIMIT :limit
                FOR UPDATE OF d SKIP LOCKED)
@@ -309,7 +306,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             @Param("limit") int limit,
             @Param("lease") long leaseSeconds,
             @Param("check") Collection<String> checkKinds,
-            @Param("decodable") String decodable);
+            @Param("disabled") String disabled);
 
     /** Ends the checked action: its effect exists. A held lease of a normal attempt keeps it. */
     @WorkspaceAgnostic("Settles one check by its action and token")
