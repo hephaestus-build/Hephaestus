@@ -3,6 +3,8 @@
  * a default export, an async function. What the function returns is the result of the practice.
  */
 import type { z } from "zod";
+
+import type { result } from "./result.ts";
 import type { WorkViews } from "./work.ts";
 
 export type Json =
@@ -32,9 +34,12 @@ export interface Practice {
 	/** The only name of the practice in this review that a workflow sees: its slug. */
 	readonly key: string;
 	readonly name: string;
-	/** Name, person, criteria and what the practice does not cover. Put it into every prompt. */
+	/** Name, criteria and what the practice does not cover: only the author's words. Put it into every prompt. */
 	readonly text: string;
-	/** The person of the review in this work, such as the author of a pull request or a reviewer. Null for a scan. */
+	/**
+	 * The person of the review in this work, such as the author of a pull request or a reviewer. Null for a scan. The host
+	 * puts the name into the marked data of each prompt, never into the task.
+	 */
 	readonly person: { readonly role: string; readonly name: string } | null;
 	readonly sources: readonly { readonly kind: Source; readonly required: boolean }[];
 }
@@ -76,7 +81,10 @@ export interface Agent {
 	): Promise<z.output<S>>;
 }
 
-/** Waits for all, then throws the first error. */
+/**
+ * Waits for all, then throws the first error. Only this and `pipeline` have agents side by side: a second call while one
+ * of the same branch is open throws. So a review that starts again takes the same way.
+ */
 export type Parallel = <T>(thunks: readonly (() => Promise<T>)[]) => Promise<T[]>;
 
 /** Each item goes through the stages by itself. Waits for all, then throws the first error. */
@@ -99,17 +107,33 @@ export interface Pipeline {
  * Runs a workflow of the same version, one level deep, with the practice, sources, rights and limits of the caller. It
  * runs in the process of the caller: in a second one, all callers could hold every place and wait for each other.
  */
-export type CallWorkflow = <T = unknown>(
+export type CallWorkflow = <S extends z.ZodType = typeof result>(
 	name: string,
 	args?: Json,
-	options?: Pick<AgentOptions, "label" | "phase">,
-) => Promise<T>;
+	options?: Pick<AgentOptions, "label" | "phase"> & { schema?: S },
+) => Promise<z.output<S>>;
 
-/** Tokens to plan with. The numbers come from the journal, so a resumed review reads the same ones. */
+/**
+ * Asks about numbered items and gives each back with its one verdict: none is lost, doubled or merged. Without items, no
+ * agent runs. Items that do not fit one prompt go to several agents.
+ */
+export type DecideEach = <T extends Json, S extends z.ZodType>(
+	prompt: string,
+	items: readonly T[],
+	options: AgentOptions & { schema: S },
+) => Promise<{ item: T; verdict: z.output<S> }[]>;
+
+/** Splits items so that each group fits one prompt as `data`. */
+export type Batches = <T extends Json>(items: readonly T[]) => T[][];
+
+/** Tokens to plan with. The numbers do not depend on which agent was faster. */
 export interface Budget {
-	/** The share of this practice, frozen with the review. Null without a limit. The limit itself is the server's. */
+	/** The frozen share of this practice. Null without a limit. The limit itself is the server's. */
 	readonly total: number | null;
-	/** What the answered agents of this practice used. */
+	/**
+	 * What the answered agents used that this branch has waited for: its own, those before the branch began, and those of
+	 * each `parallel` and called workflow that it joined.
+	 */
 	spent: () => number;
 	/** Infinity without a limit. */
 	remaining: () => number;
