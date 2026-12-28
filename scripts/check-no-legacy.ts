@@ -108,6 +108,24 @@ function redirectOnlyRoute(
 		: undefined;
 }
 
+/** Review links in posted feedback, reports and workspace documentation keep their public addresses. */
+const publishedReviewLinks: Readonly<Record<string, string>> = {
+	"admin/practices/review.tsx": "/w/$workspaceSlug/reviews/settings",
+	"admin/practices/reviews/overview.tsx": "/w/$workspaceSlug/reviews",
+	"admin/practices/reviews_.$reviewId.report.tsx": "/w/$workspaceSlug/reviews/$reviewId",
+	"feedback.$itemId.tsx": "/w/$workspaceSlug/work/$itemId",
+};
+
+function postedReviewRedirect(file: string, source: string): boolean {
+	const parent = "webapp/src/routes/_authenticated/w/$workspaceSlug/";
+	const target = file.startsWith(parent)
+		? publishedReviewLinks[file.slice(parent.length)]
+		: undefined;
+	return (
+		target !== undefined && source.includes(`to: "${target}"`) && !source.includes("component:")
+	);
+}
+
 /**
  * A renamed workspace's old slug answers 308 with its current address for members. It is a current flow, not an old
  * path: the slug history keeps the old slug from every other workspace while the redirect exists.
@@ -203,7 +221,7 @@ export function findings(file: string, source: string, files: readonly string[] 
 			javaRedirects(file, source, add);
 		}
 		const routeRedirect = redirectOnlyRoute(file, source, files);
-		if (routeRedirect !== undefined) {
+		if (routeRedirect !== undefined && !postedReviewRedirect(file, source)) {
 			matches("route-alias", new RegExp(`\\b${routeRedirect}\\s*\\(`, "gu"));
 		}
 	}

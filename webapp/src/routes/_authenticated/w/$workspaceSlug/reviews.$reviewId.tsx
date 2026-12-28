@@ -107,9 +107,12 @@ function ReviewRoute() {
 							<InlineAdminPasskey />
 						</Section>
 					)}
-					{detail !== undefined && staff && detail.contentState === "SHOWN" && (
-						<AdminTrace path={path} review={detail} reads={reads} />
-					)}
+					{detail !== undefined &&
+						staff &&
+						detail.contentState === "SHOWN" &&
+						detail.audience.kind !== "PERSONAL" && (
+							<AdminTrace path={path} review={detail} reads={reads} />
+						)}
 					{detail?.kind === "SCAN" && staff && detail.contentState === "SHOWN" && (
 						<RepositoryReviewReport {...path} search={search} />
 					)}

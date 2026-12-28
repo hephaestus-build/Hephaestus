@@ -149,6 +149,7 @@ it("keeps an instance admin outside the workspace off own and technical reads", 
 it("reads an operational agent's answer when an admin opens its trace entry", async () => {
 	const operational = { ...reviewDetailCompleted, id: review.id };
 	const step = reviewStep("workflow[0].agent", {
+		id: "d7c78c21-f96e-4e48-96a8-07a67b530df1",
 		kind: "AGENT",
 		label: "Find the test command",
 		contents: "STORED",

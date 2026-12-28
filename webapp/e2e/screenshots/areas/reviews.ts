@@ -130,11 +130,12 @@ const staff = {
 } satisfies ReviewDetail;
 
 const repository = story.repositories[0];
+const commit = "1b67995341cce6e7c43914a5b74d91522030b0f3";
 const scan = {
 	...reviewDetailCompleted,
 	id: scanId,
 	item: {
-		id: "telemetry-service",
+		id: "300",
 		kind: "scm.repository",
 		provider: "GITHUB",
 		label: repository,
@@ -142,6 +143,8 @@ const scan = {
 	},
 	audience: { kind: "OPERATIONAL", teamProjectId: null },
 	kind: "SCAN",
+	itemVersion: commit,
+	reviewedVersion: { kind: "REPOSITORY_COMMIT", commit, ref: "main" },
 	versionKind: "REPOSITORY_COMMIT",
 	createdAt: minutesAgo(40),
 	completedAt: minutesAgo(39),
@@ -149,7 +152,11 @@ const scan = {
 	startedBy: null,
 	change: null,
 	coverage: [],
-	practices: [],
+	practices: staff.practices.map((entry) => ({
+		...entry,
+		practiceName: story.feedback.tests.practice.name,
+		practiceSlug: story.feedback.tests.practice.slug,
+	})),
 	feedbackAfterReview: null,
 	feedback: staff.feedback,
 	results: null,
@@ -275,7 +282,16 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${prefix}/practices/reviews/${scanId}/report`, () =>
 			admin
-				? HttpResponse.json({ ...COMPLETE_REPORT, reviewId: scanId, counts: EMPTY_COUNTS })
+				? HttpResponse.json({
+						...COMPLETE_REPORT,
+						reviewId: scanId,
+						counts: { ...EMPTY_COUNTS, files: 1, practiceItemPairs: 1, reviewed: 1, met: 1 },
+						recordedCounts: null,
+						requestedBy: null,
+						withheldReasons: [],
+						notReviewedReasons: [],
+						practices: [],
+					})
 				: unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/${scanId}/report/:list`, () =>
