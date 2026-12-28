@@ -6,7 +6,6 @@ import { detailStackKey } from "@/components/patterns/details/drawer/detail-stac
 
 import { RecordTable, RecordTableSkeleton } from "@/areas/reviews/practice-trace/RecordTable";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -17,7 +16,6 @@ import {
 	type CountLinks,
 	Marker,
 	PRACTICE_COUNT_COLUMNS,
-	COUNT_COLUMN,
 	type PracticeCountsTableProps,
 	rowCounts,
 	STACKED_FULL_WIDTH,
@@ -41,7 +39,6 @@ export function WorkspacePracticeCounts({
 	const columns = [
 		{ ...practice, label: "Practice", className: "@2xl:min-w-56 @2xl:w-2/5" },
 		{ ...results, label: "Results" },
-		{ label: OUTCOME_DEFS.MET.label, className: COUNT_COLUMN },
 		...otherColumns.filter(
 			({ label }) => label !== "Open" && (feedbackSupported || label !== "Feedback delivered"),
 		),

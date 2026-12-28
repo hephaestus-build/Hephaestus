@@ -31,7 +31,7 @@ export const PAGE_LABELS = {
 	"workspace-overview": "Overview",
 	"practice-reviews": reviews,
 	"all-reviews": `${reviews}: All reviews`,
-	"review-observations": `${reviews}: Observations`,
+	"review-observations": `${reviews}: Results`,
 	"review-problems": `${reviews}: Problems`,
 	"review-settings": `${reviews}: ${settings}`,
 	"sent-feedback": `${mentoring}: Feedback`,

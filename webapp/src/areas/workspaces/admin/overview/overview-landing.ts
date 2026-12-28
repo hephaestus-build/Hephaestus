@@ -1,11 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { getWorkspaceOverviewOptions } from "@/api/@tanstack/react-query/getWorkspaceOverview.gen";
-import { sectionIsOpen } from "@/components/patterns/page/section-folds";
+import { sectionIsOpen } from "@/components/patterns/page/section-fold-storage";
 import { isScmProvider } from "@/lib/provider/provider-terms";
 import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 
-import { overviewSetupSteps, workspaceSetupPreferenceKey } from "./overview-setup";
+import { workspaceSetupChecks, workspaceSetupPreferenceKey } from "./workspace-setup-checks";
 
 export async function workspaceSetupPending(
 	client: QueryClient,
@@ -34,6 +34,6 @@ export async function workspaceSetupPending(
 		.catch(() => undefined);
 	return (
 		(isScmProvider(provider) && overview?.reviews?.sourceReady === false) ||
-		overviewSetupSteps(overview).some(({ done }) => done === false)
+		Object.values(workspaceSetupChecks(overview)).includes(false)
 	);
 }

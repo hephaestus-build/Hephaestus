@@ -138,11 +138,19 @@ function feedbackStatus(
 		return "Server silent mode holds back feedback outside Hephaestus";
 	}
 	if (feedback.automatic === true) {
-		return feedback.workCopyEnabled === true
+		if (feedback.workCopyEnabled === undefined) {
+			return "Automatic";
+		}
+		return feedback.workCopyEnabled
 			? "Automatic, with a copy on the work"
 			: "Automatic · no copies on the work";
 	}
-	return feedback.onRequest === true ? "On request" : "Feedback is stopped";
+	if (feedback.onRequest === true) {
+		return "On request";
+	}
+	return feedback.automatic === false && feedback.onRequest === false
+		? "Feedback is stopped"
+		: undefined;
 }
 
 function modelStatus(models: NonNullable<WorkspaceOverview["models"]>) {
@@ -158,24 +166,31 @@ function modelStatus(models: NonNullable<WorkspaceOverview["models"]>) {
 	if (models.reviewUnavailable === true) {
 		return "An assigned review model is unavailable";
 	}
-	return (
-		models.reviewModel ??
-		(models.reviewReady === true ? "A review model is ready" : "No review model is ready")
-	);
+	if (models.reviewModel !== undefined) {
+		return models.reviewModel;
+	}
+	if (models.reviewReady !== undefined) {
+		return models.reviewReady ? "A review model is ready" : "No review model is ready";
+	}
 }
 
 function chatStatus(models: NonNullable<WorkspaceOverview["models"]>) {
 	if (models.chatUnavailable === true) {
 		return "An assigned chat model is unavailable";
 	}
-	return models.chatReady === true ? "A model is ready" : "No model is ready";
+	if (models.chatReady !== undefined) {
+		return models.chatReady ? "A model is ready" : "No model is ready";
+	}
 }
 
 function reviewStatus(reviews: NonNullable<WorkspaceOverview["reviews"]>) {
 	if (reviews.automatic === true) {
 		return reviews.onRequest === true ? "Automatic and on request" : "Automatic";
 	}
-	return reviews.onRequest === true ? "On request" : "Off";
+	if (reviews.onRequest === true) {
+		return "On request";
+	}
+	return reviews.automatic === false && reviews.onRequest === false ? "Off" : undefined;
 }
 
 function rowIssue(failed: boolean, inactive?: "stopped" | "setup") {

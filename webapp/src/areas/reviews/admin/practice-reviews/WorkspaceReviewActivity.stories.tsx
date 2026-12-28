@@ -71,10 +71,23 @@ export const SidebarAt1280 = meta.story({
 });
 
 export const DocumentsOnly = meta.story({
-	args: { feedbackSupported: false },
+	args: {
+		feedbackSupported: false,
+		timing: {
+			status: "ready",
+			stale: false,
+			timing: {
+				...practiceReviewTiming,
+				total: { count: 0, medianSeconds: null, p90Seconds: null },
+				totalShares: null,
+				totalSharesUnavailable: "NO_MEASURED_TIME",
+			},
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("region", { name: "Review time" })).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Results by outcome" })).toBeVisible();
+		await expect(canvas.queryByText(/No measured time to a comment/u)).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Feedback by delivery" })).toBeNull();
 		await expect(canvas.queryByRole("columnheader", { name: "Feedback delivered" })).toBeNull();
 	},

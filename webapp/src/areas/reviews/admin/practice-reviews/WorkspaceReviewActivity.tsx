@@ -64,6 +64,7 @@ export function WorkspaceReviewActivity({
 					)}
 					queue={queue}
 					timing={timing}
+					showCommentTimes={feedbackSupported}
 					finished={finishedInRange(overview, scope)}
 					label={rangeDef.label}
 					during={rangeDef.during}

@@ -24,7 +24,7 @@ import {
 	usePreviousReviewPeriod,
 	useSettleWhenReviewsFinish,
 } from "@/areas/reviews/hooks/use-practice-review-overview";
-import { workspaceSetupPreferenceKey } from "@/areas/workspaces/admin/overview/overview-setup";
+import { workspaceSetupPreferenceKey } from "@/areas/workspaces/admin/overview/workspace-setup-checks";
 import {
 	WorkspaceOverviewPage,
 	type WorkspaceOverviewState,

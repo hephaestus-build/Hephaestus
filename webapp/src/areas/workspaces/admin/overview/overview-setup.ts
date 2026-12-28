@@ -2,9 +2,7 @@ import type { WorkspaceOverview } from "@/api/types.gen";
 import type { WorkspaceSetupFacts } from "@/areas/workspaces/admin/settings/workspace-setup";
 import { getProviderTerms, isScmProvider } from "@/lib/provider/provider-terms";
 
-export function workspaceSetupPreferenceKey(reader: string | undefined, workspaceSlug: string) {
-	return reader === undefined ? undefined : `workspace-setup:${reader}:${workspaceSlug}`;
-}
+import { workspaceSetupChecks } from "./workspace-setup-checks";
 
 function sourceStep(overview: WorkspaceOverview | undefined, facts?: WorkspaceSetupFacts) {
 	const source = facts?.source;
@@ -30,6 +28,7 @@ export function overviewSetupSteps(
 	facts?: WorkspaceSetupFacts,
 	feedbackSupported = true,
 ) {
+	const checks = workspaceSetupChecks(overview);
 	return [
 		{
 			...sourceStep(overview, facts),
@@ -38,32 +37,15 @@ export function overviewSetupSteps(
 		{
 			label: "Choose a model and budget",
 			page: "workspace-ai-models",
-			done:
-				overview?.models &&
-				overview.models.reviewReady === true &&
-				overview.models.reviewNeedsBudget !== true,
+			done: checks.model,
 		},
-		{ label: "Choose practices", page: "practice-setup", done: overview?.practicesChosen },
-		{
-			label: "Turn on reviews",
-			page: "review-settings",
-			done:
-				overview?.reviews &&
-				(overview.reviews.automatic === true || overview.reviews.onRequest === true),
-		},
-		{
-			label: "Look at a first review",
-			page: "practice-reviews",
-			done: overview?.firstReviewAvailable,
-		},
+		{ label: "Choose practices", page: "practice-setup", done: checks.practices },
+		{ label: "Turn on reviews", page: "review-settings", done: checks.reviews },
+		{ label: "Look at a first review", page: "practice-reviews", done: checks.firstReview },
 		{
 			label: feedbackSupported ? "Choose how to send feedback" : "Check how reviews return results",
 			page: "review-settings",
-			done:
-				overview?.feedback &&
-				(!feedbackSupported ||
-					overview.feedback.automatic === true ||
-					overview.feedback.onRequest === true),
+			done: feedbackSupported ? checks.feedback : overview?.feedback && true,
 		},
 	] as const;
 }

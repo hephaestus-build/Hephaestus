@@ -89,6 +89,10 @@ export function WorkspaceConnectionSnapshot({
 									entry.noActionReason === "NOT_ENABLED",
 								);
 							const syncHealth = status?.activeJob == null ? status?.health : "SYNCING";
+							const eventsOnly =
+								status?.backfillSupported === false &&
+								status.lastEventProcessedAt !== undefined &&
+								status.lastSuccessfulSyncAt === undefined;
 							const health = problem === undefined ? syncHealth : "DEGRADED";
 							const repair = repairLinkLabel(entry.problem, entry.kind, entry.displayName);
 							return (
@@ -132,7 +136,7 @@ export function WorkspaceConnectionSnapshot({
 										)}
 									</ItemContent>
 									<ItemActions className="flex-wrap justify-end">
-										{health !== undefined && (
+										{health !== undefined && !(eventsOnly && health === "HEALTHY") && (
 											<WorkspaceConnectionHealthBadge
 												health={health}
 												synced={status?.lastSuccessfulSyncAt != null}

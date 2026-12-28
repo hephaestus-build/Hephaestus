@@ -15,6 +15,7 @@ export interface ReviewQueueCardProps {
 	label: string;
 	/** The range as words in a sentence: "in the last 30 days". */
 	during: string;
+	showCommentTimes?: boolean;
 	openReview?: ReviewQueueNowProps["openReview"];
 }
 
@@ -32,6 +33,7 @@ export function ReviewQueueCard({
 	label,
 	during,
 	openReview,
+	showCommentTimes,
 }: ReviewQueueCardProps) {
 	return (
 		<Card size="sm" className="w-full">
@@ -44,6 +46,7 @@ export function ReviewQueueCard({
 						<ReviewTimeCard
 							workspaceSlug={workspaceSlug}
 							state={timing}
+							showCommentTimes={showCommentTimes}
 							label={label}
 							during={during}
 							finished={finished}

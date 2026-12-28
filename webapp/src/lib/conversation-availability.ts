@@ -40,16 +40,3 @@ export function conversationNotice(
 		}
 	}
 }
-
-/**
- * Nothing the member can change brings Hephaestus here, so the navigation does not offer it: their data
- * was erased, or Hephaestus is unavailable to them and no AI choice has a conversation model ready either.
- */
-export function isConversationOutOfReach(preference: WorkspaceOnboarding): boolean {
-	const { conversationRefusal } = preference;
-	return (
-		conversationRefusal === "PERSON_ERASED" ||
-		(conversationRefusal === "UNAVAILABLE" &&
-			!preference.aiOptions.some((option) => option.conversationReady))
-	);
-}

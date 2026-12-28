@@ -274,8 +274,15 @@ export const NeedsALookFirst = meta.story({
 	},
 });
 
-/** A long name wraps in its cell, and the marker remains beside it. */
+/** A long name wraps with enough room for the badge below it at the sidebar width. */
 export const LongNamesAndMarkers = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="w-full max-w-[920px]">
+				<Story />
+			</div>
+		),
+	],
 	args: {
 		state: readyReviewOverview({
 			...MARKED_PRACTICES,
@@ -299,7 +306,11 @@ export const LongNamesAndMarkers = meta.story({
 			Number.parseFloat(getComputedStyle(name).lineHeight),
 		);
 		const marker = canvas.getByText("Mostly does not apply").closest("[data-marker]");
-		await expect(marker?.parentElement).toBe(name.parentElement);
+		await expect(name.getBoundingClientRect().width).toBeGreaterThan(100);
+		await expect(marker?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			name.getBoundingClientRect().bottom,
+		);
+		await expect(canvas.getByRole("columnheader", { name: "Met" })).toBeVisible();
 	},
 });
 

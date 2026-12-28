@@ -26,7 +26,6 @@ import {
 	usePublicPersonActivity,
 	usePublicPersonWork,
 } from "@/areas/work/hooks/use-public-person-activity";
-import { workspaceSetupPending } from "@/areas/workspaces/admin/overview/overview-landing";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { pageTitle } from "@/lib/page-title";
 import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
@@ -91,14 +90,18 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 				params.workspaceSlug,
 			);
 			if (hasMinimumWorkspaceRole(membership?.role, "ADMIN")) {
-				return {
-					signedIn: true,
-					adminLanding: {
-						reader: user.id,
-						providerType: member.providerType,
-						practicesEnabled: member.practicesEnabled,
-					},
-				};
+				const { workspaceSetupPending } =
+					await import("@/areas/workspaces/admin/overview/overview-landing");
+				if (
+					await workspaceSetupPending(
+						context.queryClient,
+						params.workspaceSlug,
+						user.id,
+						member.providerType,
+					)
+				) {
+					throw redirect({ to: "/w/$workspaceSlug/overview", params, replace: true });
+				}
 			}
 		}
 		// A workspace list that cannot be fetched is not proof of no access: the workspace gate under
@@ -123,25 +126,6 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 		// Cached entry must finish its current read before its observer can retain that scope.
 		staleReloadMode: "blocking",
 		handler: async ({ context, params, deps, location }): Promise<PublicActivityLoad> => {
-			if (context.adminLanding !== undefined) {
-				const { reader, providerType, practicesEnabled } = context.adminLanding;
-				if (
-					await workspaceSetupPending(
-						context.queryClient,
-						params.workspaceSlug,
-						reader,
-						providerType,
-					)
-				) {
-					throw redirect({ to: "/w/$workspaceSlug/overview", params, replace: true });
-				}
-				throw redirect({
-					to: practicesEnabled ? "/w/$workspaceSlug/practices" : "/w/$workspaceSlug/work",
-					params,
-					search: { ...location.search, view: "yours" },
-					replace: true,
-				});
-			}
 			const options = publicActivityOptions(params.workspaceSlug, deps);
 			const read = async (repo: string[] | undefined) =>
 				context.queryClient.query({

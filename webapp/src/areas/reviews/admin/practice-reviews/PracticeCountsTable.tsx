@@ -143,13 +143,14 @@ export const STACKED_FULL_WIDTH =
 	"@max-2xl:[&>td]:col-span-2! @max-2xl:[&>td]:col-start-1! @max-2xl:[&>td]:row-span-1!";
 
 export const PRACTICE_COUNT_COLUMNS: readonly RecordTableColumn[] = [
-	{ label: "Practice" },
+	{ label: "Practice", className: "@2xl:min-w-48" },
 	// Six columns of counts, each head at most two lines; the practice's name takes the rest.
 	{
 		label: "Results",
 		className: COUNT_COLUMN,
 		info: <ColumnInfo label="Results">{COLUMN_INFO.results}</ColumnInfo>,
 	},
+	{ label: MET, className: COUNT_COLUMN },
 	{
 		label: NOT_MET,
 		className: COUNT_COLUMN,
@@ -273,7 +274,16 @@ export function PracticeCountsTable({
 							No practice in this range matches these filters.
 						</span>
 					}
-					totals={totals && <TotalsRow totals={totals} links={links} />}
+					totals={
+						totals &&
+						state.status === "ready" && (
+							<TotalsRow
+								totals={totals}
+								links={links}
+								met={shownFigure(state.overview.results?.met ?? null)}
+							/>
+						)
+					}
 					footer={
 						<>
 							{notes.length > 0 && <TotalsNotes notes={notes} />}
@@ -412,13 +422,22 @@ export function CountCells({
  * The last row: every practice of the range, filtered or not, in the figures the tiles above show,
  * so the table and the tiles say the same.
  */
-function TotalsRow({ totals, links }: { totals: PracticeTotals; links?: CountLinks }) {
+function TotalsRow({
+	totals,
+	links,
+	met,
+}: {
+	totals: PracticeTotals;
+	links?: CountLinks;
+	met: ShownSum;
+}) {
 	return (
 		<TableRow variant="static" className={STACKED_FULL_WIDTH}>
 			<TableCell className="font-semibold">All practices</TableCell>
 			<CountCells
 				results={totals.results}
 				feedback={totals.feedback}
+				met={met}
 				className="font-semibold"
 				links={links}
 			/>
@@ -531,26 +550,29 @@ function PracticeCountsRow({
 				render: <DetailStackLink entry={practiceLevel(counts.practiceSlug)} single />,
 			}}
 		>
-			<TableCell className={cn(OPEN_ROW_BAR, "@2xl:w-full @2xl:max-w-0")}>
-				<span className="flex min-w-0 items-center gap-2">
-					{counts.group !== null && (
-						<GroupPill
-							size="sm"
-							slug={counts.group.slug}
-							name={counts.group.name}
-							icon={counts.group.icon}
-							color={counts.group.color}
-							srLabel
-						/>
-					)}
-					<span className="min-w-0 font-semibold wrap-anywhere whitespace-normal">
-						{counts.practiceName}
-					</span>
+			<TableCell className={cn(OPEN_ROW_BAR, "whitespace-normal @2xl:min-w-48")}>
+				<div className="space-y-1">
+					<div className="flex min-w-0 items-start gap-2">
+						{counts.group !== null && (
+							<GroupPill
+								size="sm"
+								slug={counts.group.slug}
+								name={counts.group.name}
+								icon={counts.group.icon}
+								color={counts.group.color}
+								srLabel
+							/>
+						)}
+						<span className="min-w-0 font-semibold wrap-anywhere whitespace-normal">
+							{counts.practiceName}
+						</span>
+					</div>
 					<Marker counts={counts} />
-				</span>
+				</div>
 			</TableCell>
 			<CountCells
 				{...rowCounts(counts)}
+				met={shownFigure(counts.results?.met ?? null)}
 				links={links && { ...links, scope: { ...links.scope, practiceSlug: counts.practiceSlug } }}
 			/>
 		</PracticeTableRow>
