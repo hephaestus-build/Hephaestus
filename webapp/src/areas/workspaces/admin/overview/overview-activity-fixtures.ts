@@ -16,6 +16,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { groupsOf } from "./resource-groups";
+import { mergeBreakdowns } from "./review-timeline";
 
 export type Phase = "new" | "first" | "busy" | "held" | "quiet" | "recovered" | "fault";
 const dayMs = 86_400_000;
@@ -41,7 +42,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 	};
 	let total = 0;
 	let results = 0;
-	let problems = 0;
+	let extraProblems = 0;
 	let feedback = 0;
 	let turns = 0;
 	let failed = 0;
@@ -81,7 +82,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		total += reviews;
 		results += produced;
 		if (produced > 0) {
-			problems += age % 4;
+			extraProblems += Number(age % 3 === 0);
 		}
 		feedback += sent;
 		turns += count;
@@ -158,6 +159,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		"chat.thread": threads,
 	};
 	const notMet = Math.floor(results / 3);
+	const problems = notMet + extraProblems;
 	const doesNotApply = Math.floor(results / 9);
 	const couldNotDetermine = Math.floor(results / 25);
 	overview.results = {
@@ -195,6 +197,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		unconfirmed: 0,
 	};
 	const activity: MentoringActivity = {
+		calibration: practiceTests(days),
 		asOf,
 		active: [],
 		turns,
@@ -306,20 +309,6 @@ function fillBreakdowns(overview: ReviewOverview) {
 	}
 }
 
-function mergeBreakdowns(rows: ReviewOverview["buckets"]) {
-	const combined: NonNullable<ReviewOverview["buckets"][number]["breakdown"]> = {};
-	for (const key of ["reviews", "results", "feedback", "workKinds"] as const) {
-		const sums: Record<string, number> = {};
-		for (const row of rows) {
-			for (const [name, count] of Object.entries(row.breakdown?.[key] ?? {})) {
-				sums[name] = (sums[name] ?? 0) + count;
-			}
-		}
-		combined[key] = sums;
-	}
-	return combined;
-}
-
 const split = (counts: Record<string, number | null>) => {
 	const entries = Object.entries(counts)
 		.flatMap(([key, count]) =>
@@ -334,3 +323,26 @@ const split = (counts: Record<string, number | null>) => {
 		return chunk;
 	};
 };
+
+function practiceTests(days: WorkspaceRunDay[]): MentoringActivity["calibration"] {
+	const runs = days.filter((day) => day.operation === "CALIBRATION");
+	const tests = runs.reduce((n, r) => n + r.amount, 0);
+	const testing = runs.filter((day) => day.state === "LEASED").reduce((n, r) => n + r.amount, 0);
+	const pairs = Math.floor(tests / 2);
+	return tests > 0
+		? [
+				{
+					practiceSlug: "thin-controllers",
+					practiceName: "Thin controllers",
+					queued: 0,
+					running: testing,
+					complete: tests - testing,
+					failed: 0,
+					partial: 0,
+					cancelled: 0,
+					savedCases: Math.ceil(pairs / 2),
+					comparisons: pairs,
+				},
+			]
+		: [];
+}

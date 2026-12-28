@@ -91,33 +91,27 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 						since={group.startedAt}
 						asOf={asOf}
 						details={
-							<>
-								<p className="text-sm">
-									Tests on saved work send no feedback and leave live results and standing
-									unchanged.
-								</p>
-								<ul className="divide-y">
-									{group.tests.map((test, i) => (
-										<li
-											className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2"
-											key={test.startedAt.toISOString() + i}
-										>
-											<span>Test {i + 1}</span>
-											<span className="capitalize">{test.state.toLowerCase()}</span>
-											<span>{delayLabel(test.hold)}</span>
-											<RunFacts run={test} />
-											<span className="ml-auto tabular-nums">
-												{durationText(
-													Math.max(
-														0,
-														(test.completedAt ?? asOf).getTime() - test.startedAt.getTime(),
-													) / 1000,
-												)}
-											</span>
-										</li>
-									))}
-								</ul>
-							</>
+							<ul className="divide-y">
+								{group.tests.map((test, i) => (
+									<li
+										className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2"
+										key={test.startedAt.toISOString() + i}
+									>
+										<span>Test {i + 1}</span>
+										<span className="capitalize">{test.state.toLowerCase()}</span>
+										<span>{delayLabel(test.hold)}</span>
+										<RunFacts run={test} />
+										<span className="ml-auto tabular-nums">
+											{durationText(
+												Math.max(
+													0,
+													(test.completedAt ?? asOf).getTime() - test.startedAt.getTime(),
+												) / 1000,
+											)}
+										</span>
+									</li>
+								))}
+							</ul>
 						}
 					>
 						{group.tests.length} {group.tests.length === 1 ? "test" : "tests"} on saved work

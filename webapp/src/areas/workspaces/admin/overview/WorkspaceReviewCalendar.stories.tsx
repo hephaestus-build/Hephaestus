@@ -3,7 +3,10 @@ import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
-import { readyReviewOverview } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import {
+	readyReviewOverview,
+	quietPracticeReviewOverview,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 
 import { activityPeriod } from "./overview-activity-fixtures";
 import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
@@ -72,5 +75,54 @@ export const DailyBreakdown = meta.story({
 		await expect(params.get("from")).toBe(params.get("to"));
 		await expect(params.get("utcDates")).toBe("true");
 		await userEvent.unhover(day);
+	},
+});
+
+/** A comparison runs each version separately. Its saved case is counted once. */
+export const Calibration = meta.story({
+	args: {
+		state: readyReviewOverview(quietPracticeReviewOverview),
+		activity: {
+			...period.activity,
+			turns: 0,
+			knownParticipants: 0,
+			days: [],
+			calibration: [
+				{
+					practiceSlug: "thin-controllers",
+					practiceName: "Thin controllers",
+					savedCases: 1,
+					comparisons: 1,
+					running: 1,
+					queued: 0,
+					complete: 1,
+					cancelled: 0,
+					failed: 0,
+					partial: 0,
+				},
+				{
+					practiceSlug: "errors-carry-context",
+					practiceName: "Errors carry context",
+					savedCases: 0,
+					comparisons: 0,
+					running: 0,
+					queued: 0,
+					complete: 0,
+					cancelled: 0,
+					failed: 1,
+					partial: 0,
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("1 saved case")).toBeVisible();
+		await expect(canvas.getByText("1 comparison")).toBeVisible();
+		await expect(canvas.getByText("2 tests")).toBeVisible();
+		await expect(canvas.getByText("1 failed")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Thin controllers" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("/admin/practices"),
+		);
 	},
 });

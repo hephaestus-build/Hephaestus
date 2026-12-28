@@ -25,7 +25,14 @@ beforeAll(
 beforeEach(() => {
 	server.use(
 		http.get("*/workspaces/acme/overview/mentoring", () =>
-			HttpResponse.json({ asOf: new Date(), turns: 1, knownParticipants: 1, days: [], active: [] }),
+			HttpResponse.json({
+				asOf: new Date(),
+				turns: 1,
+				knownParticipants: 1,
+				calibration: [],
+				days: [],
+				active: [],
+			}),
 		),
 		http.get("*/workspaces/acme/practice-trials/comparisons/active", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/llm/usage/period", () =>
@@ -170,6 +177,7 @@ it("reads the same period for turns and spend and opens test statistics without 
 				asOf: startedAt,
 				turns: 1,
 				knownParticipants: 1,
+				calibration: [],
 				days: [],
 				active: [
 					{

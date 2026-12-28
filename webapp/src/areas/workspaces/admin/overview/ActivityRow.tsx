@@ -1,74 +1,13 @@
 import { cn } from "cn";
-import { millisecondsInDay } from "date-fns/constants";
+
 import { ArrowDownIcon, ArrowUpIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode, ReactElement } from "react";
-import type { ReviewOverview, MentoringActivity, PeriodUsage } from "@/api/types.gen";
+
 import { BucketBars, type BucketBarsProps } from "@/components/patterns/metrics/BucketBars";
-import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-
-export type Timeline = Pick<ReviewOverview, "bucket" | "from" | "to"> & {
-	buckets: { start: Date }[];
-};
-
-/** The all-time review query starts at the first review. Calls and turns can predate it. */
-export function runTimeline(
-	overview: ReviewOverview | undefined,
-	activity: MentoringActivity | undefined,
-	usage: PeriodUsage | undefined,
-	scope: { from?: Date; to?: Date },
-): Timeline | undefined {
-	const to = overview?.to ?? scope.to ?? activity?.asOf ?? usage?.to;
-	if (!to) {
-		return undefined;
-	}
-	let from = scope.from ?? to;
-	if (!scope.from) {
-		for (const rows of [activity?.days ?? [], usage?.models ?? []]) {
-			for (const row of rows) {
-				if (row.day < from) {
-					from = row.day;
-				}
-			}
-		}
-	}
-	if (overview && from >= overview.from) {
-		return overview;
-	}
-	if (from >= to) {
-		return undefined;
-	}
-	const days = (to.getTime() - from.getTime()) / millisecondsInDay;
-	const timeline: Timeline = { from, to, bucket: "DAY", buckets: [] };
-	const start = new Date(from);
-	if (days > 184) {
-		timeline.bucket = "MONTH";
-		start.setUTCDate(1);
-	} else if (days > 31) {
-		timeline.bucket = "WEEK";
-		start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
-	}
-	for (let date = start; date < to; date = utcBucketWindow(date, timeline.bucket).to) {
-		timeline.buckets.push({ start: date });
-	}
-	return timeline;
-}
-
-export function byDate<T extends { day: Date }>(
-	timeline: Timeline,
-	rows: T[],
-	measure: (rows: T[]) => number | null,
-) {
-	return timeline.buckets.map(({ start }) => {
-		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
-		return {
-			start: start.getTime(),
-			count: measure(rows.filter(({ day }) => day >= from && day < to)),
-		};
-	});
-}
+import type { Timeline } from "./review-timeline";
 
 interface ActivityRowProps {
 	icon: LucideIcon;
@@ -78,6 +17,7 @@ interface ActivityRowProps {
 	comparison?: { current: number; prior: number; period: string };
 	accessory?: ReactNode;
 	layout?: "column" | "row";
+	scaleMax?: number;
 	timeline?: Timeline;
 	rows?: BucketBarsProps["rows"];
 	linkFor?: BucketBarsProps["linkFor"];
@@ -94,6 +34,7 @@ export function ActivityRow({
 	comparison,
 	accessory,
 	layout = "row",
+	scaleMax,
 	timeline,
 	rows,
 	linkFor,
@@ -110,16 +51,24 @@ export function ActivityRow({
 	const Direction = change !== undefined && change > 0 ? ArrowUpIcon : ArrowDownIcon;
 	const format = formatValue ?? String;
 	const column = layout === "column";
+	const showTrend = timeline !== undefined && rows !== undefined && rows.length > 1;
 	return (
 		<div
 			className={cn(
 				"min-w-0 text-sm tabular-nums",
-				column
-					? "@container space-y-3"
-					: "grid items-center gap-x-6 gap-y-2 py-4 @3xl:grid-cols-[13rem_minmax(0,1fr)_minmax(0,1.45fr)]",
+				column ? "@container space-y-3" : "grid items-center gap-x-6 gap-y-3 py-5",
+				!column &&
+					(showTrend
+						? "@4xl:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1.45fr)]"
+						: "@4xl:grid-cols-[11rem_minmax(0,1fr)]"),
 			)}
 		>
-			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+			<div
+				className={cn(
+					"flex flex-wrap items-center gap-x-3 gap-y-1",
+					!column && "@4xl:flex-col @4xl:items-start @4xl:gap-y-0.5",
+				)}
+			>
 				<h3 className="flex items-center gap-2 font-semibold">
 					{link ? (
 						<InlineLink tone="action" render={link}>
@@ -149,11 +98,14 @@ export function ActivityRow({
 							</Tooltip>
 						)}
 				</div>
-				{accessory != null && <div className="ms-auto">{accessory}</div>}
+				{accessory != null && (
+					<div className={cn("ms-auto", !column && "@4xl:ms-0")}>{accessory}</div>
+				)}
 			</div>
-			<div className="min-w-0 empty:hidden @3xl:empty:block">
-				{timeline && rows && rows.length > 1 && (
+			{showTrend && (
+				<div className="min-w-0">
 					<BucketBars
+						scaleMax={scaleMax}
 						name={label}
 						bucket={timeline.bucket}
 						span={timeline}
@@ -164,9 +116,9 @@ export function ActivityRow({
 						inspectable
 						formatValue={formatValue}
 					/>
-				)}
-			</div>
-			<div className="min-w-0 space-y-1.5">{children}</div>
+				</div>
+			)}
+			<div className="@container min-w-0 space-y-2">{children}</div>
 		</div>
 	);
 }

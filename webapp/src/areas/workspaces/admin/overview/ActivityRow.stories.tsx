@@ -1,5 +1,6 @@
 import { WorkflowIcon } from "lucide-react";
 import preview from "#.storybook/preview";
+import { Spinner } from "@/components/ui/spinner";
 import { ActivityRow } from "./ActivityRow";
 import { activityPeriod } from "./overview-activity-fixtures";
 
@@ -15,7 +16,11 @@ const meta = preview.meta({
 			start: start.getTime(),
 			count: reviews,
 		})),
-		children: "1 running",
+		children: (
+			<span className="inline-flex items-center gap-1.5">
+				<Spinner className="size-3.5" />1 running
+			</span>
+		),
 	},
 	decorators: [
 		(Story) => (

@@ -674,7 +674,14 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				}),
 			),
 			http.get(`${ws}/overview/mentoring`, () =>
-				HttpResponse.json({ asOf: NOW, turns: 0, knownParticipants: 0, active: [], days: [] }),
+				HttpResponse.json({
+					asOf: NOW,
+					turns: 0,
+					knownParticipants: 0,
+					calibration: [],
+					active: [],
+					days: [],
+				}),
 			),
 			http.get(`${ws}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
 			http.get(`${ws}/llm/usage/period`, () =>
@@ -799,6 +806,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				asOf: NOW,
 				turns: 12,
 				knownParticipants: 6,
+				calibration: [],
 				active: [],
 				days: [
 					{

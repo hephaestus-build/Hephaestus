@@ -126,7 +126,7 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.queryByText("Setup complete")).toBeNull();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "25 problems" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "32 problems" })).toBeVisible();
 		await expect(canvas.getByText("63 runs")).toBeVisible();
 		await expect(canvas.getByText("20 for feedback")).toBeVisible();
 		await expect(canvas.getByText("43 in conversations")).toBeVisible();
@@ -145,6 +145,13 @@ export const FullOverview = meta.story({
 		await expect(heldSearch.get("from")).toBe(new URL(github.href).searchParams.get("from"));
 		await expect(canvas.queryByText("Recent comments")).toBeNull();
 		await expect(canvas.getByRole("list", { name: "Test outcomes" })).toBeVisible();
+		await expect(canvas.getByText("10 tests")).toBeVisible();
+		await expect(canvas.getByText("5 comparisons")).toBeVisible();
+		await expect(canvas.getByText("3 saved cases")).toBeVisible();
+		const practice = canvas.getByRole<HTMLAnchorElement>("link", { name: "Thin controllers" });
+		await expect(new URL(practice.href).searchParams.get("detail")).toContain(
+			"practice:thin-controllers",
+		);
 		await expect(canvas.getByRole("list", { name: "Preparation outcomes" })).toBeVisible();
 		const turn = canvas.getByRole("button", { name: /Mentoring turn details/u });
 		await userEvent.click(turn);

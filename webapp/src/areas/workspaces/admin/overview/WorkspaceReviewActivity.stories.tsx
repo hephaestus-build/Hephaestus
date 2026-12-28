@@ -67,6 +67,7 @@ export const Empty = meta.story({
 				active: [],
 				turns: 0,
 				knownParticipants: 0,
+				calibration: [],
 			},
 		},
 		usage: EmptyUsage.composed.args.usage,
@@ -167,6 +168,7 @@ export const BeforeFirstReview = meta.story({
 			status: "ready",
 			activity: {
 				...period.activity,
+				calibration: [],
 				days: period.activity.days.filter((d) => d.operation === "TURN"),
 			},
 		},

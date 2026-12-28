@@ -20,7 +20,7 @@ import type {
 } from "@/areas/reviews/admin/practice-reviews/review-states";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
 import { utcDayWindow } from "@/lib/date-range-search";
-import { runTimeline } from "./ActivityRow";
+import { runTimeline } from "./review-timeline";
 import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 export interface WorkspaceReviewActivityProps {
@@ -77,6 +77,7 @@ export function WorkspaceReviewActivity({
 		) &&
 		mentoring.status === "ready" &&
 		mentoring.activity.days.length === 0 &&
+		mentoring.activity.calibration.length === 0 &&
 		usage.status === "ready" &&
 		usage.usage.models.length === 0 &&
 		!usage.usage.partialHistory;

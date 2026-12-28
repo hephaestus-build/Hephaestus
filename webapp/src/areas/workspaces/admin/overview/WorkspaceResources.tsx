@@ -22,8 +22,9 @@ import {
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
-import { ActivityRow, byDate, type Timeline } from "./ActivityRow";
+import { ActivityRow } from "./ActivityRow";
 import { groupsOf } from "./resource-groups";
+import { byDate, type Timeline } from "./review-timeline";
 import { runStopLabel } from "./run-outcomes";
 
 export type UsageState = PanelState<{ usage: PeriodUsage }>;

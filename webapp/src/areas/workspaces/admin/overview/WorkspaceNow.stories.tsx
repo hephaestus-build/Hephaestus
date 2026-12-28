@@ -18,7 +18,7 @@ const meta = preview.meta({
 		queue: { status: "ready", queue: idleReviewQueue },
 		mentoring: {
 			status: "ready",
-			activity: { asOf, active: [], turns: 0, knownParticipants: 0, days: [] },
+			activity: { asOf, active: [], turns: 0, knownParticipants: 0, calibration: [], days: [] },
 		},
 		comparisons: { status: "ready", comparisons: [] },
 	},
@@ -83,6 +83,7 @@ export const InProgress = meta.story({
 				asOf,
 				turns: 1,
 				knownParticipants: 1,
+				calibration: [],
 				days: [
 					{
 						day: new Date(`${asOf.toISOString().slice(0, 10)}T00:00:00Z`),
@@ -129,6 +130,7 @@ export const InProgress = meta.story({
 		toggle.focus();
 		await userEvent.keyboard("{Enter}");
 		await expect(await canvas.findByText("Test 2")).toBeVisible();
+		await expect(canvas.queryByText(/leave live results/u)).toBeNull();
 		await userEvent.keyboard("{Enter}");
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 	},
