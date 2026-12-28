@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
 import type { PaginationLinks } from "@/components/ui/pagination";
 import type { LoadState } from "@/lib/panel-state";
 
@@ -15,6 +16,16 @@ import { InlineLink } from "@/components/ui/inline-link";
 import type { WorkspaceRole } from "@/lib/workspace-roles";
 
 interface WorkspaceMembersPageProps {
+	invitation?:
+		| { status: "loading" }
+		| { status: "error"; retry: () => void }
+		| {
+				status: "ready";
+				pending: boolean;
+				copy?: (() => void) | undefined;
+				replace: () => void;
+				revoke: () => void;
+		  };
 	workspaceSlug: string;
 	members: WorkspaceMemberRow[];
 	rowCount: number;
@@ -40,6 +51,7 @@ interface WorkspaceMembersPageProps {
 }
 
 export function WorkspaceMembersPage({
+	invitation,
 	workspaceSlug,
 	members,
 	rowCount,
@@ -85,6 +97,52 @@ export function WorkspaceMembersPage({
 					</>
 				}
 			/>
+			{invitation && (
+				<section className="space-y-2 rounded-lg border p-4" aria-label="Workspace invitation">
+					<h2 className="font-medium">Invite people</h2>
+					{invitation.status === "loading" && <p role="status">Loading invitation…</p>}
+					{invitation.status === "error" && (
+						<>
+							<p>We could not load the invitation.</p>
+							<Button variant="outline" onClick={invitation.retry}>
+								Retry invitation
+							</Button>
+						</>
+					)}
+					{invitation.status === "ready" && (
+						<>
+							<p className="text-sm text-muted-foreground">
+								Anyone who signs in with the link can join as a member. Links expire after 30 days.
+								Replacing a link stops the old one and lets people you removed join with the new
+								one.
+							</p>
+							<div className="flex flex-wrap gap-2">
+								{invitation.copy && (
+									<Button disabled={invitation.pending} onClick={invitation.copy}>
+										Copy link
+									</Button>
+								)}
+								<Button
+									disabled={invitation.pending}
+									variant="outline"
+									onClick={invitation.replace}
+								>
+									{invitation.copy ? "Replace link" : "Create invitation link"}
+								</Button>
+								{invitation.copy && (
+									<Button
+										disabled={invitation.pending}
+										variant="outline"
+										onClick={invitation.revoke}
+									>
+										Revoke link
+									</Button>
+								)}
+							</div>
+						</>
+					)}
+				</section>
+			)}
 			{state.status === "error" ? (
 				<QueryErrorAlert title="We could not load members" {...state} />
 			) : (

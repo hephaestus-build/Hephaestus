@@ -11,7 +11,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "workspace_join_link", uniqueConstraints = @UniqueConstraint(name = "uk_workspace_join_link_token", columnNames = "token"))
+@Table(
+        name = "workspace_join_link",
+        uniqueConstraints = @UniqueConstraint(name = "uk_workspace_join_link_token", columnNames = "token"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class WorkspaceJoinLink {

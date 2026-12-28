@@ -73,13 +73,13 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
      */
     record AppointOwner(Owners owners, boolean active) implements Wish {}
 
-    /** The person joins by their own act, through the link of a project team. */
+    /** The person joins by their own act, through a workspace invitation. */
     record JoinByLink() implements Wish {}
 
     /** Hephaestus makes the membership itself, such as the first owner's. */
     record Create(WorkspaceRole role) implements Wish {}
 
-    /** An admin takes a provider's roster over into a project team, and the people on it join the workspace. */
+    /** A tool's roster, such as the Slack one, names the person. */
     record AdmitFromRoster(Account.Status account) implements Wish {}
 
     /**

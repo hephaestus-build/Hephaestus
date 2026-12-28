@@ -36,6 +36,7 @@ erDiagram
         BOOLEAN never_joined "NOT NULL"
         TIMESTAMPTZ get_started_hidden_at
         TIMESTAMPTZ last_left_at
+        TIMESTAMPTZ blocked_join_link_at
     }
 
     PublicActivityPolicy {
@@ -52,9 +53,9 @@ erDiagram
 
     Workspace {
         BIGINT id PK
-        VARCHAR(120) account_login "NOT NULL"
+        VARCHAR(120) account_login
         BIGINT organization_id FK,UK
-        VARCHAR(10) account_type "NOT NULL"
+        VARCHAR(10) account_type
         TIMESTAMPTZ created_at "NOT NULL"
         VARCHAR(120) display_name "NOT NULL"
         VARCHAR(64) slug UK "NOT NULL"
@@ -80,6 +81,13 @@ erDiagram
         TIMESTAMPTZ closing_at
         TIMESTAMPTZ erase_after
         TIMESTAMPTZ deletion_requested_at
+    }
+
+    WorkspaceJoinLink {
+        BIGINT workspace_id PK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(43) token UK "NOT NULL"
     }
 
     WorkspaceOnboardingSetting {

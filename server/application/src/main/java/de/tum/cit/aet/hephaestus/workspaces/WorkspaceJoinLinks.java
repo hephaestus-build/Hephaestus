@@ -27,10 +27,18 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
     private final MembershipAudit audit;
     private final Removals removals;
 
-    public record WorkspaceJoinLinkDTO(boolean available, @Nullable String token, @Nullable Instant expiresAt) {
-        @Override public String toString() { return "WorkspaceJoinLinkDTO[redacted]"; }
+    public record WorkspaceJoinLinkDTO(
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) boolean available,
+            @Nullable String token,
+            @Nullable Instant expiresAt) {
+        @Override
+        public String toString() {
+            return "WorkspaceJoinLinkDTO[redacted]";
+        }
     }
-    public record WorkspaceJoinPreviewDTO(String workspaceSlug, String displayName) {}
+
+    public record WorkspaceJoinPreviewDTO(@org.jspecify.annotations.NonNull String workspaceSlug, @org.jspecify.annotations.NonNull String displayName) {}
+
     record Invitation(Instant expiresAt) implements ConfigAuditSnapshot {}
 
     @Transactional(readOnly = true)
@@ -49,25 +57,37 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         links.replace(workspaceId, token);
         var link = links.current(workspaceId).orElseThrow();
-        audit.record(ConfigAuditEntry.created(ConfigAuditEntityType.WORKSPACE_TOKEN, workspaceId, workspaceId, new Invitation(link.getExpiresAt())));
+        audit.record(ConfigAuditEntry.created(
+                ConfigAuditEntityType.WORKSPACE_TOKEN, workspaceId, workspaceId, new Invitation(link.getExpiresAt())));
         return new WorkspaceJoinLinkDTO(true, token, link.getExpiresAt());
     }
 
     public void revoke(long workspaceId) {
         lock(workspaceId);
-        links.current(workspaceId).ifPresent(link -> audit.record(ConfigAuditEntry.deleted(
-                ConfigAuditEntityType.WORKSPACE_TOKEN, workspaceId, workspaceId, new Invitation(link.getExpiresAt()))));
+        links.current(workspaceId)
+                .ifPresent(link -> audit.record(ConfigAuditEntry.deleted(
+                        ConfigAuditEntityType.WORKSPACE_TOKEN,
+                        workspaceId,
+                        workspaceId,
+                        new Invitation(link.getExpiresAt()))));
         links.revoke(workspaceId);
     }
 
-    @Override public void deleteWorkspaceData(Long workspaceId) { links.revoke(workspaceId); }
+    @Override
+    public void deleteWorkspaceData(Long workspaceId) {
+        links.revoke(workspaceId);
+    }
 
     // The workspace lock serializes removal, link rotation, roster changes and concurrent joins.
     public WorkspaceJoinPreviewDTO open(String slug, long accountId, @Nullable String token, boolean join) {
         if (token == null || !TOKEN.matcher(token).matches()) throw refused();
-        long id = workspaces.findActiveIdBySlug(slug).orElseThrow(WorkspaceJoinLinks::refused).id();
+        long id = workspaces
+                .findActiveIdBySlug(slug)
+                .orElseThrow(WorkspaceJoinLinks::refused)
+                .id();
         var workspace = lock(id);
-        if (!slug.equals(workspace.getWorkspaceSlug()) || memberships.membersFollowProviderRoster(id)
+        if (!slug.equals(workspace.getWorkspaceSlug())
+                || memberships.membersFollowProviderRoster(id)
                 || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
                 || !links.admits(id, accountId, token)) throw refused();
         if (join) memberships.join(id, accountId);
@@ -75,7 +95,8 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
     }
 
     private Workspace lock(long id) {
-        return workspaces.findConnectableByIdForUpdate(id)
+        return workspaces
+                .findConnectableByIdForUpdate(id)
                 .filter(workspace -> !workspace.isPersonal() && WorkspaceAdmission.serves(workspace))
                 .orElseThrow(WorkspaceJoinLinks::refused);
     }

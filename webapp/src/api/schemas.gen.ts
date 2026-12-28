@@ -866,15 +866,7 @@ export const AdminWorkspaceViewSchema = {
 			type: "string",
 		},
 	},
-	required: [
-		"accountLogin",
-		"createdAt",
-		"displayName",
-		"hasOwner",
-		"id",
-		"status",
-		"workspaceSlug",
-	],
+	required: ["createdAt", "displayName", "hasOwner", "id", "status", "workspaceSlug"],
 } as const;
 
 export const AiChoiceSchema = {
@@ -4279,6 +4271,28 @@ export const CreateWorkspaceRequestSchema = {
 		},
 	},
 	required: ["accessToken", "accountLogin", "displayName", "kind", "workspaceSlug"],
+} as const;
+
+export const CreateWorkspaceWithoutSourceRequestSchema = {
+	type: "object",
+	properties: {
+		displayName: {
+			type: "string",
+			description: "Human-readable name of the workspace",
+			example: "My Workspace",
+			maxLength: 120,
+			minLength: 0,
+		},
+		workspaceSlug: {
+			type: "string",
+			description: "Non-reserved lowercase ASCII DNS label. Consecutive hyphens are prohibited.",
+			example: "my-workspace",
+			maxLength: 51,
+			minLength: 3,
+			pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$",
+		},
+	},
+	required: ["displayName", "workspaceSlug"],
 } as const;
 
 export const CurrentUserViewSchema = {
@@ -24427,7 +24441,6 @@ export const WorkspaceSchema = {
 		},
 	},
 	required: [
-		"accountLogin",
 		"boardReviewsEnabled",
 		"createdAt",
 		"displayName",
@@ -24559,6 +24572,43 @@ export const WorkspaceGroupSplitSchema = {
 	],
 } as const;
 
+export const WorkspaceJoinLinkSchema = {
+	type: "object",
+	properties: {
+		available: {
+			type: "boolean",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		token: {
+			type: "string",
+		},
+	},
+} as const;
+
+export const WorkspaceJoinPreviewSchema = {
+	type: "object",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+} as const;
+
+export const WorkspaceJoinRequestSchema = {
+	type: "object",
+	properties: {
+		token: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const WorkspaceListItemSchema = {
 	type: "object",
 	description: "Summary information about a workspace for list views",
@@ -24642,7 +24692,6 @@ export const WorkspaceListItemSchema = {
 		},
 	},
 	required: [
-		"accountLogin",
 		"createdAt",
 		"displayName",
 		"id",

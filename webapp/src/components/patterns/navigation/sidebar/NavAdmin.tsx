@@ -34,7 +34,7 @@ export interface NavAdminProps {
 	workspaceSlug: string;
 	isOwner?: boolean;
 	integrationKinds: readonly IntegrationCatalogEntry["kind"][];
-	scmProviderType?: "GITHUB" | "GITLAB";
+	scmProviderType?: "GITHUB" | "GITLAB" | null;
 }
 
 export function NavAdmin({
@@ -214,7 +214,7 @@ export function NavAdmin({
 							<span>Overview</span>
 						</SidebarMenuSubButton>
 					</SidebarMenuSubItem>
-					{integrationKinds.includes(scmKind) && (
+					{scmProviderType !== null && integrationKinds.includes(scmKind) && (
 						<SidebarMenuSubItem>
 							<SidebarMenuSubButton
 								isActive={onIntegrationsScm}

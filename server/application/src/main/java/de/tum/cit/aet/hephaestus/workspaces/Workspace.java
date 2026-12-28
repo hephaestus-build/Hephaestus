@@ -206,7 +206,8 @@ public class Workspace {
     }
 
     /** Builds an active team workspace. Public activity stays off until an admin turns it on. */
-    public static Workspace create(String slug, String displayName, @Nullable String accountLogin, @Nullable AccountType accountType) {
+    public static Workspace create(
+            String slug, String displayName, @Nullable String accountLogin, @Nullable AccountType accountType) {
         if ((accountLogin == null) != (accountType == null) || (accountLogin != null && accountLogin.isBlank())) {
             throw new IllegalArgumentException("Invalid workspace source account");
         }

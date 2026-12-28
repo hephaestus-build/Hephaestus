@@ -2,11 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLinkProps, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useRef, useState } from "react";
 import { z } from "zod";
+import { copyToClipboard } from "@/lib/clipboard";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
+	getWorkspaceJoinLinkOptions,
+	replaceWorkspaceJoinLinkMutation,
+	revokeWorkspaceJoinLinkMutation,
 	assignMemberRoleMutation,
 	followProviderRoleMutation,
 	getAllTeamsOptions,
@@ -172,6 +176,64 @@ function AdminMembersContainer() {
 	useQueryReadRefusal(teamsQueryOptions.queryKey, teamsQuery.isError, teamsQuery.error);
 
 	const queryClient = useQueryClient();
+	const linkPath = { workspaceSlug: params.workspaceSlug };
+	const linkOptions = getWorkspaceJoinLinkOptions({ path: linkPath });
+	const invitation = useQuery({
+		...linkOptions,
+		enabled: hasText(workspaceSlug),
+		gcTime: 0,
+		staleTime: 0,
+	});
+	const refreshLink = async () => queryClient.resetQueries({ queryKey: linkOptions.queryKey });
+	const replaceLink = useMutation({
+		...replaceWorkspaceJoinLinkMutation(),
+		gcTime: 0,
+		onSettled: refreshLink,
+		onError: (error) =>
+			toast.error("We could not confirm the new invitation.", {
+				description: problemDetailOf(error),
+			}),
+	});
+	const revokeLink = useMutation({
+		...revokeWorkspaceJoinLinkMutation(),
+		onSettled: refreshLink,
+		onError: (error) =>
+			toast.error("We could not confirm that the link was revoked.", {
+				description: problemDetailOf(error),
+			}),
+	});
+	function invitationState(): ComponentProps<typeof WorkspaceMembersPage>["invitation"] {
+		if (!hasText(workspaceSlug) || invitation.data?.available === false) {
+			return undefined;
+		}
+		if (invitation.isError) {
+			return {
+				status: "error",
+				retry: () => {
+					void invitation.refetch();
+				},
+			};
+		}
+		if (invitation.isPending) {
+			return { status: "loading" };
+		}
+		const { token } = invitation.data;
+		return {
+			status: "ready",
+			pending: replaceLink.isPending || revokeLink.isPending || invitation.isFetching,
+			copy:
+				token === undefined
+					? undefined
+					: () =>
+							copyToClipboard(
+								`${window.location.origin}/join/${encodeURIComponent(params.workspaceSlug)}#${token}`,
+								"Invitation link copied",
+							),
+			replace: () => replaceLink.mutate({ path: linkPath }),
+			revoke: () => revokeLink.mutate({ path: linkPath }),
+		};
+	}
+
 	const membersKey = listMembershipsQueryKey({
 		path: { workspaceSlug: workspaceSlug ?? "" },
 	});
@@ -347,6 +409,7 @@ function AdminMembersContainer() {
 	return (
 		<>
 			<WorkspaceMembersPage
+				invitation={invitationState()}
 				workspaceSlug={params.workspaceSlug}
 				members={members}
 				rowCount={membersQuery.data?.totalElements ?? 0}

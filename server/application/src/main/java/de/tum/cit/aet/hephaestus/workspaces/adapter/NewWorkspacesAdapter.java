@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import org.jspecify.annotations.Nullable;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +49,8 @@ public class NewWorkspacesAdapter implements NewWorkspaces {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public long createForPerson(String slug, String name, @Nullable String login, @Nullable AccountType type, long owner) {
+    public long createForPerson(
+            String slug, String name, @Nullable String login, @Nullable AccountType type, long owner) {
         if (!removals.holdForAccount(owner, Removals.AccountWrite.CONTENT)) {
             throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
         }

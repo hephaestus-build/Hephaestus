@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A person who joins a workspace by their own act through a team project join link, and who may do so. */
+/** A person who joins a workspace by their own act through a workspace join link, and who may do so. */
 @Service
 @RequiredArgsConstructor
 public class MembershipByLink {
@@ -32,27 +32,13 @@ public class MembershipByLink {
                 && provider.syncsMembers(workspaceId);
     }
 
-    /**
-     * The account, which has no current membership, joins the workspace by its own act through a team project join
-     * link: a new membership, or an ended one that comes back, as {@code MEMBER} with a role that a person decided. It
-     * is recorded as a created role. The membership is share-locked until the caller's transaction ends.
-     *
-     * <p>The caller holds the workspace share-locked, which every other membership change locks for update, so no
-     * removal, leave or sync runs beside it. Two joins of the same account make one membership. A former admin who
-     * comes back as {@code MEMBER} narrows a role, so the database raises the workspace's authority generation: that
-     * write waits for the other share holders of the workspace row, and two such joins at once can end in a deadlock
-     * that the database breaks.
-     *
-     * @return whether this call made the membership; false when a join beside it made it first
-     */
+    /** The caller holds the workspace for update. Existing members keep their roles. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean join(long workspaceId, long accountId) {
         var place = memberships
                 .findPlaceFacts(workspaceId, accountId)
                 .map(MembershipRepository.PlaceFacts::place)
                 .orElse(null);
-        // The caller holds the workspace share-locked, so another join of the account can commit after this read. Each
-        // write names in SQL what it expects, and the join that comes second writes nothing.
         boolean joined = new MembershipRequest(accountId, place, new MembershipRequest.JoinByLink()).answer()
                         instanceof MembershipRequest.Change(var after, var _)
                 && (memberships.insertJoinedByLink(

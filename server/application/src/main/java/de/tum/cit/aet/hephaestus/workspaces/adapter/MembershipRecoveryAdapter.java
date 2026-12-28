@@ -20,7 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 class MembershipRecoveryAdapter implements RestoredMemberships {
     private final MembershipRepository memberships;
     private final WorkspaceJoinLinkRepository links;
-    @Override public void forgetJoinLinks() { links.deleteAllLinks(); }
+
+    @Override
+    public void forgetJoinLinks() {
+        links.deleteAllLinks();
+    }
 
     @Override
     @Transactional

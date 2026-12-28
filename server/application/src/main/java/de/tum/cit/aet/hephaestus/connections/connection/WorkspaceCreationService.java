@@ -59,8 +59,11 @@ public class WorkspaceCreationService {
         return Objects.requireNonNull(transactions.execute(status -> {
             copies.holdForCapture();
             return workspaces.createForPerson(
-                    Objects.requireNonNull(request.workspaceSlug()), Objects.requireNonNull(request.displayName()),
-                    null, null, owner);
+                    Objects.requireNonNull(request.workspaceSlug()),
+                    Objects.requireNonNull(request.displayName()),
+                    null,
+                    null,
+                    owner);
         }));
     }
 

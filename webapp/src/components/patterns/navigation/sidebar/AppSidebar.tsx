@@ -134,7 +134,12 @@ export function AppSidebar({
 			<NavAdmin
 				workspaceSlug={administrationWorkspaceSlug}
 				integrationKinds={integrationKinds}
-				scmProviderType={administrationWorkspace.providerType === "GITLAB" ? "GITLAB" : "GITHUB"}
+				scmProviderType={
+					administrationWorkspace.providerType === "GITLAB" ||
+					administrationWorkspace.providerType === "GITHUB"
+						? administrationWorkspace.providerType
+						: null
+				}
 			/>
 		);
 	} else if (!workspacesLoading && administrationWorkspaceError !== undefined) {
@@ -185,7 +190,12 @@ export function AppSidebar({
 							isOwner={isOwner}
 							workspaceSlug={activeWorkspace.workspaceSlug}
 							integrationKinds={integrationKinds}
-							scmProviderType={activeWorkspace.providerType === "GITLAB" ? "GITLAB" : "GITHUB"}
+							scmProviderType={
+								activeWorkspace.providerType === "GITLAB" ||
+								activeWorkspace.providerType === "GITHUB"
+									? activeWorkspace.providerType
+									: null
+							}
 						/>
 					</>
 				)}

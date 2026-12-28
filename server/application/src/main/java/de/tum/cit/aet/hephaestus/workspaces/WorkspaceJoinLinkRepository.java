@@ -9,7 +9,10 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface WorkspaceJoinLinkRepository extends JpaRepository<WorkspaceJoinLink, Long> {
-    @Query(value = "SELECT * FROM workspace_join_link WHERE workspace_id = :workspaceId AND expires_at > clock_timestamp()", nativeQuery = true)
+    @Query(
+            value =
+                    "SELECT * FROM workspace_join_link WHERE workspace_id = :workspaceId AND expires_at > clock_timestamp()",
+            nativeQuery = true)
     Optional<WorkspaceJoinLink> current(@Param("workspaceId") long workspaceId);
 
     @Query(value = """
@@ -18,7 +21,8 @@ public interface WorkspaceJoinLinkRepository extends JpaRepository<WorkspaceJoin
             AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.workspace_id = l.workspace_id
                 AND m.account_id = :accountId AND m.blocked_join_link_at = l.created_at))
             """, nativeQuery = true)
-    boolean admits(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("token") String token);
+    boolean admits(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("token") String token);
 
     @Modifying
     @Query(value = """

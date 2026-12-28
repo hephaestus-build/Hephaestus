@@ -164,3 +164,5 @@ export const CurrentPageInSectionFolded = meta.story({
 		]);
 	},
 });
+
+export const WithoutGit = meta.story({ args: { scmProviderType: null } });

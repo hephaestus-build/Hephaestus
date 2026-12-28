@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import org.jspecify.annotations.Nullable;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /** Team workspaces that start with a token. Each write joins the transaction of its caller. */
 public interface NewWorkspaces {

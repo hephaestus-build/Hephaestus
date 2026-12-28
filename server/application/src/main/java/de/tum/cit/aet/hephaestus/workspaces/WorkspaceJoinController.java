@@ -24,18 +24,23 @@ public class WorkspaceJoinController {
     private final WorkspaceJoinLinks links;
 
     public record WorkspaceJoinRequestDTO(@Nullable String token) {
-        @Override public String toString() { return "WorkspaceJoinRequestDTO[redacted]"; }
+        @Override
+        public String toString() {
+            return "WorkspaceJoinRequestDTO[redacted]";
+        }
     }
 
     @PostMapping("/preview")
     @RateLimited(RateLimit.OPEN_REQUEST)
-    public WorkspaceJoinPreviewDTO previewWorkspaceJoin(@PathVariable String workspaceSlug, @RequestBody WorkspaceJoinRequestDTO request) {
+    public WorkspaceJoinPreviewDTO previewWorkspaceJoin(
+            @PathVariable String workspaceSlug, @RequestBody WorkspaceJoinRequestDTO request) {
         return links.open(workspaceSlug, CurrentAccount.requireId(), request.token(), false);
     }
 
     @PostMapping
     @RateLimited(RateLimit.OPEN_REQUEST)
-    public WorkspaceJoinPreviewDTO joinWorkspace(@PathVariable String workspaceSlug, @RequestBody WorkspaceJoinRequestDTO request) {
+    public WorkspaceJoinPreviewDTO joinWorkspace(
+            @PathVariable String workspaceSlug, @RequestBody WorkspaceJoinRequestDTO request) {
         return links.open(workspaceSlug, CurrentAccount.requireId(), request.token(), true);
     }
 }

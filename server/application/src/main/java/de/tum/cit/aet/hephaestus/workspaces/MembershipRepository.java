@@ -338,7 +338,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     Optional<PlaceFacts> findPlaceFacts(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     /**
-     * A new membership of an account that joins by its own act through a team project join link. A membership row that
+     * A new membership of an account that joins by its own act through a workspace join link. A membership row that
      * exists stays as it is.
      */
     @Modifying

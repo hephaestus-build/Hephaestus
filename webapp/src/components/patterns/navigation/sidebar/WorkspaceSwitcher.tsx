@@ -30,10 +30,11 @@ function WorkspaceIdentity({
 }) {
 	const name =
 		firstNonBlank(workspace?.displayName, workspace?.workspaceSlug) ?? "Select a workspace";
-	const login = workspace?.accountLogin.trim();
-	const image = workspace
-		? getWorkspaceAvatarUrl(workspace.providerType ?? "GITHUB", workspace.accountLogin)
-		: undefined;
+	const login = workspace?.accountLogin?.trim();
+	const image =
+		workspace?.providerType !== undefined && login !== undefined && login !== ""
+			? getWorkspaceAvatarUrl(workspace.providerType, login)
+			: undefined;
 	return (
 		<>
 			<Avatar aria-hidden size={compact ? "sm" : "default"}>

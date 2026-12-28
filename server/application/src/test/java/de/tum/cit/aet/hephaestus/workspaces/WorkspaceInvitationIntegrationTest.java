@@ -1,0 +1,150 @@
+package de.tum.cit.aet.hephaestus.workspaces;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinLinks.WorkspaceJoinLinkDTO;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String LINK = "/workspaces/{slug}/members/join-link";
+    private static final String JOIN = "/workspace-joins/{slug}";
+
+    @Autowired
+    private WebTestClient client;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MembershipRepository memberships;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private RestoredMemberships recovery;
+
+    private String slug;
+    private long workspaceId;
+    private long owner;
+    private long student;
+
+    @BeforeEach
+    void prepareCourse() {
+        slug = "design-" + UUID.randomUUID().toString().substring(0, 8);
+        var course = workspaces.save(Workspace.create(slug, "Design", null, null));
+        workspaceId = Objects.requireNonNull(course.getId());
+        owner = Objects.requireNonNull(persistAccount("Ada").getId());
+        student = Objects.requireNonNull(persistAccount("Alex").getId());
+        workspaceMembershipService.createMembership(course, owner, WorkspaceRole.OWNER);
+    }
+
+    @Test
+    void shouldRequireTheRightLinkAndAnExplicitJoinWithoutChangingExistingRoles() {
+        String token = replace();
+        open(slug, token, student, true)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.displayName")
+                .isEqualTo("Design");
+        assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspaceId, student))
+                .isEmpty();
+        var other = workspaces.save(Workspace.create("other-" + slug, "Another course", null, null));
+        open(other.getWorkspaceSlug(), token, student, false).expectStatus().isNotFound();
+        open(slug, "x".repeat(44), student, false).expectStatus().isNotFound();
+        open(slug, token, student, false).expectStatus().isOk();
+        open(slug, token, student, false).expectStatus().isOk();
+        open(slug, token, owner, false).expectStatus().isOk();
+        assertThat(workspaceMembershipService
+                        .getMembership(workspaceId, student)
+                        .getRole())
+                .isEqualTo(WorkspaceRole.MEMBER);
+        assertThat(workspaceMembershipService.getMembership(workspaceId, owner).getRole())
+                .isEqualTo(WorkspaceRole.OWNER);
+        client.get()
+                .uri(LINK, slug)
+                .headers(h -> h.setBearerAuth(auth(student)))
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+    }
+
+    @Test
+    void shouldLetALeaverReturnButRequireANewLinkAfterRemoval() {
+        String token = replace();
+        open(slug, token, student, false).expectStatus().isOk();
+        client.delete()
+                .uri("/workspaces/{slug}/members/me", slug)
+                .headers(h -> h.setBearerAuth(auth(student)))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+        open(slug, token, student, false).expectStatus().isOk();
+        client.delete()
+                .uri("/workspaces/{slug}/members/{id}", slug, student)
+                .headers(h -> h.setBearerAuth(auth(owner)))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+        open(slug, token, student, true).expectStatus().isNotFound();
+        open(slug, token, student, false).expectStatus().isNotFound();
+        String fresh = replace();
+        open(slug, token, student, false).expectStatus().isNotFound();
+        open(slug, fresh, student, false).expectStatus().isOk();
+    }
+
+    @Test
+    void shouldRefuseRevokedExpiredAndRestoredLinks() {
+        String token = replace();
+        client.delete()
+                .uri(LINK, slug)
+                .headers(h -> h.setBearerAuth(auth(owner)))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+        open(slug, token, student, false).expectStatus().isNotFound();
+        String expired = replace();
+        jdbc.update(
+                "UPDATE workspace_join_link SET created_at=now()-interval '31 days', expires_at=now()-interval '1 day' WHERE workspace_id=?",
+                workspaceId);
+        open(slug, expired, student, false).expectStatus().isNotFound();
+        String restored = replace();
+        recovery.forgetJoinLinks();
+        open(slug, restored, student, false).expectStatus().isNotFound();
+    }
+
+    private String replace() {
+        var link = client.post()
+                .uri(LINK, slug)
+                .headers(h -> h.setBearerAuth(auth(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(WorkspaceJoinLinkDTO.class)
+                .returnResult()
+                .getResponseBody();
+        return Objects.requireNonNull(Objects.requireNonNull(link).token());
+    }
+
+    private WebTestClient.ResponseSpec open(String target, String token, long account, boolean preview) {
+        return client.post()
+                .uri(preview ? JOIN + "/preview" : JOIN, target)
+                .headers(h -> h.setBearerAuth(auth(account)))
+                .bodyValue(Map.of("token", token))
+                .exchange();
+    }
+
+    private static String auth(long account) {
+        return "mock-jwt-member-" + account;
+    }
+}
