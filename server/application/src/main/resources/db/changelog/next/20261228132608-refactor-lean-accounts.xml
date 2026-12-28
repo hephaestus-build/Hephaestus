@@ -52,6 +52,6 @@ SET status = 'REVOKED', ended_at = CURRENT_TIMESTAMP
 WHERE status IN ('PENDING', 'APPROVED', 'ACTIVE')
   AND scopes ~ '(^| )(plans:read|plans:draft)( |$)';
         </sql>
-        <rollback><stop message="Restore the database backup taken before the upgrade to undo the grant revocations."/></rollback>
+        <rollback><stop>Restore the database backup taken before the upgrade to undo the grant revocations.</stop></rollback>
     </changeSet>
 </databaseChangeLog>
