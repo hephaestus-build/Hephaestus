@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.PositiveId;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
-import de.tum.cit.aet.hephaestus.platform.web.PositiveId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -35,6 +35,7 @@ public class PracticePageFeedbackController {
                     @RequestParam(required = false)
                     @Nullable
                     String practiceId) {
-        return feedback.getOwnPracticePageFeedback(workspace.id(), practiceId == null ? null : PositiveId.parse(practiceId));
+        return feedback.getOwnPracticePageFeedback(
+                workspace.id(), practiceId == null ? null : PositiveId.parse(practiceId));
     }
 }

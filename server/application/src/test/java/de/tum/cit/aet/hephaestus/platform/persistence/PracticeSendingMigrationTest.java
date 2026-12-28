@@ -37,7 +37,8 @@ class PracticeSendingMigrationTest {
             assertThat(PracticeMigrationFixture.column(database, """
                     SELECT feedback_mode || '/' || work_copy_enabled || '/' || sending_decided
                     FROM practice WHERE id IN (992121, 992401, 992402) ORDER BY id
-                    """)).containsExactly("AUTOMATIC/false/true", "AUTOMATIC/true/true", "OFF/false/true");
+                    """))
+                    .containsExactly("AUTOMATIC/false/true", "AUTOMATIC/true/true", "OFF/false/true");
 
             PracticeMigrationFixture.execute(database, "UPDATE practice SET sending_decided = false WHERE id = 992121");
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);

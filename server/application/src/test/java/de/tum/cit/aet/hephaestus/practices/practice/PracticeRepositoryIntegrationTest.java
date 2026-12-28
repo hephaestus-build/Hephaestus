@@ -488,7 +488,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(draftNow.state()).isEqualTo("DRAFT");
         assertThat(practice.state()).isEqualTo("ACTIVE");
         assertThat(draftNow.group()).isNull();
-        assertThat(draftNow.feedbackMode()).isEqualTo(PracticeFeedbackMode.OFF);
+        assertThat(draftNow.feedbackMode()).isEqualTo(PracticeFeedbackMode.NOT_DECIDED);
         assertThat(checked).containsOnlyKeys(firstId, proposedId, latestId, draftVersionId);
         var before = Objects.requireNonNull(checked.get(firstId));
         assertThat(before.practiceId()).isEqualTo(id);
