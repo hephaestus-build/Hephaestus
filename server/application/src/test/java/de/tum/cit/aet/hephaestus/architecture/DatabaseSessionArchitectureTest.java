@@ -30,10 +30,10 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
 
     /**
-     * The chart keeps one slot that no listener uses: a lower {@code max_connections} stops the WAL replay of a backup
-     * from an older chart. A new listener takes this slot.
+     * The chart keeps two slots that no listener uses: a lower {@code max_connections} stops the WAL replay of a backup
+     * from an older chart. A new listener takes one of them.
      */
-    private static final int FREE_LISTENER_SLOTS = 1;
+    private static final int FREE_LISTENER_SLOTS = 2;
 
     /** Each holds a pooled connection as a session for its session lock. */
     private static final Set<String> POOLED_SESSIONS = Set.of(
@@ -82,7 +82,7 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void theChartBudgetsASessionForEachListenerAndTheFreeSlot() throws IOException {
+    void theChartBudgetsASessionForEachListenerAndTheFreeSlots() throws IOException {
         var budget = Pattern.compile("\\$listeners := mul (\\d+) \\$servers").matcher(Files.readString(CHART_HELPERS));
 
         assertThat(budget.find()).isTrue();
