@@ -235,12 +235,12 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         jdbcTemplate.update(
                 """
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by)
-                SELECT gen_random_uuid(), ?, ?, 'scm.pull_request.updated', 'v1', ? || n, ?, 'WEBHOOK'
+                SELECT gen_random_uuid(), ?, ?, 'scm.pull_request.updated', 'v' || n, ? || n, ?, 'WEBHOOK'
                 FROM generate_series(1, ?) AS n
                 """, workspace.getId(), item, prefix, day.plusSeconds(60).atOffset(ZoneOffset.UTC), count);
         jdbcTemplate.update("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by)
-                VALUES (gen_random_uuid(), ?, ?, 'scm.pull_request.updated', 'v1', ?, ?, 'REQUEST')
+                VALUES (gen_random_uuid(), ?, ?, 'scm.pull_request.updated', 'requested', ?, ?, 'REQUEST')
                 """, workspace.getId(), item, prefix + "-private-request", day.atOffset(ZoneOffset.UTC));
     }
 
