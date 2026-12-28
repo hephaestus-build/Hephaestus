@@ -109,3 +109,12 @@ export const RawSnapshotsRevealed = meta.story({
 export const Closed = meta.story({
 	args: { open: false },
 });
+
+export const ShareableWorkspaceEntry = meta.story({
+	args: { shareAddress: (id) => `https://hephaestus.example/w/acme/settings/audit?entry=${id}` },
+	play: async () => {
+		await expectSettledVisible(
+			await within(document.body).findByRole("button", { name: "Copy audit entry link" }),
+		);
+	},
+});
