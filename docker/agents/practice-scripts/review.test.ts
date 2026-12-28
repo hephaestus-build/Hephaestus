@@ -841,13 +841,13 @@ void test("nested workflows run in the practice's process, have their own row an
 		result: reviewed,
 		read: { [SOURCE]: { state: "WHOLE", gaps: [] } },
 	});
-	const pack = scenario.input.workflows.test;
-	assert.ok(pack !== undefined);
+	const workflowPackage = scenario.input.workflows.test;
+	assert.ok(workflowPackage !== undefined);
 	const codeOnly = code.replace('name: "Test", phases:', 'name: "Test", models: [], phases:');
 	scenario.input.workflows = {
 		test: {
 			digest: hash(codeOnly),
-			files: { ...pack.files, "workflow.ts": codeOnly },
+			files: { ...workflowPackage.files, "workflow.ts": codeOnly },
 		},
 	};
 	await scenario.run(never);
