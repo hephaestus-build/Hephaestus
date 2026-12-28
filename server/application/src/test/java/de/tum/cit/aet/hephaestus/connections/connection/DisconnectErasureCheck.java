@@ -83,6 +83,7 @@ public class DisconnectErasureCheck {
                         "feedback_decision",
                         "feedback_response",
                         "feedback_thread_resolution",
+                        "thread_message",
                         "card_command"));
         tables.put(Erased.ANSWERS, Set.of("conversation_entry"));
         return tables;
@@ -176,6 +177,15 @@ public class DisconnectErasureCheck {
         UUID conversation = new ShownConversationAnswers(jdbc, transactions, owners)
                 .show(piece, WORDS)
                 .conversation();
+        assertThat(jdbc.update("""
+                WITH decision AS (
+                  INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
+                  SELECT gen_random_uuid(),f.workspace_id,f.item_id,'thread-'||c.id,c.id,now()
+                  FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
+                  WHERE f.workspace_id=? AND f.id=? RETURNING workspace_id,id)
+                INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written)
+                SELECT workspace_id,id,1,true,true,false FROM decision
+                """, workspace.getId(), piece.getId())).isOne();
         seedQuestion(conversation, null, "How do I start a review?");
         return conversation;
     }

@@ -126,6 +126,7 @@ enum TableScope {
                         "feedback_settings",
                         "review_settings",
                         "feedback_thread_resolution",
+                        "thread_message",
                         "item",
                         "item_event",
                         "llm_model_workspace_grant",

@@ -624,8 +624,11 @@ final class PersonErasureAllStoresFixture {
                     "state",
                     "PLANNED");
         }
+        UUID resolutionId = UUID.randomUUID();
         row(
                 "feedback_thread_resolution",
+                "id",
+                resolutionId,
                 "workspace_id",
                 workspace,
                 "item_id",
@@ -638,52 +641,69 @@ final class PersonErasureAllStoresFixture {
                 "thread-" + copyId,
                 "copy_id",
                 copyId,
-                "resolved",
+                "changed_at",
+                Timestamp.from(Instant.now()));
+        row(
+                "thread_message",
+                "id",
+                resolutionId,
+                "workspace_id",
+                workspace,
+                "wanted",
                 true,
-                "state",
-                "DONE",
+                "seen",
+                true,
                 "generation",
                 1,
                 "resolve_written",
-                false,
-                "changed_at",
-                Timestamp.from(Instant.now()));
+                false);
         // A resolution written with the person's own provider account, as a personal token does: only its actor goes.
         jdbc.query(
                         "SELECT i.provider_user_key,p.type FROM identity i JOIN identity_provider p ON p.id=i.provider_id"
                                 + " WHERE i.account_id=? AND p.type IN ('GITHUB','GITLAB') ORDER BY i.id LIMIT 1",
                         (rows, index) -> new String[] {rows.getString(1), rows.getString(2)},
                         account)
-                .forEach(identity -> row(
-                        "feedback_thread_resolution",
-                        "workspace_id",
-                        workspace,
-                        "item_id",
-                        Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT item_id FROM result WHERE id=? AND workspace_id=?",
-                                Long.class,
-                                person.result(),
-                                workspace)),
-                        "thread_ref",
-                        "thread-actor-" + account,
-                        "copy_id",
-                        copyIdOf(person.feedback(), workspace),
-                        "resolved",
-                        true,
-                        "state",
-                        "DONE",
-                        "generation",
-                        1,
-                        "actor",
-                        identity[0],
-                        "provider",
-                        identity[1],
-                        "reopens",
-                        true,
-                        "resolve_written",
-                        true,
-                        "changed_at",
-                        Timestamp.from(Instant.now())));
+                .forEach(identity -> {
+                    UUID actorThread = UUID.randomUUID();
+                    row(
+                            "feedback_thread_resolution",
+                            "id",
+                            actorThread,
+                            "workspace_id",
+                            workspace,
+                            "item_id",
+                            Objects.requireNonNull(jdbc.queryForObject(
+                                    "SELECT item_id FROM result WHERE id=? AND workspace_id=?",
+                                    Long.class,
+                                    person.result(),
+                                    workspace)),
+                            "thread_ref",
+                            "thread-actor-" + account,
+                            "copy_id",
+                            copyIdOf(person.feedback(), workspace),
+                            "changed_at",
+                            Timestamp.from(Instant.now()));
+                    row(
+                            "thread_message",
+                            "id",
+                            actorThread,
+                            "workspace_id",
+                            workspace,
+                            "wanted",
+                            true,
+                            "seen",
+                            true,
+                            "generation",
+                            1,
+                            "actor",
+                            identity[0],
+                            "provider",
+                            identity[1],
+                            "reopens",
+                            true,
+                            "resolve_written",
+                            true);
+                });
         row(
                 "feedback_decision",
                 "workspace_id",
@@ -1725,6 +1745,8 @@ final class PersonErasureAllStoresFixture {
     void assertNoPersonalContentOrReferences(Subject person, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
+            if (row.table().equals("thread_message"))
+                assertThat(remaining).as("erased thread message").isEmpty();
             if (row.table().equals("comment_placement"))
                 assertThat(remaining).as("erased comment").isEmpty();
             if (row.table().equals("agent_run")) assertThat(remaining).isEmpty();

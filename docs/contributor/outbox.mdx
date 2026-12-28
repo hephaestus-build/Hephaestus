@@ -260,7 +260,7 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
 | `WORK_COMMENT`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
-| `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
+| `WORK_THREAD` | the Mentor permits this change and Delivery still wants this generation. The actor and the write marker commit together |
 | `SLACK_POST` that removes the reply to a deleted question | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
 | `SLACK_POST` that removes a reply for a person's erasure, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
 
