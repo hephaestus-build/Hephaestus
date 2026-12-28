@@ -18,6 +18,7 @@ import {
 	readReviewComments,
 	readReviewThreads,
 } from "../kits/scm/review.ts";
+import type { DiffFile } from "../kits/scm/types.ts";
 import { readBoard, type Board } from "../kits/team/index.ts";
 import { boardRecordSchema } from "../kits/team/records.ts";
 import type { RecordReader } from "./core/record.ts";
@@ -62,11 +63,30 @@ export function primaryRecord(kind: string) {
 	return Object.entries(recordFiles).find(([name]) => name === kind)?.[1];
 }
 
+export interface ChangePath {
+	path: string;
+	kind: DiffFile["kind"];
+	generated: boolean;
+	evidence: Evidence;
+}
+
+export function changePaths(record: CapturedRecord, files = parseDiff(record.text)): ChangePath[] {
+	return [...files.values()].map(({ path, kind, generated, heading, header }) => ({
+		path,
+		kind,
+		generated,
+		evidence: { path: record.path, line: heading, quote: header, added: false },
+	}));
+}
+
 export interface WorkPort {
 	primary: CapturedRecord | null;
 	item: Json;
 	itemEvidence?: Evidence;
 	diff: CapturedRecord | null;
+	listedPaths?: readonly ChangePath[];
+	markListed?: () => void;
+	assertSource?: (source: Source) => void;
 	mark: (name: string) => void;
 	record: (name: string) => Promise<CapturedRecord | null>;
 	file: (path: string) => Promise<WorkFile | null>;
@@ -216,25 +236,6 @@ function viewOf(port: WorkPort, identities: readonly string[]) {
 	}
 	const { file } = port;
 	const grep = async (pattern: RegExp) => port.grep(pattern.source, pattern.flags);
-	const patch = () => {
-		if (port.diff === null) {
-			return null;
-		}
-		const files = parseDiff(port.diff.text);
-		const paths = [...files].map(([path, change]) => ({
-			path,
-			kind: change.kind,
-			generated: change.generated,
-			mine: patchMine(),
-			evidence: {
-				path: port.diff?.path ?? path,
-				line: change.heading,
-				quote: change.header,
-				added: false,
-			},
-		}));
-		return { files, paths };
-	};
 	function patchMine() {
 		const author = z.object({ author_id: z.unknown(), author: z.unknown() }).safeParse(port.item);
 		return author.success && mine(author.data.author_id, author.data.author);
@@ -255,14 +256,24 @@ function viewOf(port: WorkPort, identities: readonly string[]) {
 		},
 		change: {
 			get paths() {
-				return patch()?.paths ?? null;
-			},
-			files(rule?: (path: string) => boolean) {
-				const captured = patch();
-				if (captured === null) {
+				port.assertSource?.("scm.pull-request.diff");
+				const paths = port.diff === null ? port.listedPaths : changePaths(port.diff);
+				if (paths === undefined) {
 					return null;
 				}
-				const files = [...captured.files].filter(([path]) => rule?.(path) ?? true);
+				port.markListed?.();
+				const isMine = patchMine();
+				return paths.map((path) => ({ ...path, mine: isMine }));
+			},
+			files(rule?: (path: string) => boolean) {
+				port.assertSource?.("scm.pull-request.diff");
+				if (port.diff === null) {
+					if (port.listedPaths !== undefined) {
+						throw new Error("The change is too large for a program read. Use work.parts().");
+					}
+					return null;
+				}
+				const files = [...parseDiff(port.diff.text)].filter(([path]) => rule?.(path) ?? true);
 				port.markChange(files.map(([path]) => path));
 				return files.map(([path, changed]) => {
 					const lines = (values: Map<number, string>, removed?: true) =>

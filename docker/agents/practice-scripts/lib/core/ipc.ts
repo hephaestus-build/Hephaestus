@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Failure } from "../../host/contract.ts";
 import type { Evidence } from "../result.ts";
-import type { CapturedRecord } from "../work.ts";
+import type { CapturedRecord, ChangePath } from "../work.ts";
 import { SOURCES, type Json, type Practice } from "../workflow.ts";
 
 export const MAX_LOG_CHARS = 2000;
@@ -61,7 +61,6 @@ const request = z.discriminatedUnion("op", [
 		failure: failure.optional(),
 	}),
 	z.strictObject({ op: z.literal("paths"), sources: z.array(z.enum(SOURCES)).optional() }),
-	z.strictObject({ op: z.literal("change-read"), paths: z.array(text) }),
 	z.strictObject({ op: z.literal("record"), name: text.max(4096) }),
 	z.strictObject({ op: z.literal("file"), path: text.max(4096) }),
 	z.strictObject({
@@ -113,6 +112,7 @@ export const workflowMessageSchema = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("check"), id, check: answerCheck }),
 	z.strictObject({ kind: z.literal("mark"), path: text }),
 	z.strictObject({ kind: z.literal("change-read"), paths: z.array(text) }),
+	z.strictObject({ kind: z.literal("change-listed") }),
 	z.strictObject({
 		kind: z.literal("log"),
 		text: z.string().max(MAX_LOG_CHARS),
@@ -140,6 +140,7 @@ export interface WorkflowJob {
 	item: Json;
 	itemEvidence?: Evidence;
 	diff: CapturedRecord | null;
+	listedPaths?: readonly ChangePath[];
 }
 
 export type HostMessage =

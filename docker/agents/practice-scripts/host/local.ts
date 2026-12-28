@@ -1,4 +1,5 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
+import { DIFF_SOURCE } from "../kits/scm/sources.ts";
 import { result, type Result } from "../lib/result.ts";
 import { openCapture } from "./capture.ts";
 import type {
@@ -33,9 +34,13 @@ export async function localServer(input: ReviewInput, folder: string) {
 			if (kind === "scm.repository.tree" && input.scope !== "SCAN") {
 				return absence && required && (read[kind]?.searched?.length ?? 0) === 0;
 			}
+			const state = read[kind]?.state;
+			if (kind === DIFF_SOURCE && state === "LISTED" && value.outcome === "DOES_NOT_APPLY") {
+				return capture.entriesCutOff(kind);
+			}
 			return (
-				(read[kind] !== undefined || (required && value.outcome !== "DOES_NOT_APPLY")) &&
-				read[kind]?.state !== "WHOLE"
+				(state !== undefined || (required && value.outcome !== "DOES_NOT_APPLY")) &&
+				state !== "WHOLE"
 			);
 		});
 		if (sources.length > 0) {
@@ -43,7 +48,11 @@ export async function localServer(input: ReviewInput, folder: string) {
 		}
 		if (
 			value.outcome === "DOES_NOT_APPLY" &&
-			!Object.values(read).some(({ state }) => state === "WHOLE")
+			!Object.entries(read).some(
+				([kind, { state }]) =>
+					state === "WHOLE" ||
+					(state === "LISTED" && kind === DIFF_SOURCE && !capture.entriesCutOff(kind)),
+			)
 		) {
 			return "Read at least one source.";
 		}

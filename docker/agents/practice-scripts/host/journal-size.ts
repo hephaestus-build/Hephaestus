@@ -16,10 +16,13 @@ export function askedFor(asked: NonNullable<Call["asked"]>): NonNullable<Call["a
 	const prefix = { ...asked, data, parts: [] };
 	if (bytesOf(prefix) > RECORD_BYTES - 1024) {
 		let end = Math.min(asked.prompt.length, Math.floor(RECORD_BYTES / 2));
-		while (bytesOf({ ...prefix, prompt: asked.prompt.slice(0, end) + CUT }) > RECORD_BYTES - 1024) {
+		while (
+			bytesOf({ ...prefix, prompt: `${asked.prompt.slice(0, end)}${CUT}` }) >
+			RECORD_BYTES - 1024
+		) {
 			end = Math.floor(end / 2);
 		}
-		prefix.prompt = asked.prompt.slice(0, end).toWellFormed() + "\n" + CUT;
+		prefix.prompt = `${asked.prompt.slice(0, end).toWellFormed()}\n${CUT}`;
 	}
 	return { ...prefix, parts: [cutPart(asked.parts.length)] };
 }
