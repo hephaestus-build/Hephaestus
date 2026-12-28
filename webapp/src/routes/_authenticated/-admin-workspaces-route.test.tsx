@@ -417,6 +417,42 @@ describe("instance workspaces route", () => {
 		await waitFor(() => expect(document.activeElement).toBe(daily));
 	});
 
+	it("shows only workspaces with failures in the six hours of the server overview", async () => {
+		const served = serveWorkspaces([aet, designLab]);
+		const day = {
+			start: "2026-11-30T00:00:00Z",
+			requested: 0,
+			completed: 0,
+			failed: 2,
+			confirmedUsd: 0,
+			calls: 0,
+			unmeasured: 0,
+		};
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, {
+					days: [day],
+					hours: [
+						{
+							start: "2026-11-30T11:00:00Z",
+							arrived: 0,
+							finished: 0,
+							failed: 1,
+							open: 0,
+							other: 0,
+						},
+					],
+				}),
+				workspaceFlow(designLab, { days: [day] }),
+			],
+		};
+		renderRouteAt("/admin/workspaces?reviews=failed");
+		await screen.findByRole("link", { name: "AET" }, ROUTE_RENDER_WAIT);
+		screen.getByText("1 in the last 6 hours");
+		expect(screen.queryByRole("link", { name: "Design Lab" })).toBeNull();
+	});
+
 	it("finds old and absent requests and ignores workspaces missing from the activity read", async () => {
 		const served = serveWorkspaces([
 			aet,

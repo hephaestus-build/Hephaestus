@@ -45,7 +45,7 @@ import { stageTime } from "@/lib/review-flow";
 const series = [
 	{ key: "incoming", label: "Work events", icon: ActivityIcon },
 	{ key: "reviews", label: "Completed reviews", icon: WorkflowIcon },
-	{ key: "feedback", label: "Feedback sent", icon: MessagesSquareIcon },
+	{ key: "feedback", label: "Feedback sent on work", icon: MessagesSquareIcon },
 ] as const;
 const DAY_MS = 86_400_000;
 
@@ -253,7 +253,7 @@ function ActivityTimeline({
 								rows={rows}
 								formatValue={formatNumber}
 							>
-								<Peak rows={rows} format={formatNumber} />
+								{key === "reviews" && !previous && <Timing activity={activity} />}
 							</ActivityRow>
 						);
 					})}
@@ -283,7 +283,22 @@ function ActivityTimeline({
 									formatValue={format}
 									missingLabel="No samples"
 								>
-									<Peak rows={rows} format={format} />
+									{key === "medianSeconds" && (
+										<span className="text-sm text-muted-foreground">
+											From request to completion
+										</span>
+									)}
+									{key === "waitSeconds" && (
+										<span className="text-sm text-muted-foreground">
+											From when a job was ready until it started
+										</span>
+									)}
+									{key === "confirmedUsd" && (
+										<span className="text-sm text-muted-foreground">
+											{formatNumber(points.reduce((sum, p) => sum + (p.day?.calls ?? 0), 0))} model
+											calls
+										</span>
+									)}
 									{key === "confirmedUsd" &&
 										points.some(({ day }) => day !== undefined && day.unmeasured > 0) && (
 											<p className="text-xs text-muted-foreground">
@@ -294,7 +309,7 @@ function ActivityTimeline({
 							);
 						})}
 				</div>
-				{!previous && <Timing activity={activity} />}
+
 				{incidents.length > 0 && (
 					<div className="flex flex-wrap gap-2 border-t pt-3">
 						{incidents.map(({ row, date, label }) => {
@@ -346,27 +361,6 @@ function ActivityTimeline({
 	);
 }
 
-function Peak({
-	rows,
-	format,
-}: {
-	rows: { start: number; count: number | null }[];
-	format: (value: number) => string;
-}) {
-	const peak = rows.reduce<(typeof rows)[number] | undefined>(
-		(best, row) => ((row.count ?? 0) > (best?.count ?? 0) ? row : best),
-		undefined,
-	);
-	if (!peak || peak.count == null) {
-		return null;
-	}
-	return (
-		<p className="text-sm text-muted-foreground">
-			Highest on {dayLabel(peak.start)}{" "}
-			<strong className="ms-2 font-medium text-foreground">{format(peak.count)}</strong>
-		</p>
-	);
-}
 function BudgetWorkspaces({ stops }: { stops: ServerActivityBudgetStop[] }) {
 	return (
 		<ul className="space-y-1 text-sm">
@@ -465,16 +459,27 @@ function figure(value: number | null) {
 
 function Timing({ activity }: { activity: ServerActivity }) {
 	const { timing, queue } = activity;
+	if (timing.medianSeconds == null && (queue.heldForBudget ?? 0) === 0) {
+		return null;
+	}
 	const parts = [
 		["Waiting", timing.queueShare],
 		["Preparing", timing.preparationShare],
 		["Reviewing", timing.executionShare],
 	] as const;
 	return (
-		<div className="space-y-2 border-t pt-3 text-sm tabular-nums">
+		<div className="space-y-2 text-sm tabular-nums">
 			{timing.medianSeconds != null && (
 				<div className="flex items-center justify-between gap-2">
-					<span>Median job time</span>
+					<span>
+						Median time for a job completed on the first attempt
+						{timing.samples != null && (
+							<>
+								{" "}
+								({formatNumber(timing.samples)} {timing.samples === 1 ? "job" : "jobs"})
+							</>
+						)}
+					</span>
 					<strong>{stageTime(timing.medianSeconds)}</strong>
 				</div>
 			)}
@@ -486,12 +491,6 @@ function Timing({ activity }: { activity: ServerActivity }) {
 							<dd className="text-sm font-medium text-foreground">{Math.round(share * 100)}%</dd>
 						</div>
 					),
-				)}
-				{timing.samples != null && (
-					<div>
-						<dt>First attempts</dt>
-						<dd className="text-sm font-medium text-foreground">{timing.samples}</dd>
-					</div>
 				)}
 			</dl>
 			{queue.heldForBudget != null && queue.heldForBudget > 0 && (

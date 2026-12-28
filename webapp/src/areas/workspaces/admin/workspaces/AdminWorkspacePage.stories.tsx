@@ -7,7 +7,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { courseLedger, orbitAudit, orbitDetails } from "@/stories/server-fixtures";
-import { pilotOperations } from "@/stories/server-operations";
+import { exampleReview, pilotOperations } from "@/stories/server-operations";
 import {
 	ServerStoryConfigAudit,
 	ServerStoryNow,
@@ -34,7 +34,7 @@ const meta = preview.meta({
 		state: { status: "ready", details: orbitDetails },
 		now: (
 			<ServerStoryNow
-				state={{ status: "ready", operations: pilotOperations }}
+				state={{ status: "ready", renderReview: exampleReview, operations: pilotOperations }}
 				workspaceId={orbitDetails.workspace.id}
 			/>
 		),

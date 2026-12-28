@@ -10,6 +10,9 @@ export function elapsedTime(since: Date, asOf: Date) {
 	const seconds = Math.max(0, Math.floor((asOf.getTime() - since.getTime()) / 1000));
 	return stageTime(seconds);
 }
+export function longerThanUsual(since: Date, asOf: Date, high?: number) {
+	return high != null && asOf.getTime() - since.getTime() > high * 1000;
+}
 export function stageTime(value: number) {
 	const seconds = Math.round(value);
 	if (seconds >= 60 && seconds < 600 && seconds % 60 !== 0) {

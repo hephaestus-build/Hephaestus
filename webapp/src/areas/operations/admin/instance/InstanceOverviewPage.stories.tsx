@@ -4,8 +4,13 @@ import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { openServer, pilotServer, serverActivity } from "@/stories/server-fixtures";
-import { pilotOperations, busyOperations, busyWorkspaces } from "@/stories/server-operations";
+import { courseMonth, openServer, pilotServer, serverActivity } from "@/stories/server-fixtures";
+import {
+	exampleReview,
+	pilotOperations,
+	busyOperations,
+	busyWorkspaces,
+} from "@/stories/server-operations";
 import { InstanceOverviewPage } from "./InstanceOverviewPage";
 import { ServerActivityPanel } from "./ServerActivityPanel";
 
@@ -14,7 +19,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	parameters: { layout: "fullscreen" },
 	args: {
-		operations: { status: "ready", operations: pilotOperations },
+		operations: { status: "ready", renderReview: exampleReview, operations: pilotOperations },
 		state: {
 			status: "ready",
 			overview: openServer,
@@ -35,7 +40,7 @@ const healthy = {
 const healthyActivity = { ...serverActivity, connectionFaults: [] };
 export const AllWell = meta.story({
 	args: {
-		operations: { status: "ready", operations: healthy },
+		operations: { status: "ready", renderReview: exampleReview, operations: healthy },
 		activity: (
 			<ServerActivityPanel
 				state={{ status: "ready", activity: healthyActivity }}
@@ -207,7 +212,7 @@ export const FortyWorkspaces = meta.story({
 		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
 	},
 	args: {
-		operations: { status: "ready", operations: busyOperations },
+		operations: { status: "ready", renderReview: exampleReview, operations: busyOperations },
 		activity: (
 			<ServerActivityPanel
 				state={{ status: "ready", activity: busyActivity }}
@@ -219,6 +224,12 @@ export const FortyWorkspaces = meta.story({
 			status: "ready",
 			overview: {
 				...openServer,
+				models: openServer.models && {
+					...openServer.models,
+					confirmedCostUsd: busyOperations.days
+						.filter((d) => d.start.toISOString().startsWith(courseMonth))
+						.reduce((sum, d) => sum + d.confirmedUsd, 0),
+				},
 				workspaceCount: busyOperations.workspaces.length,
 				activeWorkspaces: busyOperations.workspaces.length,
 				visibleMemberships: busyWorkspaces.reduce((n, w) => n + w.memberCount, 0),

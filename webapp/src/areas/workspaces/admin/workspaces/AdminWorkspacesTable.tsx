@@ -344,6 +344,7 @@ function ReviewCells({
 		);
 	}
 	const { flow, asOf, start, days, failed, requested, outcomes } = history;
+	const recentFailures = flow.hours.reduce((sum, hour) => sum + hour.failed, 0);
 	const active = flow.stages.filter((stage) => stage.active > 0);
 	const jobs = active.reduce((sum, stage) => sum + stage.active, 0);
 	const oldest = active
@@ -438,6 +439,11 @@ function ReviewCells({
 						<div className="text-xs text-muted-foreground">
 							{formatNumber(failed)} of {formatNumber(outcomes)}
 						</div>
+						{recentFailures > 0 && (
+							<div className="text-xs text-destructive">
+								{formatNumber(recentFailures)} in the last 6 hours
+							</div>
+						)}
 					</>
 				)}
 			</TableCell>

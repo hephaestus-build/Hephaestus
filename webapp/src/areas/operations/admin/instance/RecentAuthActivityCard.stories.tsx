@@ -70,6 +70,14 @@ export const Empty = meta.story({
 	},
 });
 
+export const Unavailable = meta.story({
+	args: { state: { status: "ready", events: [] }, unavailable: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Could not check recent account activity")).toBeVisible();
+		await expect(canvas.queryByText("No activity yet")).toBeNull();
+	},
+});
+
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 });

@@ -26,10 +26,16 @@ import {
 } from "@/components/ui/table";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
-import { elapsedTime, labels, stageTime, reviewHoldReasons } from "@/lib/review-flow";
+import {
+	elapsedTime,
+	labels,
+	longerThanUsual,
+	stageTime,
+	reviewHoldReasons,
+} from "@/lib/review-flow";
 import { ServerServices } from "./ServerServices";
 
-type RenderReview = (entry: ServerQueueEntry) => ReactNode;
+type RenderReview = (entry: ServerQueueEntry, fallback: string) => ReactNode;
 export type OperationsState = PanelState<{
 	operations: ServerOperations;
 	renderReview?: RenderReview;
@@ -65,28 +71,44 @@ function open(flow: ServerWorkspaceFlow) {
 	return flow.hours.at(-1)?.open ?? 0;
 }
 function outsideRange(stages: ServerStage[], asOf: Date) {
-	return stages.some(
-		(s) =>
-			s.since !== undefined &&
-			s.slow !== undefined &&
-			asOf.getTime() - s.since.getTime() > 1000 * s.slow,
+	return stages.some((s) => s.since != null && longerThanUsual(s.since, asOf, s.slow));
+}
+function growing(hours: ReviewFlowHour[], stages: ServerStage[]) {
+	const recent = hours.slice(-2);
+	return (
+		stages.some((s) => s.stage === "WAITING" && s.active > 0) &&
+		recent.length === 2 &&
+		recent.every((h) => h.arrived > h.finished + h.failed + h.other)
 	);
 }
-function growing(hours: ReviewFlowHour[]) {
+function stalled(hours: ReviewFlowHour[], stages: ServerStage[], asOf: Date) {
 	const recent = hours.slice(-2);
-	return recent.length === 2 && recent.every((h) => h.arrived > h.finished + h.failed + h.other);
+	return (
+		recent.length === 2 &&
+		total(recent, "finished") === 0 &&
+		stages.some(
+			(s) =>
+				s.stage === "WAITING" &&
+				s.active > 0 &&
+				s.since != null &&
+				asOf.getTime() - s.since.getTime() >= 7_200_000,
+		)
+	);
 }
 export function reviewHealth(flows: ServerWorkspaceFlow[], stages: ServerStage[], asOf: Date) {
 	const pace = combined(flows);
 	const recent = pace.slice(-2);
-	const behind = growing(pace);
-	const slower = flows.filter((flow) => growing(flow.hours));
+	const behind = growing(pace, stages);
+	const blocked =
+		stalled(pace, stages, asOf) || flows.some((f) => stalled(f.hours, f.stages, asOf));
+	const slower = flows.filter((flow) => growing(flow.hours, flow.stages));
 	const delayed =
 		outsideRange(stages, asOf) || flows.some((flow) => outsideRange(flow.stages, asOf));
 	const held = flows.some((w) => w.holds.length > 0);
 	const idle = !pace.some((h) => h.arrived + h.open + h.finished + h.failed + h.other > 0);
-	const issue = held || behind || slower.length > 0 || delayed || total(recent, "failed") > 0;
-	return { pace, recent, behind, slower, delayed, held, idle, issue };
+	const issue =
+		held || blocked || behind || slower.length > 0 || delayed || total(recent, "failed") > 0;
+	return { pace, recent, behind, slower, delayed, held, blocked, idle, issue };
 }
 
 function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Date }) {
@@ -95,7 +117,7 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 		(a, b) =>
 			Number(b.holds.length > 0) - Number(a.holds.length > 0) ||
 			Number(outsideRange(b.stages, asOf)) - Number(outsideRange(a.stages, asOf)) ||
-			Number(growing(b.hours)) - Number(growing(a.hours)) ||
+			Number(growing(b.hours, b.stages)) - Number(growing(a.hours, a.stages)) ||
 			total(b.hours.slice(-2), "failed") - total(a.hours.slice(-2), "failed") ||
 			open(b) - open(a) ||
 			total(b.hours, "arrived") - total(a.hours, "arrived") ||
@@ -111,8 +133,8 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 	);
 	return (
 		<div className="space-y-2">
-			<Table aria-label="Reviews by workspace in the last six hours">
-				<TableHeader>
+			<Table aria-label="Reviews by workspace in the last six hours" className="@max-4xl:block">
+				<TableHeader className="@max-4xl:sr-only">
 					<TableRow>
 						<TableHead>Workspace</TableHead>
 						<TableHead>Last 6 hours</TableHead>
@@ -123,7 +145,7 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 						<TableHead numeric>Longest wait</TableHead>
 					</TableRow>
 				</TableHeader>
-				<TableBody>
+				<TableBody className="@max-4xl:block">
 					{rows.map((flow) => {
 						const wait = flow.stages.find((s) => s.stage === "WAITING");
 						const failed = total(flow.hours, "failed");
@@ -131,8 +153,11 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 							flow.holds.length === 0 &&
 							!flow.hours.some((h) => h.open + h.arrived + h.finished + h.failed + h.other > 0);
 						return (
-							<TableRow key={flow.workspaceId}>
-								<TableCell className="whitespace-normal">
+							<TableRow
+								key={flow.workspaceId}
+								className="@max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-center @max-4xl:[&>td]:text-start"
+							>
+								<TableCell className="wrap-anywhere whitespace-normal @max-4xl:basis-full">
 									<InlineLink
 										render={
 											<Link
@@ -143,7 +168,7 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 									>
 										{flow.name}
 									</InlineLink>
-									{growing(flow.hours) && (
+									{growing(flow.hours, flow.stages) && (
 										<span className="block text-xs text-warning">Queue growing</span>
 									)}
 									{flow.holds.map((h) => (
@@ -180,16 +205,37 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 												asOf={asOf}
 											/>
 										</TableCell>
-										<TableCell numeric>{total(flow.hours, "arrived")}</TableCell>
-										<TableCell numeric>{total(flow.hours, "finished")}</TableCell>
+										<TableCell numeric>
+											<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+												Requested
+											</span>
+											{total(flow.hours, "arrived")}
+										</TableCell>
+										<TableCell numeric>
+											<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+												Completed
+											</span>
+											{total(flow.hours, "finished")}
+										</TableCell>
 										<TableCell numeric className={failed > 0 ? "text-destructive" : undefined}>
+											<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+												Failed
+											</span>
 											{failed}
 										</TableCell>
-										<TableCell numeric>{open(flow)}</TableCell>
+										<TableCell numeric>
+											<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+												Open
+											</span>
+											{open(flow)}
+										</TableCell>
 										<TableCell
 											numeric
 											className={wait && outsideRange([wait], asOf) ? "text-warning" : undefined}
 										>
+											<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+												Longest wait
+											</span>
 											{wait?.since ? elapsedTime(wait.since, asOf) : "—"}
 										</TableCell>
 									</>
@@ -213,6 +259,14 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 	);
 }
 
+function runName(
+	run: ServerWorkspaceFlow["longest"][number],
+	renderReview?: RenderReview,
+): ReactNode {
+	const fallback = run.kind === "SCAN" ? "Scan" : "Review";
+	return run.queueEntry && renderReview ? renderReview(run.queueEntry, fallback) : fallback;
+}
+
 function SlowRuns({
 	flows,
 	asOf,
@@ -226,7 +280,7 @@ function SlowRuns({
 		.flatMap((flow) =>
 			flow.longest.flatMap((run) => {
 				const limit = flow.stages.find((s) => s.stage === run.stage)?.slow;
-				const late = limit !== undefined && asOf.getTime() - run.since.getTime() > limit * 1000;
+				const late = longerThanUsual(run.since, asOf, limit);
 				return late || run.hold !== undefined || run.attempt >= 3 ? [{ flow, run, limit }] : [];
 			}),
 		)
@@ -238,8 +292,8 @@ function SlowRuns({
 	return (
 		<div className="grid gap-2 border-t pt-4">
 			<h4 className="font-semibold">Unusual runs</h4>
-			<Table aria-label="Longest unusual runs">
-				<TableHeader>
+			<Table aria-label="Longest unusual runs" className="@max-4xl:block">
+				<TableHeader className="@max-4xl:sr-only">
 					<TableRow>
 						<TableHead>Workspace</TableHead>
 						<TableHead>Review</TableHead>
@@ -249,9 +303,12 @@ function SlowRuns({
 						<TableHead numeric>Confirmed cost</TableHead>
 					</TableRow>
 				</TableHeader>
-				<TableBody>
+				<TableBody className="@max-4xl:block">
 					{runs.map(({ flow, run, limit }, index) => (
-						<TableRow key={`${flow.workspaceId}-${run.requestedAt.getTime()}-${index}`}>
+						<TableRow
+							key={`${flow.workspaceId}-${run.requestedAt.getTime()}-${index}`}
+							className="@max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-center @max-4xl:[&>td]:min-w-0 @max-4xl:[&>td]:text-start @max-4xl:[&>td]:whitespace-normal @max-4xl:[&>td:nth-child(-n+2)]:basis-full"
+						>
 							<TableCell>
 								<InlineLink
 									render={
@@ -265,19 +322,34 @@ function SlowRuns({
 								</InlineLink>
 							</TableCell>
 							<TableCell>
-								{run.queueEntry && renderReview?.(run.queueEntry)}
-								{run.kind === "SCAN" ? "Scan" : "Item"}
+								{runName(run, renderReview)}
 								<span className="block text-xs text-muted-foreground">
 									<RelativeTime value={run.requestedAt} />
 								</span>
 							</TableCell>
 							<TableCell>
+								<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+									Stage
+								</span>
 								{run.hold ? reviewHoldReasons[run.hold] : labels[run.stage]}
 								{run.attempt >= 3 && <span className="block text-xs">Attempt {run.attempt}</span>}
 							</TableCell>
-							<TableCell numeric>{elapsedTime(run.since, asOf)}</TableCell>
-							<TableCell numeric>{limit === undefined ? "—" : stageTime(limit)}</TableCell>
 							<TableCell numeric>
+								<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+									Time in stage
+								</span>
+								{elapsedTime(run.since, asOf)}
+							</TableCell>
+							<TableCell numeric>
+								<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+									90% within
+								</span>
+								{limit === undefined ? "—" : stageTime(limit)}
+							</TableCell>
+							<TableCell numeric>
+								<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+									Confirmed cost
+								</span>
 								{run.confirmedUsd === undefined ? "—" : formatCostUsd(run.confirmedUsd)}
 							</TableCell>
 						</TableRow>
@@ -320,7 +392,7 @@ export function ServerNow({
 	}
 	const flows = workspace ? [workspace] : operations.workspaces;
 	const stages = workspace?.stages ?? operations.stages;
-	const { pace, recent, behind, slower, delayed, held, idle, issue } = reviewHealth(
+	const { pace, recent, behind, slower, delayed, held, blocked, idle, issue } = reviewHealth(
 		flows,
 		stages,
 		asOf,
@@ -346,8 +418,8 @@ export function ServerNow({
 				? `The queue grew in ${slower[0].name} in both of the last 2 hours`
 				: `Queues grew in ${slower.length} workspaces in both of the last 2 hours`;
 	}
-	if (held) {
-		headline = "Changes are waiting for review";
+	if (held || blocked) {
+		headline = "Reviews are waiting";
 	}
 	return (
 		<>
@@ -373,7 +445,12 @@ export function ServerNow({
 					}
 					asOf={asOf}
 					pace={pace}
-					blocked={behind && recent.every((h) => h.finished === 0)}
+					blocked={blocked}
+					failuresLink={
+						workspace === undefined ? (
+							<Link to="/admin/workspaces" search={{ reviews: "failed" }} />
+						) : undefined
+					}
 					stages={stages.map((stage) => ({
 						name: stage.stage,
 						amount: stage.active,
@@ -391,7 +468,7 @@ export function ServerNow({
 						)}
 					{workspace?.holds.map((h) => (
 						<p key={h.cause} className="text-sm">
-							{reviewHoldReasons[h.cause]} · {h.amount} {h.amount === 1 ? "change" : "changes"} on
+							{reviewHoldReasons[h.cause]} · {h.amount} {h.amount === 1 ? "review" : "reviews"} on
 							hold
 							{h.oldest && <> for {elapsedTime(h.oldest, asOf)}</>}.{" "}
 							{h.cause === "BUDGET_EXHAUSTED" ? (

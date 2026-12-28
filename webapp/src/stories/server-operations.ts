@@ -7,6 +7,7 @@ import type {
 	ServerStage,
 	ServerWorkspaceFlow,
 } from "@/api/types.gen";
+import { itemName } from "@/lib/item-kinds";
 import { courses, pilotWorkspaces, orbitDetails } from "./server-fixtures";
 
 const hour = 3_600_000;
@@ -69,6 +70,8 @@ const latest = (times: string[]) =>
 	times.length > 0 ? new Date(Math.max(...times.map((time) => Date.parse(time)))) : undefined;
 
 function example(workspace: AdminWorkspaceView, reviews: Example[], busy: boolean) {
+	const work =
+		courses.find((c) => c.slug === workspace.workspaceSlug)?.reviews ?? orbitCourse.reviews;
 	const runs: ServerRun[] = reviews.flatMap((review, index) => {
 		if (review.completedAt !== null) {
 			return [];
@@ -82,9 +85,11 @@ function example(workspace: AdminWorkspaceView, reviews: Example[], busy: boolea
 			stage = "FEEDBACK";
 		}
 		const requestedAt = new Date(review.createdAt);
+		const item = work[busy ? (index + workspace.id) % work.length : index];
 		return [
 			{
 				kind: "ITEM",
+				queueEntry: item ? { workspaceSlug: workspace.workspaceSlug, jobId: item.id } : undefined,
 				stage,
 				requestedAt,
 				since: stage === "WAITING" ? requestedAt : new Date(requestedAt.getTime() + 60_000),
@@ -207,6 +212,15 @@ function operations(examples: ReturnType<typeof example>[], busy: boolean): Serv
 		volumeBytes: 42_949_672_960,
 		lastBackupAt: ago(340),
 	};
+}
+
+export function exampleReview(
+	{ workspaceSlug, jobId }: NonNullable<ServerRun["queueEntry"]>,
+	fallback: string,
+) {
+	const work = courses.find((c) => c.slug === workspaceSlug)?.reviews ?? orbitCourse.reviews;
+	const review = work.find((r) => r.id === jobId);
+	return review ? itemName(review.item) : fallback;
 }
 
 export const pilotOperations = operations(

@@ -217,6 +217,7 @@ function AdminWorkspacesPage() {
 					value={reviews ?? "all"}
 					options={[
 						{ value: "all", label: "All reviews" },
+						{ value: "failed", label: "Failed in the last 6 hours" },
 						{ value: "stuck", label: "On hold" },
 						{ value: "model", label: "Model hold" },
 						{ value: "unassigned", label: "No review model" },

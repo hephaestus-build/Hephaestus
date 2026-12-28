@@ -1,17 +1,21 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { pilotOperations, busyOperations } from "@/stories/server-operations";
+import { exampleReview, pilotOperations, busyOperations } from "@/stories/server-operations";
 import { ServerNow } from "./ServerNow";
 
 const meta = preview.meta({
 	component: ServerNow,
-	args: { state: { status: "ready", operations: pilotOperations } },
+	args: { state: { status: "ready", renderReview: exampleReview, operations: pilotOperations } },
 });
 export const InProgress = meta.story({});
 export const Busy = meta.story({
-	args: { state: { status: "ready", operations: busyOperations } },
+	args: { state: { status: "ready", renderReview: exampleReview, operations: busyOperations } },
 	play: async ({ canvas, userEvent }) => {
+		await expect(
+			canvas.getByRole("link", { name: /Failed reviews in the last 6 hours/u }),
+		).toHaveAttribute("href", "/admin/workspaces?reviews=failed");
+		await expect(canvas.getByText("Reviews are waiting")).toBeVisible();
 		const table = within(canvas.getByRole("table", { name: /reviews by workspace/iu }));
 		await expect(table.getAllByRole("row")).toHaveLength(9);
 		await userEvent.click(canvas.getByRole("button", { name: "Show all 40 workspaces" }));
@@ -21,7 +25,10 @@ export const Busy = meta.story({
 });
 export const NoActivity = meta.story({ args: { workspaceId: 2 } });
 export const NoModel = meta.story({
-	args: { workspaceId: 3, state: { status: "ready", operations: busyOperations } },
+	args: {
+		workspaceId: 3,
+		state: { status: "ready", renderReview: exampleReview, operations: busyOperations },
+	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const Failed = meta.story({
@@ -29,8 +36,10 @@ export const Failed = meta.story({
 });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
+		const table = canvas.getByRole("table", { name: /reviews by workspace/iu });
+		await expect(table.scrollWidth).toBeLessThanOrEqual(table.clientWidth);
 	},
 });
 
@@ -43,7 +52,16 @@ export const OneQueueGrowing = meta.story({
 				stages: [],
 				workspaces: pilotOperations.workspaces.slice(0, 2).map((flow, index) => ({
 					...flow,
-					stages: [],
+					stages:
+						index === 0
+							? [
+									{
+										stage: "WAITING",
+										active: 6,
+										since: new Date(pilotOperations.asOf.getTime() - 60_000),
+									},
+								]
+							: [],
 					holds: [],
 					longest: [],
 					hours: flow.hours.map(({ start }, hour) => ({

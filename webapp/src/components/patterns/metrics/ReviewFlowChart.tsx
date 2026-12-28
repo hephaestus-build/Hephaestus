@@ -1,11 +1,12 @@
 import { cn } from "cn";
 import { ArrowRightIcon, ChevronRightIcon, ClockAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
 import type { ReviewFlowHour, ReviewFlowStage } from "@/api/types.gen";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatNumber } from "@/lib/numbers";
-import { elapsedTime, labels, stageTime } from "@/lib/review-flow";
+import { elapsedTime, labels, longerThanUsual, stageTime } from "@/lib/review-flow";
 
 const clock = (date: Date) =>
 	date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -50,21 +51,29 @@ function OpenReviews({ pace, scale }: { pace: ReviewFlowHour[]; scale?: number }
 		</svg>
 	);
 }
-function History({ pace, growingSince }: { pace: ReviewFlowHour[]; growingSince?: Date }) {
+function History({
+	pace,
+	growingSince,
+	failuresLink,
+}: {
+	pace: ReviewFlowHour[];
+	growingSince?: Date;
+	failuresLink?: ReactElement;
+}) {
 	const total = (key: "arrived" | "finished" | "failed" | "other") =>
 		pace.reduce((n, p) => p[key] + n, 0);
 	const failed = total("failed");
 	const cancelled = total("other");
 
 	const stalled = growingSince != null && pace.slice(-2).every((hour) => hour.finished === 0);
-	const max = Math.max(1, ...pace.flatMap((h) => [h.arrived, h.finished]));
+	const max = Math.max(1, ...pace.flatMap((h) => [h.arrived, h.finished, h.failed]));
 	const open = pace.at(-1)?.open;
 	const first = pace[0];
 	const initial = first && first.open - first.arrived + first.finished + first.failed + first.other;
 	const levels = initial == null ? [] : [initial, ...pace.map((hour) => hour.open)];
 	const peak = Math.max(1, ...levels);
 	const series =
-		total("arrived") + total("finished") > 0
+		total("arrived") + total("finished") + failed + cancelled > 0
 			? [
 					{
 						label: "Requested",
@@ -78,6 +87,16 @@ function History({ pace, growingSince }: { pace: ReviewFlowHour[]; growingSince?
 						color: "bg-foreground/85",
 						counts: pace.map((h) => h.finished),
 					},
+					...(failed > 0
+						? [
+								{
+									label: "Failed",
+									value: failed,
+									color: "bg-destructive",
+									counts: pace.map((h) => h.failed),
+								},
+							]
+						: []),
 				]
 			: [];
 	return (
@@ -97,7 +116,14 @@ function History({ pace, growingSince }: { pace: ReviewFlowHour[]; growingSince?
 											{s.label}
 										</dt>
 										<dd className="text-xl font-semibold tracking-tight">
-											{s.value.toLocaleString()}
+											{s.label === "Failed" && failuresLink ? (
+												<InlineLink render={failuresLink}>
+													<span className="sr-only">Failed reviews in the last 6 hours </span>
+													{formatNumber(s.value)}
+												</InlineLink>
+											) : (
+												formatNumber(s.value)
+											)}
 										</dd>
 									</div>
 								))}
@@ -148,10 +174,10 @@ function History({ pace, growingSince }: { pace: ReviewFlowHour[]; growingSince?
 														))}
 														<dt className="text-left">Open at end</dt>
 														<dd>{h.open.toLocaleString()}</dd>
-														{h.failed > 0 && (
+														{h.other > 0 && (
 															<>
-																<dt className="text-left">Failed</dt>
-																<dd>{h.failed}</dd>
+																<dt className="text-left">Cancelled</dt>
+																<dd>{formatNumber(h.other)}</dd>
 															</>
 														)}
 													</dl>
@@ -199,13 +225,11 @@ function History({ pace, growingSince }: { pace: ReviewFlowHour[]; growingSince?
 						<span>Now</span>
 					</div>
 				</div>
-				{failed + cancelled > 0 && (
-					<div className="mt-3 flex flex-wrap gap-3 border-t pt-3 text-xs">
-						{failed > 0 && (
-							<span className="font-semibold text-destructive">{formatNumber(failed)} failed</span>
-						)}
-						{cancelled > 0 && <span>{formatNumber(cancelled)} cancelled</span>}
-					</div>
+				{cancelled > 0 && (
+					<dl className="mt-3 flex gap-2 border-t pt-3 text-xs">
+						<dt>Cancelled</dt>
+						<dd>{formatNumber(cancelled)}</dd>
+					</dl>
 				)}
 			</CardContent>
 		</Card>
@@ -231,8 +255,7 @@ function Stages({
 				const amount = stage?.amount ?? 0;
 				const since = stage?.oldest;
 				const high = stage?.p90;
-				const slow =
-					since != null && high != null && asOf.getTime() - since.getTime() > 1000 * high;
+				const slow = since != null && longerThanUsual(since, asOf, high);
 				const stalled = wait && blocked;
 				const tone = cn(
 					amount === 0 && "text-muted-foreground",
@@ -295,6 +318,7 @@ export function ReviewFlowChart({
 	compact = false,
 	scale = 1,
 	openScale,
+	failuresLink,
 	title,
 	children,
 }: {
@@ -306,6 +330,7 @@ export function ReviewFlowChart({
 	compact?: boolean;
 	scale?: number;
 	openScale?: number;
+	failuresLink?: ReactElement;
 	title?: ReactNode;
 	children?: ReactNode;
 }) {
@@ -346,7 +371,7 @@ export function ReviewFlowChart({
 			)}
 			{children}
 			{pace.some((p) => p.arrived + p.finished + p.open + p.failed + p.other > 0) && (
-				<History pace={pace} growingSince={growingSince} />
+				<History failuresLink={failuresLink} pace={pace} growingSince={growingSince} />
 			)}
 		</div>
 	);

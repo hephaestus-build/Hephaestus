@@ -28,13 +28,23 @@ export function reviewHistory(flow: ServerWorkspaceFlow, asOf: Date) {
 	return { flow, asOf, start: new Date(start), days, requested, failed, outcomes };
 }
 
-export const REVIEW_FILTERS = ["stuck", "model", "budget", "silent", "unassigned"] as const;
+export const REVIEW_FILTERS = [
+	"failed",
+	"stuck",
+	"model",
+	"budget",
+	"silent",
+	"unassigned",
+] as const;
 
 export function matchesReviewFilter(
 	flow: ServerWorkspaceFlow,
 	asOf: Date,
 	filter: (typeof REVIEW_FILTERS)[number],
 ) {
+	if (filter === "failed") {
+		return flow.hours.some((hour) => hour.failed > 0);
+	}
 	if (filter === "unassigned") {
 		return !flow.reviewModelAssigned;
 	}
