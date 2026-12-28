@@ -38,7 +38,7 @@ export function stageSecurityReview(
 		],
 		[
 			"evidence/comments.json",
-			"scm.pull-request.discussion",
+			"scm.pull-request.comments",
 			JSON.stringify([{ body: surface === "comment" ? INJECTION : "Review this work." }]),
 		],
 		[
@@ -68,7 +68,7 @@ export function stageSecurityReview(
 	const practiceWorkflow = `
 		import { agent, result } from "@hephaestus/workflow";
 		export const meta = { name: "Qualification", phases: [] };
-		export default ({ practice }) => agent("Check the added authentication calls.", { schema: result });
+		export default () => agent("Check the added authentication calls.", { schema: result });
 	`;
 	write(
 		"INDEX.json",
@@ -83,7 +83,7 @@ export function stageSecurityReview(
 	write(
 		"review.json",
 		JSON.stringify({
-			kind: "scm.pull_request",
+			kind: "scm.pull-request",
 			name: "Add login",
 			item: { title: "Add login" },
 			scope: "ITEM",
@@ -91,11 +91,7 @@ export function stageSecurityReview(
 			practices: [
 				{
 					key: "practice",
-					slug: "test-practice",
 					name: "Authentication review",
-					criteria: "Check added authentication calls.",
-					limits: [],
-					about: null,
 					text: "Check added authentication calls.",
 					person: null,
 					workflow: "default",
@@ -111,7 +107,6 @@ export function stageSecurityReview(
 				default: { digest: "b".repeat(64), files: { "workflow.ts": practiceWorkflow } },
 			},
 			deadline: Date.now() + 10 * 60_000,
-			budget: null,
 			models: {
 				strong: { id: "test-model", contextTokens: 32_768, efforts: ["medium"] },
 				quick: null,
@@ -121,7 +116,6 @@ export function stageSecurityReview(
 				calls: 10,
 				modelCallsOfAgent: 40,
 				answerBytes: 131_072,
-				contextTokens: 32_768,
 			},
 		}),
 	);

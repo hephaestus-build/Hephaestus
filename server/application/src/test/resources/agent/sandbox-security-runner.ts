@@ -277,6 +277,7 @@ const server = createServer((request, response) => {
 			) {
 				response.writeHead(204).end();
 			} else if (request.url === "/internal/agent/runs/run-1/review/results/practice") {
+				assert.ok("result" in body, "The replay must save its answer");
 				saved += 1;
 				response.writeHead(204).end();
 			} else if (request.url === "/internal/agent/runs/run-1/review/end") {

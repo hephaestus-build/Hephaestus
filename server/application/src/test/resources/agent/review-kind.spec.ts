@@ -50,14 +50,12 @@ async function folder(t: TestContext) {
 				files: { "workflow.ts": "export default () => undefined;" },
 			},
 			deadline: Date.now() + 30_000,
-			budget: null,
 			models: { strong: { id: "fixture", contextTokens: 32_768, efforts: [] }, quick: null },
 			limits: {
 				agentsAtOnce: 4,
 				calls: 1000,
 				modelCallsOfAgent: 40,
 				answerBytes: 131_072,
-				contextTokens: 32_768,
 			},
 		}),
 	);
