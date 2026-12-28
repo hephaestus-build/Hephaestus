@@ -210,28 +210,19 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     }
 
     void useProgram(long workspace, Practice practice) {
-        useProgram(
-                workspace,
-                practice,
-                "export default async () => ({status: \"MET\"});\n",
-                List.of(),
-                List.of("Check title"));
+        useProgram(workspace, practice, "export default async () => ({status: \"MET\"});\n", List.of("Check title"));
     }
 
     /** A package that reads, asks the review model and decides in code. Another {@code program} is another version. */
     PracticeVersion useModelProgram(long workspace, Practice practice, String program) {
-        return useProgram(
-                workspace, practice, program, List.of("strong"), List.of("Check work", "Check judge", "Check title"));
+        return useProgram(workspace, practice, program, List.of("Check work", "Check judge", "Check title"));
     }
 
-    private PracticeVersion useProgram(
-            long workspace, Practice practice, String program, List<String> models, List<String> phases) {
+    private PracticeVersion useProgram(long workspace, Practice practice, String program, List<String> phases) {
         var definition = currentDefinition(workspace, practice);
         var meta = mapper.writeValueAsString(Map.of(
                 "name",
                 "Check title",
-                "models",
-                models,
                 "phases",
                 phases.stream().map(phase -> Map.of("title", phase)).toList()));
         long workflow = packages.save(

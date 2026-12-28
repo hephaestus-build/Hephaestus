@@ -51,7 +51,7 @@ class ReviewPeopleMigrationTest {
             VALUES('00000000-0000-0000-0000-000000978033',978001,'REVIEW','REVIEW_JOB',
                 '00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978031',1,'CHAT','OPEN',now(),now()),
                 ('00000000-0000-0000-0000-000000978034',978001,'REVIEW','REVIEW_JOB',
-                '00000000-0000-0000-0000-000000978032',NULL,0,'CHAT','OPEN',now(),now());
+                '00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978035',1,'CHAT','OPEN',now(),now());
             """);
         PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 4));
         assertThat(PracticeMigrationFixture.column(database, """

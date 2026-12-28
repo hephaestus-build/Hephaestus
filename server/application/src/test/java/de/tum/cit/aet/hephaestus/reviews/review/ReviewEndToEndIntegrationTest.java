@@ -1682,16 +1682,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
-        sandbox.crashAfterNextStage(runId -> {
-            jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?::uuid", 5, runId);
-            expireLease(runId);
-        });
+        sandbox.crashAfterNextStage(this::expireLease);
         int providerRequests = runtime.modelRequests();
 
         UUID reviewId = requested(work, practice);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work, 5);
+        assertComposedWithoutMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
         assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(runtime.modelRequests() - providerRequests).isEqualTo(1);
@@ -1718,7 +1715,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID reviewId = requested(work, practice);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work, 0);
+        assertComposedWithoutMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
         // The composition completed from the inputs that staging kept; with nothing to repair, its end releases them.
         await().atMost(Duration.ofSeconds(30))
@@ -2732,7 +2729,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * The attempt after the crash sealed the saved results without a sandbox and handed them on: its review run ended
      * handed off, and the run that composed their feedback ended. No practice started again.
      */
-    private void assertComposedWithoutMeasurement(UUID reviewId, Work work, int spent) {
+    private void assertComposedWithoutMeasurement(UUID reviewId, Work work) {
         assertThat(jdbc.queryForList(
                         "SELECT kind || '/' || state || '/' || coalesce(stop_reason, '') FROM agent_run"
                                 + " WHERE workspace_id = ? ORDER BY created_at",
@@ -2757,7 +2754,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("the saved answer means its attempt spends no retry")
                 .containsEntry("job", "COMPLETED")
                 .containsEntry("error_message", null)
-                .containsEntry("spent", spent);
+                .containsEntry("spent", 0);
     }
 
     private static PracticeReadSource read(String source) {

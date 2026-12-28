@@ -143,6 +143,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 class ScanReportIntegrationTest extends BaseIntegrationTest {
@@ -723,6 +724,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         var kept = data.result(scenario, scan);
         long workspace = scan.getWorkspaceId();
+        var queued = jobsOf(scan);
         jdbcTemplate.update(
                 "UPDATE review SET engine_build='before-steps' WHERE workspace_id=? AND id=?", workspace, scan.getId());
         assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(workspace, scan.getId()));
@@ -739,12 +741,15 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         workspace,
                         scan.getId()))
                 .containsExactly(kept.getId());
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM review_job WHERE workspace_id=? AND review_id=?",
-                        Long.class,
-                        workspace,
-                        scan.getId()))
-                .isZero();
+        assertThat(jobsOf(scan)).as("the tick queues no file").isEqualTo(queued);
+    }
+
+    private List<UUID> jobsOf(Review scan) {
+        return jdbcTemplate.queryForList(
+                "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?",
+                UUID.class,
+                scan.getWorkspaceId(),
+                scan.getId());
     }
 
     @Test
@@ -931,9 +936,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndAScanAsPartialWithTheReasonOfThePracticeThatPlanningWithheld(
             @Autowired ReviewJobLifecycleService lifecycle, @Autowired ItemIndexService index) {
-        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, earlier);
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
+        data.result(scenario, scan);
         long workspace = scan.getWorkspaceId();
         long file = scenario.file().getId();
         var withheld = data.filePractice(scenario, scan, "MODEL_PURPOSE_UNKNOWN");
@@ -1989,7 +1993,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     /** Records that the member's capture copied one person, named {@code subject}. */
     private ReviewItem copiedBy(ReviewItem member, String subject) {
-        var detail = (ObjectNode) Objects.requireNonNull(member.getDetail()).deepCopy();
+        var detail = JsonNodeFactory.instance.objectNode();
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored -> custodies.record(
                         member,

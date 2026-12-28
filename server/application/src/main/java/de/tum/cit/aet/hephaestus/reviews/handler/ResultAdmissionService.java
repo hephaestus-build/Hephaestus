@@ -91,8 +91,7 @@ public class ResultAdmissionService {
         receipts.ensureAttemptFolder(identity);
         return Objects.requireNonNull(transactions.execute(status -> {
             var open = open(identity, false);
-            if (open.ended()
-                    || isAdmitted(open.job())
+            if (isAdmitted(open.job())
                     || !receipts.vouchesForLiveAttempt(identity)
                     || receipts.writerRefusesAi(identity.jobId(), identity.workspaceId(), identity.attempt()))
                 throw new StaleAttemptException();
@@ -116,8 +115,9 @@ public class ResultAdmissionService {
             var opened = open(identity, false);
             var job = opened.job();
             requireAuthority.run();
-            if (opened.ended()
-                    || !receipts.vouchesForLiveAttempt(identity)
+            // The review keeps nothing of a version that ended. The attempt goes on to its end, which withholds.
+            if (opened.ended()) return;
+            if (!receipts.vouchesForLiveAttempt(identity)
                     || receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 throw new StaleAttemptException();
             var assignment = assignments.admissible(job).stream()

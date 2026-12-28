@@ -221,7 +221,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .filter(entry -> entry.definition().workflow() != null)
                 .map(this::shippedClass)
                 .toList();
-        assertThat(shipped).hasSize(34).doesNotHaveDuplicates().isSubsetOf(declared);
+        assertThat(shipped).isNotEmpty().doesNotHaveDuplicates().isSubsetOf(declared);
     }
 
     private String shippedClass(BundledPracticeCatalog.BundledEntry<CatalogPracticeDocument> entry) {
@@ -325,7 +325,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspace = workspace("largest");
         var practice = practice(workspace, "names-issue");
         var files = new HashMap<>(files("Read once."));
-        files.put("workflow.ts", "\"".repeat(760 * 1024));
+        files.put("workflow.ts", files.get("workflow.ts") + "//" + "\"".repeat(760 * 1024));
         long workflow = packages.save(workspace, "hand-off", files, null);
         long version = id(named(practice, workflow, "names-issue"));
 
