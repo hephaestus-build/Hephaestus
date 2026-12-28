@@ -37,7 +37,8 @@ final class AuthoredEvidence {
                     var quote = citation.quote();
                     boolean own = ownWords(mapper, record, quote);
                     return (own
-                                    && ((citation.path().equals(path) && within(body, quote, first, last))
+                                    && ((citation.path().equals(path)
+                                                    && within(body, quote, first, last, citation.startLine()))
                                             || citation.path().equals(path + "#" + pointer + "/text")
                                             || citation.path().equals(path + "#" + pointer + "/body")))
                             || (citation.path().equals(path + "#" + pointer + "/state")
@@ -59,8 +60,15 @@ final class AuthoredEvidence {
         return literal.substring(1, literal.length() - 1).contains(quote);
     }
 
-    private static boolean within(String record, String quote, int first, int last) {
-        int start = record.indexOf(quote, first);
-        return start >= first && start + quote.length() <= last;
+    private static boolean within(String record, String quote, int first, int last, int line) {
+        int lineStart = 0;
+        for (int current = 1; current < line; current++) {
+            int next = record.indexOf('\n', lineStart);
+            if (next < 0 || next >= last) return false;
+            lineStart = next + 1;
+        }
+        int lineEnd = record.indexOf('\n', lineStart);
+        int start = record.indexOf(quote, Math.max(first, lineStart));
+        return start >= 0 && (lineEnd < 0 || start < lineEnd) && start + quote.length() <= last;
     }
 }

@@ -629,7 +629,12 @@ final class ReviewSandboxStub implements SandboxClaims {
                 .atMost(Duration.ofSeconds(30))
                 .until(() -> http.send(sent, HttpResponse.BodyHandlers.ofByteArray()), answer -> !isBusy(answer));
         String text = new String(response.body(), StandardCharsets.UTF_8);
-        calls.add(new Call(url.substring(url.lastIndexOf('/') + 1), response.statusCode(), text));
+        String path = url.endsWith("/review/end")
+                ? "review/end"
+                : url.contains("/review/results/")
+                        ? url.substring(url.lastIndexOf("/results/") + 1)
+                        : url.substring(url.lastIndexOf('/') + 1);
+        calls.add(new Call(path, response.statusCode(), text));
         if (response.statusCode() == 409) throw new RunEnded(url + " answered " + text);
         if (response.statusCode() != 200 && response.statusCode() != 204)
             throw new IllegalStateException(url + " answered " + response + ": " + text);

@@ -489,7 +489,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var review = requested(work, practice);
         runtime.settle(review);
 
-        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"));
+        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("review/end"));
         assertThat(runtime.modelRequests()).isEqualTo(calls);
         assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id=?", String.class, review))
                 .containsExactly("MET");
@@ -919,7 +919,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var reviewed = review(Between.NOTHING);
 
         assertMeasured(reviewed);
-        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("stage-result"));
+        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).startsWith("results/"));
         assertThat(recorded(otherReview)).isEqualTo(recorded);
         assertThat(TenancyViolations.count(meters)).isEqualTo(refused);
     }
@@ -1328,9 +1328,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(sandbox.calls)
                 .as("only the ready practice starts")
-                .filteredOn(call -> call.path().equals("calls"))
-                .singleElement()
-                .satisfies(call -> assertThat(call.body()).contains(ready.getSlug()));
+                .filteredOn(call -> call.path().startsWith("results/"))
+                .extracting(ReviewSandboxStub.Call::path)
+                .containsExactly("results/" + ready.getSlug());
         assertThat(membership(reviewId, ready)).containsEntry("state", "JUDGED");
         assertThat(membership(reviewId, assignee))
                 .containsEntry("state", "WITHHELD")
@@ -1343,11 +1343,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * The runner retried each practice in the attempt, staged why it has no result, and exits with 1 without a result
-     * file. The server must read that as the end of the review, not as a lost sandbox that gets another attempt.
+     * The runner saves a failure for each practice and seals the attempt. Each failure ends its practice, and the
+     * completed attempt spends no retry.
      */
     @Test
-    void shouldCloseTheReviewAndQueueNoAttemptWhenEachPracticeFailedAgainInItsRetry() {
+    void shouldCloseTheReviewWithoutAnotherAttemptWhenEachPracticeFailed() {
         var work = work(IdentityProviderType.GITHUB);
         var first = practice(work.workspace(), Reads.THE_WORK);
         var second = practice(
@@ -1361,14 +1361,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         for (var practice : List.of(first, second))
             assertThat(membership(reviewId, practice))
                     .containsEntry("state", "WITHHELD")
-                    .containsEntry("reason", "EXECUTION_FAILED");
+                    .containsEntry("reason", "WORKFLOW_FAILED");
         assertThat(practicesWithResults(work, reviewId)).isEmpty();
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "EXECUTION_FAILED");
-        assertThat(jdbc.queryForMap("SELECT status, exit_code FROM review_job WHERE review_id = ?", reviewId))
-                .containsEntry("status", "FAILED")
-                .containsEntry("exit_code", 1);
+                .containsEntry("stop_reason", "WORKFLOW_FAILED");
+        assertThat(jdbc.queryForObject("SELECT status FROM review_job WHERE review_id = ?", String.class, reviewId))
+                .isEqualTo("COMPLETED");
         assertThat(jdbc.queryForList(
                         "SELECT kind || '/' || state FROM agent_run WHERE workspace_id = ? ORDER BY created_at",
                         String.class,
@@ -1376,9 +1375,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("one attempt measured, and no run waits")
                 .containsExactly("REVIEW/ENDED");
         assertThat(sandbox.calls)
-                .as("each practice starts once")
-                .filteredOn(call -> call.path().equals("calls"))
-                .hasSize(2);
+                .as("each practice ends once")
+                .filteredOn(call -> call.path().startsWith("results/"))
+                .extracting(ReviewSandboxStub.Call::path)
+                .containsExactlyInAnyOrder("results/" + first.getSlug(), "results/" + second.getSlug());
     }
 
     @Test
@@ -1396,9 +1396,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(sandbox.calls)
                 .as("only the active practice starts")
-                .filteredOn(call -> call.path().equals("calls"))
-                .singleElement()
-                .satisfies(call -> assertThat(call.body()).contains(active.getSlug()));
+                .filteredOn(call -> call.path().startsWith("results/"))
+                .extracting(ReviewSandboxStub.Call::path)
+                .containsExactly("results/" + active.getSlug());
         assertThat(membership(reviewId, active)).containsEntry("state", "JUDGED");
         assertThat(membership(reviewId, stopped))
                 .containsEntry("state", "WITHHELD")
@@ -1857,7 +1857,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("the attempt stops at its preparation")
                 .anySatisfy(
                         call -> assertThat(call.path() + " " + call.status()).isEqualTo("context 409"))
-                .noneSatisfy(call -> assertThat(call.path()).isIn("completions", "stage-result", "admit-results"));
+                .noneMatch(call -> call.path().startsWith("results/")
+                        || call.path().equals("completions")
+                        || call.path().equals("review/end"));
     }
 
     /**
@@ -2774,7 +2776,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("the attempt after the crash stops at its preparation")
                 .anySatisfy(
                         call -> assertThat(call.path() + " " + call.status()).isEqualTo("context 409"))
-                .noneSatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"))
+                .noneSatisfy(call -> assertThat(call.path()).isEqualTo("review/end"))
                 .filteredOn(call -> call.path().equals("completions"))
                 .hasSize(1);
         assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id = ?", String.class, reviewId))

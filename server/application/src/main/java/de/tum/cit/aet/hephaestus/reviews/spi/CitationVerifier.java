@@ -14,6 +14,11 @@ public interface CitationVerifier {
      */
     CitationVerdict verify(CitationCheck check);
 
+    /** Whether a verified citation shows a changed line or a changed file's heading when it has no text lines. */
+    default boolean hasChangedWork(CitationCheck check) {
+        return hasChangedLine(check);
+    }
+
     /** Whether any verified citation intersects a line that the pinned change adds or removes. */
     default boolean hasChangedLine(CitationCheck check) {
         return false;

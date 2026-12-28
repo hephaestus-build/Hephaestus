@@ -209,7 +209,29 @@ class ReviewAnswersTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameTheTwoBoardElementsThatAQuoteCrosses() throws IOException {
+    void shouldAdmitTheHeadingOfAChangedFileWithoutTextLines() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 9L, null, null);
+        var assignment = assignment(item, ScmVersion.pullRequest(BASE, HEAD, "Rename images", ""), null, DIFF);
+        String heading = "diff --git a/old.png b/new.png";
+        String diff = heading + "\nsimilarity index 100%\nrename from old.png\nrename to new.png\n";
+        var change = json.createObjectNode()
+                .put("base_sha", BASE)
+                .put("head_sha", HEAD)
+                .put("diff", diff);
+        register(DIFF, "context/change.json", "context/change.json", json.writeValueAsString(change));
+        String patch = "context/change.json#/diff";
+        register(DIFF, patch, "context/citable-records/diff.txt", diff);
+        var answers = captured(item.kind(), List.of(), new ScmCitationVerifier(json));
+
+        var verdict = answers.assess(
+                files, assignment, ReviewKind.ITEM, finding(patch, 1, heading, null, null), whole(assignment));
+
+        assertThat(verdict.refused()).isNull();
+        assertThat(citation(verdict).quote()).isEqualTo(heading);
+    }
+
+    @Test
+    void shouldRequireTwoQuotesWhenOneCrossesBoardElements() throws IOException {
         var version = UUID.randomUUID();
         var item = new ItemRef(1, 2, new ItemKind("design.board"), 9L, null, null);
         var assignment = assignment(item, new ItemVersion(version.toString(), null), null, BOARD);
@@ -232,7 +254,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 finding("board.txt", null, "Ask about the date.\nAsk about the place.", null, null),
                                 whole(assignment))
                         .refused())
-                .contains("First note", "Second note");
+                .isEqualTo("Give two quotes.");
     }
 
     @Test
@@ -292,6 +314,34 @@ class ReviewAnswersTest extends BaseUnitTest {
             if (ordered.getFirst().equals(own)) assertThat(verdict.refused()).isNull();
             else assertThat(verdict.refused()).contains("participant under review first");
         }
+    }
+
+    @Test
+    void shouldRequireTheExactOccurrenceOfWordsTwoParticipantsWrote() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
+        var assignment = assignment(item, new ItemVersion("thread:1", null), 31L, THREAD);
+        String path = "context/conversation_thread.json";
+        register(THREAD, path, path, """
+                {"messages":[{"accountId":"31","author":"Ada","text":"Maybe the latest one."},
+                             {"accountId":"42","author":"Bo","text":"Maybe the latest one."}]}
+                """);
+        var answers = captured(item.kind(), List.of());
+
+        var own = answers.assess(
+                files,
+                assignment,
+                ReviewKind.ITEM,
+                finding(path, 1, "Maybe the latest one.", null, null),
+                whole(assignment));
+        var other = answers.assess(
+                files,
+                assignment,
+                ReviewKind.ITEM,
+                finding(path, 2, "Maybe the latest one.", null, null),
+                whole(assignment));
+
+        assertThat(own.refused()).isNull();
+        assertThat(other.refused()).contains("participant under review first");
     }
 
     @Test

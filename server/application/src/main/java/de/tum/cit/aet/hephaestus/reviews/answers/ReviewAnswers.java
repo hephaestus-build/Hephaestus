@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
@@ -590,8 +591,10 @@ public class ReviewAnswers {
                 var domain = verifier.verify(domainCheck(List.of(citation)));
                 if (!domain.refusals().isEmpty()) {
                     domain.refusals()
-                            .forEach(refusal ->
-                                    errors.add("Choose another place for this quote (" + refusal.message() + ")."));
+                            .forEach(refusal -> errors.add(
+                                    refusal.reason() == CandidateRefusal.CITATION_ELEMENT_UNRESOLVED
+                                            ? "Give two quotes."
+                                            : "Choose another place for this quote (" + refusal.message() + ")."));
                     return null;
                 }
                 if (side == CitationSide.OLD && !verifier.hasChangedLine(domainCheck(List.of(citation)))) {
@@ -663,7 +666,7 @@ public class ReviewAnswers {
                     && citations.stream()
                             .anyMatch(citation -> citation.sourceKind().equals(DIFF)
                                     || citation.sourceKind().equals(TREE))
-                    && !verifier.hasChangedLine(domainCheck(citations)))
+                    && !verifier.hasChangedWork(domainCheck(citations)))
                 errors.add("If the change did not cause it, leave it out.");
             checkAuthor(citations, errors);
         }
