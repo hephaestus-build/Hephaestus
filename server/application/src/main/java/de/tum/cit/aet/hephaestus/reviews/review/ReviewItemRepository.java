@@ -76,7 +76,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
           SELECT review_id,item_id,practice_id FROM result WHERE workspace_id=:workspaceId AND person_account_id=:account
           UNION ALL
           SELECT m.review_id,m.item_id,m.practice_id
-          """ + PEOPLE + """
+        """ + PEOPLE + """
           JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
           WHERE p.workspace_id=:workspaceId AND a.account_id=:account
         ) links JOIN review q ON q.id=links.review_id AND q.workspace_id=:workspaceId AND q.item_id=links.item_id
