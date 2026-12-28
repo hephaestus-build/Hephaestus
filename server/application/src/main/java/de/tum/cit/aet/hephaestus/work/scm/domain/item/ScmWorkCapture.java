@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -133,6 +134,8 @@ public class ScmWorkCapture {
                 || !pair.base().equals(remote.work().base())) return null;
         try {
             return preparer.prepareFromMirror(remote);
+        } catch (GitOperationException failure) {
+            return null;
         } catch (ItemCaptureException failure) {
             if (failure.code() == ItemCaptureCode.VERSION_UNAVAILABLE) return null;
             throw failure;

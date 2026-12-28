@@ -105,7 +105,8 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                                 "0123456789012345678901234567890123456789",
                                 "1123456789012345678901234567890123456789",
                                 1,
-                                null)));
+                                null,
+                                BASE)));
         verify(gitTreeSnapshots)
                 .readTreeSnapshot(new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE);
         assertThat(contribution.immutableIdentities())

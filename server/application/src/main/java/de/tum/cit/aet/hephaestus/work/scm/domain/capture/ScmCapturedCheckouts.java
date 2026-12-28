@@ -53,17 +53,19 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
     @Override
     public void copy(long workspaceId, CheckoutKey key, Path target, Predicate<Path> verified) {
         var repository = new RepositoryKey(workspaceId, key.repositoryId());
+        var base = key.base();
         try {
             if (!git.isEnabled()) throw unverified(Reason.UNAVAILABLE, "Git mirrors are disabled");
             boolean built;
             try {
-                if (!holds(repository, key.commit())) fetch(repository, key);
-                built = snapshots.copyCheckout(repository, key.commit(), key.tree(), key.paths(), target);
+                if (!holds(repository, key.commit()) || (base != null && !holds(repository, base)))
+                    fetch(repository, key);
+                built = snapshots.copyCheckout(repository, key.commit(), key.tree(), key.paths(), base, target);
             } catch (GitRepositoryManager.MirrorUnavailableException evicted) {
                 // An eviction under disk pressure took the mirror after the check: fetch it once more.
                 FileSystemUtils.deleteRecursively(target);
                 fetch(repository, key);
-                built = snapshots.copyCheckout(repository, key.commit(), key.tree(), key.paths(), target);
+                built = snapshots.copyCheckout(repository, key.commit(), key.tree(), key.paths(), base, target);
             }
             if (!verified.test(target)) {
                 FileSystemUtils.deleteRecursively(target);

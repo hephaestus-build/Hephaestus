@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-Pull request feedback now uses the shared history of the two branches. When the target branch advances, its unrelated changes stay out of the review.
+When an open pull request falls behind its target branch, feedback stays focused on the changes in the pull request.

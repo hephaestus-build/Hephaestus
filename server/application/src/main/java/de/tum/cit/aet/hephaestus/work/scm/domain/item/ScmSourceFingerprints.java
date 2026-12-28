@@ -27,8 +27,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Git freshness is the pull request's own commits; record freshness uses the capture renderer on the synced mirror.
- * Neither fetches from the provider.
+ * Git source fingerprints use the review range in the mirror. Record fingerprints use the capture renderer.
+ * Neither read fetches from the provider.
  */
 @Component
 @ConditionalOnServerRole
@@ -99,8 +99,8 @@ public class ScmSourceFingerprints implements ItemFingerprintReader {
     }
 
     /**
-     * Fetches the reviewed repository when a record source reads the clone, as a capture does before its transaction.
-     * Another server may have captured the result, or this server may have evicted its mirror.
+     * Fetches the reviewed repository if a source needs the mirror. Another server may have captured the result,
+     * or this server may have evicted its mirror.
      */
     @Override
     public void sync(ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion) {

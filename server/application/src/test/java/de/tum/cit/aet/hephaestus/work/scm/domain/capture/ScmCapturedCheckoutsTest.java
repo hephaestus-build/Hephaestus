@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.json.JsonMapper;
 
 /** A captured checkout built again on another server: from its own mirror, verified, or refused with a reason. */
 @Tag("unit")
@@ -102,6 +104,38 @@ class ScmCapturedCheckoutsTest {
         assertThat(temporary.resolve("second/App.java")).hasContent("class App {}");
         assertThat(count("rebuilt")).isEqualTo(1);
         assertThat(count("hit")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRebuildThePinnedBaseEvenWhenItIsOutsideTheHeadsHistory() throws Exception {
+        String base;
+        try (Git repository = Git.open(upstream.toFile())) {
+            repository.checkout().setName("target").setCreateBranch(true).call();
+            base = repository
+                    .commit()
+                    .setSign(false)
+                    .setAllowEmpty(true)
+                    .setMessage("Advance target after the head")
+                    .setAuthor("Test", "test@example.com")
+                    .setCommitter("Test", "test@example.com")
+                    .call()
+                    .name();
+        }
+        git.ensureRepository(KEY, upstream.toUri().toString(), null);
+        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, credentials, meters);
+        Path target = temporary.resolve("review");
+        var mapper = new JsonMapper();
+        var legacy = mapper.createObjectNode()
+                .put("repositoryId", KEY.repositoryId())
+                .put("commit", head)
+                .put("tree", tree);
+        checkouts.copy(
+                WORKSPACE, mapper.treeToValue(legacy, CheckoutKey.class), temporary.resolve("older"), copy -> true);
+        var key = new CheckoutKey(KEY.repositoryId(), head, tree, null, null, base);
+        checkouts.copy(WORKSPACE, mapper.treeToValue(mapper.valueToTree(key), CheckoutKey.class), target, copy -> true);
+        try (Git rebuilt = Git.open(target.toFile())) {
+            assertThat(rebuilt.getRepository().resolve(base + "^{commit}")).isNotNull();
+        }
     }
 
     @Test
@@ -203,7 +237,7 @@ class ScmCapturedCheckoutsTest {
         doThrow(new GitRepositoryManager.MirrorUnavailableException())
                 .doCallRealMethod()
                 .when(evicting)
-                .copyCheckout(any(), any(), any(), any(), any());
+                .copyCheckout(any(), any(), any(), isNull(), isNull(), any());
         var repository = new ReviewRepositoryPreparer.CheckoutRepository(KEY.repositoryId(), "owner/repo", null);
         GitCredential nothing = GitCredentialFixtures.NOTHING;
         when(credentials.find(eq(WORKSPACE), eq(IntegrationKind.GITHUB), anyString()))

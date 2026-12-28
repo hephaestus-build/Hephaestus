@@ -314,10 +314,21 @@ public class GitTreeSnapshots {
      */
     public boolean copyCheckout(
             RepositoryKey repository, String commit, String tree, @Nullable List<String> paths, Path target) {
+        return copyCheckout(repository, commit, tree, paths, null, target);
+    }
+
+    public boolean copyCheckout(
+            RepositoryKey repository,
+            String commit,
+            String tree,
+            @Nullable List<String> paths,
+            @Nullable String base,
+            Path target) {
         mirrors.requireEnabled();
-        if (!ObjectId.isId(commit) || !ObjectId.isId(tree))
+        if (!ObjectId.isId(commit) || !ObjectId.isId(tree) || (base != null && !ObjectId.isId(base)))
             throw new GitOperationException("Invalid checkout identity", new IOException(commit));
-        Path entry = mirrors.mirror(repository).resolve(CHECKOUTS).resolve(checkoutName(commit, tree, paths));
+        String name = checkoutName(commit, tree, paths);
+        Path entry = mirrors.mirror(repository).resolve(CHECKOUTS).resolve(base == null ? name : name + "-" + base);
         return locks.withReadLock(repository, () -> {
             if (!mirrors.isRepositoryCloned(repository)) throw new MirrorUnavailableException();
             boolean built = false;
@@ -330,7 +341,12 @@ public class GitTreeSnapshots {
                         // Cache construction belongs to the mirror, including an interrupted staging directory.
                         // It must not acquire a second capture session inside an admitting transaction.
                         var snapshot = paths == null
-                                ? writeSnapshot(repository, commit, List.of(commit), false, staging)
+                                ? writeSnapshot(
+                                        repository,
+                                        commit,
+                                        base == null ? List.of(commit) : List.of(commit, base),
+                                        false,
+                                        staging)
                                 : writeScanSnapshot(repository, commit, Set.copyOf(paths), staging);
                         if (!snapshot.treeSha().equals(tree)) throw new TreeMismatchException();
                         Files.move(staging, entry, StandardCopyOption.ATOMIC_MOVE);
