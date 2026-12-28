@@ -19,7 +19,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | Practice profile and its feedback | No | That feedback exists and its delivery state, not its text and not whom it is about | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
 | Practice observations | Team findings for current team members, otherwise only unnamed counts | The Results and Problems tabs show operational reviews and reviews of teams the admin belongs to | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
 | A board that you captured for a private review, and its observations | No | That a review ran, with its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
-| Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
+| Your answers to feedback | No | A disagreement or a **Not applicable** answer when it is the recorded reason for withholding feedback | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
 | Your conversation with Hephaestus | No | Your name on a current turn, its state, time, model and usage | The same when they open your workspace as an admin | No |
 | What you change in a Mentoring Plan for yourself | No | No | No | No |
 | Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
@@ -51,19 +51,11 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Only that admin reads what the trial found, with its reasons and the lines it cites.
   A trial is not feedback for you and adds no observation about you. If you choose **No AI**, nobody can try a practice on your pull requests, merge requests or issues.
   If the admin reads the trial in an AI client, that client sends the result to its own model provider.
-- **Your answers to feedback are yours.**
-  Hephaestus does not tell workspace admins whether you disagreed, marked feedback addressed or not applicable, or rated it.
-  It does not show them your notes.
-  Disagreeing or marking a point not applicable keeps it out of later feedback on the same work.
-  This applies to comments on the work, your Practice profile, and conversation.
-- **When Hephaestus does not send feedback**, workspace admins see on the feedback screens that it was not sent.
-  That can mean an earlier answer, one of your settings or another cause, and the screen does not say which.
-  A point missing from a later comment on the work does not show that you answered.
-  A fix or another review can also leave it out.
-  An admin who knows the work can still sometimes guess.
-- **Your own settings are private.**
-  Workspace admins do not see your AI choice, or whether you turned off **Comments on your work**.
-  If your work never gets a review, a reader can still guess that a setting is the cause.
+- **When Hephaestus does not send feedback**, workspace admins can see the recorded reason.
+  The reason can say that you disagreed or marked a point not applicable.
+  It can also say that you turned off AI or delivery.
+  If Hephaestus recorded only that it had nothing new to send, the screen says that.
+  Your notes and the words of your conversation do not appear in the reason.
 - **Instance admins** cannot open your pages, your Practice profile or your conversation.
 - **The security log** lists sign-ins and other security events.
   Instance admins can read and export it, so that they can check who did what.
