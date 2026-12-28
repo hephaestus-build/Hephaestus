@@ -59,8 +59,11 @@ class ReviewFreshnessServiceTest extends BaseUnitTest {
     void aReviewWithOnePractice() {
         var id = PRACTICE.reviewId();
         when(reviews.findByIdAndWorkspaceId(id, WORKSPACE))
-                .thenReturn(Optional.of(
-                        Review.builder().id(id).workspaceId(WORKSPACE).build()));
+                .thenReturn(Optional.of(Review.builder()
+                        .id(id)
+                        .workspaceId(WORKSPACE)
+                        .itemKind(ITEM.kind().value())
+                        .build()));
         when(practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(WORKSPACE, id))
                 .thenReturn(List.of(ReviewPractice.builder()
                         .reviewId(id)

@@ -25,6 +25,11 @@ public record ItemKind(String value) {
         return value.startsWith("scm.");
     }
 
+    /** Whether a review reads the kind from a repository's tree at one commit, which never changes. */
+    public boolean isReadAtCommit() {
+        return value.equals("scm.repository") || value.equals("scm.file");
+    }
+
     /** A board that a member sent for a review. */
     public static final String CAPTURED_BOARD = "design.board";
 

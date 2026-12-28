@@ -119,8 +119,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     /** Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. */
     @Override
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested) {
-        if (ScmRepositoryAccess.readsMirror(item.kind()))
-            repositories.sync(transactions.read(() -> repositories.remote(item)));
+        if (item.kind().isReadAtCommit()) repositories.sync(transactions.read(() -> repositories.remote(item)));
         return pinStored(item, requested);
     }
 
@@ -492,8 +491,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
         var item = pinned.item();
         var preparation = new ScmCapturePreparation();
-        if (ScmRepositoryAccess.readsMirror(item.kind()))
-            repositories.sync(transactions.read(() -> repositories.remote(item)));
+        if (item.kind().isReadAtCommit()) repositories.sync(transactions.read(() -> repositories.remote(item)));
         else if (workCapture.readsClone(item.kind(), request)) {
             var reviewed = transactions.read(() -> workCapture.reviewedRepository(pinned, request.eventId()));
             preparation.fetch(() -> workCapture.fetch(reviewed));

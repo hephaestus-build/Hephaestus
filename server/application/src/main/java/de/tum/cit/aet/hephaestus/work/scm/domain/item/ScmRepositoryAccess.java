@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchExceptio
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.Map;
@@ -76,14 +75,9 @@ public class ScmRepositoryAccess {
     /** A mirror that an authorized workspace reads: its key, its clone URL and the provider it is fetched from. */
     public record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind) {}
 
-    /** Whether an item of {@code kind} reads a repository mirror: a repository or a file does, work does not. */
-    public static boolean readsMirror(ItemKind kind) {
-        return kind.equals(ScmItemEvents.REPOSITORY) || kind.equals(ScmItemEvents.FILE);
-    }
-
     /** The mirror that a repository or a file item reads, behind the item checks that its pin makes first. */
     public Remote remote(ItemRef item) {
-        if (!readsMirror(item.kind())) throw new IllegalArgumentException("Work reads no repository mirror");
+        if (!item.kind().isReadAtCommit()) throw new IllegalArgumentException("Work reads no repository mirror");
         boolean file = item.kind().equals(ScmItemEvents.FILE);
         items.require(item);
         if (file ? item.path() == null : item.sourceId() == null) throw ScmItemAccess.invisible();
