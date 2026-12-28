@@ -184,11 +184,14 @@ class ServerActivityService {
                 WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND origin <> 'TRIAL'
                   AND completed_at >= :from AND completed_at < :to GROUP BY 1
             ), delivered AS (
-                SELECT date_trunc('day', delivered_at, 'UTC') AS day, count(*) AS total,
-                       count(DISTINCT person_account_id) AS recipients
-                FROM feedback
-                WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND destination = 'ON_WORK'
-                  AND state = 'DELIVERED' AND delivered_at >= :from AND delivered_at < :to GROUP BY 1
+                SELECT date_trunc('day', f.delivered_at, 'UTC') AS day, count(*) AS total,
+                       count(DISTINCT f.person_account_id) AS recipients
+                FROM feedback f
+                JOIN review r ON r.workspace_id = f.workspace_id AND r.id = f.review_id
+                WHERE f.workspace_id IN (:cohort) AND f.audience IN ('OPEN', 'TEAM')
+                  AND r.audience IN ('OPERATIONAL', 'TEAM') AND r.origin <> 'TRIAL'
+                  AND f.destination = 'ON_WORK' AND f.state = 'DELIVERED'
+                  AND f.delivered_at >= :from AND f.delivered_at < :to GROUP BY 1
             )
             SELECT day, coalesce(arriving.total, 0) AS incoming, coalesce(finished.total, 0) AS reviews,
                    coalesce(delivered.total, 0) AS feedback, coalesce(delivered.recipients, 0) AS recipients,

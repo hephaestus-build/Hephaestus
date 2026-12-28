@@ -24,6 +24,8 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -188,16 +190,22 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldCompareFixedActivityPeriodsWithoutPublishingSmallCounts() {
         Workspace visible = ownedWorkspace("activity-visible");
-        for (int i = 0; i < 5; i++) {
-            ensureMembership(visible, persistUser("activity-member-" + i), WorkspaceRole.MEMBER);
-        }
+        var readers = IntStream.range(0, 5)
+                .mapToObj(i -> persistUser("activity-member-" + i))
+                .toList();
+        readers.forEach(reader -> ensureMembership(visible, reader, WorkspaceRole.MEMBER));
         Workspace small = ownedWorkspace("activity-small");
         var today = Instant.now().truncatedTo(ChronoUnit.DAYS);
-        sourceEvents(visible, today.minus(7, ChronoUnit.DAYS), 5, "current");
+        var firstDay = today.minus(7, ChronoUnit.DAYS);
+        long item = sourceEvents(visible, firstDay, 5, "current");
         sourceEvents(visible, today.minus(14, ChronoUnit.DAYS), 7, "previous");
         sourceEvents(visible, today.minus(6, ChronoUnit.DAYS), 2, "withheld");
-        sourceEvents(small, today.minus(7, ChronoUnit.DAYS), 20, "restricted");
+        sourceEvents(small, firstDay, 20, "restricted");
         sourceEvents(visible, today, 10, "unfinished-day");
+        for (User reader : readers) {
+            feedback(visible, item, accountId(reader), firstDay, "OPERATIONAL", "ON_WORK");
+        }
+        feedback(visible, item, accountId(readers.getFirst()), firstDay, "PERSONAL", "PRACTICE_PAGE");
 
         webTestClient
                 .get()
@@ -213,6 +221,10 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEqualTo(7)
                 .jsonPath("$.current[0].incoming")
                 .isEqualTo(5)
+                .jsonPath("$.current[0].reviews")
+                .isEqualTo(5)
+                .jsonPath("$.current[0].feedback")
+                .isEqualTo(5)
                 .jsonPath("$.previous[0].incoming")
                 .isEqualTo(7)
                 .jsonPath("$.current[1].incoming")
@@ -227,11 +239,12 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .doesNotHaveJsonPath();
     }
 
-    private void sourceEvents(Workspace workspace, Instant day, int count, String prefix) {
-        Long item = jdbcTemplate.queryForObject("""
+    private long sourceEvents(Workspace workspace, Instant day, int count, String prefix) {
+        long item = Objects.requireNonNull(
+                jdbcTemplate.queryForObject("""
                 INSERT INTO item (workspace_id, kind, source_id) VALUES (?, 'scm.pull_request', ?)
                 RETURNING id
-                """, Long.class, workspace.getId(), day.getEpochSecond());
+                """, Long.class, workspace.getId(), day.getEpochSecond()));
         jdbcTemplate.update(
                 """
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by)
@@ -242,6 +255,23 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by)
                 VALUES (gen_random_uuid(), ?, ?, 'scm.pull_request.updated', 'requested', ?, ?, 'REQUEST')
                 """, workspace.getId(), item, prefix + "-private-request", day.atOffset(ZoneOffset.UTC));
+        return item;
+    }
+
+    private void feedback(
+            Workspace workspace, long item, long account, Instant day, String audience, String destination) {
+        var review = UUID.randomUUID();
+        var time = day.plusSeconds(600).atOffset(ZoneOffset.UTC);
+        jdbcTemplate.update("""
+                INSERT INTO review (id, workspace_id, item_id, item_kind, origin, status, ordered_at, completed_at,
+                    version_kind, audience)
+                VALUES (?, ?, ?, 'scm.pull_request', 'REQUEST', 'COMPLETE', ?, ?, 'ITEM_REVISION', ?)
+                """, review, workspace.getId(), item, time, time, audience);
+        jdbcTemplate.update("""
+                INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id,
+                    destination, state, body, created_at, delivered_at)
+                VALUES (gen_random_uuid(), ?, ?, ?, 'scm.pull_request', ?, ?, 'DELIVERED', 'Example feedback', ?, ?)
+                """, workspace.getId(), review, item, account, destination, time, time);
     }
 
     @Test
