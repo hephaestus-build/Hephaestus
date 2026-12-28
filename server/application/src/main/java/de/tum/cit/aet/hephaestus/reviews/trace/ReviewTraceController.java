@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -41,31 +41,27 @@ public class ReviewTraceController {
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
-    @GetMapping("/{reviewId}/steps")
+    @GetMapping("/{reviewId}/calls")
     @Operation(
-            operationId = "listReviewSteps",
-            summary = "List the steps of a review's program",
-            description = "Each step with its state and reason, and no contents. A step is what the program"
-                    + " says about itself. It does not prove that a source was read. The steps of a personal review stay"
-                    + " private: the list is empty and its content state is HIDDEN.")
-    public ReviewStepsDTO listSteps(WorkspaceContext workspace, @PathVariable UUID reviewId) {
+            operationId = "listReviewCalls",
+            summary = "List the calls of a review",
+            description = "Lists calls with their state and the workflow phases the reader may see.")
+    public ReviewCallsDTO listCalls(WorkspaceContext workspace, @PathVariable UUID reviewId) {
         return steps.ofReview(
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
-    @GetMapping("/{reviewId}/steps/{stepId}")
+    @GetMapping("/{reviewId}/calls/{callId}")
     @Operation(
-            operationId = "getReviewStep",
-            summary = "Get one step with its contents",
-            description =
-                    "The contents can quote the reviewed work. They are absent after they were deleted, and while the work may"
-                            + " not be read. A personal review has no step to get: the answer is 404.")
-    public ReviewStepDetailDTO getStep(
-            WorkspaceContext workspace, @PathVariable UUID reviewId, @PathVariable UUID stepId) {
+            operationId = "getReviewCall",
+            summary = "Open a review call",
+            description = "Shows the answer, refusals, failure and log when the reader can open the captured work.")
+    public ReviewCallDetailDTO getCall(
+            WorkspaceContext workspace, @PathVariable UUID reviewId, @PathVariable UUID callId) {
         return steps.one(
                 workspace.id(),
                 reviewId,
-                stepId,
+                callId,
                 SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

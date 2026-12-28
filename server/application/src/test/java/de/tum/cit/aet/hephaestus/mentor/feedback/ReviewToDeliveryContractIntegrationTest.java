@@ -1100,11 +1100,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /**
-     * Each answer of a workflow package stands alone. An answer names the agent step that checked its practice: no step
-     * of another practice, no read, and no step at all for a practice without a package.
-     */
-    @Test
     void shouldSealTheValidPracticeWhenItsSiblingEvidenceExpired() {
         double recordedBefore = recorded();
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {

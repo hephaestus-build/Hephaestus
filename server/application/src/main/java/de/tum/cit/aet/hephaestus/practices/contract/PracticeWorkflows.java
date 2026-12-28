@@ -16,6 +16,10 @@ public interface PracticeWorkflows {
 
     WorkflowContentDTO defaultWorkflow();
 
+    WorkflowMetaDTO meta(String workflowSource);
+
+    boolean needsRewrite(long workspaceId, long practiceVersionId);
+
     /** The files of one package by path, for the start of a run. Empty for a package that the workspace lacks. */
     Map<String, String> files(long workspaceId, long workflowId);
 }

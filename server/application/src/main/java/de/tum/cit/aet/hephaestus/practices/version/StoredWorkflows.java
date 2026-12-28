@@ -57,6 +57,18 @@ public class StoredWorkflows implements PracticeWorkflows {
     }
 
     @Override
+    public WorkflowMetaDTO meta(String workflowSource) {
+        return packages.meta(workflowSource);
+    }
+
+    @Override
+    public boolean needsRewrite(long workspaceId, long practiceVersionId) {
+        return rows.pinned(workspaceId, Set.of(practiceVersionId)).stream()
+                .map(this::content)
+                .anyMatch(workflow -> workflow.state() == State.NEEDS_REWRITE);
+    }
+
+    @Override
     public WorkflowContentDTO defaultWorkflow() {
         var files = new TreeMap<String, String>();
         try {
@@ -143,6 +155,8 @@ public class StoredWorkflows implements PracticeWorkflows {
         var phases = titles(content).stream()
                 .map(title -> new PinnedWorkflow.Step(title, title, "WORKFLOW"))
                 .toList();
+        var meta = content.meta();
+        var purposes = meta != null && !meta.models().isEmpty() ? List.of("review-agent") : List.<String>of();
         return new PinnedWorkflow(
                 practiceKey,
                 new PinnedWorkflow.Workflow(
@@ -153,7 +167,7 @@ public class StoredWorkflows implements PracticeWorkflows {
                         row.getDigest(),
                         false,
                         phases,
-                        Map.of(),
+                        Map.of(practiceKey, purposes),
                         content));
     }
 

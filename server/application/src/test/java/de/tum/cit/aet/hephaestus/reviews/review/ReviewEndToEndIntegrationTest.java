@@ -77,7 +77,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -2177,19 +2177,19 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
             var steps = Objects.requireNonNull(client.get()
                     .uri(
-                            "/workspaces/{slug}/practices/reviews/{review}/steps",
+                            "/workspaces/{slug}/practices/reviews/{review}/calls",
                             work.workspace().getWorkspaceSlug(),
                             trial)
                     .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + owner))
                     .exchange()
                     .expectStatus()
                     .isOk()
-                    .expectBody(ReviewStepsDTO.class)
+                    .expectBody(ReviewCallsDTO.class)
                     .returnResult()
                     .getResponseBody());
-            assertThat(steps.steps())
+            assertThat(steps.calls())
                     .extracting(step -> step.kind() + " " + step.state())
-                    .containsExactly("WORKFLOW SUCCEEDED", "READ SUCCEEDED", "AGENT SUCCEEDED", "CODE SUCCEEDED");
+                    .containsExactly("WORKFLOW SUCCEEDED", "WORKFLOW SUCCEEDED", "AGENT SUCCEEDED");
         }
         assertThat(runtime.modelRequests()).isEqualTo(modelRequests + 2);
         var report = comparisons.report(act, ws, started.comparisonId());

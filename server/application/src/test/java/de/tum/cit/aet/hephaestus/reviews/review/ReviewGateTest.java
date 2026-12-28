@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -60,7 +61,8 @@ class ReviewGateTest {
             practices,
             items,
             new JsonMapper(),
-            new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()));
+            new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()),
+            mock(PracticeWorkflows.class));
     private final Workspace workspace = workspace();
 
     @ParameterizedTest

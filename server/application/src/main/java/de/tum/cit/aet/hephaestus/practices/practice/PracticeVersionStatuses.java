@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeChange;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublication;
@@ -61,6 +62,7 @@ public class PracticeVersionStatuses {
         var tried = trials.tried(
                 workspaceId, ids, SecurityUtils.getCurrentAccountId().orElse(NOBODY));
         var pinned = workflows.pinned(workspaceId, ids);
+        var content = workflows.forVersions(workspaceId, ids);
         return byId.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(
                         Map.Entry::getKey,
@@ -69,7 +71,8 @@ public class PracticeVersionStatuses {
                                 published.get(entry.getKey()),
                                 used.contains(entry.getKey()),
                                 tried.get(entry.getKey()),
-                                pinned.get(entry.getKey()))));
+                                pinned.get(entry.getKey()),
+                                content.get(entry.getKey()))));
     }
 
     private PracticeVersionStatusDTO status(
@@ -77,7 +80,8 @@ public class PracticeVersionStatuses {
             @Nullable PracticePublication publication,
             boolean used,
             PracticeTrials.@Nullable Tried tried,
-            @Nullable PinnedWorkflow pinned) {
+            @Nullable PinnedWorkflow pinned,
+            @Nullable WorkflowContentDTO content) {
         var practice = version.getPractice();
         boolean ofDraftPractice = practice.getState() == PracticeState.DRAFT;
         boolean current =
@@ -106,12 +110,16 @@ public class PracticeVersionStatuses {
                 state,
                 testState,
                 tried == null ? null : tried.ownTrialId(),
-                workflow(practice, definition, pinned == null ? null : WorkflowPackageDTO.of(pinned)),
+                workflow(practice, definition, pinned == null ? null : WorkflowPackageDTO.of(pinned), content),
                 compared && change == PracticeChange.CHECK,
                 false,
-                !versions.canReview(practice.getKind(), version)
-                        ? whyItCannotRun(version)
-                        : change == PracticeChange.NONE ? "This version is the same as the version in use." : null);
+                content != null && content.state() == WorkflowContentDTO.State.NEEDS_REWRITE
+                        ? "This workflow must be rewritten"
+                        : !versions.canReview(practice.getKind(), version)
+                                ? whyItCannotRun(version)
+                                : change == PracticeChange.NONE
+                                        ? "This version is the same as the version in use."
+                                        : null);
     }
 
     /** What an admin reads about a version that this release cannot check work with. */
@@ -124,6 +132,14 @@ public class PracticeVersionStatuses {
 
     public static VersionWorkflowDTO workflow(
             Practice practice, @Nullable PracticeDefinition definition, @Nullable WorkflowPackageDTO packaged) {
+        return workflow(practice, definition, packaged, packaged == null ? null : packaged.content());
+    }
+
+    private static VersionWorkflowDTO workflow(
+            Practice practice,
+            @Nullable PracticeDefinition definition,
+            @Nullable WorkflowPackageDTO packaged,
+            @Nullable WorkflowContentDTO content) {
         var reviewed = definition == null ? null : definition.reviewedBy();
         var standard = packaged == null ? PracticeWorkflowKind.STANDARD : PracticeWorkflowKind.PACKAGE;
         var kind = reviewed == null
@@ -135,6 +151,6 @@ public class PracticeVersionStatuses {
                 };
         var reason = reviewed == null ? null : reviewed.humanReason();
         return new VersionWorkflowDTO(
-                kind, practice.getKind().value(), reason == null ? null : reason.description(), packaged);
+                kind, practice.getKind().value(), reason == null ? null : reason.description(), packaged, content);
     }
 }

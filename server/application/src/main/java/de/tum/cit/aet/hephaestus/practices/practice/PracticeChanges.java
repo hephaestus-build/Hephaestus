@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedException.Reason;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeConflictDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
@@ -419,6 +420,8 @@ public class PracticeChanges {
     }
 
     private void requireRunnable(Chosen choice) {
+        if (versions.needsWorkflowRewrite(choice.version()))
+            throw refused(Reason.CANNOT_RUN, choice.slug(), WorkflowContentDTO.REWRITE);
         if (!versions.canRun(choice.practice().getKind(), choice.version()))
             throw refused(Reason.CANNOT_RUN, choice.slug(), PracticeVersionStatuses.whyItCannotRun(choice.version()));
     }

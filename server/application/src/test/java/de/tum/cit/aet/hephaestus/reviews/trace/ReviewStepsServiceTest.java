@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.FollowedItemTraceDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -54,7 +54,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(OwnItemTraceQueryService.class));
 
         assertThat(service.ofReview(1L, id, 2L))
-                .isEqualTo(new ReviewStepsDTO(id, ReviewContentState.HIDDEN, List.of()));
+                .isEqualTo(new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of()));
         assertThatThrownBy(() -> service.one(1L, id, UUID.randomUUID(), 2L))
                 .isInstanceOf(EntityNotFoundException.class);
         verifyNoInteractions(steps);
@@ -76,7 +76,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                         "failed", ReviewPracticeStage.FAILED));
         when(own.followed(1L, 3L, id)).thenReturn(page);
 
-        assertThat(own(steps, own).ofOwnReview(1L, 3L, id).steps()).hasSize(1);
+        assertThat(own(steps, own).ofOwnReview(1L, 3L, id).calls()).hasSize(1);
         verify(steps).ofPractices(1L, id, Set.of("shown", "failed"));
     }
 
@@ -89,7 +89,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var page = page(ReviewStatus.RUNNING, List.of(), Map.of("done", ReviewPracticeStage.DONE));
         when(own.followed(1L, 3L, id)).thenReturn(page);
 
-        assertThat(own(steps, own).ofOwnReview(1L, 3L, id).steps()).hasSize(1);
+        assertThat(own(steps, own).ofOwnReview(1L, 3L, id).calls()).hasSize(1);
         verify(steps).ofPractices(1L, id, Set.of("done"));
     }
 
@@ -103,28 +103,22 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var after = page(ReviewStatus.RUNNING, List.of(), Map.of("one", ReviewPracticeStage.WITHHELD));
         when(own.followed(1L, 3L, id)).thenReturn(before, after);
 
-        assertThat(own(steps, own).ofOwnReview(1L, 3L, id).steps()).isEmpty();
+        assertThat(own(steps, own).ofOwnReview(1L, 3L, id).calls()).isEmpty();
     }
 
     private static ReviewStepView step() {
         return new ReviewStepView(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "read",
                 null,
-                "read",
+                ReviewStepKind.WORKFLOW,
                 null,
-                ReviewStepKind.READ,
                 null,
-                0,
-                UUID.randomUUID(),
-                "a",
                 ReviewStepView.State.RUNNING,
-                null,
                 Instant.now(),
                 null,
-                ReviewStepView.Content.NONE,
-                null,
+                0,
+                0,
                 null,
                 null);
     }
