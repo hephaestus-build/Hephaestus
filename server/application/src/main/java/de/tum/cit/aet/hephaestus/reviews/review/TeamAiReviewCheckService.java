@@ -44,8 +44,10 @@ class TeamAiReviewCheckService implements TeamAiReviewCheck {
                     .filter(Objects::nonNull)
                     .collect(Collectors.toUnmodifiableSet());
             var scanned = practices.versions(workspaceId, pins);
-            // A pin that the workspace does not hold cannot be checked, so the check refuses.
-            if (scanned.size() != pins.size()) return false;
+            // A missing pin or an unreadable definition cannot establish the kind of work.
+            if (scanned.size() != pins.size() || scanned.values().stream().anyMatch(pin -> !pin.readable())) {
+                return false;
+            }
             if (scanned.values().stream()
                     .map(VersionFacts::scannedKind)
                     .anyMatch(kind -> kind != null && kind.startsWith(ItemKind.TEAM_WORK_PREFIX))) {
