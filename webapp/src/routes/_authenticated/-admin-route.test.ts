@@ -19,6 +19,7 @@ beforeAll(
 			"/",
 			"/admin",
 			"/admin/users",
+			"/admin/people",
 			"/admin/usage",
 			"/w/hephaestus/models/usage",
 			"/w/hephaestus/admin/practices",
@@ -79,9 +80,9 @@ describe("instance-admin route gate", () => {
 		await expect(land(url)).resolves.toBe("/");
 	});
 
-	it("admits an APP_ADMIN", async () => {
+	it("admits an APP_ADMIN and forwards the old people address", async () => {
 		mockAppRole("APP_ADMIN");
-		await expect(land("/admin/users")).resolves.toBe("/admin/users");
+		await expect(land("/admin/users")).resolves.toBe("/admin/people");
 	});
 });
 

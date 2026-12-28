@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { FailedEvent, CursorPageDtoFailedEvent } from "@/api/types.gen";
+import type { FailedEvent, CursorPageDtoFailedEvent, WorkspaceProviders } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -22,11 +22,12 @@ import {
 } from "@/test/router-harness";
 
 const WORKSPACE_PAGE = "/w/acme/integrations/failed-events";
-const INSTANCE_PAGE = "/admin/failed-events";
+const INSTANCE_PAGE = "/admin/workspaces/access";
+const OLD_INSTANCE_PAGE = "/admin/failed-events";
 const OVERVIEW_PAGE = "/w/acme/integrations";
 
 beforeAll(
-	async () => loadRouteCode(WORKSPACE_PAGE, INSTANCE_PAGE, OVERVIEW_PAGE),
+	async () => loadRouteCode(WORKSPACE_PAGE, INSTANCE_PAGE, OLD_INSTANCE_PAGE, OVERVIEW_PAGE),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -367,12 +368,18 @@ describe("instance failed events route", () => {
 			http.get("*/admin/settings/silent-mode", () =>
 				HttpResponse.json({ engaged: false, etag: '"0"' }),
 			),
+			http.get("*/workspaces/providers", () =>
+				HttpResponse.json({
+					available: [{ kind: "GITHUB", setupUrl: "https://github.example/setup" }],
+					creationPolicy: "ADMIN_ONLY",
+				} satisfies WorkspaceProviders),
+			),
 		);
 	});
 
 	it("replays an installation event at the instance address", async () => {
 		const served = serveEvents(INSTANCE_API, { first: { content: [event] } });
-		renderRouteAt(INSTANCE_PAGE);
+		renderRouteAt(OLD_INSTANCE_PAGE);
 
 		await userEvent.setup().click(await replayButton(4821));
 

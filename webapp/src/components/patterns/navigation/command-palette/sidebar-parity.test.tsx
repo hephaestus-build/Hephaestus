@@ -124,6 +124,7 @@ const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 const ENTRY_OF: Partial<Record<string, string>> = {
 	"Practice setup": "Practices",
 	"Practice updates": "Practices",
+	"Catalog updates": "Practices",
 	"Create practice": "Practices",
 	"Instance administration": "Overview",
 };

@@ -266,6 +266,9 @@ export const instanceHandlers = [
 		}),
 	),
 	http.get("*/admin/research-disclosures/availability", () => HttpResponse.json(false)),
+	http.get("*/admin/workspaces/health", () =>
+		HttpResponse.json({ workspaces: [], refusedWorkspaceIds: [], unchosenBudgetWorkspaceIds: [] }),
+	),
 	http.get("*/admin/workspaces/1", () =>
 		HttpResponse.json({
 			...orbitDetails,
