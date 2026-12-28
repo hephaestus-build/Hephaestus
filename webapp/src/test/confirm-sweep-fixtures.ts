@@ -860,6 +860,7 @@ export function workspaceHandlers() {
 	const gitLab = (slug: unknown) => slug === GITLAB_WORKSPACE;
 	return [
 		...conversations.flatMap((conversation) => conversation.handlers()),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabWorkspace : workspace),
 		),

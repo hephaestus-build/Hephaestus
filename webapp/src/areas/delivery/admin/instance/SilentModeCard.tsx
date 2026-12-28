@@ -2,6 +2,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
 import type { SilentMode } from "@/api/types.gen";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -72,6 +73,7 @@ export function SilentModeCard({
 }: SilentModeCardProps) {
 	const engaged = silentMode?.engaged ?? false;
 	const actor = silentMode && silentModeActor(silentMode, readerId);
+	const changedAt = silentMode?.changedAt;
 	const [engageOpen, setEngageOpen] = useState(false);
 	// An admin confirms the state that they saw. When it changes, the dialog closes and they look again.
 	const [releasing, setReleasing] = useState<string>();
@@ -175,6 +177,22 @@ export function SilentModeCard({
 							}
 						/>
 						<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
+						{(actor !== undefined || changedAt !== undefined) && (
+							<InfoTip
+								label={`Silent mode last changed${actor === undefined ? "" : ` by ${actor}`}`}
+							>
+								<p>
+									Last changed{actor === undefined ? "" : ` by ${actor}`}
+									{changedAt && (
+										<>
+											{" "}
+											<RelativeTime value={changedAt} />
+										</>
+									)}
+									.
+								</p>
+							</InfoTip>
+						)}
 					</div>
 					{engage}
 				</div>

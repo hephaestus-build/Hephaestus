@@ -249,13 +249,13 @@ describe("silent mode", () => {
 
 		reads.answer = ok(off(2, 8));
 		await rereadSilentMode(queryClient);
-		await screen.findByText(/last changed by another instance admin/u);
+		await screen.findByLabelText(/silent mode last changed by another instance admin/iu);
 		reads.answer = failed(503);
 		await rereadSilentMode(queryClient);
 		await screen.findByText("We could not verify silent mode");
 		// The open modal dialog sets aria-hidden on the page behind it, which includes its Retry.
 		screen.getByRole("button", { name: "Retry (silent mode)", hidden: true });
-		screen.getByText(/last changed by another instance admin/u);
+		screen.getByLabelText(/silent mode last changed by another instance admin/iu);
 		expect(draft).toHaveProperty("isConnected", true);
 		expect(draft.value).toBe("outage");
 
@@ -322,7 +322,7 @@ describe("silent mode", () => {
 
 		reads.answer = ok(off(2));
 		await user.click(screen.getByRole("button", { name: "Retry (silent mode)" }));
-		await screen.findByText(/last changed by another instance admin/u);
+		await screen.findByLabelText(/silent mode last changed by another instance admin/iu);
 		screen.getByRole("button", { name: TURN_ON });
 		expect(screen.queryByText(BANNER)).toBeNull();
 		expect(reads.requests).toHaveLength(4);
