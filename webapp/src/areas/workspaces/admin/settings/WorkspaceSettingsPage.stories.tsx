@@ -94,9 +94,7 @@ export const ThesisSeminar = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Capabilities" })).toBeVisible();
 		await expect(canvas.queryByRole("switch", { name: "Publish the page" })).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: "Hidden people" })).toBeNull();
-		await expect(
-			canvas.getByRole("button", { name: "Delete workspace", exact: true }),
-		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /^delete workspace$/iu })).toBeVisible();
 	},
 });
 
