@@ -85,7 +85,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 					: undefined;
 			// An outage must never revoke membership, so an unread setup state lets the member in.
 			if (
-				routeAccess?.role === "ADMIN" ||
+				hasMinimumWorkspaceRole(routeAccess?.role, "ADMIN") ||
 				!onboardingGateApplies(params.workspaceSlug, location.pathname)
 			) {
 				await publicActivity;
