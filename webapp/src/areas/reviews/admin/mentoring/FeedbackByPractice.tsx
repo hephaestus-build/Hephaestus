@@ -215,9 +215,7 @@ export function FeedbackByPractice({ state, workspaceSlug, search }: FeedbackByP
 									)}
 								</TableCell>
 								<TableCell className="max-md:col-span-2">
-									<span className="block text-xs text-muted-foreground md:hidden">
-										Next review
-									</span>
+									<span className="block text-xs text-muted-foreground md:hidden">Next review</span>
 									{counts.met > 0 ? (
 										<InlineLink render={target(["DELIVERED"], "MET")}>
 											<SubsequentWork counts={counts} />
