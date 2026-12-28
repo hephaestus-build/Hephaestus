@@ -54,7 +54,7 @@ public class WorkflowVersionService {
         if (!workspaces.holdActive(workspaceId))
             throw new InvalidInputException("This workspace is not active, so it cannot save a workflow package.");
         owners.ofWorkspaceJob(workspaceId);
-        var checked = checked(workspaceId, workflowKey, files);
+        var checked = checked(workspaceId, files);
         return rows.findByWorkspaceIdAndWorkflowKeyAndDigest(workspaceId, workflowKey, checked.digest())
                 .orElseGet(() -> rows.saveAndFlush(new WorkflowVersion(
                         workspaceId,
@@ -70,13 +70,12 @@ public class WorkflowVersionService {
     @Transactional(readOnly = true)
     public void check(long workspaceId, FolderWorkflow workflow) {
         owners.ofWorkspaceJob(workspaceId);
-        checked(workspaceId, workflow.key(), workflow.files());
+        checked(workspaceId, workflow.files());
     }
 
-    private WorkflowFiles.Checked checked(long workspaceId, String workflowKey, Map<String, String> files) {
+    private WorkflowFiles.Checked checked(long workspaceId, Map<String, String> files) {
         return packages.check(files, name -> {
             if (name.equals("default")) return stored.defaultWorkflow().files();
-            if (name.equals(workflowKey)) return Map.of();
             return rows.findFirstByWorkspaceIdAndWorkflowKeyOrderByVersionDesc(workspaceId, name)
                     .map(WorkflowVersion::getFiles)
                     .orElseGet(() -> ShippedPractices.workflows().getOrDefault(name, Map.of()));

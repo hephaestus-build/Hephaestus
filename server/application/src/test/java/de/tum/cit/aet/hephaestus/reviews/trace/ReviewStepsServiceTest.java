@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.FollowedItemTraceDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -32,9 +33,11 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class ReviewStepsServiceTest extends BaseUnitTest {
     /** The time of the answer and a read that fails would also say that there are steps. */
@@ -58,6 +61,48 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.one(1L, id, UUID.randomUUID(), 2L))
                 .isInstanceOf(EntityNotFoundException.class);
         verifyNoInteractions(steps);
+    }
+
+    @Test
+    void shouldHideTheLabelAndAnswerWhenTheReaderCannotOpenTheCopy() {
+        var id = UUID.randomUUID();
+        var call = UUID.randomUUID();
+        var review = mock(Review.class);
+        when(review.getId()).thenReturn(id);
+        when(review.getAudience()).thenReturn(ReviewAudience.OPERATIONAL);
+        var reviews = mock(ReviewSummaryQueryService.class);
+        when(reviews.requireForTrialReader(1L, id, 2L)).thenReturn(review);
+        var states = mock(ReviewContentStates.class);
+        when(states.forReader(1L, List.of(review))).thenReturn(Map.of(id, ReviewContentState.SHOWN));
+        var steps = mock(ReviewStepQuery.class);
+        var content = new JsonMapper()
+                .createObjectNode()
+                .put("label", "A private label")
+                .put("answer", "A private answer");
+        var kept = new ReviewStepView(
+                call,
+                UUID.randomUUID(),
+                null,
+                ReviewStepKind.WORKFLOW,
+                null,
+                null,
+                ReviewStepView.State.SUCCEEDED,
+                Instant.now(),
+                Instant.now(),
+                0,
+                0,
+                null,
+                content);
+        when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
+        when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
+        var service = new ReviewStepsService(
+                reviews, states, steps, mock(ResultSourceAuthorization.class), mock(OwnItemTraceQueryService.class));
+
+        var opened = service.one(1L, id, call, 2L);
+        assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
+        assertThat(opened.call().label()).isNull();
+        assertThat(opened.answer()).isNull();
+        assertThat(service.ofReview(1L, id, 2L).calls()).containsExactly(opened.call());
     }
 
     @Test
