@@ -5,15 +5,28 @@ import type {
 	HomeFeedbackList,
 	HomePlans,
 	MentoringPlan,
+	OffsetPageDtoProfileReview,
+	OffsetPageDtoResultList,
 	OwnMentoringPlan,
 	PersonalGoal,
 	PracticePageFeedback,
+	ProfileReview,
+	ProfileReviewDetail,
+	ResultDetail,
+	ResultList,
+	ReviewRef,
 	WorkspaceMembership,
 	WorkspaceProviders,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
-import { NOW, orbitPersonalFeedback, orbitPlanAudience, story } from "#screenshot-story";
+import {
+	NOW,
+	orbitPersonalFeedback,
+	orbitPersonalResults,
+	orbitPlanAudience,
+	story,
+} from "#screenshot-story";
 
 const { orbit } = story.workspaces;
 const planId = "01aaae34-28c2-7ac0-b404-000000000001";
@@ -71,6 +84,78 @@ export const practicePageFeedback = orbitPersonalFeedback.map(
 	}),
 ) satisfies Wire<PracticePageFeedback>[];
 
+const results = orbitPersonalResults.map(
+	({ id, review, practice, outcome, recordedAt, problem, markedIncorrectAt }) =>
+		({
+			id,
+			item: review.item,
+			reviewId: review.id,
+			practiceSlug: practice.slug,
+			practiceName: practice.name,
+			currentness: "CURRENT",
+			origin: review.origin,
+			outcome,
+			recordedAt,
+			markedIncorrectAt: markedIncorrectAt ?? undefined,
+			summary: problem?.summary,
+			problems: problem === null ? [] : [{ ...problem, severity: "MINOR" as const }],
+		}) satisfies Wire<ResultList>,
+);
+
+const ownReviews = [
+	...new Map(orbitPersonalResults.map(({ review }) => [review.id, review])).values(),
+].map(
+	({ item, id, createdAt, completedAt, status, origin }) =>
+		({
+			item,
+			id,
+			createdAt,
+			completedAt: completedAt ?? undefined,
+			status,
+			origin,
+			kind: "ITEM",
+		}) satisfies Wire<ReviewRef>,
+);
+
+function reviewRows(group?: string): Wire<ProfileReview>[] {
+	const groupResults =
+		group === undefined
+			? results
+			: results.filter(({ practiceSlug }) =>
+					orbitPersonalResults.some(
+						({ practice }) => practice.slug === practiceSlug && practice.group.slug === group,
+					),
+				);
+	return ownReviews.flatMap((review) => {
+		const observed = groupResults.filter(({ reviewId }) => reviewId === review.id);
+		if (observed.length === 0) {
+			return [];
+		}
+		const sameWork = ownReviews.filter(({ item }) => item.id === review.item.id);
+		return [
+			{
+				review,
+				results: observed,
+				feedback: [],
+				totalOnWork: sameWork.length,
+				positionOnWork: sameWork.length - sameWork.indexOf(review),
+			},
+		];
+	});
+}
+
+function pageOf<T>(content: T[], query: URLSearchParams) {
+	const size = Number(query.get("size") ?? 20);
+	const page = Number(query.get("page") ?? 0);
+	return {
+		content: content.slice(page * size, (page + 1) * size),
+		page,
+		size,
+		totalElements: content.length,
+		totalPages: Math.ceil(content.length / size),
+	};
+}
+
 const plan = {
 	id: planId,
 	plan: {
@@ -121,6 +206,82 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	const student = !instanceAdmin && !teacher;
 	const ownPlan = teacher ? { ...plan, inAudience: false, youAreContact: true } : plan;
 	return [
+		http.get("*/workspaces/orbit/practices/results", ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			const practice = query.get("practiceSlug");
+			const rows = student
+				? results.filter(({ practiceSlug }) => practice === null || practiceSlug === practice)
+				: [];
+			return HttpResponse.json(pageOf(rows, query) satisfies Wire<OffsetPageDtoResultList>);
+		}),
+		http.get("*/workspaces/orbit/practices/results/:resultId", ({ params }) => {
+			const result = student ? results.find(({ id }) => id === params.resultId) : undefined;
+			if (result === undefined) {
+				return new HttpResponse(null, { status: 404 });
+			}
+			return HttpResponse.json({
+				...result,
+				acceptedAt: null,
+				capturedAt: result.recordedAt,
+				coverage: null,
+				endReason: null,
+				endedAt: null,
+				evidence: null,
+				example: null,
+				explanation: result.summary ?? null,
+				feedback: [],
+				itemVersion: null,
+				markedIncorrectAt: result.markedIncorrectAt ?? null,
+				markedIncorrectReason: null,
+				notRead: null,
+				practiceVersionId: null,
+				practiceVersionNumber: null,
+				problems: result.problems.map((problem, position) => ({
+					...problem,
+					resultId: result.id,
+					position,
+					basis: null,
+					citations: [],
+					explanation: null,
+					key: null,
+					nextStep: null,
+				})),
+				severity: result.problems[0]?.severity ?? null,
+				summary: result.summary ?? null,
+				unverifiableReason: null,
+			} satisfies Wire<ResultDetail>);
+		}),
+		http.get("*/workspaces/orbit/practice-groups/:groupSlug/reviews", ({ params, request }) => {
+			const query = new URL(request.url).searchParams;
+			const since = query.get("since");
+			const rows = student
+				? reviewRows(String(params.groupSlug)).filter(
+						({ review }) => since === null || (review.completedAt ?? review.createdAt) >= since,
+					)
+				: [];
+			return HttpResponse.json(pageOf(rows, query) satisfies Wire<OffsetPageDtoProfileReview>);
+		}),
+		http.get("*/workspaces/orbit/practice-profile/reviews/:reviewId", ({ params }) => {
+			const row = student
+				? reviewRows().find(({ review }) => review.id === params.reviewId)
+				: undefined;
+			if (row === undefined) {
+				return new HttpResponse(null, { status: 404 });
+			}
+			return HttpResponse.json({
+				review: row.review,
+				results: row.results,
+				feedback: row.feedback,
+				practiceOutcomes: {
+					met: row.results.filter(({ outcome }) => outcome === "MET").length,
+					notMet: row.results.filter(({ outcome }) => outcome === "NOT_MET").length,
+					doesNotApply: row.results.filter(({ outcome }) => outcome === "DOES_NOT_APPLY").length,
+					couldNotDetermine: row.results.filter(({ outcome }) => outcome === "COULD_NOT_DETERMINE")
+						.length,
+				},
+				trace: { events: [], item: row.review.item, results: row.results, review: row.review },
+			} satisfies Wire<ProfileReviewDetail>);
+		}),
 		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({
 				creationPolicy: "ADMIN_ONLY",

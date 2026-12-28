@@ -16,6 +16,7 @@ import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
+	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
 
@@ -131,6 +132,107 @@ it("shows a newer workspace's first steps alongside feedback from another worksp
 		ROUTE_RENDER_WAIT,
 	);
 	expect(feedback.textContent).toContain("Garden planner");
+});
+
+it("reads the recent results in the card's workspace and opens the exact observation", async () => {
+	const preparedAt = "2026-10-19T13:00:00Z";
+	const id = "00000000-0000-4000-8000-000000000241";
+	const reviewId = "00000000-0000-4000-8000-000000000242";
+	const resultId = "00000000-0000-4000-8000-000000000243";
+	const practiceSlug = "describe-changes";
+	const headline = "Explain the changed behavior";
+	const reads: URLSearchParams[] = [];
+	server.use(
+		http.get("*/user/home/feedback", () =>
+			HttpResponse.json({
+				feedback: [
+					{
+						workspace: { slug: "garden", name: "Garden planner" },
+						feedback: {
+							id,
+							headline,
+							practice: "Describe changes",
+							practiceSlug,
+							preparedAt,
+							open: true,
+							isNew: false,
+						},
+					},
+				],
+				unavailable: [],
+			}),
+		),
+		http.post("*/workspaces/garden/practices/feedback/practice-page/:feedbackId/read", () =>
+			HttpResponse.json({
+				id,
+				headline,
+				practiceName: "Describe changes",
+				practiceSlug,
+				preparedAt,
+				readAt: preparedAt,
+				kind: "FEEDBACK",
+				body: "The reason for the change is missing.",
+				nextStep: "Write the reason.",
+				evidence: [],
+				cleanWork: [],
+				cleanNeeded: 3,
+				closedAt: null,
+				closedBy: null,
+				response: null,
+				withdrawn: false,
+				unverifiedHistory: false,
+				copy: null,
+			}),
+		),
+		http.get("*/workspaces/garden/practices/results", ({ request }) => {
+			reads.push(new URL(request.url).searchParams);
+			return HttpResponse.json({
+				content: [
+					{
+						id: resultId,
+						reviewId,
+						practiceName: "Describe changes",
+						practiceSlug,
+						recordedAt: preparedAt,
+						item: { id: "42", kind: "scm.pull_request", provider: "GITHUB", label: "#42" },
+						outcome: "DOES_NOT_APPLY",
+						origin: "EVENT",
+						currentness: "CURRENT",
+						problems: [],
+					},
+				],
+				page: 0,
+				size: 5,
+				totalElements: 1,
+				totalPages: 1,
+			});
+		}),
+		http.get(GOAL, () => HttpResponse.json({ revision: 1, words: WORDS })),
+	);
+	const { router } = renderRouteAtWithRouter("/home");
+	const mark = await screen.findByRole(
+		"button",
+		{ name: /#42.*Does not apply/u },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(reads.map((query) => Object.fromEntries(query))).toStrictEqual([
+		{
+			practiceSlug,
+			size: "5",
+			sort: "NEWEST",
+		},
+	]);
+	expect(screen.getByRole("link", { name: "Practice history" }).getAttribute("href")).toContain(
+		"practiceTab=results",
+	);
+	await userEvent.setup().click(mark);
+	await waitFor(() => {
+		expect(router.state.location.pathname).toBe("/w/garden/practices");
+		expect(router.state.location.search).toMatchObject({
+			practiceTab: "results",
+			observation: resultId,
+		});
+	}, ROUTE_RENDER_WAIT);
 });
 
 async function openGoalEditor(user: ReturnType<typeof userEvent.setup>, name = "Edit") {

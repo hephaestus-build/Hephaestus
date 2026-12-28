@@ -461,6 +461,23 @@ export const orbitPersonalLatestReview = orbitCourse.reviews
 	)
 	.sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))[0];
 
+const alexReviewsById = new Map(
+	orbitCourse.reviews
+		.filter(({ person }) => person.id === story.people.alex.id)
+		.map((review) => [review.id, review]),
+);
+export const orbitPersonalResults = orbitCourse.observations
+	.flatMap((observation) => {
+		const review = alexReviewsById.get(observation.reviewId);
+		return review === undefined || observation.recordedAt === null
+			? []
+			: [{ ...observation, recordedAt: observation.recordedAt, review }];
+	})
+	.sort(
+		(left, right) =>
+			right.recordedAt.localeCompare(left.recordedAt) || right.id.localeCompare(left.id),
+	);
+
 const releaseTeamLogins = new Set([
 	...orbitCourse.teams.slice(0, 2).flatMap(({ people }) => people.map(({ login }) => login)),
 	"amara-diallo",

@@ -9,6 +9,7 @@ import {
 	getMyHomeActivityQueryKey,
 	getOwnGroupStandingsOptions,
 	listMyHomeFeedbackQueryKey,
+	listOwnResultsOptions,
 	markOwnFeedbackSeenMutation,
 	rateOwnFeedbackMutation,
 	removeOwnFeedbackCommentMutation,
@@ -34,7 +35,10 @@ import { detailSearch, detailStackKey } from "@/components/patterns/details/draw
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import type { FeedbackState } from "@/components/practice-vocabulary/feedback-state-defs";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
-import type { FeedbackPointData } from "@/components/practice-vocabulary/FeedbackPoint";
+import {
+	FeedbackPoint,
+	type FeedbackPointData,
+} from "@/components/practice-vocabulary/FeedbackPoint";
 import { itemEventReasonSentence } from "@/components/practice-vocabulary/item-event-defs";
 import {
 	practiceGroupLevel,
@@ -49,11 +53,14 @@ import type {
 	WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
+import { PracticeWorkStrip } from "@/components/practice-vocabulary/PracticeWorkStrip";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { conversationNotice } from "@/lib/conversation-availability";
+import { itemName } from "@/lib/item-kinds";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 
 interface HomeFeedbackListProps {
@@ -176,7 +183,25 @@ function FeedbackCardWithActions({
 	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
 	const writing = useFeedbackResponse(path, card);
 	const links = useFeedbackReviewLinks({ row, card, open, onDiscuss });
-	const details = useFeedbackDetailLinks(workspaceSlug, card);
+	const { openResult, practiceStack, ...details } = useFeedbackDetailLinks(workspaceSlug, card);
+	const history = useQuery({
+		...listOwnResultsOptions({
+			path: { workspaceSlug },
+			query: { practiceSlug: card?.practiceSlug, size: 5, sort: "NEWEST" },
+		}),
+		enabled: open && card !== undefined && !card.withdrawn && hasText(card.practiceSlug),
+	});
+	const recentResults = history.isSuccess ? history.data.content : [];
+	const selectResult = (id: string) => {
+		if (onOpenObservation !== undefined) {
+			onOpenObservation(id);
+			return;
+		}
+		const result = recentResults.find((entry) => entry.id === id);
+		if (result !== undefined) {
+			openResult({ reviewId: result.reviewId, resultId: id });
+		}
+	};
 
 	return (
 		<PracticeFeedbackDisclosure
@@ -201,7 +226,41 @@ function FeedbackCardWithActions({
 			{...links}
 			{...writing.controls}
 			responseDetails={writing.responseDetails}
-			point={card === undefined ? undefined : feedbackPoint(card)}
+			point={
+				card === undefined ? undefined : (
+					<FeedbackPoint point={feedbackPoint(card)} showHeadline={false} />
+				)
+			}
+			showNextStepWithPoint
+			workStrip={
+				recentResults.length === 0 || card?.withdrawn === true ? undefined : (
+					<PracticeWorkStrip
+						marks={recentResults
+							.map((result) => ({
+								id: result.id,
+								work: itemName(result.item),
+								at: result.recordedAt,
+								outcome: result.outcome,
+							}))
+							.reverse()}
+						onOpenResult={selectResult}
+						openHistory={
+							<InlineLink
+								size="sm"
+								render={
+									<Link
+										to="/w/$workspaceSlug/practices"
+										params={{ workspaceSlug }}
+										search={{ view: "yours", detail: practiceStack, practiceTab: "results" }}
+									/>
+								}
+							>
+								Practice history
+							</InlineLink>
+						}
+					/>
+				)
+			}
 			copy={
 				words?.copy && (
 					<FeedbackCopy
@@ -411,6 +470,10 @@ function responseAccess(card: PracticePageFeedback | undefined) {
 function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedback | undefined) {
 	const navigate = useNavigate();
 	const evidence = [...(card?.evidence ?? []), ...(card?.cleanWork ?? [])];
+	const practiceDetail = (slug: string) => [
+		...(card?.groupSlug == null ? [] : [detailStackKey(practiceGroupLevel(card.groupSlug))]),
+		detailStackKey(practiceLevel(slug)),
+	];
 	const openPractice = (slug: string) => {
 		void navigate({
 			to: "/w/$workspaceSlug/practices",
@@ -418,14 +481,24 @@ function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedbac
 			search: {
 				view: "yours",
 				practiceTab: "guide",
-				detail: [
-					...(card?.groupSlug == null ? [] : [detailStackKey(practiceGroupLevel(card.groupSlug))]),
-					detailStackKey(practiceLevel(slug)),
-				],
+				detail: practiceDetail(slug),
 			},
 		});
 	};
+	const openResult = (
+		result: Pick<PracticePageFeedback["evidence"][number], "reviewId" | "resultId">,
+	) => {
+		if (card !== undefined) {
+			void navigate({
+				to: "/w/$workspaceSlug/practices",
+				params: { workspaceSlug },
+				search: observationSearch(card.practiceSlug, result),
+			});
+		}
+	};
 	return {
+		openResult,
+		practiceStack: card === undefined ? undefined : practiceDetail(card.practiceSlug),
 		onLearnMore: card === undefined ? undefined : () => openPractice(card.practiceSlug),
 		onOpenPractice: openPractice,
 		onOpenGroup: (slug: string) => {
@@ -437,12 +510,8 @@ function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedbac
 		},
 		onOpenObservation: ({ observationId }: WorkObservation) => {
 			const observed = evidence.find((piece) => piece.resultId === observationId);
-			if (observed !== undefined && card !== undefined) {
-				void navigate({
-					to: "/w/$workspaceSlug/practices",
-					params: { workspaceSlug },
-					search: observationSearch(card.practiceSlug, observed),
-				});
+			if (observed !== undefined) {
+				openResult(observed);
 			}
 		},
 	};
@@ -654,7 +723,7 @@ function feedbackPoint(card: PracticePageFeedback): FeedbackPointData {
 	return {
 		seen: card.headline,
 		why: card.body,
-		next: card.nextStep,
+		next: null,
 		example: null,
 		practiceNames: [card.practiceName],
 		places: [],

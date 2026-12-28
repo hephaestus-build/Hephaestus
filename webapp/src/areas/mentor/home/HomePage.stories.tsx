@@ -6,22 +6,27 @@ import preview from "#.storybook/preview";
 import {
 	orbitPersonalFeedback,
 	orbitPersonalLatestReview,
+	orbitPersonalResults,
 	orbitPlanAudience,
 	story,
 } from "#screenshot-story";
 import { dateText } from "@/areas/mentor/plans/own-plan";
 import { NoWorkspace } from "@/components/patterns/status/NoWorkspace";
 import { count, text } from "@/components/practice-vocabulary/feedback-text";
+import { FeedbackPoint } from "@/components/practice-vocabulary/FeedbackPoint";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
+import { PracticeWorkStrip } from "@/components/practice-vocabulary/PracticeWorkStrip";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { itemName } from "@/lib/item-kinds";
 import { withStandardPage } from "@/stories/decorators";
 
 import { GoalSummary, HomePage, UpcomingStep } from "./HomePage";
 
 const save = fn();
+const openResult = fn();
 const { orbit, nightwatch } = story.workspaces;
 
 function Cards({ many }: { many: boolean }) {
@@ -76,15 +81,37 @@ function Cards({ many }: { many: boolean }) {
 								},
 							},
 						}}
-						point={{
-							kind: "IMPROVE",
-							seen: card.headline,
-							why: card.body,
-							next: card.nextStep,
-							example: null,
-							practiceNames: [card.practice.name],
-							places: [],
-						}}
+						point={
+							<FeedbackPoint
+								showHeadline={false}
+								point={{
+									kind: "IMPROVE",
+									seen: card.headline,
+									why: card.body,
+									next: null,
+									example: null,
+									practiceNames: [card.practice.name],
+									places: [],
+								}}
+							/>
+						}
+						showNextStepWithPoint
+						workStrip={
+							<PracticeWorkStrip
+								marks={orbitPersonalResults
+									.filter(({ practice }) => practice.slug === card.practice.slug)
+									.slice(0, 5)
+									.reverse()
+									.map(({ id, review, recordedAt, outcome }) => ({
+										id,
+										work: itemName(review.item),
+										at: new Date(recordedAt),
+										outcome,
+									}))}
+								onOpenResult={openResult}
+								openHistory={<InlineLink href="#history">Practice history</InlineLink>}
+							/>
+						}
 						onResolve={save}
 						onDisagree={fn()}
 						onRate={fn()}
@@ -159,6 +186,17 @@ export const ThreeWorkspaces = meta.story({
 			canvas.getAllByText("State how to verify the change", { exact: true }),
 		).toHaveLength(1);
 		await expect(canvas.getByRole("button", { name: "I fixed this" })).toBeVisible();
+		const strip = canvas.getByRole("list", {
+			name: "Latest reviews of your work for this practice",
+		});
+		await expect(strip.querySelectorAll("button")).toHaveLength(5);
+		await userEvent.click(canvas.getByRole("button", { name: /#226.*20 Oct.*Met/u }));
+		await expect(openResult).toHaveBeenCalledWith(orbitPersonalFeedback[0]?.cleanWork[0]?.resultId);
+		await userEvent.click(canvas.getByRole("button", { name: "Feedback timeline" }));
+		await expect(canvas.getByRole("button", { name: "Feedback timeline" })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: /^New behavior arrives/u }));
 		await expect(canvas.getByRole("button", { name: /^New behavior arrives/u })).toHaveAttribute(
 			"aria-expanded",

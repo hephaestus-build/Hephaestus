@@ -13,6 +13,7 @@ import { expectTouchTarget } from "@/test/controls";
 import { REMOVE_COMMENT_CHOICE } from "./comment-removal";
 import type { CopySummary } from "./copy-on-the-work";
 import { text, work } from "./feedback-text";
+import { FeedbackPoint } from "./FeedbackPoint";
 import {
 	isCopyOnly,
 	PracticeFeedbackCard,
@@ -88,15 +89,20 @@ const meta = preview.meta({
 
 export const SeenOnly = meta.story({
 	args: {
-		point: {
-			kind: "IMPROVE",
-			seen: card.headline,
-			why: null,
-			next: null,
-			example: null,
-			practiceNames: [],
-			places: [],
-		},
+		point: (
+			<FeedbackPoint
+				point={{
+					kind: "IMPROVE",
+					seen: card.headline,
+					why: "",
+					next: null,
+					example: null,
+					practiceNames: [],
+					places: [],
+				}}
+				showHeadline={false}
+			/>
+		),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: card.headline })).toBeVisible();

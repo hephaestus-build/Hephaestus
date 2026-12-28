@@ -28,7 +28,12 @@ import {
 } from "@/components/practice-vocabulary/group-visuals";
 import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleSummary,
+	CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Meter, MeterSegments, MeterTrack, MeterValue } from "@/components/ui/meter";
@@ -57,7 +62,6 @@ import {
 	type FeedbackUsefulness,
 } from "./feedback-usefulness-defs";
 import { type WorkSeenIn, workKey, workSeenIn } from "./feedback-work-kind";
-import { FeedbackPoint, type FeedbackPointData } from "./FeedbackPoint";
 import { FeedbackText } from "./FeedbackText";
 import { FeedbackWorkTimeline } from "./FeedbackWorkTimeline";
 import type { Outcome } from "./outcome-defs";
@@ -322,7 +326,11 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
-	point?: FeedbackPointData;
+	/** A `FeedbackPoint` in place of the card's explanation. It can also contain the next step. */
+	point?: ReactNode;
+	showNextStepWithPoint?: boolean;
+	/** The latest results for this practice, with a link to its history. */
+	workStrip?: ReactNode;
 	why?: ReactNode;
 	discuss?: ReactNode;
 	reviewAgain?: ReactNode;
@@ -544,6 +552,8 @@ function WordedCard({
 	onOpenObservation,
 	copy,
 	point,
+	showNextStepWithPoint,
+	workStrip,
 	why,
 	discuss,
 	reviewAgain,
@@ -659,6 +669,16 @@ function WordedCard({
 		);
 	}
 
+	const timeline = (
+		<FeedbackWorkTimeline
+			pieces={shown}
+			createdAt={preparedAt}
+			cleanKeys={cleanKeys}
+			earlier={earlier}
+			missing={missing}
+			onOpenObservation={onOpenObservation}
+		/>
+	);
 	return (
 		<article
 			aria-labelledby={headingId}
@@ -705,10 +725,9 @@ function WordedCard({
 				)}
 			</div>
 
-			<NextStepBand
-				tone={nextStepTone(state)}
-				nextStep={point === undefined ? nextStep : point.next}
-			/>
+			{(point === undefined || showNextStepWithPoint === true) && (
+				<NextStepBand tone={nextStepTone(state)} nextStep={nextStep} />
+			)}
 
 			<CardLinks
 				why={why}
@@ -744,14 +763,7 @@ function WordedCard({
 								</p>
 							)}
 						</div>
-						<FeedbackWorkTimeline
-							pieces={shown}
-							createdAt={preparedAt}
-							cleanKeys={cleanKeys}
-							earlier={earlier}
-							missing={missing}
-							onOpenObservation={onOpenObservation}
-						/>
+						<ReviewedWork strip={workStrip} timeline={timeline} />
 					</div>
 					{(!closed || showsAnswers) && (
 						// One compact block: the meter with its count on one line, then the reader's own way to
@@ -892,7 +904,7 @@ function CardWords({
 	headline: string;
 	insideDisclosure: boolean;
 	unverifiedHistory?: boolean;
-	point?: FeedbackPointData;
+	point?: ReactNode;
 	body: string;
 	knownWork: ItemRef[];
 }) {
@@ -902,10 +914,10 @@ function CardWords({
 				id={headingId}
 				className={cn(
 					"max-w-3xl text-lg leading-snug font-semibold",
-					point && insideDisclosure && "sr-only",
+					point !== undefined && insideDisclosure && "sr-only",
 				)}
 			>
-				{point?.seen ?? headline}
+				{headline}
 			</h3>
 			<UnverifiedHistoryNotice unverified={unverifiedHistory} />
 			<div className="flex flex-col gap-1">
@@ -921,10 +933,25 @@ function CardWords({
 						</div>
 					</>
 				) : (
-					<FeedbackPoint point={{ ...point, next: null }} showHeadline={false} />
+					point
 				)}
 				<WrittenByHephaestusNote />
 			</div>
+		</>
+	);
+}
+
+function ReviewedWork({ strip, timeline }: { strip: ReactNode; timeline: ReactNode }) {
+	if (strip == null || strip === false) {
+		return <>{timeline}</>;
+	}
+	return (
+		<>
+			{strip}
+			<Collapsible>
+				<CollapsibleSummary>Feedback timeline</CollapsibleSummary>
+				<CollapsibleContent>{timeline}</CollapsibleContent>
+			</Collapsible>
 		</>
 	);
 }
