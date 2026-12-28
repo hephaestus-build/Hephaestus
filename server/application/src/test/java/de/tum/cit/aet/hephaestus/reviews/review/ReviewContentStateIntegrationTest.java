@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -409,7 +410,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(1));
             var totals = overview.buckets(ws, developer, from, to, new Long[] {from.getEpochSecond()}, teams, "{}")
                     .stream()
-                    .collect(java.util.stream.Collectors.toMap(
+                    .collect(Collectors.toMap(
                             ReviewOverviewRepository.BucketCount::getKind,
                             ReviewOverviewRepository.BucketCount::getAmount,
                             Integer::sum));

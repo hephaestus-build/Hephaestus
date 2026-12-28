@@ -24,6 +24,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         assertThat(feedback.delivered()).isEqualTo(5);
         assertThat(feedback.failed()).isOne();
         assertThat(overview.buckets().getFirst().feedback()).isEqualTo(6);
-        assertThat(java.util.Objects.requireNonNull(
+        assertThat(Objects.requireNonNull(
                                 overview.buckets().getFirst().breakdown())
                         .feedback())
                 .containsEntry("FAILED", 1);
