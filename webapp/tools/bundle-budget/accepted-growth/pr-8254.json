@@ -1,6 +1,18 @@
 {
 	"accepted": [
 		{
+			"load": "entry",
+			"growthBytes": 1470,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "Workspace administration has new addresses and retains redirects for earlier links."
+		},
+		{
+			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
+			"growthBytes": 5608,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "Your settings keeps both account choices and shows the active workspace’s introduction links."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/failed-events.tsx?tsr-split=component",
 			"growthBytes": 17083,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
@@ -20,9 +32,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 31620,
+			"growthBytes": 40504,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
-			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+			"reason": "Integrations shows its current resource counts and latest open and closed connection notices."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/outline.tsx?tsr-split=component",
@@ -50,9 +62,15 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/models/usage.tsx?tsr-split=component",
-			"growthBytes": 48691,
+			"growthBytes": 152915,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
-			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+			"reason": "Usage and budget loads its confirmed-spend and budget charts when an admin opens the report."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 28162,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "Workspace Overview loads the detailed setup summary when an admin opens this page."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/settings/audit.tsx?tsr-split=component",
