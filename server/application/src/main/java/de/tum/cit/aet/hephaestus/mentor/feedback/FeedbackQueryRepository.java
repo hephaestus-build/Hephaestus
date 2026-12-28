@@ -269,17 +269,22 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
     String OPEN_COMMENT_FAILURE = "comment_state IN ('FAILED','UNCONFIRMED','REMOVAL_FAILED')";
 
+    String COMMENT_FAILURE_REASON = "concat(location, '/', comment_state)";
+
     String POSTED_IN_WINDOW = """
         (CAST(:postedFrom AS timestamptz) IS NULL OR posted_at >= :postedFrom)
         AND (CAST(:postedTo AS timestamptz) IS NULL OR posted_at < :postedTo)
         """;
+
+    String COMMENT_FILTER = "(NOT :failed OR " + OPEN_COMMENT_FAILURE + ") AND (CAST(:reason AS text) IS NULL OR "
+            + COMMENT_FAILURE_REASON + " = :reason) AND " + POSTED_IN_WINDOW;
 
     @Query(
             value = WORK_COMMENTS + """
         SELECT copy_id AS "copyId", feedback_id AS "feedbackId", review_id AS "reviewId", item_id AS "itemId",
                comment_state AS state, posted_at AS "postedAt", attempted_at AS "attemptedAt"
         FROM comments
-        WHERE (NOT :failed OR\s""" + OPEN_COMMENT_FAILURE + ") AND " + POSTED_IN_WINDOW + """
+        WHERE\s""" + COMMENT_FILTER + """
         ORDER BY CASE WHEN\s"""
                     + OPEN_COMMENT_FAILURE + "\n" + """
           THEN 0 ELSE 1 END,
@@ -291,19 +296,20 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews,
             @Param("failed") boolean failed,
+            @Param("reason") @Nullable String reason,
             @Param("postedFrom") @Nullable Instant postedFrom,
             @Param("postedTo") @Nullable Instant postedTo,
             Pageable pageable);
 
     @Query(
-            value = WORK_COMMENTS + "SELECT count(*) FROM comments WHERE (NOT :failed OR " + OPEN_COMMENT_FAILURE
-                    + ") AND " + POSTED_IN_WINDOW,
+            value = WORK_COMMENTS + "SELECT count(*) FROM comments WHERE " + COMMENT_FILTER,
             nativeQuery = true)
     long countWorkComments(
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews,
             @Param("failed") boolean failed,
+            @Param("reason") @Nullable String reason,
             @Param("postedFrom") @Nullable Instant postedFrom,
             @Param("postedTo") @Nullable Instant postedTo);
 
@@ -352,7 +358,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     }
 
     @Query(value = WORK_COMMENTS + """
-        SELECT count(*) AS count, concat(location, '/', comment_state) AS reason, min(failed_at) AS "oldestFailure"
+        SELECT count(*) AS count,\s""" + COMMENT_FAILURE_REASON + """
+         AS reason, min(failed_at) AS "oldestFailure"
         FROM comments
         WHERE\s""" + OPEN_COMMENT_FAILURE + "\n" + """
         GROUP BY reason

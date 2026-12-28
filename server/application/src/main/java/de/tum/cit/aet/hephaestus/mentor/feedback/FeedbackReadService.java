@@ -155,6 +155,7 @@ public class FeedbackReadService {
     Page<MentoringComment> comments(
             long workspaceId,
             boolean failed,
+            @Nullable String reason,
             @Nullable LocalDate firstPostedDay,
             @Nullable LocalDate lastPostedDay,
             Pageable pageable) {
@@ -167,9 +168,9 @@ public class FeedbackReadService {
                 ? null
                 : lastPostedDay.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
         var page = PageableExecutionUtils.getPage(
-                queries.workComments(workspaceId, teams, ended, failed, postedFrom, postedTo, pageable),
+                queries.workComments(workspaceId, teams, ended, failed, reason, postedFrom, postedTo, pageable),
                 pageable,
-                () -> queries.countWorkComments(workspaceId, teams, ended, failed, postedFrom, postedTo));
+                () -> queries.countWorkComments(workspaceId, teams, ended, failed, reason, postedFrom, postedTo));
         var items = references.items(
                 workspaceId,
                 page.getContent().stream()
