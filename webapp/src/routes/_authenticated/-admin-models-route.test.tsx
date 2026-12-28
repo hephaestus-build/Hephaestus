@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, afterEach, describe, expect, it } from "vitest";
 
-import type { LlmConnection, LlmModel, NewWorkspaceBudget } from "@/api/types.gen";
+import type {
+	LlmConnection,
+	LlmModel,
+	NewWorkspaceBudget,
+	PersonalAiSettings,
+} from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
@@ -15,10 +20,19 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
+const PERSONAL: PersonalAiSettings = {
+	cloudModelId: 7,
+	monthlyBudgetUsd: 200,
+	personMonthlyBudgetUsd: 5,
+	models: [{ id: 7, displayName: "Chosen model", tier: "CLOUD" }],
+	etag: '"1"',
+};
+
 function mockPage(connections: LlmConnection[] = [], models: LlmModel[] = []) {
 	server.use(
 		http.get("*/admin/llm/connections", () => HttpResponse.json(connections)),
 		http.get("*/admin/llm/models", () => HttpResponse.json(models)),
+		http.get("*/admin/llm/personal", () => HttpResponse.json(PERSONAL)),
 		http.get("*/admin/workspaces", () => HttpResponse.json([])),
 		// Unmocked, the policy card's switch flips from controlled to uncontrolled mid-test.
 		http.get("*/admin/llm/settings", () =>
@@ -45,6 +59,11 @@ afterEach(async () => {
 async function renderModelsRoute() {
 	queryClient = renderRouteAt("/admin/models");
 	return screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
+}
+
+function saveButton() {
+	const form = screen.getByRole("form", { name: "Questions outside a workspace" });
+	return within(form).getByRole("button", { name: "Save settings" });
 }
 
 /** A connection with no models on it turns off without a confirm, so every fixture here has one. */
@@ -886,6 +905,246 @@ describe("instance AI models route", () => {
 
 			await dialog.findByText("Monthly budget must not exceed 99999999.99.");
 			screen.getByText("Not set");
+		});
+	});
+	describe("questions outside a workspace", () => {
+		const PERSON_BUDGET = "Monthly budget for each person (USD)";
+
+		async function clearPersonBudgetAndSave(user: ReturnType<typeof userEvent.setup>) {
+			const form = await screen.findByRole(
+				"form",
+				{ name: "Questions outside a workspace" },
+				ROUTE_RENDER_WAIT,
+			);
+			await user.clear(within(form).getByRole("textbox", { name: PERSON_BUDGET }));
+			await user.click(within(form).getByRole("button", { name: "Save settings" }));
+		}
+
+		const personBudget = () =>
+			screen.getByRole<HTMLInputElement>("textbox", { name: PERSON_BUDGET });
+
+		it("sends a cleared budget as null from the version it loaded, and keeps focus on Save", async () => {
+			const user = userEvent.setup();
+			const saves: unknown[] = [];
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/personal", async ({ request }) => {
+					saves.push({ from: request.headers.get("If-Match"), body: await request.json() });
+					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined, etag: '"2"' });
+				}),
+			);
+			await renderModelsRoute();
+
+			await clearPersonBudgetAndSave(user);
+
+			await screen.findByText("Set both monthly budgets to finish setup.");
+			expect(saves).toStrictEqual([
+				{
+					from: '"1"',
+					body: {
+						inHouseModelId: null,
+						cloudModelId: 7,
+						monthlyBudgetUsd: 200,
+						personMonthlyBudgetUsd: null,
+					},
+				},
+			]);
+			expect(document.activeElement).toBe(saveButton());
+		});
+
+		it("keeps an edit through a refetch that brings nothing new", async () => {
+			const user = userEvent.setup();
+			let reads = 0;
+			mockPage();
+			server.use(
+				http.get("*/admin/llm/personal", () => {
+					reads += 1;
+					return HttpResponse.json({
+						...PERSONAL,
+						models: [...PERSONAL.models, { id: 8, displayName: `Read ${reads}`, tier: "CLOUD" }],
+					});
+				}),
+			);
+			await renderModelsRoute();
+			await user.clear(
+				await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT),
+			);
+
+			await act(async () => queryClient?.refetchQueries());
+
+			expect(reads).toBe(2);
+			expect(personBudget().value).toBe("");
+			expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
+		});
+
+		it("keeps the form and its edit when a later read fails", async () => {
+			const user = userEvent.setup();
+			mockPage();
+			await renderModelsRoute();
+			await user.clear(
+				await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT),
+			);
+			server.use(
+				http.get("*/admin/llm/personal", () =>
+					HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 }),
+				),
+			);
+
+			await act(async () => queryClient?.refetchQueries());
+
+			await screen.findByText("These settings may be out of date");
+			expect(personBudget().value).toBe("");
+		});
+
+		it("shows another admin's pause beside the edit, and keeps the pause when the edit is saved", async () => {
+			const user = userEvent.setup();
+			const paused = { ...PERSONAL, monthlyBudgetUsd: 0, etag: '"2"' };
+			const from: (string | null)[] = [];
+			const bodies: unknown[] = [];
+			mockPage();
+			server.use(
+				http.put(
+					"*/admin/llm/personal",
+					({ request }) => {
+						from.push(request.headers.get("If-Match"));
+						server.use(http.get("*/admin/llm/personal", () => HttpResponse.json(paused)));
+						return HttpResponse.json(
+							{ status: 412, title: "Precondition Failed" },
+							{ status: 412 },
+						);
+					},
+					{ once: true },
+				),
+				http.put("*/admin/llm/personal", async ({ request }) => {
+					from.push(request.headers.get("If-Match"));
+					bodies.push(await request.json());
+					return HttpResponse.json({ ...paused, personMonthlyBudgetUsd: undefined, etag: '"3"' });
+				}),
+			);
+			await renderModelsRoute();
+
+			await clearPersonBudgetAndSave(user);
+
+			await screen.findByText("These settings changed elsewhere");
+			screen.getByText("They changed since you opened them. Your changes are still in the form.");
+			screen.getByText("Questions are paused because a budget is $0.");
+			expect(personBudget().value).toBe("");
+			await user.click(saveButton());
+			expect(from).toStrictEqual(['"1"']);
+
+			await user.click(screen.getByRole("button", { name: "Keep editing my changes" }));
+			await user.click(saveButton());
+
+			await screen.findByText("Set both monthly budgets to finish setup.");
+			expect(from).toStrictEqual(['"1"', '"2"']);
+			expect(bodies).toStrictEqual([
+				{
+					inHouseModelId: null,
+					cloudModelId: 7,
+					monthlyBudgetUsd: 0,
+					personMonthlyBudgetUsd: null,
+				},
+			]);
+		});
+
+		it("keeps an edit made while the save runs, and saves it from the version that the save stored", async () => {
+			const user = userEvent.setup();
+			const slowSave = deferred();
+			const from: (string | null)[] = [];
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/personal", async ({ request }) => {
+					from.push(request.headers.get("If-Match"));
+					await slowSave.promise;
+					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined, etag: '"2"' });
+				}),
+			);
+
+			// A failed assertion must still answer the held save, or cleanup waits on it.
+			try {
+				await renderModelsRoute();
+				await clearPersonBudgetAndSave(user);
+				await waitFor(() => expect(from).toStrictEqual(['"1"']));
+				await user.type(personBudget(), "9");
+				await act(async () => {
+					slowSave.resolve();
+				});
+
+				await screen.findByText("Set both monthly budgets to finish setup.");
+				expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
+				expect(personBudget().value).toBe("9");
+				await user.click(saveButton());
+				await waitFor(() => expect(from).toStrictEqual(['"1"', '"2"']));
+			} finally {
+				slowSave.resolve();
+			}
+		});
+
+		it("shows the saved settings when a read that ran beside the save comes back after it", async () => {
+			const user = userEvent.setup();
+			const slowSave = deferred();
+			const slowRead = deferred();
+			const from: (string | null)[] = [];
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/personal", async ({ request }) => {
+					from.push(request.headers.get("If-Match"));
+					await slowSave.promise;
+					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined, etag: '"2"' });
+				}),
+			);
+
+			// A failed assertion must still answer the held requests, or cleanup waits on them.
+			try {
+				await renderModelsRoute();
+				await clearPersonBudgetAndSave(user);
+				await waitFor(() => expect(from).toStrictEqual(['"1"']));
+				// This read starts before the save commits, so it brings back the settings from before it.
+				server.use(
+					http.get("*/admin/llm/personal", async () => {
+						await slowRead.promise;
+						return HttpResponse.json(PERSONAL);
+					}),
+				);
+				act(() => {
+					void queryClient?.refetchQueries();
+				});
+				await act(async () => {
+					slowSave.resolve();
+				});
+				await screen.findByText("Set both monthly budgets to finish setup.");
+
+				act(() => {
+					slowRead.resolve();
+				});
+				await waitFor(() => expect(queryClient?.isFetching()).toBe(0));
+
+				screen.getByText("Set both monthly budgets to finish setup.");
+				expect(personBudget().value).toBe("");
+			} finally {
+				slowSave.resolve();
+				slowRead.resolve();
+			}
+		});
+
+		it("keeps a refused edit on screen and says why the server refused it", async () => {
+			const user = userEvent.setup();
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/personal", () =>
+					HttpResponse.json(
+						{ status: 409, detail: "This model has no complete price." },
+						{ status: 409 },
+					),
+				),
+			);
+			await renderModelsRoute();
+
+			await clearPersonBudgetAndSave(user);
+
+			await screen.findByText("This model has no complete price.");
+			expect(screen.getByRole<HTMLInputElement>("textbox", { name: PERSON_BUDGET }).value).toBe("");
+			screen.getByText(/^Only people who allow cloud models have a working model/u);
 		});
 	});
 });

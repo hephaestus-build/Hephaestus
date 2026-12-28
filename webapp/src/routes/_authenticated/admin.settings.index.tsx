@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Building2, ChartColumn, Globe, Mail, Radio } from "lucide-react";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { Building2, ChartColumn, Globe, KeyRound, Mail, Radio } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -50,6 +50,7 @@ import {
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { InlineLink } from "@/components/ui/inline-link";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import { panelState, queryLoadState, readRetry } from "@/lib/panel-state";
@@ -339,6 +340,16 @@ function InstanceSettingsPage() {
 			<SettingsSections
 				cards
 				sections={[
+					{
+						id: "passkeys",
+						label: "Your passkeys",
+						icon: <KeyRound aria-hidden />,
+						content: (
+							<InlineLink render={<Link to="/settings" hash="passkeys" />}>
+								Manage your passkeys
+							</InlineLink>
+						),
+					},
 					{
 						id: "public-address",
 						label: "Public address",

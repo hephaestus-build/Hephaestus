@@ -20,6 +20,8 @@ import {
 	adminDeleteLlmModelMutation,
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
+	adminGetPersonalAiSettingsOptions,
+	adminGetPersonalAiSettingsQueryKey,
 	adminListIncompleteLlmModelPricesOptions,
 	adminListIncompleteLlmModelPricesQueryKey,
 	adminListLlmConnectionsOptions,
@@ -35,6 +37,7 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
+	adminUpdatePersonalAiSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
@@ -51,6 +54,7 @@ import { AdminLlmModelCacheRatesDialog } from "@/areas/ai-models/admin/instance-
 import { AdminLlmModelFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/areas/ai-models/admin/instance-llm/InstanceLlmSettingsCard";
+import { PersonalAiSettingsCard } from "@/areas/ai-models/admin/instance-llm/PersonalAiSettingsCard";
 import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
@@ -64,7 +68,14 @@ import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	problemDetailOf,
+	problemStatusOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
+import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/models/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-ai-models"]),
@@ -152,7 +163,10 @@ function AdminLlmPage() {
 	const invalidateConnections = async () =>
 		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
 	const invalidateModels = async () =>
-		queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() });
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
+		]);
 
 	const capabilityProbe = useMutation({
 		...adminProbeLlmModelCapabilitiesMutation(),
@@ -470,6 +484,8 @@ function AdminLlmPage() {
 				/>
 			)}
 
+			<PersonalAiSettingsSection />
+
 			<AdminLlmConnectionFormDialog
 				open={connectionDialog !== null}
 				onOpenChange={(open) => {
@@ -654,6 +670,49 @@ function CacheRatesDialog({
 					completePrice.mutate({ path: { id: modelId, priceId: price.id }, body });
 				}
 			}}
+		/>
+	);
+}
+
+function PersonalAiSettingsSection() {
+	const queryClient = useQueryClient();
+	const options = adminGetPersonalAiSettingsOptions();
+	const query = useQuery(options);
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const { data, state } = retainedRead(query);
+	const update = useMutation({
+		...adminUpdatePersonalAiSettingsMutation(),
+		onSuccess: async (saved) => {
+			// An earlier read can still have the settings from before the save.
+			await queryClient.cancelQueries({ queryKey: options.queryKey });
+			queryClient.setQueryData(options.queryKey, saved);
+			toast.success("Settings saved");
+		},
+		onError: (error) => {
+			void queryClient.invalidateQueries({ queryKey: options.queryKey });
+			toast.error("We could not save settings", {
+				description:
+					problemStatusOf(error) === 412
+						? "They changed since you opened them. Your changes are still in the form."
+						: problemDetailOf(error),
+			});
+		},
+	});
+	return (
+		<PersonalAiSettingsCard
+			state={
+				data === undefined
+					? state.status === "error"
+						? state
+						: { status: "loading" }
+					: {
+							status: "ready",
+							settings: data,
+							pending: update.isPending,
+							refreshFailure: retainedReadFailure(state),
+							onSave: (body, etag) => update.mutate({ headers: { "If-Match": etag }, body }),
+						}
+			}
 		/>
 	);
 }

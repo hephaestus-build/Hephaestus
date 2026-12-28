@@ -4,6 +4,7 @@ import { daysAgo, story } from "#screenshot-story";
 import type {
 	AdminAccountView,
 	AdminWorkspaceDetails,
+	FeedbackItem,
 	LlmConnection,
 	LlmModel,
 	LoginProviderView,
@@ -108,6 +109,38 @@ const feedbackDestinations: ProductFeedbackDestinations = {
 	reportIdsToMove: [],
 	needsAction: 0,
 };
+const openReports: FeedbackItem[] = [
+	{
+		person: story.people.alex,
+		kind: "IDEA" as const,
+		message: "Could the course overview show which practice changed since last week?",
+	},
+	{
+		person: story.people.theo,
+		kind: "BUG" as const,
+		message: "The help link for the shared budget opens the sign-in page.",
+	},
+	{
+		person: story.people.lea,
+		kind: "FEEDBACK" as const,
+		message: "The practice feedback is easier to use when it links to the original work.",
+	},
+].map(({ person, kind, message }, index) => ({
+	id: `10000000-0000-4000-8000-00000000000${index}`,
+	account: { id: person.id, displayName: person.name },
+	allowPublic: false,
+	canFile: false,
+	canTriage: true,
+	createdAt: new Date(daysAgo(index + 1)),
+	heldBySilentMode: false,
+	kind,
+	message,
+	route: "ADMINS",
+	savedBeforeDisclosure: false,
+	state: "SAVED_FOR_ADMINS",
+	visibility: "PRIVATE",
+	waitingForModel: false,
+}));
 const emptyPage = { content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 };
 const configAuditRows = (request: Request) => {
 	const workspaceId = new URL(request.url).searchParams.get("workspaceId");
@@ -186,7 +219,20 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 		http.get("*/admin/llm/new-workspace-budget", () =>
 			HttpResponse.json({ choice: "LIMIT", monthlyBudgetUsd: 50 }),
 		),
-		http.get("*/admin/product-feedback", () => HttpResponse.json(emptyPage)),
+		http.get("*/admin/product-feedback", ({ request }) => {
+			const search = new URL(request.url).searchParams;
+			const status = search.get("status") ?? "OPEN";
+			const reports = status === "OPEN" || status === "ALL" ? openReports : [];
+			const page = Number(search.get("page") ?? 0);
+			const size = Number(search.get("size") ?? 25);
+			return HttpResponse.json({
+				content: reports.slice(page * size, (page + 1) * size),
+				page,
+				size,
+				totalElements: reports.length,
+				totalPages: Math.ceil(reports.length / size),
+			});
+		}),
 		http.get("*/admin/product-feedback/needs-action", () =>
 			HttpResponse.json({ items: [], cleanups: [] }),
 		),

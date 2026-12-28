@@ -16,6 +16,7 @@ import type {
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { zAppointOwnerRequest } from "@/api/zod.gen";
+import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import type { Wire } from "@/lib/dates";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -98,6 +99,11 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 				? HttpResponse.json({ status: 404 }, { status: 404 })
 				: HttpResponse.json({ ...orbitDetails, workspace });
 		}),
+		http.get("*/admin/workspaces/:id/usage", ({ request }) =>
+			HttpResponse.json(usageReport(new URL(request.url).searchParams.get("month") ?? undefined)),
+		),
+		http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
+		http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
 
 		http.get("*/admin/workspaces", async () => {
 			await served.hold;

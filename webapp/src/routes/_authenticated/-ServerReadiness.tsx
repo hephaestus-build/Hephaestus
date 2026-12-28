@@ -2,6 +2,7 @@ import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tan
 import {
 	adminCheckReleaseMutation,
 	adminGetConfigurationReadinessOptions,
+	adminGetInstanceOverviewQueryKey,
 	adminGetReleaseOptions,
 	adminGetReleaseQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -48,7 +49,11 @@ export function ServerReadiness() {
 	// the time the check returns stays refused.
 	const releaseCheck = useMutation({
 		...adminCheckReleaseMutation(),
-		onSuccess: async () => queryClient.invalidateQueries({ queryKey: adminGetReleaseQueryKey() }),
+		onSuccess: async () =>
+			Promise.all([
+				queryClient.invalidateQueries({ queryKey: adminGetReleaseQueryKey() }),
+				queryClient.invalidateQueries({ queryKey: adminGetInstanceOverviewQueryKey() }),
+			]),
 	});
 	const readinessOptions = adminGetConfigurationReadinessOptions();
 	const readinessQuery = useQuery(readinessOptions);

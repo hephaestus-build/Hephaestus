@@ -98,6 +98,8 @@ export const reviewStepsHandler = http.get(
 );
 
 export const handlers = [
+	http.get("*/admin/research-disclosures/availability", () => HttpResponse.json(false)),
+	http.get("*/admin/github-installations", () => HttpResponse.json([])),
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),

@@ -18,6 +18,8 @@ import { formatCostUsd } from "@/lib/money";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import { RecentAuthActivityCard } from "./RecentAuthActivityCard";
+import { WorkspaceTotals } from "./WorkspaceTotals";
 
 type OverviewState = PanelState<{
 	overview: InstanceOverview;
@@ -173,6 +175,7 @@ function serverUnchecked(overview: InstanceOverview) {
 		[overview.feedbackToCleanUp, "product feedback"],
 		[overview.models, "shared models"],
 		[overview.workspacesWithoutBudget, "workspace budgets"],
+		[overview.recentActivity, "recent account activity"],
 	];
 	return parts.flatMap(([value, name]) =>
 		value == null && typeof name === "string" ? [name] : [],
@@ -252,7 +255,16 @@ function OverviewFacts({
 		) : null,
 	].filter((decision) => decision !== null);
 	const signIn = overview.configuration?.find((fact) => fact.id === "auth.login-provider");
-	const { configuration, email, models, workspaceCount, activeWorkspaces } = overview;
+	const {
+		configuration,
+		email,
+		models,
+		workspaceCount,
+		activeWorkspaces,
+		visibleMemberships,
+		membershipsWithheld,
+		recentActivity,
+	} = overview;
 	const unchecked = "Could not check";
 	const configurationStatus = configuration?.some((fact) => fact.status === "ACTION_REQUIRED")
 		? "Needs attention"
@@ -284,6 +296,20 @@ function OverviewFacts({
 					</ul>
 				</OverviewDecisions>
 			)}
+			{workspaceCount != null &&
+				activeWorkspaces != null &&
+				visibleMemberships != null &&
+				membershipsWithheld != null && (
+					<WorkspaceTotals
+						state={{
+							status: "ready",
+							workspaceCount,
+							activeWorkspaces,
+							visibleMemberships,
+							membershipsWithheld,
+						}}
+					/>
+				)}
 			<OverviewStatus
 				rows={[
 					{
@@ -301,14 +327,6 @@ function OverviewFacts({
 							</InlineLink>
 						),
 						value: configuration == null ? unchecked : configurationStatus,
-					},
-					{
-						id: "workspaces",
-						label: <InlineLink render={<Link to="/admin/workspaces" />}>Workspaces</InlineLink>,
-						value:
-							workspaceCount == null || activeWorkspaces == null
-								? unchecked
-								: `${formatNumber(workspaceCount)} total · ${formatNumber(activeWorkspaces)} active`,
 					},
 					{
 						id: "sign-in",
@@ -345,6 +363,9 @@ function OverviewFacts({
 					},
 				]}
 			/>
+			{recentActivity != null && (
+				<RecentAuthActivityCard state={{ status: "ready", events: recentActivity }} />
+			)}
 		</>
 	);
 }

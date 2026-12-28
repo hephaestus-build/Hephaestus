@@ -29,6 +29,8 @@ export const openServer: InstanceOverview = {
 	email: { configured: true, waitingForRetry: 0 },
 	workspaceCount: 3,
 	activeWorkspaces: 3,
+	visibleMemberships: 7,
+	membershipsWithheld: true,
 	refusedWorkspaces: 0,
 	workspacesWithoutBudget: 0,
 	installationsAwaitingApproval: 0,
@@ -36,6 +38,22 @@ export const openServer: InstanceOverview = {
 	feedbackToRetry: 0,
 	feedbackToCleanUp: 0,
 	models: { configured: 1, refused: [], confirmedCostUsd: 38.2, costUnavailable: false },
+	recentActivity: [
+		{
+			id: 4,
+			eventType: "LOGIN",
+			result: "SUCCESS",
+			occurredAt: new Date(NOW.getTime() - 12 * 60_000),
+			accountId: story.people.ines.id,
+			account: { id: story.people.ines.id, displayName: story.people.ines.name },
+		},
+		{
+			id: 3,
+			eventType: "LOGIN_FAILED",
+			result: "FAILURE",
+			occurredAt: new Date(NOW.getTime() - 24 * 60_000),
+		},
+	],
 };
 
 export const pilotServer: InstanceOverview = {
