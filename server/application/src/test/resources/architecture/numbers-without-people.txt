@@ -498,8 +498,6 @@ TrendSupportDTO.previousOpportunities
 TrendSupportDTO.reviewedWork
 TrendSupportDTO.ropeHalfWidth
 TrendSupportDTO.standingWork
-TrialAnswerCitationDTO.endLine
-TrialAnswerCitationDTO.startLine
 TrialCitationDTO.endLine
 TrialCitationDTO.startLine
 TrialDTO.practiceVersionNumber

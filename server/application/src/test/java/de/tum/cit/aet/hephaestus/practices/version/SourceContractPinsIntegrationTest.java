@@ -259,8 +259,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                definition.questions());
+                definition.guidance());
     }
 
     private static PracticeDefinition withCriteria(PracticeDefinition definition, String criteria) {
@@ -275,7 +274,6 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                null);
+                definition.guidance());
     }
 }

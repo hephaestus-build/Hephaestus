@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -121,18 +120,7 @@ class PracticeContractAdapter implements PracticeVersions {
                 version.getMeaningKey(),
                 text(definition, "about"),
                 text(guidance, "whyItMatters"),
-                text(guidance, "whatGoodLooksLike"),
-                questions(definition));
-    }
-
-    private static Map<String, String> questions(JsonNode definition) {
-        Map<String, String> texts = new HashMap<>();
-        for (var question : definition.path("questions")) {
-            var key = text(question, "key");
-            var words = text(question, "text");
-            if (key != null && words != null) texts.putIfAbsent(key, words);
-        }
-        return texts;
+                text(guidance, "whatGoodLooksLike"));
     }
 
     private static @Nullable String text(JsonNode owner, String field) {

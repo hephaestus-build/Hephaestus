@@ -773,8 +773,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         mapper.createObjectNode().put("summary", summary),
                         List.of(),
                         null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     @Test
@@ -833,8 +832,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(),
-                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)),
-                null);
+                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)));
 
         var first = service.stage(identity(), request);
 

@@ -40,7 +40,6 @@ export function folderCitationIndex(value: unknown): {
 	/** Sources captured whole. */
 	completeSourceKinds: Set<string>;
 	/** Sources that the capture marks as less than whole. A source known only from its files is not one. */
-	partialSourceKinds: Set<string>;
 	/**
 	 * How much of the work the sender put into a source, where the sender can say so: `evidence.SourceExtent` owns
 	 * the values. A source with an extent can still be captured whole.
@@ -81,7 +80,6 @@ export function folderCitationIndex(value: unknown): {
 		.parse(value);
 	const availableSourceKinds = new Set<string>();
 	const completeSourceKinds = new Set<string>();
-	const partialSourceKinds = new Set<string>();
 	const sourceExtents = new Map<string, string>();
 	const sourceFileSources = new Map<string, string>();
 	const derivedFileSources = new Map<string, string>();
@@ -95,8 +93,6 @@ export function folderCitationIndex(value: unknown): {
 			}
 			if (source.state.completeness === "COMPLETE") {
 				completeSourceKinds.add(source.kind);
-			} else if (source.state.completeness !== undefined) {
-				partialSourceKinds.add(source.kind);
 			}
 		}
 	}
@@ -118,7 +114,6 @@ export function folderCitationIndex(value: unknown): {
 	return {
 		availableSourceKinds,
 		completeSourceKinds,
-		partialSourceKinds,
 		sourceExtents,
 		sourceFileSources,
 		derivedFileSources,
