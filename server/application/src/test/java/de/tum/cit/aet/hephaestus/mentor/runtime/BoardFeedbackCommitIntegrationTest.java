@@ -655,7 +655,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
     /** What the Mentor reads for the member while the result is current and names {@code person}. */
     private List<UUID> currentResultsAbout(@Nullable Long person) {
         // A result never changes the person that it names, so the guards refuse this fixture write.
-        owner.execute("SET LOCAL session_replication_role = replica;"
+        app.execute("SET LOCAL session_replication_role = replica;"
                 + " UPDATE result SET ended_at = NULL, end_reason = NULL, person_account_id = " + person
                 + " WHERE id = '" + result + "'; SET LOCAL session_replication_role = origin");
         long practice = Objects.requireNonNull(scenario.practice().getId());
