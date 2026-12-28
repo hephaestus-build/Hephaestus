@@ -11,8 +11,7 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
-// oxlint-disable-next-line import/no-relative-parent-imports -- Screenshot areas share the fixture in their parent directory.
-import { minutesAgo, story } from "../story";
+import { minutesAgo, story } from "#screenshot-story";
 
 const { orbit } = story.workspaces;
 const planId = "01aaae34-28c2-7ac0-b404-000000000001";
