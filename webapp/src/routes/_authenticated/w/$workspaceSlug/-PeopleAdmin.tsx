@@ -473,8 +473,9 @@ export function PeopleAdmin() {
 						: (selected, change) => bulk.mutate({ selected, change, slug: workspaceSlug })
 				}
 				savingBulk={bulk.isPending}
-				onGroup={() => {
-					void setSearch((previous) => ({ ...previous, tree: true }), {
+				grouped={search.grouped === true}
+				onGroup={(grouped) => {
+					void setSearch((previous) => ({ ...previous, grouped: grouped || undefined }), {
 						replace: true,
 					});
 				}}
@@ -581,7 +582,7 @@ function TeamDirectory({
 	if (state.status === "error") {
 		return <QueryErrorAlert title="We could not load teams" {...state} />;
 	}
-	return <PeopleTeams {...teams} manage />;
+	return <PeopleTeams {...teams} showUnassigned={false} />;
 }
 
 function HiddenPeople({ workspaceSlug }: { workspaceSlug: string }) {

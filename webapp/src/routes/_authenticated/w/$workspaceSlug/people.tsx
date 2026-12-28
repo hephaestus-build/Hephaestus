@@ -30,6 +30,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")(
 			.optional()
 			.catch(undefined),
 		teamSearch: z.string().max(200).optional().catch(undefined),
+		grouped: z.boolean().optional().catch(undefined),
 		all: z.boolean().optional().catch(undefined),
 		tree: z.boolean().optional().catch(undefined),
 		former: z.boolean().optional().catch(undefined),

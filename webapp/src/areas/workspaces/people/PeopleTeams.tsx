@@ -16,10 +16,16 @@ interface PeopleTeamsProps {
 	teams: readonly TeamInfo[];
 	search: string;
 	onSearch: (q: string) => void;
-	manage?: boolean;
+	showUnassigned?: boolean;
 }
 
-export function PeopleTeams({ workspaceSlug, teams, search, onSearch, manage }: PeopleTeamsProps) {
+export function PeopleTeams({
+	workspaceSlug,
+	teams,
+	search,
+	onSearch,
+	showUnassigned = true,
+}: PeopleTeamsProps) {
 	const words = search.trim().toLowerCase();
 	const { roots, childrenOf } = visibleTeamTree([...teams]);
 	const topLevel = [...roots, ...teams.filter(({ hidden }) => hidden)];
@@ -82,16 +88,6 @@ export function PeopleTeams({ workspaceSlug, teams, search, onSearch, manage }: 
 				{team.labels.length > 0 && (
 					<p>Review labels: {[...new Set(team.labels.map((label) => label.name))].join(", ")}</p>
 				)}
-				{manage === true && team.repositories.length > 0 && (
-					<p>
-						{team.repositories
-							.map(
-								({ nameWithOwner, hiddenFromContributions }) =>
-									`${nameWithOwner}${hiddenFromContributions ? " (hidden)" : ""}`,
-							)
-							.join(", ")}
-					</p>
-				)}
 			</div>
 		);
 		if (nested) {
@@ -142,7 +138,7 @@ export function PeopleTeams({ workspaceSlug, teams, search, onSearch, manage }: 
 					<p className="text-sm text-muted-foreground">No teams match.</p>
 				)}
 				{visible.map((team) => renderTeam(team))}
-				{words === "" && (
+				{showUnassigned && words === "" && (
 					<Section title="No team" level={3}>
 						<Link
 							to="/w/$workspaceSlug/people"

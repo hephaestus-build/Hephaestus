@@ -1,6 +1,14 @@
 import { HttpResponse, http } from "msw";
 
-import { daysAgo, NOW, seminarCourse, story, studioCourse, WORKSPACE } from "#screenshot-story";
+import {
+	daysAgo,
+	NOW,
+	orbitCourse,
+	seminarCourse,
+	story,
+	studioCourse,
+	WORKSPACE,
+} from "#screenshot-story";
 import type {
 	ActivityWork,
 	ActivityWorkList,
@@ -171,7 +179,7 @@ const reader = (cookies: Readonly<Record<string, string>>) => {
 };
 
 function courseDirectoryHandlers() {
-	return [studioCourse, seminarCourse].flatMap((course) => {
+	return [orbitCourse, studioCourse, seminarCourse].flatMap((course) => {
 		const url = `*/workspaces/${course.slug}`;
 		const people: WorkspacePerson[] = course.people.map(({ id, name, login }) => ({
 			id: String(id),
@@ -199,7 +207,7 @@ function courseDirectoryHandlers() {
 							item,
 							id: source.id,
 							status: source.status,
-							kind: "PRACTICE",
+							kind: course.slug === WORKSPACE ? "ITEM" : "PRACTICE",
 							origin: source.origin,
 							createdAt: source.createdAt,
 							completedAt: source.completedAt ?? undefined,
@@ -222,36 +230,7 @@ function courseDirectoryHandlers() {
 				];
 			});
 		};
-		return [
-			http.get(`${url}/members`, () =>
-				HttpResponse.json({
-					content: people.map((person) =>
-						ownMembership(person.id === String(story.people.theo.id) ? "OWNER" : "MEMBER", {
-							account: {
-								id: person.id,
-								displayName: person.name,
-								status: "ACTIVE",
-								identities: [],
-							},
-						}),
-					),
-					page: 0,
-					size: 10,
-					totalElements: people.length,
-					totalPages: 1,
-				}),
-			),
-			http.get(`${url}/practice-profile/reviews`, ({ cookies, request }) => {
-				const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
-				const rows = ownedReviews(cookies).filter(({ results }) => results.length > 0);
-				return HttpResponse.json({
-					content: rows.slice(0, size),
-					page: 0,
-					size,
-					totalElements: rows.length,
-					totalPages: Math.ceil(rows.length / size),
-				});
-			}),
+		const reviewHandlers = [
 			http.get(`${url}/my-reviews`, ({ cookies, request }) => {
 				const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
 				const content: Wire<MyReview>[] = ownedReviews(cookies).map(({ review }) => ({
@@ -289,6 +268,41 @@ function courseDirectoryHandlers() {
 					? new HttpResponse(null, { status: 404 })
 					: HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] });
 			}),
+		];
+		if (course.slug === WORKSPACE) {
+			return reviewHandlers;
+		}
+		return [
+			http.get(`${url}/members`, () =>
+				HttpResponse.json({
+					content: people.map((person) =>
+						ownMembership(person.id === String(story.people.theo.id) ? "OWNER" : "MEMBER", {
+							account: {
+								id: person.id,
+								displayName: person.name,
+								status: "ACTIVE",
+								identities: [],
+							},
+						}),
+					),
+					page: 0,
+					size: 10,
+					totalElements: people.length,
+					totalPages: 1,
+				}),
+			),
+			http.get(`${url}/practice-profile/reviews`, ({ cookies, request }) => {
+				const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
+				const rows = ownedReviews(cookies).filter(({ results }) => results.length > 0);
+				return HttpResponse.json({
+					content: rows.slice(0, size),
+					page: 0,
+					size,
+					totalElements: rows.length,
+					totalPages: Math.ceil(rows.length / size),
+				});
+			}),
+			...reviewHandlers,
 			http.get(`${url}/teams`, () => HttpResponse.json([])),
 			http.get(`${url}/people`, () =>
 				HttpResponse.json({
