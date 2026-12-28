@@ -46,7 +46,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Nullable String providerAccountId,
             @Nullable Instant activatedAt,
             @Nullable Instant rotationFailedAt,
-            ConnectionConfig config,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
 
     /**
