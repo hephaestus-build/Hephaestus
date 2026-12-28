@@ -52,14 +52,6 @@ Entries exist only for releases that need operator action. Everything else is in
 
 ### Next release
 
-#### 🔴 Stop every role before practice sending moves out of groups
-
-Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Take a verified backup and stop every role before the migration. The old release reads group columns that the migration removes.
-
-The migration copies the applicable group mode and limits on posting into each practice. It compares all delivery rules before and after the change. It stops if any rule differs.
-
-Restore the matching backup to return to the previous release. Rolling back the change set restores empty group overrides, keeps the copied practice settings, and sets practices that still need a sending decision to Off.
-
 ### v1.0.0-rc.30
 
 #### 🔴 Stop every role before updating Activity repository access
