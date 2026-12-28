@@ -506,8 +506,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                                 notMetCandidate("Cover the failure branch in the test."),
                                 List.of(),
                                 null)),
-                        List.of(),
-                        null));
+                        List.of()));
         var admitted = seal(review);
         assertThat(admitted.admitted()).hasSize(2);
         return admitted;
@@ -1129,8 +1128,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                         candidate,
                         List.of(),
                         null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     /** One problem that the pull request's own record shows, at the quoted line. */

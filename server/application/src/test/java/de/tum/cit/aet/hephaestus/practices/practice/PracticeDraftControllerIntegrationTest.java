@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -48,7 +47,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -115,8 +113,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                null);
+                definition.guidance());
         return files.write(new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, changed));
     }
 
@@ -402,31 +399,6 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var published = versions.append(practice, otherPin, null);
         assertThat(versions.definitionOf(published)).isEqualTo(proposed);
         assertThat(proposalIds()).isEmpty();
-    }
-
-    /** Publishing the proposal still saves a version, so the list keeps it until then. */
-    @Test
-    void shouldListAProposalWhenTheCurrentVersionStoresAQuestionWithSpaceAroundIt() {
-        var practice = scenario.practice();
-        var definition = DefinitionTestFixtures.withQuestions(
-                versions.definitionOf(practice.getCurrentVersion()),
-                List.of(new PracticeQuestion("names-change", "Does the description name the change?")));
-        ObjectNode spaced = mapper.valueToTree(definition);
-        ((ObjectNode) spaced.path("questions").get(0)).put("text", " Does the description name the change? ");
-        practice.setCurrentVersion(versionRows.saveAndFlush(new PracticeVersion(
-                practice,
-                2,
-                spaced,
-                null,
-                false,
-                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
-                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass()))));
-        practices.saveAndFlush(practice);
-
-        var proposed = versions.propose(practice, definition, null);
-
-        assertThat(proposalIds())
-                .containsExactly(Objects.requireNonNull(proposed.getId()).toString());
     }
 
     /** A stopped practice is in use, so its proposals follow the same rules: another accepted pin alone is none. */

@@ -590,8 +590,7 @@
 				"meaningKey: long",
 				"about: String?",
 				"whyItMatters: String?",
-				"whatGoodLooksLike: String?",
-				"questions: Map<String, String>"
+				"whatGoodLooksLike: String?"
 			]
 		},
 		{

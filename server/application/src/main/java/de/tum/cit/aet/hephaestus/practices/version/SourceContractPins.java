@@ -169,7 +169,6 @@ public class SourceContractPins {
                         : new ScanDefinition(
                                 scan.itemKind(), scan.include(), scan.exclude(), scan.context(), scanReads),
                 definition.lineNotes(),
-                definition.guidance(),
-                definition.questions());
+                definition.guidance());
     }
 }

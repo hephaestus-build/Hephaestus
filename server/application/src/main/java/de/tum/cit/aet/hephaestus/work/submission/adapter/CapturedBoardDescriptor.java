@@ -74,7 +74,6 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
                 Set.of(),
                 Set.of(),
                 Set.of(),
-                Set.of(),
                 // A trial shows the work to an admin, and only its requester may read a private review.
                 false);
     }
