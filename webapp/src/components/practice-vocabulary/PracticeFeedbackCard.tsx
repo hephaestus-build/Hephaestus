@@ -7,6 +7,7 @@ import {
 	PackageIcon,
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
+import { useWorkOptions } from "@/lib/work-provider-context";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -568,8 +569,14 @@ function WordedCard({
 	const missing = onWork || resolved || closed ? 0 : Math.max(cleanNeeded - cleanCount, 0);
 	// The kind and number of the work it was seen on, from the work itself; a withdrawn card says
 	// nothing about the work.
+	const options = useWorkOptions();
 	const seenIn =
-		state === "withdrawn" ? undefined : workSeenIn(reviewedWork.map((piece) => piece.ref));
+		state === "withdrawn"
+			? undefined
+			: workSeenIn(
+					reviewedWork.map((piece) => piece.ref),
+					options,
+				);
 	// What the feedback is about: the practice, its group, the work it was seen on, and where the
 	// feedback stands.
 	const head = (
@@ -899,12 +906,12 @@ function CardLinks({
 		return null;
 	}
 	return (
-		<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+		<div className="@container/answers flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
 			{(onResolve !== undefined || disagree !== undefined) && (
 				<ToggleGroup
 					aria-label="Your answer"
-					className="flex-wrap"
-					spacing={2}
+					className="max-sm:w-full max-sm:items-stretch"
+					spacing={1}
 					value={resolution === undefined ? [] : [resolution]}
 					pending={pending}
 					data-agent-confirm="Saves your answer to this feedback."
@@ -1181,7 +1188,8 @@ function FeedbackAction({
 					render={
 						<ToggleGroupItem
 							variant={iconOnly ? "quiet" : "button"}
-							size={iconOnly ? "icon-sm" : "default"}
+							size={iconOnly ? "icon-sm" : "sm"}
+							className={iconOnly ? undefined : "min-h-9 @max-sm/answers:[&_svg]:hidden"}
 							value={value}
 							pressedTone={RESPONSE_TONE[badgeVariant]}
 							pending={pending}
@@ -1194,7 +1202,7 @@ function FeedbackAction({
 						/>
 					}
 				>
-					<Icon aria-hidden />
+					<Icon aria-hidden className={iconOnly ? undefined : "me-1.5"} />
 					{!iconOnly && label}
 				</TooltipTrigger>
 				<TooltipContent className="max-w-xs">

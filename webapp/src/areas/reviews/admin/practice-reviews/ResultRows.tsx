@@ -46,7 +46,7 @@ export interface ResultRowsProps {
 	loadingMore?: number;
 }
 
-const LIST_LABEL = "Observations";
+const LIST_LABEL = "Results";
 
 export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Recorded", className: "w-24 whitespace-nowrap" },
@@ -57,12 +57,12 @@ export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 ];
 
 const RESULT_WORDS: RecordResultsWords = {
-	errorTitle: "We could not load observations",
+	errorTitle: "We could not load results",
 	icon: ScanSearchIcon,
-	emptyTitle: "No observations listed",
-	filteredTitle: "No observations match these filters",
+	emptyTitle: "No results listed",
+	filteredTitle: "No results match these filters",
 	emptyDescription:
-		"You can see observations from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
+		"You can see results from operational reviews. Personal reviews stay off this list.",
 	filteredNote: "Personal reviews stay off this list.",
 };
 

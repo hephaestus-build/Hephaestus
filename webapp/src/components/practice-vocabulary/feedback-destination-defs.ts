@@ -32,7 +32,7 @@ export const FEEDBACK_DESTINATION_DEFS = {
 /** The destinations that Practice reviews list. */
 export const REVIEW_FEEDBACK_DESTINATION_DEFS = {
 	ON_WORK: FEEDBACK_DESTINATION_DEFS.ON_WORK,
-	PRACTICE_PAGE: FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE,
+	PRACTICE_PAGE: { ...FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE, label: "In Hephaestus" },
 };
 
 // Private destination text is withheld; its absence must not be presented as missing evidence.

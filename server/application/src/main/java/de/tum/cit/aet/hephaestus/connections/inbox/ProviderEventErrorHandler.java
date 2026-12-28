@@ -103,11 +103,14 @@ public class ProviderEventErrorHandler {
         };
         if (reason != null) {
             Throwable diagnostic = diagnosticCause(failure);
-            if (store.dead(
-                    claimed.id(), claimed.leaseEpoch(), diagnostic.getClass().getName(), providerWait)) {
+            String errorClass =
+                    diagnostic instanceof PayloadParsingException unreadable && unreadable.reportedClass() != null
+                            ? Objects.requireNonNull(unreadable.reportedClass())
+                            : diagnostic.getClass().getName();
+            if (store.dead(claimed.id(), claimed.leaseEpoch(), errorClass, providerWait)) {
                 var captured = captured(reason, claimed.id(), claimed.workspaceId(), subject, claimed.attempt())
                         .addKeyValue("error.type", failure.getClass().getName())
-                        .addKeyValue("error.root_type", diagnostic.getClass().getName())
+                        .addKeyValue("error.root_type", errorClass)
                         .addKeyValue("error.stack_trace", diagnosticFrames(diagnostic));
                 String state = sqlState(failure);
                 if (state != null) captured = captured.addKeyValue("db.response.status_code", state);

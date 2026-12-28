@@ -15,6 +15,13 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import {
+	Select,
+	SelectTrigger,
+	SelectValue,
+	SelectContent,
+	requireSelection,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { formatDate } from "@/lib/dates";
@@ -31,7 +38,9 @@ const responseFilter = z.enum([
 	"UNHELPFUL",
 ]);
 const destinationFilter = z.enum(["ON_WORK", "PRACTICE_PAGE"]);
-const days = z.enum(["30", "90", "365"]);
+// Shared links can contain unquoted numbers. Keep large work IDs as strings.
+const numericFilter = z.union([z.string(), z.int().positive().transform(String)]);
+const days = numericFilter.pipe(z.enum(["30", "90", "365"]));
 const views = { open: "OPEN", closed: "CLOSED", all: "ALL" } as const;
 
 export const Route = createFileRoute("/_authenticated/home/feedback")({
@@ -41,9 +50,8 @@ export const Route = createFileRoute("/_authenticated/home/feedback")({
 		workspace: z.string().optional().catch(undefined),
 		practice: z.string().optional().catch(undefined),
 		period: days.optional().catch(undefined),
-		work: z
-			.string()
-			.regex(/^[1-9][0-9]{0,18}$/u)
+		work: numericFilter
+			.pipe(z.string().regex(/^[1-9][0-9]{0,18}$/u))
 			.optional()
 			.catch(undefined),
 		destination: destinationFilter.optional().catch(undefined),
@@ -331,19 +339,19 @@ function Filter({
 	onChange: (value: string | undefined) => void;
 }) {
 	return (
-		<select
-			aria-label={name ?? label}
+		<Select
+			items={[
+				{ value: "", label },
+				...[...choices].map(([id, title]) => ({ value: id, label: title })),
+			]}
 			value={value ?? ""}
-			onChange={(event) => onChange(event.target.value || undefined)}
-			className="h-8 max-w-full rounded-md border bg-background px-2 text-sm text-foreground"
+			onValueChange={requireSelection<string>((id) => onChange(id || undefined))}
 		>
-			<option value="">{label}</option>
-			{[...choices].map(([id, title]) => (
-				<option key={id} value={id}>
-					{title}
-				</option>
-			))}
-		</select>
+			<SelectTrigger aria-label={name ?? label} size="sm">
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent aria-label={name ?? label} />
+		</Select>
 	);
 }
 
@@ -399,7 +407,7 @@ function useArchive() {
 		preparedSince: since(period),
 		respondedSince: since(responded),
 	};
-	const [linkedCard] = useState(selected);
+	const [linkedCard, setLinkedCard] = useState(selected);
 	const result = useInfiniteQuery({
 		...listMyHomeFeedbackInfiniteOptions({ query: { ...query, selected: linkedCard } }),
 		initialPageParam: {},
@@ -443,8 +451,13 @@ function useArchive() {
 			});
 		}
 	}
+	// Keep loaded pages while the reader opens a card. If an answer moves it out of the
+	// filter, ask the server for the selected preview so the reader can still undo the answer.
+	if (result.isSuccess && selected !== undefined && !direct && linkedCard !== selected) {
+		setLinkedCard(selected);
+	}
 	const selectedOutsideView =
-		direct && !shown.some((row) => row.feedback.id === direct?.feedback.id) ? direct : undefined;
+		direct && !shown.some((row) => row.feedback.id === direct.feedback.id) ? direct : undefined;
 	return {
 		result,
 		shown,

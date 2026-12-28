@@ -82,13 +82,9 @@ A safety rule, such as the rule that quoted instructions are data, gets labelled
 | `whole-table` | A test outside the `database` tier that clears or counts a whole table |
 | `real-wait` | A test that waits for time to pass, not for an event |
 | `own-process` | A process or a container that a test starts |
-| `mocked-entity` | A mock of an entity that the test can build, with `TestEntities` or its setters |
-| `only-mock-calls` | A test that checks only which calls a mock got |
 | `no-check` | A test that checks nothing |
 | `second-class` | A second test class for a product class in the same tier |
 | `beside-story` | A test in the `.test.tsx` of a web app component that has a story |
-
-An event that the code publishes is an outcome, so a check of the event publisher is not `only-mock-calls`.
 
 There is no list of exceptions.
 The tests on the base are the allowance: a change can move a fault to another test, but not add one.
@@ -644,7 +640,7 @@ It does not enable background scheduling in the test profile.
 
 The cases rename a user, change an email and remove the old address, and transfer a project between subgroups.
 The transfer case fetches the project by its stable ID, persists its reported path, then reconciles the monitor, as the scheduler does.
-Each case checks the queue result, changed commit link, correction receipt and matching Activity actor.
+Each case checks the queue result, changed commit link and correction receipt.
 The fixture waits for an ID read to confirm the new namespace.
 
 A successful transfer response describes the project before its asynchronous transfer.

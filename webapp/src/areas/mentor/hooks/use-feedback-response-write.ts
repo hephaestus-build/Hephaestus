@@ -10,6 +10,7 @@ import { toast } from "@/lib/toast";
 import {
 	getMyHomeActivityQueryKey,
 	listMyHomeFeedbackQueryKey,
+	listMyHomeFeedbackInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import {
 	answerOwnFeedback,
@@ -142,6 +143,7 @@ export async function refreshFeedbackResponses(queryClient: QueryClient, workspa
 	await Promise.all([
 		invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_FEEDBACK_RESPONSES),
 		queryClient.invalidateQueries({ queryKey: listMyHomeFeedbackQueryKey() }),
+		queryClient.invalidateQueries({ queryKey: listMyHomeFeedbackInfiniteQueryKey() }),
 		queryClient.invalidateQueries({ queryKey: getMyHomeActivityQueryKey() }),
 	]);
 }

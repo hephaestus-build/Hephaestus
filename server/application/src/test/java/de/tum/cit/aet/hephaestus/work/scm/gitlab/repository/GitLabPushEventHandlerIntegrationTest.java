@@ -14,13 +14,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -276,8 +277,8 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 StoredEventHandling.leased(eventStore, eventJdbc, workspace.getId(), "gitlab.?connection.1.push");
         Workspace target = workspace;
         Repository project = repository;
-        Consumer<EventAttempt> handling =
-                attempt -> deliveries.handle(target, project, push, () -> handler.handle(push, attempt));
+        Consumer<EventSteps> handling = attempt ->
+                deliveries.handle(target, project, push, () -> TestEventAttempt.handle(handler, push, attempt));
         ReflectionTestUtils.setField(pushCommits, "commitRepository", interrupted);
         try {
             assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling))

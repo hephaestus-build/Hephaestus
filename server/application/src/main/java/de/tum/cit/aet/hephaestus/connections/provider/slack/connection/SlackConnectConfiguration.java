@@ -16,7 +16,10 @@ class SlackConnectConfiguration {
     @Bean
     ConnectableTool slackTool(@Value("${hephaestus.integration.slack.enabled:false}") boolean turnedOn) {
         return new ConnectableTool(
-                IntegrationKind.SLACK, turnedOn, Set.of("/webhooks/slack", "/webhooks/slack/interactivity"));
+                IntegrationKind.SLACK,
+                turnedOn,
+                Set.of("/webhooks/slack", "/webhooks/slack/interactivity"),
+                new ConnectableTool.ScopeWordsDTO("channel", "channels"));
     }
 
     @Bean

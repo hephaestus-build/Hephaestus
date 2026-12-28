@@ -159,7 +159,7 @@ export const WithoutTheDeveloper = meta.story({
 		// The text is private to the developer, and is not reported as never composed.
 		panel.getByText(/written for the developer’s own practice pages and is withheld from admins/u);
 		await expect(panelElement.textContent).not.toContain(PRIVATE_FEEDBACK_TEXT);
-		panel.getByText("Card on their practice pages");
+		panel.getByText("Private card in Hephaestus");
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
 			`Feedback · ${FEEDBACK_LOCATION_DEFS[practicePageCard.location].label}`,
 		);

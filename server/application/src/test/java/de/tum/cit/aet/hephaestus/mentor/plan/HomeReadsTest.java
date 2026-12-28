@@ -80,9 +80,11 @@ class HomeReadsTest extends BaseUnitTest {
 
     @Test
     void shouldKeepNewPlanActivityWhenFeedbackFailsAndStopAfterAConfirmedResult() {
-        var partial = workspace(1, "partial");
+        var partial = workspace(9_001, "partial");
         var later = workspace(2, "later");
-        when(memberships.activeTeamWorkspaces(ACCOUNT)).thenReturn(List.of(partial, later));
+        when(memberships.activeTeamWorkspaces(ACCOUNT))
+                .thenReturn(List.of(partial, later))
+                .thenReturn(List.of(workspace(9_001, "partial"), later));
         when(feedback.hasNew(partial.id(), ACCOUNT)).thenThrow(new IllegalStateException());
         when(plans.hasNew(partial.id(), ACCOUNT)).thenReturn(true);
         var home = new HomeReads(memberships, feedback, plans, new SimpleMeterRegistry(), Clock.systemUTC());

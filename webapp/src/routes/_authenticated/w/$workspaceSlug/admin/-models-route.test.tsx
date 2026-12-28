@@ -49,7 +49,6 @@ const MODELS: Wire<AvailableLlmModel>[] = [
 		connectionDisplayName: "Shared OpenAI",
 		pricingMode: "NO_CHARGE",
 		dataHandlingTier: "IN_HOUSE",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 	},
 	{
 		id: 21,
@@ -58,7 +57,6 @@ const MODELS: Wire<AvailableLlmModel>[] = [
 		connectionDisplayName: "Shared OpenAI",
 		pricingMode: "NO_CHARGE",
 		dataHandlingTier: "CLOUD",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 	},
 ];
 
@@ -493,7 +491,6 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 					connectionDisplayName: "Test provider",
 					pricingMode: "NO_CHARGE",
 					dataHandlingTier: "UNDECLARED",
-					purposes: ["CONVERSATION"],
 				} satisfies AvailableLlmModel,
 			]),
 		),
@@ -663,7 +660,7 @@ const OWN_CONNECTION = {
 	displayName: "Own OpenAI",
 	authMode: "BEARER",
 	apiProtocol: "openai-completions",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	baseUrl: "https://llm.example.test/v1",
 	enabled: true,
 	hasApiKey: true,
@@ -927,7 +924,6 @@ function mockOwnModelAssigned() {
 								connectionDisplayName: own.connectionDisplayName,
 								pricingMode: own.pricingMode,
 								dataHandlingTier: "CLOUD",
-								purposes: ["CONVERSATION"],
 							},
 						]
 					: []),
@@ -975,7 +971,6 @@ describe("the workspace's own models", () => {
 					connectionDisplayName: added.connectionDisplayName,
 					pricingMode: added.pricingMode,
 					dataHandlingTier: added.dataHandlingTier,
-					purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 				},
 			]);
 			return HttpResponse.json({ ...added, toolChoiceTestError: "AUTH" });

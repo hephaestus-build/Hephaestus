@@ -6,9 +6,11 @@
 import { HttpResponse, http } from "msw";
 import { practicePageFeedback } from "./areas/home";
 import { handlers as overviewHandlers } from "./areas/overview";
+import { focusedCourses, previewWorkspaces } from "./areas/workspace-list";
 
 import type {
 	ConnectionSyncStatus,
+	AvailableLlmModel,
 	ConsentStatus,
 	Conversation,
 	CurrentUserView,
@@ -24,6 +26,7 @@ import type {
 	PracticeStanding,
 	PracticeStandingResult,
 	ReviewedPractice,
+	WorkOptions,
 	Workspace,
 	WorkspaceMembership,
 	WorkspaceOnboarding,
@@ -40,16 +43,18 @@ import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { ownMembership } from "@/mocks/fixtures/workspaces";
 
 import {
 	NOW,
 	WORKSPACE,
+	courseGroups,
 	daysAgo,
-	minutesAgo,
-	orbitCourse,
+	harbourCourse,
 	orbitPersonalFeedback,
 	orbitPersonalLatestReview,
+	minutesAgo,
+	orbitCourse,
 	story,
 } from "#screenshot-story";
 
@@ -104,9 +109,7 @@ interface Group {
 
 const groups: Group[] = [
 	{
-		...story.feedback.verify.practice.group,
-		icon: "Package",
-		color: "sky",
+		...courseGroups.packaging,
 		standing: "MIXED",
 		practices: [
 			{
@@ -135,10 +138,7 @@ const groups: Group[] = [
 		],
 	},
 	{
-		slug: "acting-on-review-feedback",
-		name: "Acting on review feedback",
-		icon: "MessageSquareReply",
-		color: "cyan",
+		...courseGroups.responding,
 		standing: "STRENGTH",
 		practices: [
 			{
@@ -153,9 +153,7 @@ const groups: Group[] = [
 		],
 	},
 	{
-		...story.feedback.tests.practice.group,
-		icon: "TestTube",
-		color: "amber",
+		...courseGroups.testing,
 		standing: "DEVELOPING",
 		practices: [
 			{
@@ -299,14 +297,6 @@ const conversation: Conversation = {
 	threads: [],
 };
 
-const workspace = workspaceListItem(WORKSPACE, {
-	accountLogin: "orbit-labs",
-	createdAt: new Date(daysAgo(120)),
-	displayName: story.workspaces.orbit.name,
-	practicesEnabled: true,
-	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
-});
-
 const membership = (role: WorkspaceMembership["role"]) =>
 	ownMembership(role, {
 		account: {
@@ -357,7 +347,7 @@ const workspaceDetail: Wire<Workspace> = {
 	id: 1,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
-	teamMentorEnabled: false,
+	boardReviewsEnabled: false,
 	practicesEnabled: true,
 	providerType: "GITHUB",
 	publicActivityEnabled: false,
@@ -365,6 +355,62 @@ const workspaceDetail: Wire<Workspace> = {
 	updatedAt: daysAgo(2),
 	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
 	workspaceSlug: WORKSPACE,
+};
+
+export const thesisWorkOptions: WorkOptions = {
+	kinds: [
+		{
+			kind: "docs.document",
+			provider: "OUTLINE",
+			name: { one: "document", many: "documents" },
+			part: { one: "section", many: "sections" },
+			roles: ["AUTHOR"],
+			onWork: [],
+			events: [
+				{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" },
+				{ key: "docs.document.updated", label: "Content changed", versionScheme: "CONTENT_DIGEST" },
+				{ key: "docs.document.archived", label: "Archived", versionScheme: "TERMINAL_STATE" },
+			],
+		},
+	],
+};
+
+export const orbitWorkOptions: WorkOptions = {
+	kinds: [
+		{
+			kind: "scm.pull_request",
+			provider: "GITHUB",
+			name: { one: "pull request", many: "pull requests" },
+			part: { one: "file", many: "files" },
+			roles: ["AUTHOR", "ASSIGNEE", "MERGER"],
+			onWork: ["SUMMARY", "LINE_NOTE"],
+			events: mockPracticeDefinitionOptions.itemTypes
+				.filter((item) => item.kind === "scm.pull_request")
+				.flatMap((item) =>
+					item.events.map((event) => ({
+						key: event.name,
+						label: event.label,
+						versionScheme: "HEAD_COMMIT" as const,
+					})),
+				),
+		},
+		{
+			kind: "chat.thread",
+			provider: "SLACK",
+			name: { one: "thread", many: "threads" },
+			part: { one: "message", many: "messages" },
+			roles: ["AUTHOR"],
+			onWork: [],
+			events: [
+				{
+					key: "chat.thread.settled",
+					label: "Discussion settled",
+					versionScheme: "CONTENT_DIGEST",
+				},
+			],
+		},
+		...thesisWorkOptions.kinds,
+	],
 };
 
 const integrations: IntegrationCatalogEntry[] = [
@@ -375,13 +421,19 @@ const integrations: IntegrationCatalogEntry[] = [
 		connectionId: 1,
 		connectionState: "ACTIVE",
 		displayName: "GitHub",
+		scope: { one: "repository", many: "repositories" },
 		kind: "GITHUB",
 	},
 	{
-		nextAction: "CONNECT",
+		nextAction: "NONE",
+		noActionReason: "PROBLEM",
 		managedAtProvider: false,
-		credentialsStored: false,
+		credentialsStored: true,
+		connectionState: "ACTIVE",
+		connectionId: 2,
+		problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT" },
 		displayName: "Slack",
+		scope: { one: "channel", many: "channels" },
 		kind: "SLACK",
 	},
 	{
@@ -389,9 +441,22 @@ const integrations: IntegrationCatalogEntry[] = [
 		managedAtProvider: false,
 		credentialsStored: false,
 		displayName: "Outline",
+		connectionId: 3,
+		connectionState: "ACTIVE",
+		scope: { one: "collection", many: "collections" },
 		kind: "OUTLINE",
 	},
 ];
+
+const boardIntegration: IntegrationCatalogEntry = {
+	kind: "FIGMA",
+	displayName: "Figma",
+	connectionId: 4,
+	connectionState: "ACTIVE",
+	nextAction: "NONE",
+	credentialsStored: false,
+	managedAtProvider: true,
+};
 
 const githubSync: Wire<ConnectionSyncStatus> = {
 	connectionId: 1,
@@ -412,7 +477,7 @@ const agents: ModelAssignment[] = [
 		purpose: "PRACTICE_REVIEW",
 		ready: true,
 		servedTiers: ["IN_HOUSE"],
-		workspaceModelId: 1,
+		instanceModelId: 1,
 	},
 	{
 		dataHandlingTier: "IN_HOUSE",
@@ -420,34 +485,49 @@ const agents: ModelAssignment[] = [
 		purpose: "CONVERSATION",
 		ready: true,
 		servedTiers: ["IN_HOUSE"],
-		workspaceModelId: 1,
+		instanceModelId: 1,
 	},
 ];
+
+const availableModel = {
+	connectionDisplayName: "Orbit shared models",
+	dataHandlingTier: "IN_HOUSE",
+	displayName: orbitCourse.models.review,
+	id: 1,
+	pricingMode: "PRICED",
+	per1mInputUsd: 1,
+	per1mOutputUsd: 3,
+	scope: "SHARED",
+} satisfies AvailableLlmModel;
 
 /** The workspace default is Automatic with Post on the work on; one group turns feedback off. */
 const feedbackModes = buildFeedbackModeFixture({
 	workspaceDefault: "AUTOMATIC",
-	groups: groups.map((group) => ({
+	groups: Object.values(orbitCourse.groups).map((group) => ({
 		slug: group.slug,
 		name: group.name,
 		...(group.slug === "acting-on-review-feedback" ? { override: "OFF" as const } : {}),
-		practices: group.practices.map((practice) => ({ name: practice.name })),
+		practices: orbitCourse.practices
+			.filter((practice) => practice.group.slug === group.slug)
+			.map((practice) => ({ name: practice.name, kind: practice.itemKind })),
 	})),
 });
 
 const catalog = {
-	groups: groups.map(({ slug, name }, position) =>
+	groups: Object.values(orbitCourse.groups).map(({ slug, name }, position) =>
 		catalogGroup({ slug, name, position, description: null, icon: null, color: null }),
 	),
-	practices: groups.flatMap((group) =>
-		group.practices.map(({ slug, name }, position) =>
-			catalogPractice({
-				slug,
-				groupSlug: group.slug,
-				position,
-				definition: catalogPracticeDefinition({ name }),
-			}),
-		),
+	practices: Object.values(orbitCourse.groups).flatMap((group) =>
+		orbitCourse.practices
+			.filter((practice) => practice.group.slug === group.slug)
+			.map(({ slug, name }, position) =>
+				catalogPractice({
+					slug,
+					groupSlug: group.slug,
+					position,
+					definition: catalogPracticeDefinition({ name }),
+				}),
+			),
 	),
 };
 
@@ -460,6 +540,11 @@ const setupPractices = feedbackModes.practices.map((practice) => {
 	}
 	return {
 		...practice,
+		state:
+			orbitCourse.practices.find(({ name }) => name === practice.currentVersion.name)?.active ===
+			false
+				? ("STOPPED" as const)
+				: practice.state,
 		catalogOrigin: catalogOrigin(
 			catalogEntry.slug,
 			catalogEntry.slug === story.waitingUpdate.slug ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
@@ -517,86 +602,272 @@ const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 };
 
 const ws = `*/workspaces/${WORKSPACE}`;
+function practiceDetailReads(
+	workspace: string,
+	practices: typeof setupPractices,
+	canAdminister: boolean,
+) {
+	const read = (slug: string | readonly string[] | undefined, history: boolean) => {
+		if (!canAdminister) {
+			return new HttpResponse(null, { status: 403 });
+		}
+		const practice = practices.find((candidate) => candidate.slug === slug);
+		if (!practice) {
+			return new HttpResponse(null, { status: 404 });
+		}
+		return HttpResponse.json(history ? [practice.currentVersion] : practice);
+	};
+	return [
+		http.get(`${workspace}/practices/:practiceSlug/versions`, ({ params }) =>
+			read(params.practiceSlug, true),
+		),
+		http.get(`${workspace}/practices/:practiceSlug`, ({ params }) =>
+			read(params.practiceSlug, false),
+		),
+	];
+}
+
+function conversationReads(
+	path: string,
+	shown: Conversation,
+	messages: CursorPageDtoConversationEntry,
+) {
+	return [
+		// Every conversation read names the scope it answered in.
+		http.get(`${path}/conversation`, () =>
+			HttpResponse.json(shown, {
+				headers: { "X-Conversation-Scope-Epoch": String(shown.scopeEpoch) },
+			}),
+		),
+		http.get(`${path}/conversation/entries`, () =>
+			HttpResponse.json(messages, {
+				headers: { "X-Conversation-Scope-Epoch": String(shown.scopeEpoch) },
+			}),
+		),
+		// Keep the capture on one moment without reconnecting.
+		http.get(
+			`${path}/conversation/events`,
+			() =>
+				new HttpResponse("retry: 3600000\n\n", {
+					headers: { "Content-Type": "text/event-stream" },
+				}),
+		),
+	];
+}
+
+const emptyConversation: Conversation = {
+	activeTurns: [],
+	latestSeq: 0,
+	scopeEpoch: 0,
+	threads: [],
+};
+
+function courseWorkspaceHandlers(role: WorkspaceMembership["role"], canAdminister: boolean) {
+	return focusedCourses.flatMap((course, index) => {
+		const coursePath = `*/workspaces/${course.slug}`;
+		const { provider } = course.work[0].item;
+		const reviewed = new Set(
+			course.practices.map(({ workspacePracticeSlug }) => workspacePracticeSlug),
+		);
+		const practices = setupPractices.filter(({ slug }) => reviewed.has(slug));
+		const groupSlugs = new Set<string>(course.groups.map(({ slug }) => slug));
+		const stores = new Set(course.work.map(({ item }) => item.container));
+		const workspaceId = course.slug === "seminar" ? 2 : 40 + index;
+		const connectionId = provider === "OUTLINE" ? 21 : 40;
+		return [
+			http.get(coursePath, () =>
+				HttpResponse.json({
+					...workspaceDetail,
+					id: workspaceId,
+					workspaceSlug: course.slug,
+					displayName: course.name,
+					accountLogin: course.slug === "seminar" ? "thesis-seminar" : course.slug,
+					providerType: undefined,
+				}),
+			),
+			http.get(`${coursePath}/members/me`, () => HttpResponse.json(membership(role))),
+			http.get(`${coursePath}/onboarding/me`, () =>
+				HttpResponse.json({ ...onboarding, workspaceName: course.name }),
+			),
+			http.get(`${coursePath}/connections/catalog`, () =>
+				HttpResponse.json(
+					[...integrations, boardIntegration]
+						.filter(({ kind }) => kind === provider)
+						.map((integration) => ({
+							...integration,
+							connectionId,
+							connectionState: "ACTIVE",
+							nextAction: "SYNC",
+						})),
+				),
+			),
+			http.get(`${coursePath}/connections/${connectionId}/sync`, () =>
+				HttpResponse.json({
+					...githubSync,
+					connectionId,
+					kind: provider,
+					...(provider === "FIGMA"
+						? {
+								backfillSupported: false,
+								lastSuccessfulSyncAt: undefined,
+								lastEventProcessedAt: daysAgo(2),
+								resourceCounts: { total: 0, pending: 0, stale: 0, errored: 0 },
+							}
+						: { resourceCounts: { ...githubSync.resourceCounts, total: stores.size } }),
+				}),
+			),
+			http.get(`${coursePath}/model-assignments`, () => HttpResponse.json(agents)),
+			http.get(`${coursePath}/practices`, () => HttpResponse.json(practices)),
+			http.get(`${coursePath}/practices/definition-options`, () =>
+				HttpResponse.json(mockPracticeDefinitionOptions),
+			),
+			http.get(`${coursePath}/practice-groups`, () =>
+				HttpResponse.json(feedbackModes.groups.filter(({ slug }) => groupSlugs.has(slug))),
+			),
+			http.get(`${coursePath}/practices/feedback-modes`, () =>
+				HttpResponse.json(
+					course.feedback.length > 0
+						? feedbackModes.rollup
+						: {
+								...feedbackModes.rollup,
+								automatic: 0,
+								automaticWorkCopyOff: 0,
+								onRequest: 0,
+								off: course.practices.length,
+								defaultMode: "OFF",
+							},
+				),
+			),
+			...practiceDetailReads(coursePath, practices, canAdminister),
+			...conversationReads(coursePath, emptyConversation, { content: [] }),
+		];
+	});
+}
 
 /** The API answers that the user-guide screens need, for a reader with this workspace role. */
-export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => [
-	...overviewHandlers(role, instanceAdmin),
-	http.get("*/user", () =>
-		HttpResponse.json(
-			instanceAdmin
-				? { ...reader, appRole: "APP_ADMIN", roles: ["ROLE_USER", "ROLE_ADMIN"] }
-				: reader,
+export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
+	let { getStartedHidden } = onboarding;
+	const canAdminister = instanceAdmin || role === "ADMIN" || role === "OWNER";
+	return [
+		...overviewHandlers(role, instanceAdmin),
+		...courseWorkspaceHandlers(role, canAdminister),
+		http.get("*/user", () =>
+			HttpResponse.json(
+				instanceAdmin
+					? { ...reader, appRole: "APP_ADMIN", roles: ["ROLE_USER", "ROLE_ADMIN"] }
+					: reader,
+			),
 		),
-	),
-	http.get("*/admin/product-feedback", () =>
-		HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
-	),
-	http.get("*/admin/settings/silent-mode", () =>
-		HttpResponse.json({ engaged: false, etag: '"1"' }),
-	),
-	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
-	http.get("*/admin/practice-catalog/definition-options", () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
-	http.get(`${ws}/practices/definition-options`, () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
-	http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
-	http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
-	http.get("*/user/consent", () => HttpResponse.json(consent)),
-	http.get("*/user/features", () => HttpResponse.json(features)),
-	// Never restored: no banner shows.
-	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
-	http.get("*/workspaces", () => HttpResponse.json([workspace])),
-	http.get(ws, () => HttpResponse.json(workspaceDetail)),
-	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
-	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
-	http.get(`${ws}/failed-events`, () => HttpResponse.json({ content: [] })),
-	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
-	http.get(`${ws}/practices`, () => HttpResponse.json(setupPractices)),
-	http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),
-	http.get(`${ws}/practice-settings`, () => HttpResponse.json(feedbackModes.practiceSettings)),
-	http.get(`${ws}/feedback-settings`, () => HttpResponse.json(feedbackModes.feedbackSettings)),
-	http.get(`${ws}/practices/feedback-modes`, () => HttpResponse.json(feedbackModes.rollup)),
-	http.get(`${ws}/practices/reviews/feedback`, () => HttpResponse.json(noReviewFeedback)),
-	http.get(`${ws}/practices/reviews/tab-counts`, () =>
-		HttpResponse.json({
-			reviews: 0,
-			results: 0,
-			problems: 0,
-			feedback: noReviewFeedback.totalElements,
-		}),
-	),
-	http.get(`${ws}/members/me`, () => HttpResponse.json(membership(role))),
-	http.get(`${ws}/onboarding/me`, () => HttpResponse.json(onboarding)),
-	http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
-	http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),
-	http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),
-	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
-	http.get(`${ws}/practice-profile/overview`, () =>
-		HttpResponse.json(
-			role === "MEMBER" && !instanceAdmin
-				? overview
-				: { ...overview, changes: [], latestReview: null, reviewedItems: [] },
+		http.get("*/admin/product-feedback", () =>
+			HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
 		),
-	),
-	http.get(`${ws}/practices/feedback/practice-page`, () =>
-		HttpResponse.json(role === "MEMBER" && !instanceAdmin ? practicePageFeedback : []),
-	),
-	// Every conversation read names the scope it answered in.
-	http.get(`${ws}/conversation`, () =>
-		HttpResponse.json(conversation, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
-	),
-	http.get(`${ws}/conversation/entries`, () =>
-		HttpResponse.json(entries, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
-	),
-	// An open stream with no events: each screen shows one moment. The long retry keeps the browser
-	// from reconnecting, and from showing that live updates paused, while it captures.
-	http.get(
-		`${ws}/conversation/events`,
-		() =>
-			new HttpResponse("retry: 3600000\n\n", {
-				headers: { "Content-Type": "text/event-stream" },
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ engaged: false, etag: '"1"' }),
+		),
+		http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
+		http.get("*/admin/practice-catalog/definition-options", () =>
+			HttpResponse.json(mockPracticeDefinitionOptions),
+		),
+		http.get(`${ws}/practices/definition-options`, () =>
+			HttpResponse.json(mockPracticeDefinitionOptions),
+		),
+		http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
+		http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
+		http.get("*/user/consent", () => HttpResponse.json(consent)),
+		http.get("*/user/features", () => HttpResponse.json(features)),
+		// Never restored: no banner shows.
+		http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
+		http.get("*/workspaces", () => HttpResponse.json(previewWorkspaces)),
+		http.get(`*/workspaces/${harbourCourse.slug}`, () =>
+			HttpResponse.json({
+				...workspaceDetail,
+				id: 39,
+				workspaceSlug: harbourCourse.slug,
+				displayName: harbourCourse.name,
+				practicesEnabled: false,
 			}),
-	),
-];
+		),
+		http.get(`*/workspaces/${harbourCourse.slug}/members/me`, () =>
+			HttpResponse.json(membership(role)),
+		),
+		http.get(`*/workspaces/${harbourCourse.slug}/onboarding/me`, () =>
+			HttpResponse.json({ ...onboarding, workspaceName: harbourCourse.name }),
+		),
+		http.get(ws, () => HttpResponse.json(workspaceDetail)),
+		http.get(`${ws}/connections/catalog`, () =>
+			HttpResponse.json([...integrations, boardIntegration]),
+		),
+		http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
+		http.get(`${ws}/connections/3/sync`, () =>
+			HttpResponse.json({ ...githubSync, connectionId: 3, kind: "OUTLINE" }),
+		),
+		http.get(`${ws}/connections/4/sync`, () =>
+			HttpResponse.json({
+				...githubSync,
+				connectionId: 4,
+				kind: "FIGMA",
+				backfillSupported: false,
+				lastSuccessfulSyncAt: undefined,
+				lastEventProcessedAt: daysAgo(2),
+				resourceCounts: { total: 0, pending: 0, stale: 0, errored: 0 },
+			}),
+		),
+		http.get(`${ws}/connections/2/sync`, () =>
+			HttpResponse.json({
+				...githubSync,
+				connectionId: 2,
+				kind: "SLACK",
+				health: "DEGRADED",
+				backfillSupported: false,
+				lastSuccessfulSyncAt: daysAgo(2),
+			}),
+		),
+		http.get(`${ws}/failed-events`, () => HttpResponse.json({ content: [] })),
+		http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
+		http.get(`${ws}/llm/available-models`, () => HttpResponse.json([availableModel])),
+		http.get(`${ws}/llm/settings`, () => HttpResponse.json({ ownProviderAllowed: false })),
+		http.get(`${ws}/practices`, () => HttpResponse.json(setupPractices)),
+		http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),
+		http.get(`${ws}/practice-settings`, () => HttpResponse.json(feedbackModes.practiceSettings)),
+		http.get(`${ws}/feedback-settings`, () => HttpResponse.json(feedbackModes.feedbackSettings)),
+		http.get(`${ws}/practices/feedback-modes`, () => HttpResponse.json(feedbackModes.rollup)),
+		http.get(`${ws}/practices/reviews/feedback`, () => HttpResponse.json(noReviewFeedback)),
+		http.get(`${ws}/practices/reviews/tab-counts`, () =>
+			HttpResponse.json({
+				reviews: 0,
+				results: 0,
+				problems: 0,
+				feedback: noReviewFeedback.totalElements,
+			}),
+		),
+		http.get(`${ws}/members/me`, () => HttpResponse.json(membership(role))),
+		http.get(`${ws}/onboarding/me`, () => HttpResponse.json({ ...onboarding, getStartedHidden })),
+		http.put(`${ws}/onboarding/me/get-started`, async ({ request }) => {
+			const body: unknown = await request.json();
+			if (
+				body !== null &&
+				typeof body === "object" &&
+				"hidden" in body &&
+				typeof body.hidden === "boolean"
+			) {
+				getStartedHidden = body.hidden;
+				return HttpResponse.json({ ...onboarding, getStartedHidden });
+			}
+			return new HttpResponse(null, { status: 400 });
+		}),
+		http.get(`${ws}/work-options`, () => HttpResponse.json(orbitWorkOptions)),
+		http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
+		http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),
+		http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),
+		http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
+		http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
+		http.get(`${ws}/practices/feedback/practice-page`, () =>
+			HttpResponse.json(canAdminister ? [] : practicePageFeedback),
+		),
+		...practiceDetailReads(ws, setupPractices, canAdminister),
+		...conversationReads(ws, conversation, entries),
+		http.get("*/workspaces/:workspaceSlug/mcp-grants", () =>
+			canAdminister ? HttpResponse.json([]) : new HttpResponse(null, { status: 403 }),
+		),
+	];
+};

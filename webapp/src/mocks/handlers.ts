@@ -12,6 +12,9 @@ import type {
 	Contributor,
 	EmailStatus,
 	FeatureFlags,
+	HomeActivity,
+	HomeFeedbackList,
+	HomePlans,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
@@ -22,6 +25,7 @@ import type {
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
+	WorkspaceSetup,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
@@ -74,7 +78,6 @@ export const reviewCoverageHandler = http.get(
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
 			status: "COMPLETED",
-			contentState: "SHOWN",
 			practices: [],
 			files: [],
 			fileCount: 0,
@@ -159,13 +162,15 @@ export const handlers = [
 			},
 			integrations: { connected: ["GITHUB"], faults: [] },
 			silentMode: false,
-			commentDeliveryFailed: false,
+			commentDelivery: { failed: false, unconfirmed: false },
 			practicesChosen: true,
 			firstReviewAvailable: true,
 			practiceUpdates: { total: 0 },
-			reviewActivity: { total: 0 },
-			feedbackSent: 0,
 		}),
+	),
+	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
+	http.get("*/workspaces/:workspaceSlug/setup", () =>
+		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),
 	// The account's AI choice: unanswered by default, so no story or test inherits an answer.
 	http.get("*/user/ai-choice", () =>
@@ -176,6 +181,19 @@ export const handlers = [
 		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
+	http.get("*/user/home/activity", () =>
+		HttpResponse.json({ hasNew: false, unavailable: [] } satisfies HomeActivity),
+	),
+	http.get("*/user/home/feedback", () =>
+		HttpResponse.json({
+			scopes: [],
+			page: { content: [] },
+			unavailable: [],
+		} satisfies HomeFeedbackList),
+	),
+	http.get("*/user/home/plans", () =>
+		HttpResponse.json({ plans: [], unavailable: [] } satisfies HomePlans),
+	),
 	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
 	// Never restored: every signed-in page reads the notice, and no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),

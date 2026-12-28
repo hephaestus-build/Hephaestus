@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -123,7 +125,7 @@ class FeedbackResponseServiceTest {
     @Test
     void shouldCountAResolutionOnceAndNotItsLaterComment() {
         shown(now);
-        org.mockito.Mockito.doReturn(Optional.of(FeedbackResponse.builder()
+        Mockito.doReturn(Optional.of(FeedbackResponse.builder()
                         .resolution(FeedbackResolution.ADDRESSED)
                         .comment("first")
                         .build()))
@@ -175,7 +177,7 @@ class FeedbackResponseServiceTest {
         assertThat(answer.comment()).isNull();
         assertThat(answer.ratingNote()).isEqualTo("Too long");
 
-        var undone = service.undo(workspace, id, java.util.Objects.requireNonNull(answer.answerId()));
+        var undone = service.undo(workspace, id, Objects.requireNonNull(answer.answerId()));
         assertThat(undone.resolution()).isNull();
         assertThat(undone.comment()).isNull();
         assertThat(undone.usefulness()).isEqualTo(FeedbackUsefulness.UNHELPFUL);

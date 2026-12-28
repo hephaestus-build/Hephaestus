@@ -85,10 +85,27 @@ function serveCard(
 	};
 	server.use(
 		http.get("*/user/home/feedback", () =>
-			HttpResponse.json({ page: { content: [preview] }, unavailable: [] }),
+			HttpResponse.json({ scopes: [], page: { content: [preview] }, unavailable: [] }),
 		),
 		http.post(READ_PATH, () => HttpResponse.json({ ...card, response: response() })),
 	);
+}
+
+function archivePage(query: URLSearchParams, other: HomeFeedback, newer: HomeFeedback[]) {
+	const filtered = query.get("workspace") === other.workspace.slug;
+	const page =
+		filtered || query.has("cursor") ? { content: [other] } : { content: newer, nextCursor: "more" };
+	return { page, selected: query.has("selected") ? other.feedback : undefined };
+}
+
+function archiveView(
+	request: Request,
+	resolved: HomeFeedback["feedback"],
+	...others: HomeFeedback["feedback"][]
+) {
+	return (
+		new URL(request.url).searchParams.get("view") === "CLOSED" ? [resolved] : [resolved, ...others]
+	).map((feedback) => ({ workspace: row.workspace, feedback }));
 }
 
 let reads: { workspaceSlug: string; itemId: string }[] = [];
@@ -97,7 +114,7 @@ beforeEach(() => {
 	reads = [];
 	server.use(
 		http.get("*/user/home/feedback", () =>
-			HttpResponse.json({ page: { content: [] }, unavailable: [] }),
+			HttpResponse.json({ scopes: [], page: { content: [] }, unavailable: [] }),
 		),
 		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 		http.get(REVIEWS_PATH, ({ params }) => {
@@ -322,6 +339,10 @@ describe("the page a comment on the work links to", () => {
 	);
 
 	it("opens a linked card beyond the first 25 and keeps identical practice names scoped to their workspaces", async () => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
 		const other = {
 			workspace: { slug: "harbour", name: "Harbour Course" },
 			feedback: {
@@ -343,17 +364,14 @@ describe("the page a comment on the work links to", () => {
 		server.use(
 			http.get("*/user/home/feedback", ({ request }) => {
 				const query = new URL(request.url).searchParams;
-				const filtered = query.get("workspace") === other.workspace.slug;
+				const { page, selected } = archivePage(query, other, newer);
 				const summary = {
 					practices: [{ name: row.feedback.practice, slug: row.feedback.practiceSlug }],
 					work: [],
 					closed: 0,
 				};
 				return HttpResponse.json({
-					page:
-						filtered || query.has("cursor")
-							? { content: [other] }
-							: { content: newer, nextCursor: "more" },
+					page,
 					unavailable: [],
 					scopes: [
 						{ workspace: row.workspace, summary: { ...summary, open: 25, total: 25 } },
@@ -363,7 +381,7 @@ describe("the page a comment on the work links to", () => {
 								...summary,
 								open: 1,
 								total: 1,
-								selected: query.has("selected") ? other.feedback : undefined,
+								selected,
 							},
 						},
 					],
@@ -382,15 +400,53 @@ describe("the page a comment on the work links to", () => {
 		await waitFor(() => expect(screen.queryByRole("button", { name: "Show more" })).toBeNull());
 		expect(screen.getAllByRole("button", { name: /^A Harbour boundary case/u })).toHaveLength(1);
 		const practice = screen.getByRole("combobox", { name: "Practice" });
-		const acme = screen.getByRole<HTMLOptionElement>("option", { name: "Test boundaries · Acme" });
-		const harbour = screen.getByRole<HTMLOptionElement>("option", {
-			name: "Test boundaries · Harbour Course",
-		});
-		expect(acme.value).not.toBe(harbour.value);
-		await userEvent.selectOptions(practice, harbour);
+		await userEvent.click(practice);
+		await screen.findByRole("option", { name: "Test boundaries · Acme" });
+		await userEvent.click(screen.getByRole("option", { name: "Test boundaries · Harbour Course" }));
 		await screen.findByRole("radio", { name: "Open 1" });
 		expect(screen.queryByText("Acme boundary case 1")).toBeNull();
 		expect(screen.getByText("A Harbour boundary case").textContent).toBe(other.feedback.headline);
+	});
+
+	it("sends the archive filters together and resets them without changing the view", async () => {
+		let latest = new URLSearchParams();
+		server.use(
+			http.get("*/user/home/feedback", ({ request }) => {
+				latest = new URL(request.url).searchParams;
+				return HttpResponse.json({
+					page: { content: [] },
+					unavailable: [],
+					scopes: [
+						{
+							workspace: row.workspace,
+							summary: {
+								open: 0,
+								closed: 0,
+								total: 0,
+								practices: [],
+								work: [{ id: "1902", kind: "scm.pull_request", label: "#81" }],
+							},
+						},
+					],
+				});
+			}),
+		);
+		renderRouteAt(
+			"/home/feedback?view=all&work=1902&response=HELPFUL&destination=ON_WORK&period=90&responded=30",
+		);
+		await screen.findByText("No feedback matches this view.", undefined, ROUTE_RENDER_WAIT);
+		const first = Object.fromEntries(latest);
+		expect(first.view).toBe("ALL");
+		expect(first.work).toBe("1902");
+		expect(first.response).toBe("HELPFUL");
+		expect(first.destination).toBe("ON_WORK");
+		const prepared = Date.parse(String(first.preparedSince));
+		const responded = Date.parse(String(first.respondedSince));
+		expect(responded - prepared).toBe(60 * 86_400_000);
+		await userEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+		await waitFor(() =>
+			expect(Object.fromEntries(latest)).toStrictEqual({ size: "25", view: "ALL" }),
+		);
 	});
 
 	it("keeps copies and withdrawn feedback out of the resolved count", async () => {
@@ -423,13 +479,7 @@ describe("the page a comment on the work links to", () => {
 						},
 					],
 					page: {
-						content: (new URL(request.url).searchParams.get("view") === "CLOSED"
-							? [resolved]
-							: [resolved, withdrawn, copy]
-						).map((feedback) => ({
-							workspace: row.workspace,
-							feedback,
-						})),
+						content: archiveView(request, resolved, withdrawn, copy),
 					},
 					unavailable: [],
 				}),
@@ -448,6 +498,57 @@ describe("the page a comment on the work links to", () => {
 			name: /This page no longer shows this feedback/u,
 		});
 		expect(remainingCopy.textContent).not.toContain("Closed");
+	});
+
+	it("requests a review of the chosen work even when two repositories use the same number", async () => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		const submissions: unknown[] = [];
+		const evidence = ["alpha", "beta"].map((container, index) => ({
+			item: {
+				...ratedReview.review.item,
+				kind: "scm.pull_request",
+				provider: "GITHUB" as const,
+				id: String(100 + index),
+				label: "#81",
+				container,
+				title: "Handle retries",
+			},
+			reviewId: ratedReview.review.id,
+			resultId: `00000000-0000-4000-8000-00000000010${index}`,
+			recordedAt: daysBefore(index + 1),
+			summary: "The retry needs a test.",
+		}));
+		serveCard(() => ({ resolution: "ADDRESSED", createdAt: daysBefore(1) }), evidence);
+		server.use(
+			http.get("*/workspaces/acme/work-options", () =>
+				HttpResponse.json({
+					kinds: [
+						{
+							kind: "scm.pull_request",
+							provider: "GITHUB",
+							roles: ["AUTHOR"],
+							events: [],
+							name: { one: "pull request", many: "pull requests" },
+						},
+					],
+				}),
+			),
+			http.post("*/workspaces/acme/practices/review-requests", async ({ request }) => {
+				submissions.push(await request.json());
+				return HttpResponse.json({ status: "SUBMITTED", reviewId: ratedReview.review.id });
+			}),
+		);
+		renderRouteAt(`/home/feedback?feedback=${FEEDBACK_ID}`);
+		await userEvent.click(
+			await screen.findByRole("combobox", { name: "Work to review again" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(await screen.findByRole("option", { name: /beta/u }));
+		await userEvent.click(screen.getByRole("button", { name: "Review again" }));
+		await screen.findByRole("link", { name: "Review requested" });
+		expect(submissions).toStrictEqual([{ itemId: "101" }]);
 	});
 
 	it("links Why to the exact observation on the most recent cited work", async () => {
@@ -511,6 +612,7 @@ describe("the page a comment on the work links to", () => {
 		server.use(
 			http.get("*/user/home/feedback", () =>
 				HttpResponse.json({
+					scopes: [],
 					page: {
 						content: [{ ...row, feedback: { ...row.feedback, id: copyId, headline, open: false } }],
 					},

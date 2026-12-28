@@ -472,7 +472,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         RepositoryToMonitor repository = new RepositoryToMonitor();
         repository.setNativeId(12345L);
-        repository.setNameWithOwner("acme/demo-repo");
+        repository.setNameWithOwner("acme/unsynced-repo");
         repository.setWorkspaceId(workspaceAlpha.getId());
         repositoryToMonitorRepository.save(repository);
 
@@ -487,7 +487,19 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .returnResult()
                 .getResponseBody();
         assertThat(alphaRepositories).isNotNull();
-        assertThat(alphaRepositories).containsExactly("acme/demo-repo");
+        assertThat(alphaRepositories).containsExactly("acme/unsynced-repo");
+        User member = persistUser("repository-list-member");
+        ensureMembership(workspaceAlpha, member, Membership.WorkspaceRole.MEMBER);
+        webTestClient
+                .get()
+                .uri("/workspaces/{workspaceSlug}/repositories", workspaceAlpha.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(member)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(0);
 
         String[] betaRepositories = webTestClient
                 .get()
@@ -507,7 +519,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri(
                         "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
                         workspaceBeta.getWorkspaceSlug(),
-                        "acme/demo-repo")
+                        "acme/unsynced-repo")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -519,7 +531,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri(
                         "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
                         workspaceAlpha.getWorkspaceSlug(),
-                        "acme/demo-repo")
+                        "acme/unsynced-repo")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -869,7 +881,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "practicesEnabled",
                         "practiceReviewEventEnabled",
                         "practiceReviewRequestEnabled",
-                        "teamMentorEnabled");
+                        "boardReviewsEnabled");
     }
 
     @Test
@@ -1567,7 +1579,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(dto.practicesEnabled()).isFalse();
         assertThat(dto.practiceReviewEventEnabled()).isTrue();
         assertThat(dto.practiceReviewRequestEnabled()).isTrue();
-        assertThat(dto.teamMentorEnabled()).isFalse();
+        assertThat(dto.boardReviewsEnabled()).isFalse();
     }
 
     @Test
@@ -1594,7 +1606,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(patchResponse.practicesEnabled()).isTrue();
         assertThat(patchResponse.practiceReviewEventEnabled()).isFalse();
         assertThat(patchResponse.practiceReviewRequestEnabled()).isFalse();
-        assertThat(patchResponse.teamMentorEnabled()).isTrue();
+        assertThat(patchResponse.boardReviewsEnabled()).isTrue();
 
         WorkspaceDTO getResponse = webTestClient
                 .get()
@@ -1611,7 +1623,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(getResponse.practicesEnabled()).isTrue();
         assertThat(getResponse.practiceReviewEventEnabled()).isFalse();
         assertThat(getResponse.practiceReviewRequestEnabled()).isFalse();
-        assertThat(getResponse.teamMentorEnabled()).isTrue();
+        assertThat(getResponse.boardReviewsEnabled()).isTrue();
     }
 
     @Test
@@ -1657,7 +1669,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(afterSecond.practicesEnabled()).isTrue();
         assertThat(afterSecond.practiceReviewEventEnabled()).isFalse();
         assertThat(afterSecond.practiceReviewRequestEnabled()).isTrue();
-        assertThat(afterSecond.teamMentorEnabled()).isTrue();
+        assertThat(afterSecond.boardReviewsEnabled()).isTrue();
     }
 
     @Test

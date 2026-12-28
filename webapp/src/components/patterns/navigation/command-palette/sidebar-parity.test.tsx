@@ -10,6 +10,7 @@ import {
 } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { type Command, type CommandListInputs, commandList } from "@/lib/commands/command-list";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { signedInPageIds } from "@/test/confirm-sweep-routes";
@@ -123,7 +124,7 @@ const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 /** Setup and catalog updates open from Practices. The server opens on its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
 	"Practice setup": "Practices",
-	"Practice updates": "Practices",
+	[PAGE_LABELS["practice-updates"]]: "Practices",
 	"Create practice": "Practices",
 	"Instance administration": "Overview",
 };
@@ -173,7 +174,6 @@ describe("the palette, the sidebar and the account menu", () => {
 const OPENED_ELSEWHERE = new Set([
 	// A posted link, an invitation, or a program that asks for access.
 	"/integrations",
-	"/join/$workspaceSlug/confirm",
 	"/mcp/authorize",
 	"/pair",
 	"/verify-passkey",
@@ -185,13 +185,6 @@ const OPENED_ELSEWHERE = new Set([
 	// Get started, Your settings, and the conversation.
 	"/w/$workspaceSlug/example",
 	"/w/$workspaceSlug/onboarding",
-	// The team's own invitation, or a bookmark.
-	"/w/$workspaceSlug/admin/team-projects",
-	"/w/$workspaceSlug/team-projects/$teamProjectId",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId",
 	// It opens the settings.
 	"/w/$workspaceSlug/admin",
 ]);

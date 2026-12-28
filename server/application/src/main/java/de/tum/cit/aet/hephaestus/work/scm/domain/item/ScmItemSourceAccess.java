@@ -275,8 +275,6 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         abstract Optional<Repository> repository(long id);
 
-        abstract IdentityProviderLookup.Provider provider(Repository repository);
-
         abstract boolean authorizedRepository(long workspaceId, Repository repository);
 
         abstract Optional<PullRequestReview> review(long source);
@@ -317,13 +315,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         }
 
         @Override
-        public IdentityProviderLookup.Provider provider(Repository repository) {
-            return access.provider(repository);
-        }
-
-        @Override
         public boolean authorizedRepository(long workspaceId, Repository repository) {
-            access.authorize(workspaceId, repository, provider(repository));
+            access.authorize(workspaceId, repository, access.provider(repository));
             return true;
         }
 
@@ -468,8 +461,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
             return repositoryRows.computeIfAbsent(id, repositories::findById);
         }
 
-        @Override
-        public IdentityProviderLookup.Provider provider(Repository repository) {
+        private IdentityProviderLookup.Provider provider(Repository repository) {
             return providerRows.computeIfAbsent(repository.getProviderId(), id -> access.provider(repository));
         }
 

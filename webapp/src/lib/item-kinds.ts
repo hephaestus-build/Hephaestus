@@ -5,11 +5,14 @@ import {
 	FileTextIcon,
 	MessageSquareTextIcon,
 	MessagesSquareIcon,
+	PresentationIcon,
 } from "lucide-react";
 import type { ComponentType } from "react";
 
-import type { ItemRef } from "@/api/types.gen";
+import { z } from "zod";
+import type { ItemRef, WorkOption } from "@/api/types.gen";
 import { capitalise, hasText } from "@/lib/text";
+import { getProviderTerms, toScmProviderType } from "./provider/provider-terms";
 
 /** Wide enough for both icon sets in use: lucide and the provider registry's octicons. */
 export type ItemKindIcon = ComponentType<{
@@ -27,6 +30,7 @@ export const ITEM_KIND = {
 	file: "scm.file",
 	thread: "chat.thread",
 	document: "docs.document",
+	board: "design.board",
 } as const;
 
 export type KnownItemKind = (typeof ITEM_KIND)[keyof typeof ITEM_KIND];
@@ -52,44 +56,67 @@ interface Noun {
  * Every kind's noun as it reads mid-sentence. A pull request's is the provider's to decide, so
  * without one it is "pull or merge request" (`docs/contributor/practice-feedback-language.mdx`).
  */
-const ITEM_KIND_NOUNS: Record<KnownItemKind, Noun> = {
-	[ITEM_KIND.pullRequest]: { one: "pull or merge request", many: "pull or merge requests" },
-	[ITEM_KIND.pullRequestReview]: {
-		one: "pull or merge request review",
-		many: "pull or merge request reviews",
-	},
+const ITEM_KIND_NOUNS: Partial<Record<KnownItemKind, Noun>> = {
 	[ITEM_KIND.issue]: { one: "issue", many: "issues" },
 	[ITEM_KIND.repository]: { one: "repository", many: "repositories" },
 	[ITEM_KIND.file]: { one: "file", many: "files" },
-	[ITEM_KIND.thread]: { one: "conversation", many: "conversations" },
+	[ITEM_KIND.thread]: { one: "thread", many: "threads" },
 	[ITEM_KIND.document]: { one: "document", many: "documents" },
+	[ITEM_KIND.board]: { one: "board", many: "boards" },
 };
 
-const PROVIDER_NOUNS: Partial<Record<KnownItemKind, Partial<Record<ItemProvider, Noun>>>> = {
-	[ITEM_KIND.pullRequest]: {
-		GITHUB: { one: "pull request", many: "pull requests" },
-		GITLAB: { one: "merge request", many: "merge requests" },
-	},
-	[ITEM_KIND.pullRequestReview]: {
-		GITHUB: { one: "pull request review", many: "pull request reviews" },
-		GITLAB: { one: "merge request review", many: "merge request reviews" },
-	},
-};
+/** URL values share the server's ItemKind grammar. A retired kind stays removable. */
+export const workKindFilter = z
+	.string()
+	.max(64)
+	.regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/u)
+	.optional()
+	.catch(undefined);
+
+export function workKindChoices(options: readonly WorkOption[], selected?: string) {
+	const kinds = new Set(options.map((option) => option.kind));
+	if (selected !== undefined) {
+		kinds.add(selected);
+	}
+	return [...kinds];
+}
+
+function optionName(
+	kind: string,
+	provider: ItemProvider | null | undefined,
+	options: readonly WorkOption[],
+) {
+	const matching = options.filter((option) => option.kind === kind);
+	if (provider != null) {
+		return matching.find((option) => option.provider === provider)?.name;
+	}
+	return matching.length === 1 ? matching[0]?.name : undefined;
+}
 
 /** Work whose kind the reader cannot be told: none on the wire, or one this build has never met. */
 const REVIEWED_WORK: Noun = { one: "piece of reviewed work", many: "pieces of reviewed work" };
 const OTHER_WORK: Noun = { one: "piece of work", many: "pieces of work" };
 
-function nounOf(kind: string | undefined, provider: ItemProvider | null | undefined): Noun {
+function nounOf(
+	kind: string | undefined,
+	provider: ItemProvider | null | undefined,
+	options: readonly WorkOption[],
+): Noun {
 	if (!hasText(kind)) {
 		return REVIEWED_WORK;
 	}
-	if (!isKnownItemKind(kind)) {
-		return OTHER_WORK;
+	const name = optionName(kind, provider, options);
+	if (name !== undefined) {
+		return name;
 	}
-	return (
-		(hasText(provider) ? PROVIDER_NOUNS[kind]?.[provider] : undefined) ?? ITEM_KIND_NOUNS[kind]
-	);
+	if (kind === ITEM_KIND.pullRequest || kind === ITEM_KIND.pullRequestReview) {
+		const terms = getProviderTerms(toScmProviderType(provider));
+		const request = terms.pullRequest.toLowerCase();
+		return kind === ITEM_KIND.pullRequest
+			? { one: request, many: terms.pullRequests.toLowerCase() }
+			: { one: `${request} review`, many: `${request} reviews` };
+	}
+	return isKnownItemKind(kind) ? (ITEM_KIND_NOUNS[kind] ?? OTHER_WORK) : OTHER_WORK;
 }
 
 /**
@@ -101,9 +128,15 @@ export function itemKindNoun(
 	kind: string | undefined,
 	count: number,
 	provider?: ItemProvider | null,
+	options: readonly WorkOption[] = [],
 ): string {
-	const noun = nounOf(kind, provider);
+	const noun = nounOf(kind, provider, options);
 	return count === 1 ? noun.one : noun.many;
+}
+
+/** A document review returns results without composing feedback. */
+export function supportsPracticeFeedback(kind: string): boolean {
+	return kind !== ITEM_KIND.document;
 }
 
 /**
@@ -114,14 +147,15 @@ export function itemKindLabel(
 	kind: string | undefined,
 	count = 1,
 	provider?: ItemProvider | null,
+	options: readonly WorkOption[] = [],
 ): string {
 	if (!hasText(kind)) {
 		return "Reviewed work";
 	}
-	if (!isKnownItemKind(kind)) {
+	if (!isKnownItemKind(kind) && !optionName(kind, provider, options)) {
 		return "Other work";
 	}
-	return capitalise(itemKindNoun(kind, count, provider));
+	return capitalise(itemKindNoun(kind, count, provider, options));
 }
 
 /**
@@ -140,8 +174,11 @@ const LABELLED_KINDS: ReadonlySet<string> = new Set([
  * whose label is not an identifier — a document's title, a channel — is named by its kind alone,
  * since wherever this is shown the title is already beside it.
  */
-export function itemName(item: Pick<ItemRef, "kind" | "provider" | "label">): string {
-	const noun = itemKindLabel(item.kind, 1, item.provider);
+export function itemName(
+	item: Pick<ItemRef, "kind" | "provider" | "label">,
+	options: readonly WorkOption[] = [],
+): string {
+	const noun = itemKindLabel(item.kind, 1, item.provider, options);
 	return LABELLED_KINDS.has(item.kind) && hasText(item.label) ? `${noun} ${item.label}` : noun;
 }
 
@@ -153,6 +190,7 @@ const ITEM_KIND_ICONS: Record<KnownItemKind, ItemKindIcon> = {
 	[ITEM_KIND.file]: FileCode2Icon,
 	[ITEM_KIND.thread]: MessagesSquareIcon,
 	[ITEM_KIND.document]: FileTextIcon,
+	[ITEM_KIND.board]: PresentationIcon,
 };
 
 /** Unknown kinds get a neutral icon; they must not borrow another kind's meaning. */

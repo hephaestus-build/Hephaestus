@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -133,6 +134,7 @@ public class GeneralReviewCommentContentSource {
                 String body = comment == null ? null : comment.getBody();
                 return body == null
                         || body.isBlank()
+                        || ReviewCommand.matches(body)
                         || (comment.getNativeId() != null && postedComments.contains(comment.getNativeId()));
             });
             comments.sort(

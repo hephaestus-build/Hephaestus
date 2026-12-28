@@ -83,6 +83,7 @@ import { WorkProviderContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceRouteAccess } from "@/lib/workspace-route-access";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
+import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -336,7 +337,6 @@ function useGetStartedOffer(pathname: string): {
 		isAuthenticated &&
 		workspaceSlug !== undefined &&
 		hasMinimumWorkspaceRole(role, "MEMBER") &&
-		!hasMinimumWorkspaceRole(role, "ADMIN") &&
 		pathname.startsWith(`/w/${workspaceSlug}`) &&
 		!isConversationPanelExcludedRoute(pathname);
 	// The workspace layout holds this read already.
@@ -810,6 +810,8 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const sidebarContext = sidebarContextOf(pathname);
 	const overviewAttention = useQuery({
 		...getWorkspaceOverviewAttentionOptions({
+			// A background badge must not interrupt a member page with an admin challenge.
+			...inlinePasskey,
 			path: { workspaceSlug: workspaceAccess.adminWorkspaceSlug ?? "" },
 		}),
 		enabled:

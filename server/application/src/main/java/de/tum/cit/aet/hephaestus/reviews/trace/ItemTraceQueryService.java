@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -55,9 +54,7 @@ public class ItemTraceQueryService {
     public ItemTraceDTO trace(long ws, long itemId, long readerAccountId) {
         var item = requireItem(ws, itemId);
         var history = reviewsForItem(ws, itemId, readerAccountId);
-        // The trace leaves team reviews out, so it reads no team's results.
-        var resultRows = results.findOfItemForStaff(
-                ws, itemId, TeamContent.NONE.teamsParameter(), TeamContent.NONE.endedReviewsParameter());
+        var resultRows = results.findOfItemForStaff(ws, itemId);
         var practiceRows = practices.inUseForKind(ws, new ItemKind(item.kind()));
         // Each review's assignments, the versions they pinned and each review's reference are read once for the trace.
         Map<UUID, Map<Long, ReviewPractice>> assignedByReview = new HashMap<>();
@@ -138,12 +135,11 @@ public class ItemTraceQueryService {
     }
 
     /**
-     * The item as today's item routes show it: a team's item and a member's captured work read as unknown (ADR 0167
-     * decision 3).
+     * The item as the item routes show it: a board reads as unknown (ADR 0167 decision 3).
      */
     public ItemRefDTO requireItem(long ws, long itemId) {
         var item = references.items(ws, List.of(itemId)).get(itemId);
-        if (item == null || new ItemKind(item.kind()).isSubmittedWork())
+        if (item == null || new ItemKind(item.kind()).isCapturedWork())
             throw new EntityNotFoundException("Item", Long.toString(itemId));
         return item;
     }

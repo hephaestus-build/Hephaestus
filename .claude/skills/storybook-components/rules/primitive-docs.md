@@ -30,7 +30,7 @@ Put it on the component that `meta.component` names: the root part.
 function SegmentedControl(…)
 ```
 
-- **Checked:** a line that starts with `**Use it**` and a line that starts with `**Not for**`.
+- Use a line that starts with `**Use it**` and a line that starts with `**Not for**`.
   The **Not for** line names the alternative. A reader who has the wrong component needs the right one, not a refusal.
 - **Checked:** a link to `https://ui-sdk.dev/docs/react/components/<entry>` when the primitive renders a UI SDK component.
   An owned primitive (ADR 0171 decision 3, such as `card` or `table`) names the pattern it follows instead, if one exists.
@@ -53,8 +53,7 @@ const meta = preview.meta({
 - **Checked:** `subcomponents` names every other part that the primitive file exports. It is the anatomy: the docs page shows a props table for each part.
 - `meta.component` is the root part. Never name a wrapper or a harness there (DESIGN.md § Component contract).
 - **Checked:** a story with `globals: { theme: "dark" }`. Name it `DarkMode`. Keep it visible beside the light example.
-- **Checked:** for a primitive that renders a UI SDK component that a person operates, a play that drives the keyboard: `checkPattern` from `@ui-sdk/core/testing`, `userEvent.keyboard` or `userEvent.tab`.
-  `NOT_OPERATED` in the script names the components that take no input, such as `progress` and `separator`.
+- For a primitive that renders a UI SDK component that a person operates, a play that drives the keyboard: `checkPattern` from `@ui-sdk/core/testing`, `userEvent.keyboard` or `userEvent.tab`.
   Use `checkPattern(root, "<pattern>")` in `Default` where the SDK knows the pattern. It checks the roles, names, the single tab stop and every key of the pattern.
   Then assert what `checkPattern` does not know: the value that a key chose, and the `details` that the callback got (`expect.objectContaining({ reason: … })`).
 - One story per value of each variant axis, or one story that renders every value, with a play that tells them apart.

@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -42,6 +44,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** The workspace's team settings, written through the operations that the team administration page uses. */
@@ -89,6 +92,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private SqlRequestTrace requests;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private final AtomicLong nativeIds = new AtomicLong(200_000);
 
@@ -169,6 +175,56 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(listed.repositories())
                 .noneSatisfy(info -> assertThat(info.id()).isEqualTo(unmonitored.getId()));
         assertThat(listed.labels()).extracting(LabelInfoDTO::id).doesNotContain(unmonitoredLabel.getId());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListTeamRepositoriesThatEveryWorkspaceMemberCanRead() {
+        var member = persistUser("team-repository-list-member");
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
+
+        var restricted = createRepository(workspace.getAccountLogin() + "/restricted");
+        var restrictedLabel = createLabel("restricted", restricted);
+        var labelOnly = createRepository(workspace.getAccountLogin() + "/label-only");
+        var labelOnlyFilter = createLabel("label-only", labelOnly);
+        monitor(workspace, restricted);
+        monitor(workspace, labelOnly);
+        for (var permitted : List.of(repository, restricted)) {
+            permissionRepository.save(
+                    new TeamRepositoryPermission(team, permitted, TeamRepositoryPermission.PermissionLevel.READ));
+        }
+        for (var filter : List.of(label, restrictedLabel, labelOnlyFilter)) {
+            labelFilterRepository.save(new WorkspaceTeamLabelFilter(workspace.getId(), team, filter));
+        }
+        WorkspaceTestFixtures.everyMemberReads(jdbc, workspace.getId(), List.of(restricted.getId(), labelOnly.getId()));
+
+        var adminTeam = listedTeam();
+        assertThat(adminTeam.repositories())
+                .extracting(RepositoryInfoDTO::id)
+                .containsExactlyInAnyOrder(repository.getId(), restricted.getId());
+        assertThat(adminTeam.labels())
+                .extracting(LabelInfoDTO::id)
+                .containsExactlyInAnyOrder(label.getId(), restrictedLabel.getId(), labelOnlyFilter.getId());
+        assertThat(adminTeam.repoPermissionCount()).isEqualTo(2);
+
+        Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(member));
+        assertThat(listedTeams(asMember)).singleElement().satisfies(shown -> {
+            assertThat(shown.repositories()).extracting(RepositoryInfoDTO::id).containsExactly(repository.getId());
+            assertThat(shown.labels()).extracting(LabelInfoDTO::id).containsExactly(label.getId());
+            assertThat(shown.repoPermissionCount()).isEqualTo(1);
+        });
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/repositories", workspace.getWorkspaceSlug())
+                .headers(asMember)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(1)
+                .jsonPath("$[0]")
+                .isEqualTo(repository.getNameWithOwner());
     }
 
     @Test
@@ -365,14 +421,42 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     @WithAdminUser
-    void shouldCountTheRepositoryAgainWhenItIsUnhidden() {
+    void shouldShowRepositoryVisibilityForTheTeamAndWorkspaceThatSetIt() {
+        staff(team, repository);
+        var second = createTeam("data", Objects.requireNonNull(team.getOrganizationLogin()));
+        staff(second, repository);
+
+        var other = createWorkspace(
+                "other-visibility-" + System.nanoTime(),
+                "Other visibility",
+                "other-visibility-org",
+                AccountType.ORG,
+                persistUser("other-visibility-owner"));
+        // A setting stored when the other workspace was bound to this organization.
+        var otherSetting = new WorkspaceTeamRepositorySettings(other.getId(), second, repository);
+        otherSetting.setHiddenFromContributions(true);
+        repositorySettingsRepository.save(otherSetting);
+
         setRepositoryHidden(true);
+        assertThat(listedTeams(TestAuthUtils.withCurrentUser()))
+                .extracting(
+                        shown -> shown.id(),
+                        shown -> shown.repositories().getFirst().hiddenFromContributions())
+                .containsExactlyInAnyOrder(tuple(team.getId(), true), tuple(second.getId(), false));
+        assertThat(addLabel().repositories())
+                .singleElement()
+                .extracting(RepositoryInfoDTO::hiddenFromContributions)
+                .isEqualTo(true);
         assertThat(repositorySettingsRepository.findById(
                         new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .hasValueSatisfying(settings ->
                         assertThat(settings.isHiddenFromContributions()).isTrue());
 
         setRepositoryHidden(false);
+        assertThat(listedTeam().repositories())
+                .singleElement()
+                .extracting(RepositoryInfoDTO::hiddenFromContributions)
+                .isEqualTo(false);
 
         assertThat(repositorySettingsRepository.findById(
                         new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))

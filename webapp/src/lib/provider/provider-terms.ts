@@ -1,6 +1,6 @@
 import type { RepositoryInfo, WorkItem } from "@/api/types.gen";
 
-export type ProviderType = "GITHUB" | "GITLAB";
+export type ProviderType = "GITHUB" | "GITLAB" | "UNKNOWN";
 
 /** Lowercase slug used for the `data-provider` CSS attribute. */
 export type ProviderSlug = Lowercase<ProviderType>;
@@ -19,6 +19,17 @@ export interface ProviderTerminology {
 }
 
 const TERMS = {
+	UNKNOWN: {
+		displayName: "Source",
+		pullRequest: "Pull or merge request",
+		pullRequests: "Pull or merge requests",
+		pullRequestSigil: "",
+		pullRequestShort: "PR or MR",
+		pullRequestsShort: "PRs or MRs",
+		repository: "Repository or project",
+		repositories: "Repositories or projects",
+		organization: "Organization or group",
+	},
 	GITHUB: {
 		displayName: "GitHub",
 		pullRequest: "Pull request",
@@ -64,6 +75,7 @@ export function workReference(
 }
 
 const SLUGS = {
+	UNKNOWN: "unknown",
 	GITHUB: "github",
 	GITLAB: "gitlab",
 } as const satisfies Record<ProviderType, ProviderSlug>;
@@ -73,11 +85,10 @@ export function getProviderSlug(provider: ProviderType): ProviderSlug {
 	return SLUGS[provider];
 }
 
-/**
- * Narrows a workspace's provider (which may be a non-SCM identity provider such as SLACK) to an SCM
- * {@link ProviderType} for SCM-only UI (repo terminology, PR/MR state icons, provider palette).
- * Non-SCM providers fall back to GITHUB so these surfaces render gracefully instead of crashing.
- */
+export function isScmProvider(provider: string | null | undefined): provider is ProviderType {
+	return provider === "GITHUB" || provider === "GITLAB";
+}
+
 export function toScmProviderType(provider: string | null | undefined): ProviderType {
-	return provider === "GITLAB" ? "GITLAB" : "GITHUB";
+	return provider === "GITLAB" || provider === "GITHUB" ? provider : "UNKNOWN";
 }

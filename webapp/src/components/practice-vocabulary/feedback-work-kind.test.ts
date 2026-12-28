@@ -27,7 +27,7 @@ describe("workSeenIn", () => {
 		expect(workSeenIn([ref(1, ITEM_KIND.issue), ref(2, ITEM_KIND.issue)])?.label).toBe(
 			"Recurring in two issues",
 		);
-		expect(workSeenIn([ref(1, ITEM_KIND.thread, "none")])?.label).toBe("Seen on one conversation");
+		expect(workSeenIn([ref(1, ITEM_KIND.thread, "none")])?.label).toBe("Seen on one thread");
 	});
 
 	it("says pull or merge request when the providers differ", () => {

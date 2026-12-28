@@ -5,10 +5,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
@@ -52,9 +51,7 @@ import org.springframework.stereotype.Component;
  * the next full team sync.
  */
 @Component
-public class GitHubTeamEventHandler implements ProviderEventHandler<GitHubTeamEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "organization." + GitHubEventType.TEAM.getValue());
+public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubTeamEventHandler.class);
 
@@ -90,18 +87,23 @@ public class GitHubTeamEventHandler implements ProviderEventHandler<GitHubTeamEv
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubTeamEventDTO> payloadType() {
+    public String eventName() {
+        return "organization.team";
+    }
+
+    @Override
+    protected Class<GitHubTeamEventDTO> payloadType() {
         return GitHubTeamEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubTeamEventDTO event, EventAttempt attempt) {
-        dispatchTeamEvent(event, attempt::once);
+    protected void handlePayload(Event delivery, GitHubTeamEventDTO event, EventSteps attempt) {
+        dispatchTeamEvent(event, writes -> writeOnce(attempt, writes));
     }
 
     /**

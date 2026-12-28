@@ -22,7 +22,7 @@ export const Default = meta.story({
 			within(legend)
 				.getAllByRole("listitem")
 				.map((item) => item.textContent),
-		).toStrictEqual(["2Needs attention", "3Mixed", "6Going well", "1No standing yet"]);
+		).toStrictEqual(["2Needs attention", "3Mixed feedback", "6Going well", "1No standing yet"]);
 	},
 });
 

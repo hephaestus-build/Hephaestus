@@ -82,12 +82,8 @@ export async function twoPeople(
 	await reviewedBoard(
 		place,
 		editor,
-		asString(base.values.ownBoardPractice, "the practice for boards"),
+		asString(base.values.boardPractice, "the practice for boards"),
 		theirs,
-	);
-	await owner.json(
-		"PUT",
-		`${place}/admin/team-projects/${asString(base.values.team, "team")}/members/${await accountOf(colleague)}`,
 	);
 
 	const first = await sameSteps(base, developer, base.review);

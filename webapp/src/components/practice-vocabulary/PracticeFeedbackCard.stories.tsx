@@ -2,6 +2,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
+import { WorkOptionsContext } from "@/lib/work-provider-context";
 import { expectSettledVisible } from "@/stories/overlay";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { conversation, issue, pullRequest } from "@/stories/practice-profile-story-mock-data";
@@ -418,9 +419,13 @@ export const TwoOfThreeClean = meta.story({
 		).toStrictEqual([false, false, false, true, true]);
 		// The registry's icons in its tones, the same the profile and the admin pages draw, with no
 		// ground behind them.
-		await expect(
-			markers.map((marker) => marker.classList.contains("text-destructive")),
-		).toStrictEqual([true, true, true, false, false]);
+		await expect(markers.map((marker) => marker.classList.contains("text-warning"))).toStrictEqual([
+			true,
+			true,
+			true,
+			false,
+			false,
+		]);
 		await expect(markers.map((marker) => marker.classList.contains("text-success"))).toStrictEqual([
 			false,
 			false,
@@ -1459,6 +1464,38 @@ export const OpensItsObservation = meta.story({
 			"href",
 			pullRequest(22).url,
 		);
+	},
+});
+
+export const ThreadVocabulary = meta.story({
+	args: { card: workWithoutAnAddress },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext
+				value={[
+					{
+						kind: "chat.thread",
+						provider: "SLACK",
+						name: { one: "thread", many: "threads" },
+						part: { one: "message", many: "messages" },
+						events: [
+							{
+								key: "chat.thread.settled",
+								label: "Discussion settled",
+								versionScheme: "CONTENT_DIGEST",
+							},
+						],
+						roles: ["AUTHOR"],
+						onWork: [],
+					},
+				]}
+			>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /^Seen on one thread:/u })).toBeVisible();
 	},
 });
 

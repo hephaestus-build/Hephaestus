@@ -1,15 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useRef } from "react";
+import {
+	Select,
+	SelectTrigger,
+	SelectValue,
+	SelectContent,
+	requireSelection,
+} from "@/components/ui/select";
 
 import {
 	answerOwnFeedbackMutation,
 	clearOwnFeedbackRatingMutation,
 	getMemberOnboardingOptions,
+	getWorkOptionsOptions,
 	getMyHomeActivityQueryKey,
 	getOwnGroupStandingsOptions,
 	listMyHomeFeedbackQueryKey,
-	listMyHomeFeedbackInfiniteQueryKey,
 	markOwnFeedbackSeenMutation,
 	rateOwnFeedbackMutation,
 	removeOwnFeedbackCommentMutation,
@@ -28,9 +35,9 @@ import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice
 import { PracticePatternLine } from "@/areas/mentor/feedback/PracticePatternLine";
 import { SavedFeedbackResponse } from "@/areas/mentor/feedback/SavedFeedbackResponse";
 import type { HomeFeedbackRead } from "@/areas/mentor/hooks/home-feedback-options";
+import { refreshFeedbackResponses } from "@/areas/mentor/hooks/use-feedback-response-write";
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { disagreeAndRemoveCopy } from "@/areas/mentor/lib/remove-copy-on-work";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import { groupsOfStandings } from "@/areas/reviews/hooks/use-practice-standings";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { detailSearch, detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
@@ -59,6 +66,7 @@ import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
+import { WorkOptionsContext } from "@/lib/work-provider-context";
 
 interface HomeFeedbackListProps {
 	rows: readonly HomeFeedback[];
@@ -192,61 +200,63 @@ function FeedbackCardWithActions({
 	});
 	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
 	const writing = useFeedbackResponse(path, card);
-	const links = useFeedbackReviewLinks({ row, card, open, onDiscuss });
+	const { workOptions, ...links } = useFeedbackReviewLinks({ row, card, open, onDiscuss });
 	const details = useFeedbackDetailLinks(workspaceSlug, card);
 
 	return (
-		<PracticeFeedbackDisclosure
-			disclosure={{
-				id: feedbackId,
-				headline: card?.headline ?? row.feedback.headline,
-				practice: row.feedback.practice,
-				workspace: showWorkspace ? row.workspace.name : undefined,
-				preparedAt: row.feedback.preparedAt,
-				progress: row.feedback.pattern && <PracticePatternLine pattern={row.feedback.pattern} />,
-				statusDetail,
-				state: previewState(row.feedback, newOnArrival),
-				open,
-				onOpenChange: onOpen,
-				detail: panelState(detail, (data) => ({
-					status: "ready" as const,
-					card: mapCard(data, row.feedback.workItemId !== undefined, groupStandings.data),
-				})),
-			}}
-			{...links}
-			{...writing.controls}
-			responseDetails={writing.responseDetails}
-			copy={
-				words?.copy && (
-					<FeedbackCopy
-						path={path}
-						mayRemove={card?.response?.resolution === "DISAGREE" && card.copy?.removable === true}
-						requested={writing.asked}
-						pending={writing.removalPending}
-						onRemove={() => {
-							void writing.requestRemoval();
-						}}
-					/>
-				)
-			}
-			onRemoveComments={
-				copyTarget === null
-					? undefined
-					: () => {
-							const target = { workspaceSlug, feedbackId: copyTarget };
-							void removeFromCopy(async () => {
-								await writing.removeCopyAt(target);
-								await detail.refetch();
-							});
-						}
-			}
-			{...details}
-			onOpenObservation={
-				onOpenObservation === undefined
-					? details.onOpenObservation
-					: ({ observationId }) => onOpenObservation(observationId)
-			}
-		/>
+		<WorkOptionsContext value={workOptions}>
+			<PracticeFeedbackDisclosure
+				disclosure={{
+					id: feedbackId,
+					headline: card?.headline ?? row.feedback.headline,
+					practice: row.feedback.practice,
+					workspace: showWorkspace ? row.workspace.name : undefined,
+					preparedAt: row.feedback.preparedAt,
+					progress: row.feedback.pattern && <PracticePatternLine pattern={row.feedback.pattern} />,
+					statusDetail,
+					state: previewState(row.feedback, newOnArrival),
+					open,
+					onOpenChange: onOpen,
+					detail: panelState(detail, (data) => ({
+						status: "ready" as const,
+						card: mapCard(data, row.feedback.workItemId !== undefined, groupStandings.data),
+					})),
+				}}
+				{...links}
+				{...writing.controls}
+				responseDetails={writing.responseDetails}
+				copy={
+					words?.copy && (
+						<FeedbackCopy
+							path={path}
+							mayRemove={card?.response?.resolution === "DISAGREE" && card.copy?.removable === true}
+							requested={writing.asked}
+							pending={writing.removalPending}
+							onRemove={() => {
+								void writing.requestRemoval();
+							}}
+						/>
+					)
+				}
+				onRemoveComments={
+					copyTarget === null
+						? undefined
+						: () => {
+								const target = { workspaceSlug, feedbackId: copyTarget };
+								void removeFromCopy(async () => {
+									await writing.removeCopyAt(target);
+									await detail.refetch();
+								});
+							}
+				}
+				{...details}
+				onOpenObservation={
+					onOpenObservation === undefined
+						? details.onOpenObservation
+						: ({ observationId }) => onOpenObservation(observationId)
+				}
+			/>
+		</WorkOptionsContext>
 	);
 }
 
@@ -282,8 +292,7 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 				old?.kind === "COPY_ONLY" ? old : old && { ...old, response },
 			);
 			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: listMyHomeFeedbackQueryKey() }),
-				queryClient.invalidateQueries({ queryKey: listMyHomeFeedbackInfiniteQueryKey() }),
+				refreshFeedbackResponses(queryClient, path.workspaceSlug),
 				queryClient.invalidateQueries({ queryKey: cardKey }),
 			]);
 			return true;
@@ -558,9 +567,25 @@ function useFeedbackReviewLinks({
 		(a, b) => b.recordedAt.getTime() - a.recordedAt.getTime(),
 	);
 	const latest = evidence[0];
+	const options = useQuery({
+		...getWorkOptionsOptions({ path: { workspaceSlug } }),
+		enabled: open && latest !== undefined,
+		retry: false,
+		gcTime: 0,
+	});
+	const workOptions = options.isSuccess ? options.data.kinds : [];
 	const choices = new Map(
 		evidence
-			.filter(({ item }) => item.removedAt === undefined && REVIEWABLE_ON_DEMAND.has(item.kind))
+			.filter(
+				({ item }) =>
+					item.removedAt === undefined &&
+					workOptions.some(
+						(option) =>
+							option.kind === item.kind &&
+							option.roles.length > 0 &&
+							(item.provider === undefined || item.provider === option.provider),
+					),
+			)
 			.map(({ item }) => [item.id, item]),
 	);
 	const [chosen, setChosen] = useState<string>();
@@ -597,19 +622,20 @@ function useFeedbackReviewLinks({
 	const reviewAgain = target && (
 		<div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
 			{choices.size > 1 && (
-				<select
-					aria-label="Work to review again"
-					className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+				<Select
+					items={[...choices.values()].map((item) => ({
+						value: item.id,
+						label: [itemName(item), item.title, item.container].filter(hasText).join(" · "),
+					}))}
 					value={target.id}
 					disabled={review.asking !== undefined}
-					onChange={(event) => setChosen(event.target.value)}
+					onValueChange={requireSelection<string>(setChosen)}
 				>
-					{[...choices.values()].map((item) => (
-						<option key={item.id} value={item.id}>
-							{[itemName(item), item.title, item.container].filter(hasText).join(" · ")}
-						</option>
-					))}
-				</select>
+					<SelectTrigger aria-label="Work to review again" size="sm">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent aria-label="Work to review again" />
+				</Select>
 			)}
 			{review.accepted?.itemId === target.id ? (
 				<InlineLink
@@ -642,6 +668,7 @@ function useFeedbackReviewLinks({
 		</div>
 	);
 	return {
+		workOptions,
 		why,
 		discuss,
 		reviewAgain: card?.response?.resolution === "ADDRESSED" ? reviewAgain : undefined,

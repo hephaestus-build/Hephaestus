@@ -135,7 +135,7 @@ class HomeReads {
                             || read(workspace, failed, () -> plans.hasNew(workspace.id(), accountId), false));
             if (hasNew) {
                 var active = memberships.activeTeamWorkspaces(accountId);
-                if (active.stream().anyMatch(current -> current.id() == workspace.id())) {
+                if (active.stream().anyMatch(current -> current.id().equals(workspace.id()))) {
                     return new HomeActivity(true, unavailable(active, failed));
                 }
             }

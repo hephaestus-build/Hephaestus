@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -24,8 +23,11 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "Pull or merge request review";
+    public WorkWords words() {
+        return new WorkWords(
+                "Pull or merge request review",
+                new Words("pull or merge request review", "pull or merge request reviews"),
+                new Words("file", "files"));
     }
 
     @Override
@@ -86,7 +88,6 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
                         "scm.inline-review-comments",
                         "scm.general-review-comments"),
                 Set.of(),
-                Set.of(RepositoryTreeContentSource.KIND),
                 true);
     }
 }

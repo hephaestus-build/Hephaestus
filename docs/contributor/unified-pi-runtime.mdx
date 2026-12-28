@@ -883,19 +883,6 @@ The situation quotes the anchor of each open thread, or the parent of a thread.
 `ConversationSituation.render` binds each quoted entry to the basis in the transaction that reads it, under the shared lock of the main conversation row.
 Thus, an erasure of an anchor also erases the answers of the attempts whose situation quoted it.
 
-For a private question about team work, the situation names the team item and its submitted version in the prepared context.
-The turn's fixed list of attachments names the elements and the observation revisions of that version.
-If any attachment is unavailable, the build withholds all team text and names no team source.
-
-The handoff checks access again before it releases the context.
-Only an accepted build with team text binds a `TEAM_EVIDENCE` source in `text_source`, under the shared lock of the tree.
-A refused build leaves no edge, so the same attempt can receive a new context without the withdrawn evidence.
-
-The app shows no partial answer for these questions.
-At the end, the server holds the version and the results and checks access under the current model routing.
-If the source is missing or the asker can no longer read it, the attempt fails with `context_changed`.
-Only the question stays visible.
-
 The situation of a turn in the app also gives the person's goal, if they saved it for the workspace of the turn (`TurnGoal`).
 The handoff reads the goal again. If the person changed or forgot it during the build, the loop asks for its context again.
 An accepted build binds a `GOAL` source with the ID of the goal, and never its words.
@@ -946,7 +933,7 @@ The handoff of the archive binds the names with their file.
 The answer to a document fetch binds the names of that document, and `load_context` binds the repository with its commit.
 Each name is bound before its document leaves the server.
 So the handoff of the archive also marks the record of the attempt as complete: `conversation_turn.recorded_basis_id` gets its basis.
-A turn from an earlier release and a turn with team evidence have no complete record.
+A turn from an earlier release has no complete record.
 
 A person's erasure asks at its last step which of the recorded sources are work of the person (`ConversationToolResultCopyPersonDataStore`).
 It erases the entries of the attempts that read one, and what derives from them.
@@ -975,19 +962,8 @@ The situation message gives these facts:
 - The prepared feedback that waits in this conversation (`ConversationTurnEvidence.receipt`): the count, and up to 3 feedback ids with their practices.
   It never contains the words of the feedback.
   It names the document that holds the feedback.
-- The team evidence that the developer attached to the question (`ConversationAnchors`), checked again at each build.
-  An available entry holds one of three things.
-  For a version, it holds the title.
-  For a selected element, it holds the element's kind, label and text lines.
-  They come from the version's main snapshot, by the element's id, never from text that the client sent.
-  The situation keeps at most 8 KiB of each element's text and 32 KiB in all, cut at a character.
-  A cut text ends with `…`, and its entry holds `textCut: true`.
-  For an observation, it holds the practice, outcome, summary, explanation and problems.
-  An entry is available only to an active current member of the team.
-  It also needs the course's model, the team mentor on, and no erasure that froze it.
-  Otherwise it holds only its kind and `available: false`.
 - The line "Start with `read INDEX.md`: it lists what this turn can read."
-  Apart from the elements that the developer attached, the situation holds no other content of the work.
+  The situation holds no content of the work.
   So Hephaestus must read the folder before it answers about the work.
 
 A Slack turn's situation counts, dates and orders only Slack entries.

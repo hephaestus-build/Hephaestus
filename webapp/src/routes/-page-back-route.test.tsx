@@ -22,12 +22,12 @@ const ORIGIN = "/about?source=standalone#about-team-heading";
 const destinations = [PROFILE, "/settings#preferences", "/home#goal", "/product-feedback"];
 const adminDestinations = [SETTINGS, "/w/acme/admin/audit"];
 const pages = [
-	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/about", origin: "/privacy#notice", parent: "Home", target: PROFILE },
+	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: "/home" },
+	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: "/home" },
+	{ page: "/about", origin: "/privacy#notice", parent: "Home", target: "/home" },
 	{ page: LINKED_MESSAGE, origin: ORIGIN, parent: "Practices", target: PROFILE },
-	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: "/usage", origin: ORIGIN, parent: "Home", target: "/home" },
+	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: "/home" },
 ];
 const adminPages = ["scm", "slack", "outline"].map((tool) => ({
 	page: `/w/acme/admin/integrations/${tool}`,
@@ -70,6 +70,7 @@ function memberAs(role: WorkspaceMembership["role"]) {
 let workspaceHandlers: RequestHandler[] = [];
 
 beforeEach(() => {
+	window.localStorage.clear();
 	const conversation = new ConversationFake();
 	conversation.add({ kind: "ANSWER", text: "Your message" });
 	const acme = workspaceListItem("acme", { practicesEnabled: true });
@@ -80,6 +81,9 @@ beforeEach(() => {
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
 		http.get("*/workspaces/acme/practice-groups/standings", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/practices/results", () =>
+			HttpResponse.json({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 }),
+		),
 		http.get("*/workspaces/acme/practices/standings", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/feedback/practice-page", () => HttpResponse.json([])),
@@ -150,6 +154,17 @@ it.each([
 	await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: /^Back$/u })).toBeNull();
 	expect(screen.queryByRole("link", { name: /^Back to /u })).toBeNull();
+});
+
+it("returns to the last workspace view on a later visit to the start page", async () => {
+	const { router } = openPage(ACTIVITY);
+	await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
+	await act(async () => router.navigate({ href: ORIGIN }));
+	await act(async () => router.navigate({ to: "/" }));
+	await waitFor(
+		() => expect(router.state.resolvedLocation?.href).toBe(ACTIVITY),
+		ROUTE_RENDER_WAIT,
+	);
 });
 
 it.each(backCases)(

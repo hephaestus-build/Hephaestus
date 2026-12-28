@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import java.time.Instant;
@@ -28,6 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -56,7 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
     ScanReportTestData.class,
-    TeamStorageData.class,
+    BoardStorageData.class,
     ConversationTurnClaims.class,
     PracticeModelTestFixtures.class,
     DisconnectErasureCheck.class,
@@ -82,18 +83,21 @@ public abstract class BaseIntegrationTest {
     @Autowired
     private TransactionTemplate eventTransactions;
 
+    @Autowired
+    private ObjectMapper eventMapper;
+
     /** Handles {@code payload} as the first attempt of an event that arrived now. No event is stored. */
-    protected <T> void handle(ProviderEventHandler<T> handler, T payload) {
+    protected <T> void handle(EventHandler handler, T payload) {
         handle(handler, payload, Instant.now());
     }
 
-    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
-        handler.handle(payload, TestEventAttempt.receivedAt(receivedAt, eventTransactions));
+    protected <T> void handle(EventHandler handler, T payload, Instant receivedAt) {
+        TestEventAttempt.handle(handler, payload, TestEventAttempt.receivedAt(receivedAt, eventTransactions));
     }
 
     /** Handles {@code event} as its first attempt, but does not store it. */
-    protected void handle(ProviderEventHandler<?> handler, ProviderEvent event) {
-        TestEventAttempt.handle(handler, event, eventTransactions);
+    protected void handle(EventHandler handler, ProviderEvent event) {
+        TestEventAttempt.handle(handler, event, eventTransactions, eventMapper);
     }
 
     @BeforeEach

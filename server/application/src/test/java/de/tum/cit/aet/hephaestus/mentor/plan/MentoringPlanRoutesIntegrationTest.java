@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -570,8 +571,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(homePlans(ada)).containsExactly(first.id());
         workspaceMembershipService.createMembership(other, ada, WorkspaceRole.MEMBER);
         assertThat(homePlans(ada)).containsExactlyInAnyOrder(first.id(), second.id());
-        workspaces.saveAndFlush(de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture.withStatus(
-                other, Workspace.WorkspaceStatus.SUSPENDED));
+        workspaces.saveAndFlush(WorkspaceStatusFixture.withStatus(other, Workspace.WorkspaceStatus.SUSPENDED));
         assertThat(homePlans(ada)).containsExactly(first.id());
     }
 

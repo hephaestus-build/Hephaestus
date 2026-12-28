@@ -106,8 +106,14 @@ public class WorkspaceTeamSettingsService {
     // Repository Contribution Visibility Settings
 
     @Transactional(readOnly = true)
-    public Set<Long> getHiddenRepositoryIds(Long workspaceId) {
-        return repositorySettingsRepository.findHiddenRepositoryIdsByWorkspace(workspaceId);
+    public Map<Long, Set<Long>> getHiddenRepositoryIdsByTeam(long workspaceId, Set<Long> teamIds) {
+        if (teamIds.isEmpty()) {
+            return Map.of();
+        }
+        return repositorySettingsRepository.findHiddenRepositoriesByWorkspaceAndTeams(workspaceId, teamIds).stream()
+                .collect(Collectors.groupingBy(
+                        WorkspaceTeamRepositorySettings.Id::getTeamId,
+                        Collectors.mapping(WorkspaceTeamRepositorySettings.Id::getRepositoryId, Collectors.toSet())));
     }
 
     /** Returns empty when the team or repository does not exist in the workspace. */
@@ -165,19 +171,17 @@ public class WorkspaceTeamSettingsService {
     }
 
     @Transactional(readOnly = true)
-    public Map<Long, Set<Label>> getTeamLabelFiltersForTeams(Long workspaceId, Set<Long> teamIds) {
+    public Map<Long, Set<Label>> getTeamLabelFiltersForTeams(
+            Long workspaceId, Set<Long> teamIds, Set<Long> repositoryIds) {
         if (teamIds == null || teamIds.isEmpty()) {
             return Map.of();
         }
 
         List<WorkspaceTeamLabelFilter> filters =
                 labelFilterRepository.findByWorkspaceIdAndTeamIds(workspaceId, teamIds);
-        Set<Long> monitored = repositoryRepository.findMonitoredRepositoryIds(workspaceId);
-
-        // A filter stored for a repository that the workspace no longer monitors stays out of view.
         return filters.stream()
                 .filter(filter ->
-                        monitored.contains(filter.getLabel().getRepository().getId()))
+                        repositoryIds.contains(filter.getLabel().getRepository().getId()))
                 .collect(Collectors.groupingBy(
                         filter -> filter.getTeam().getId(),
                         Collectors.mapping(WorkspaceTeamLabelFilter::getLabel, Collectors.toSet())));

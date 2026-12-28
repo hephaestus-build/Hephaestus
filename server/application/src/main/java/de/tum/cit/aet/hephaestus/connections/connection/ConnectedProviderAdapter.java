@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,12 +65,19 @@ class ConnectedProviderAdapter implements ConnectedProvider {
                 .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
     }
 
-    /** Two active source connections are no error here: a join by link then stays refused. */
     @Override
-    public boolean syncsMembers(long workspaceId) {
-        return connections.findViewsByWorkspaceId(workspaceId).stream()
-                .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
-                        && connection.state() == ConnectionState.ACTIVE);
+    public Map<IntegrationKind, SourceState> sourceStates(long workspaceId) {
+        var result = new EnumMap<IntegrationKind, SourceState>(IntegrationKind.class);
+        for (var row : connections.findSummaryRows(workspaceId, tools.readableKinds())) {
+            if (row.state() == ConnectionState.DISCONNECTED) {
+                result.putIfAbsent(row.kind(), SourceState.DISCONNECTED);
+            } else {
+                boolean stopped = row.problems().stream()
+                        .anyMatch(problem -> problem.type().stopsSync());
+                result.put(row.kind(), stopped ? SourceState.STOPPED : SourceState.ACTIVE);
+            }
+        }
+        return result;
     }
 
     @Override

@@ -1,14 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(
-        description =
-                "Feedback by delivery state. A count read from 1 to " + (SmallCounts.MINIMUM - 1) + " reviews is null")
+@Schema(description = "Readable feedback by delivery state.")
 public record ReviewOverviewFeedbackCountsDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Integer ready,

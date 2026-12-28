@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
@@ -35,6 +36,7 @@ public class TeamService {
     private final ScmMemberRepository workspaceMembershipService;
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceAccessService access;
+    private final WorkspaceRepositoryListing repositoryListing;
 
     public TeamService(
             TeamRepository teamRepository,
@@ -44,7 +46,8 @@ public class TeamService {
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             ScmMemberRepository workspaceMembershipService,
             RepositoryRepository repositoryRepository,
-            WorkspaceAccessService access) {
+            WorkspaceAccessService access,
+            WorkspaceRepositoryListing repositoryListing) {
         this.teamRepository = teamRepository;
         this.workspaces = workspaces;
         this.organizations = organizations;
@@ -53,6 +56,7 @@ public class TeamService {
         this.workspaceMembershipService = workspaceMembershipService;
         this.repositoryRepository = repositoryRepository;
         this.access = access;
+        this.repositoryListing = repositoryListing;
     }
 
     private SyncedWorkspace requireTeamWorkspace(long workspaceId) {
@@ -76,9 +80,8 @@ public class TeamService {
         Set<Long> hiddenTeamIds = admin ? workspaceTeamSettingsService.getHiddenTeamIds(workspaceId) : Set.of();
         Set<Long> excluded =
                 admin ? Set.of() : workspaceTeamSettingsService.getExcludedTeamIds(workspaceId, organizationId, true);
-        Set<Long> hiddenRepoIds = workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId);
         Set<Long> hiddenMemberIds = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
-        Set<Long> monitoredRepoIds = repositoryRepository.findMonitoredRepositoryIds(workspaceId);
+        Set<Long> listedRepoIds = repositoryListing.repositoryIds(workspaceId);
 
         List<Team> teams =
                 teamRepository.findWithRepoPermissionsByOrganizationIdAndProviderId(organizationId, providerId).stream()
@@ -88,12 +91,19 @@ public class TeamService {
         teamRepository.findWithMembershipsByOrganizationIdAndProviderId(organizationId, providerId);
 
         Set<Long> teamIds = teams.stream().map(Team::getId).collect(Collectors.toSet());
+        Map<Long, Set<Long>> hiddenRepositoryIdsByTeam =
+                workspaceTeamSettingsService.getHiddenRepositoryIdsByTeam(workspaceId, teamIds);
         Map<Long, Set<Label>> labelFiltersByTeam =
-                workspaceTeamSettingsService.getTeamLabelFiltersForTeams(workspaceId, teamIds);
+                workspaceTeamSettingsService.getTeamLabelFiltersForTeams(workspaceId, teamIds, listedRepoIds);
 
         return teams.stream()
                 .map(team -> convertToDTO(
-                        team, hiddenTeamIds, hiddenRepoIds, monitoredRepoIds, labelFiltersByTeam, hiddenMemberIds))
+                        team,
+                        hiddenTeamIds,
+                        hiddenRepositoryIdsByTeam.getOrDefault(team.getId(), Set.of()),
+                        listedRepoIds,
+                        labelFiltersByTeam,
+                        hiddenMemberIds))
                 .toList();
     }
 
@@ -107,7 +117,9 @@ public class TeamService {
             return convertToDTO(
                     team,
                     workspaceTeamSettingsService.getHiddenTeamIds(workspaceId),
-                    workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId),
+                    workspaceTeamSettingsService
+                            .getHiddenRepositoryIdsByTeam(workspaceId, Set.of(teamId))
+                            .getOrDefault(teamId, Set.of()),
                     repositoryRepository.findMonitoredRepositoryIds(workspaceId),
                     Map.of(teamId, workspaceTeamSettingsService.getTeamLabelFilters(workspaceId, teamId)),
                     workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId));

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -245,10 +246,9 @@ public class PullRequestContentSource {
         if (prepared != null) {
             // Commit words stay personal CORE records; the authorized DIFF plan supplies their pinned range.
             if (selectedKinds.contains(CORE)) storeCommits(files, prepared);
-            String range = prepared.target() + ":" + prepared.head();
+            String version = Objects.requireNonNull(metadata.base()) + ":" + prepared.head();
             if (selectedKinds.contains(DIFF)) {
-                var changedPaths =
-                        gitRepositoryManager.changedPaths(prepared.key(), prepared.target(), prepared.head());
+                var changedPaths = gitRepositoryManager.changedPaths(prepared.key(), prepared.base(), prepared.head());
                 var texts = ScmCitableTexts.changed(gitRepositoryManager, prepared, files);
                 citable.addAll(texts.texts());
                 storeChange(files, prepared, request.preparation().diffVersion(), changedPaths, texts.leftOut());
@@ -256,7 +256,7 @@ public class PullRequestContentSource {
                         DIFF, texts.leftOut().isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
                 if (!texts.leftOut().isEmpty())
                     limitations.put(DIFF, List.of(ScmCitableTexts.CHANGED_FILE_NOT_CAPTURED));
-                identities.put(DIFF, range);
+                identities.put(DIFF, version);
                 contentStates.put(
                         DIFF, changedPaths.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
             }
@@ -312,10 +312,10 @@ public class PullRequestContentSource {
             Set<String> changedPaths,
             Set<String> leftOut) {
         ObjectNode change = objectMapper.createObjectNode();
-        change.put("base_sha", prepared.target());
+        change.put("base_sha", prepared.base());
         change.put("head_sha", prepared.head());
         if (version != null) {
-            if (!version.base().equals(prepared.target()) || !version.head().equals(prepared.head()))
+            if (!version.base().equals(prepared.base()) || !version.head().equals(prepared.head()))
                 throw new ItemCaptureException(
                         ItemCaptureCode.VERSION_UNAVAILABLE, "Diff version differs from the reviewed range");
             change.put("start_sha", version.start());
@@ -324,7 +324,7 @@ public class PullRequestContentSource {
         change.set(
                 "changed_paths",
                 objectMapper.valueToTree(changedPaths.stream().sorted().toList()));
-        change.put("diff", gitRepositoryManager.unifiedDiff(prepared.key(), prepared.target(), prepared.head()));
+        change.put("diff", gitRepositoryManager.unifiedDiff(prepared.key(), prepared.base(), prepared.head()));
         change.set(
                 "left_out", objectMapper.valueToTree(leftOut.stream().sorted().toList()));
         try {
@@ -339,7 +339,7 @@ public class PullRequestContentSource {
         var root = objectMapper.createObjectNode();
         var commits = root.putArray("commits");
         long[] bytes = {0};
-        gitRepositoryManager.forEachCommitBetween(prepared.key(), prepared.target(), prepared.head(), commit -> {
+        gitRepositoryManager.forEachCommitBetween(prepared.key(), prepared.base(), prepared.head(), commit -> {
             ObjectNode record = commitRecord(commit);
             bytes[0] += objectMapper.writeValueAsBytes(record).length;
             if (bytes[0] > MAX_COMMIT_RECORD_BYTES)
@@ -514,7 +514,8 @@ public class PullRequestContentSource {
                 .inline();
         var comments = new ArrayList<>(
                 reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, Pageable.unpaged()));
-        comments.removeIf(comment -> comment.getNativeId() != null && postedComments.contains(comment.getNativeId()));
+        comments.removeIf(comment -> ReviewCommand.matches(comment.getBody())
+                || (comment.getNativeId() != null && postedComments.contains(comment.getNativeId())));
         comments.sort(Comparator.comparing(
                 PullRequestReviewComment::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
         return new CommentCapture(comments, postedComments);
@@ -540,7 +541,7 @@ public class PullRequestContentSource {
                 commentNode.put("thread", comment.getThread().getId());
             }
             PullRequestReviewComment parent = comment.getInReplyTo();
-            if (parent != null && parent.getId() != null) {
+            if (parent != null && parent.getId() != null && !ReviewCommand.matches(parent.getBody())) {
                 commentNode.put("in_reply_to", parent.getId());
                 String omitted = capture.leftOut(parent.getAuthor())
                         ? LeftOutWords.LIMITATION

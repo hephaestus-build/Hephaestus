@@ -72,16 +72,16 @@ public record HomeFeedbackSearch(
         }
         if (response == null && respondedSince == null) return true;
         if (answer == null) return false;
-        return resolution != null
+        return (resolution != null
                         && (response == null || response.name().equals(resolution.name()))
-                        && recent(answer.answeredAt())
-                || rating != null
+                        && recent(answer.answeredAt()))
+                || (rating != null
                         && (response == null || response.name().equals(rating.name()))
-                        && recent(answer.ratedAt());
+                        && recent(answer.ratedAt()));
     }
 
     private boolean recent(@Nullable Instant at) {
-        return respondedSince == null || at != null && !at.isBefore(respondedSince);
+        return respondedSince == null || (at != null && !at.isBefore(respondedSince));
     }
 
     /** One workspace in one read. Keep counts and choices for the first page, never the entire history. */
@@ -117,9 +117,9 @@ public record HomeFeedbackSearch(
             if (summarize) itemIds.addAll(evidence);
             if (practice != null && !practice.equals(card.practiceSlug())) return false;
             if (card.id().equals(selected)) direct = card;
-            if (preparedSince != null && card.preparedAt().isBefore(preparedSince)
-                    || destination != null && destination != source
-                    || work != null && evidence.stream().noneMatch(id -> work.equals(id.toString()))
+            if ((preparedSince != null && card.preparedAt().isBefore(preparedSince))
+                    || (destination != null && destination != source)
+                    || (work != null && evidence.stream().noneMatch(id -> work.equals(id.toString())))
                     || !matchesResponse(answer)) return false;
             boolean resolved = !card.open()
                     && card.closedState() != HomeFeedbackClosedState.WITHDRAWN

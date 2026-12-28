@@ -34,7 +34,7 @@ beforeEach(() => {
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
 		http.get("*/user/home/feedback", () =>
-			HttpResponse.json({ page: { content: [] }, unavailable: [] }),
+			HttpResponse.json({ scopes: [], page: { content: [] }, unavailable: [] }),
 		),
 		http.get("*/user/home/plans", () => HttpResponse.json({ plans: [], unavailable: [] })),
 		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
@@ -70,8 +70,8 @@ it("does not describe unreadable review history as a first day", async () => {
 		() => expect(queryClient.getQueryState(key)?.status).toBe("error"),
 		ROUTE_RENDER_WAIT,
 	);
-	expect(screen.queryByText(/^Nothing for you yet/u)).toBeNull();
-	expect(screen.queryByText("Nothing new.")).toBeNull();
+	expect(screen.queryByText(/^No feedback yet/u)).toBeNull();
+	expect(screen.queryByText("No new or open feedback")).toBeNull();
 });
 
 it("shows a newer workspace's first steps alongside feedback from another workspace", async () => {
@@ -81,6 +81,9 @@ it("shows a newer workspace's first steps alongside feedback from another worksp
 				workspaceListItem("garden", { displayName: "Garden planner" }),
 				workspaceListItem("harbour", { id: 2, displayName: "Harbour Course" }),
 			]),
+		),
+		http.get("*/workspaces/garden/practices/results", () =>
+			HttpResponse.json({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 }),
 		),
 		http.get("*/workspaces/harbour/onboarding/me", () =>
 			HttpResponse.json({
@@ -93,6 +96,7 @@ it("shows a newer workspace's first steps alongside feedback from another worksp
 		),
 		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
+				scopes: [],
 				page: {
 					content: [
 						{
@@ -125,7 +129,7 @@ it("shows a newer workspace's first steps alongside feedback from another worksp
 	);
 	expect(
 		within(setup)
-			.getByRole("link", { name: /^Continue:/u })
+			.getByRole("link", { name: /^Next ·/u })
 			.getAttribute("href"),
 	).toContain("/w/harbour/onboarding");
 	const feedback = await screen.findByRole(
@@ -148,6 +152,7 @@ it("reads the recent results in the card's workspace and links its practice hist
 		http.get("*/workspaces/garden/practice-groups/standings", () => HttpResponse.json([])),
 		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
+				scopes: [],
 				page: {
 					content: [
 						{
@@ -201,13 +206,14 @@ it("reads the recent results in the card's workspace and links its practice hist
 						recordedAt: preparedAt,
 						item: { id: "42", kind: "scm.pull_request", provider: "GITHUB", label: "#42" },
 						outcome: "DOES_NOT_APPLY",
+						summary: "This change only renames a directory.",
 						origin: "EVENT",
 						currentness: "CURRENT",
 						problems: [],
 					},
 				],
 				page: 0,
-				size: 5,
+				size: 100,
 				totalElements: 1,
 				totalPages: 1,
 			});
@@ -215,7 +221,7 @@ it("reads the recent results in the card's workspace and links its practice hist
 		http.get(GOAL, () => HttpResponse.json({ revision: 1, words: WORDS })),
 	);
 	renderRouteAt("/home");
-	await screen.findByRole("button", { name: /#42.*Does not apply/u }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("button", { name: /pull request #42/iu }, ROUTE_RENDER_WAIT);
 	expect(reads.map((query) => Object.fromEntries(query))).toStrictEqual([
 		{
 			practiceSlug,
@@ -332,7 +338,8 @@ it("offers Forget but no save while the workspaces are unknown, and a save after
 		),
 		http.get("*/workspaces/garden/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 	);
-	await user.click(screen.getByRole("button", { name: /Retry/u }));
+	const progress = screen.getByRole("region", { name: "Your progress" });
+	await user.click(within(progress).getByRole("button", { name: /Retry/u }));
 	await screen.findByRole("combobox", { name: "Use it in private answers in" });
 	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" }).disabled).toBe(
 		false,

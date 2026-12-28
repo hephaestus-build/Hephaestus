@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
+import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
@@ -1408,7 +1409,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         List.of(writer),
                         mock(PostedCopyCorrector.class),
                         new FeedbackReadbackMeters(new SimpleMeterRegistry()),
-                        mock(FeedbackProviderReadback.class),
                         mock(FeedbackOwnCopyEditor.class),
                         gate,
                         mock(SilentModeQuery.class),
@@ -1546,7 +1546,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             });
             var held = holds.hold(ws, ids);
             assertThat(loaded).extracting(Result::getEndedAt).containsOnlyNulls();
-            delivery.prepared(feedback.findById(onWork.getId()).orElseThrow(), null, held.values());
+            delivery.prepared(
+                    feedback.findById(onWork.getId()).orElseThrow(),
+                    OnWorkCopyDeadline.of(Instant.now()),
+                    held.values());
         });
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, onWork.getId()))
@@ -1579,7 +1582,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void prepare(Feedback row, Results.Held... held) {
-        delivery.prepared(feedback.findById(row.getId()).orElseThrow(), null, List.of(held));
+        delivery.prepared(
+                feedback.findById(row.getId()).orElseThrow(), OnWorkCopyDeadline.of(Instant.now()), List.of(held));
     }
 
     private String deliveryOf(Feedback row) {

@@ -56,7 +56,6 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final FeedbackSending sending = mock(FeedbackSending.class);
     private final ReviewHealthService health = new ReviewHealthService(
             queue,
-            mock(ReviewItemRepository.class),
             timing,
             settings,
             practices,

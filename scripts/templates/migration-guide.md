@@ -8,11 +8,11 @@ This document helps you upgrade between versions of Hephaestus. For what a versi
 
 ## Quick Reference
 
-| Symbol | Meaning |
-|--------|---------|
-| 🔴 | **Breaking**: Action required before upgrade |
-| 🟡 | **Deprecated**: Works now. Removed in a later release — the release notes say which |
-| 🟢 | **New**: No action needed |
+| Symbol | Meaning                                                                             |
+| ------ | ----------------------------------------------------------------------------------- |
+| 🔴     | **Breaking**: Action required before upgrade                                        |
+| 🟡     | **Deprecated**: Works now. Removed in a later release — the release notes say which |
+| 🟢     | **New**: No action needed                                                           |
 
 ## Check Your Version
 
@@ -56,17 +56,17 @@ Entries exist only for releases that need operator action. Everything else is in
 
 ### Normal Startup Migrations
 
-| Component | Tool | Notes |
-|-----------|------|-------|
+| Component       | Tool      | Notes                                                                                                                      |
+| --------------- | --------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Database schema | Liquibase | Follow the [database migration instructions](https://docs.hephaestus.build/admin/compatibility-policy#database-migrations) |
 
 ### Manual (Action Required)
 
-| Component | How | Notes |
-|-----------|-----|-------|
-| Database cutover | Follow the target release's migration entry | Complete any required procedure before starting the new runtime roles |
-| Environment variables | Check release notes | New config may be required |
-| Helm chart | Check the chart values of the target release | Values may be added or renamed |
+| Component             | How                                          | Notes                                                                 |
+| --------------------- | -------------------------------------------- | --------------------------------------------------------------------- |
+| Database cutover      | Follow the target release's migration entry  | Complete any required procedure before starting the new runtime roles |
+| Environment variables | Check release notes                          | New config may be required                                            |
+| Helm chart            | Check the chart values of the target release | Values may be added or renamed                                        |
 
 ---
 
@@ -97,12 +97,12 @@ Liquibase normally runs each changeset in a transaction. A changeset with `runIn
 can fail after applying some statements. Earlier completed changesets also remain applied.
 Do not assume that a failed upgrade rolled back or that the previous application can read its schema.
 
-| Symptom in the log | What it means | What to do |
-| --- | --- | --- |
-| `Could not acquire change log lock` | A migration is active, or an interrupted process left its lock. | Follow [stale lock recovery](https://docs.hephaestus.build/admin/runtime-roles#one-migration-at-a-time) with the target release image. Never clear an active migration process's lock. |
-| `Validation Failed: … checksums do not match` | A changelog file that already ran was edited. Released changelogs are immutable for exactly this reason. | Restore the file to its released content and fix forward with a *new* changelog. Do not `clearCheckSums` on production to make the error go away — it tells Liquibase to trust a file whose applied effect you no longer know. |
-| A constraint or `NOT NULL` addition fails | Existing rows violate the new constraint. Migration tests do not cover every installed dataset. | Report the failing changeset and follow the release's recovery instructions. Do not bypass the constraint or mark a failed changeset as applied. |
-| `permission denied` / `must be owner of` | The migration user lacks the required rights on an existing object. | Have the database owner restore the required ownership or permissions before retrying. |
+| Symptom in the log                            | What it means                                                                                            | What to do                                                                                                                                                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Could not acquire change log lock`           | A migration is active, or an interrupted process left its lock.                                          | Follow [stale lock recovery](https://docs.hephaestus.build/admin/runtime-roles#one-migration-at-a-time) with the target release image. Never clear an active migration process's lock.                                         |
+| `Validation Failed: … checksums do not match` | A changelog file that already ran was edited. Released changelogs are immutable for exactly this reason. | Restore the file to its released content and fix forward with a _new_ changelog. Do not `clearCheckSums` on production to make the error go away — it tells Liquibase to trust a file whose applied effect you no longer know. |
+| A constraint or `NOT NULL` addition fails     | Existing rows violate the new constraint. Migration tests do not cover every installed dataset.          | Report the failing changeset and follow the release's recovery instructions. Do not bypass the constraint or mark a failed changeset as applied.                                                                               |
+| `permission denied` / `must be owner of`      | The migration user lacks the required rights on an existing object.                                      | Have the database owner restore the required ownership or permissions before retrying.                                                                                                                                         |
 
 **Follow the target release's recovery procedure.** A `<rollback>` block does not establish a supported
 downgrade. Keep writers stopped if the release requires it. Choose one of these recovery paths:

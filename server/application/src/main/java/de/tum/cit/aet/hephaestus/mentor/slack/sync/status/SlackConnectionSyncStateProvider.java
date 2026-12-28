@@ -80,6 +80,7 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
         return monitoredChannelRepository
                 .findByWorkspaceIdAndConsentStateNot(ref.workspaceId(), ConsentState.REVOKED)
                 .stream()
+                .filter(channel -> channel.getSlackTeamId().equals(ref.providerAccountId()))
                 .map(SlackConnectionSyncStateProvider::toResourceState)
                 .toList();
     }

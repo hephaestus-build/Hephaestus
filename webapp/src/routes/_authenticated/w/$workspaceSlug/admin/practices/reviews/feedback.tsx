@@ -18,8 +18,6 @@ import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infi
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { ReviewDiagnostics } from "./-ReviewDiagnostics";
-
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback",
 )({
@@ -51,16 +49,13 @@ function FeedbackListRoute() {
 	const record = useScopeRecordFilter(workspaceSlug, search);
 
 	return (
-		<>
-			<ReviewDiagnostics delivery />
-			<FeedbackListPage
-				record={record}
-				search={search}
-				onSearchChange={updateSearch}
-				feedback={pagedListState(feedbackQueryResult, (feedback) => feedback.id, pausedNextPage)}
-				groups={groups}
-				practices={practices}
-			/>
-		</>
+		<FeedbackListPage
+			record={record}
+			search={search}
+			onSearchChange={updateSearch}
+			feedback={pagedListState(feedbackQueryResult, (feedback) => feedback.id, pausedNextPage)}
+			groups={groups}
+			practices={practices}
+		/>
 	);
 }

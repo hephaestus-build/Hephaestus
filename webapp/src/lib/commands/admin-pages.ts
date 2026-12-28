@@ -12,7 +12,7 @@ export function workspaceAdminEntries({
 }): NavigationEntry[] {
 	const params = { workspaceSlug };
 	const overview = linkOptions({ to: "/w/$workspaceSlug/overview", params });
-	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params });
+	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
 	const feedback = linkOptions({
 		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
 		params,
@@ -31,14 +31,19 @@ export function workspaceAdminEntries({
 			link: reviews,
 			pages: [
 				{
-					id: "all-reviews",
-					tab: "All reviews",
+					id: "practice-reviews",
+					tab: "Overview",
 					link: reviews,
 					keywords: ["practice reviews", "Hephaestus reviews"],
 				},
 				{
+					id: "all-reviews",
+					tab: "All reviews",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params }),
+				},
+				{
 					id: "review-observations",
-					tab: "Observations",
+					tab: "Results",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
 					keywords: ["results"],
 				},

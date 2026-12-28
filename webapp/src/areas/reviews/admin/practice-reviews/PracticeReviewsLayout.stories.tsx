@@ -9,6 +9,7 @@ import { precedes } from "@/test/dom";
 import { PracticeReviewsLayout } from "./PracticeReviewsLayout";
 import { ResultFilters } from "./ResultFilters";
 import type { ResultsSearch } from "./review-search";
+import { ReviewScopeFilters } from "./ReviewScopeFilters";
 import { ReviewSelectionBar } from "./ReviewSelectionBar";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
@@ -37,7 +38,7 @@ const SCOPED: ResultsSearch = {
 
 function ResultsTab({ search }: { search: ResultsSearch }) {
 	return (
-		<section aria-label="Practice observations" className="space-y-4">
+		<section aria-label="Practice results" className="space-y-4">
 			<ResultFilters
 				search={search}
 				onPatch={fn()}
@@ -47,7 +48,7 @@ function ResultsTab({ search }: { search: ResultsSearch }) {
 				practices={STORY_PRACTICES}
 				total={7}
 			/>
-			<p className="text-sm text-muted-foreground">The observations render here.</p>
+			<p className="text-sm text-muted-foreground">The results render here.</p>
 		</section>
 	);
 }
@@ -74,8 +75,9 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Reviews");
 		const sections = within(canvas.getByRole("navigation", { name: "Reviews" }));
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
+			"Overview",
 			"All reviews",
-			"Observations",
+			"Results",
 			"Problems",
 			"Settings",
 		]);
@@ -106,7 +108,7 @@ export const ScopeBelowTheTabs = meta.story({
 		await expect(within(filters).queryByRole("combobox", { name: /Sort/u })).toBeNull();
 		within(filters).getByRole("combobox", { name: "Outcome" });
 		within(filters).getByRole("combobox", { name: "Severity" });
-		within(filters).getByText("7 observations.");
+		within(filters).getByText("7 results.");
 		// No scope is set, so there is nothing to clear.
 		await expect(
 			within(scope).queryByRole("button", { name: "Clear scope" }),
@@ -154,6 +156,43 @@ export const OldestFirstFromTheScope = meta.story({
 	},
 });
 
+/**
+ * The overview applies none of the scope. The scope it keeps for the next tab shows in the same row
+ * below the tabs, as muted pills, and so does the tracked record.
+ */
+export const OverviewKeepsTheScope = meta.story({
+	args: {
+		children: (
+			<ReviewScopeFilters
+				tab="overview"
+				scope={{
+					practiceSlug: [STORY_PRACTICES.options[0]?.value ?? ""],
+					from: "2026-09-01",
+					to: "2026-09-10",
+				}}
+				onChange={fn()}
+				onClear={fn()}
+				dateTitle="Dates"
+				groups={STORY_GROUPS}
+				practices={STORY_PRACTICES}
+				notAppliedNote="Not applied on the overview"
+			/>
+		),
+		selection: TRACKING,
+	},
+	play: async ({ canvas }) => {
+		const scope = canvas.getByRole("group", { name: "Applies to every list" });
+		await expect(precedes(canvas.getByRole("navigation", { name: "Reviews" }), scope)).toBe(true);
+		await expect(within(scope).getAllByText("Not applied on the overview")).toHaveLength(2);
+		within(scope).getByRole("button", { name: "Clear scope" });
+		within(scope).getByRole("group", { name: "Selection" });
+		// The overview has no control for a part it does not apply.
+		await expect(
+			within(scope).queryByRole("button", { name: /^(?:Group|Practice)\b/u }),
+		).toBeNull();
+	},
+});
+
 export const Reflow = meta.story({
 	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
 	parameters: {
@@ -182,7 +221,7 @@ export const CurrentSection = meta.story({
 		);
 		// Overview's address is a prefix of every other section's, so it is the one a fuzzy match would
 		// also mark.
-		for (const name of ["All reviews", "Observations", "Settings"]) {
+		for (const name of ["Overview", "All reviews", "Results", "Settings"]) {
 			await expect(sections.getByRole("link", { name })).not.toHaveAttribute("aria-current");
 		}
 		await expect(sections.queryByRole("tab")).not.toBeInTheDocument();
@@ -203,12 +242,13 @@ export const TabCounts = meta.story({
 	play: async ({ canvas }) => {
 		const sections = within(canvas.getByRole("navigation", { name: "Reviews" }));
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
+			"Overview",
 			"All reviews 1,688",
-			"Observations 13,308",
+			"Results 13,308",
 			"Problems 4,210",
 			"Settings",
 		]);
-		await expect(sections.getByRole("link", { name: "Observations, 13,308" })).toHaveAttribute(
+		await expect(sections.getByRole("link", { name: "Results, 13,308" })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -230,18 +270,19 @@ export const TabCountsLoading = meta.story({
 		const bounds = () =>
 			[navigation(), ...within(navigation()).getAllByRole("link")].map((element) => {
 				const { x, y, width, height } = element.getBoundingClientRect();
-				return { x, y, width, height };
+				// Text widths differ by fractions of a pixel between two renders.
+				return [x, y, width, height].map(Math.round);
 			});
 		const sections = within(navigation());
 		sections.getByRole("link", { name: "All reviews" });
-		sections.getByRole("link", { name: "Observations, 0" });
+		sections.getByRole("link", { name: "Results, 0" });
 		sections.getByRole("link", { name: "Problems" });
 		const loadingBounds = bounds();
 
 		await mount(
 			<PracticeReviewsLayout {...args} counts={{ reviews: 0, results: 308, problems: 42 }} />,
 		);
-		within(navigation()).getByRole("link", { name: "Observations, 308" });
+		within(navigation()).getByRole("link", { name: "Results, 308" });
 		await expect(bounds()).toEqual(loadingBounds);
 		await expectNoPageOverflow();
 	},

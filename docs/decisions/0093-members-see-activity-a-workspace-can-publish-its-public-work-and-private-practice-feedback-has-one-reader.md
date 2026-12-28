@@ -1,13 +1,13 @@
-# ADR 0093: Members see activity, a workspace can publish its public work, and private practice feedback has one reader
+# ADR 0093: Members see activity, and a workspace can publish its public work
 
 **Status:** Accepted
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md)
+**Amended by:** [ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md)
 
-**Supersedes:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md), [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0047-the-practice-profile-has-one-reader.md), [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md)
+**Supersedes:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md), [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0047-the-practice-profile-has-one-reader.md), [ADR 0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md), [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md)
 
-**Builds on:** [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) (rule 16, no read-only user views after ADR 0125), [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing), [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) (the public page at the workspace host)
+**Builds on:** [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) (rule 16, nobody acts as another account), [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing), [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) (the public page at the workspace host)
 
 ## Context
 
@@ -24,8 +24,7 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 - Every number opens the work that it counts. No weight, no score, no streak.
 - Public data goes only where the provider already publishes the same work, and each person can leave.
 - By default, nobody's data reaches an indefinite number of people without their own choice ([GDPR Art. 25(2)](https://gdpr-info.eu/art-25-gdpr/)).
-- Feedback that skips approval has one reader. Other members see a developer's practice data only inside counts.
-- A person who reads a named developer's private record gives a reason and leaves a record.
+- Other members see a developer's practice data only inside counts. [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) decides what admins see.
 
 ## Considered options
 
@@ -36,7 +35,8 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 
 ## Decision
 
-1. **Activity needs a workspace membership.** It reads the workspace's repositories without a provider permission check for each viewer. The privacy page says so.
+1. **Activity needs a workspace membership.** It shows a repository only when the server can confirm that every current member may read it on the provider (`RepositoryReadAccess`).
+   Open work shows no counts of people, so it follows the signed-in member alone.
    Enforced by: `ActivityControllerIntegrationTest#shouldDenyEveryAnonymousActivityReadEvenWhenTheWorkspacePublicActivityEnabled`.
 2. **Counts, never a score.** **Contributions** adds pull requests opened, pull requests reviewed and issues opened. Each reviewed pull request counts once. No count has a weight, and no other total exists. Reviews of one's own work and bots never count. An outcome counts for the author.
    Enforced by: `ActivityControllerIntegrationTest#shouldCountDistinctWorkAcrossReviewsAndWeeksWhenContributorReviewsRepeatedly`, `#shouldExcludeOwnReviewsAndUnmonitoredRepositoriesWhenCountingPeople` and `#shouldSeparateBotsAndIncludeOutsideContributorsWhenMembershipIsNotRequired`.
@@ -75,19 +75,12 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 
 18. **The Practice profile has one reader.** Each endpoint serves the caller through `CurrentDeveloperLookup` and takes no user to read on behalf of.
     Enforced by: `PracticeProfileReviewIntegrationTest#foreignReviewIsNotFound` and `ResultControllerIntegrationTest#anotherDevelopersResultIsNotVisible`. No architecture rule stops a new handler with a user parameter. Review catches it.
-19. **Workspace admins read observations, not private feedback text.** They read observations and the review and delivery pages, and can mark an observation incorrect. Practice-page and conversation feedback shows them its existence and delivery state, never its text (`FeedbackListReadQuery`, `FeedbackReadService`).
-    Enforced by: `MigratedHistoryReadIntegrationTest#shouldKeepPrivateFeedbackOutOfOperatorProjectionsWithoutHidingItFromItsRecipient`.
-20. **Admins read a developer's answer, not their rating.** They read the current answer and the explanation of a current **Disagree**. The form says so before sending. A rating and every other note stay the developer's.
-    Enforced by: `ResultControllerIntegrationTest#shouldReadLatestFeedbackFactsAndKeepThemScopedToTheResultOwner` for observation pages, and `FeedbackAnswerPrivacyArchTest` for the admin feedback detail.
-21. **Staff access does not include a member's Practice profile.** [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) rules out private content on staff routes.
-    Enforced by: `StaffRoutesReturnNoPrivateContentTest#shouldReturnNoPrivateContentFromAStaffRoute`.
-22. **Practices across the workspace counts developers and never names one.** Members read it. Each counted developer counts once, at their Practice profile standing. Hidden members, members who left, inactive accounts and suppressed people are not counted.
-    Amended on 2026-11-23 by NP-04: hidden members and members who left are counted. See the amendment in [ADR 0051](0051-practices-across-the-workspace-counts-developers.md).
+19. **[ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) decides what admins read** of reviews, results and feedback.
+20. **Practices across the workspace counts developers and never names one.** Members read it. Each counted developer counts once, at their Practice profile standing. Hidden members and members who left are counted, because hiding is a display choice. Inactive accounts and suppressed people are not counted.
     Enforced by: `WorkspaceOverviewWireTest#shouldCarryOnlyCountsAndTheReadersOwnStandingWhenSerialized` and `PracticesAcrossWorkspaceServiceTest#shouldCountEachDeveloperOnceAtTheirProfileStandingWhenOneHasMuchMoreWork`.
-23. **No count is too small to show.** Every split shows all its parts. Only the 25th and 75th percentiles leave the server, never a minimum, maximum or average. The **You** bracket spans the reader's part. Tiles read 7, 30 or 90 days, or all time. [Small counts](../user/practices-across-the-workspace.mdx#small-counts) tells the reader when a count can reveal one developer.
-    Replaced on 2026-11-18 by [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md): a count of fewer than 3 is hidden.
-    Enforced by: `WorkspaceSplitsTest#shouldInterpolateAQuartileWhenItFallsBetweenTwoValues` (since [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md), `SmallCountsTest` enforces what a split shows), and `PracticesAcrossWorkspaceIntegrationTest#shouldCountOnlyTheLastSevenDaysWhenTheTilesAskForThatWindow`.
-24. **Practice data never sorts people and never reaches a public page.**
+21. **No count is too small to show.** Every split shows all its parts. Only the 25th and 75th percentiles leave the server, never a minimum, maximum or average. The **You** bracket spans the reader's part. Tiles read 7, 30 or 90 days, or all time. [Small counts](../user/practices-across-the-workspace.mdx#small-counts) tells the reader when a count can reveal one developer.
+    Enforced by: `WorkspaceSplitsTest#shouldInterpolateAQuartileWhenItFallsBetweenTwoValues` and `PracticesAcrossWorkspaceIntegrationTest#shouldCountOnlyTheLastSevenDaysWhenTheTilesAskForThatWindow`.
+22. **Practice data never sorts people and never reaches a public page.**
     Not enforced. The public and people DTOs have no practice field. Review of either DTO catches a new one.
 
 ## What changed, and why
@@ -99,8 +92,6 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 - **Three anonymous routes, not one endpoint** (ADR 0052). The person and work routes serve the person drill-down. All three stay on one controller and on the allowlist.
 - **The provider comparison is advice, not a gate.** ADR 0052 said that a workspace goes public "only after it passes". No code checks it.
 - **Active weeks loses its sort and positions.** A sortable count of active weeks rewards presence. ADR 0045 rejected that with the streak.
-- **Admins read that a developer answered** (ADR 0047 said that only the explanation crosses). The privacy page says so since [#2793](https://github.com/hephaestus-build/Hephaestus/pull/2793). The rating and other notes stay private.
-- **ADR 0047 named `bodyVisibleToOperator` in `ReviewFeedbackQueryService`.** Neither exists. Rule 19 names the classes.
 - **The non-member answer becomes 404.** ADR 0052 said that nobody can probe which workspaces exist. The API answers 403 to a signed-in non-member, which shows that the workspace exists. The maintainers chose 404 on 2026-11-10.
 
 ## Consequences
@@ -115,7 +106,7 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 ## Confirmation
 
 Each rule names its test or says `Not enforced.` Rule 5 is a 1.0 target.
-No architecture rule covers rules 18 and 24. Code review catches a user parameter on a Practice profile handler and a practice field on an activity DTO.
+No architecture rule covers rules 18 and 22. Code review catches a user parameter on a Practice profile handler and a practice field on an activity DTO.
 
 ## Revisit trigger
 
@@ -123,7 +114,6 @@ No architecture rule covers rules 18 and 24. Code review catches a user paramete
 - A complaint from a person on a public page.
 - A full DPIA that does not confirm the public or the workspace audience.
 - A member who reports that Practices across the workspace told others their standing.
-- Workspace admins who cannot do their job from the practice-review pages.
 
 ## Sources
 
@@ -134,11 +124,10 @@ No architecture rule covers rules 18 and 24. Code review catches a user paramete
 
 - [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md#considered-options): gamification kept behind its switches, and stored dismissals or snoozes of review requests.
 - [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md#considered-options): a radar chart of the mix, and a calendar heat map.
-- [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0047-the-practice-profile-has-one-reader.md#considered-options): a workspace-admin audience, and a member opt-in to show the profile to admins.
-- [ADR 0051](0051-practices-across-the-workspace-counts-developers.md#considered-options): the comparison as a layer or a tab in the Practice profile.
-- [ADR 0051](0051-practices-across-the-workspace-counts-developers.md#considered-options): a standing badge and a trend on each group.
-- [ADR 0051](0051-practices-across-the-workspace-counts-developers.md#considered-options): a smallest count of 5, 10 or 3.
-- [ADR 0051](0051-practices-across-the-workspace-counts-developers.md#considered-options): a switch that hides the comparison, and a question about the reader's estimate.
+- [ADR 0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md#considered-options): the comparison as a layer or a tab in the Practice profile.
+- [ADR 0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md#considered-options): a standing badge and a trend on each group.
+- [ADR 0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md#considered-options): a smallest count of 5, 10 or 3. ADR 0125 later chose 5, and ADR 0202 ends it.
+- [ADR 0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md#considered-options): a switch that hides the comparison, and a question about the reader's estimate.
 - [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md#considered-options): names only, a name sort as the default, and a weighted score.
 - [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md#considered-options): commits, pull requests only, or comments as the default measure.
 - [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md#considered-options): no position number, and dense ranking.

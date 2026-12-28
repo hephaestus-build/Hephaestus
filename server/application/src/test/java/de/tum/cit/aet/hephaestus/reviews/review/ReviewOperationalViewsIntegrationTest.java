@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -32,6 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     private static final Instant FROM = Instant.parse("2026-03-10T00:00:00Z");
@@ -88,6 +90,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.reviews.complete")
                 .isEqualTo(10)
+                .jsonPath("$.workKinds['scm.pull_request']")
+                .isEqualTo(10)
                 .jsonPath("$.results.met")
                 .isEqualTo(5)
                 .jsonPath("$.results.notMet")
@@ -100,8 +104,38 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(5)
                 .jsonPath("$.practices.length()")
                 .isEqualTo(1)
+                .jsonPath("$.buckets[0].breakdown.reviews.COMPLETE")
+                .isEqualTo(10)
+                .jsonPath("$.buckets[0].breakdown.workKinds['scm.pull_request']")
+                .isEqualTo(10)
+                .jsonPath("$.buckets[0].breakdown.results.NOT_MET")
+                .isEqualTo(5)
                 .jsonPath("$.buckets[0].reviews")
                 .isEqualTo(10);
+    }
+
+    @Test
+    void shouldFilterTheReviewListAndItsTabCountByWorkKind() {
+        data.operationalResult(scenario, ResultOutcome.MET, FROM.plusSeconds(1));
+
+        get("?itemKind=scm.pull_request")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1);
+        get("?itemKind=docs.document")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
+        get("/tab-counts?itemKind=docs.document")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reviews")
+                .isEqualTo(0);
     }
 
     @Test
@@ -135,6 +169,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(5)
                 .jsonPath("$.practices[0].feedback.ready")
                 .isEqualTo(5)
+                .jsonPath("$.buckets[0].breakdown.feedback.WITHHELD")
+                .isEqualTo(5)
                 .jsonPath("$.buckets[0].feedback")
                 .isEqualTo(40);
     }
@@ -166,7 +202,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldExposeRealQueueReferencesAndTheEstablishedCompletionRate() {
+    void shouldOmitWorkWithoutRepositoryAccessAndKeepTheCompletionRate(
+            @Autowired TransactionTemplate transactions, @Autowired OwnerScope owners) {
         var result = data.result(scenario, ResultOutcome.MET, FROM, ReviewStatus.RUNNING);
         var jobId = data.job(result);
         RuntimeJobTestData.moveJob(
@@ -185,25 +222,58 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                         FROM.minusSeconds(20),
                         1,
                         List.of(new ReviewQueueJob(
-                                jobId, result.getReviewId(), result.getItemId(), ReviewJobStatus.QUEUED, true, FROM)),
+                                jobId,
+                                result.getReviewId(),
+                                result.getItemId(),
+                                ReviewJobStatus.QUEUED,
+                                true,
+                                FROM,
+                                false,
+                                null)),
                         4,
                         48));
-        get("/queue")
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(result.getWorkspaceId());
+            jdbcTemplate.update(
+                    """
+ INSERT INTO review_occasion(id,event_id,item_id,workspace_id,name,state,reason,occurred_at,decided_at)
+ SELECT id,id,?,?,'test','WAITING','MODEL_UNAVAILABLE',?,? FROM (SELECT gen_random_uuid() id FROM generate_series(1,4000)) items
+ """,
+                    result.getItemId(),
+                    result.getWorkspaceId(),
+                    Timestamp.from(FROM.minusSeconds(100)),
+                    Timestamp.from(FROM));
+        });
+        get("/queue?profile=true")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.running")
-                .isEqualTo(2)
+                .isEqualTo(0)
                 .jsonPath("$.waiting")
-                .isEqualTo(3)
-                .jsonPath("$.heldForBudget")
                 .isEqualTo(1)
+                .jsonPath("$.heldForBudget")
+                .isEqualTo(0)
+                .jsonPath("$.profile.flow.verdict")
+                .isEqualTo("BLOCKED")
+                .jsonPath("$.profile.flow.holds[0].amount")
+                .isEqualTo(4000)
+                .jsonPath("$.profile.flow.holds[0].recent")
+                .isEqualTo(4000)
+                .jsonPath("$.profile.flow.pace.length()")
+                .isEqualTo(6)
+                .jsonPath("$.profile.groups[0].state")
+                .isEqualTo("WAITING")
+                .jsonPath("$.profile.groups[0].operation")
+                .isEqualTo("REVIEW")
+                .jsonPath("$.profile.groups[0].amount")
+                .isEqualTo(1)
+                .jsonPath("$.profile.next.length()")
+                .isEqualTo(0)
                 .jsonPath("$.finishedPerHourLastDay")
                 .isEqualTo(2.0)
-                .jsonPath("$.head[0].reviewId")
-                .isEqualTo(result.getReviewId().toString())
-                .jsonPath("$.head[0].item.id")
-                .isEqualTo(Long.toString(result.getItemId()));
+                .jsonPath("$.head")
+                .isEmpty();
     }
 
     @Test
@@ -218,6 +288,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0)
                 .jsonPath("$.head.length()")
                 .isEqualTo(0)
+                .jsonPath("$.profile")
+                .value(value -> assertThat(value).isNull())
                 .jsonPath("$.oldestWaitingSince")
                 .value(value -> assertThat(value).isNull());
     }
@@ -268,7 +340,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
 
     /** A stage, a part of the shares and a merge count each count reviews, not measurements. */
     @Test
-    void shouldWithholdEachTimingFigureThatFewerThanFiveReviewsGive() {
+    void shouldShowMeasuredTimingsWithFewerThanFiveReviews() {
         when(runtime.timing(eq(scenario.workspace().getId()), eq(FROM), eq(TO), any()))
                 .thenReturn(new ReviewTimingSnapshot(
                         Map.of(
@@ -292,24 +364,24 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.queue.count")
-                .isEmpty()
+                .isEqualTo(9)
                 .jsonPath("$.queue.medianSeconds")
-                .isEmpty()
+                .isEqualTo(10.0)
                 .jsonPath("$.queue.p90Seconds")
-                .isEmpty()
-                .jsonPath("$.totalShares")
-                .isEmpty()
+                .isEqualTo(20.0)
+                .jsonPath("$.totalShares.queue")
+                .isEqualTo(0.2)
                 .jsonPath("$.finishedShares.model")
                 .isEqualTo(0.4)
                 .jsonPath("$.waitingLong")
                 .isEqualTo(1)
                 .jsonPath("$.finishedAfterMerge")
-                .isEmpty()
+                .isEqualTo(7)
                 // One review finished after the merge that the merge did not start.
                 .jsonPath("$.finishedAfterMergeStartedByMerge")
-                .isEmpty()
+                .isEqualTo(6)
                 .jsonPath("$.feedbackWithheldAsMerged")
-                .isEmpty();
+                .isEqualTo(12);
     }
 
     @Test

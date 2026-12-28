@@ -12,6 +12,8 @@ public interface WorkspaceQueries {
 
     Optional<ReviewWorkspace> findByIdForUpdate(long workspaceId);
 
+    long countActiveTeamWorkspaces(List<Long> workspaceIds);
+
     List<RepositoryTarget> reviewRepositoryTargets(long workspaceId);
 
     @Nullable
@@ -39,7 +41,7 @@ public interface WorkspaceQueries {
             boolean practicesEnabled,
             boolean eventReviewsEnabled,
             boolean requestReviewsEnabled,
-            boolean teamMentorEnabled) {}
+            boolean boardReviewsEnabled) {}
 
     record RepositoryTarget(long repositoryMonitorId, List<String> baseBranches) {
         public RepositoryTarget {

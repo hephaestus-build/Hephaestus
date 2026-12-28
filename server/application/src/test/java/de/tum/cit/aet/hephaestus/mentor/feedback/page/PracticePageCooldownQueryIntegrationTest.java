@@ -10,11 +10,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
@@ -38,6 +41,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -107,7 +111,7 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
 
     private List<Feedback> latest(long practiceId) {
         var practice = Objects.requireNonNull(
-                practices.facts(workspace.getId(), Set.of(practiceId)).get(practiceId));
+                practices.practices(workspace.getId(), Set.of(practiceId)).get(practiceId));
         return feedback.findLatestPracticePage(workspace.getId(), developerId, practice.id(), practice.stoppedAt());
     }
 
@@ -180,18 +184,19 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                         .map(ResultFacts::id)
                         .filter(id -> !id.equals(denied.getId()))
                         .collect(Collectors.toSet()));
-        var recipient = mock(de.tum.cit.aet.hephaestus.work.spi.RecipientWork.class);
-        when(recipient.read(eq(workspace.getId()), org.mockito.ArgumentMatchers.anyLong(), anyCollection()))
-                .thenAnswer(call -> new de.tum.cit.aet.hephaestus.work.spi.RecipientWork.Facts(
-                        Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of()));
+        var recipient = mock(RecipientWork.class);
+        when(recipient.read(eq(workspace.getId()), ArgumentMatchers.anyLong(), anyCollection()))
+                .thenAnswer(
+                        call -> new RecipientWork.Facts(Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of()));
         var page = new PracticePageFeedbackBasis(
                 mock(FeedbackBasisRepository.class),
                 mock(ResultFactsQuery.class),
                 pageResults,
                 mock(Practices.class),
+                mock(FeedbackPractices.class),
                 visibility,
                 feedbackViews,
-                mock(de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals.class),
+                mock(Removals.class),
                 recipient);
         var support = List.of(first.facts());
 

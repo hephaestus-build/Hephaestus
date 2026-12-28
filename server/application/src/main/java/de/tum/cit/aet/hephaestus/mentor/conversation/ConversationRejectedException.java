@@ -13,10 +13,7 @@ public final class ConversationRejectedException extends RuntimeException {
     public enum Reason {
         /** The conversation already holds the maximum number of follow-ups waiting for an answer. */
         FOLLOW_UPS_FULL,
-        /**
-         * The request id belongs to another message: other words or attachments, or another conversation or kind of
-         * write.
-         */
+        /** The request id belongs to another message: other words, or another conversation or kind of write. */
         REQUEST_ID_REUSED,
         /** Threads start only on a message of a main conversation. */
         NOT_A_THREAD_PARENT,
@@ -31,12 +28,7 @@ public final class ConversationRejectedException extends RuntimeException {
          * The account is neither active nor unclaimed, or it has no linked identity, so Hephaestus stores nothing new
          * about the person.
          */
-        ACCOUNT_CANNOT_WRITE,
-        /**
-         * Something attached to the question is not available to the developer now. It never says which one or why
-         * ({@link ConversationAnchors}).
-         */
-        ANCHOR_UNAVAILABLE;
+        ACCOUNT_CANNOT_WRITE;
 
         public LabelDTO label() {
             return MentoringCopy.label(

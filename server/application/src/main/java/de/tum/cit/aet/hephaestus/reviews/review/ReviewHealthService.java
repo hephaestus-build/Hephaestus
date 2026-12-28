@@ -37,7 +37,6 @@ public class ReviewHealthService {
     private static final Duration QUEUE_TIMING_WINDOW = Duration.ofDays(7);
 
     private final ReviewQueueService queue;
-    private final ReviewItemRepository reviewItems;
     private final ReviewTimingService timing;
     private final ReviewSettingsService settings;
     private final ReviewPracticeQueries practices;
@@ -45,11 +44,6 @@ public class ReviewHealthService {
     private final StoppedPractices stopped;
     private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
     private final FeedbackSending sending;
-
-    @Transactional(readOnly = true)
-    public boolean hasFinishedOwnReview(long workspaceId, long accountId) {
-        return reviewItems.hasFinishedOwnReview(workspaceId, accountId);
-    }
 
     @Transactional(readOnly = true)
     public List<Problem> health(WorkspaceContext context, long readerAccountId) {
@@ -108,7 +102,7 @@ public class ReviewHealthService {
         return List.copyOf(problems);
     }
 
-    // Every review decides a stall, including a team's review that the reader may not read. The evidence carries
+    // Every review decides a stall, including a board review. The evidence carries
     // counts, and the oldest wait only among the reviews that the reader may read.
     private @Nullable Problem stalled(long workspaceId, ReviewQueueTotals totals) {
         var snapshot = totals.all();

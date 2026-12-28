@@ -23,8 +23,8 @@ public final class MentorCounts {
                     Counter.builder(MentorMetrics.ANSWER_TEXT_MISSING)
                             .description("Answer effects whose committed answer text was missing at the proof");
                 case REVIEW_PASS_FAILURES -> Counter.builder(MentorMetrics.REVIEW_PASS_FAILURES);
-                case TEAM_POST -> Counter.builder(MentorMetrics.TEAM_POST);
-                case TEAM_REPLY_REFUSED -> Counter.builder(MentorMetrics.TEAM_REPLY_REFUSED);
+                case BOARD_POST -> Counter.builder(MentorMetrics.BOARD_POST);
+                case BOARD_REPLY_REFUSED -> Counter.builder(MentorMetrics.BOARD_REPLY_REFUSED);
                 case REVIEW_CALL_REFUSED -> Counter.builder(MentorMetrics.REVIEW_CALL_REFUSED);
                 case PROVIDER_UNAVAILABLE ->
                     Counter.builder(MentorMetrics.PROVIDER_UNAVAILABLE)
@@ -40,8 +40,8 @@ public final class MentorCounts {
             for (var rule : ReplyShape.Rule.values())
                 rules.put(
                         rule,
-                        Counter.builder(MentorMetrics.TEAM_REPLY_SHAPE)
-                                .description("Shape failures of team mentor replies, by the reply part and the rule")
+                        Counter.builder(MentorMetrics.BOARD_REPLY_SHAPE)
+                                .description("Shape failures of board mentor replies, by the reply part and the rule")
                                 .tag("part", part.label())
                                 .tag("rule", rule.name())
                                 .register(registry));

@@ -45,6 +45,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,6 +60,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -270,7 +272,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 stranger.getId());
 
         assertThat(homeActivity().path("hasNew").asBoolean()).isTrue();
-        markSeen(java.util.Collections.nCopies(26, id)).isBadRequest();
+        markSeen(Collections.nCopies(26, id)).isBadRequest();
         assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isNull();
         markSeen(List.of(stranger.getId(), UUID.randomUUID())).isNoContent();
         assertThat(homeActivity().path("hasNew").asBoolean()).isTrue();
@@ -319,7 +321,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         unreadWithAPostedCopy();
         withEvidence(feedbackId);
         var delivered = feedback.findById(feedbackId).orElseThrow().getDeliveredAt();
-        var expires = delivered.plus(Duration.ofDays(30));
+        var expires = Objects.requireNonNull(delivered).plus(Duration.ofDays(30));
         doReturn(expires.minusSeconds(1)).when(clock).instant();
         var initial = homeFeedback(feedbackId);
         assertThat(initial.path("open").asBoolean()).isTrue();
@@ -864,7 +866,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         return onWork;
     }
 
-    private org.springframework.http.HttpStatusCode disagree(String onWork) {
+    private HttpStatusCode disagree(String onWork) {
         var answer = client.put()
                 .uri(path(UUID.fromString(onWork)) + "/answer")
                 .headers(TestAuthUtils.withCurrentUser())

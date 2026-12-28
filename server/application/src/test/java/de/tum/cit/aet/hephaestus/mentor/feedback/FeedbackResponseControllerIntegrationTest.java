@@ -12,8 +12,10 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -204,17 +206,16 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         var transaction = new TransactionTemplate(transactionManager);
         var answerPid = new CompletableFuture<Integer>();
         var result = transaction.execute(status -> {
-            feedback.lockByIdAndWorkspaceId(row.getId(), workspace.getId()).orElseThrow();
+            assertThat(feedback.lockByIdAndWorkspaceId(row.getId(), workspace.getId()))
+                    .isPresent();
             var answer = CompletableFuture.supplyAsync(() ->
                     catchThrowable(() -> transaction.executeWithoutResult(ignored -> {
-                        answerPid.complete(java.util.Objects.requireNonNull(
-                                jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        answerPid.complete(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                         responseService.answer(
                                 workspace.getId(), row.getId(), developerId, FeedbackResolution.ADDRESSED, null);
                     })));
-            int pid = answerPid
-                    .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
-                    .join();
+            int pid = answerPid.orTimeout(10, TimeUnit.SECONDS).join();
             await().atMost(Duration.ofSeconds(10))
                     .until(() -> Boolean.TRUE.equals(
                             jdbc.queryForObject("SELECT cardinality(pg_blocking_pids(?)) > 0", Boolean.class, pid)));
@@ -224,8 +225,8 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
                     row.getId());
             return answer;
         });
-        assertThat(java.util.Objects.requireNonNull(result)
-                        .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        assertThat(Objects.requireNonNull(result)
+                        .orTimeout(10, TimeUnit.SECONDS)
                         .join())
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("This feedback is closed.");

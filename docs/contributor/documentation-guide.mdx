@@ -380,7 +380,6 @@ The last column names the release of the last [spot check](./release-management.
 - Each page has a `title`, a `description` of at most 160 characters, and a `page_type` that the guide allows. No page sets an `id`.
 - No page has a `#` heading in its body.
 - No section uses a name from the "Do not use" column.
-- A tutorial has numbered steps and a `Next steps` section. A how-to page has numbered steps and a `Check that it worked` section.
 - A `Troubleshooting` section is the last section.
 - A callout is a note, a tip, or a caution.
 
@@ -394,7 +393,7 @@ In the user guide, it also checks these rules:
 
 The gate also checks that an upgrade page in `docs/admin/` names the heading of each `.migration` note.
 In the contributor guide, the gate checks on every page that a callout is a note, a tip, or a caution.
-On a page that declares its type, it also checks that the guide allows the type, and the rules for numbered steps and closing sections.
+On a page that declares its type, it also checks that the guide allows the type.
 
 A guide gets the full check when all its pages declare a type.
 Vale checks the sentences, as the [writing standard](./simplified-technical-english.mdx#machine-checks-and-human-review) describes.

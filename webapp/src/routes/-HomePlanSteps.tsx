@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { format } from "date-fns";
 import {
 	completeOwnMilestoneMutation,
 	getMentoringPlanOptions,
@@ -8,11 +9,13 @@ import {
 	undoOwnMilestoneCompletionMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { HomePlan } from "@/api/types.gen";
+import { ContactDetails } from "@/areas/mentor/home/HomePage";
 import { milestonesOf, nearDateText } from "@/areas/mentor/plans/own-plan";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
@@ -21,7 +24,8 @@ import { PlanStepLink, useSeenPlans } from "./-HomePlans";
 
 function ContactPlan({ row, showWorkspace }: { row: HomePlan; showWorkspace: boolean }) {
 	const membership = useQuery(workspaceMembershipQueryOptions(row.workspace.slug));
-	const isWorkspaceAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
+	const isWorkspaceAdmin =
+		membership.isSuccess && hasMinimumWorkspaceRole(membership.data.role, "ADMIN");
 	const { data: people } = useQuery({
 		...getMentoringPlanOptions({
 			path: { workspaceSlug: row.workspace.slug, planId: row.plan.id },
@@ -30,19 +34,27 @@ function ContactPlan({ row, showWorkspace }: { row: HomePlan; showWorkspace: boo
 		retry: false,
 		select: (plan) =>
 			plan.audience === "NAMED_PEOPLE" && plan.publishedVersion === row.plan.publishedVersion
-				? plan.people.length
+				? plan.people.map((person) => person.name)
 				: undefined,
 	});
 	const audience =
 		isWorkspaceAdmin && people !== undefined
-			? ` · ${people} ${people === 1 ? "person" : "people"}`
+			? ` · ${people.length} ${people.length === 1 ? "person" : "people"}`
 			: "";
+	const today = format(new Date(useNow()), "yyyy-MM-dd");
+	const dates = (row.plan.plan.milestones ?? [])
+		.flatMap(({ name, date }) =>
+			hasText(date) && hasText(name) && date >= today ? [{ name, date }] : [],
+		)
+		.sort((a, b) => a.date.localeCompare(b.date))
+		.slice(0, 3);
 	return (
-		<li className="p-3 text-sm">
+		<li className="space-y-2 p-4 text-sm">
 			<PlanStepLink
 				row={row}
 				label={`${row.plan.plan.name ?? "Open plan"}${audience} · You are the person to ask${showWorkspace ? ` · ${row.workspace.name}` : ""}`}
 			/>
+			<ContactDetails names={isWorkspaceAdmin ? (people ?? []) : []} dates={dates} />
 		</li>
 	);
 }
@@ -136,7 +148,7 @@ export function HomePlanSteps({
 						milestone: step?.milestone ?? "",
 					};
 					return (
-						<li key={row.plan.id} className="flex items-start justify-between gap-3 p-3">
+						<li key={row.plan.id} className="flex items-start justify-between gap-4 p-4">
 							<div className="min-w-0 space-y-1 text-sm">
 								{step && <p className="font-medium">{step.name}</p>}
 								<p className="text-muted-foreground">
@@ -151,7 +163,7 @@ export function HomePlanSteps({
 							</div>
 							{step && (
 								<Button
-									variant="outline"
+									variant={row === displayed[0] ? "outline" : "ghost"}
 									size="sm"
 									pending={complete.isPending && complete.variables.path.planId === row.plan.id}
 									aria-label={`Mark done: ${step.name}`}
@@ -166,7 +178,7 @@ export function HomePlanSteps({
 				{Object.values(recent).map(({ row, step, doneAt }) => (
 					<li
 						key={`${row.plan.id}/${step}/done`}
-						className="flex items-center justify-between gap-3 p-3 text-sm"
+						className="flex items-center justify-between gap-4 p-4 text-sm"
 					>
 						<span>
 							{milestonesOf(row.plan).find(({ milestone }) => milestone === step)?.name} · Done
@@ -187,7 +199,7 @@ export function HomePlanSteps({
 					</li>
 				))}
 				{displayedWithoutSteps.map((row) => (
-					<li key={row.plan.id} className="space-y-0.5 p-3 text-sm">
+					<li key={row.plan.id} className="space-y-0.5 p-4 text-sm">
 						<PlanStepLink row={row} label={row.plan.plan.name ?? "Open plan"} />
 						{showWorkspace && (
 							<span className="ms-2 text-muted-foreground">{row.workspace.name}</span>

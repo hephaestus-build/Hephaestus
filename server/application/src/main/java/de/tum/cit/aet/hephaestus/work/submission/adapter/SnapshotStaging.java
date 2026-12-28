@@ -33,8 +33,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * How a review reads one submitted snapshot, whoever it belongs to: its text with the lines of each element, and its
- * board for practice scripts. The source of a team's work and the source of one member's work stage the same files.
+ * How a review reads one submitted snapshot, its text with the lines of each element, and its
+ * board for practice scripts.
  */
 final class SnapshotStaging {
     private static final String CONTEXT_PREFIX = "inputs/context/";
@@ -51,7 +51,7 @@ final class SnapshotStaging {
             @Nullable Integer firstLine,
             @Nullable Integer lastLine) {}
 
-    /** The board as the {@code team} script kit reads it, each element with its lines in the snapshot's text. */
+    /** The board as the {@code board} script kit reads it, each element with its lines in the snapshot's text. */
     static ObjectNode boardJson(ObjectMapper mapper, SnapshotBoard board, Snapshot main) {
         var lines = new HashMap<String, Line>();
         for (var line : main.elements()) {
@@ -59,7 +59,7 @@ final class SnapshotStaging {
             if (id != null) lines.put(id, line);
         }
         var root = mapper.createObjectNode();
-        root.put("text", TeamItemSource.SNAPSHOT_PREFIX.substring(CONTEXT_PREFIX.length()) + main.key() + ".txt");
+        root.put("text", CapturedWorkSource.SNAPSHOT_PREFIX.substring(CONTEXT_PREFIX.length()) + main.key() + ".txt");
         var elements = root.putArray("elements");
         var ids = new HashSet<String>();
         for (var node : board.elements()) {
@@ -140,14 +140,14 @@ final class SnapshotStaging {
         }
 
         /**
-         * Stages one text per snapshot that has elements. A snapshot without elements has nothing to cite, so a source
-         * that may not be empty is unavailable rather than read as empty work.
+         * Stages one text per snapshot that has elements. A snapshot without elements has nothing to cite, so the source
+         * is unavailable rather than read as empty work.
          */
         void add(SourceKind source, String prefix, List<Snapshot> snapshots) {
             var withElements = snapshots.stream()
                     .filter(snapshot -> !snapshot.elements().isEmpty())
                     .toList();
-            if (withElements.isEmpty() && !source.equals(TeamItemSource.SUPPORTING)) {
+            if (withElements.isEmpty()) {
                 states.put(source, new SourceCaptureState.Unavailable(SourceAbsenceReason.EMPTY_NOT_VALID));
                 return;
             }

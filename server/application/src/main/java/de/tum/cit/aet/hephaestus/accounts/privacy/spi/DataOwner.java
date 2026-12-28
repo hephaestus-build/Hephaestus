@@ -56,7 +56,7 @@ public interface DataOwner {
         PERSONAL_GOAL_WORKSPACE,
         SLACK_PERSONAL_CONTEXT,
         CAPTURED_WORK,
-        PRIVATE_REVIEW_OBSERVATIONS,
+        BOARD_REVIEW_OBSERVATIONS,
         MENTORING_PLAN_MILESTONES;
 
         public String key() {

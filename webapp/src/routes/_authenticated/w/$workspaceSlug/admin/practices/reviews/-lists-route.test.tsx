@@ -5,7 +5,6 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 
 import type { ReviewResult, ReviewSummary } from "@/api/types.gen";
 import {
-	practiceReviewTiming,
 	resultDetail,
 	reviewDetailCompleted,
 	reviewFeedback,
@@ -167,7 +166,7 @@ describe("practice review list routes", () => {
 	beforeAll(
 		async () =>
 			loadRouteCode(
-				...["", "results", "problems", "feedback"].map(
+				...["", "overview", "results", "problems", "feedback"].map(
 					(list) => `/w/acme/admin/practices/reviews/${list}`,
 				),
 			),
@@ -181,7 +180,7 @@ describe("practice review list routes", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("opens the partly delivered feedback row", async () => {
+	it("opens the partly delivered overview count as its matching feedback row", async () => {
 		server.use(...reviewHandlers());
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback?partlyDelivered=true");
 		await screen.findByText(
@@ -199,7 +198,7 @@ describe("practice review list routes", () => {
 		renderRouteAtWithRouter(
 			'/w/acme/admin/practices/reviews/results?order=ACTIONABILITY&severity=["MAJOR"]',
 		);
-		await screen.findByText("No observations match these filters", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No results match these filters", undefined, ROUTE_RENDER_WAIT);
 
 		const requested = resultUrls.at(-1);
 		expect(requested?.searchParams.get("sort")).toBe("ACTIONABILITY");
@@ -237,7 +236,7 @@ describe("practice review list routes", () => {
 		const { router } = renderRouteAtWithRouter(
 			'/w/acme/admin/practices/reviews/results?outcome=["NOT_MET"]',
 		);
-		await screen.findByText("No observations match these filters", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No results match these filters", undefined, ROUTE_RENDER_WAIT);
 		const scope = screen.getByRole("group", { name: "Applies to every list" });
 		await userEvent.click(within(scope).getByRole("combobox", { name: "Sort" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
@@ -274,7 +273,7 @@ describe("practice review list routes", () => {
 		renderRouteAtWithRouter(
 			"/w/acme/admin/practices/reviews/results?from=2030-01-01&order=ACTIONABILITY",
 		);
-		await screen.findByText("No observations match these filters", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No results match these filters", undefined, ROUTE_RENDER_WAIT);
 		const scope = screen.getByRole("group", { name: "Applies to every list" });
 		expect(within(scope).getByRole("combobox", { name: "Sort" }).textContent).toContain(
 			"Most actionable first",
@@ -302,7 +301,7 @@ describe("practice review list routes", () => {
 		const { resultUrls } = recordRequests();
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/results");
-		await screen.findByText("No observations listed", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No results listed", undefined, ROUTE_RENDER_WAIT);
 
 		expect(resultUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});
@@ -326,7 +325,7 @@ describe("practice review list routes", () => {
 		renderRouteAtWithRouter(
 			'/w/acme/admin/practices/reviews/results?outcome=["NOT_MET"]&markedIncorrect=true',
 		);
-		await screen.findByText("No observations match these filters", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No results match these filters", undefined, ROUTE_RENDER_WAIT);
 
 		const requested = resultUrls.at(-1);
 		expect(values(requested, "outcome")).toStrictEqual(["NOT_MET"]);
@@ -389,7 +388,7 @@ describe("practice review list routes", () => {
 		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices/reviews/results");
 
 		await screen.findAllByText(first.practiceName, {}, ROUTE_RENDER_WAIT);
-		const table = screen.getByRole("table", { name: "Observations" });
+		const table = screen.getByRole("table", { name: "Results" });
 		const withheldText = "This observation is withheld because its sources may not be used here.";
 		const noSummaryText = "This observation has no summary.";
 		const withheld = within(table).getByText(withheldText);
@@ -422,14 +421,12 @@ describe("practice review list routes", () => {
 	it("expands a withholding family to the stop reasons the endpoint filters on", async () => {
 		const { feedbackUrls } = recordRequests();
 
-		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?withheldFamily=["NOT_SHOWN"]',
-		);
+		renderRouteAtWithRouter('/w/acme/admin/practices/reviews/feedback?withheldFamily=["ANSWERED"]');
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		const reasons = values(feedbackUrls.at(-1), "stopReason");
 		expect(reasons).toContain("NOT_SENT_AGAIN");
-		expect(reasons).not.toContain("NOT_SHOWN");
+		expect(reasons).not.toContain("ANSWERED");
 		expect(feedbackUrls.at(-1)?.searchParams.get("withheldFamily")).toBeNull();
 	});
 
@@ -589,21 +586,6 @@ describe("practice review list routes", () => {
 		}
 	});
 
-	it("shows review timing and practice outcomes when All reviews opens", async () => {
-		const timingRequests: string[] = [];
-		server.use(...reviewHandlers());
-		server.use(
-			http.get("*/workspaces/acme/practices/reviews/timing", ({ request }) => {
-				timingRequests.push(request.url);
-				return HttpResponse.json(practiceReviewTiming);
-			}),
-		);
-		renderRouteAtWithRouter("/w/acme/admin/practices/reviews");
-		await screen.findByRole("region", { name: "Review time" }, ROUTE_RENDER_WAIT);
-		await screen.findByRole("table", { name: "Practices by priority" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(timingRequests).toHaveLength(1));
-	});
-
 	it("sends the shared practice, group, range and review to the reviews endpoint", async () => {
 		const { reviewUrls } = recordRequests();
 		const scopedReview = reviewDetailCompleted;
@@ -613,12 +595,7 @@ describe("practice review list routes", () => {
 		);
 		await screen.findByText("No reviews match these filters", undefined, ROUTE_RENDER_WAIT);
 		// The scope names the review it narrows to by its work.
-		const scope = await screen.findByRole(
-			"group",
-			{ name: "Applies to every list" },
-			ROUTE_RENDER_WAIT,
-		);
-		await within(scope).findByText(scopedReview.item.label, { exact: false }, ROUTE_RENDER_WAIT);
+		await screen.findByText(scopedReview.item.label, { exact: false }, ROUTE_RENDER_WAIT);
 
 		const requested = reviewUrls.at(-1);
 		expect(requested?.searchParams.has("personId")).toBe(false);
@@ -674,6 +651,22 @@ describe("practice review list routes", () => {
 		},
 	);
 
+	/** The overview keeps the scope it does not apply in the same row below the tabs. */
+	it("keeps the scope below the tabs on the overview, marked as not applied", async () => {
+		recordRequests();
+		renderRouteAtWithRouter(
+			"/w/acme/admin/practices/reviews/overview?from=2026-09-01&to=2026-09-10",
+		);
+
+		const scope = await screen.findByRole(
+			"group",
+			{ name: "Applies to every list" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(precedes(screen.getByRole("navigation", { name: "Reviews" }), scope)).toBe(true);
+		within(scope).getByText("Not applied on the overview");
+	});
+
 	/** Reset clears the list's own facets; the shared scope stays for this tab and the next. */
 	it("keeps the shared scope when the reader resets the list's own facets", async () => {
 		const { resultUrls } = recordRequests();
@@ -681,7 +674,7 @@ describe("practice review list routes", () => {
 		const { router } = renderRouteAtWithRouter(
 			'/w/acme/admin/practices/reviews/results?from=2030-01-01&outcome=["NOT_MET"]',
 		);
-		await screen.findByText("No observations match these filters", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No results match these filters", undefined, ROUTE_RENDER_WAIT);
 		await userEvent.click(screen.getByRole("button", { name: "Reset" }));
 
 		await waitFor(() => expect(values(resultUrls.at(-1), "outcome")).toStrictEqual([]));
@@ -720,7 +713,7 @@ describe("practice review list routes", () => {
 	 * would stop after its first page and show no total, which hides most of the history.
 	 */
 	it.each([
-		["results", "observations", reviewResults, "3 observations."],
+		["results", "results", reviewResults, "3 results."],
 		["problems", "problems", reviewProblems, "3 problems."],
 		["feedback", "feedback", reviewFeedback, "3 pieces of feedback."],
 	] as const)(

@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
 
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+import type { WorkSource, WorkspaceOnboarding } from "@/api/types.gen";
 import { requiredLinks } from "@/areas/workspaces/lib/onboarding-links";
+import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { MEMBER_AI_CHOICE_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
 import type { FirstReviewContent } from "@/components/practice-vocabulary/first-review";
@@ -30,6 +31,9 @@ export interface GetStartedFacts {
 	conversation: boolean;
 	/** The reader administers the workspace, by their own membership: setup gaps are then theirs. */
 	isAdmin?: boolean;
+	/** The workspace's own setup is still open; the server says so only to an admin. */
+	workspaceSetupOpen?: boolean;
+	sources?: WorkSource[];
 }
 
 /** The controls the rows lead to. Each is a `render` slot, so the words stay with the row. */
@@ -41,6 +45,7 @@ export interface GetStartedLinks {
 	/** The example of feedback; absent where the workspace reviews no practices. */
 	example?: ReactElement;
 	conversation: ReactElement;
+	/** The workspace's Overview; only for a reader who administers the workspace. */
 	adminSetup?: ReactElement;
 	/** Where an admin repairs a required integration, by its provider type; only for an admin. */
 	adminIntegration?: (providerType: string) => ReactElement;
@@ -59,6 +64,7 @@ export function getStartedRows(
 		...aiChoiceRow(facts, links.setup),
 		...accountRows(facts, links.setup),
 		...integrationRows(facts, links.adminIntegration),
+		...workspaceSetupRow(facts, links.adminSetup),
 		...reviewRow(facts, links),
 	];
 	const example: GetStartedLearnRow[] =
@@ -196,6 +202,25 @@ function integrationRows(
 		});
 }
 
+/** The server decides whether setup is open. Prefer an active source over one the admin removed. */
+function workspaceSetupRow(
+	{ workspaceSetupOpen, sources }: GetStartedFacts,
+	adminSetup: GetStartedLinks["adminSetup"],
+): GetStartedSetupRow[] {
+	if (workspaceSetupOpen !== true || adminSetup === undefined) {
+		return [];
+	}
+	return [
+		{
+			id: "workspace-setup",
+			title: "Set up the workspace",
+			...workSourceSetup(sources?.find((source) => source.active) ?? sources?.[0]),
+			action: <InlineLink render={adminSetup}>Open Overview</InlineLink>,
+			continueTo: adminSetup,
+		},
+	];
+}
+
 const LATEST_REVIEW_DONE: Record<"complete" | "partial" | "unknown", string> = {
 	complete: "Hephaestus has reviewed your work. The review is at the top of your Practices page.",
 	partial:
@@ -278,24 +303,35 @@ export interface GetStartedInputs {
 		facts: GetStartedReview | undefined;
 		content: FirstReviewContent | undefined;
 	};
+	/** For an admin: whether the workspace's own setup is open, and the state of that read. */
+	workspaceSetup?: { state: LoadState; open: boolean | undefined; sources?: WorkSource[] };
 	links: GetStartedLinks;
 	isAdmin?: boolean;
 }
 
 /**
- * Get started from the member onboarding read and the first review. A failed read offers a retry.
+ * Get started from the member onboarding read, the overview and, for an admin, the workspace's setup.
+ * It never reads the feedback cards, because reading them delivers them. A failed read says so in the
+ * card, with a retry. The workspace's setup is one step of many, so its failed read leaves the other
+ * rows. The app shell decides whether the button shows at all.
  */
 export function getStartedState({
 	onboarding,
 	review,
+	workspaceSetup,
 	links,
 	...facts
 }: GetStartedInputs): GetStartedState {
 	const state = combinePanelStates([onboarding.state, review?.state ?? { status: "ready" }]);
+	const setupState = workspaceSetup?.state;
 	if (state.status === "error") {
 		return { status: "error", pending: state.pending, onRetry: state.onRetry };
 	}
-	if (state.status !== "ready" || onboarding.data === undefined) {
+	if (
+		state.status !== "ready" ||
+		setupState?.status === "loading" ||
+		onboarding.data === undefined
+	) {
 		return { status: "loading" };
 	}
 	const reviewFacts = review?.facts;
@@ -305,6 +341,9 @@ export function getStartedState({
 			{
 				...facts,
 				onboarding: onboarding.data,
+				// A query keeps its last answer when a refresh fails, and that answer can be out of date.
+				sources: workspaceSetup?.sources,
+				workspaceSetupOpen: setupState?.status === "ready" ? workspaceSetup?.open : undefined,
 				review:
 					review === undefined || reviewFacts === undefined
 						? undefined
@@ -314,5 +353,9 @@ export function getStartedState({
 			},
 			links,
 		),
+		failure:
+			setupState?.status === "error"
+				? { pending: setupState.pending, onRetry: setupState.onRetry }
+				: undefined,
 	};
 }

@@ -5,6 +5,9 @@
  */
 import type { FeedbackStopReason, ItemRef, ResultOutcome } from "@/api/types.gen";
 
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { SMALLEST_COUNT } from "@/lib/small-counts";
+
 /** Every screen is captured at this moment, so relative times read the same in every run. */
 export const NOW = new Date("2026-10-20T09:30:00Z");
 export const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
@@ -15,44 +18,84 @@ export const WORKSPACE = "orbit";
 const telemetryService = "orbit-labs/telemetry-service";
 const dashboard = "orbit-labs/dashboard";
 
-function pullRequest(number: number, title: string, repository = telemetryService) {
+function pullRequest(
+	number: number,
+	title: string,
+	repository = telemetryService,
+): Omit<ItemRef, "removedAt"> {
 	return {
 		container: repository,
 		id: `pr-${number}`,
-		kind: "scm.pull_request",
+		kind: ITEM_KIND.pullRequest,
 		label: `#${number}`,
 		provider: "GITHUB",
 		title,
 		url: `https://github.com/${repository}/pull/${number}`,
-	} satisfies ItemRef;
+	};
 }
 
-const courseGroups = {
-	packaging: {
-		slug: "review-ready-work",
-		name: "Packaging work for review",
-		color: "sky",
-		icon: "Package",
-	},
-	testing: {
-		slug: "testing-discipline",
-		name: "Testing your changes",
-		color: "amber",
-		icon: "TestTube",
-	},
-	responding: {
-		slug: "acting-on-review-feedback",
-		name: "Acting on review feedback",
-		color: "cyan",
-		icon: "MessageSquareReply",
-	},
-} as const;
+function issue(
+	number: number,
+	title: string,
+	repository = telemetryService,
+): Omit<ItemRef, "removedAt"> {
+	return {
+		container: repository,
+		id: `issue-${number}`,
+		kind: ITEM_KIND.issue,
+		label: `#${number}`,
+		provider: "GITHUB",
+		title,
+		url: `https://github.com/${repository}/issues/${number}`,
+	};
+}
+
+/** Documents, conversations and boards have no number: their label is their name. */
+function document(id: string, title: string, container: string): Omit<ItemRef, "removedAt"> {
+	return {
+		container,
+		id: `document-${id}`,
+		kind: ITEM_KIND.document,
+		label: title,
+		provider: "OUTLINE",
+		title,
+		url: `https://outline.example.com/doc/${id}`,
+	};
+}
+
+function conversation(id: string, title: string, channel: string): Omit<ItemRef, "removedAt"> {
+	return {
+		container: channel,
+		id: `conversation-${id}`,
+		kind: ITEM_KIND.thread,
+		label: "Conversation",
+		provider: "SLACK",
+		title,
+		url: `https://slack.example.com/archives/${id}`,
+	};
+}
+
+function board(id: string, title: string, team: string): Omit<ItemRef, "removedAt"> {
+	return {
+		container: team,
+		id: `board-${id}`,
+		kind: ITEM_KIND.board,
+		label: title,
+		provider: "FIGMA",
+		title,
+		url: `https://figma.example.com/board/${id}`,
+	};
+}
 
 export const story = {
 	workspaces: {
 		orbit: { slug: WORKSPACE, name: "Orbit Labs" },
 		harbour: { slug: "harbour", name: "Harbour Course" },
 		nightwatch: { slug: "nightwatch", name: "Night Watch" },
+		/** A design course: its only work is boards. */
+		studio: { slug: "studio", name: "Studio Course" },
+		/** A thesis seminar: its only work is documents. */
+		seminar: { slug: "seminar", name: "Thesis Seminar" },
 	},
 	repositories: [telemetryService, dashboard],
 	people: {
@@ -79,6 +122,17 @@ export const story = {
 		metrics: pullRequest(223, "Export queue depth as a metric"),
 		cache: pullRequest(226, "Expire cached tenant lookups"),
 	},
+	/** Work of the other kinds in Orbit Labs. */
+	otherWork: {
+		timeouts: issue(208, "Ingest stops after a provider timeout"),
+		exports: issue(216, "Let lecturers export a week of samples", dashboard),
+		decision: document("queue-decision", "Why the ingest queue has a limit", "Decisions"),
+		handbook: document("on-call", "What to do when imports stall", "Handbook"),
+		question: conversation("C01-1", "Which retry limit do we use for imports?", "#engineering"),
+		status: conversation("C02-4", "Dashboard release: what is still open", "#help-with-reviews"),
+		journey: board("student-journey", "How a student reads the dashboard", "Dashboard"),
+		alerts: board("alert-flow", "From a stalled import to an alert", "Telemetry"),
+	},
 	/** Alex's open feedback. */
 	feedback: {
 		verify: {
@@ -86,7 +140,6 @@ export const story = {
 			practice: {
 				slug: "states-how-to-verify-the-change",
 				name: "State how to verify the change",
-				group: courseGroups.packaging,
 			},
 			headline: "Reviewers cannot see how to check your change",
 			body: "The dashboard change gives reviewers no steps to check the second page.",
@@ -98,7 +151,6 @@ export const story = {
 			practice: {
 				slug: "ships-tests-with-the-change",
 				name: "Include tests with the change",
-				group: courseGroups.testing,
 			},
 			headline: "New behavior arrives without a test",
 			body: "The ingest retry and the cache expiry each add behavior that has no test.",
@@ -153,7 +205,61 @@ const courseTeams = [
 	{ id: 26, name: "Access", people: classmates.slice(13) },
 ];
 
-const coursePractices = (
+export const courseGroups = {
+	packaging: {
+		slug: "review-ready-work",
+		name: "Packaging work for review",
+		color: "sky",
+		icon: "Package",
+	},
+	testing: {
+		slug: "testing-discipline",
+		name: "Testing your changes",
+		color: "amber",
+		icon: "TestTube",
+	},
+	responding: {
+		slug: "acting-on-review-feedback",
+		name: "Acting on review feedback",
+		color: "cyan",
+		icon: "MessageSquareReply",
+	},
+	issues: {
+		slug: "actionable-issue-authoring",
+		name: "Writing issues a maintainer can act on",
+		color: "violet",
+		icon: "FileText",
+	},
+	communication: {
+		slug: "communication",
+		name: "Communicating in the open",
+		color: "violet",
+		icon: "MessageCircle",
+	},
+	documentation: {
+		slug: "decisions-and-documentation",
+		name: "Recording decisions and documenting changes",
+		color: "slate",
+		icon: "BookText",
+	},
+	boards: {
+		slug: "readable-boards",
+		name: "Making a board others can read",
+		color: "emerald",
+		icon: "LayoutDashboard",
+	},
+} as const;
+
+function withWorkspaceSlug<TPractice extends { name: string; group: { slug: string } }>(
+	practice: TPractice,
+) {
+	return {
+		...practice,
+		workspacePracticeSlug: `${practice.group.slug}-${practice.name.toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`,
+	};
+}
+
+const pullRequestPractices = (
 	[
 		{
 			...story.waitingUpdate,
@@ -209,12 +315,60 @@ const coursePractices = (
 			problem: "The follow-up omits the change made in response to review.",
 		},
 	] as const
-).map((practice) => ({
-	...practice,
-	workspacePracticeSlug: `${practice.group.slug}-${practice.name.toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`,
-}));
+).map((practice) => withWorkspaceSlug({ ...practice, itemKind: ITEM_KIND.pullRequest }));
 
-const courseWork = [
+/** A practice reads one kind of work, so each other kind has its own. */
+const otherPractices = (
+	[
+		{
+			slug: "issue-states-an-actionable-problem",
+			name: "State a problem a maintainer can act on",
+			group: courseGroups.issues,
+			itemKind: ITEM_KIND.issue,
+			problem: "The issue names the failure, but not how to see it.",
+		},
+		{
+			slug: "issue-has-checkable-outcome",
+			name: "Define a checkable outcome",
+			group: courseGroups.issues,
+			itemKind: ITEM_KIND.issue,
+			problem: "Nobody can tell from the issue when it is done.",
+		},
+		{
+			slug: "asks-answerable-questions",
+			name: "Ask questions a teammate can answer",
+			group: courseGroups.communication,
+			itemKind: ITEM_KIND.thread,
+			problem: "The question leaves out what was already tried.",
+		},
+		{
+			slug: "records-significant-decisions-with-rationale",
+			name: "Record significant decisions and the rationale",
+			group: courseGroups.documentation,
+			itemKind: ITEM_KIND.document,
+			problem: "The document gives the decision, but not what else was considered.",
+		},
+		{
+			slug: "name-what-each-area-shows",
+			name: "Name what each area of the board shows",
+			group: courseGroups.boards,
+			itemKind: ITEM_KIND.board,
+			problem: "Two groups of notes have no heading.",
+		},
+		{
+			slug: "connect-each-step-to-the-next",
+			name: "Connect each step to the next",
+			group: courseGroups.boards,
+			itemKind: ITEM_KIND.board,
+			problem: "A connector ends beside a step, so the order is open to guesses.",
+		},
+	] as const
+).map((practice) => withWorkspaceSlug({ ...practice, active: true }));
+
+const coursePractices = [...pullRequestPractices, ...otherPractices];
+type CoursePractice = (typeof coursePractices)[number];
+
+const pullRequestWork = [
 	{ item: story.work.retries, person: story.people.alex },
 	{ item: story.work.paging, person: story.people.alex },
 	{ item: story.work.metrics, person: story.people.alex },
@@ -247,12 +401,23 @@ const courseWork = [
 	},
 ] as const;
 
+const otherWork = [
+	{ item: story.otherWork.timeouts, person: story.people.mina },
+	{ item: story.otherWork.decision, person: story.people.alex },
+	{ item: story.otherWork.journey, person: story.people.priya },
+	{ item: story.otherWork.question, person: story.people.alex },
+	{ item: story.otherWork.exports, person: story.people.sam },
+	{ item: story.otherWork.handbook, person: story.people.jonas },
+	{ item: story.otherWork.alerts, person: story.people.alex },
+	{ item: story.otherWork.status, person: story.people.lea },
+] as const;
+
 const recentReviewDays = [
 	0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 5, 5, 5, 6, 6, 6, 6, 7, 9, 9, 11, 11, 11, 12, 14, 15, 15, 15, 16,
 	16, 17, 20, 20, 23, 24, 26, 28, 29,
 ];
 const previousReviewDays = [
-	30, 31, 31, 34, 36, 36, 37, 40, 41, 41, 44, 46, 46, 46, 48, 52, 53, 56, 59,
+	30, 31, 31, 34, 36, 36, 37, 40, 41, 41, 51, 52, 52, 52, 53, 54, 55, 56, 59,
 ];
 
 function courseId(kind: 1 | 2 | 3 | 4, number: number): string {
@@ -275,6 +440,51 @@ function courseStatus(index: number) {
 	return index % 8 === 4 ? "PARTIAL" : "COMPLETE";
 }
 
+interface CourseWork {
+	item: Omit<ItemRef, "removedAt">;
+	person: { id: number; login: string; name: string };
+}
+
+/** `first` keeps the numbers of two courses, and of two kinds of work in one course, apart. */
+function reviewsOf(work: readonly [CourseWork, ...CourseWork[]], days: number[], first = 0) {
+	return days.map((day, position) => {
+		const index = first + position;
+		const status = courseStatus(index);
+		const minutes = day * 1440 + (index < 2 ? 6 + index * 2 : 30 + (index % 6) * 13);
+		// The review of the cache finished after the review of the metric.
+		const duration = index === 3 ? 40 : 4 + ((index * 7) % 17);
+		return {
+			...(work[position % work.length] ?? work[0]),
+			id: courseId(1, index),
+			status,
+			createdAt: minutesAgo(minutes).toISOString(),
+			completedAt:
+				status === "QUEUED" || status === "RUNNING"
+					? null
+					: minutesAgo(minutes - duration).toISOString(),
+			costCents:
+				status === "QUEUED" || status === "RUNNING" || status === "CANCELLED"
+					? 0
+					: 17 + ((index * 23) % 147),
+			origin: index % 7 === 0 ? "REQUEST" : "EVENT",
+		} as const;
+	});
+}
+
+const newestFirst = (left: { createdAt: string }, right: { createdAt: string }) =>
+	right.createdAt.localeCompare(left.createdAt);
+
+function courseOutcome(index: number, practice: number): ResultOutcome {
+	const spot = (index * 3 + practice) % 10;
+	if ((practice === 6 && spot < 7) || spot === 8) {
+		return "DOES_NOT_APPLY";
+	}
+	if ((practice === 4 && spot < 5) || spot === 9) {
+		return "COULD_NOT_DETERMINE";
+	}
+	return spot < 3 ? "NOT_MET" : "MET";
+}
+
 const alexCardReviews = [
 	{ card: story.feedback.verify, evidence: [13, 2], cleanWork: [3] },
 	{ card: story.feedback.tests, evidence: [15, 12], cleanWork: [] },
@@ -289,74 +499,67 @@ const alexCardResults = new Map<string, ResultOutcome>(
 	]),
 );
 
-const courseReviews = [...recentReviewDays, ...previousReviewDays]
-	.map((days, index) => {
-		const work = courseWork[index % courseWork.length] ?? courseWork[0];
-		const status = courseStatus(index);
-		const minutes = days * 1440 + (index < 2 ? 6 + index * 2 : 30 + (index % 6) * 13);
-		// Alex's clean cache review completed after the metric review that raised the pattern.
-		const duration = index === 3 ? 40 : 4 + ((index * 7) % 17);
-		return {
-			...work,
-			id: courseId(1, index),
-			status,
-			createdAt: minutesAgo(minutes).toISOString(),
-			completedAt:
-				status === "QUEUED" || status === "RUNNING"
-					? null
-					: minutesAgo(minutes - duration).toISOString(),
-			costCents:
-				status === "QUEUED" || status === "RUNNING" || status === "CANCELLED"
-					? 0
-					: 17 + ((index * 23) % 147),
-			origin: index % 7 === 0 ? "REQUEST" : "EVENT",
-		} as const;
-	})
-	.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-
-function courseOutcome(index: number, practice: number): ResultOutcome {
-	const spot = (index * 3 + practice) % 10;
-	if ((practice === 6 && spot < 7) || spot === 8) {
-		return "DOES_NOT_APPLY";
-	}
-	if ((practice === 4 && spot < 5) || spot === 9) {
-		return "COULD_NOT_DETERMINE";
-	}
-	return spot < 3 ? "NOT_MET" : "MET";
+function observationsOf(
+	reviews: ReturnType<typeof reviewsOf>,
+	practices: readonly CoursePractice[],
+	first = 0,
+) {
+	return reviews.flatMap((review, order) => observationsOfReview(review, practices, first + order));
 }
 
-const courseObservations = courseReviews.flatMap((review, index) => {
-	if (
-		review.completedAt === null ||
-		(review.status !== "COMPLETE" && review.status !== "PARTIAL")
-	) {
+function observationsOfReview(
+	review: ReturnType<typeof reviewsOf>[number],
+	practices: readonly CoursePractice[],
+	index: number,
+) {
+	const { completedAt } = review;
+	if (completedAt === null || (review.status !== "COMPLETE" && review.status !== "PARTIAL")) {
 		return [];
 	}
-	return coursePractices.flatMap((practice, position) => {
-		const featured = alexCardResults.get(`${review.id}/${practice.slug}`);
-		if (
-			featured === undefined &&
-			((index + position) % 3 === 0 || (!practice.active && index < 19))
-		) {
+	return practices.flatMap((practice, position) => {
+		if (practice.itemKind !== review.item.kind) {
 			return [];
 		}
-		const number = index * coursePractices.length + position;
-		const outcome = featured ?? courseOutcome(index, position);
-		const markedIncorrect = featured === undefined && outcome === "NOT_MET" && number % 13 === 1;
+		// A review of a pull request leaves some of its many practices out.
+		const leftOut = practice.itemKind === ITEM_KIND.pullRequest && (index + position) % 3 === 0;
+		const featured = alexCardResults.get(`${review.id}/${practice.slug}`);
+		if (featured === undefined && (leftOut || (!practice.active && index < 19))) {
+			return [];
+		}
+		const number = index * pullRequestPractices.length + position;
+		const earlyPage =
+			review.id === courseId(1, 49) && practice.slug === story.feedback.verify.practice.slug;
+		const outcome = earlyPage ? "NOT_MET" : (featured ?? courseOutcome(index, position));
+		let summary: string | undefined;
+		if (earlyPage) {
+			summary =
+				"The description says the query supports paging. It gives no steps for checking the second page.";
+		} else if (featured === "MET") {
+			summary =
+				"The description asks the reviewer to change the tenant name, wait for the cache to expire and check that the new name appears.";
+		} else if (review.id === courseId(1, 3011)) {
+			summary =
+				"The method compares the two archives by year and explains why the third archive was excluded.";
+		} else if (outcome === "NOT_MET") {
+			summary = practice.problem;
+		}
+		const markedIncorrect =
+			!earlyPage && featured === undefined && outcome === "NOT_MET" && number % 13 === 1;
 		return [
 			{
 				id: courseId(2, number),
 				reviewId: review.id,
 				practice,
 				outcome,
-				recordedAt: review.completedAt,
+				recordedAt: completedAt,
+				summary,
 				markedIncorrectAt: markedIncorrect ? minutesAgo(1).toISOString() : null,
 				problem:
 					outcome === "NOT_MET" ? { id: courseId(3, number), summary: practice.problem } : null,
 			},
 		];
 	});
-});
+}
 
 const withholdingReasons = [
 	"ITEM_MERGED",
@@ -365,28 +568,19 @@ const withholdingReasons = [
 	"RESULT_MARKED_INCORRECT",
 ] as const;
 
-function courseFeedbackState(index: number) {
-	if (index === 2 || index === 21) {
-		return "FAILED";
-	}
-	const slot = index % 24;
-	if (slot === 4) {
-		return "UNCONFIRMED";
-	}
-	if (slot === 8) {
-		return "READY";
-	}
-	if (slot === 11) {
-		return "REJECTED";
-	}
-	if (slot === 14) {
-		return "REPLACED";
-	}
-	return slot % 3 === 0 ? "WITHHELD" : "DELIVERED";
-}
+const feedbackStates = [
+	"DELIVERED",
+	"READY",
+	"DELIVERED",
+	"UNCONFIRMED",
+	"WITHHELD",
+	"FAILED",
+	"DELIVERED",
+	"REJECTED",
+] as const;
 
 function courseStopReason(
-	state: ReturnType<typeof courseFeedbackState>,
+	state: (typeof feedbackStates)[number],
 	index: number,
 ): FeedbackStopReason | null {
 	if (state === "UNCONFIRMED") {
@@ -397,48 +591,103 @@ function courseStopReason(
 		: null;
 }
 
-const courseFeedback = courseObservations
-	.filter(({ outcome }) => outcome === "MET" || outcome === "NOT_MET")
-	.flatMap((observation, index) => {
-		const featured = alexCardReviews.find(
-			({ card, evidence }) =>
-				card.practice.slug === observation.practice.slug &&
-				courseId(1, evidence[1]) === observation.reviewId,
-		);
-		if (featured === undefined && index % 5 === 4) {
-			return [];
+type CourseObservation = ReturnType<typeof observationsOf>[number];
+
+const judged = ({ outcome }: CourseObservation) => outcome === "MET" || outcome === "NOT_MET";
+
+/**
+ * Orbit composes feedback in batches. Each practice and state in a batch meets the review-count floor
+ * on its own day, so the calendar and its links show the same readings for any whole-day window.
+ */
+function courseFeedback(observations: readonly CourseObservation[]) {
+	const byPractice = new Map<CoursePractice, CourseObservation[]>();
+	for (const row of observations) {
+		if (
+			!judged(row) ||
+			!(
+				row.practice.itemKind === ITEM_KIND.pullRequest ||
+				row.practice.itemKind === ITEM_KIND.issue ||
+				row.practice.itemKind === ITEM_KIND.thread
+			)
+		) {
+			continue;
 		}
-		const state = featured === undefined ? courseFeedbackState(index) : "DELIVERED";
-		const scheduledDestination = (["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"] as const)[
-			Math.floor(index / 3) % 3
-		];
-		let destination = scheduledDestination ?? "PRACTICE_PAGE";
-		if (featured !== undefined) {
-			destination = "PRACTICE_PAGE";
-		} else if (state === "FAILED" || state === "UNCONFIRMED") {
-			destination = "ON_WORK";
+		const batch = byPractice.get(row.practice);
+		if (batch) {
+			batch.push(row);
+		} else {
+			byPractice.set(row.practice, [row]);
 		}
-		const stopReason = courseStopReason(state, index);
-		return [
-			{
-				id: featured?.card.id ?? courseId(4, index),
-				reviewId: observation.reviewId,
-				resultId: observation.id,
-				createdAt: observation.recordedAt,
-				deliveredAt:
-					state === "DELIVERED" || (state === "UNCONFIRMED" && index % 2 === 0)
-						? observation.recordedAt
-						: null,
-				destination,
-				state,
-				stopReason,
-				body:
-					featured?.card.body ??
-					observation.problem?.summary ??
-					"The evidence shows how this change follows the practice.",
-			} as const,
-		];
+	}
+	return [...byPractice].flatMap(([practice, rows], practiceIndex) => {
+		const onPullRequest = practice.itemKind === ITEM_KIND.pullRequest;
+		const ordered = rows.sort((left, right) => left.recordedAt.localeCompare(right.recordedAt));
+		const batches = Math.floor(ordered.length / SMALLEST_COUNT);
+		return Array.from({ length: batches }, (_, batch) => {
+			const first = batch * SMALLEST_COUNT;
+			const last = batch === batches - 1 ? ordered.length : first + SMALLEST_COUNT;
+			const selected = ordered.slice(first, last);
+			const createdAt = selected.at(-1)?.recordedAt ?? NOW.toISOString();
+			const newerBatch = batches - batch - 1;
+			const batchState = onPullRequest
+				? (feedbackStates[(practiceIndex + newerBatch) % feedbackStates.length] ?? "DELIVERED")
+				: "DELIVERED";
+			return selected.map((observation, index) => {
+				const featured = alexCardReviews.find(
+					({ card, evidence }) =>
+						card.practice.slug === observation.practice.slug &&
+						courseId(1, evidence[1]) === observation.reviewId,
+				);
+				const state = featured ? "DELIVERED" : batchState;
+				const at = featured
+					? new Date(Date.parse(observation.recordedAt) + 30_000).toISOString()
+					: createdAt;
+				const destination =
+					!featured &&
+					onPullRequest &&
+					(state === "FAILED" || state === "UNCONFIRMED" || index % 3 !== 0)
+						? "ON_WORK"
+						: "PRACTICE_PAGE";
+				return {
+					id: featured?.card.id ?? observation.id.replace(/^2/u, "4"),
+					reviewId: observation.reviewId,
+					resultId: observation.id,
+					createdAt: at,
+					deliveredAt:
+						state === "DELIVERED" || (state === "UNCONFIRMED" && index % 2 === 0) ? at : null,
+					destination,
+					state,
+					stopReason: courseStopReason(state, index),
+					body:
+						featured?.card.body ??
+						observation.problem?.summary ??
+						"The evidence shows how this work follows the practice.",
+				} as const;
+			});
+		}).flat();
 	});
+}
+
+const earlyDashboard = {
+	item: pullRequest(181, "Add pages to the list of alerts", dashboard),
+	person: story.people.alex,
+};
+const pullRequestReviews = reviewsOf(pullRequestWork, [...recentReviewDays, ...previousReviewDays])
+	.map((review, index) => (index === 49 ? { ...review, ...earlyDashboard } : review))
+	.sort(newestFirst);
+const pullRequestObservations = observationsOf(pullRequestReviews, pullRequestPractices);
+
+/** The first number of the reviews of other work in Orbit Labs; pull requests stay below it. */
+const OTHER = 100;
+const otherReviews = reviewsOf(
+	otherWork,
+	[1, 1, 2, 3, 4, 5, 8, 8, 10, 13, 15, 18, 22, 27, 32, 35, 39, 43, 47, 55],
+	OTHER,
+).sort(newestFirst);
+const otherObservations = observationsOf(otherReviews, otherPractices, OTHER);
+
+const byRecordedAt = (left: { recordedAt: string }, right: { recordedAt: string }) =>
+	right.recordedAt.localeCompare(left.recordedAt);
 
 /** Use these records to derive counts and lists for the same course. */
 export const orbitCourse = {
@@ -447,10 +696,10 @@ export const orbitCourse = {
 	teams: courseTeams,
 	groups: courseGroups,
 	practices: coursePractices,
-	work: courseWork,
-	reviews: courseReviews,
-	observations: courseObservations,
-	feedback: courseFeedback,
+	work: [...pullRequestWork, earlyDashboard, ...otherWork],
+	reviews: [...pullRequestReviews, ...otherReviews].sort(newestFirst),
+	observations: [...pullRequestObservations, ...otherObservations].sort(byRecordedAt),
+	feedback: courseFeedback([...pullRequestObservations, ...otherObservations]).sort(newestFirst),
 	models: { review: "GPT-4o mini", chat: "GPT-4o mini", sharedCapUsd: 100 },
 };
 
@@ -469,7 +718,7 @@ const alexReviewsById = new Map(
 export const orbitPersonalResults = orbitCourse.observations
 	.flatMap((observation) => {
 		const review = alexReviewsById.get(observation.reviewId);
-		return review === undefined || observation.recordedAt === null
+		return review === undefined
 			? []
 			: [{ ...observation, recordedAt: observation.recordedAt, review }];
 	})
@@ -491,7 +740,7 @@ function alexWorkFor(practice: string, number: number) {
 	const result = orbitCourse.observations.find(
 		({ reviewId, practice: checked }) => reviewId === review?.id && checked.slug === practice,
 	);
-	if (review === undefined || result === undefined || result.recordedAt === null) {
+	if (review === undefined || result === undefined) {
 		throw new Error(`Missing Orbit Labs result for ${practice} in review ${number}`);
 	}
 	return {
@@ -510,6 +759,10 @@ export const orbitPersonalFeedback = alexCardReviews.map(({ card, evidence, clea
 	}
 	return {
 		...card,
+		practice: {
+			...card.practice,
+			group: card.id === story.feedback.verify.id ? courseGroups.packaging : courseGroups.testing,
+		},
 		preparedAt: delivery.deliveredAt,
 		evidence: evidence.map((review) => alexWorkFor(card.practice.slug, review)),
 		cleanWork: cleanWork.map((review) => alexWorkFor(card.practice.slug, review)),
@@ -517,35 +770,73 @@ export const orbitPersonalFeedback = alexCardReviews.map(({ card, evidence, clea
 	};
 });
 
-/** An intentionally quiet workspace with one review and the practice it checked. */
-const harbourWork = {
-	item: pullRequest(11, "Add a link to the course calendar", "harbour-course/course-site"),
-	person: story.people.lea,
-};
-const harbourReview = {
-	...harbourWork,
-	id: courseId(1, 1000),
-	status: "COMPLETE",
-	origin: "REQUEST",
-	createdAt: daysAgo(5),
-	completedAt: minutesAgo(5 * 1440 - 4).toISOString(),
-} as const;
-export const harbourCourse = {
-	...story.workspaces.harbour,
-	groups: [courseGroups.packaging],
-	practices: [coursePractices[0]],
-	work: [harbourWork],
-	reviews: [harbourReview],
-	observations: [
+/** A workspace that has yet to connect a repository or start its first review. */
+export const harbourCourse = story.workspaces.harbour;
+
+/** A course whose work is of one kind only: nothing on its pages may speak of anything else. */
+function courseOfOneKind(
+	workspace: { slug: string; name: string },
+	work: readonly [CourseWork, ...CourseWork[]],
+	first: number,
+) {
+	const itemKind = work[0].item.kind;
+	const practices = otherPractices.filter((practice) => practice.itemKind === itemKind);
+	const reviews = reviewsOf(
+		work,
+		[1, 2, 2, 4, 6, 7, 9, 13, 16, 21, 26, 33, 38, 45, 52],
+		first,
+	).sort(newestFirst);
+	const observations = observationsOf(reviews, practices, first);
+	return {
+		...workspace,
+		people: [story.people.theo, ...new Map(work.map(({ person }) => [person.id, person])).values()],
+		groups: [...new Map(practices.map(({ group }) => [group.slug, group])).values()],
+		practices,
+		work,
+		reviews,
+		observations,
+		feedback: [],
+	};
+}
+
+/** Only boards, from Figma: its feedback stands in the plugin. */
+export const studioCourse = courseOfOneKind(
+	story.workspaces.studio,
+	[
 		{
-			id: courseId(2, 1000),
-			reviewId: harbourReview.id,
-			practice: coursePractices[0],
-			outcome: "MET",
-			recordedAt: harbourReview.completedAt,
-			markedIncorrectAt: null,
-			problem: null,
+			item: board("first-visit", "The first visit to the library", "Library"),
+			person: story.people.priya,
+		},
+		{ item: board("loan", "How a loan is extended", "Library"), person: story.people.sam },
+		{ item: board("signs", "Signs for the new station", "Station"), person: story.people.mina },
+		{
+			item: board("tickets", "Buying a ticket without an app", "Station"),
+			person: story.people.alex,
 		},
 	],
-	feedback: [],
-} as const;
+	2000,
+);
+
+/** Only documents, from Outline. Its reviews end with results, not with feedback. */
+export const seminarCourse = courseOfOneKind(
+	story.workspaces.seminar,
+	[
+		{
+			item: document("outline-mina", "Outline: noise in city schools", "Outlines"),
+			person: story.people.mina,
+		},
+		{
+			item: document("outline-jonas", "Outline: reading on small screens", "Outlines"),
+			person: story.people.jonas,
+		},
+		{
+			item: document("method-lea", "Method: whom we ask and why", "Methods"),
+			person: story.people.lea,
+		},
+		{
+			item: document("method-alex", "Method: comparing two archives", "Methods"),
+			person: story.people.alex,
+		},
+	],
+	3000,
+);

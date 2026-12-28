@@ -102,7 +102,7 @@ function JointLine({ kind, side }: { kind: Joint; side: "before" | "after" }) {
 }
 
 /** One place on the line, in an event or in a placeholder: the same width, the same stack. */
-const PLACE = "flex min-w-14 flex-1 flex-col items-center gap-1 text-center";
+const PLACE = "flex min-w-12 flex-1 flex-col items-center gap-1 text-center";
 
 /** The line through one place: its marker between the joints, which are drawn and never read. */
 function PlaceLine({ left, right, marker }: { left: Joint; right: Joint; marker: ReactNode }) {
@@ -319,7 +319,7 @@ export function FeedbackWorkTimeline({
 				{hasDivider && split === pieces.length && <FeedbackCreated right={tail} />}
 				{Array.from({ length: missing }, (_, index) => (
 					// The places the run still has to fill: drawn, not read, as the meter says it.
-					<div key={`missing ${index}`} aria-hidden className={PLACE}>
+					<div key={`missing ${index}`} aria-hidden className={cn(PLACE, "min-w-6")}>
 						<PlaceLine
 							left="missing"
 							right={index < missing - 1 ? "missing" : "none"}

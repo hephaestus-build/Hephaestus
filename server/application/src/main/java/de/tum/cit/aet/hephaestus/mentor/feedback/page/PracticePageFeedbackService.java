@@ -243,14 +243,14 @@ public class PracticePageFeedbackService {
     }
 
     private List<HomeFeedbackPreviewDTO> previews(
-            long workspaceId, long accountId, List<UUID> ids, @Nullable HomeFeedbackSearch.Matches matches) {
+            long workspaceId, long accountId, List<UUID> ids, HomeFeedbackSearch.@Nullable Matches matches) {
         if (ids.isEmpty()) return List.of();
         return resultVisibility.asOneRead(workspaceId, () -> {
             var rows = feedbackRepository.findShownByIds(ids, workspaceId).stream()
                     .filter(row -> eligible(row, accountId)
-                            || row.getDeveloperId() == accountId
+                            || (row.getDeveloperId() == accountId
                                     && row.getDestination() == FeedbackDestination.PRACTICE_PAGE
-                                    && row.getState() == FeedbackState.REPLACED)
+                                    && row.getState() == FeedbackState.REPLACED))
                     .toList();
             var pages = rows.stream()
                     .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE)
@@ -489,11 +489,10 @@ public class PracticePageFeedbackService {
         if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) {
             throw unknown(id);
         }
-        var owned = feedbackRepository.findShownByIds(List.of(id), workspaceId).stream()
-                .filter(row -> row.getDeveloperId() == accountId)
+        var owned = feedbackRepository.lockShownForRecipient(workspaceId, accountId, List.of(id)).stream()
                 .findFirst()
                 .orElseThrow(() -> unknown(id));
-        var rows = eligible(owned, accountId) ? lockedAsTheyStand(workspaceId, List.of(owned)) : List.<Feedback>of();
+        var rows = eligible(owned, accountId) ? List.of(owned) : List.<Feedback>of();
         var now = clock.instant();
         var card = resultVisibility.asOneRead(workspaceId, () -> ownCards(workspaceId, rows, now, true)).stream()
                 .findFirst()
@@ -537,10 +536,7 @@ public class PracticePageFeedbackService {
     public void markSeen(long workspaceId, Collection<UUID> ids) {
         long accountId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) return;
-        var owned = feedbackRepository.findShownByIds(ids, workspaceId).stream()
-                .filter(row -> eligible(row, accountId))
-                .toList();
-        var rows = lockedAsTheyStand(workspaceId, owned).stream()
+        var rows = feedbackRepository.lockShownForRecipient(workspaceId, accountId, ids).stream()
                 .filter(row -> eligible(row, accountId))
                 .toList();
         var now = clock.instant();

@@ -19,7 +19,12 @@ import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabula
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range-search";
+import {
+	dayAfterInstant,
+	dayStartInstant,
+	fromDayParam,
+	utcDayWindow,
+} from "@/lib/date-range-search";
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
@@ -97,6 +102,8 @@ const scope = {
 	selected: z.literal(true).optional().catch(undefined),
 	from: day,
 	to: day,
+	liveOnly: z.literal(true).optional().catch(undefined),
+	utcDates: z.literal(true).optional().catch(undefined),
 	groupSlug: multiValue,
 	practiceSlug: multiValue,
 	// The time order every list shares. The results list widens it with an ordering of its own.
@@ -156,10 +163,22 @@ export const reviewsSearchSchema = z
 		...scope,
 		status: enumValues(statusValues(REVIEW_STATUS_DEFS)),
 		kind: z.enum(["ITEM", "SCAN"]).optional().catch(undefined),
+		// Set by a figure of the queue card; the list shows it as a pill to remove.
 		queueState: z.enum(QUEUE_STATES).optional().catch(undefined),
+	})
+	.transform(canonicalDateRange);
+
+/** The overview applies none of the scope, but keeps it for the next tab. */
+export const overviewSearchSchema = z
+	.object({
+		...scope,
+		// The Practices table's own filters, apart from the scope the overview does not apply.
 		practicesGroup: multiValue,
 		showTurnedOff: z.literal(true).optional().catch(undefined),
+		// The default, "Needs attention first", is left out of the URL.
 		practicesSort: z.literal("BUSIEST").optional().catch(undefined),
+		// Kept as the list before had it; a link to a list carries only a time order (`carriedScope`).
+		order: z.enum(RESULT_SORTS).optional().catch(undefined),
 	})
 	.transform(canonicalDateRange);
 
@@ -194,7 +213,7 @@ export function onePracticeQuery(search: {
 
 export function scopeQuery(search: Partial<ScopeSource>) {
 	return {
-		...dateWindowQuery(search),
+		...(search.utcDates === true ? utcDayWindow(search) : dateWindowQuery(search)),
 		reviewId: search.reviewId,
 		practiceSlug: onePracticeQuery(search),
 		groupSlug: oneValue(search.groupSlug),
@@ -204,6 +223,7 @@ export function scopeQuery(search: Partial<ScopeSource>) {
 export function reviewTabCountsQuery(search: ReviewScope) {
 	return {
 		...scopeQuery(search),
+		...(search.liveOnly ? { liveOnly: true } : {}),
 		itemId: search.itemId,
 		itemKind: search.itemKind,
 		resultId: search.resultId,
@@ -220,7 +240,9 @@ export function reviewsQuery(
 		status: nonEmpty(search.status ?? []),
 		kind: search.kind,
 		queueState: search.queueState,
+		...(search.liveOnly ? { liveOnly: true } : {}),
 		itemId: search.itemId,
+		itemKind: search.itemKind,
 		sort: search.order,
 	};
 }

@@ -70,7 +70,7 @@ export const practicePageFeedback = orbitPersonalFeedback.map(
 		groupSlug: practice.group.slug,
 		whyItMatters: null,
 		whatGoodLooksLike: null,
-		evidence: evidence.map((source) => ({ ...source, summary: source.item.title })),
+		evidence: evidence.map((source) => ({ ...source, summary: source.item.title ?? null })),
 		preparedAt,
 		readAt: isNew ? null : preparedAt,
 		cleanNeeded,
@@ -85,7 +85,7 @@ export const practicePageFeedback = orbitPersonalFeedback.map(
 ) satisfies Wire<PracticePageFeedback>[];
 
 const results = orbitPersonalResults.map(
-	({ id, review, practice, outcome, recordedAt, problem, markedIncorrectAt }) =>
+	({ id, review, practice, outcome, recordedAt, problem, summary, markedIncorrectAt }) =>
 		({
 			id,
 			item: review.item,
@@ -97,7 +97,7 @@ const results = orbitPersonalResults.map(
 			outcome,
 			recordedAt,
 			markedIncorrectAt: markedIncorrectAt ?? undefined,
-			summary: problem?.summary,
+			summary,
 			problems: problem === null ? [] : [{ ...problem, severity: "MINOR" as const }],
 		}) satisfies Wire<ResultList>,
 );
@@ -305,29 +305,53 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 				unavailable: [],
 			} satisfies HomeActivity),
 		),
-		http.get("*/user/home/feedback", () =>
-			HttpResponse.json({
-				page: { content: student ? feedbackRows : [] },
+		http.get("*/user/home/feedback", ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			const practice = query.get("practice");
+			const since = query.get("preparedSince");
+			const workId = query.get("work");
+			const work = practicePageFeedback.flatMap((card) =>
+				card.evidence.map(({ item }) => ({ ...item, id: item.id.replace(/^pr-/u, "") })),
+			);
+			const matches = student
+				? feedbackRows.filter(
+						({ feedback }, index) =>
+							(practice === null || feedback.practiceSlug === practice) &&
+							(since === null || feedback.preparedAt >= since) &&
+							(workId === null ||
+								practicePageFeedback[index]?.evidence.some(
+									({ item }) => item.id === `pr-${workId}`,
+								) === true) &&
+							query.get("destination") !== "ON_WORK" &&
+							(!query.has("response") || query.get("response") === "UNANSWERED") &&
+							!query.has("respondedSince"),
+					)
+				: [];
+			return HttpResponse.json({
+				page: { content: query.get("view") === "CLOSED" ? [] : matches },
 				scopes: student
 					? [
 							{
 								workspace: orbit,
 								summary: {
-									open: feedbackRows.length,
+									open: matches.length,
 									closed: 0,
-									total: feedbackRows.length,
-									work: [],
+									total: matches.length,
+									work,
 									practices: feedbackRows.map(({ feedback }) => ({
 										slug: feedback.practiceSlug,
 										name: feedback.practice,
 									})),
+									selected: feedbackRows.find(
+										({ feedback }) => feedback.id === query.get("selected"),
+									)?.feedback,
 								},
 							},
 						]
 					: [],
 				unavailable: [],
-			} satisfies Wire<HomeFeedbackList>),
-		),
+			} satisfies Wire<HomeFeedbackList>);
+		}),
 		http.get("*/user/home/plans", () =>
 			HttpResponse.json({
 				plans: instanceAdmin

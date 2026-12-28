@@ -23,7 +23,6 @@ export const PRACTICE_DEFINITION_FIELDS = {
 	READS: { label: "Reads", key: "reads" },
 	REVIEWED_BY: { label: "Reviewed by", key: "reviewedBy" },
 	CRITERIA: { label: "Review criteria", key: "criteria" },
-	QUESTIONS: { label: "Questions", key: "questions" },
 	SCRIPT: { label: "Practice script", key: "script" },
 	SCAN: { label: "Repository reviews", key: "scan" },
 	LINE_NOTES: { label: "Line notes", key: "lineNotes" },
