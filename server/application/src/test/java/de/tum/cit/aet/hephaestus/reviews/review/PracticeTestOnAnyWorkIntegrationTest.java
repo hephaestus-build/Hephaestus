@@ -220,8 +220,10 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             next.set(transactions.write(() -> permission.askHeld(run(tried, trial))));
         });
         assertThat(next.get()).isEqualTo(new ReviewPermission.Later(WaitReason.PAUSED));
+        assertThat(jdbc.queryForMap("SELECT status,stop_reason FROM review WHERE id=?", trial))
+                .containsEntry("status", "CANCELLED").containsEntry("stop_reason", "AUTHORITY_CHANGED");
         assertThat(jdbc.queryForMap("SELECT state,reason FROM review_item WHERE review_id=?", trial))
-                .containsEntry("state", "WITHHELD").containsEntry("reason", "READINESS_REFUSED");
+                .containsEntry("state", "WITHHELD").containsEntry("reason", "NOT_RUN");
         assertThat(hasReport(trial)).isFalse();
     }
 

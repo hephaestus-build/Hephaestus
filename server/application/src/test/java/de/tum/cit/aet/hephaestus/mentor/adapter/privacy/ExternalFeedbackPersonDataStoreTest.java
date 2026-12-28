@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
@@ -63,7 +64,7 @@ class ExternalFeedbackPersonDataStoreTest {
                 mock(AccountMembershipWorkspaces.class),
                 mock(ItemIndexService.class),
                 List.of(),
-                mock(BoardReviewRequesters.class));
+                mock(BoardReviewRequesters.class), mock(RecordedScmWork.class));
         var store = new ExternalFeedbackPersonDataStore(
                 custody,
                 mock(PersonFeedbackAnswerRedaction.class),

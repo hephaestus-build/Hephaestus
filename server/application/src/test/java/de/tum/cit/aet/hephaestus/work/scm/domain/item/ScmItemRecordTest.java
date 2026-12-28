@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
@@ -51,7 +50,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -75,13 +73,11 @@ class ScmItemRecordTest extends BaseUnitTest {
     private final ScmRepositoryAccess access = mock(ScmRepositoryAccess.class);
     private final ScmGitTree tree = mock(ScmGitTree.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
-    private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmWorkLookup workLookup = mock(ScmWorkLookup.class);
     private final ScmItemService service = new ScmItemService(
                 mock(PersonDataCopyRecorder.class),
             items,
             access,
-            repositories,
             workLookup,
             mock(IssueEvidenceVersion.class),
             tree,
@@ -111,7 +107,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         Files.createDirectories(staging.resolve("src"));
         Files.write(staging.resolve("src/a.ts"), bytes);
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY)).thenReturn(holder);
-        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        when(access.require(3L)).thenReturn(repository);
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
@@ -171,7 +167,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         Files.createDirectories(staging.resolve("src"));
         Files.write(staging.resolve("src/a.ts"), bytes);
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY)).thenReturn(holder);
-        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        when(access.require(3L)).thenReturn(repository);
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
@@ -243,7 +239,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
                 .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
-        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        when(access.require(3L)).thenReturn(repository);
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
@@ -286,7 +282,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setNameWithOwner("owner/repository");
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
                 .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
-        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        when(access.require(3L)).thenReturn(repository);
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         var key = new RepositoryKey(1, 3);
         when(access.remote(1, repository))
@@ -344,7 +340,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         var source = service;
         assertThat(source.record(pinned, Map.of(path, mapper.writeValueAsBytes(record))))
                 .isEqualTo(record);
-        verifyNoInteractions(items, repositories, workLookup);
+        verifyNoInteractions(items, access, workLookup);
     }
 
     /**
@@ -357,7 +353,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         var repository = new Repository();
         repository.setId(3L);
         repository.setNameWithOwner("owner/repository");
-        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        when(access.require(3L)).thenReturn(repository);
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
@@ -386,7 +382,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
         }
-        verifyNoInteractions(items, repositories, workLookup);
+        verifyNoInteractions(items, access, workLookup);
     }
 
     @ParameterizedTest

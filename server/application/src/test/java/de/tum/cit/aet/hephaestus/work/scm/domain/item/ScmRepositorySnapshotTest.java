@@ -9,12 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
@@ -24,7 +22,6 @@ class ScmRepositorySnapshotTest extends BaseUnitTest {
     @ValueSource(strings = {"main", "release/1.0"})
     void shouldExposeTheActualDefaultBranchAlongsideThePinnedCommit(String branch) {
         var items = mock(ScmItemAccess.class);
-        var rows = mock(RepositoryRepository.class);
         var access = mock(ScmRepositoryAccess.class);
         var tree = mock(ScmGitTree.class);
         var ref = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null);
@@ -34,7 +31,7 @@ class ScmRepositorySnapshotTest extends BaseUnitTest {
         repository.setNameWithOwner("owner/repository");
         var key = new RepositoryKey(1, 3);
         when(items.require(ref)).thenReturn(ref);
-        when(rows.findById(3L)).thenReturn(Optional.of(repository));
+        when(access.require(3L)).thenReturn(repository);
         when(access.authorize(1, repository))
                 .thenReturn(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L));
         var remote =
@@ -47,7 +44,6 @@ class ScmRepositorySnapshotTest extends BaseUnitTest {
                 mock(PersonDataCopyRecorder.class),
                 items,
                 access,
-                rows,
                 mock(ScmWorkLookup.class),
                 mock(IssueEvidenceVersion.class),
                 tree,

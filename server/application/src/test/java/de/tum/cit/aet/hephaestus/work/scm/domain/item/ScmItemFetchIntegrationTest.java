@@ -354,7 +354,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 mock(PersonDataCopyRecorder.class),
                 items,
                 access,
-                repositories,
                 workLookup,
                 issueVersions,
                 tree,

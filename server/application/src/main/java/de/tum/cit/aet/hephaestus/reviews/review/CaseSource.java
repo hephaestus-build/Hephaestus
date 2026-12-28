@@ -37,22 +37,24 @@ class CaseSource {
                 .collect(Collectors.toSet());
         if (!present.equals(deps.discussion())) return Access.DISCUSSION_CHANGED;
         if (suppression == SourceSuppression.ATTRIBUTION_UNKNOWN) return Access.PAUSED;
-        return permission(item);
+        return permission(item, true);
     }
 
-    /** A trial of a pinned tree skips freshness checks. Shared writing also needs continuing consent. */
+    /** A trial of a pinned tree skips freshness checks. Ordinary reviews check their sources at practice start. */
     Access live(Review review) {
         var kind = new ItemKind(review.getItemKind());
         if (kind.isCapturedWork()
                 || (kind.isRepositoryWork() && (review.getKind() != ReviewKind.TRIAL || !items.isScanScope(kind))))
             return Access.AVAILABLE;
         return items.find(review.getWorkspaceId(), review.getItemId())
-                .map(this::permission)
+                .map(item -> permission(item, review.getKind() == ReviewKind.TRIAL))
                 .orElse(Access.ENDED);
     }
 
-    private Access permission(ItemRef item) {
-        if (items.toolPaused(item) || items.refusedForNow(item)) return Access.PAUSED;
+    private Access permission(ItemRef item, boolean trial) {
+        if (items.toolPaused(item)) return Access.PAUSED;
+        if (!trial) return Access.AVAILABLE;
+        if (items.refusedForNow(item)) return Access.PAUSED;
         var source = permissions.stream()
                 .filter(p -> p.kinds().contains(item.kind()))
                 .toList();

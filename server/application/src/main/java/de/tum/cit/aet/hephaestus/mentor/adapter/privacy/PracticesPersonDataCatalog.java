@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
@@ -37,7 +36,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -260,7 +258,6 @@ public class PracticesPersonDataCatalog
     private final PersonConversationReplies replies;
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
-    private final RecordedScmWork work;
     private final ScanReferenceErasure reports;
     private final FeedbackResultErasure lateFeedback;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
@@ -336,33 +333,7 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "created_by_account_id=NULL",
                                 400),
-                        // A trial that read the person's work, or evidence derived from their copies, loses its
-                        // report: the report cites that work (ADR 0118), so a person whom a copy only names counts too.
-                        // Its memberships go with the review_item store.
-                        // The report holds every developer's outcome, so a person export names the trial without it.
-                        new CopyingPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "trial",
-                                "review",
-                                "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
-                                        + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
-                                        + " AND (m.detail->>'developerId'=CAST(:account AS text) OR "
-                                        + NAMED_THE_PERSON + " OR EXISTS(SELECT 1 FROM jsonb_array_elements_text("
-                                        + "m.detail->'custody'->'repositoryIds') repo WHERE repo.value::bigint=ANY(:repositories))))",
-                                "id,workspace_id,status,created_at,completed_at",
-                                "id,workspace_id",
-                                "report=NULL",
-                                -181) {
-                            @Override
-                            public PersonDataSelection select(PersonScope person) {
-                                var parameters = bindings(person);
-                                parameters.put("repositories", new SqlArrayValue("bigint",
-                                        work.commitRepositoriesOf(person).toArray()));
-                                return selectUsing(parameters);
-                            }
-                        },
+                        trials(),
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -729,6 +700,32 @@ public class PracticesPersonDataCatalog
                 .stream()
                 .map(store -> (PersonDataContributor) new CapturedPersonDataContributor(store, bindings, jdbc, mapper))
                 .toList();
+    }
+
+    private JdbcPersonDataStore trials() {
+        // A trial that read the person's work, or evidence derived from their copies, loses its
+        // report: the report cites that work (ADR 0118), so a person whom a copy only names counts too.
+        // Its memberships go with the review_item store.
+        // The report holds every developer's outcome, so a person export names the trial without it.
+        return new JdbcPersonDataStore(
+                jdbc,
+                mapper,
+                "trial",
+                "review",
+                "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
+                        + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
+                        + " AND (m.detail->>'developerId'=CAST(:account AS text) OR "
+                        + NAMED_THE_PERSON + " OR EXISTS(SELECT 1 FROM jsonb_array_elements_text("
+                        + "m.detail->'custody'->'repositoryIds') repo WHERE repo.value::bigint=ANY(:repositories))))",
+                "id,workspace_id,status,created_at,completed_at",
+                "id,workspace_id",
+                "report=NULL",
+                -181) {
+            @Override
+            public PersonDataSelection select(PersonScope person) {
+                return selectUsing(bindings.forTrials(person, PracticesPersonDataCatalog.this.mapper));
+            }
+        };
     }
 
     private static Map<Long, Set<UUID>> byWorkspace(PersonDataSelection selection) {

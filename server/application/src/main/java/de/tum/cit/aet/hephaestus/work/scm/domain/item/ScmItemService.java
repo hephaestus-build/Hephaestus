@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -81,7 +80,6 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     private final PersonDataCopyRecorder personCopies;
     private final ScmItemAccess items;
     private final ScmRepositoryAccess repositories;
-    private final RepositoryRepository repositoryRows;
     private final ScmWorkLookup workLookup;
     /**
      * The pinned snapshot of an issue, a pull request or a review, once per read-only snapshot: a fingerprint read pins
@@ -158,7 +156,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         if (work.getDeleted()) throw gone();
         Long repositoryId = work.getRepositoryId();
         if (repositoryId == null) throw gone();
-        authorize(item, repositoryRows.findById(repositoryId).orElseThrow(ScmItemService::gone));
+        authorize(item, repositories.require(repositoryId));
         String base = objectId(work.getBaseRefOid());
         String head = objectId(work.getHeadRefOid());
         String title = title(work.getTitle());
@@ -409,7 +407,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
 
     private ItemSnapshot repository(ItemRef item, @Nullable ItemVersion requested) {
         Repository repository =
-                repositoryRows.findById(Objects.requireNonNull(item.sourceId())).orElseThrow(ScmItemService::gone);
+                repositories.require(Objects.requireNonNull(item.sourceId()));
         WorkspaceConnectionRef integration = repositories.authorize(item.workspaceId(), repository);
         var key = repositories.remote(item.workspaceId(), repository).key();
         if (requested == null && repository.getDefaultBranch() == null) throw versionUnavailable();
@@ -447,9 +445,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                                 Objects.requireNonNull(
                                         requested.baseVersion(), "File version has no repository version"),
                                 null));
-        Repository repository = repositoryRows
-                .findById(Objects.requireNonNull(parent.sourceId()))
-                .orElseThrow(ScmItemService::gone);
+        Repository repository = repositories.require(Objects.requireNonNull(parent.sourceId()));
         var key = repositories.remote(item.workspaceId(), repository).key();
         var inventory = tree.inventory(key, holder.version().value());
         var file = inventory.stream()
@@ -622,9 +618,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         ItemRef holder = pinned.item().kind().equals(ScmItemEvents.FILE)
                 ? items.parent(pinned.item(), ScmItemEvents.REPOSITORY)
                 : pinned.item();
-        Repository repository = repositoryRows
-                .findById(Objects.requireNonNull(holder.sourceId()))
-                .orElseThrow(ScmItemService::gone);
+        Repository repository = repositories.require(Objects.requireNonNull(holder.sourceId()));
         long repositoryId = Objects.requireNonNull(repository.getId());
         CapturedReferences.repository(repositoryId);
         personCopies.recordRepository(repositoryId);

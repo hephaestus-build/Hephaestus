@@ -82,6 +82,10 @@ public class ScmRepositoryAccess {
         return kind.equals(ScmItemEvents.REPOSITORY) || kind.equals(ScmItemEvents.FILE);
     }
 
+    Repository require(long repositoryId) {
+        return repositories.findById(repositoryId).orElseThrow(ScmItemService::gone);
+    }
+
     /** The mirror that a repository or a file item reads, behind the item checks that its pin makes first. */
     public Remote remote(ItemRef item) {
         if (!readsMirror(item.kind())) throw new IllegalArgumentException("Work reads no repository mirror");
@@ -90,7 +94,7 @@ public class ScmRepositoryAccess {
         if (file ? item.path() == null : item.sourceId() == null) throw ScmItemAccess.invisible();
         ItemRef holder = file ? items.parent(item, ScmItemEvents.REPOSITORY) : item;
         Repository repository =
-                repositories.findById(Objects.requireNonNull(holder.sourceId())).orElseThrow(ScmItemService::gone);
+                require(Objects.requireNonNull(holder.sourceId()));
         return remote(item.workspaceId(), repository);
     }
 

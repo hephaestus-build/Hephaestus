@@ -78,8 +78,8 @@ public class SlackPersonErasureService {
     }
 
     /**
-     * Erases channel-ingestion data only. Slack user id handles unlinked users; account id additionally erases
-     * derived conversation feedback for linked users.
+     * The Slack identity selects messages and trials that copied them, also for an unlinked person.
+     * A linked account also selects the conversation feedback about them.
      */
     @Transactional
     public void erasePerson(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
@@ -97,10 +97,9 @@ public class SlackPersonErasureService {
                         .map(provider -> new PersonIdentity(provider, slackUserId, team)));
     }
 
-    private int eraseResults(long workspaceId, @Nullable Long accountId, @Nullable PersonIdentity subject) {
-        var copied = subject == null ? null : new PersonCopyIdentity(
+    private static @Nullable PersonCopyIdentity copied(@Nullable PersonIdentity subject) {
+        return subject == null ? null : new PersonCopyIdentity(
                 "SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL, subject.subject(), subject.teamId());
-        return conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, accountId, copied);
     }
 
     private void erasePersonInternal(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
@@ -117,7 +116,7 @@ public class SlackPersonErasureService {
         boolean later = false;
         if (accountId != null || subject != null) {
             if (contextFence.tryExclude(workspaceId)) {
-                derived = eraseResults(workspaceId, accountId, subject);
+                derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, accountId, copied(subject));
             } else {
                 later = true;
                 events.publishEvent(new OptOutResultErasure(workspaceId, accountId, subject));
@@ -153,7 +152,7 @@ public class SlackPersonErasureService {
         long workspaceId = event.workspaceId();
         contextFence.exclude(List.of(workspaceId));
         PersonIdentity subject = event.subjectIdentity();
-        int derived = eraseResults(workspaceId, event.accountId(), subject);
+        int derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, event.accountId(), copied(subject));
         Long current = subject == null
                 ? null
                 : identities
@@ -161,7 +160,7 @@ public class SlackPersonErasureService {
                         .filter(account -> !account.equals(event.accountId()))
                         .orElse(null);
         if (current != null)
-            derived += eraseResults(workspaceId, current, null);
+            derived += conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, current, null);
         log.info(
                 "Slack person erasure of derived results: workspace={} account={} currentAccount={} → derivedRows={}",
                 workspaceId,
