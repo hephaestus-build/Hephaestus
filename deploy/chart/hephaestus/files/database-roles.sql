@@ -162,6 +162,11 @@ SELECT format('GRANT EXECUTE ON ROUTINE %s TO hephaestus_app', p.oid::regprocedu
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public' AND p.proowner = 'hephaestus_owner'::regrole
   AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e') \gexec
+-- The model charge functions run only as triggers.
+SELECT 'REVOKE EXECUTE ON FUNCTION public.llm_record_charges() FROM hephaestus_app'
+WHERE to_regprocedure('public.llm_record_charges()') IS NOT NULL \gexec
+SELECT 'REVOKE EXECUTE ON FUNCTION public.llm_adjust_charges() FROM hephaestus_app'
+WHERE to_regprocedure('public.llm_adjust_charges()') IS NOT NULL \gexec
 ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO hephaestus_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA public
