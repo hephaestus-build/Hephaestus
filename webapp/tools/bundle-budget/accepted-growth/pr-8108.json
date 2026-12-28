@@ -49,18 +49,6 @@
 			"reason": "A new page: a member sees which practices Hephaestus checked in a review and where the feedback went."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/index.tsx?tsr-split=component",
-			"growthBytes": 1297,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
-			"reason": "The page forgets reads that the member may no longer see, and reads the reviews of a version again while one runs."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
-			"growthBytes": 2167,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
-			"reason": "The page shows the state of a review, forgets reads that the member may no longer see, and reads the review again while it runs."
-		},
-		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
 			"growthBytes": 1104,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",

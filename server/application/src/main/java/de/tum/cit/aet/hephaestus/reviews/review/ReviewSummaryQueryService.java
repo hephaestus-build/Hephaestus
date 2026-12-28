@@ -78,9 +78,7 @@ public class ReviewSummaryQueryService {
     /** A trial is private to its requester. A saved trial also needs continuing access to its case. */
     public Review requireForTrialReader(long ws, UUID id, long accountId) {
         var review = require(ws, id);
-        if (review.isTrialOfAnother(accountId)
-                || !BoardAudience.shown(review)
-                || (review.isSavedTrial() && !saved.available(ws, id)))
+        if (review.isTrialOfAnother(accountId) || (review.isSavedTrial() && !saved.available(ws, id)))
             throw new EntityNotFoundException("Review", id.toString());
         return review;
     }

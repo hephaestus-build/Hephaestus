@@ -59,8 +59,8 @@ class TeamProjectsRemovalMigrationTest {
                 WHERE p.workspace_id = 979800 AND p.id = 979801 ORDER BY v.number
                 """))
                 .containsExactly(
-                        "design.board 1 3.3.0 design.work.elements ebb6829ddacd082bc58516a7889afdb5c2b04935e00e3f69a7d83d2de562732e",
-                        "design.board 2 3.3.0 design.work.elements ebb6829ddacd082bc58516a7889afdb5c2b04935e00e3f69a7d83d2de562732e");
+                        "design.board 1 3.3.0 design.work.elements cc4cd92882cbfcd2cb46e6073133b3d92b079ac39ec811cc46a140d4a6d72593",
+                        "design.board 2 3.3.0 design.work.elements cc4cd92882cbfcd2cb46e6073133b3d92b079ac39ec811cc46a140d4a6d72593");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT id FROM workflow_version WHERE workspace_id = 979800 AND files::text LIKE '%team.board%'
                 """)).isEmpty();

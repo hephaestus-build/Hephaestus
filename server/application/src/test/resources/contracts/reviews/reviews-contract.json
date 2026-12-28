@@ -965,7 +965,8 @@
           "status": "CANCELLED",
           "stopping": false,
           "practices": []
-        }
+        },
+        "linkedIssueNotes": []
       }
     }
   },

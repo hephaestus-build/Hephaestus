@@ -211,8 +211,15 @@ BEGIN
     IF teams AND to_regclass('public.calibration_capture') IS NOT NULL THEN
         PERFORM pg_temp.put('workflow_version', base || jsonb_build_object('id', 979801, 'workflow_key', 'board-check',
             'version', 1, 'digest', repeat('a',64), 'files',
-            jsonb_build_object('workflow.json', '{"practices":{"board-check":{"itemKind":"team.board"}}}',
-                'workflow.ts', 'export const source = "team.work.elements";')));
+            jsonb_build_object('workflow.json', '{"format":"hephaestus.workflow/1","name":"Board check","runsTogether":false,"steps":[{"name":"read","kind":"READ","label":"Read the board"},{"name":"check","kind":"AGENT","label":"Check the practice"}],"practices":{"board-check":{"itemKind":"team.board","modelPurposes":["review-agent"]}}}',
+                'workflow.ts', $workflow$import { defineWorkflow } from "@hephaestus/practice-scripts";
+import { team } from "@hephaestus/practice-scripts/team";
+export default defineWorkflow(async (ctx) => {
+    await ctx.each(ctx.assignments, async (assignment) => {
+        await ctx.read("read", assignment, async (from) => (await team(from).elements()).length);
+        await ctx.review("check", assignment);
+    });
+});$workflow$)));
         UPDATE public.practice_version SET workflow_version_id = 979801, workflow_practice_key = 'board-check'
             WHERE id = 979801;
         PERFORM pg_temp.put('practice_version', base || jsonb_build_object(

@@ -299,7 +299,7 @@ export function ReviewLevel({
 						facts={technicalFacts(workspaceSlug, review)}
 						foldKey={levelFoldKey("review", "technical")}
 					>
-						{review.audience !== "PERSONAL" && (
+						{review.audience === "OPERATIONAL" && (
 							<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
 						)}
 						<GeneratedPaths review={review} />
