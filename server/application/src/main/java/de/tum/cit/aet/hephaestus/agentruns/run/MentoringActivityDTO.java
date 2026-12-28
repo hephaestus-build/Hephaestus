@@ -34,6 +34,7 @@ public record MentoringActivityDTO(
             @NonNull Instant day,
             @NonNull String operation,
             @Nullable String outcome,
+            @NonNull String state,
             @NonNull Long amount,
             @NonNull Long retried,
             @Nullable Double waiting,

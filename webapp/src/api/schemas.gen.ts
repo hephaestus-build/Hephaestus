@@ -27323,6 +27323,9 @@ export const WorkspaceOverviewSchema = {
 		firstReviewAvailable: {
 			type: "boolean",
 		},
+		hasRuns: {
+			type: "boolean",
+		},
 		integrations: {
 			$ref: "#/components/schemas/OverviewIntegrationState",
 		},
@@ -27521,12 +27524,15 @@ export const WorkspaceRunDaySchema = {
 			type: "integer",
 			format: "int64",
 		},
+		state: {
+			type: "string",
+		},
 		waiting: {
 			type: "number",
 			format: "double",
 		},
 	},
-	required: ["amount", "day", "operation", "retried"],
+	required: ["amount", "day", "operation", "retried", "state"],
 } as const;
 
 export const WorkspaceRunOperationSchema = {

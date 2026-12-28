@@ -86,7 +86,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                WHEN a.kind IN ('TURN','ANSWER') THEN 'TURN'
                WHEN a.kind IN ('REVIEW_COMPOSE','FEEDBACK') THEN 'FEEDBACK'
                WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation,
-          a.stop_reason AS outcome, COUNT(*) AS amount,
+          a.stop_reason AS outcome, a.state, COUNT(*) AS amount,
           COUNT(*) FILTER (WHERE a.lease_epoch>1) AS retried,
           SUM(EXTRACT(EPOCH FROM a.started_at-a.created_at)) AS waiting,
           SUM(EXTRACT(EPOCH FROM a.ended_at-a.started_at)) AS elapsed,
@@ -98,7 +98,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                 WHERE e.workspace_id=a.workspace_id AND e.run_id=a.id AND e.review_id IS NOT NULL LIMIT 1) END)
         WHERE a.workspace_id=:ws AND a.kind IN ('REVIEW','REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK')
           AND a.created_at>=:start AND a.created_at<:end
-        GROUP BY 1,2,3 ORDER BY 1,2,3
+        GROUP BY 1,2,3,4 ORDER BY 1,2,3,4
         """, nativeQuery = true)
     List<RunDay> runDays(long ws, Instant start, Instant end);
 
@@ -109,6 +109,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
         @Nullable
         String getOutcome();
+
+        String getState();
 
         long getAmount();
 

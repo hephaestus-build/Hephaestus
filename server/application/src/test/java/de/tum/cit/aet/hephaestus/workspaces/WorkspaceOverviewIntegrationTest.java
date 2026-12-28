@@ -92,6 +92,8 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .expectBody()
                 .jsonPath("$.turns")
                 .isEqualTo(2)
+                .jsonPath("$.days[0].state")
+                .isEqualTo("QUEUED")
                 .jsonPath("$.days[0].amount")
                 .isEqualTo(2)
                 .jsonPath("$.active.length()")

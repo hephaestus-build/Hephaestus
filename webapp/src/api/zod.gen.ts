@@ -9801,6 +9801,7 @@ export const zWorkspaceOverview = z.object({
 	commentDelivery: zOverviewCommentDelivery.optional(),
 	feedback: zOverviewFeedbackState.optional(),
 	firstReviewAvailable: z.boolean().optional(),
+	hasRuns: z.boolean().optional(),
 	integrations: zOverviewIntegrationState.optional(),
 	models: zOverviewModelState.optional(),
 	practiceUpdates: zOverviewPracticeUpdates.optional(),
@@ -9895,6 +9896,7 @@ export const zWorkspaceRunDay = z.object({
 	outcome: z.string().optional(),
 	response: z.number().optional(),
 	retried: z.int(),
+	state: z.string(),
 	waiting: z.number().optional(),
 });
 

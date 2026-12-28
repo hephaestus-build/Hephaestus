@@ -40,6 +40,7 @@ export const Measured = meta.story({
 				{
 					day: model.day,
 					operation: "REVIEW",
+					state: "ENDED",
 					outcome: "COMPLETED",
 					amount: 6,
 					retried: 1,

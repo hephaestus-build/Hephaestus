@@ -84,6 +84,7 @@ export const InProgress = meta.story({
 						day: new Date(`${asOf.toISOString().slice(0, 10)}T00:00:00Z`),
 						amount: 1,
 						operation: "TURN",
+						state: "LEASED",
 						retried: 0,
 					},
 				],

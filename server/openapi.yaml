@@ -48139,6 +48139,8 @@ components:
           $ref: "#/components/schemas/OverviewFeedbackState"
         firstReviewAvailable:
           type: boolean
+        hasRuns:
+          type: boolean
         integrations:
           $ref: "#/components/schemas/OverviewIntegrationState"
         models:
@@ -48295,6 +48297,8 @@ components:
         retried:
           type: integer
           format: int64
+        state:
+          type: string
         waiting:
           type: number
           format: double
@@ -48303,6 +48307,7 @@ components:
       - day
       - operation
       - retried
+      - state
     WorkspaceRunOperation:
       type: string
       enum:

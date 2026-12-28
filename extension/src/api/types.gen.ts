@@ -13001,6 +13001,7 @@ export type WorkspaceOverview = {
 	commentDelivery?: OverviewCommentDelivery;
 	feedback?: OverviewFeedbackState;
 	firstReviewAvailable?: boolean;
+	hasRuns?: boolean;
 	integrations?: OverviewIntegrationState;
 	models?: OverviewModelState;
 	practiceUpdates?: OverviewPracticeUpdates;
@@ -13094,6 +13095,7 @@ export type WorkspaceRunDay = {
 	outcome?: string;
 	response?: number;
 	retried: number;
+	state: string;
 	waiting?: number;
 };
 

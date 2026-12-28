@@ -36,6 +36,7 @@ const meta = preview.meta({
 					{
 						day: practiceReviewOverview.from,
 						operation: "TURN",
+						state: "ENDED",
 						outcome: "COMPLETED",
 						amount: 21,
 						elapsed: 132,

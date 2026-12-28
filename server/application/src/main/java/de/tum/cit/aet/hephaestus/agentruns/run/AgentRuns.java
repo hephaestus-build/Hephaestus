@@ -76,6 +76,7 @@ public class AgentRuns {
                         row.getDay(),
                         row.getOperation(),
                         row.getOutcome(),
+                        row.getState(),
                         row.getAmount(),
                         row.getRetried(),
                         row.getWaiting(),
