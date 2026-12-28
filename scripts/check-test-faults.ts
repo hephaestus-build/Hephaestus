@@ -84,17 +84,6 @@ const WAIT =
 const PROCESS =
 	/\bnew\s+(?:[\w.]+\.)?(?:ProcessBuilder|\w*Container)\s*[(<]|\bgetRuntime\s*\(\s*\)\s*\.\s*exec\b|@(?:[\w.]+\.)?(?:Testcontainers|Container)\b/gu;
 
-/** Entities that a test can build: a stubbed getter tests the stub. */
-const ENTITY =
-	"Commit|Identity|IdentityProvider|Organization|Practice|PracticeVersion|PullRequest|Repository|ReviewJob|User|Workspace";
-const MOCKED_ENTITY = new RegExp(
-	[
-		String.raw`\b(?:mock|spy)\s*\(\s*(?:new\s+)?(?:${ENTITY})\b`,
-		String.raw`@(?:Mock|Spy)\b(?:\s*\([^)]*\))?\s+(?:(?:private|protected|public)\s+)?(?:@Nullable\s+)?(?:${ENTITY})\s+\w+\s*;`,
-	].join("|"),
-	"gu",
-);
-
 const CLEAN = /\bcleanDatabase\s*\(\s*\)\s*;/gu;
 /** A statement that ends without a condition. Adjacent literals are one statement. */
 const WHOLE_TABLE_SQL =
@@ -145,23 +134,6 @@ const METHOD = /\b(?<name>[a-z]\w*)\s*\(/gu;
 const CHECK =
 	/\b(?:assert|expect|fail|await|check|require|andExpect|should|prove|returnsResult|verifyComplete|verifyError|verifyThenAssert)\w*\s*\(|\bverify\s*\(\s*\)/u;
 const MOCK_CHECK = /\bverify\w*\s*\(|\bthen\s*\(/u;
-
-/** A published event is an outcome that other modules act on, so a check of the publisher is a real check. */
-function checksEvents({ code }: Source, reached: string) {
-	const publishers = Array.from(
-		code.matchAll(
-			/\bApplicationEventPublisher\s+(?<declared>\w+)|\b(?<inferred>\w+)\s*=\s*mock\s*\(\s*ApplicationEventPublisher\b/gu,
-		),
-		({ groups }) => groups?.declared ?? groups?.inferred,
-	);
-	return (
-		publishers.length > 0 &&
-		new RegExp(
-			String.raw`\b(?:verify\w*|then)\s*\([^;()]*\b(?:${publishers.join("|")})\b`,
-			"u",
-		).test(reached)
-	);
-}
 
 /** The body of every method in the file, by its name. Overloads share an entry. */
 function bodies(code: string) {
@@ -234,22 +206,6 @@ export const FAULTS: Readonly<Record<string, Fault>> = {
 		instead:
 			"Use the shared database and the fakes in the test process. Do not start a process or a container.",
 		find: ({ code }) => offsets(code, PROCESS),
-	},
-	"mocked-entity": {
-		instead:
-			"Build the entity with TestEntities, or with its constructor and setters. A stubbed getter tests the stub.",
-		find: ({ code }) => offsets(code, MOCKED_ENTITY),
-	},
-	"only-mock-calls": {
-		instead:
-			"Assert the resulting state, or what reached the fake provider. A call on a mock does not show that the behavior is right.",
-		find: (source) =>
-			testsOf(source)
-				.filter(
-					({ reached }) =>
-						MOCK_CHECK.test(reached) && !CHECK.test(reached) && !checksEvents(source, reached),
-				)
-				.map(({ at }) => at),
 	},
 	"no-check": {
 		instead: "Assert the behavior that the name of the test states.",

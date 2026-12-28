@@ -12,6 +12,8 @@
 
 **Relates to:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md)
 
+The execution details below are historical. See the [practice review pipeline](../contributor/practice-review-pipeline.mdx) for the current stages. [ADR 0193](0193-reviews-judges-the-mentor-speaks-and-delivery-acts.md) records the ownership of results, messages and delivery.
+
 ## Context
 
 Four ADRs described the way from an item change to delivered feedback. ADR 0069 alone had 974 lines and eight updates.

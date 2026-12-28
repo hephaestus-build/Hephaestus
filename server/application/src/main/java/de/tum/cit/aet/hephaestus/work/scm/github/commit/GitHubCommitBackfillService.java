@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -75,7 +75,7 @@ public class GitHubCommitBackfillService {
                 key,
                 shas -> commitRepository.findGitDetailsCapturedShas(repoId, shas),
                 info -> outcomes.merge(
-                        persister.persist(info, repository, origin, EventAttempt.none()), 1, Integer::sum));
+                        persister.persist(info, repository, origin, EventSteps.untracked()), 1, Integer::sum));
         if (outcomes.getOrDefault(Outcome.FAILED, 0) > 0) {
             throw new IllegalStateException("Commit capture failed for one or more commits");
         }

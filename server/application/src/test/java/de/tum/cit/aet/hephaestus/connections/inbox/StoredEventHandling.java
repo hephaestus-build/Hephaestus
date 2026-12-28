@@ -1,7 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -18,7 +27,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import tools.jackson.databind.JsonNode;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
@@ -28,45 +38,73 @@ public final class StoredEventHandling {
     private StoredEventHandling() {}
 
     /** A handler of {@code key} that does the {@code work} of a test. */
-    static ProviderEventHandler<JsonNode> handler(EventTypeKey key, Consumer<EventAttempt> work) {
-        return new ProviderEventHandler<>() {
+    static EventHandler handler(EventTypeKey key, Consumer<EventSteps> work) {
+        return new EventHandler() {
             @Override
-            public EventTypeKey key() {
-                return key;
+            public String tool() {
+                return key.kind().path();
             }
 
             @Override
-            public Class<JsonNode> payloadType() {
-                return JsonNode.class;
+            public String eventName() {
+                return key.eventType();
             }
 
             @Override
-            public void handle(JsonNode payload, EventAttempt attempt) {
+            public Answer handle(Event delivery, EventSteps attempt) {
                 work.accept(attempt);
+                return new Answer.Done();
             }
         };
     }
 
+    /** Dispatches a delivery without recording its steps or settling a row. */
+    public static void dispatchWithoutStore(
+            EventHandler handler, ProviderEvent event, TransactionTemplate transactions) {
+        // An unstored delivery has no real row that the handler can refer to or erase.
+        long eventId = -1;
+        var store = mock(ProviderEventStore.class);
+        lenient().when(store.claimStep(eq(eventId), eq(1), anyString())).thenReturn(true);
+        var inbox = new ProviderEventDispatch(store, transactions, ProviderEventConsumerPropertiesFixture.defaults());
+        dispatch(inbox, eventId, 1, event, handler);
+    }
+
     /** Does {@code work} as the handling of a {@link #leased} event. Returns whether it erased that event. */
     public static boolean dispatch(
-            ProviderEventDispatch inbox, long id, int leaseEpoch, Instant receivedAt, Consumer<EventAttempt> work) {
+            ProviderEventDispatch inbox, long id, int leaseEpoch, Instant receivedAt, Consumer<EventSteps> work) {
         var event = new ProviderEvent("test.event", ProviderEvents.details(), EMPTY, receivedAt);
         return dispatch(inbox, id, leaseEpoch, event, handler(new EventTypeKey(IntegrationKind.GITHUB, "test"), work));
     }
 
     /** Handles {@code event} as the one that a {@link #leased} row holds. */
     public static boolean dispatch(
-            ProviderEventDispatch inbox,
-            long id,
-            int leaseEpoch,
-            ProviderEvent event,
-            ProviderEventHandler<?> handler) {
+            ProviderEventDispatch inbox, long id, int leaseEpoch, ProviderEvent event, EventHandler handler) {
         return dispatch(inbox, new ProviderEventStore.Claimed(id, null, event, 1, 0, leaseEpoch, null), handler);
     }
 
     public static boolean dispatch(
-            ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, ProviderEventHandler<?> handler) {
+            ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, EventHandler handler) {
         return inbox.dispatch(claimed, handler, (attempt, handling) -> handling.run());
+    }
+
+    /** Dispatches a leased delivery with the application's mapper and write transactions. */
+    public static boolean dispatch(
+            ProviderEventDispatch inbox,
+            ProviderEventStore.Claimed claimed,
+            EventHandler handler,
+            ObjectMapper mapper,
+            TransactionTemplate transactions) {
+        TestEventAttempt.configure(handler, transactions, mapper);
+        return dispatch(inbox, claimed, handler);
+    }
+
+    /** Registers test handlers after wiring those constructed outside Spring. */
+    public static ProviderEventHandlerRegistry registry(
+            ObjectMapper mapper, TransactionTemplate transactions, EventHandler... handlers) {
+        for (EventHandler handler : handlers) {
+            TestEventAttempt.configure(handler, transactions, mapper);
+        }
+        return new ProviderEventHandlerRegistry(List.of(handlers));
     }
 
     public static ProviderEventHandlerResolver dispatcher(

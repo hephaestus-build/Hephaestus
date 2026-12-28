@@ -6,16 +6,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -51,6 +58,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class GitLabNoteEventHandlerTest extends BaseUnitTest {
@@ -102,7 +110,33 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
 
     @Test
     void key_returnsNote() {
-        assertThat(handler.key().eventType()).isEqualTo("note");
+        assertThat(handler.eventName()).isEqualTo("note");
+    }
+
+    @Test
+    void shouldWriteNothingWhenAnEarlierAttemptCommittedTheEvent() {
+        var steps = mock(EventSteps.class);
+
+        assertThat(handleNote(createIssueNoteEvent("create", false, false, false), steps))
+                .isEqualTo(new Answer.Done());
+        verify(steps).claimEvent();
+        verifyNoInteractions(contextResolver, issueCommentProcessor);
+    }
+
+    @Test
+    void shouldDecodeAndProcessANoteThroughThePublicHandler() {
+        var note = createIssueNoteEvent("create", false, false, false);
+        var parent = new Issue();
+        when(issueCommentProcessor.resolveParent(eq(note), any())).thenReturn(parent);
+
+        assertThat(handleNote(note, TestEventAttempt.receivedAt(Instant.EPOCH))).isEqualTo(new Answer.Done());
+        verify(issueCommentProcessor).processNote(eq(note), eq(parent), any(ProcessingContext.class));
+    }
+
+    private Answer handleNote(GitLabNoteEventDTO note, EventSteps steps) {
+        var payload = JsonMapper.shared().writeValueAsString(note);
+        TestEventAttempt.configure(handler, new PassThroughTransactionTemplate());
+        return handler.handle(new Event("gitlab", "note", 1L, Instant.EPOCH, payload), steps);
     }
 
     @Nested

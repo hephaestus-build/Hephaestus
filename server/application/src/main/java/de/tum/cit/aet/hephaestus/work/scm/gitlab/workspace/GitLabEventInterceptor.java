@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventInterceptor;
@@ -175,8 +175,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     }
 
     @Override
-    public boolean admit(@Nullable Long scopeId, EventAttempt attempt, Runnable handling) {
-        ProviderEvent event = attempt.stored();
+    public boolean admit(@Nullable Long scopeId, ProviderEvent event, EventSteps attempt, Runnable handling) {
         if (!(event.details().sender() instanceof ProviderEvent.Webhook webhook)) {
             // An earlier version stored it without naming its registration. It can be from before a reconnect, so the
             // inbox holds it instead of handling or dropping it.
@@ -197,7 +196,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
         }
         JsonNode payload;
         try {
-            payload = objectMapper.readTree(event.payload());
+            payload = objectMapper.readTree(event.contentAsText());
         } catch (JacksonException failure) {
             throw new PayloadParsingException("GitLab webhook payload cannot be parsed", failure);
         }
@@ -238,7 +237,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
 
     /** What GitLab reports for the delivery, or {@code null} when that leaves nothing to handle. */
     private @Nullable Delivery report(
-            AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read, EventAttempt attempt) {
+            AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read, EventSteps attempt) {
         Supplier<Optional<String>> presentGroupPath = () -> teamSyncService
                 .fetchGroup(route.workspaceId(), route.groupId())
                 .map(GitLabDescendantGroupResponse::fullPath);

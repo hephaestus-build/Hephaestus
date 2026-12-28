@@ -5,6 +5,9 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
@@ -37,6 +40,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Two registries with different handlers work on one inbox, in one database and one process: each committed step happens
@@ -96,7 +100,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     }
 
     /** For each step: ask the provider, then write once in the transaction that claims the step. */
-    private class StepHandler implements ProviderEventHandler<JsonNode> {
+    private class StepHandler implements EventHandler {
         private final EventTypeKey key;
         private final Provider provider;
 
@@ -106,20 +110,20 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         }
 
         @Override
-        public EventTypeKey key() {
-            return key;
+        public String tool() {
+            return key.kind().path();
         }
 
         @Override
-        public Class<JsonNode> payloadType() {
-            return JsonNode.class;
+        public String eventName() {
+            return key.eventType();
         }
 
         /** Runs after {@code committed} steps, between the answer of the provider and the next write. */
         void beforeWrite(int committed) {}
 
         @Override
-        public void handle(JsonNode payload, EventAttempt attempt) {
+        public Answer handle(Event event, EventSteps attempt) {
             for (int i = 0; i < STEPS; i++) {
                 String step = "step." + i;
                 String mark = Integer.toString(i);
@@ -134,6 +138,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                 });
             }
             beforeWrite(STEPS);
+            return new Answer.Done();
         }
     }
 
@@ -165,7 +170,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private InboxServer server(ProviderEventConsumerProperties properties, ProviderEventHandler<?>... handlers) {
+    private InboxServer server(ProviderEventConsumerProperties properties, EventHandler... handlers) {
         return new InboxServer(context, properties, List.of(), handlers);
     }
 
@@ -272,7 +277,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Holds its slot for a fixed time. Both servers count in one order which event starts when. */
-    private static final class SlowHandler implements ProviderEventHandler<JsonNode> {
+    private static final class SlowHandler implements EventHandler {
         private static final Duration WORK = Duration.ofMillis(50);
 
         private record Start(int order, long nanos) {}
@@ -287,17 +292,18 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         }
 
         @Override
-        public EventTypeKey key() {
-            return new EventTypeKey(IntegrationKind.GITHUB, "repository.issues");
+        public String tool() {
+            return IntegrationKind.GITHUB.path();
         }
 
         @Override
-        public Class<JsonNode> payloadType() {
-            return JsonNode.class;
+        public String eventName() {
+            return "repository.issues";
         }
 
         @Override
-        public void handle(JsonNode payload, EventAttempt attempt) {
+        public Answer handle(Event event, EventSteps attempt) {
+            JsonNode payload = JsonMapper.shared().readTree(event.content());
             int order = starts.incrementAndGet();
             String delivery = payload.asString("");
             if (delivery.startsWith("quiet")) quiet.put(delivery, new Start(order, System.nanoTime()));
@@ -305,9 +311,10 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                 Thread.sleep(WORK); // NOPMD - the handler keeps its slot for this time, by design
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                return;
+                return new Answer.Done();
             }
             handled.incrementAndGet();
+            return new Answer.Done();
         }
     }
 

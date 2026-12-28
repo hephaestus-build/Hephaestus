@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -929,7 +929,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 repository,
                 new CommitDetailsPersister.Origin(
                         workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, sha -> sha, email -> null),
-                EventAttempt.none());
+                EventSteps.untracked());
     }
 
     private long commitActs() {

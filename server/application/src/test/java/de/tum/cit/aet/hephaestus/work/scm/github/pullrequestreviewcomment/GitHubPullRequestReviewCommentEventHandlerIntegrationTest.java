@@ -156,7 +156,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     @Test
     void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.pull_request_review_comment");
+        assertThat(handler.eventName()).isEqualTo("repository.pull_request_review_comment");
     }
 
     @Test

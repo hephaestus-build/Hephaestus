@@ -6,12 +6,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import java.time.Instant;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Runs an adapter inside dispatch with a step that the inbox rejects. No database or Spring context is started. */
 public final class RejectedInboxWrite {
@@ -27,14 +27,11 @@ public final class RejectedInboxWrite {
                 new ProviderEventBusyException(ProviderEventBusyException.Reason.LEASE_ROW));
     }
 
-    public static void during(RuntimeException rejected, Consumer<EventAttempt> work) {
+    public static void during(RuntimeException rejected, Consumer<EventSteps> work) {
         var store = mock(ProviderEventStore.class);
         when(store.claimStep(anyLong(), anyInt(), anyString())).thenThrow(rejected);
         var inbox = new ProviderEventDispatch(
-                store,
-                new PassThroughTransactionTemplate(),
-                JsonMapper.shared(),
-                ProviderEventConsumerPropertiesFixture.defaults());
+                store, new PassThroughTransactionTemplate(), ProviderEventConsumerPropertiesFixture.defaults());
         StoredEventHandling.dispatch(inbox, 1, 1, Instant.EPOCH, attempt -> {
             boolean previous = TransactionSynchronizationManager.isActualTransactionActive();
             TransactionSynchronizationManager.setActualTransactionActive(true);
