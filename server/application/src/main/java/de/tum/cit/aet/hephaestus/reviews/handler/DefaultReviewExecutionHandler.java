@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessCheck;
@@ -132,10 +133,10 @@ public class DefaultReviewExecutionHandler {
         }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.
-        var recordSource = items.descriptorFor(item.kind())
+        var itemEvidence = items.descriptorFor(item.kind())
                 .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"))
-                .evidence()
-                .recordSource();
+                .evidence();
+        var recordSource = itemEvidence.recordSource();
         var required = pinned.stream()
                 .flatMap(a -> practiceSources(a, level, item, recordSource).stream())
                 .collect(Collectors.toCollection(HashSet::new));
@@ -228,6 +229,7 @@ public class DefaultReviewExecutionHandler {
                             .filter(a -> a.practiceSlug().equals(decision.practiceSlug()))
                             .findFirst()
                             .orElseThrow();
+                    var sources = practiceSources(assignment, level, item, recordSource);
                     captureDecisions.add(new ReviewCaptureDecision(
                             assignment.practice().practiceId(),
                             decision.ready() ? ReviewPracticeStatus.READY : ReviewPracticeStatus.WITHHELD,
@@ -235,9 +237,14 @@ public class DefaultReviewExecutionHandler {
                             captureFacts(
                                     decision,
                                     checks.get(decision.practiceSlug()),
-                                    freshnessFingerprints(
-                                            sourceFingerprints,
-                                            practiceSources(assignment, level, item, recordSource)))));
+                                    freshnessFingerprints(sourceFingerprints, sources),
+                                    sources.stream()
+                                            .filter(itemEvidence.itemSources()::contains)
+                                            .map(SourceKind::value)
+                                            .sorted()
+                                            .toList(),
+                                    itemEvidence.ordinaryGaps(),
+                                    manifest)));
                 }
                 var reused = record(job, review.id(), copy, captureDecisions);
                 var report = captured.withReused(pinned.stream()
@@ -405,10 +412,24 @@ public class DefaultReviewExecutionHandler {
     private JsonNode captureFacts(
             AutomatedReviewReadinessDecision decision,
             @Nullable AppliesWhenCheck check,
-            Map<String, String> sourceFingerprints) {
+            Map<String, String> sourceFingerprints,
+            List<String> ownSources,
+            Map<SourceKind, String> ordinaryGaps,
+            JobFolderIndex manifest) {
         ObjectNode facts = mapper.valueToTree(decision);
         if (check != null) facts.set("applicability", mapper.valueToTree(check));
         facts.set(ReviewCaptureDecision.SOURCE_FINGERPRINTS, mapper.valueToTree(sourceFingerprints));
+        facts.set(ReviewCaptureDecision.OWN_SOURCES, mapper.valueToTree(ownSources));
+        var leftOut = facts.putObject(ReviewCaptureDecision.LEFT_OUT);
+        for (var source : manifest.sources())
+            // A source of unknown completeness does not say that it lacks something.
+            if (source.state() instanceof SourceCaptureState.Available available
+                    && (available.completeness() == SourceCompleteness.PARTIAL
+                            || !available.limitations().isEmpty()))
+                leftOut.set(
+                        source.kind().value(),
+                        mapper.valueToTree(ReviewCaptureDecision.leftOutCodes(
+                                available.limitations(), ordinaryGaps.get(source.kind()))));
         return facts;
     }
 

@@ -6856,6 +6856,11 @@ export const HostPrivateObservationSchema = {
 				$ref: "#/components/schemas/HostPrivateCitation",
 			},
 		},
+		notReadText: {
+			type: "string",
+			description:
+				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
+		},
 		observationId: {
 			type: "string",
 			format: "uuid",
@@ -7073,6 +7078,11 @@ export const HostReviewObservationSchema = {
 			items: {
 				$ref: "#/components/schemas/HostObservationCitation",
 			},
+		},
+		notReadText: {
+			type: "string",
+			description:
+				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
 		},
 		observationId: {
 			type: "string",
@@ -15908,6 +15918,11 @@ export const ResultDetailSchema = {
 			description:
 				"The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.",
 		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
@@ -15986,6 +16001,7 @@ export const ResultDetailSchema = {
 		"itemVersion",
 		"markedIncorrectAt",
 		"markedIncorrectReason",
+		"notRead",
 		"origin",
 		"outcome",
 		"practiceName",
@@ -18967,6 +18983,11 @@ export const ReviewResultSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
@@ -19039,6 +19060,7 @@ export const ReviewResultSchema = {
 		"id",
 		"item",
 		"markedIncorrectAt",
+		"notRead",
 		"origin",
 		"outcome",
 		"practiceName",
@@ -19177,6 +19199,11 @@ export const ReviewResultDetailSchema = {
 				$ref: "#/components/schemas/ResultMark",
 			},
 		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
@@ -19257,6 +19284,7 @@ export const ReviewResultDetailSchema = {
 		"itemVersion",
 		"markedIncorrectAt",
 		"marks",
+		"notRead",
 		"origin",
 		"outcome",
 		"practiceName",
@@ -22996,6 +23024,11 @@ export const TrialOutcomeSchema = {
 		},
 		explanation: {
 			type: "string",
+		},
+		notRead: {
+			type: "string",
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show. Absent when it knows of nothing that it left out.",
 		},
 		outcome: {
 			$ref: "#/components/schemas/ResultOutcome",

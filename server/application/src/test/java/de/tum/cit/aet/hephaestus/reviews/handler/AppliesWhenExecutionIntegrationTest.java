@@ -54,7 +54,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ScriptRunRepository;
-import de.tum.cit.aet.hephaestus.reviews.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -638,13 +637,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                             reads,
                             mapper,
                             new ReviewOutputService(
-                                    mock(CandidateEvidenceVerifier.class),
-                                    store,
-                                    mapper,
-                                    catalogs,
-                                    members,
-                                    descriptors),
-                            new SourceGapMeters(meters))
+                                    mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members))
                     .seal(job, List.of());
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
@@ -730,8 +723,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         reads,
                         mapper,
                         new ReviewOutputService(
-                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors),
-                        new SourceGapMeters(meters));
+                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members));
                 var receipt = output.seal(job, List.of());
                 assertThat(receipt.withheldItems()).isEmpty();
                 assertThat(receipt.resultIds()).hasSize(1);
@@ -812,9 +804,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                     assignments,
                     reads,
                     mapper,
-                    new ReviewOutputService(
-                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors),
-                    new SourceGapMeters(meters));
+                    new ReviewOutputService(mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members));
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }

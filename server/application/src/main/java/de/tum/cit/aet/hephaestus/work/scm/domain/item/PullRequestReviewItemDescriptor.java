@@ -66,7 +66,8 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
         return new ItemEvidence(
                 "contracts/items/scm/pull_request_review.schema.json",
                 PullRequestContentSource.CORE,
-                ScmDiscussionSource.PULL_REQUEST);
+                ScmDiscussionSource.PULL_REQUEST,
+                PullRequestItemDescriptor.ORDINARY_GAPS);
     }
 
     @Override

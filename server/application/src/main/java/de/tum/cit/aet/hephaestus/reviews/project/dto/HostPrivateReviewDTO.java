@@ -75,7 +75,13 @@ public record HostPrivateReviewDTO(
             @Nullable String summary,
             @NonNull Instant recordedAt,
             @NonNull List<HostReviewProblemDTO> problems,
-            @NonNull List<HostPrivateCitationDTO> citations) {
+            @NonNull List<HostPrivateCitationDTO> citations,
+
+            @Schema(
+                    description = "What the review did not read, as a host shows it. Absent when Hephaestus knows of"
+                            + " nothing that it left out, or when the summary is absent.")
+            @Nullable
+            String notReadText) {
 
         static HostPrivateObservationDTO from(PrivateObservation observation) {
             var result = observation.result();
@@ -97,7 +103,8 @@ public record HostPrivateReviewDTO(
                             .toList(),
                     observation.citations().stream()
                             .map(citation -> new HostPrivateCitationDTO(citation.elementId(), citation.label()))
-                            .toList());
+                            .toList(),
+                    result.notRead());
         }
     }
 

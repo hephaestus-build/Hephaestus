@@ -165,6 +165,7 @@ function isObservation(value: unknown) {
 		isText(value.outcome) &&
 		typeof value.outcomeText === "string" &&
 		isOptionalText(value.summary) &&
+		isOptionalText(value.notReadText) &&
 		isList(value.problems) &&
 		value.problems.every(
 			(problem) =>

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
@@ -33,6 +34,7 @@ class ResultProofPrivacyTest extends BaseUnitTest {
             mock(ProductReferenceQuery.class),
             mock(ResultCommunicationRepository.class),
             mock(ResultFeedback.class),
+            mock(NotReadLines.class),
             json);
 
     @Test

@@ -1913,6 +1913,7 @@ export const zHostReviewProblem = z.object({
  */
 export const zHostPrivateObservation = z.object({
 	citations: z.array(zHostPrivateCitation),
+	notReadText: z.string().optional(),
 	observationId: z.uuid(),
 	outcome: zHostReviewOutcome,
 	outcomeText: z.string(),
@@ -1942,6 +1943,7 @@ export const zHostPrivateReview = z.object({
  */
 export const zHostReviewObservation = z.object({
 	citations: z.array(zHostObservationCitation),
+	notReadText: z.string().optional(),
 	observationId: z.uuid(),
 	outcome: zHostReviewOutcome,
 	outcomeText: z.string(),
@@ -7667,6 +7669,7 @@ export const zTrialProblem = z.object({
 export const zTrialOutcome = z.object({
 	citations: z.array(zTrialCitation),
 	explanation: z.string(),
+	notRead: z.string().optional(),
 	outcome: zResultOutcome,
 	problems: z.array(zTrialProblem),
 	summary: z.string(),
@@ -8005,6 +8008,7 @@ export const zReviewResult = z.object({
 	id: z.uuid(),
 	item: zItemRef,
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	notRead: z.string().nullable(),
 	origin: zReviewOrigin,
 	outcome: zResultOutcome,
 	practiceName: z.string(),
@@ -9431,6 +9435,7 @@ export const zResultDetail = z.object({
 	itemVersion: z.string().nullable(),
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	markedIncorrectReason: z.string().nullable(),
+	notRead: z.string().nullable(),
 	origin: zReviewOrigin,
 	outcome: zResultOutcome,
 	practiceName: z.string(),
@@ -9507,6 +9512,7 @@ export const zReviewResultDetail = z.object({
 	itemVersion: z.string().nullable(),
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	marks: z.array(zResultMark),
+	notRead: z.string().nullable(),
 	origin: zReviewOrigin,
 	outcome: zResultOutcome,
 	practiceName: z.string(),

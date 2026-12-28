@@ -205,7 +205,7 @@ The brief of such a session says that nothing else is open to the model.
 It says that every captured file of the practice is shown whole, unless a size limit left a file out.
 Then it names that file as too large to show.
 It also names each source that was captured only in part.
-The prompt forbids a claim that something is absent from such a source.
+The prompt tells the model to judge what was read.
 
 A correction in such a session names no read or search tool.
 
@@ -262,11 +262,6 @@ The first answer that is not `yes` ends the questions, and the host derives the 
 
 Admission checks the kept result again as any result.
 If it refuses the result, staging withholds it with the refusal code of admission.
-
-A `NOT_MET` that names a question says that the work lacks something.
-Thus, the partial-capture rule of admission applies to it, through the source of each citation of its duty problem.
-If the capture of that source left out content, admission withholds the result with `source_unavailable` or `absence_unbounded`.
-The left-out content could hold the answer.
 
 For a trial, the stage request carries the answers, and the trial's report keeps them (`TrialReport` version 2).
 A stored answer keeps its key, answer, summary, next step, correction and the path and lines it cites.

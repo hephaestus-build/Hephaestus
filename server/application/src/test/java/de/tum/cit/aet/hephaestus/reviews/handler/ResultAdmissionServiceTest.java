@@ -800,7 +800,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         new ReviewOutputService.Refused(
                                 CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9"),
                         new ReviewOutputService.Refused(
-                                CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, "team.work.elements left out HIDDEN")));
+                                CandidateRefusal.QUOTE_UNVERIFIED, "The cited lines do not hold the quote")));
 
         var first = corrections.check(identity(), request);
         // The runner lost the first answer to a timeout and asks again with the same candidate.
@@ -810,7 +810,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(first.correctable()).isTrue();
         assertThat(first.refusals())
                 .extracting(ResultCheckResponseDTO.Refusal::reason)
-                .containsExactly("citation_element_unresolved", "met_on_incomplete_capture");
+                .containsExactly("citation_element_unresolved", "quote_unverified");
         assertThat(repeat.correctable())
                 .as("the same candidate keeps its grant")
                 .isTrue();
@@ -822,7 +822,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(granted.get(0).path("practiceSlug").asString()).isEqualTo("clear-names");
         assertThat(granted.get(0).path("candidateDigest").asString()).hasSize(64);
         assertThat(granted.get(0).path("refusals").valueStream().map(JsonNode::asString))
-                .containsExactly("citation_element_unresolved", "met_on_incomplete_capture");
+                .containsExactly("citation_element_unresolved", "quote_unverified");
         verifyNoInteractions(stagingStore, members);
         verify(jobs, never()).saveAndFlush(any());
     }

@@ -347,7 +347,8 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStateTheCaptureTimeAndStoredWorkComparisonAlikeInOverviewAndDetailWhenTheWordsMayBeCopied() {
+    void
+            shouldStateTheCaptureTimeWhatWasNotReadAndTheStoredWorkComparisonAlikeInOverviewAndDetailWhenTheWordsMayBeCopied() {
         var results = mock(ResultHistoryQuery.class);
         UUID id = UUID.randomUUID();
         Instant capturedAt = Instant.parse("2026-10-14T08:45:00Z");
@@ -357,6 +358,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
                 Instant.parse("2026-10-14T09:00:00Z"),
                 "opaque-version");
         when(entry.capturedAt()).thenReturn(capturedAt);
+        when(entry.notRead()).thenReturn("Some messages were not read.");
         when(entry.storedWorkVersion()).thenReturn(ResultHistoryEntry.StoredWorkVersion.DIFFERENT);
         when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(entry));
         when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(entry));
@@ -367,6 +369,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
 
         for (var shown : List.of(row, detail)) {
             assertThat(shown.path("capturedAt").asString()).isEqualTo(capturedAt.toString());
+            assertThat(shown.path("notRead").asString()).isEqualTo("Some messages were not read.");
             assertThat(shown.path("recordedAt").asString()).isEqualTo("2026-10-14T09:00:00Z");
             assertThat(shown.path("storedWorkVersion").asString()).isEqualTo("DIFFERENT");
             assertThat(shown.path("itemVersion").asString()).isEqualTo("opaque-version");

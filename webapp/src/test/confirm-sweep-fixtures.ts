@@ -564,6 +564,7 @@ const teamReviewObservation = {
 	practiceName: "Name the people the journey serves",
 	practiceSlug: "name-people",
 	problemCount: 1,
+	notRead: null,
 	problems: [{ id: TEAM_PROBLEM_ID, severity: "MAJOR", summary: "The caregiver has no lane." }],
 	recordedAt: sealedAt,
 	reviewId: teamReview.id,

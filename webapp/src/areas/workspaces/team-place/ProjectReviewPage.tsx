@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -32,6 +33,8 @@ export interface ProjectObservation {
 	practiceName: string;
 	summary: string | null;
 	withheld: boolean;
+	/** What Hephaestus did not read of the work and of the other sources that the observation names. */
+	notRead: string | null;
 	problems: readonly { id: string; summary: string }[];
 	/** The places in the work that the observation cites. */
 	citations: readonly TeamCitation[];
@@ -258,6 +261,7 @@ function Observations({
 							<p className="text-sm whitespace-pre-line" dir="auto">
 								{observationSummaryText(observation)}
 							</p>
+							<NotReadNote notRead={observation.notRead} />
 							{observation.problems.length > 0 && (
 								<ul className="list-disc ps-5 text-sm">
 									{observation.problems.map((problem) => (
