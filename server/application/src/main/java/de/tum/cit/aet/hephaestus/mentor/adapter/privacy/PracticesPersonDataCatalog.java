@@ -391,7 +391,7 @@ public class PracticesPersonDataCatalog
                                 "feedback_response",
                                 "t.feedback_id",
                                 FEEDBACK_IDS,
-                                "id,workspace_id,feedback_id,resolution,usefulness,comment,created_at",
+                                "id,workspace_id,feedback_id,resolution,usefulness,comment,created_at,answer_id,answered_at,rated_at,rating_note",
                                 -220),
                         new CardCommandPersonDataStore(jdbc, mapper, bindings, LINEAGE_IDS),
                         // A thread resolution goes with the developer's copy.
@@ -485,7 +485,7 @@ public class PracticesPersonDataCatalog
                                 "feedback",
                                 "t.id",
                                 FEEDBACK_IDS,
-                                "id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition",
+                                "id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,seen_at,checks,composition",
                                 -180) {
                             // The lineages are read again under their locks, so a quiet edit that came after the
                             // admission goes with the revisions that it edits. The selection also names feedback of

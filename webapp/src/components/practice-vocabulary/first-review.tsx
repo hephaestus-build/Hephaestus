@@ -36,8 +36,8 @@ export interface FirstReviewInput {
 	adminLinks?: Record<AdminFix, (label: string) => ReactElement>;
 }
 
-/** The admin page that removes a blocker: the setup summary, or the review scope it does not show. */
-type AdminFix = "setupSummary" | "reviewScope";
+/** The admin page that removes a blocker: Overview or the review scope. */
+type AdminFix = "overview" | "reviewScope";
 
 interface BlockerCopy {
 	title: string;
@@ -60,14 +60,14 @@ const BLOCKERS: Record<Exclude<Blocker, "PERSON_ERASED">, BlockerCopy> = {
 		title: "Practice reviews are off here",
 		description: (name) =>
 			`Hephaestus cannot review your work while practice reviews are off in ${name}.`,
-		adminFix: { page: "setupSummary", label: "setup summary" },
+		adminFix: { page: "overview", label: "Overview" },
 		askAdmin: "Ask a workspace admin to turn reviews on.",
 	},
 	ON_REQUEST_ONLY: {
 		title: "Reviews here start only on request",
 		description: (name) =>
 			`You or a workspace admin can request a review of eligible work in ${name}.`,
-		adminFix: { page: "setupSummary", label: "setup summary" },
+		adminFix: { page: "overview", label: "Overview" },
 	},
 	OUTSIDE_REVIEW_SCOPE: {
 		title: "Your work is outside the review scope",
@@ -88,7 +88,7 @@ const BLOCKERS: Record<Exclude<Blocker, "PERSON_ERASED">, BlockerCopy> = {
 		title: "No in-house model reviews your work here yet",
 		description: (name) =>
 			`You chose In-house. ${name} has no in-house model ready for practice reviews.`,
-		adminFix: { page: "setupSummary", label: "setup summary" },
+		adminFix: { page: "overview", label: "Overview" },
 		askAdmin: "Ask a workspace admin for one, or change your AI choice.",
 		aiChoice: "Change your AI choice",
 	},
@@ -96,13 +96,13 @@ const BLOCKERS: Record<Exclude<Blocker, "PERSON_ERASED">, BlockerCopy> = {
 		title: "No review model is ready for your work",
 		description: (name) =>
 			`Practices that need a model cannot review your work in ${name} right now. In a personal workspace, check your AI choice.`,
-		adminFix: { page: "setupSummary", label: "setup summary" },
+		adminFix: { page: "overview", label: "Overview" },
 	},
 	NO_PRACTICE: {
 		title: "No practice here reviews your work yet",
 		description: () =>
 			"A workspace admin needs to choose at least one practice that applies to individual work.",
-		adminFix: { page: "setupSummary", label: "setup summary" },
+		adminFix: { page: "overview", label: "Overview" },
 	},
 };
 
@@ -266,7 +266,7 @@ function blockedNotes(adminLink: ReactElement | undefined): ReactElement | undef
 	if (adminLink === undefined) {
 		return;
 	}
-	return <p>You can change this in the {adminLink}.</p>;
+	return <p>You can change this in {adminLink}.</p>;
 }
 
 /** The way out of a blocker that the reader can act on: asking for a review, or their AI choice. */

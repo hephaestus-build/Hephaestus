@@ -18,7 +18,8 @@ interface MentoringPlanPersonMilestoneRepository
         extends Repository<MentoringPlanPersonMilestone, MentoringPlanPersonMilestone.Id> {
 
     /** A published plan that the person sees, and the account of its contact. */
-    record Seen(UUID planId, String document, @Nullable Long contactId) {}
+    record Seen(
+            UUID planId, String document, @Nullable Long contactId, int version, boolean inAudience, boolean homeNew) {}
 
     record Changed(
             long workspaceId,
@@ -36,7 +37,7 @@ interface MentoringPlanPersonMilestoneRepository
      *     or changes its people in the meantime. Null holds none
      */
     @NativeQuery("""
-            SELECT p.plan_id, CAST(p.document AS text), p.contact_id
+            SELECT p.plan_id, CAST(p.document AS text), p.contact_id, p.version, p.in_audience, p.home_new
             FROM public.own_mentoring_plans(:workspaceId, CAST(:held AS uuid)) p
             """)
     List<Seen> findSeen(@Param("workspaceId") long workspaceId, @Param("held") @Nullable UUID held);
@@ -82,4 +83,41 @@ interface MentoringPlanPersonMilestoneRepository
             @Param("accountId") long accountId,
             @Param("planId") UUID planId,
             @Param("milestone") String milestone);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO mentoring_plan_seen AS seen (account_id, plan_id, version, workspace_id)
+            SELECT :accountId, p.plan_id, p.version, :workspaceId
+            FROM public.own_mentoring_plans(:workspaceId, :planId) p
+            WHERE p.plan_id = :planId AND p.version = :version
+            ON CONFLICT (account_id, plan_id) DO UPDATE SET version = EXCLUDED.version
+            WHERE seen.workspace_id = :workspaceId AND seen.version < EXCLUDED.version
+            """)
+    void markSeen(long workspaceId, long accountId, UUID planId, int version);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO mentoring_plan_person_milestone AS own
+                (account_id, plan_id, milestone, workspace_id, days_later, left_out, done_at)
+            VALUES (:accountId, :planId, :milestone, :workspaceId, 0, false, :now)
+            ON CONFLICT (account_id, plan_id, milestone) DO UPDATE SET done_at = EXCLUDED.done_at
+            WHERE own.workspace_id = :workspaceId AND NOT own.left_out AND own.done_at IS NULL
+            """)
+    void markDone(long workspaceId, long accountId, UUID planId, String milestone, Instant now);
+
+    @Modifying
+    @NativeQuery("""
+            DELETE FROM mentoring_plan_person_milestone
+            WHERE workspace_id = :workspaceId AND account_id = :accountId AND plan_id = :planId
+              AND milestone = :milestone AND done_at = :doneAt AND days_later = 0
+            """)
+    int clearDone(long workspaceId, long accountId, UUID planId, String milestone, Instant doneAt);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE mentoring_plan_person_milestone SET done_at = NULL
+            WHERE workspace_id = :workspaceId AND account_id = :accountId AND plan_id = :planId
+              AND milestone = :milestone AND done_at = :doneAt AND days_later > 0
+            """)
+    void undoDoneWithMovedDate(long workspaceId, long accountId, UUID planId, String milestone, Instant doneAt);
 }

@@ -2784,6 +2784,11 @@ export type FeedbackAfterReview = {
 	work: ReviewFeedbackOutcome;
 };
 
+export type FeedbackAnswerRequest = {
+	note?: string;
+	resolution: FeedbackResolution;
+};
+
 export type FeedbackBasis = {
 	ordinal: number;
 	problemId: string | null;
@@ -3035,6 +3040,11 @@ export type FeedbackOfResultsState =
 	| "REPLACED"
 	| "FAILED";
 
+export type FeedbackRatingRequest = {
+	note?: string;
+	usefulness: FeedbackUsefulness;
+};
+
 export type FeedbackReceipt = {
 	/**
 	 * when a held public report is filed, unless the person keeps it private first
@@ -3061,8 +3071,12 @@ export type FeedbackRequest = {
 export type FeedbackResolution = string;
 
 export type FeedbackResponse = {
+	answerId?: string;
+	answeredAt?: string;
 	comment?: string;
 	createdAt?: string;
+	ratedAt?: string;
+	ratingNote?: string;
 	resolution?: FeedbackResolution;
 	usefulness?: FeedbackUsefulness;
 };
@@ -3575,6 +3589,51 @@ export type HoldRestoreSendsRequest = {
 	 * The liftedAt string as read, or null while held
 	 */
 	liftedAt?: string;
+};
+
+export type HomeActivity = {
+	hasNew: boolean;
+};
+
+export type HomeFeedback = {
+	feedback: HomeFeedbackPreview;
+	workspace: HomeWorkspace;
+};
+
+export type HomeFeedbackList = {
+	feedback: Array<HomeFeedback>;
+	unavailable: Array<HomeWorkspace>;
+};
+
+export type HomeFeedbackPreview = {
+	headline: string;
+	id: string;
+	isNew: boolean;
+	open: boolean;
+	practice: string;
+	practiceSlug: string;
+	preparedAt: string;
+	workItemId?: string;
+};
+
+export type HomePlan = {
+	nextDueAt?: string;
+	nextMilestone?: string;
+	plan: OwnMentoringPlan;
+	state: HomeReadsHomePlanState;
+	workspace: HomeWorkspace;
+};
+
+export type HomePlans = {
+	plans: Array<HomePlan>;
+	unavailable: Array<HomeWorkspace>;
+};
+
+export type HomeReadsHomePlanState = "RUNNING" | "FINISHED" | "PAST";
+
+export type HomeWorkspace = {
+	name: string;
+	slug: string;
 };
 
 /**
@@ -5994,6 +6053,41 @@ export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
+export type OverviewFeedbackPause = {
+	at: string;
+	by?: string;
+};
+
+export type OverviewFeedbackState = {
+	automatic?: boolean;
+	onRequest?: boolean;
+	pause?: OverviewFeedbackPause;
+	paused?: boolean;
+	workCopyEnabled?: boolean;
+};
+
+export type OverviewIntegrationState = {
+	connected: Array<IntegrationKind>;
+	faults: Array<WorkspaceNotice>;
+};
+
+export type OverviewModelState = {
+	budgetReached?: boolean;
+	chatReady?: boolean;
+	chatUnavailable?: boolean;
+	reviewNeedsBudget?: boolean;
+	reviewReady?: boolean;
+	reviewUnavailable?: boolean;
+	unpricedUsage?: boolean;
+};
+
+export type OverviewReviewState = {
+	automatic?: boolean;
+	faults: Array<ReviewHealthCode>;
+	onRequest?: boolean;
+	sourceReady?: boolean;
+};
+
 export type OverviewWindow = {
 	since: string;
 	until: string;
@@ -6037,12 +6131,15 @@ export type OwnMentoringPlan = {
 	 * The person whom you can ask about the plan
 	 */
 	contactName?: string;
+	homeNew: boolean;
 	id: string;
+	inAudience: boolean;
 	/**
 	 * Your dates and your changes for each milestone of the plan, in the order of the plan
 	 */
 	ownMilestones: Array<OwnMilestone>;
 	plan: MentoringPlanDocument;
+	publishedVersion: number;
 	/**
 	 * True when you are that person
 	 */
@@ -10206,6 +10303,10 @@ export type SearchWarrant = {
 	lookedFor?: string;
 };
 
+export type SeenFeedbackRequest = {
+	ids: Array<string>;
+};
+
 export type SessionClient = "WEB" | "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
 
 export type SessionView = {
@@ -12860,6 +12961,19 @@ export type WorkspaceOnboardingSettings = {
 	revision: number;
 };
 
+export type WorkspaceOverview = {
+	checkedAt: string;
+	commentDeliveryFailed?: boolean;
+	feedback?: OverviewFeedbackState;
+	firstReviewAvailable?: boolean;
+	integrations?: OverviewIntegrationState;
+	models?: OverviewModelState;
+	pendingPracticeUpdates?: number;
+	practicesChosen?: boolean;
+	reviews?: OverviewReviewState;
+	silentMode?: boolean;
+};
+
 export type WorkspacePasskeyPolicy = {
 	assuranceEnforced: boolean;
 	instanceRequired: boolean;
@@ -12935,13 +13049,6 @@ export type WorkspaceReviewScope = {
 	people: ReviewScopeMode;
 	repositories: ReviewScopeMode;
 	selectedRepositories: Array<ReviewScopeRepository>;
-};
-
-export type WorkspaceSetup = {
-	/**
-	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
-	 */
-	open?: boolean;
 };
 
 /**
@@ -18916,6 +19023,95 @@ export type GetUserFeaturesResponses = {
 };
 
 export type GetUserFeaturesResponse = GetUserFeaturesResponses[keyof GetUserFeaturesResponses];
+
+export type GetMyHomeActivityData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/home/activity";
+};
+
+export type GetMyHomeActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMyHomeActivityError = GetMyHomeActivityErrors[keyof GetMyHomeActivityErrors];
+
+export type GetMyHomeActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: HomeActivity;
+};
+
+export type GetMyHomeActivityResponse =
+	GetMyHomeActivityResponses[keyof GetMyHomeActivityResponses];
+
+export type ListMyHomeFeedbackData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/home/feedback";
+};
+
+export type ListMyHomeFeedbackErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMyHomeFeedbackError = ListMyHomeFeedbackErrors[keyof ListMyHomeFeedbackErrors];
+
+export type ListMyHomeFeedbackResponses = {
+	/**
+	 * OK
+	 */
+	200: HomeFeedbackList;
+};
+
+export type ListMyHomeFeedbackResponse =
+	ListMyHomeFeedbackResponses[keyof ListMyHomeFeedbackResponses];
+
+export type ListMyHomePlansData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/home/plans";
+};
+
+export type ListMyHomePlansErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMyHomePlansError = ListMyHomePlansErrors[keyof ListMyHomePlansErrors];
+
+export type ListMyHomePlansResponses = {
+	/**
+	 * OK
+	 */
+	200: HomePlans;
+};
+
+export type ListMyHomePlansResponse = ListMyHomePlansResponses[keyof ListMyHomePlansResponses];
 
 export type GetHostPairingData = {
 	body?: never;
@@ -25878,6 +26074,120 @@ export type SetOwnMilestoneResponses = {
 
 export type SetOwnMilestoneResponse = SetOwnMilestoneResponses[keyof SetOwnMilestoneResponses];
 
+export type UndoOwnMilestoneCompletionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		planId: string;
+		milestone: string;
+	};
+	query: {
+		doneAt: string;
+	};
+	url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}/done";
+};
+
+export type UndoOwnMilestoneCompletionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UndoOwnMilestoneCompletionError =
+	UndoOwnMilestoneCompletionErrors[keyof UndoOwnMilestoneCompletionErrors];
+
+export type UndoOwnMilestoneCompletionResponses = {
+	/**
+	 * OK
+	 */
+	200: OwnMentoringPlan;
+};
+
+export type UndoOwnMilestoneCompletionResponse =
+	UndoOwnMilestoneCompletionResponses[keyof UndoOwnMilestoneCompletionResponses];
+
+export type CompleteOwnMilestoneData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		planId: string;
+		milestone: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}/done";
+};
+
+export type CompleteOwnMilestoneErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CompleteOwnMilestoneError =
+	CompleteOwnMilestoneErrors[keyof CompleteOwnMilestoneErrors];
+
+export type CompleteOwnMilestoneResponses = {
+	/**
+	 * OK
+	 */
+	200: OwnMentoringPlan;
+};
+
+export type CompleteOwnMilestoneResponse =
+	CompleteOwnMilestoneResponses[keyof CompleteOwnMilestoneResponses];
+
+export type MarkOwnPlanSeenData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		planId: string;
+		version: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/versions/{version}/seen";
+};
+
+export type MarkOwnPlanSeenErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type MarkOwnPlanSeenError = MarkOwnPlanSeenErrors[keyof MarkOwnPlanSeenErrors];
+
+export type MarkOwnPlanSeenResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type MarkOwnPlanSeenResponse = MarkOwnPlanSeenResponses[keyof MarkOwnPlanSeenResponses];
+
 export type ListModelAssignmentsData = {
 	body?: never;
 	path: {
@@ -26107,50 +26417,6 @@ export type ListMyReviewStepsResponses = {
 
 export type ListMyReviewStepsResponse =
 	ListMyReviewStepsResponses[keyof ListMyReviewStepsResponses];
-
-export type ListWorkspaceNoticesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/notices";
-};
-
-export type ListWorkspaceNoticesErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListWorkspaceNoticesError =
-	ListWorkspaceNoticesErrors[keyof ListWorkspaceNoticesErrors];
-
-export type ListWorkspaceNoticesResponses = {
-	/**
-	 * The latest notice for each tool and cause
-	 */
-	200: Array<WorkspaceNotice>;
-};
-
-export type ListWorkspaceNoticesResponse =
-	ListWorkspaceNoticesResponses[keyof ListWorkspaceNoticesResponses];
 
 export type GetMemberOnboardingData = {
 	body?: never;
@@ -26664,6 +26930,78 @@ export type UpdateOutlineCollectionStateResponses = {
 
 export type UpdateOutlineCollectionStateResponse =
 	UpdateOutlineCollectionStateResponses[keyof UpdateOutlineCollectionStateResponses];
+
+export type GetWorkspaceOverviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/overview";
+};
+
+export type GetWorkspaceOverviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceOverviewError =
+	GetWorkspaceOverviewErrors[keyof GetWorkspaceOverviewErrors];
+
+export type GetWorkspaceOverviewResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceOverview;
+};
+
+export type GetWorkspaceOverviewResponse =
+	GetWorkspaceOverviewResponses[keyof GetWorkspaceOverviewResponses];
+
+export type GetWorkspaceOverviewAttentionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/overview/attention";
+};
+
+export type GetWorkspaceOverviewAttentionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceOverviewAttentionError =
+	GetWorkspaceOverviewAttentionErrors[keyof GetWorkspaceOverviewAttentionErrors];
+
+export type GetWorkspaceOverviewAttentionResponses = {
+	/**
+	 * OK
+	 */
+	200: boolean;
+};
+
+export type GetWorkspaceOverviewAttentionResponse =
+	GetWorkspaceOverviewAttentionResponses[keyof GetWorkspaceOverviewAttentionResponses];
 
 export type GetWorkspacePasskeyPolicyData = {
 	body?: never;
@@ -28333,6 +28671,151 @@ export type GetOwnPracticePageFeedbackResponses = {
 export type GetOwnPracticePageFeedbackResponse =
 	GetOwnPracticePageFeedbackResponses[keyof GetOwnPracticePageFeedbackResponses];
 
+export type MarkOwnFeedbackSeenData = {
+	body: SeenFeedbackRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page/seen";
+};
+
+export type MarkOwnFeedbackSeenErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type MarkOwnFeedbackSeenError = MarkOwnFeedbackSeenErrors[keyof MarkOwnFeedbackSeenErrors];
+
+export type MarkOwnFeedbackSeenResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type MarkOwnFeedbackSeenResponse =
+	MarkOwnFeedbackSeenResponses[keyof MarkOwnFeedbackSeenResponses];
+
+export type ReadOwnFeedbackCardData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page/{feedbackId}/read";
+};
+
+export type ReadOwnFeedbackCardErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReadOwnFeedbackCardError = ReadOwnFeedbackCardErrors[keyof ReadOwnFeedbackCardErrors];
+
+export type ReadOwnFeedbackCardResponses = {
+	/**
+	 * OK
+	 */
+	200: PracticePageCard;
+};
+
+export type ReadOwnFeedbackCardResponse =
+	ReadOwnFeedbackCardResponses[keyof ReadOwnFeedbackCardResponses];
+
+export type AnswerOwnFeedbackData = {
+	body: FeedbackAnswerRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/answer";
+};
+
+export type AnswerOwnFeedbackErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AnswerOwnFeedbackError = AnswerOwnFeedbackErrors[keyof AnswerOwnFeedbackErrors];
+
+export type AnswerOwnFeedbackResponses = {
+	/**
+	 * OK
+	 */
+	200: FeedbackResponse;
+};
+
+export type AnswerOwnFeedbackResponse =
+	AnswerOwnFeedbackResponses[keyof AnswerOwnFeedbackResponses];
+
+export type UndoOwnFeedbackAnswerData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+		answerId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/answer/{answerId}";
+};
+
+export type UndoOwnFeedbackAnswerErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UndoOwnFeedbackAnswerError =
+	UndoOwnFeedbackAnswerErrors[keyof UndoOwnFeedbackAnswerErrors];
+
+export type UndoOwnFeedbackAnswerResponses = {
+	/**
+	 * OK
+	 */
+	200: FeedbackResponse;
+};
+
+export type UndoOwnFeedbackAnswerResponse =
+	UndoOwnFeedbackAnswerResponses[keyof UndoOwnFeedbackAnswerResponses];
+
 export type GetFeedbackCardData = {
 	body?: never;
 	path: {
@@ -28371,6 +28854,75 @@ export type GetFeedbackCardResponses = {
 };
 
 export type GetFeedbackCardResponse = GetFeedbackCardResponses[keyof GetFeedbackCardResponses];
+
+export type RemoveOwnFeedbackCommentData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/comment-removal";
+};
+
+export type RemoveOwnFeedbackCommentErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveOwnFeedbackCommentError =
+	RemoveOwnFeedbackCommentErrors[keyof RemoveOwnFeedbackCommentErrors];
+
+export type RemoveOwnFeedbackCommentResponses = {
+	/**
+	 * OK
+	 */
+	200: unknown;
+};
+
+export type RateOwnFeedbackData = {
+	body: FeedbackRatingRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating";
+};
+
+export type RateOwnFeedbackErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RateOwnFeedbackError = RateOwnFeedbackErrors[keyof RateOwnFeedbackErrors];
+
+export type RateOwnFeedbackResponses = {
+	/**
+	 * OK
+	 */
+	200: FeedbackResponse;
+};
+
+export type RateOwnFeedbackResponse = RateOwnFeedbackResponses[keyof RateOwnFeedbackResponses];
 
 export type ClearOwnFeedbackResponseData = {
 	body?: never;
@@ -32098,45 +32650,6 @@ export type ListTeamReviewResultsResponses = {
 
 export type ListTeamReviewResultsResponse =
 	ListTeamReviewResultsResponses[keyof ListTeamReviewResultsResponses];
-
-export type GetWorkspaceSetupData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/setup";
-};
-
-export type GetWorkspaceSetupErrors = {
-	/**
-	 * The workspace does not exist, or the account is not a member of it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkspaceSetupError = GetWorkspaceSetupErrors[keyof GetWorkspaceSetupErrors];
-
-export type GetWorkspaceSetupResponses = {
-	/**
-	 * Whether the setup is open, for an admin or owner
-	 */
-	200: WorkspaceSetup;
-};
-
-export type GetWorkspaceSetupResponse =
-	GetWorkspaceSetupResponses[keyof GetWorkspaceSetupResponses];
 
 export type ListSlackChannelsData = {
 	body?: never;

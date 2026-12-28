@@ -40,14 +40,14 @@ export const productAreas = [
 		id: "reviews",
 		name: "Reviews",
 		task: "Inspect evidence, review results and problems.",
-		example: "admin-practice-reviews-PracticeReviewOverviewPage",
+		example: "admin-practice-reviews-ReviewQueueNow",
 		link: "Review overview",
 	},
 	{
 		id: "mentor",
 		name: "Mentor",
 		task: "Discuss feedback, open a practice profile or follow a mentoring plan.",
-		example: "feedback-PracticeProfilePage",
+		example: "home-HomePage",
 		link: "Practices",
 	},
 	{

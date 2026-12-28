@@ -14,7 +14,7 @@ import {
 	getRepositoriesToMonitorOptions,
 	getStoppedGitLabProjectsOptions,
 	getWorkspaceOptions,
-	getWorkspaceSetupQueryKey,
+	getWorkspaceOverviewQueryKey,
 	listWorkspacesQueryKey,
 	removeRepositoryToMonitorMutation,
 	removeStoppedGitLabProjectMutation,
@@ -198,7 +198,7 @@ export function useScmIntegration(
 	const stopped = retainedRead(stoppedQuery);
 
 	// Whether Get started still asks an admin to set up the workspace follows the connection and its repositories.
-	const setupQueryKey = getWorkspaceSetupQueryKey({ path: { workspaceSlug } });
+	const setupQueryKey = getWorkspaceOverviewQueryKey({ path: { workspaceSlug } });
 
 	// A Stop, an Add and a removal each move a project between the two lists.
 	const invalidateRepositorySet = () => {

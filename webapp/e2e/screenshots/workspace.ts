@@ -4,6 +4,7 @@
  * show what a new workspace adopts.
  */
 import { HttpResponse, http } from "msw";
+import { handlers as overviewHandlers } from "./areas/overview";
 
 import type {
 	ConnectionSyncStatus,
@@ -595,6 +596,11 @@ const ws = `*/workspaces/${WORKSPACE}`;
 
 /** The API answers that the user-guide screens need, for a reader with this workspace role. */
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => [
+	...overviewHandlers(role, instanceAdmin, {
+		workspaceSlug: WORKSPACE,
+		checkedAt: NOW,
+		slackRefusedSince: story.slackRefusedSince,
+	}),
 	http.get("*/user", () =>
 		HttpResponse.json(
 			instanceAdmin

@@ -24,7 +24,7 @@ const mockWorkspace = {
 type Scope = StoryContext["canvas"];
 
 const MEMBER_ENTRIES = ["Ask Hephaestus", "Work", "Practices", "People"];
-const ADMIN_ENTRIES = ["Reviews", "Mentoring", "Integrations", "AI models", "Settings"];
+const ADMIN_ENTRIES = ["Overview", "Reviews", "Mentoring", "Integrations", "AI models", "Settings"];
 const SERVER_ENTRIES = [
 	"Overview",
 	"Workspaces",
@@ -92,6 +92,16 @@ export const Member = meta.story({
 	},
 });
 
+export const HomeWithNewFeedback = meta.story({
+	args: { homeUnread: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Home, new feedback or plans" })).toHaveAttribute(
+			"href",
+			"/home?chromeWorkspace=orbit",
+		);
+	},
+});
+
 /** Folded to icons, an entry keeps its name for a screen reader and in its tooltip. */
 export const MemberNarrow = meta.story({
 	args: { conversationUnread: true },
@@ -128,6 +138,15 @@ export const WorkspaceAdmin = meta.story({
 	play: async ({ canvas }) => {
 		await expect(entriesOf(canvas, "Workspace")).toEqual(MEMBER_ENTRIES);
 		await expect(entriesOf(canvas, "Admin")).toEqual(ADMIN_ENTRIES);
+	},
+});
+
+export const OverviewNeedsAttention = meta.story({
+	args: { isAdmin: true, overviewNeedsAttention: true },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("link", { name: "Overview, needs an admin" }),
+		).toHaveAttribute("href", "/w/orbit/overview");
 	},
 });
 

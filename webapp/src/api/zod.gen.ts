@@ -1383,6 +1383,11 @@ export const zFeedbackOfResultsState = z.enum([
  */
 export const zFeedbackResolution = z.string();
 
+export const zFeedbackAnswerRequest = z.object({
+	note: z.string().min(0).max(2000).optional(),
+	resolution: zFeedbackResolution,
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -1518,9 +1523,18 @@ export const zFeedbackTriage = z.object({
  */
 export const zFeedbackUsefulness = z.string();
 
+export const zFeedbackRatingRequest = z.object({
+	note: z.string().min(0).max(2000).optional(),
+	usefulness: zFeedbackUsefulness,
+});
+
 export const zFeedbackResponse = z.object({
+	answerId: z.uuid().optional(),
+	answeredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	comment: z.string().optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	ratedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	ratingNote: z.string().optional(),
 	resolution: zFeedbackResolution.optional(),
 	usefulness: zFeedbackUsefulness.optional(),
 });
@@ -1827,6 +1841,38 @@ export const zHiddenContributor = z.object({
 export const zHoldRestoreSendsRequest = z.object({
 	heldSince: z.string(),
 	liftedAt: z.string().optional(),
+});
+
+export const zHomeActivity = z.object({
+	hasNew: z.boolean(),
+});
+
+export const zHomeFeedbackPreview = z.object({
+	headline: z.string(),
+	id: z.uuid(),
+	isNew: z.boolean(),
+	open: z.boolean(),
+	practice: z.string(),
+	practiceSlug: z.string(),
+	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workItemId: z.string().optional(),
+});
+
+export const zHomeReadsHomePlanState = z.enum(["RUNNING", "FINISHED", "PAST"]);
+
+export const zHomeWorkspace = z.object({
+	name: z.string(),
+	slug: z.string(),
+});
+
+export const zHomeFeedback = z.object({
+	feedback: zHomeFeedbackPreview,
+	workspace: zHomeWorkspace,
+});
+
+export const zHomeFeedbackList = z.object({
+	feedback: z.array(zHomeFeedback),
+	unavailable: z.array(zHomeWorkspace),
 });
 
 /**
@@ -3344,6 +3390,29 @@ export const zOutlineCollection = z.object({
 	state: zOutlineCollectionMirrorState,
 	syncStatus: zOutlineCollectionSyncStatus,
 	urlId: z.string().nullable(),
+});
+
+export const zOverviewFeedbackPause = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	by: z.string().optional(),
+});
+
+export const zOverviewFeedbackState = z.object({
+	automatic: z.boolean().optional(),
+	onRequest: z.boolean().optional(),
+	pause: zOverviewFeedbackPause.optional(),
+	paused: z.boolean().optional(),
+	workCopyEnabled: z.boolean().optional(),
+});
+
+export const zOverviewModelState = z.object({
+	budgetReached: z.boolean().optional(),
+	chatReady: z.boolean().optional(),
+	chatUnavailable: z.boolean().optional(),
+	reviewNeedsBudget: z.boolean().optional(),
+	reviewReady: z.boolean().optional(),
+	reviewUnavailable: z.boolean().optional(),
+	unpricedUsage: z.boolean().optional(),
 });
 
 export const zOverviewWindow = z.object({
@@ -5573,6 +5642,13 @@ export const zReviewHealthCode = z.enum([
 	"NOTHING_IN_SCOPE",
 ]);
 
+export const zOverviewReviewState = z.object({
+	automatic: z.boolean().optional(),
+	faults: z.array(zReviewHealthCode),
+	onRequest: z.boolean().optional(),
+	sourceReady: z.boolean().optional(),
+});
+
 export const zReviewHealthSeverity = z.enum(["CRITICAL", "WARNING"]);
 
 /**
@@ -6808,6 +6884,10 @@ export const zResultEvidence = z.object({
 	inapplicability: zInapplicabilityWarrant.nullable(),
 	openQuestions: z.array(zOpenQuestion),
 	search: zSearchWarrant.nullable(),
+});
+
+export const zSeenFeedbackRequest = z.object({
+	ids: z.array(z.uuid()).min(1).max(25),
 });
 
 export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
@@ -9055,10 +9135,29 @@ export const zMentoringPlanVersion = z.object({
  */
 export const zOwnMentoringPlan = z.object({
 	contactName: z.string().optional(),
+	homeNew: z.boolean(),
 	id: z.uuid(),
+	inAudience: z.boolean(),
 	ownMilestones: z.array(zOwnMilestone),
 	plan: zMentoringPlanDocument,
+	publishedVersion: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	youAreContact: z.boolean(),
+});
+
+export const zHomePlan = z.object({
+	nextDueAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	nextMilestone: z.string().optional(),
+	plan: zOwnMentoringPlan,
+	state: zHomeReadsHomePlanState,
+	workspace: zHomeWorkspace,
+});
+
+export const zHomePlans = z.object({
+	plans: z.array(zHomePlan),
+	unavailable: z.array(zHomeWorkspace),
 });
 
 export const zSaveMentoringPlanDraftRequest = z.object({
@@ -9636,6 +9735,11 @@ export const zWorkspaceNotice = z.object({
 	tool: zIntegrationKind,
 });
 
+export const zOverviewIntegrationState = z.object({
+	connected: z.array(zIntegrationKind),
+	faults: z.array(zWorkspaceNotice),
+});
+
 export const zWorkspaceOnboardingLink = z.object({
 	available: z.boolean(),
 	connectionId: z.int(),
@@ -9667,6 +9771,19 @@ export const zWorkspaceOnboardingSettings = z.object({
 	enabled: z.boolean(),
 	requiredConnectionIds: z.array(z.int()).min(0).max(20),
 	revision: z.int(),
+});
+
+export const zWorkspaceOverview = z.object({
+	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	commentDeliveryFailed: z.boolean().optional(),
+	feedback: zOverviewFeedbackState.optional(),
+	firstReviewAvailable: z.boolean().optional(),
+	integrations: zOverviewIntegrationState.optional(),
+	models: zOverviewModelState.optional(),
+	pendingPracticeUpdates: z.int().optional(),
+	practicesChosen: z.boolean().optional(),
+	reviews: zOverviewReviewState.optional(),
+	silentMode: z.boolean().optional(),
 });
 
 export const zWorkspacePasskeyPolicy = z.object({
@@ -9745,10 +9862,6 @@ export const zReviewSettings = z.object({
 export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
-});
-
-export const zWorkspaceSetup = z.object({
-	open: z.boolean().optional(),
 });
 
 /**

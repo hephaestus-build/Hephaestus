@@ -235,6 +235,9 @@ import type {
 	AllowMyProductFeedbackPublicData,
 	AllowMyProductFeedbackPublicErrors,
 	AllowMyProductFeedbackPublicResponses,
+	AnswerOwnFeedbackData,
+	AnswerOwnFeedbackErrors,
+	AnswerOwnFeedbackResponses,
 	AnswerPublicActivityOnboardingData,
 	AnswerPublicActivityOnboardingErrors,
 	AnswerPublicActivityOnboardingResponses,
@@ -296,6 +299,9 @@ import type {
 	CompleteFirstLoginConsentData,
 	CompleteFirstLoginConsentErrors,
 	CompleteFirstLoginConsentResponses,
+	CompleteOwnMilestoneData,
+	CompleteOwnMilestoneErrors,
+	CompleteOwnMilestoneResponses,
 	ConfirmPersonalAiScopeData,
 	ConfirmPersonalAiScopeErrors,
 	ConfirmPersonalAiScopeResponses,
@@ -575,6 +581,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMyHomeActivityData,
+	GetMyHomeActivityErrors,
+	GetMyHomeActivityResponses,
 	GetMyReviewData,
 	GetMyReviewErrors,
 	GetMyReviewResponses,
@@ -817,6 +826,12 @@ import type {
 	GetWorkPageResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
+	GetWorkspaceOverviewAttentionData,
+	GetWorkspaceOverviewAttentionErrors,
+	GetWorkspaceOverviewAttentionResponses,
+	GetWorkspaceOverviewData,
+	GetWorkspaceOverviewErrors,
+	GetWorkspaceOverviewResponses,
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
@@ -824,9 +839,6 @@ import type {
 	GetWorkspacePublicActivitySettingsErrors,
 	GetWorkspacePublicActivitySettingsResponses,
 	GetWorkspaceResponses,
-	GetWorkspaceSetupData,
-	GetWorkspaceSetupErrors,
-	GetWorkspaceSetupResponses,
 	GetWorkspaceSupportResourcesData,
 	GetWorkspaceSupportResourcesErrors,
 	GetWorkspaceSupportResourcesResponses,
@@ -925,6 +937,12 @@ import type {
 	ListModelAssignmentsData,
 	ListModelAssignmentsErrors,
 	ListModelAssignmentsResponses,
+	ListMyHomeFeedbackData,
+	ListMyHomeFeedbackErrors,
+	ListMyHomeFeedbackResponses,
+	ListMyHomePlansData,
+	ListMyHomePlansErrors,
+	ListMyHomePlansResponses,
 	ListMyProductFeedbackData,
 	ListMyProductFeedbackErrors,
 	ListMyProductFeedbackResponses,
@@ -1052,9 +1070,6 @@ import type {
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
-	ListWorkspaceNoticesData,
-	ListWorkspaceNoticesErrors,
-	ListWorkspaceNoticesResponses,
 	ListWorkspacesData,
 	ListWorkspacesErrors,
 	ListWorkspacesResponses,
@@ -1073,6 +1088,12 @@ import type {
 	MarkConversationReadData,
 	MarkConversationReadErrors,
 	MarkConversationReadResponses,
+	MarkOwnFeedbackSeenData,
+	MarkOwnFeedbackSeenErrors,
+	MarkOwnFeedbackSeenResponses,
+	MarkOwnPlanSeenData,
+	MarkOwnPlanSeenErrors,
+	MarkOwnPlanSeenResponses,
 	MoveCatalogPracticeData,
 	MoveCatalogPracticeErrors,
 	MoveCatalogPracticeResponses,
@@ -1124,8 +1145,14 @@ import type {
 	PutPracticeVersionsInUseData,
 	PutPracticeVersionsInUseErrors,
 	PutPracticeVersionsInUseResponses,
+	RateOwnFeedbackData,
+	RateOwnFeedbackErrors,
+	RateOwnFeedbackResponses,
 	ReadData,
 	ReadErrors,
+	ReadOwnFeedbackCardData,
+	ReadOwnFeedbackCardErrors,
+	ReadOwnFeedbackCardResponses,
 	ReadResponses,
 	RecheckFeedbackDeliveryData,
 	RecheckFeedbackDeliveryErrors,
@@ -1184,6 +1211,9 @@ import type {
 	RemoveModelAssignmentData,
 	RemoveModelAssignmentErrors,
 	RemoveModelAssignmentResponses,
+	RemoveOwnFeedbackCommentData,
+	RemoveOwnFeedbackCommentErrors,
+	RemoveOwnFeedbackCommentResponses,
 	RemovePasskeyData,
 	RemovePasskeyErrors,
 	RemovePasskeyResponses,
@@ -1370,6 +1400,12 @@ import type {
 	TriggerSyncJobData,
 	TriggerSyncJobErrors,
 	TriggerSyncJobResponses,
+	UndoOwnFeedbackAnswerData,
+	UndoOwnFeedbackAnswerErrors,
+	UndoOwnFeedbackAnswerResponses,
+	UndoOwnMilestoneCompletionData,
+	UndoOwnMilestoneCompletionErrors,
+	UndoOwnMilestoneCompletionResponses,
 	UnlinkIdentityData,
 	UnlinkIdentityErrors,
 	UnlinkIdentityResponses,
@@ -5488,6 +5524,68 @@ export const getUserFeatures = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Check whether Home has something new
+ */
+export const getMyHomeActivity = <ThrowOnError extends boolean = false>(
+	options?: Options<GetMyHomeActivityData, ThrowOnError>,
+): RequestResult<GetMyHomeActivityResponses, GetMyHomeActivityErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		GetMyHomeActivityResponses,
+		GetMyHomeActivityErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/home/activity",
+		...options,
+	});
+
+/**
+ * Read your feedback across your workspaces
+ */
+export const listMyHomeFeedback = <ThrowOnError extends boolean = false>(
+	options?: Options<ListMyHomeFeedbackData, ThrowOnError>,
+): RequestResult<ListMyHomeFeedbackResponses, ListMyHomeFeedbackErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListMyHomeFeedbackResponses,
+		ListMyHomeFeedbackErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/home/feedback",
+		...options,
+	});
+
+/**
+ * Read your plans across your workspaces
+ */
+export const listMyHomePlans = <ThrowOnError extends boolean = false>(
+	options?: Options<ListMyHomePlansData, ThrowOnError>,
+): RequestResult<ListMyHomePlansResponses, ListMyHomePlansErrors, ThrowOnError> =>
+	(options?.client ?? client).get<ListMyHomePlansResponses, ListMyHomePlansErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/home/plans",
+		...options,
+	});
+
+/**
  * Read an editor's pending pairing request
  *
  * Answers the host kind and label, when the request was made and the three codes to pick from. A read spends no attempt.
@@ -9320,6 +9418,72 @@ export const setOwnMilestone = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Take back your milestone completion
+ */
+export const undoOwnMilestoneCompletion = <ThrowOnError extends boolean = false>(
+	options: Options<UndoOwnMilestoneCompletionData, ThrowOnError>,
+): RequestResult<
+	UndoOwnMilestoneCompletionResponses,
+	UndoOwnMilestoneCompletionErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		UndoOwnMilestoneCompletionResponses,
+		UndoOwnMilestoneCompletionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}/done",
+		...options,
+	});
+
+/**
+ * Mark your milestone as done
+ */
+export const completeOwnMilestone = <ThrowOnError extends boolean = false>(
+	options: Options<CompleteOwnMilestoneData, ThrowOnError>,
+): RequestResult<CompleteOwnMilestoneResponses, CompleteOwnMilestoneErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		CompleteOwnMilestoneResponses,
+		CompleteOwnMilestoneErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}/done",
+		...options,
+	});
+
+/**
+ * Mark a displayed plan version as seen
+ */
+export const markOwnPlanSeen = <ThrowOnError extends boolean = false>(
+	options: Options<MarkOwnPlanSeenData, ThrowOnError>,
+): RequestResult<MarkOwnPlanSeenResponses, MarkOwnPlanSeenErrors, ThrowOnError> =>
+	(options.client ?? client).post<MarkOwnPlanSeenResponses, MarkOwnPlanSeenErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/versions/{version}/seen",
+		...options,
+	});
+
+/**
  * List the workspace's model assignments
  */
 export const listModelAssignments = <ThrowOnError extends boolean = false>(
@@ -9442,28 +9606,6 @@ export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
-
-/**
- * List workspace notices, with open problems first
- */
-export const listWorkspaceNotices = <ThrowOnError extends boolean = false>(
-	options: Options<ListWorkspaceNoticesData, ThrowOnError>,
-): RequestResult<ListWorkspaceNoticesResponses, ListWorkspaceNoticesErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListWorkspaceNoticesResponses,
-		ListWorkspaceNoticesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/notices",
-		...options,
-	});
 
 /**
  * Get your first-visit setup and AI choice in this workspace
@@ -9767,6 +9909,54 @@ export const updateOutlineCollectionState = <ThrowOnError extends boolean = fals
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Read the workspace overview
+ */
+export const getWorkspaceOverview = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceOverviewData, ThrowOnError>,
+): RequestResult<GetWorkspaceOverviewResponses, GetWorkspaceOverviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspaceOverviewResponses,
+		GetWorkspaceOverviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview",
+		...options,
+	});
+
+/**
+ * Check if a workspace needs an admin
+ */
+export const getWorkspaceOverviewAttention = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceOverviewAttentionData, ThrowOnError>,
+): RequestResult<
+	GetWorkspaceOverviewAttentionResponses,
+	GetWorkspaceOverviewAttentionErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetWorkspaceOverviewAttentionResponses,
+		GetWorkspaceOverviewAttentionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview/attention",
+		...options,
 	});
 
 /**
@@ -10740,6 +10930,100 @@ export const getOwnPracticePageFeedback = <ThrowOnError extends boolean = false>
 	});
 
 /**
+ * Mark displayed feedback as seen
+ */
+export const markOwnFeedbackSeen = <ThrowOnError extends boolean = false>(
+	options: Options<MarkOwnFeedbackSeenData, ThrowOnError>,
+): RequestResult<MarkOwnFeedbackSeenResponses, MarkOwnFeedbackSeenErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		MarkOwnFeedbackSeenResponses,
+		MarkOwnFeedbackSeenErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page/seen",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Open one card and record its first read
+ */
+export const readOwnFeedbackCard = <ThrowOnError extends boolean = false>(
+	options: Options<ReadOwnFeedbackCardData, ThrowOnError>,
+): RequestResult<ReadOwnFeedbackCardResponses, ReadOwnFeedbackCardErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ReadOwnFeedbackCardResponses,
+		ReadOwnFeedbackCardErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page/{feedbackId}/read",
+		...options,
+	});
+
+/**
+ * Answer your feedback
+ */
+export const answerOwnFeedback = <ThrowOnError extends boolean = false>(
+	options: Options<AnswerOwnFeedbackData, ThrowOnError>,
+): RequestResult<AnswerOwnFeedbackResponses, AnswerOwnFeedbackErrors, ThrowOnError> =>
+	(options.client ?? client).put<AnswerOwnFeedbackResponses, AnswerOwnFeedbackErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/answer",
+			...options,
+			headers: {
+				"Content-Type": "application/json",
+				...options.headers,
+			},
+		},
+	);
+
+/**
+ * Take back your answer to feedback
+ */
+export const undoOwnFeedbackAnswer = <ThrowOnError extends boolean = false>(
+	options: Options<UndoOwnFeedbackAnswerData, ThrowOnError>,
+): RequestResult<UndoOwnFeedbackAnswerResponses, UndoOwnFeedbackAnswerErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		UndoOwnFeedbackAnswerResponses,
+		UndoOwnFeedbackAnswerErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/answer/{answerId}",
+		...options,
+	});
+
+/**
  * Read the copy on the work of your practice feedback
  *
  * Reads the state of the copy from stored rows. Reading it does not mark the feedback read.
@@ -10757,6 +11041,50 @@ export const getFeedbackCard = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
 		...options,
+	});
+
+/**
+ * Ask to remove the comment on your work
+ */
+export const removeOwnFeedbackComment = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveOwnFeedbackCommentData, ThrowOnError>,
+): RequestResult<RemoveOwnFeedbackCommentResponses, RemoveOwnFeedbackCommentErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RemoveOwnFeedbackCommentResponses,
+		RemoveOwnFeedbackCommentErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/comment-removal",
+		...options,
+	});
+
+/**
+ * Rate your feedback
+ */
+export const rateOwnFeedback = <ThrowOnError extends boolean = false>(
+	options: Options<RateOwnFeedbackData, ThrowOnError>,
+): RequestResult<RateOwnFeedbackResponses, RateOwnFeedbackErrors, ThrowOnError> =>
+	(options.client ?? client).put<RateOwnFeedbackResponses, RateOwnFeedbackErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -12754,26 +13082,6 @@ export const listTeamReviewResults = <ThrowOnError extends boolean = false>(
 		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/results",
 		...options,
 	});
-
-/**
- * Whether the workspace's own setup is still open
- */
-export const getWorkspaceSetup = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkspaceSetupData, ThrowOnError>,
-): RequestResult<GetWorkspaceSetupResponses, GetWorkspaceSetupErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetWorkspaceSetupResponses, GetWorkspaceSetupErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/setup",
-			...options,
-		},
-	);
 
 /**
  * List the workspace's allow-listed Slack channels with their consent state

@@ -403,6 +403,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         modelFixtures.copied(affectedResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
         var withdrawn = modelFixtures.feedback(
                 affectedResult, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, withdrawnWords);
+        jdbc.update(
+                "UPDATE feedback SET seen_at = clock_timestamp() WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                withdrawn.getId());
+        jdbc.update("""
+                INSERT INTO feedback_response (id,workspace_id,feedback_id,usefulness,rated_at,rating_note)
+                VALUES (?,?,?,'HELPFUL',clock_timestamp(),'My private rating note.')
+                """, UUID.randomUUID(), workspace.getId(), withdrawn.getId());
         modelFixtures.feedback(
                 modelFixtures.result(kept, developer, "Unrelated result"),
                 FeedbackDestination.PRACTICE_PAGE,
@@ -441,16 +449,22 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(PersonDataReceiptCounts.of(mapper, paused.getCompletedJson()))
                 .doesNotContainKey("feedback");
         assertThat(freshAccountExport(developer))
-                .contains(keptWords, withdrawn.getId().toString())
+                .contains(keptWords, withdrawn.getId().toString(), "My private rating note.")
                 .doesNotContain(withdrawnWords);
 
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(feedbackRepository.findByIdAndWorkspaceId(withdrawn.getId(), withdrawn.getWorkspaceId()))
                 .isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM feedback_response WHERE workspace_id = ? AND feedback_id = ?",
+                        UUID.class,
+                        workspace.getId(),
+                        withdrawn.getId()))
+                .isEmpty();
         assertThat(freshAccountExport(developer))
                 .contains(keptWords)
-                .doesNotContain(withdrawnWords, withdrawn.getId().toString());
+                .doesNotContain(withdrawnWords, withdrawn.getId().toString(), "My private rating note.");
     }
 
     private PersonDataRequest pauseAfterStore(UUID requestId, String store) {

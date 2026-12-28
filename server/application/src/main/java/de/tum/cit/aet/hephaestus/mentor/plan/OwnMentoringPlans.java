@@ -51,6 +51,12 @@ class OwnMentoringPlans {
     private final WorkspaceJoinDate joinDate;
     private final Clock clock;
 
+    @Transactional(readOnly = true)
+    public boolean hasNew(long workspaceId, long accountId) {
+        owners.ofJob(accountId);
+        return changes.findSeen(workspaceId, null).stream().anyMatch(Seen::homeNew);
+    }
+
     /** The plans by their start, their name and their ID. The order depends on nothing that a member does not see. */
     @Transactional(readOnly = true)
     public List<OwnMentoringPlanDTO> list(long workspaceId, long accountId) {
@@ -75,19 +81,7 @@ class OwnMentoringPlans {
      */
     public OwnMentoringPlanDTO setMilestone(
             long workspaceId, UUID planId, String milestone, long accountId, OwnMilestoneStatus status, int daysLater) {
-        owners.ofJob(accountId);
-        if (!workspaceLocks.holdActive(workspaceId)) throw notFound();
-        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot change a plan now.");
-        }
-        var seen = changes.findSeen(workspaceId, planId).stream()
-                .filter(plan -> plan.planId().equals(planId))
-                .toList();
-        if (seen.isEmpty()) throw notFound();
-        if (documents.read(seen.getFirst().document()).milestones().stream()
-                .noneMatch(candidate -> candidate.key().equals(milestone))) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This plan has no such milestone.");
-        }
+        var seen = requireMilestone(workspaceId, planId, milestone, accountId);
         if (status == OwnMilestoneStatus.OPEN && daysLater == 0) {
             changes.delete(workspaceId, accountId, planId, milestone);
         } else {
@@ -102,6 +96,42 @@ class OwnMentoringPlans {
                             status == OwnMilestoneStatus.DONE ? now() : null));
         }
         return describe(workspaceId, accountId, seen).getFirst();
+    }
+
+    public void markSeen(long workspaceId, UUID planId, int version, long accountId) {
+        owners.ofJob(accountId);
+        if (!workspaceLocks.holdActive(workspaceId)) return;
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) return;
+        changes.markSeen(workspaceId, accountId, planId, version);
+    }
+
+    public OwnMentoringPlanDTO markDone(
+            long workspaceId, UUID planId, String milestone, long accountId, @Nullable Instant doneAt) {
+        var seen = requireMilestone(workspaceId, planId, milestone, accountId);
+        if (doneAt == null) {
+            changes.markDone(
+                    workspaceId, accountId, planId, milestone, clock.instant().truncatedTo(ChronoUnit.MILLIS));
+        } else if (changes.clearDone(workspaceId, accountId, planId, milestone, doneAt) == 0) {
+            changes.undoDoneWithMovedDate(workspaceId, accountId, planId, milestone, doneAt);
+        }
+        return describe(workspaceId, accountId, seen).getFirst();
+    }
+
+    private List<Seen> requireMilestone(long workspaceId, UUID planId, String milestone, long accountId) {
+        owners.ofJob(accountId);
+        if (!workspaceLocks.holdActive(workspaceId)) throw notFound();
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot change a plan now.");
+        }
+        var seen = changes.findSeen(workspaceId, planId).stream()
+                .filter(plan -> plan.planId().equals(planId))
+                .toList();
+        if (seen.isEmpty() || !seen.getFirst().inAudience()) throw notFound();
+        if (documents.read(seen.getFirst().document()).milestones().stream()
+                .noneMatch(candidate -> candidate.key().equals(milestone))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This plan has no such milestone.");
+        }
+        return seen;
     }
 
     /**
@@ -132,7 +162,7 @@ class OwnMentoringPlans {
                 seen.stream().map(Seen::contactId).filter(Objects::nonNull).collect(Collectors.toSet()));
         return seen.stream()
                 .map(plan -> describe(
-                        plan.planId(),
+                        plan,
                         documents.read(plan.document()),
                         joinedAt,
                         own.getOrDefault(plan.planId(), Map.of()),
@@ -146,7 +176,7 @@ class OwnMentoringPlans {
     }
 
     private static OwnMentoringPlanDTO describe(
-            UUID id,
+            Seen publication,
             PlanDocument plan,
             Instant joinedAt,
             Map<String, OwnMilestone> own,
@@ -154,16 +184,20 @@ class OwnMentoringPlans {
             AccountSummaryQuery.@Nullable AccountSummary contact) {
         var person = new PersonPlan(joinedAt.atZone(plan.timeZone()).toLocalDate(), false, own);
         return new OwnMentoringPlanDTO(
-                id,
+                publication.planId(),
                 plan,
-                plan.milestones().stream()
-                        .map(milestone -> describe(
-                                milestone.key(),
-                                PlanSchedule.dateOf(plan, person, milestone.key()),
-                                person.milestone(milestone.key())))
-                        .toList(),
+                (publication.inAudience() ? plan.milestones() : List.<PlanDocument.Milestone>of())
+                        .stream()
+                                .map(milestone -> describe(
+                                        milestone.key(),
+                                        PlanSchedule.dateOf(plan, person, milestone.key()),
+                                        person.milestone(milestone.key())))
+                                .toList(),
                 contact == null ? null : contact.displayName(),
-                contact != null && contact.id() == accountId);
+                contact != null && contact.id() == accountId,
+                publication.inAudience(),
+                publication.version(),
+                publication.homeNew());
     }
 
     private static OwnMilestoneDTO describe(String key, LocalDate date, OwnMilestone own) {

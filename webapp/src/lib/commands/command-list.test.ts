@@ -17,6 +17,7 @@ const member: CommandListInputs = {
 };
 
 const ADMIN = [
+	"workspace-overview",
 	"practice-reviews",
 	"review-settings",
 	"sent-feedback",
@@ -179,7 +180,7 @@ describe("commandList", () => {
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],
 		["user-settings", "User settings"],
-		["practice-reviews", "Practice reviews"],
+		["all-reviews", "Practice reviews"],
 		["review-settings", "Review settings"],
 		["mentoring-plans", "Manage mentoring plans"],
 		["workspace-settings", "Workspace settings"],

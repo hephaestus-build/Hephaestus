@@ -39,6 +39,7 @@ import type {
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
+	AnswerOwnFeedbackResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
 	CancelErasureResponse,
@@ -47,6 +48,7 @@ import type {
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
 	CompareTeamReviewResponse,
+	CompleteOwnMilestoneResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateMentoringPlanResponse,
@@ -140,6 +142,7 @@ import type {
 	GetTeamVersionResponse,
 	GetTeamWorkRetentionResponse,
 	GetWorkPageResponse,
+	GetWorkspaceOverviewResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
 	JoinTeamProjectResponse,
@@ -160,6 +163,8 @@ import type {
 	ListMembershipsResponse,
 	ListMentoringPlansResponse,
 	ListMentoringPlanVersionsResponse,
+	ListMyHomeFeedbackResponse,
+	ListMyHomePlansResponse,
 	ListMyProductFeedbackResponse,
 	ListMyReviewsResponse,
 	ListMyReviewStepsResponse,
@@ -196,7 +201,6 @@ import type {
 	ListTeamReviewsResponse,
 	ListTeamVersionsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
-	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
 	MakeMyProductFeedbackPrivateResponse,
 	MarkConversationReadResponse,
@@ -208,6 +212,8 @@ import type {
 	PracticePageFeedback,
 	PreviewMentoringPlanResponse,
 	PutPracticeVersionsInUseResponse,
+	RateOwnFeedbackResponse,
+	ReadOwnFeedbackCardResponse,
 	ReadResponse,
 	RecheckFeedbackDeliveryResponse,
 	RefreshClientSessionResponse,
@@ -252,6 +258,8 @@ import type {
 	SubmitInstanceProductFeedbackResponse,
 	SubmitWorkspaceProductFeedbackResponse,
 	TriggerSyncJobResponse,
+	UndoOwnFeedbackAnswerResponse,
+	UndoOwnMilestoneCompletionResponse,
 	UpdateAccountAiChoiceResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
@@ -1174,6 +1182,62 @@ export const getDataExportStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetDataExportStatusResponse> => {
 	data = exportStatusSchemaResponseTransformer(data);
+	return data;
+};
+
+const homeFeedbackPreviewSchemaResponseTransformer = (data: any) => {
+	data.preparedAt = new Date(data.preparedAt);
+	return data;
+};
+
+const homeFeedbackSchemaResponseTransformer = (data: any) => {
+	data.feedback = homeFeedbackPreviewSchemaResponseTransformer(data.feedback);
+	return data;
+};
+
+const homeFeedbackListSchemaResponseTransformer = (data: any) => {
+	data.feedback = data.feedback.map((item: any) => homeFeedbackSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listMyHomeFeedbackResponseTransformer = async (
+	data: any,
+): Promise<ListMyHomeFeedbackResponse> => {
+	data = homeFeedbackListSchemaResponseTransformer(data);
+	return data;
+};
+
+const ownMilestoneSchemaResponseTransformer = (data: any) => {
+	if (data.doneAt) {
+		data.doneAt = new Date(data.doneAt);
+	}
+	return data;
+};
+
+const ownMentoringPlanSchemaResponseTransformer = (data: any) => {
+	data.ownMilestones = data.ownMilestones.map((item: any) =>
+		ownMilestoneSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+const homePlanSchemaResponseTransformer = (data: any) => {
+	if (data.nextDueAt) {
+		data.nextDueAt = new Date(data.nextDueAt);
+	}
+	data.plan = ownMentoringPlanSchemaResponseTransformer(data.plan);
+	return data;
+};
+
+const homePlansSchemaResponseTransformer = (data: any) => {
+	data.plans = data.plans.map((item: any) => homePlanSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listMyHomePlansResponseTransformer = async (
+	data: any,
+): Promise<ListMyHomePlansResponse> => {
+	data = homePlansSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2483,20 +2547,6 @@ export const followProviderRoleResponseTransformer = async (
 	return data;
 };
 
-const ownMilestoneSchemaResponseTransformer = (data: any) => {
-	if (data.doneAt) {
-		data.doneAt = new Date(data.doneAt);
-	}
-	return data;
-};
-
-const ownMentoringPlanSchemaResponseTransformer = (data: any) => {
-	data.ownMilestones = data.ownMilestones.map((item: any) =>
-		ownMilestoneSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
 export const listOwnMentoringPlansResponseTransformer = async (
 	data: any,
 ): Promise<ListOwnMentoringPlansResponse> => {
@@ -2514,6 +2564,20 @@ export const getOwnMentoringPlanResponseTransformer = async (
 export const setOwnMilestoneResponseTransformer = async (
 	data: any,
 ): Promise<SetOwnMilestoneResponse> => {
+	data = ownMentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const undoOwnMilestoneCompletionResponseTransformer = async (
+	data: any,
+): Promise<UndoOwnMilestoneCompletionResponse> => {
+	data = ownMentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const completeOwnMilestoneResponseTransformer = async (
+	data: any,
+): Promise<CompleteOwnMilestoneResponse> => {
 	data = ownMentoringPlanSchemaResponseTransformer(data);
 	return data;
 };
@@ -2568,21 +2632,6 @@ export const listMyReviewStepsResponseTransformer = async (
 	return data;
 };
 
-const workspaceNoticeSchemaResponseTransformer = (data: any) => {
-	if (data.closedAt) {
-		data.closedAt = new Date(data.closedAt);
-	}
-	data.openedAt = new Date(data.openedAt);
-	return data;
-};
-
-export const listWorkspaceNoticesResponseTransformer = async (
-	data: any,
-): Promise<ListWorkspaceNoticesResponse> => {
-	data = data.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
-	return data;
-};
-
 const outlineCollectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.lastSyncedAt) {
@@ -2609,6 +2658,49 @@ export const updateOutlineCollectionStateResponseTransformer = async (
 	data: any,
 ): Promise<UpdateOutlineCollectionStateResponse> => {
 	data = outlineCollectionSchemaResponseTransformer(data);
+	return data;
+};
+
+const overviewFeedbackPauseSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	return data;
+};
+
+const overviewFeedbackStateSchemaResponseTransformer = (data: any) => {
+	if (data.pause) {
+		data.pause = overviewFeedbackPauseSchemaResponseTransformer(data.pause);
+	}
+	return data;
+};
+
+const workspaceNoticeSchemaResponseTransformer = (data: any) => {
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
+	data.openedAt = new Date(data.openedAt);
+	return data;
+};
+
+const overviewIntegrationStateSchemaResponseTransformer = (data: any) => {
+	data.faults = data.faults.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
+	return data;
+};
+
+const workspaceOverviewSchemaResponseTransformer = (data: any) => {
+	data.checkedAt = new Date(data.checkedAt);
+	if (data.feedback) {
+		data.feedback = overviewFeedbackStateSchemaResponseTransformer(data.feedback);
+	}
+	if (data.integrations) {
+		data.integrations = overviewIntegrationStateSchemaResponseTransformer(data.integrations);
+	}
+	return data;
+};
+
+export const getWorkspaceOverviewResponseTransformer = async (
+	data: any,
+): Promise<GetWorkspaceOverviewResponse> => {
+	data = workspaceOverviewSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2745,8 +2837,14 @@ const ownFeedbackCopyRefSchemaResponseTransformer = (data: any) => {
 };
 
 const feedbackResponseSchemaResponseTransformer = (data: any) => {
+	if (data.answeredAt) {
+		data.answeredAt = new Date(data.answeredAt);
+	}
 	if (data.createdAt) {
 		data.createdAt = new Date(data.createdAt);
+	}
+	if (data.ratedAt) {
+		data.ratedAt = new Date(data.ratedAt);
 	}
 	return data;
 };
@@ -3046,8 +3144,22 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.response) {
+					if (value.response.answeredAt) {
+						value.response.answeredAt = new Date(value.response.answeredAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.response) {
 					if (value.response.createdAt) {
 						value.response.createdAt = new Date(value.response.createdAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.response) {
+					if (value.response.ratedAt) {
+						value.response.ratedAt = new Date(value.response.ratedAt);
 					}
 				}
 			}
@@ -3125,8 +3237,22 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.response) {
+					if (value.response.answeredAt) {
+						value.response.answeredAt = new Date(value.response.answeredAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.response) {
 					if (value.response.createdAt) {
 						value.response.createdAt = new Date(value.response.createdAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.response) {
+					if (value.response.ratedAt) {
+						value.response.ratedAt = new Date(value.response.ratedAt);
 					}
 				}
 			}
@@ -3161,6 +3287,27 @@ export const getOwnPracticePageFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnPracticePageFeedbackResponse> => {
 	data = data.map((item: any) => practicePageCardSchemaResponseTransformer(item));
+	return data;
+};
+
+export const readOwnFeedbackCardResponseTransformer = async (
+	data: any,
+): Promise<ReadOwnFeedbackCardResponse> => {
+	data = practicePageCardSchemaResponseTransformer(data);
+	return data;
+};
+
+export const answerOwnFeedbackResponseTransformer = async (
+	data: any,
+): Promise<AnswerOwnFeedbackResponse> => {
+	data = feedbackResponseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const undoOwnFeedbackAnswerResponseTransformer = async (
+	data: any,
+): Promise<UndoOwnFeedbackAnswerResponse> => {
+	data = feedbackResponseSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3339,6 +3486,13 @@ export const getFeedbackCardResponseTransformer = async (
 	data: any,
 ): Promise<GetFeedbackCardResponse> => {
 	data = feedbackCardSchemaResponseTransformer(data);
+	return data;
+};
+
+export const rateOwnFeedbackResponseTransformer = async (
+	data: any,
+): Promise<RateOwnFeedbackResponse> => {
+	data = feedbackResponseSchemaResponseTransformer(data);
 	return data;
 };
 

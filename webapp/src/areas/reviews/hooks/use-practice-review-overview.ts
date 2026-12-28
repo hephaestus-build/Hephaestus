@@ -16,22 +16,15 @@ import type {
 } from "@/areas/reviews/admin/practice-reviews/DeliveryBreakdownCard";
 import type { OutcomeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/admin/practice-reviews/review-queue";
-import {
-	REVIEW_RANGE_DEFS,
-	type ReviewRange,
-	UTC_DAY_MS,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import type {
-	PreviousReviewPeriodState,
-	ReviewOverviewState,
-} from "@/areas/reviews/admin/practice-reviews/review-states";
+import type { ReviewOverviewState } from "@/areas/reviews/admin/practice-reviews/review-states";
 import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
 import { utcDayWindow } from "@/lib/date-range-search";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 /**
  * What the reviews did from `from` until now, in whole UTC days, or since the workspace's first
@@ -95,47 +88,17 @@ export function usePracticeReviewTiming(
  */
 export function usePracticeReviewQueue(
 	workspaceSlug: string,
-	overview: ReviewOverviewState,
+	overview?: ReviewOverviewState,
 ): ReviewQueueState {
-	const overviewActive = overview.status === "ready" && reviewsActive(overview.overview);
+	const overviewActive = overview?.status === "ready" && reviewsActive(overview.overview);
 	const query = useQuery({
 		...getReviewQueueOptions({ path: { workspaceSlug } }),
 		refetchInterval: ({ state: { data } }) =>
-			overviewActive || (data !== undefined && queueActive(data)) ? QUEUE_POLL_MS : false,
+			overviewActive || (data !== undefined && queueActive(data))
+				? QUEUE_POLL_MS
+				: BACKGROUND_POLL_MS,
 	});
 	return panelState(query, (queue) => ({ status: "ready" as const, queue }));
-}
-
-/**
- * The period of the same length before `from`, for the overview's totals to be set against. A read
- * of its own, so the overview never waits for it, and nothing but the totals pays for it. It is not
- * re-read, since nothing in it moves. All time has no period before it, so nothing is read and no
- * total is set against anything.
- */
-export function usePreviousReviewPeriod(
-	workspaceSlug: string,
-	from: Date | undefined,
-	range: ReviewRange,
-): PreviousReviewPeriodState {
-	const { days } = REVIEW_RANGE_DEFS[range];
-	const query = useQuery({
-		...getReviewOverviewOptions({
-			path: { workspaceSlug },
-			// UTC days have one length, so the period before is that many of them.
-			query: {
-				from: from === undefined ? undefined : new Date(from.getTime() - days * UTC_DAY_MS),
-				to: from,
-			},
-		}),
-		enabled: from !== undefined,
-	});
-	if (from === undefined) {
-		return { status: "none" };
-	}
-	return panelState(query, (overview) => ({
-		status: "ready" as const,
-		period: { overview },
-	}));
 }
 
 export interface DeliveryBreakdownReads {

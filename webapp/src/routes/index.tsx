@@ -1,15 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
+import { lastStartPage } from "@/areas/mentor/home/start-page";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
-import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
-import { defaultWorkspace } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
-import { hasText } from "@/lib/text";
-import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
-import { NoWorkspaceContainer } from "./-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/")({
 	head: pageHead("An open-source AI mentor for learning through real project work"),
@@ -26,29 +21,11 @@ export const Route = createFileRoute("/")({
 				mask: { to: "/" },
 			});
 		}
-		// A failed workspace query must not render the no-workspace state.
-		const workspaces = await context.queryClient.query({
-			...listWorkspacesOptions(),
-			retry: false,
-		});
-		const workspaceSlug = defaultWorkspace(workspaces)?.workspaceSlug;
-		if (hasText(workspaceSlug)) {
-			throw redirect({ to: "/w/$workspaceSlug", params: { workspaceSlug }, replace: true });
-		}
+		const lastPage = lastStartPage(String(user.id));
+		throw redirect({ href: lastPage ?? "/home", replace: true });
 	},
-	component: IndexPage,
+	component: LandingContainer,
 });
-
-function IndexPage() {
-	const { isAuthenticated } = useAuth();
-	return isAuthenticated ? (
-		<StandardPageSurface className="h-full">
-			<NoWorkspaceContainer />
-		</StandardPageSurface>
-	) : (
-		<LandingContainer />
-	);
-}
 
 function LandingContainer() {
 	const openLogin = useLoginNavigation();

@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, linkOptions } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 
 import { XIcon } from "lucide-react";
@@ -50,9 +50,11 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	isOwner?: boolean;
 	/** Product feedback that waits for an instance admin, shown in the instance sidebar. */
 	waitingReports?: number;
+	overviewNeedsAttention?: boolean;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
+	homeUnread?: boolean;
 	context: SidebarContext;
 	workspaces: WorkspaceListItem[];
 	activeWorkspace?: WorkspaceListItem;
@@ -73,8 +75,10 @@ export function AppSidebar({
 	isAdmin,
 	isOwner = false,
 	waitingReports = 0,
+	overviewNeedsAttention,
 	showConversation,
 	conversationUnread = false,
+	homeUnread = false,
 	context,
 	workspaces,
 	activeWorkspace,
@@ -152,6 +156,7 @@ export function AppSidebar({
 		sidebarContent = (
 			<WorkspaceEntries
 				entries={nonMemberEntries(administrationWorkspaceSlug)}
+				overviewNeedsAttention={overviewNeedsAttention}
 				adminEntries={workspaceAdminEntries({
 					workspaceSlug: administrationWorkspaceSlug,
 					isOwner: false,
@@ -195,6 +200,7 @@ export function AppSidebar({
 		sidebarContent = (
 			<WorkspaceEntries
 				entries={memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin })}
+				overviewNeedsAttention={overviewNeedsAttention}
 				adminEntries={isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined}
 				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
 			/>
@@ -206,6 +212,16 @@ export function AppSidebar({
 			</div>
 		);
 	}
+
+	const homeLink = linkOptions({
+		to: "/home",
+		search: { chromeWorkspace: activeWorkspace?.workspaceSlug },
+	});
+	const homeEntry: NavigationEntry = {
+		id: "home",
+		link: homeLink,
+		pages: [{ id: "home", link: homeLink }],
+	};
 
 	return (
 		<Sidebar collapsible={context === "main" ? "icon" : "offcanvas"} {...props}>
@@ -224,6 +240,15 @@ export function AppSidebar({
 						<XIcon aria-hidden />
 					</SheetClose>
 				)}
+				{context === "main" && administrationWorkspaceSlug === undefined && (
+					<NavEntries
+						label="Home"
+						labelHidden
+						entries={[homeEntry]}
+						mark={homeUnread ? { id: "home", label: "new feedback or plans" } : undefined}
+					/>
+				)}
+
 				{context !== "admin" &&
 					administrationWorkspaceSlug === undefined &&
 					(workspacesLoading || workspaces.length > 0 || (!isMobile && state === "collapsed")) && (
@@ -255,10 +280,12 @@ const NO_ENTRIES: readonly NavigationEntry[] = [];
 function WorkspaceEntries({
 	entries,
 	adminEntries = NO_ENTRIES,
+	overviewNeedsAttention,
 	mark,
 }: {
 	entries: readonly NavigationEntry[];
 	adminEntries?: readonly NavigationEntry[];
+	overviewNeedsAttention?: boolean;
 	mark?: EntryMark;
 }) {
 	const siblings = [...entries, ...adminEntries];
@@ -268,7 +295,16 @@ function WorkspaceEntries({
 			{adminEntries.length > 0 && (
 				<>
 					<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-					<NavEntries label="Admin" entries={adminEntries} siblings={siblings} />
+					<NavEntries
+						label="Admin"
+						entries={adminEntries}
+						siblings={siblings}
+						mark={
+							overviewNeedsAttention === true
+								? { id: "workspace-overview", label: "needs an admin" }
+								: undefined
+						}
+					/>
 				</>
 			)}
 		</>

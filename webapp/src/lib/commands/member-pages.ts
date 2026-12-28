@@ -23,6 +23,10 @@ function sharedAdminPages(workspaceSlug: string) {
 				keywords: ["practices", "edit practices"],
 			},
 			{
+				id: "practice-updates",
+				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/releases", params }),
+			},
+			{
 				// The form that Practice setup's own button opens (its detail key, practice-setup-address.ts),
 				// so Search and a browser assistant's open_page reach it too. Nothing is created until the
 				// person presses Create practice.
@@ -186,23 +190,6 @@ export function accountPages(workspaceSlug?: string) {
 				"privacy",
 			],
 		},
-		{
-			id: "personal-goal",
-			link: linkOptions({ to: "/our-work", search }),
-			keywords: ["our work", "learning goal"],
-		},
-		...(workspaceSlug === undefined
-			? []
-			: [
-					{
-						id: "your-mentoring-plans" as const,
-						link: linkOptions({
-							to: "/w/$workspaceSlug/mentoring-plans",
-							params: { workspaceSlug },
-						}),
-						keywords: ["milestones"],
-					},
-				]),
 		{
 			id: "feedback-history",
 			link: linkOptions({ to: "/product-feedback", search }),

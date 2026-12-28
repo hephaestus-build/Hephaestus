@@ -37,6 +37,7 @@ public class ReviewHealthService {
     private static final Duration QUEUE_TIMING_WINDOW = Duration.ofDays(7);
 
     private final ReviewQueueService queue;
+    private final ReviewItemRepository reviewItems;
     private final ReviewTimingService timing;
     private final ReviewSettingsService settings;
     private final ReviewPracticeQueries practices;
@@ -44,6 +45,11 @@ public class ReviewHealthService {
     private final StoppedPractices stopped;
     private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
     private final FeedbackSending sending;
+
+    @Transactional(readOnly = true)
+    public boolean hasFinishedOwnReview(long workspaceId, long accountId) {
+        return reviewItems.hasFinishedOwnReview(workspaceId, accountId);
+    }
 
     @Transactional(readOnly = true)
     public List<Problem> health(WorkspaceContext context, long readerAccountId) {

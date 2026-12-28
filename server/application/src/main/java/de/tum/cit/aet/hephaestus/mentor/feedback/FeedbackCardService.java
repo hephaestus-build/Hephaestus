@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CardProblemDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CopyWordsDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -51,6 +52,7 @@ public class FeedbackCardService {
     private final FeedbackSendQueue sends;
     private final ProductReferenceQuery items;
     private final PracticePageWords pageWords;
+    private final PracticePageFeedbackBasis pageBasis;
     private final CurrentDeveloperLookup currentDeveloper;
 
     /** The states of a practice-page feedback that has a card: current, and replaced. */
@@ -75,6 +77,29 @@ public class FeedbackCardService {
     @Transactional(readOnly = true)
     public FeedbackCardDTO card(long workspaceId, UUID feedbackId) {
         long developerId = currentDeveloper.currentDeveloperId().orElseThrow(() -> unknown(feedbackId));
+        var onWork = feedback.findShown(feedbackId, workspaceId)
+                .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK
+                        && row.getDeliveredAt() != null
+                        && row.getDeveloperId() == developerId);
+        if (onWork.isPresent()) {
+            var row = onWork.orElseThrow();
+            var evidence = pageBasis.cardEvidence(workspaceId, List.of(row)).getOrDefault(feedbackId, List.of());
+            var practices = pageBasis.practices(workspaceId, evidence);
+            if (evidence.isEmpty()
+                    || evidence.stream().anyMatch(result -> !practices.containsKey(result.practiceId()))) {
+                throw unknown(feedbackId);
+            }
+            var item =
+                    items.items(workspaceId, List.of(row.getReviewedItemId())).get(row.getReviewedItemId());
+            if (item == null) throw unknown(feedbackId);
+            var facts = facts(workspaceId, developerId, List.of(row));
+            return card(
+                    row,
+                    item,
+                    facts.status(row, developerId),
+                    facts,
+                    facts.withdrawn().contains(feedbackId));
+        }
         var carded = carded(workspaceId, developerId, List.of(feedbackId), false)
                 .cards()
                 .get(feedbackId);
@@ -90,6 +115,12 @@ public class FeedbackCardService {
         return carded.updatedLater()
                 ? new FeedbackCardDTO.UpdatedLater(carded.item())
                 : new FeedbackCardDTO.NoCopy(carded.item());
+    }
+
+    public FeedbackCopySummaryDTO onWorkSummary(Feedback row) {
+        var facts = facts(row.getWorkspaceId(), row.getDeveloperId(), List.of(row));
+        var state = facts.status(row, row.getDeveloperId()).state();
+        return new FeedbackCopySummaryDTO(state, null, REMOVABLE.contains(state));
     }
 
     /**

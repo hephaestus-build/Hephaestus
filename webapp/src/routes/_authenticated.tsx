@@ -4,6 +4,7 @@ import { lazy } from "react";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { useBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { browserHasModelContext } from "@/lib/page-tools/model-context";
+import { workspaceRouteAccess } from "@/lib/workspace-route-access";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser, startGateReads } from "@/runtime/auth/guard";
 import { useFeatureFlags } from "@/runtime/feature-flags/hooks";
@@ -33,7 +34,11 @@ export const Route = createFileRoute("/_authenticated")({
 			context.queryClient,
 			workspaceSlug === undefined
 				? undefined
-				: { slug: workspaceSlug, pathname: location.pathname },
+				: {
+						slug: workspaceSlug,
+						pathname: location.pathname,
+						role: workspaceRouteAccess(matches)?.role,
+					},
 		);
 	},
 	pendingComponent: PageSkeleton,

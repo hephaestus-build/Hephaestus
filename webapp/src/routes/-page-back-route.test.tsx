@@ -19,12 +19,8 @@ const LINKED_MESSAGE = `${CONVERSATION}?entry=e0000000-0000-4000-8000-0000000000
 const SETTINGS = "/w/acme/admin/settings";
 const ORIGIN = "/about?source=standalone#about-team-heading";
 
-const destinations = [PROFILE, "/settings#preferences", "/our-work", "/product-feedback"];
-const adminDestinations = [
-	SETTINGS,
-	"/w/acme/admin/audit",
-	"/w/acme/admin/practices/reviews/overview",
-];
+const destinations = [PROFILE, "/settings#preferences", "/home#goal", "/product-feedback"];
+const adminDestinations = [SETTINGS, "/w/acme/admin/audit"];
 const pages = [
 	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },

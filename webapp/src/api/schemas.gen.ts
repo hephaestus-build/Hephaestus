@@ -5398,6 +5398,21 @@ export const FeedbackAfterReviewSchema = {
 	required: ["work"],
 } as const;
 
+export const FeedbackAnswerRequestSchema = {
+	type: "object",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 2000,
+			minLength: 0,
+		},
+		resolution: {
+			$ref: "#/components/schemas/FeedbackResolution",
+		},
+	},
+	required: ["resolution"],
+} as const;
+
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
@@ -6057,6 +6072,21 @@ export const FeedbackOfResultsStateSchema = {
 	],
 } as const;
 
+export const FeedbackRatingRequestSchema = {
+	type: "object",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 2000,
+			minLength: 0,
+		},
+		usefulness: {
+			$ref: "#/components/schemas/FeedbackUsefulness",
+		},
+	},
+	required: ["usefulness"],
+} as const;
+
 export const FeedbackReceiptSchema = {
 	type: "object",
 	properties: {
@@ -6114,12 +6144,27 @@ export const FeedbackResolutionSchema = {
 export const FeedbackResponseSchema = {
 	type: "object",
 	properties: {
+		answerId: {
+			type: "string",
+			format: "uuid",
+		},
+		answeredAt: {
+			type: "string",
+			format: "date-time",
+		},
 		comment: {
 			type: "string",
 		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
+		},
+		ratedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		ratingNote: {
+			type: "string",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
@@ -6949,6 +6994,141 @@ export const HoldRestoreSendsRequestSchema = {
 		},
 	},
 	required: ["heldSince"],
+} as const;
+
+export const HomeActivitySchema = {
+	type: "object",
+	properties: {
+		hasNew: {
+			type: "boolean",
+		},
+	},
+	required: ["hasNew"],
+} as const;
+
+export const HomeFeedbackSchema = {
+	type: "object",
+	properties: {
+		feedback: {
+			$ref: "#/components/schemas/HomeFeedbackPreview",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HomeWorkspace",
+		},
+	},
+	required: ["feedback", "workspace"],
+} as const;
+
+export const HomeFeedbackListSchema = {
+	type: "object",
+	properties: {
+		feedback: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeFeedback",
+			},
+		},
+		unavailable: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeWorkspace",
+			},
+		},
+	},
+	required: ["feedback", "unavailable"],
+} as const;
+
+export const HomeFeedbackPreviewSchema = {
+	type: "object",
+	properties: {
+		headline: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		isNew: {
+			type: "boolean",
+		},
+		open: {
+			type: "boolean",
+		},
+		practice: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		preparedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		workItemId: {
+			type: "string",
+		},
+	},
+	required: ["headline", "id", "isNew", "open", "practice", "practiceSlug", "preparedAt"],
+} as const;
+
+export const HomePlanSchema = {
+	type: "object",
+	properties: {
+		nextDueAt: {
+			type: "string",
+			format: "date-time",
+		},
+		nextMilestone: {
+			type: "string",
+		},
+		plan: {
+			$ref: "#/components/schemas/OwnMentoringPlan",
+		},
+		state: {
+			$ref: "#/components/schemas/HomeReadsHomePlanState",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HomeWorkspace",
+		},
+	},
+	required: ["plan", "state", "workspace"],
+} as const;
+
+export const HomePlansSchema = {
+	type: "object",
+	properties: {
+		plans: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomePlan",
+			},
+		},
+		unavailable: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeWorkspace",
+			},
+		},
+	},
+	required: ["plans", "unavailable"],
+} as const;
+
+export const HomeReadsHomePlanStateSchema = {
+	type: "string",
+	enum: ["RUNNING", "FINISHED", "PAST"],
+} as const;
+
+export const HomeWorkspaceSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "slug"],
 } as const;
 
 export const HostCaptureDraftSchema = {
@@ -11291,6 +11471,109 @@ export const OutlineCollectionSyncStatusSchema = {
 	enum: ["PENDING", "COMPLETE"],
 } as const;
 
+export const OverviewFeedbackPauseSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "string",
+			format: "date-time",
+		},
+		by: {
+			type: "string",
+		},
+	},
+	required: ["at"],
+} as const;
+
+export const OverviewFeedbackStateSchema = {
+	type: "object",
+	properties: {
+		automatic: {
+			type: "boolean",
+		},
+		onRequest: {
+			type: "boolean",
+		},
+		pause: {
+			$ref: "#/components/schemas/OverviewFeedbackPause",
+		},
+		paused: {
+			type: "boolean",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewIntegrationStateSchema = {
+	type: "object",
+	properties: {
+		connected: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IntegrationKind",
+			},
+		},
+		faults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceNotice",
+			},
+		},
+	},
+	required: ["connected", "faults"],
+} as const;
+
+export const OverviewModelStateSchema = {
+	type: "object",
+	properties: {
+		budgetReached: {
+			type: "boolean",
+		},
+		chatReady: {
+			type: "boolean",
+		},
+		chatUnavailable: {
+			type: "boolean",
+		},
+		reviewNeedsBudget: {
+			type: "boolean",
+		},
+		reviewReady: {
+			type: "boolean",
+		},
+		reviewUnavailable: {
+			type: "boolean",
+		},
+		unpricedUsage: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewReviewStateSchema = {
+	type: "object",
+	properties: {
+		automatic: {
+			type: "boolean",
+		},
+		faults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewHealthCode",
+			},
+		},
+		onRequest: {
+			type: "boolean",
+		},
+		sourceReady: {
+			type: "boolean",
+		},
+	},
+	required: ["faults"],
+} as const;
+
 export const OverviewWindowSchema = {
 	type: "object",
 	properties: {
@@ -11410,9 +11693,15 @@ export const OwnMentoringPlanSchema = {
 			type: "string",
 			description: "The person whom you can ask about the plan",
 		},
+		homeNew: {
+			type: "boolean",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
+		},
+		inAudience: {
+			type: "boolean",
 		},
 		ownMilestones: {
 			type: "array",
@@ -11425,12 +11714,24 @@ export const OwnMentoringPlanSchema = {
 		plan: {
 			$ref: "#/components/schemas/MentoringPlanDocument",
 		},
+		publishedVersion: {
+			type: "integer",
+			format: "int32",
+		},
 		youAreContact: {
 			type: "boolean",
 			description: "True when you are that person",
 		},
 	},
-	required: ["id", "ownMilestones", "plan", "youAreContact"],
+	required: [
+		"homeNew",
+		"id",
+		"inAudience",
+		"ownMilestones",
+		"plan",
+		"publishedVersion",
+		"youAreContact",
+	],
 } as const;
 
 export const OwnMilestoneSchema = {
@@ -22518,6 +22819,22 @@ export const SearchWarrantSchema = {
 	},
 } as const;
 
+export const SeenFeedbackRequestSchema = {
+	type: "object",
+	properties: {
+		ids: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+			maxItems: 25,
+			minItems: 1,
+		},
+	},
+	required: ["ids"],
+} as const;
+
 export const SessionClientSchema = {
 	type: "string",
 	enum: ["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"],
@@ -26881,6 +27198,45 @@ export const WorkspaceOnboardingSettingsSchema = {
 	required: ["enabled", "requiredConnectionIds", "revision"],
 } as const;
 
+export const WorkspaceOverviewSchema = {
+	type: "object",
+	properties: {
+		checkedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		commentDeliveryFailed: {
+			type: "boolean",
+		},
+		feedback: {
+			$ref: "#/components/schemas/OverviewFeedbackState",
+		},
+		firstReviewAvailable: {
+			type: "boolean",
+		},
+		integrations: {
+			$ref: "#/components/schemas/OverviewIntegrationState",
+		},
+		models: {
+			$ref: "#/components/schemas/OverviewModelState",
+		},
+		pendingPracticeUpdates: {
+			type: "integer",
+			format: "int64",
+		},
+		practicesChosen: {
+			type: "boolean",
+		},
+		reviews: {
+			$ref: "#/components/schemas/OverviewReviewState",
+		},
+		silentMode: {
+			type: "boolean",
+		},
+	},
+	required: ["checkedAt"],
+} as const;
+
 export const WorkspacePasskeyPolicySchema = {
 	type: "object",
 	properties: {
@@ -27026,17 +27382,6 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
-} as const;
-
-export const WorkspaceSetupSchema = {
-	type: "object",
-	properties: {
-		open: {
-			type: "boolean",
-			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
-		},
-	},
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {

@@ -158,6 +158,14 @@ export function commandList({
 			);
 		}
 	}
+	page("home", "Your account", linkOptions({ to: "/home", search: { chromeWorkspace } }), [
+		"your feedback",
+		"personal goal",
+		"our work",
+		"mentoring plans",
+		"milestones",
+	]);
+
 	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
 		page(id, "Your account", link, keywords);
 	}

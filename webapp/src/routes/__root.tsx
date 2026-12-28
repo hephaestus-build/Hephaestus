@@ -1,4 +1,6 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { rememberStartPage } from "@/areas/mentor/home/start-page";
+
 import {
 	CatchBoundary,
 	createRootRouteWithContext,
@@ -25,7 +27,11 @@ import {
 	useState,
 } from "react";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getMemberOnboardingOptions,
+	getMyHomeActivityOptions,
+} from "@/api/@tanstack/react-query.gen";
+import { getWorkspaceOverviewAttentionOptions } from "@/api/@tanstack/react-query/getWorkspaceOverviewAttention.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -75,9 +81,11 @@ import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { toast } from "@/lib/toast";
 import { WorkProviderContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { workspaceRouteAccess } from "@/lib/workspace-route-access";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useProviderColors } from "@/runtime/theme/provider-colors";
 import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
@@ -321,13 +329,14 @@ function useGetStartedOffer(pathname: string): {
 } {
 	const { isAuthenticated, isLoading } = useAuth();
 	const { workspaceSlug } = useActiveWorkspaceSlug();
-	const { role } = useWorkspaceAccess();
+	const { role, isAdmin } = useWorkspaceAccess();
 	const narrow = useIsMobile();
 	const available =
 		!isLoading &&
 		isAuthenticated &&
 		workspaceSlug !== undefined &&
-		role !== undefined &&
+		hasMinimumWorkspaceRole(role, "MEMBER") &&
+		!hasMinimumWorkspaceRole(role, "ADMIN") &&
 		pathname.startsWith(`/w/${workspaceSlug}`) &&
 		!isConversationPanelExcludedRoute(pathname);
 	// The workspace layout holds this read already.
@@ -340,6 +349,7 @@ function useGetStartedOffer(pathname: string): {
 		mount:
 			// Not on the pages that Get started itself leads to: its own page and the example.
 			available &&
+			isAdmin &&
 			onboarding.data?.getStartedHidden === false &&
 			pathname !== `/w/${workspaceSlug}/onboarding` &&
 			pathname !== `/w/${workspaceSlug}/example`
@@ -587,10 +597,14 @@ function usePageConversation() {
 	const { isAuthenticated, isLoading } = useAuth();
 	const { workspaceSlug, chromeWorkspaceSlug } = useActiveWorkspaceSlug();
 	const answers = useConversationAnswers();
+	const workspaceAdminPage = useMatches({
+		select: (matches) => hasMinimumWorkspaceRole(workspaceRouteAccess(matches)?.role, "ADMIN"),
+	});
 	return isAuthenticated &&
 		!isLoading &&
 		answers &&
 		workspaceSlug === chromeWorkspaceSlug &&
+		!workspaceAdminPage &&
 		!isConversationPanelExcludedRoute(pathname)
 		? workspaceSlug
 		: undefined;
@@ -779,8 +793,14 @@ function sidebarContextOf(pathname: string): SidebarContext {
 }
 
 function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
-	const { pathname } = useLocation();
-	const { isAuthenticated, username, isAppAdmin } = useAuth();
+	const { pathname, searchStr } = useLocation();
+	const { isAuthenticated, username, isAppAdmin, getUserId } = useAuth();
+	const account = getUserId();
+	useEffect(() => {
+		if (account !== undefined) {
+			rememberStartPage(account, pathname, searchStr);
+		}
+	}, [account, pathname, searchStr]);
 	const waitingReports = useWaitingProductFeedback(isAppAdmin);
 	const navigate = useNavigate();
 	const switchWorkspace = useWorkspaceSwitcher();
@@ -788,6 +808,24 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const { chromeWorkspace, workspaces, administrationWorkspace, administrationWorkspaceSlug } =
 		workspaceAccess;
 	const sidebarContext = sidebarContextOf(pathname);
+	const overviewAttention = useQuery({
+		...getWorkspaceOverviewAttentionOptions({
+			path: { workspaceSlug: workspaceAccess.adminWorkspaceSlug ?? "" },
+		}),
+		enabled:
+			sidebarContext === "main" &&
+			workspaceAccess.isAdmin &&
+			(administrationWorkspace ?? chromeWorkspace)?.status === "ACTIVE",
+		refetchInterval: BACKGROUND_POLL_MS,
+	});
+	const homeActivity = useQuery({
+		...getMyHomeActivityOptions(),
+		enabled:
+			isAuthenticated &&
+			sidebarContext === "main" &&
+			workspaces.some(({ status }) => status === "ACTIVE"),
+		staleTime: 30_000,
+	});
 	const showConversation = useConversationInNavigation();
 	const conversationUnread = useConversationUnread(usePageConversation());
 
@@ -814,11 +852,13 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	return (
 		<AppSidebar
 			getStarted={getStarted}
+			overviewNeedsAttention={overviewAttention.isSuccess && overviewAttention.data}
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={hasMinimumWorkspaceRole(workspaceAccess.role, "OWNER")}
 			waitingReports={waitingReports}
 			showConversation={showConversation}
 			conversationUnread={conversationUnread}
+			homeUnread={homeActivity.isSuccess && homeActivity.data.hasNew}
 			context={sidebarContext}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}
