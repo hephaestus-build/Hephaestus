@@ -435,6 +435,10 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var servers = List.of(
                 new Server(SyncRunsIntegrationTest::endWhenStopped, admission),
                 new Server(SyncRunsIntegrationTest::endWhenStopped, admission));
+        var recovering = servers.getFirst();
+        recovering.busy = true;
+        recovering.runs.tick();
+        recovering.busy = false;
         var together = new CyclicBarrier(servers.size());
 
         try (var threads = Executors.newFixedThreadPool(servers.size())) {
