@@ -269,6 +269,7 @@ function OverviewFacts({
 				refreshFailed={refreshFailed}
 				retrying={pending}
 				onRetry={onRetry}
+				statusNote="Use your monitoring to check server uptime and backups."
 			/>
 			{decisions.length > 0 && (
 				<OverviewDecisions>

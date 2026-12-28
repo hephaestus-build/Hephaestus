@@ -86,7 +86,7 @@ export function AdminSilentMode() {
 			} else {
 				toast.success(
 					data.engaged
-						? "Silent mode is on. Workspace feedback and messages are withheld."
+						? "Silent mode is on. Comments, Slack replies, and email are held."
 						: "Silent mode is off. Workspace feedback and messages can go out again.",
 				);
 			}

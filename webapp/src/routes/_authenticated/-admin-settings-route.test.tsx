@@ -348,7 +348,6 @@ describe("silent mode", () => {
 
 		fresh.resolve();
 		await screen.findByRole("button", { name: TURN_OFF });
-		await screen.findByRole("button", { name: TURN_OFF });
 		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
 			{ engaged: true, reason: "incident" },
 		]);
