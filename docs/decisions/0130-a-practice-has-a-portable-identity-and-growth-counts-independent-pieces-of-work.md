@@ -54,9 +54,6 @@ Option 5.
    Version 7 includes both fields ([ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 3).
    The upgrade refreshes the stored digests. Existing versions and growth points keep their classes.
    New versions start version 7 classes, even for an unchanged bundled definition. No class spans this change.
-   **Amended 2026-12-19.** Version 8 also includes the questions, only for a definition that has them.
-   Existing versions and growth points keep their classes.
-   The next version of a practice with questions starts a version 8 class. A practice without questions stays in its version 7 class.
    **Amended 2026-12-27.** A workflow package can hold the check, and the review digest does not contain it. For a version with a package, the class also follows the package.
    A shipped package keeps the class of the script that it was made from. An edit beside the check keeps the class. Stored classes do not change.
    The [catalog guide](../contributor/practice-catalog.mdx#practice-identity) has the rules.
