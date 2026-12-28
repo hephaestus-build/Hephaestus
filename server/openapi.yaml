@@ -35299,14 +35299,9 @@ components:
       type: object
       properties:
         detail:
-          type:
-          - string
-          - "null"
+          type: string
         title:
           type: string
-      required:
-      - detail
-      - title
     Place:
       type: object
       properties:
@@ -47072,16 +47067,9 @@ components:
           additionalProperties:
             type: string
         meta:
-          anyOf:
-          - $ref: "#/components/schemas/WorkflowMeta"
-          - type: "null"
+          $ref: "#/components/schemas/WorkflowMeta"
         name:
           type: string
-      required:
-      - digest
-      - files
-      - meta
-      - name
     WorkflowFacts:
       type: object
       properties:
@@ -47114,10 +47102,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Phase"
-      required:
-      - models
-      - name
-      - phases
     WorkflowPackage:
       type: object
       description: "One version of a workflow package, and the check in it that belongs\

@@ -11915,13 +11915,12 @@ export const PhaseSchema = {
 	type: "object",
 	properties: {
 		detail: {
-			type: ["string", "null"],
+			type: "string",
 		},
 		title: {
 			type: "string",
 		},
 	},
-	required: ["detail", "title"],
 } as const;
 
 export const PlaceSchema = {
@@ -26230,20 +26229,12 @@ export const WorkflowContentSchema = {
 			},
 		},
 		meta: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/WorkflowMeta",
-				},
-				{
-					type: "null",
-				},
-			],
+			$ref: "#/components/schemas/WorkflowMeta",
 		},
 		name: {
 			type: "string",
 		},
 	},
-	required: ["digest", "files", "meta", "name"],
 } as const;
 
 export const WorkflowFactsSchema = {
@@ -26290,7 +26281,6 @@ export const WorkflowMetaSchema = {
 			},
 		},
 	},
-	required: ["models", "name", "phases"],
 } as const;
 
 export const WorkflowPackageSchema = {
