@@ -20076,6 +20076,54 @@ paths:
         required: false
         schema:
           $ref: "#/components/schemas/ReviewQueueState"
+      - in: query
+        name: origin
+        required: false
+        schema:
+          $ref: "#/components/schemas/ReviewOrigin"
+      - in: query
+        name: batchId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: failedPractice
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          minLength: 0
+      - in: query
+        name: outcome
+        required: false
+        schema:
+          $ref: "#/components/schemas/ResultOutcome"
+      - in: query
+        name: hasProblem
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: severity
+        required: false
+        schema:
+          $ref: "#/components/schemas/Severity"
+      - in: query
+        name: mark
+        required: false
+        schema:
+          $ref: "#/components/schemas/ResultMarkKind"
+      - in: query
+        name: mostActionable
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: excludeTrials
+        required: false
+        schema:
+          type: boolean
       responses:
         "200":
           content:

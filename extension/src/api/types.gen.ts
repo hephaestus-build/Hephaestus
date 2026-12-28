@@ -29520,6 +29520,15 @@ export type ListReviewsData = {
 		to?: string;
 		sort?: ReviewListSort;
 		queueState?: ReviewQueueState;
+		origin?: ReviewOrigin;
+		batchId?: string;
+		failedPractice?: string;
+		outcome?: ResultOutcome;
+		hasProblem?: boolean;
+		severity?: Severity;
+		mark?: ResultMarkKind;
+		mostActionable?: boolean;
+		excludeTrials?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews";
 };
