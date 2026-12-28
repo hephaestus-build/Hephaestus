@@ -225,7 +225,7 @@ export function WorkspaceResources({
 										<TableCell numeric className="hidden @2xl:table-cell">
 											{calls.length > 0 ? tokens(calls).toLocaleString() : "—"}
 										</TableCell>
-										<TableCell numeric className="pe-0 wrap-anywhere whitespace-normal">
+										<TableCell numeric className="pe-0 whitespace-normal">
 											{cost(calls)}
 										</TableCell>
 									</TableRow>
@@ -289,7 +289,7 @@ export function WorkspaceResources({
 								<TableCell numeric className="hidden @2xl:table-cell">
 									{models.length > 0 ? tokens(models).toLocaleString() : "—"}
 								</TableCell>
-								<TableCell numeric className="pe-0 wrap-anywhere whitespace-normal">
+								<TableCell numeric className="pe-0 whitespace-normal">
 									<section aria-label="AI spend">{cost(models)}</section>
 								</TableCell>
 							</TableRow>
@@ -312,7 +312,7 @@ export function WorkspaceResources({
 											? change(tokens(models), tokens(previousUsage.models))
 											: "—"}
 									</TableCell>
-									<TableCell numeric className="pe-0 wrap-anywhere whitespace-normal">
+									<TableCell numeric className="pe-0">
 										{compared === true ? spendChange(models, previousUsage.models) : "—"}
 									</TableCell>
 								</TableRow>

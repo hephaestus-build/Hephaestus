@@ -32,12 +32,30 @@ export const InProgress = meta.story({
 				waiting: 1,
 				heldForBudget: 0,
 				head: [
-					{ ...reviewQueueHead.runningLong, attempt: 2, models: "GPT-4o", tokens: 8814 },
+					{
+						...reviewQueueHead.runningLong,
+						people: [
+							{
+								accountId: "7",
+								displayName: "Ada Lovelace",
+								providerLogin: "ada",
+								avatarUrl: null,
+							},
+						],
+						attempt: 2,
+						models: "GPT-4o",
+						tokens: 8814,
+					},
 					{
 						...reviewQueueHead.runningShort,
 						operation: "MENTORING",
 						people: [
-							{ accountId: "2", displayName: "Dana Chen", providerLogin: "dana", avatarUrl: null },
+							{
+								accountId: "11",
+								displayName: "Alan Turing",
+								providerLogin: "alan",
+								avatarUrl: null,
+							},
 						],
 						models: "GPT-4o mini",
 						tokens: 1221,
@@ -45,7 +63,12 @@ export const InProgress = meta.story({
 					{
 						...reviewQueueHead.waitingLong,
 						people: [
-							{ accountId: "3", displayName: "Ravi Shah", providerLogin: "ravi", avatarUrl: null },
+							{
+								accountId: "14",
+								displayName: "Katherine Johnson",
+								providerLogin: "katherine",
+								avatarUrl: null,
+							},
 						],
 					},
 				],
@@ -94,7 +117,7 @@ export const InProgress = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("Sam Lee", { exact: false })).toBeVisible();
+		await expect(canvas.getByText("Ada Lovelace", { exact: false })).toBeVisible();
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
 		const toggle = canvas.getByRole("button", { name: /Calibration comparison/u });

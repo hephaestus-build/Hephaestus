@@ -149,14 +149,21 @@ export function WorkspaceReviewCalendar({
 								<ReviewStageTile
 									stage={stage}
 									caption={
-										!busy && stage.key === "reviews" ? (
-											<WorkKinds
-												counts={overview.workKinds}
-												provider={provider}
-												scope={scope}
-												workspaceSlug={workspaceSlug}
-											/>
-										) : undefined
+										!busy && (
+											<>
+												{stage.key === "reviews" && (
+													<WorkKinds
+														counts={overview.workKinds}
+														provider={provider}
+														scope={scope}
+														workspaceSlug={workspaceSlug}
+													/>
+												)}
+												{stage.key === "feedback" && (
+													<p className={OVERVIEW_TYPE.note}>Comments and practice cards</p>
+												)}
+											</>
+										)
 									}
 									slotAction={
 										busy
