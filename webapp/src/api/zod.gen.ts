@@ -352,6 +352,12 @@ export const zAuthEventView = z.object({
 	workspaceId: z.int().optional(),
 });
 
+export const zAuthor = z.object({
+	avatarUrl: z.string().optional(),
+	login: z.string().optional(),
+	name: z.string().optional(),
+});
+
 /**
  * Connection-level backfill rollup
  */
@@ -8748,6 +8754,13 @@ export const zWorkOption = z.object({
 
 export const zWorkOptions = z.object({
 	kinds: z.array(zWorkOption),
+});
+
+export const zWorkPage = z.object({
+	author: zAuthor.optional(),
+	item: zItemRef,
+	reviews: zOffsetPageDtoProfileReview,
+	state: z.string().optional(),
 });
 
 export const zWorkSource = z.object({

@@ -601,6 +601,12 @@ export type AuthEventView = {
 	workspaceId?: number;
 };
 
+export type Author = {
+	avatarUrl?: string;
+	login?: string;
+	name?: string;
+};
+
 /**
  * A model available for this workspace to bind a Task to
  */
@@ -11593,6 +11599,13 @@ export type WorkOption = {
 
 export type WorkOptions = {
 	kinds: Array<WorkOption>;
+};
+
+export type WorkPage = {
+	author?: Author;
+	item: ItemRef;
+	reviews: OffsetPageDtoProfileReview;
+	state?: string;
 };
 
 export type WorkSource = {
@@ -24314,6 +24327,41 @@ export type ListMyReviewsResponses = {
 
 export type ListMyReviewsResponse = ListMyReviewsResponses[keyof ListMyReviewsResponses];
 
+export type GetMyReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}";
+};
+
+export type GetMyReviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMyReviewError = GetMyReviewErrors[keyof GetMyReviewErrors];
+
+export type GetMyReviewResponses = {
+	/**
+	 * OK
+	 */
+	200: FollowedItemTrace;
+};
+
+export type GetMyReviewResponse = GetMyReviewResponses[keyof GetMyReviewResponses];
+
 export type ListMyReviewStepsData = {
 	body?: never;
 	path: {
@@ -26703,7 +26751,9 @@ export type GetOwnPracticePageFeedbackData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		itemId?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page";
 };
 
@@ -26938,6 +26988,44 @@ export type ListReviewItemsResponses = {
 };
 
 export type ListReviewItemsResponse = ListReviewItemsResponses[keyof ListReviewItemsResponses];
+
+export type GetWorkPageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: {
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}";
+};
+
+export type GetWorkPageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkPageError = GetWorkPageErrors[keyof GetWorkPageErrors];
+
+export type GetWorkPageResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkPage;
+};
+
+export type GetWorkPageResponse = GetWorkPageResponses[keyof GetWorkPageResponses];
 
 export type GetItemFactsData = {
 	body?: never;
@@ -27881,6 +27969,15 @@ export type ListReviewsData = {
 		sort?: ReviewListSort;
 		queueState?: ReviewQueueState;
 		itemKind?: string;
+		origin?: ReviewOrigin;
+		batchId?: string;
+		failedPractice?: string;
+		outcome?: ResultOutcome;
+		hasProblem?: boolean;
+		severity?: Severity;
+		mark?: ResultMarkKind;
+		mostActionable?: boolean;
+		excludeTrials?: boolean;
 		liveOnly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews";

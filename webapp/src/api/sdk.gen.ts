@@ -201,6 +201,7 @@ export { getMemberOnboardingSettings } from "./sdk/getMemberOnboardingSettings.g
 export { getMentoringActivity } from "./sdk/getMentoringActivity.gen.js";
 export { getMentoringPlan } from "./sdk/getMentoringPlan.gen.js";
 export { getMentoringPlanVersion } from "./sdk/getMentoringPlanVersion.gen.js";
+export { getMyReview } from "./sdk/getMyReview.gen.js";
 export { getNotificationPreferences } from "./sdk/getNotificationPreferences.gen.js";
 export { getOpenWork } from "./sdk/getOpenWork.gen.js";
 export { getOperatorStatement } from "./sdk/getOperatorStatement.gen.js";
@@ -273,6 +274,7 @@ export { getUserFeatures } from "./sdk/getUserFeatures.gen.js";
 export { getUserSettings } from "./sdk/getUserSettings.gen.js";
 export { getUsersWithTeams } from "./sdk/getUsersWithTeams.gen.js";
 export { getWorkOptions } from "./sdk/getWorkOptions.gen.js";
+export { getWorkPage } from "./sdk/getWorkPage.gen.js";
 export { getWorkspace } from "./sdk/getWorkspace.gen.js";
 export { getWorkspaceOverview } from "./sdk/getWorkspaceOverview.gen.js";
 export { getWorkspaceOverviewAttention } from "./sdk/getWorkspaceOverviewAttention.gen.js";
