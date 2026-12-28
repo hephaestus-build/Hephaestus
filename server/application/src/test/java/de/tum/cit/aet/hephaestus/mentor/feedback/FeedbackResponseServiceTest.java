@@ -169,35 +169,40 @@ class FeedbackResponseServiceTest {
     }
 
     @Test
-    void shouldKeepWhoMayReadAnAnswerUntilThePersonClearsIt() {
+    void shouldOpenAnAnswerToAdminsOnlyWhenEachOfItsPagesSaidSo() {
         shown(now);
+        var shownAnswer = UUID.randomUUID();
         var closed = FeedbackResponse.builder()
+                .id(shownAnswer)
                 .usefulness(FeedbackUsefulness.HELPFUL)
                 .comment("only for me");
         when(responses.findCurrent(1, id)).thenReturn(Optional.of(closed.build()));
-        rate("only for me", true);
-        rate("a new note", true);
+        rate("only for me", true, shownAnswer);
+        rate("a new note", true, shownAnswer);
         verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("only for me"), eq(false));
         verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("a new note"), eq(false));
 
         when(responses.findCurrent(1, id))
                 .thenReturn(Optional.of(FeedbackResponse.builder().build()));
-        rate("after a clear", true);
+        rate("after a clear", true, null);
         verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("after a clear"), eq(true));
 
         when(responses.findCurrent(1, id))
                 .thenReturn(Optional.of(closed.adminsMayRead(true).build()));
-        rate("an edit without the mark", null);
+        rate("an edit", true, shownAnswer);
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("an edit"), eq(true));
+        rate("an edit without the mark", null, null);
         verify(responses)
-                .append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("an edit without the mark"), eq(true));
+                .append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("an edit without the mark"), eq(false));
     }
 
-    private void rate(String comment, @Nullable Boolean adminsMayRead) {
+    private void rate(String comment, @Nullable Boolean adminsMayRead, @Nullable UUID replacesId) {
         service.respond(
                 1,
                 id,
                 2,
-                new FeedbackResponseRequestDTO(FeedbackUsefulness.UNHELPFUL, null, comment, null, adminsMayRead));
+                new FeedbackResponseRequestDTO(
+                        FeedbackUsefulness.UNHELPFUL, null, comment, null, adminsMayRead, replacesId));
     }
 
     @Test

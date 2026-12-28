@@ -18,15 +18,19 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse } from "@/api/types.gen";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
+import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 
 const workspaceSlug = "acme";
 const feedbackId = "00000000-0000-0000-0000-000000000103";
+const answerId = "00000000-0000-0000-0000-000000000104";
 const RESPONSE_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response";
 
 const recorded = (response: Partial<FeedbackResponse>): FeedbackResponse => ({
 	createdAt: new Date("2026-09-09T14:10:00Z"),
+	id: answerId,
+	adminsMayRead: true,
 	...response,
 });
 
@@ -76,6 +80,7 @@ describe("useFeedbackResponseWrite", () => {
 				resolution: "ADDRESSED",
 				comment: "Split into two pull requests.",
 				adminsMayRead: true,
+				replacesId: answerId,
 			},
 		});
 	});
@@ -96,7 +101,51 @@ describe("useFeedbackResponseWrite", () => {
 			resolution: "DISAGREE",
 			comment: "The rename was its own pull request.",
 			adminsMayRead: true,
+			replacesId: answerId,
 		});
+	});
+
+	it("keeps an answer closed to admins when the page showed one that they cannot read", async () => {
+		const { result, written } = renderWrite();
+
+		act(() => {
+			void result.current.write(
+				feedbackId,
+				recorded({ usefulness: "UNHELPFUL", adminsMayRead: false }),
+				{ resolution: "DISAGREE", comment: "The rename was its own pull request." },
+			);
+		});
+
+		await waitFor(() => expect(written).toHaveLength(1));
+		expect(written[0]?.body).toMatchObject({
+			resolution: "DISAGREE",
+			adminsMayRead: false,
+			replacesId: answerId,
+		});
+	});
+
+	it("reads the answers again when another tab changed the one that the page showed", async () => {
+		const { result, client } = renderWrite();
+		server.use(
+			http.put(RESPONSE_PATH, () =>
+				HttpResponse.json(
+					{ type: problemType("changed-since-shown"), title: "Conflict", status: 409 },
+					{ status: 409 },
+				),
+			),
+		);
+		const shown = getOwnPracticePageFeedbackQueryKey({ path: { workspaceSlug } });
+		client.setQueryData(shown, []);
+
+		await act(async () => {
+			await expect(
+				result.current.write(feedbackId, recorded({ usefulness: "UNHELPFUL" }), {
+					usefulness: "HELPFUL",
+				}),
+			).resolves.toBe(false);
+		});
+
+		expect(client.getQueryState(shown)?.isInvalidated).toBe(true);
 	});
 
 	it("builds on the response still being written, not the older recorded one", async () => {
@@ -159,6 +208,7 @@ describe("useFeedbackResponseWrite", () => {
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
 			adminsMayRead: true,
+			replacesId: answerId,
 		});
 	});
 

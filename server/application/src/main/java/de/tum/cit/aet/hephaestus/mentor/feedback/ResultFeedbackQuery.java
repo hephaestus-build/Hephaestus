@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -47,7 +48,8 @@ class ResultFeedbackQuery implements ResultFeedback {
             var responded = row.getRespondedAt();
             var response = responded == null
                     ? null
-                    : new FeedbackResponseDTO(
+                    : FeedbackResponseDTO.stored(
+                            Objects.requireNonNull(row.getResponseId()),
                             row.getResolution(),
                             row.getUsefulness(),
                             row.getComment(),

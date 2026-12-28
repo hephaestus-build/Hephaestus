@@ -1483,6 +1483,7 @@ export const zFeedbackResponse = z.object({
 	adminsMayRead: z.boolean().optional(),
 	comment: z.string().optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	id: z.uuid().optional(),
 	resolution: zFeedbackResolution.optional(),
 	usefulness: zFeedbackUsefulness.optional(),
 });
@@ -1494,6 +1495,7 @@ export const zFeedbackResponseRequest = z.object({
 	adminsMayRead: z.boolean().optional(),
 	comment: z.string().min(0).max(2000).optional(),
 	removeComment: z.boolean().optional(),
+	replacesId: z.uuid().optional(),
 	resolution: zFeedbackResolution.optional(),
 	usefulness: zFeedbackUsefulness.optional(),
 });

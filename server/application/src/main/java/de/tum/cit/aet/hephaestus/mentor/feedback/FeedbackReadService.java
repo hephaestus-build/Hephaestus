@@ -136,7 +136,7 @@ public class FeedbackReadService {
                 summary.withdrawn(),
                 summary.withdrawn() ? null : comments.state(),
                 readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
-                response(row),
+                readable ? response(row) : null,
                 bound,
                 actualCopies,
                 activeSend,
@@ -145,7 +145,6 @@ public class FeedbackReadService {
     }
 
     private @Nullable FeedbackResponseDTO response(Feedback row) {
-        if (!FeedbackListReadQuery.staffRead(row)) return null;
         return responses
                 .findCurrent(row.getWorkspaceId(), row.getId())
                 .filter(FeedbackResponse::isAdminsMayRead)

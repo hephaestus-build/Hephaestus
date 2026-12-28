@@ -5919,7 +5919,7 @@ export const FeedbackResponseSchema = {
 		adminsMayRead: {
 			type: "boolean",
 			description:
-				"Whether the workspace admins can read this response. A change keeps it. Absent when there is no response.",
+				"Whether the workspace admins can read this response. A change never opens one. Absent when there is no response.",
 		},
 		comment: {
 			type: "string",
@@ -5927,6 +5927,12 @@ export const FeedbackResponseSchema = {
 		createdAt: {
 			type: "string",
 			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The id of this response, which a change of it names as replacesId. Absent when there is no response.",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
@@ -5944,7 +5950,7 @@ export const FeedbackResponseRequestSchema = {
 		adminsMayRead: {
 			type: "boolean",
 			description:
-				"Whether the page told the person that the workspace admins can read this response. It counts when a response begins. A change keeps who can read the response.",
+				"Whether the page told the person that the workspace admins can read this response. Without it the response is closed to them. A change never opens a response that was closed.",
 		},
 		comment: {
 			type: "string",
@@ -5956,6 +5962,12 @@ export const FeedbackResponseRequestSchema = {
 			type: "boolean",
 			description:
 				"With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.",
+		},
+		replacesId: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one.",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",

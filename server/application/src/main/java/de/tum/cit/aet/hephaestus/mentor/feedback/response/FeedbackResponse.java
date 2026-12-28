@@ -57,7 +57,7 @@ public class FeedbackResponse {
     @Column(name = "comment", nullable = true, columnDefinition = "TEXT")
     private @Nullable String comment;
 
-    /** The page said that the workspace admins can read the response when it began. A change of it keeps this. */
+    /** Each page that wrote this response, from its first words on, said that the workspace admins can read it. */
     @ColumnDefault("false")
     @Column(name = "admins_may_read", nullable = false)
     private boolean adminsMayRead;

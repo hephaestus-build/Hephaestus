@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
@@ -21,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -65,7 +67,7 @@ public class FeedbackResponseService {
                 workspaceId,
                 feedbackId,
                 developerId,
-                new FeedbackResponseRequestDTO(usefulness, resolution, comment, null, null));
+                new FeedbackResponseRequestDTO(usefulness, resolution, comment, null, null, null));
     }
 
     public FeedbackResponseDTO respond(
@@ -86,14 +88,19 @@ public class FeedbackResponseService {
                 .isPresent()) {
             return FeedbackResponses.dto(current.get());
         }
+        var replaced = current.filter(row -> !isCleared(row));
+        // A page from before the mark sends neither, so it names no answer. Its own answer is closed to admins below.
+        if (request.adminsMayRead() != null
+                && !Objects.equals(replaced.map(FeedbackResponse::getId).orElse(null), request.replacesId())) {
+            throw new ErrorResponseException(HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("answer"), null);
+        }
         // A new comment or usefulness on the same resolution is no new answer.
         if (resolution != null && current.map(FeedbackResponse::getResolution).orElse(null) != resolution) {
             TransactionCallbacks.afterCommit(() -> trust.responded(resolution));
         }
-        // An edit keeps who may read the answer, so a change of an answer that was closed to admins opens nothing.
-        boolean adminsMayRead = current.filter(row -> !isCleared(row))
-                .map(FeedbackResponse::isAdminsMayRead)
-                .orElseGet(() -> Boolean.TRUE.equals(request.adminsMayRead()));
+        // Admins read only what the page said that they read, and a change of an answer that was closed opens nothing.
+        boolean adminsMayRead = Boolean.TRUE.equals(request.adminsMayRead())
+                && replaced.map(FeedbackResponse::isAdminsMayRead).orElse(true);
         return append(workspaceId, feedbackId, resolution, usefulness, comment, adminsMayRead);
     }
 

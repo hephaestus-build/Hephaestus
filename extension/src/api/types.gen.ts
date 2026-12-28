@@ -2941,11 +2941,15 @@ export type FeedbackResolution = string;
 
 export type FeedbackResponse = {
 	/**
-	 * Whether the workspace admins can read this response. A change keeps it. Absent when there is no response.
+	 * Whether the workspace admins can read this response. A change never opens one. Absent when there is no response.
 	 */
 	adminsMayRead?: boolean;
 	comment?: string;
 	createdAt?: string;
+	/**
+	 * The id of this response, which a change of it names as replacesId. Absent when there is no response.
+	 */
+	id?: string;
 	resolution?: FeedbackResolution;
 	usefulness?: FeedbackUsefulness;
 };
@@ -2955,7 +2959,7 @@ export type FeedbackResponse = {
  */
 export type FeedbackResponseRequest = {
 	/**
-	 * Whether the page told the person that the workspace admins can read this response. It counts when a response begins. A change keeps who can read the response.
+	 * Whether the page told the person that the workspace admins can read this response. Without it the response is closed to them. A change never opens a response that was closed.
 	 */
 	adminsMayRead?: boolean;
 	/**
@@ -2966,6 +2970,10 @@ export type FeedbackResponseRequest = {
 	 * With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.
 	 */
 	removeComment?: boolean;
+	/**
+	 * The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one.
+	 */
+	replacesId?: string;
 	/**
 	 * What the recipient decided to do with the feedback
 	 */
@@ -26310,7 +26318,7 @@ export type ReplaceOwnFeedbackResponseErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * A workspace admin withdrew this feedback
+	 * A workspace admin withdrew this feedback, or the response changed since the page showed it (problem type changed-since-shown)
 	 */
 	409: ProblemDetail;
 	/**

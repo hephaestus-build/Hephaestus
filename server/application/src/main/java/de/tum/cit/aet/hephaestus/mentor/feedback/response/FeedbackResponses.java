@@ -7,7 +7,8 @@ public final class FeedbackResponses {
     private FeedbackResponses() {}
 
     public static FeedbackResponseDTO dto(FeedbackResponse response) {
-        return new FeedbackResponseDTO(
+        return FeedbackResponseDTO.stored(
+                response.getId(),
                 response.getResolution(),
                 response.getUsefulness(),
                 response.getComment(),

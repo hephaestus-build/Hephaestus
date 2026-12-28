@@ -79,6 +79,7 @@ describe("nextResolution", () => {
 
 const workspaceSlug = "acme";
 const feedbackId = "scope-one-concern";
+const answerId = "00000000-0000-0000-0000-000000000104";
 
 function practicePageFeedback(
 	response?: Partial<Wire<FeedbackResponse>>,
@@ -106,7 +107,7 @@ function practicePageFeedback(
 		cleanNeeded: 3,
 		cleanWork: [],
 		evidence: [],
-		response: response ?? null,
+		response: response ? { id: answerId, adminsMayRead: true, ...response } : null,
 	};
 }
 
@@ -233,6 +234,7 @@ describe("usePracticePageFeedback", () => {
 					resolution: "ADDRESSED",
 					comment: "The rename was its own PR",
 					adminsMayRead: true,
+					replacesId: answerId,
 				},
 			},
 		]);
@@ -292,7 +294,12 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "UNHELPFUL", comment: "Already do this", adminsMayRead: true },
+			body: {
+				usefulness: "UNHELPFUL",
+				comment: "Already do this",
+				adminsMayRead: true,
+				replacesId: answerId,
+			},
 		});
 	});
 
@@ -316,6 +323,7 @@ describe("usePracticePageFeedback", () => {
 				resolution: "DISAGREE",
 				comment: "The rename was its own PR",
 				adminsMayRead: true,
+				replacesId: answerId,
 			},
 		});
 		expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined();
@@ -365,6 +373,7 @@ describe("usePracticePageFeedback", () => {
 				resolution: "DISAGREE",
 				comment: "#17 already split it",
 				adminsMayRead: true,
+				replacesId: answerId,
 			},
 		});
 		await waitFor(() => expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined());
@@ -451,6 +460,7 @@ describe("usePracticePageFeedback", () => {
 				resolution: "DISAGREE",
 				removeComment: true,
 				adminsMayRead: true,
+				replacesId: answerId,
 			},
 		});
 	});
@@ -470,7 +480,7 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "UNHELPFUL", adminsMayRead: true },
+			body: { usefulness: "UNHELPFUL", adminsMayRead: true, replacesId: answerId },
 		});
 	});
 });

@@ -13,12 +13,13 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest } from "@/api/types.gen";
 import {
+	adminsCanReadResponse,
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
 } from "@/components/practice-vocabulary/feedback-response";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 const FEEDBACK_RESPONSE_WRITE_KEY = ["feedback-response", "write"];
@@ -61,8 +62,12 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 	const replaceMutation = useMutation({
 		...filedUnder(FEEDBACK_RESPONSE_WRITE_KEY, replaceOwnFeedbackResponseMutation()),
 		onSuccess: written,
-		onError: (error) =>
-			toast.error(problemDetailOf(error, "We could not save your response. Try again.")),
+		onError: async (error) => {
+			toast.error(problemDetailOf(error, "We could not save your response. Try again."));
+			if (isProblemType(error, "changed-since-shown")) {
+				await written();
+			}
+		},
 	});
 	const clearMutation = useMutation({
 		...filedUnder(FEEDBACK_RESPONSE_WRITE_KEY, clearOwnFeedbackResponseMutation()),
@@ -94,8 +99,12 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 			return saved(
 				replaceMutation.mutateAsync({
 					path: { workspaceSlug, feedbackId },
-					// Each page with an answer says that admins can read a new one. For a change, the server ignores this.
-					body: { ...response, adminsMayRead: true },
+					// Another tab can change the answer that this page still shows. The server then refuses this one.
+					body: {
+						...response,
+						replacesId: recorded?.id,
+						adminsMayRead: adminsCanReadResponse(recorded),
+					},
 				}),
 			);
 		},

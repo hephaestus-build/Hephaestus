@@ -33,7 +33,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
                 .uri(route(parent.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .bodyValue(new FeedbackResponseRequestDTO(
-                        FeedbackUsefulness.HELPFUL, FeedbackResolution.ADDRESSED, null, null, null))
+                        FeedbackUsefulness.HELPFUL, FeedbackResolution.ADDRESSED, null, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -103,7 +103,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         client.put()
                 .uri(route(parent.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, null, null))
+                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -154,7 +154,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         return client.put()
                 .uri(route(id))
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(new FeedbackResponseRequestDTO(null, resolution, null, true, null))
+                .bodyValue(new FeedbackResponseRequestDTO(null, resolution, null, true, null, null))
                 .exchange();
     }
 }
