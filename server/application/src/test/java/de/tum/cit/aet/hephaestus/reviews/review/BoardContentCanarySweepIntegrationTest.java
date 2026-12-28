@@ -441,9 +441,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private ReviewAdmissionData admissions;
 
     @Autowired
-    private CaseRows cases;
-
-    @Autowired
     private ResultStore store;
 
     /** Real for every review but the standing's, whose one running job the seed admits a result from. */
