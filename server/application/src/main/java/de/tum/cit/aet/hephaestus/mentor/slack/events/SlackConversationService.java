@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -119,7 +119,7 @@ public class SlackConversationService {
 
     /** A message the developer wrote in the DM. */
     public void handleDm(
-            String teamId, String channelId, String slackUserId, DirectMessage message, EventAttempt attempt) {
+            String teamId, String channelId, String slackUserId, DirectMessage message, EventSteps attempt) {
         String text = message.text();
         String messageTs = message.ts();
         String threadTs = message.threadTs();
@@ -272,7 +272,7 @@ public class SlackConversationService {
      * fixed support reply, however late, unless the message already got it.
      */
     public void replyAfterEdit(
-            String teamId, String channelId, String slackUserId, EditedMessage edited, EventAttempt attempt) {
+            String teamId, String channelId, String slackUserId, EditedMessage edited, EventSteps attempt) {
         if (slackUserId.isBlank() || edited.ts().isBlank() || edited.text().isBlank()) return;
         writes.source(teamId)
                 .ifPresent(source -> inputGuard
@@ -294,7 +294,7 @@ public class SlackConversationService {
             String slackUserId,
             String messageTs,
             SlackNotice notice,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         if (attempt.completed(SUBMISSION_RECEIPT)) return;
         requireAcceptedToken(source, teamId, slackUserId);
         writes.write(source, () -> {
@@ -327,7 +327,7 @@ public class SlackConversationService {
      * words, and then nothing of it is left to keep, as after a deletion.
      */
     public void handleEdit(
-            String teamId, String channelId, String slackUserId, String messageTs, String text, EventAttempt attempt) {
+            String teamId, String channelId, String slackUserId, String messageTs, String text, EventSteps attempt) {
         if (slackUserId.isBlank()) return;
         originalMessage(teamId, channelId, messageTs).ifPresent(found -> {
             ConversationEntry entry = found.entry();
@@ -350,7 +350,7 @@ public class SlackConversationService {
 
     /** The developer deleted a DM: the ledger erases it and stops Hephaestus's work on it. */
     public void handleDelete(
-            String teamId, String channelId, String slackUserId, String deletedTs, EventAttempt attempt) {
+            String teamId, String channelId, String slackUserId, String deletedTs, EventSteps attempt) {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
         writes.storedWorkspace(teamId)
                 .ifPresent(workspaceId -> writes.endWaiting(workspaceId, channelId, deletedTs, attempt));
@@ -415,7 +415,7 @@ public class SlackConversationService {
     }
 
     private boolean checkMembership(
-            Source source, String teamId, String channelId, String slackUserId, EventAttempt attempt) {
+            Source source, String teamId, String channelId, String slackUserId, EventSteps attempt) {
         try {
             if (slack.isCurrentFullMember(source.workspaceId(), teamId, slackUserId)) return true;
         } catch (SlackMembershipUnavailableException unavailable) {
@@ -435,7 +435,7 @@ public class SlackConversationService {
             String slackUserId,
             String text,
             boolean closesSubmission,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         long workspaceId = source.workspaceId();
         // Slack's ephemeral replies have no readback. Commit the receipt before sending, so a replay never repeats it.
         boolean claimed = writes.write(
@@ -460,7 +460,7 @@ public class SlackConversationService {
             String text,
             boolean linkAccount,
             @Nullable Long accountId,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         writes.write(source, () -> {
             if (!attempt.claim(SUBMISSION_RECEIPT)) return false;
             notices.reply(
