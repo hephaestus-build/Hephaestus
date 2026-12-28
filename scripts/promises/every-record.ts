@@ -15,7 +15,13 @@ import {
 import type { Values } from "./routes.ts";
 import { eventually, type Person } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
-import { accountOf, finishTeamReview, teamAtProvider, type TeamWorkspace } from "./state.ts";
+import {
+	accountOf,
+	finishTeamReview,
+	storedStep,
+	teamAtProvider,
+	type TeamWorkspace,
+} from "./state.ts";
 
 const BOARD_SOURCE = "team.work.elements";
 const DAY = 86_400_000;
@@ -55,7 +61,7 @@ const GITLAB = "https://gitlab.invalid";
  * tests start some too. A person may ask for 10 in an hour, and each try counts, so few tries leave enough for the
  * requests that follow.
  */
-export async function startSync(
+async function startSync(
 	person: Person,
 	{ slug, connectionId }: Pick<TeamWorkspace, "slug" | "connectionId">,
 ) {
@@ -218,13 +224,31 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const feedbackSettings = await owner.json("GET", `${place}/feedback-settings`);
 	const practiceSettings = await owner.json("GET", `${place}/practice-settings`);
 	const onboarding = await owner.json("GET", `${place}/onboarding/settings`);
+	const drafted = async (slug: string) => {
+		const [saved] = asArray(
+			await owner.json("PUT", `${place}/practice-drafts/${slug}`, {
+				files: { "practice.md": practiceFile(ids.contract) },
+			}),
+			"drafts",
+		);
+		return idOf(asRecord(saved, "draft"), "versionId");
+	};
 	const draft = `draft-${workspace.id}`;
-	const saved = asRecord(
-		await owner.json("PUT", `${place}/practice-drafts/${draft}`, {
-			files: { "practice.md": practiceFile(ids.contract) },
-		}),
-		"draft",
-	);
+	const draftVersion = await drafted(draft);
+	const publishedSlug = `published-${workspace.id}`;
+	const publishedVersion = await drafted(publishedSlug);
+	await owner.json("POST", `${place}/practice-drafts/${publishedSlug}/publish`, {
+		targets: [
+			{
+				practiceSlug: publishedSlug,
+				expectedVersionId: publishedVersion,
+				versionId: publishedVersion,
+				expectation: null,
+				reason: null,
+			},
+		],
+		confirmNotTested: true,
+	});
 	const values: Values = {
 		account: ids.accountId,
 		batch: idOf(batch),
@@ -233,7 +257,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		connection: workspace.connectionId,
 		contract: ids.contract,
 		draft,
-		draftVersion: idOf(saved, "versionId"),
+		draftVersion,
 		entry: ids.entryId,
 		feedback: review.onWorkId,
 		feedbackOnPage: review.privateIds[0] ?? "",
@@ -296,7 +320,12 @@ export async function everyRecordWithClient() {
 	const { teams } = await client.read("list_team_projects");
 	const [board] = asArray(asRecord(asArray(teams, "teams")[0], "team").items, "items");
 	const trialBoardItem = asString(asRecord(board, "board").itemId, "team item");
-	const values: Values = { ...base.values, trialBoardItem, grant: idOf(asRecord(grant, "grant")) };
+	const values: Values = {
+		...base.values,
+		trialBoardItem,
+		grant: idOf(asRecord(grant, "grant")),
+		step: await storedStep(asString(base.values.teamReview, "team review")),
+	};
 	return { ...base, values, client };
 }
 

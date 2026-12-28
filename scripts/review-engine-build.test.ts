@@ -8,19 +8,22 @@ import { test } from "node:test";
 import { minimatch } from "minimatch";
 
 import { pathFilters } from "./check-affected.ts";
+import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { reviewEngineBuild, reviewEngineInputs } from "./review-engine-build.ts";
 
-void test("CI rebuilds the sandbox when any input of the review engine changes", () => {
+void test("CI rebuilds the sandbox and the server when any input of the review engine changes", () => {
 	const filters = pathFilters(readFileSync(".github/workflows/cicd.yml", "utf8"));
-	const patterns = filters["agent-images"];
-	assert.ok(patterns);
 	const inputs = reviewEngineInputs(process.cwd());
 	assert.ok(inputs.length > 0);
-	for (const file of inputs) {
-		assert.ok(
-			patterns.some((pattern) => minimatch(file, pattern, { dot: true })),
-			file,
-		);
+	for (const image of ["agent-images", "server-image"]) {
+		const patterns = filters[image];
+		assert.ok(patterns);
+		for (const file of inputs) {
+			assert.ok(
+				patterns.some((pattern) => minimatch(file, pattern, { dot: true })),
+				`${image}: ${file}`,
+			);
+		}
 	}
 });
 
@@ -38,15 +41,16 @@ void test("the same review sources give the same build across checkouts, indepen
 		`${agent}pi-workflow.test.ts`,
 		"docker/agents/pi/runtime.test.ts",
 	];
+	const env = environmentForGitFixture();
 	function checkout(paths: string[]): string {
 		const root = mkdtempSync(path.join(tmpdir(), "engine-"));
 		t.after(() => rmSync(root, { force: true, recursive: true }));
-		execFileSync("git", ["init", "-q"], { cwd: root });
+		execFileSync("git", ["init", "-q"], { cwd: root, env });
 		for (const file of [...paths, guide]) {
 			mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
 			writeFileSync(path.join(root, file), file === guide ? contents : file);
 		}
-		execFileSync("git", ["add", "."], { cwd: root });
+		execFileSync("git", ["add", "."], { cwd: root, env });
 		return root;
 	}
 	const root = checkout(files);

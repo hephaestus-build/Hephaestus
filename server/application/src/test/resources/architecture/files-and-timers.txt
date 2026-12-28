@@ -4,7 +4,6 @@ async de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The caller sele
 async de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut | The caller selects the executor for this task.
-async de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService | The caller selects the executor for this task.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery | Privacy journal and recovery files.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.S3PrivacyJournalStore | Privacy journal and recovery files.
@@ -68,8 +67,6 @@ thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This p
 thread de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService | This process owns the worker or its executor.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenConfiguration$ScheduleConfiguration | Each server refreshes its key cache and republishes its key.
@@ -89,4 +86,3 @@ timer de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig | Each s
 timer de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | Each server renews leases for its own calls.
 timer de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceMaintenanceConfiguration | Each server reconciles its own evidence folders.
 timer de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention$ScheduleConfiguration | Each server checks its own mirrors again on the next pass.
-timer de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub | Each server batches updates for its own streams.

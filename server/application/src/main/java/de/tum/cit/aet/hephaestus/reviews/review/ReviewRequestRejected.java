@@ -117,7 +117,12 @@ public final class ReviewRequestRejected extends ErrorResponseException {
     }
 
     static ReviewRequestRejected modelUnavailable() {
-        return new ReviewRequestRejected(Reason.MODEL_UNAVAILABLE, "The review model is unavailable.");
+        return modelUnavailable(null);
+    }
+
+    /** @param cause the failure this rejection settles; it stays out of the problem detail */
+    static ReviewRequestRejected modelUnavailable(@Nullable Throwable cause) {
+        return new ReviewRequestRejected(Reason.MODEL_UNAVAILABLE, "The review model is unavailable.", null, cause);
     }
 
     /**

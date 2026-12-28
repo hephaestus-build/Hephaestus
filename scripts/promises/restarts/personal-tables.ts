@@ -71,7 +71,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"pull_request_review_comment",
 		"pull_request_review_thread",
 		"repository_collaborator",
-		"resource_reader",
 	],
 	"It needs GitHub, Slack or Outline.": [
 		"github_installation",
@@ -87,8 +86,6 @@ export const WITHOUT_A_ROW: Reasons = {
 	"Neither of the two people, nor an admin, does in this run what writes it.": [
 		"account_feature",
 		"account_public_activity_hidden_by_default",
-		"calibration_capture",
-		"calibration_file",
 		"client_sign_in_handoff",
 		"connection_audit",
 		"instance_llm_settings",
@@ -130,7 +127,6 @@ export const SHORT_LIVED = ["event_publication", "host_pairing"];
 
 /** The columns of bytes in which the search finds nothing of the two people, below the reason. */
 export const UNREADABLE: Reasons = {
-	"No admin saves a case in this run.": ["calibration_file.content"],
 	"It is a count, not a text.": ["auth_rate_limit_bucket.state"],
 	"An agent fills it, and none runs on this server.": [
 		"composer_transcript_part.answer",

@@ -121,13 +121,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         rows = new TeamReviewRows(jdbc);
         rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
-        at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
+        // Yesterday at noon: the overview hides a UTC day with few reviews, so one setup must stay on one day.
+        at = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(12, ChronoUnit.HOURS);
         shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
-        var teamReviewAt = at.minusSeconds(60);
-        ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, teamReviewAt, at.plusSeconds(60));
-        // The team review can be on the previous UTC day. A hidden review counts at the start of that day
-        // (ADR 0125 decision 14).
-        overviewFrom = teamReviewAt.truncatedTo(ChronoUnit.DAYS);
+        ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
+        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
+        overviewFrom = at.truncatedTo(ChronoUnit.DAYS);
         rows.readBy(ofTeam.getReviewId(), team);
     }
 

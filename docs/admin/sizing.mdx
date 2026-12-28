@@ -12,7 +12,7 @@ They are scheduling requests, not measured peaks. Keep room for the operating sy
 
 | Profile | Nodes | Servers | Requests of each server | PostgreSQL requests and volume | Reviews at once | Conversation turns at once |
 | --- | --- | --- | --- | --- | --- | --- |
-| `dev.yaml` | One workstation node | 2 | 250m CPU, 3 GiB memory, 5 GiB Git cache | 100m CPU, 4020 MiB memory, 5 GiB volume | 0: sandboxes are off | 0 |
+| `dev.yaml` | One workstation node | 2 | 250m CPU, 3 GiB memory, 5 GiB Git cache | 100m CPU, 4601 MiB memory, 5 GiB volume | 0: sandboxes are off | 0 |
 | `small.yaml` | One node of 4 vCPU, at least 16 GiB of memory and 150 GiB of disk | 1 | 500m CPU, 3 GiB memory, 20 GiB Git cache | 250m CPU, 4020 MiB memory, 20 GiB volume | 5 | 3, also with backups on (`auto`) |
 | [One host](./k3s): `small.yaml` with `k3s-values.yaml` | The node of `small.yaml` | 1 | As `small.yaml` | As `small.yaml` | 4 | 3, or 2 with backups on (`auto`) |
 | `cluster.yaml` | Several nodes, with sandbox nodes that hold the review and conversation quotas | 2 | 500m CPU, 3 GiB memory, 70 GiB Git cache | 250m CPU, 9251 MiB memory, 20 GiB volume | 12 | 8 |
@@ -211,7 +211,7 @@ These are the sizes for each profile. A chart test computes them again from this
 
 | Profile | `max_connections` | Memory |
 | --- | --- | --- |
-| `dev` | 120 | 4020 MiB |
+| `dev` | 140 | 4601 MiB |
 | `small` | 120 | 4020 MiB |
 | `cluster` | 300 | 9251 MiB |
 
@@ -311,17 +311,18 @@ The chart derives `max_connections` for one rolling update, in which every old s
 | --- | --- |
 | Servers at overlap: twice `server.replicas` | 2 |
 | Server pools | 2 × 42 = 84 |
-| Five dedicated `LISTEN` sessions for each server | 2 × 5 = 10 |
+| Six slots for dedicated `LISTEN` sessions for each server | 2 × 6 = 12 |
 | Migration Job | 2 |
 | PostgreSQL metrics exporter, the monitor role's connection limit | 2 |
 | Backup sessions | 2 |
 | PostgreSQL probes and role setup | 3 |
-| Client total | 103 |
+| Client total | 105 |
 | `superuser_reserved_connections` | 3 |
 | Operator margin | 4 |
-| Required slots | 110 |
+| Required slots | 112 |
 | `max_connections`: rounded up to a multiple of 20, at least 120 | 120 |
 
+A server uses four of its six `LISTEN` slots. The other two keep `max_connections` high enough to replay a backup from an older chart.
 The chart reserves the exporter and backup sessions also when they are off.
 Boot work uses the one connection included in each server pool. It has no separate connection term.
 

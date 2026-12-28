@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+
 const guide = "docs/contributor/practice-feedback-language.mdx";
 const runtime = "server/application/src/main/resources/agent/";
 
@@ -28,6 +30,7 @@ export function reviewEngineInputs(root: string): string[] {
 	const paths = execFileSync("git", ["ls-files", "-z", "--", "docker/agents", runtime, guide], {
 		cwd: root,
 		encoding: "utf8",
+		maxBuffer: CAPTURE_LIMIT_BYTES,
 	});
 	return paths.split("\0").filter(engineInput).toSorted();
 }

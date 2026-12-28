@@ -3,7 +3,6 @@ import type {
 	PracticeReleaseProposal,
 	PreviewPracticeReleaseRequest,
 	AcceptPracticeReleaseRequest,
-	VersionWorkflow,
 } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -17,11 +16,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel, FieldContent, FieldDescription } from "@/components/ui/field";
-import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { PracticeReleasePackageWarning, ReleaseWorkflowChoice } from "./PracticeReleaseReview";
+import { workflowLabel } from "./workflow-label";
 import { testStatus } from "./workflow-status";
 import { WorkspaceExpectation, reasonProblem, type Answer } from "./WorkspaceExpectation";
 
@@ -35,25 +34,6 @@ export interface WorkspaceReleaseActions {
 		preview: PracticeReleaseProposal,
 		body: AcceptPracticeReleaseRequest,
 	) => void;
-}
-
-export function workflowLabel(workflow: VersionWorkflow) {
-	const pkg = workflow.workflowPackage;
-	if (pkg) {
-		return [
-			pkg.name,
-			pkg.version === undefined ? undefined : `Version ${formatNumber(pkg.version)}`,
-			pkg.practiceKey,
-		]
-			.filter(Boolean)
-			.join(" · ");
-	}
-	return {
-		STANDARD: "Standard",
-		MANUAL: "Manual review",
-		GUIDE: "Guide only",
-		PACKAGE: "Workflow package",
-	}[workflow.kind];
 }
 
 export function WorkspaceReleaseDecision({

@@ -939,7 +939,8 @@ void describe("the messages of a program", () => {
 		],
 	] as const) {
 		void test(`end the run with ${name}`, async () => {
-			const { outcome, steps } = await run(body);
+			// Each read stays open until the host answers one: only the read above the limit gets an answer before.
+			const { outcome, steps } = await run(body, { group: "failure-last" });
 			assert.equal(outcome.failure?.error, error);
 			assert.equal(steps.includes(`check-practice ${A.practice}`), false);
 		});

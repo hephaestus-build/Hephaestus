@@ -91,6 +91,7 @@ import {
 } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -112,7 +113,6 @@ import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/prob
 import { queryOperationId } from "@/lib/query-operation-id";
 import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { PracticeWorkflowPanel } from "./-PracticeWorkflowPanel";
 
 const HEADING_ID = "practice-setup-heading";
 
@@ -124,6 +124,11 @@ function headingInView() {
 }
 
 const PracticeProposals = lazy(async () => import("./-PracticeProposals"));
+// The workflow and its calibration load with the first opened practice, not with the catalog.
+const PracticeWorkflowPanel = lazy(async () => {
+	const panel = await import("./-PracticeWorkflowPanel");
+	return { default: panel.PracticeWorkflowPanel };
+});
 
 type LevelEntry = DetailStackEntry<PracticeSetupLevelKind>;
 
@@ -775,18 +780,34 @@ function PracticeCatalogRoute() {
 				};
 			}
 			return (
-				<PracticeWorkflowPanel
-					key={entry.id}
-					practiceSlug={entry.id}
-					workspaceSlug={workspaceSlug}
-					nested={level.nested}
-					path={pathAt(level)}
-					state={state}
-					onResetToCatalog={() => catalogReset.open({ kind: "practice", slug: entry.id })}
-					onStop={stopPractice}
-					onResume={resumePractice}
-					statePending={catalog.pendingPracticeSlugs.has(entry.id)}
-				/>
+				<Suspense
+					fallback={
+						<>
+							<LevelHeader
+								nested={level.nested}
+								path={pathAt(level)}
+								current={PRACTICE_SETUP_LEVEL_LABELS.practice}
+								loading
+							/>
+							<DrawerBody>
+								<PracticeDefinitionSkeleton />
+							</DrawerBody>
+						</>
+					}
+				>
+					<PracticeWorkflowPanel
+						key={entry.id}
+						practiceSlug={entry.id}
+						workspaceSlug={workspaceSlug}
+						nested={level.nested}
+						path={pathAt(level)}
+						state={state}
+						onResetToCatalog={() => catalogReset.open({ kind: "practice", slug: entry.id })}
+						onStop={stopPractice}
+						onResume={resumePractice}
+						statePending={catalog.pendingPracticeSlugs.has(entry.id)}
+					/>
+				</Suspense>
 			);
 		}
 		if (entry.kind === "practice-edit" || entry.kind === "practice-new") {

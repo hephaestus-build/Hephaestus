@@ -42,6 +42,7 @@ const KIND: Readonly<Record<string, string>> = {
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
+	stepId: "step",
 	team: "teamNameAtProvider",
 	teamId: "team",
 	teamProjectId: "team",
@@ -93,6 +94,8 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/host\//u, { itemId: "board", reviewId: "teamReview" }],
 	[/^\/team-projects\//u, { reviewId: "teamReview" }],
 	[/^\/reviews\//u, { reviewId: "teamReview" }],
+	// The steps of a personal review stay with its person.
+	[/^\/practices\/reviews\/\{reviewId\}\/steps\/\{/u, { reviewId: "teamReview" }],
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
 	// An owner reads there what a team was told, and never what one person was told.
 	[
@@ -213,7 +216,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"POST /members/owner accountId",
 	],
 	"It needs a provider that refused to give something back.": ["cleanupId", "stopReceipt"],
-	"No review of this suite runs a program that stores a step.": ["stepId"],
 	"Only a result about no person and no team takes one, and no review here ends in such a result.":
 		["markId"],
 };
@@ -221,10 +223,8 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The workspace has no public page.": /^GET \/(?:public|user\/public-activity)\//u,
-	"The provider has not confirmed that every member may read the repository.":
-		/^GET \/workspaces\/\S*\/activity\/\S* query repo$/u,
 	"The person has no activity at the provider.":
-		/\/activity\/people\/\{userId\}\S* (?:query team|path userId)$/u,
+		/\/activity\/people\/\{userId\}\S* (?:query (?:repo|team)|path userId)$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
 		/\/practices\/reviews\/(?:(?:results|problems) query (?:item|practice|group|result)|tab-counts query resultId|feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
 	"The workspace has no review of a repository and no removal at the provider.":

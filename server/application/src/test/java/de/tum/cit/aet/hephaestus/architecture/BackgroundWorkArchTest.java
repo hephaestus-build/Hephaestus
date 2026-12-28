@@ -57,8 +57,6 @@ class BackgroundWorkArchTest extends HephaestusArchitectureTest {
      * posts to a provider or starts a sandbox, is background work.
      */
     private static final Map<String, String> REQUEST_WORK = Map.of(
-            "de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService.startListening",
-            "delivers sync hints only to this process's SSE requests; it never claims work or writes to a provider",
             "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits.start",
             "renews and fences the permits that this process's model calls hold, and wakes the calls that wait for one",
             "de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits.start",

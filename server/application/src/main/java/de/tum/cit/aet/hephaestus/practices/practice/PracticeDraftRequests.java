@@ -64,7 +64,8 @@ class PracticeDraftRequests {
             try {
                 workflows.requireFit(document.kind(), document.definition(), workflow);
             } catch (InvalidInputException invalid) {
-                throw new PracticeFolderInvalidException(List.of(PracticeFiles.workflowProblem(invalid.getMessage())));
+                throw new PracticeFolderInvalidException(
+                        List.of(PracticeFiles.workflowProblem(invalid.getMessage())), invalid);
             }
         } else if (!shared.isEmpty()) throw noPackageToShare();
         var warnings = new ArrayList<PracticeFileProblemDTO>();

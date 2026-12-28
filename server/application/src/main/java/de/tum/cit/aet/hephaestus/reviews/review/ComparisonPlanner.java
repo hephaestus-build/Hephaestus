@@ -119,7 +119,7 @@ class ComparisonPlanner {
         try {
             return prices.admit(route);
         } catch (LlmModelUnavailableException unavailable) {
-            throw ReviewRequestRejected.modelUnavailable();
+            throw ReviewRequestRejected.modelUnavailable(unavailable);
         }
     }
 }
