@@ -1,0 +1,70 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"growthBytes": 5221,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "The review drawer and settings loader move shared review modules out of the entry. This route loads its shared modules when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
+			"growthBytes": 4997,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "The review drawer and settings loader move shared review modules out of the entry. This route loads its shared modules when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-ReviewDrawerRecord.tsx",
+			"growthBytes": 221872,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work addresses replace the old pages. They load evidence, review history and record drawers when the reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"growthBytes": 4795,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "The review drawer and settings loader move shared review modules out of the entry. This route loads its shared modules when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
+			"growthBytes": 226638,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work addresses replace the old pages. They load evidence, review history and record drawers when the reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.index.tsx?tsr-split=component",
+			"growthBytes": 151036,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work addresses replace the old pages. They load evidence, review history and record drawers when the reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.settings.tsx?tsr-split=component",
+			"growthBytes": 142166,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work addresses replace the old pages. They load evidence, review history and record drawers when the reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.settings.tsx?tsr-split=loader",
+			"growthBytes": 1041,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work addresses replace the old pages. They load evidence, review history and record drawers when the reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage.tsx?tsr-split=component",
+			"growthBytes": 2432,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "The review drawer and settings loader move shared review modules out of the entry. This route loads its shared modules when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.$itemId.tsx?tsr-split=component",
+			"growthBytes": 138590,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work addresses replace the old pages. They load evidence, review history and record drawers when the reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.reviews.tsx?tsr-split=component",
+			"growthBytes": 7014,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work addresses replace the old pages. They load evidence, review history and record drawers when the reader opens them."
+		}
+	]
+}

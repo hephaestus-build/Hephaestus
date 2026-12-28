@@ -95,7 +95,6 @@ describe("workspace-admin route gate", () => {
 		"/w/$workspaceSlug/admin/achievements",
 		"/w/$workspaceSlug/admin/achievement-designer",
 		"/w/$workspaceSlug/reviews",
-		"/w/$workspaceSlug/reviews/",
 		"/w/$workspaceSlug/reviews/$artifactKind/$artifactId",
 	])("does not register the retired route %s", (path) => {
 		expect(routePaths).not.toContain(path);

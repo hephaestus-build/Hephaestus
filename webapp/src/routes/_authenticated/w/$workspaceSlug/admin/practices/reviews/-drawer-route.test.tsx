@@ -73,7 +73,10 @@ beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	requested.length = 0;
 	server.events.on("request:start", record);
-	server.use(...reviewHandlers());
+	server.use(
+		http.get("*/api/user/home/activity", () => HttpResponse.json({ hasNew: false })),
+		...reviewHandlers(),
+	);
 });
 
 afterEach(() => {
