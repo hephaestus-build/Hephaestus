@@ -463,7 +463,6 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         long gone = issue("ISSUE", 3, authorId);
         jdbc.update("UPDATE issue SET deleted_at=now() WHERE id=?", gone);
         event(workspaceId, ActivityEventType.ISSUE_CREATED, "issue", converted);
-        event(workspaceId, ActivityEventType.ISSUE_REOPENED, "issue", converted);
         event(workspaceId, ActivityEventType.ISSUE_CREATED, "issue", hidden);
         String deletedIssue = event(workspaceId, ActivityEventType.ISSUE_CREATED, "issue", gone);
         long review = review(converted, "APPROVED");

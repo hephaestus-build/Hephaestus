@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,7 +22,6 @@ public class CommitErasure {
     private final ErasedScmPeople people;
     private final ErasedAddresses erasedAddresses;
     private final CommitPersonAddresses addresses;
-    private final ApplicationEventPublisher events;
 
     /** Whether this account of the provider belongs to an erased person. {@code false} admits a write about the account. */
     public boolean erased(long providerId, long nativeUserId) {
@@ -107,6 +104,5 @@ public class CommitErasure {
     /** Marks a commit whose erased actors the provider named, and takes an erased author out of the activity with it. */
     public void markActors(long commitId, boolean author, boolean coAuthor, boolean committer) {
         commits.markErased(commitId, author, coAuthor, committer);
-        if (author) events.publishEvent(new ScmDomainEvent.CommitAuthorsErased(List.of(commitId)));
     }
 }

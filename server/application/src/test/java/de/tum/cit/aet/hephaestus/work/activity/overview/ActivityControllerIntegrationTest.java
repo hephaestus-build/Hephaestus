@@ -107,7 +107,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -126,7 +125,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -1090,8 +1088,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=0,"
                             + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?",
                     workspace.getId());
-            recordEachKindNotShown(ada, DAY.minus(Duration.ofDays(90)), monitored);
-            recordEachKindNotShown(ada, DAY, monitored);
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -185L, DAY);
 
             personRead(ada, "", uri -> uri).isNotFound().expectBody(Void.class);
@@ -3242,18 +3238,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             "REVIEW_COMMENT_CREATED");
         }
 
-        /** An earlier release stored the other kinds. Their rows stay the person's own data. */
-        @ParameterizedTest
-        @MethodSource(
-                "de.tum.cit.aet.hephaestus.work.activity.overview.ActivityControllerIntegrationTest#kindsNotShown")
-        void shouldStillLoadAndExportAStoredEventOfAKindThatActivityDoesNotShow(ActivityEventType type) {
-            UUID stored = record(ada, type, ActivityTargetType.PULL_REQUEST, -174L, DAY);
-
-            assertThat(activityEventRepository.findById(stored).orElseThrow().getEventType())
-                    .isEqualTo(type);
-            assertThat(exported(ada)).containsExactly(type.name());
-        }
-
         private List<String> exported(User person) {
             var scope = new PersonScope(null, List.of(), List.of(person.getId()));
             var store = personDataRegistry.stores().stream()
@@ -3274,7 +3258,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             User outsider = persistUser("hidden-kinds-only");
             // Keep the repository in the filter even when the outsider has no shown act.
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -187L, DAY);
-            recordEachKindNotShown(outsider, DAY, monitored);
             for (String suffix : List.of("", "/work")) {
                 get("/people/" + outsider.getId() + suffix, uri -> uri)
                         .isNotFound()
@@ -3293,14 +3276,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=0,"
                             + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?",
                     workspace.getId());
-            recordEachKindNotShown(ada, DAY.minus(Duration.ofDays(90)), monitored);
             var withoutAct = allTime();
             assertThat(withoutAct.coverage().since()).isNull();
             assertThat(withoutAct.people()).isEmpty();
 
             Instant first = DAY.minus(Duration.ofDays(30));
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -182L, first);
-            recordEachKindNotShown(zoe, DAY, monitored);
             var withAct = allTime();
             assertThat(withAct.from()).isEqualTo(first);
             assertThat(withAct.coverage().since()).isEqualTo(first);
@@ -3314,7 +3295,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldOfferARepositoryOnlyForAnEventThatItShows() {
             jdbc.update("UPDATE workspace SET organization_id=NULL WHERE id=?", workspace.getId());
-            recordEachKindNotShown(ada, DAY, monitored);
             assertThat(repositoryKeys()).isEmpty();
 
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -183L, DAY);
@@ -3324,7 +3304,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         /** The work list reads these people, and drops one without a shown act itself, so no response tells them apart. */
         @Test
         void shouldReadTheWorkOfOnlyThePeopleWithAnEventThatItShows() {
-            recordEachKindNotShown(zoe, DAY, monitored);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -186L, DAY);
 
             var scope = new ActivityScope(workspace.getId(), Set.of(), Set.of(), Set.of(monitored.getId()));
@@ -3385,7 +3364,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
         void shouldHaveNoDateWhenACompleteRepositoryHasNoShownEvent(boolean publicOnly) {
-            recordEachKindNotShown(ada, DAY, monitored);
             if (publicOnly) {
                 record(ada, ActivityEventType.COMMENT_CREATED, ActivityTargetType.ISSUE_COMMENT, -1, DAY);
             }
@@ -3505,11 +3483,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldRefuseAPersonWithNoWorkOrOnlyEventsThatActivityDoesNotShow() {
+        void shouldRefuseAPersonWithNoWork() {
             User person = persistUser("nothing-stored");
-            assertRefused(workspace.getId(), person);
-
-            recordEachKindNotShown(person, DAY, monitored);
             assertRefused(workspace.getId(), person);
         }
 
@@ -5471,20 +5446,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .stream()
                 .map(repository -> repository.key())
                 .toList();
-    }
-
-    /** The kinds that an earlier release stored and Activity never shows. */
-    static List<ActivityEventType> kindsNotShown() {
-        var shown = ActivityKind.eventTypes(Set.of());
-        return Arrays.stream(ActivityEventType.values())
-                .filter(type -> !shown.contains(type))
-                .toList();
-    }
-
-    private void recordEachKindNotShown(User actor, Instant at, Repository repository) {
-        for (var type : kindsNotShown()) {
-            record(actor, type, ActivityTargetType.PULL_REQUEST, -180L, at, repository);
-        }
     }
 
     private UUID record(User actor, ActivityEventType type, ActivityTargetType target, long targetId, Instant at) {

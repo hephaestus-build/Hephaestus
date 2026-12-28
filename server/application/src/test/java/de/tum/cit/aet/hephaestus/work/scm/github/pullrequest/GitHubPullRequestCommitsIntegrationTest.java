@@ -64,7 +64,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -261,9 +260,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 coordinator,
                 classifier,
                 context.getBean(GitHubUserProcessor.class),
-                sourceWrites,
-                context,
-                Clock.systemUTC());
+                sourceWrites);
         metadata = new CommitMetadataEnrichmentService(
                 commits, contributors, clients, coordinator, classifier, sourceWrites, erased);
     }
@@ -823,8 +820,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     /** What the sync runs after the lists. */
     private void enrich() {
-        people.enrichCommitAuthors(
-                repository.getId(), fullName, workspaceId, Objects.requireNonNull(provider.getId()), repository);
+        people.enrichCommitAuthors(repository.getId(), fullName, workspaceId, Objects.requireNonNull(provider.getId()));
         metadata.enrichCommitMetadata(repository.getId(), fullName, workspaceId);
     }
 

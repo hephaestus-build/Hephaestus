@@ -251,7 +251,6 @@ de.tum.cit.aet.hephaestus.work.activity.ActivityEventListener is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventService is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerReconciler is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission is a Spring bean
-de.tum.cit.aet.hephaestus.work.activity.CommitIdentityCorrectionListener is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.ItemEventService is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution is a Spring bean
