@@ -228,7 +228,7 @@ export const OnRequestOnly = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
 		const row = rowOf(canvas.getByRole("link", { name: "Practice reviews" }));
 		await expect(row).toHaveTextContent("Done");
 		await expect(row).toHaveTextContent("Reviews start only on request.");

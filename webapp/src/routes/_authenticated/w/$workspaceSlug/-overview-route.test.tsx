@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import {
 	busyReviewQueue,
 	reviewDetailQueued,
 	reviewQueueHead,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -22,7 +24,6 @@ beforeAll(
 
 beforeEach(() => {
 	server.use(
-		...workspaceHandlers(),
 		http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole: "APP_USER" })),
 		http.get("*/workspaces/acme/conversation", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces", () =>
@@ -51,12 +52,25 @@ it("refuses a member before requesting any admin overview reads", async () => {
 });
 
 it("keeps a known connection fault when another read fails", async () => {
+	const openedAt = "2026-12-27T13:05:00Z";
 	server.use(
 		http.get(
 			"*/workspaces/acme/practices/reviews/overview",
 			() => new HttpResponse(null, { status: 503 }),
 		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get("*/workspaces/acme/connections/catalog", () =>
+			HttpResponse.json([
+				{
+					kind: "GITHUB",
+					displayName: "GitHub",
+					managedAtProvider: true,
+					credentialsStored: false,
+					nextAction: "NONE",
+					problem: { type: "PROVIDER_SUSPENDED", action: "RESTORE_AT_PROVIDER", since: openedAt },
+				},
+			] satisfies Wire<IntegrationCatalogEntry>[]),
+		),
 		http.get("*/workspaces/acme/overview", () =>
 			HttpResponse.json({
 				checkedAt: "2026-12-28T08:02:00Z",
@@ -68,7 +82,7 @@ it("keeps a known connection fault when another read fails", async () => {
 							tool: "GITHUB",
 							cause: "PROVIDER_SUSPENDED",
 							action: "RESTORE_AT_PROVIDER",
-							openedAt: "2026-12-27T13:05:00Z",
+							openedAt,
 						},
 					],
 				},
