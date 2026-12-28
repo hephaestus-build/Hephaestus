@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.CoverageOmission;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.OmissionReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -809,7 +810,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 missing);
     }
 
-    private static de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation citation(ReviewAnswers.Verdict verdict) {
+    private static EvidenceCitation citation(ReviewAnswers.Verdict verdict) {
         assertThat(verdict.refused()).isNull();
         return Objects.requireNonNull(verdict.candidate())
                 .problems()
