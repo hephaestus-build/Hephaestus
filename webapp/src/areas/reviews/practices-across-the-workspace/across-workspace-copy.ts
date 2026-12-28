@@ -14,11 +14,13 @@ import {
 } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { NEUTRAL_GREY } from "@/areas/reviews/vocabulary/standing-counts";
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
-import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { count } from "@/components/practice-vocabulary/feedback-text";
 import { FEWER_THAN_SMALLEST, SHOWN_FROM_SMALLEST } from "@/lib/small-counts";
 
 import type { InfoLine } from "@/components/patterns/content/InfoTip";
+
+import { WINDOW_VALUES } from "./workspace-practice-window";
 
 export type AcrossWorkspaceWindow = PracticesAcrossWorkspaceTiles["window"];
 
@@ -46,13 +48,9 @@ const WINDOW_DEFS: Record<AcrossWorkspaceWindow, WindowDef> = {
 	ALL_TIME: { label: "All time", phrase: "so far" },
 };
 
-export const WINDOW_VALUES = statusValues(WINDOW_DEFS);
-
 export const WINDOW_OPTIONS: readonly FilterOption<AcrossWorkspaceWindow>[] = WINDOW_VALUES.map(
 	(value) => ({ value, label: WINDOW_DEFS[value].label }),
 );
-
-export const DEFAULT_WINDOW: AcrossWorkspaceWindow = "DAYS_30";
 
 export const windowPhrase = (window: AcrossWorkspaceWindow): string => WINDOW_DEFS[window].phrase;
 
