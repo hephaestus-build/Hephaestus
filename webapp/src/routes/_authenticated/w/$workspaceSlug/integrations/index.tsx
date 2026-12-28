@@ -114,6 +114,12 @@ function IntegrationsOverview() {
 			return { entry, notices, hasFailedEvent };
 		})
 		.sort((left, right) => Number(needsRepair(right)) - Number(needsRepair(left)));
+	const firstRepair = cards.find(
+		({ entry, notices }) =>
+			entry.connectionState === "ACTIVE" &&
+			entry.noActionReason !== "NOT_ENABLED" &&
+			(entry.problem != null || notices.length > 0),
+	);
 	const kindsWithCards = new Set(cards.map(({ entry }) => entry.kind));
 	const orphanNotices = openNotices.filter(({ tool }) => !kindsWithCards.has(tool));
 	const headingId = useId();
@@ -146,6 +152,7 @@ function IntegrationsOverview() {
 					<IntegrationOverviewCardContainer
 						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
 						workspaceSlug={slug}
+						primaryRepair={entry === firstRepair?.entry}
 						entry={entry}
 						notices={notices}
 						latestPost={
@@ -214,12 +221,14 @@ function needsRepair({
 }
 
 function IntegrationOverviewCardContainer({
+	primaryRepair,
 	workspaceSlug,
 	entry,
 	latestPost,
 	notices,
 	hasFailedEvent,
 }: {
+	primaryRepair: boolean;
 	latestPost?: LatestFeedbackPost;
 	workspaceSlug: string;
 	entry: IntegrationCatalogEntry;
@@ -248,6 +257,7 @@ function IntegrationOverviewCardContainer({
 
 	return (
 		<WorkspaceIntegrationOverviewCard
+			primaryRepair={primaryRepair}
 			latestPost={latestPost}
 			workspaceSlug={workspaceSlug}
 			entry={entry}

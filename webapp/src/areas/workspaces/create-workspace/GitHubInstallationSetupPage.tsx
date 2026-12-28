@@ -49,9 +49,8 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 		}
 		case "awaiting-approval": {
 			return {
-				title: "Waiting for approval",
-				description:
-					"An instance administrator must approve this installation before Hephaestus can use it.",
+				title: "Waiting for an instance admin to approve the installation",
+				description: "After approval, Hephaestus can use the installation to set up a workspace.",
 			};
 		}
 		case "declined": {
@@ -85,7 +84,7 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 		case "signed-out": {
 			// Which of the two applies to this installation is known only after the sign-in.
 			return {
-				title: "Sign in to see your workspace",
+				title: "Sign in to check the GitHub installation",
 				description: state.requiresApproval
 					? "An instance administrator must approve a new installation before Hephaestus can use it. If the GitHub account already has a workspace, this is usually not necessary."
 					: "Hephaestus sets up the workspace for this installation.",

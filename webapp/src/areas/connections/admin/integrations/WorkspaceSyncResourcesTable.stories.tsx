@@ -500,7 +500,7 @@ export const RowHover = meta.story({
 		await userEvent.click(canvas.getByText("ls1intum/Artemis"));
 		await expect(await screen.findByRole("dialog", { name: "ls1intum/Artemis" })).toBeVisible();
 		await expectSettledVisible(await screen.findByText("Records"));
-		await expectSettledVisible(await screen.findByText(/no backfill has run/iu));
+		await expectSettledVisible(await screen.findByText(/no backfill date is available/iu));
 	},
 });
 

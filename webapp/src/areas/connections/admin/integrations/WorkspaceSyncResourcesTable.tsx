@@ -301,7 +301,7 @@ function ResourceNameCell({
 						</DescriptionList>
 						{!completedThrough && !isBackfillingRow && (
 							<p className="text-xs text-muted-foreground">
-								No backfill has run for this {resourceNoun}.
+								No backfill date is available for this {resourceNoun}.
 							</p>
 						)}
 					</div>

@@ -98,6 +98,8 @@ export const RecentActivity = meta.story({
 			"href",
 			"/w/demo/integrations/github",
 		);
+		await expect(canvas.queryByText("orbit/flight")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Activity for GitHub" }));
 		await expect(canvas.getByText("orbit/flight")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Retry a timed out export" })).toHaveAttribute(
 			"href",
@@ -683,6 +685,24 @@ export const UnrecognizedNoActionReason = meta.story({
 	},
 });
 
+export const NoCollections = meta.story({
+	args: {
+		...ThesisSeminar.input.args,
+		status: {
+			...status,
+			kind: "OUTLINE",
+			resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
+			lastSuccessfulSyncAt: undefined,
+			lastEventProcessedAt: undefined,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("link", { name: "Choose collections for Outline" }),
+		).toHaveAttribute("href", "/w/demo/integrations/outline");
+		await expect(canvas.queryByRole("button", { name: "Sync now" })).toBeNull();
+	},
+});
 export const Loading = meta.story({
 	args: { status: undefined, statusState: { status: "loading" } },
 });

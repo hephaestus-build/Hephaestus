@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PlugZapIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowRightIcon, TriangleAlertIcon } from "lucide-react";
 import type {
 	ConnectionProblem,
 	ConnectionSyncStatus,
@@ -10,6 +10,7 @@ import type {
 } from "@/api/types.gen";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { SettingRow } from "@/components/patterns/forms/SettingGroup";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { weekBuckets } from "@/components/patterns/metrics/week-buckets";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -63,24 +64,11 @@ export interface WorkspaceIntegrationOverviewCardProps {
 	hasFailedEvent?: boolean;
 	statusState: LoadState;
 	pending?: boolean;
+	primaryRepair?: boolean;
 	onSync: () => void;
 }
 
-export function WorkspaceIntegrationOverviewCard({
-	workspaceSlug,
-	entry,
-	status,
-	latestPost,
-	notices = NO_NOTICES,
-	hasFailedEvent = false,
-	statusState,
-	pending = false,
-	onSync,
-}: WorkspaceIntegrationOverviewCardProps) {
-	const detailTo = isKnownValue(DETAIL_ROUTE, entry.kind) ? DETAIL_ROUTE[entry.kind] : undefined;
-
-	const isConnectionActive = entry.connectionState === "ACTIVE";
-
+function connectionProblems(entry: IntegrationCatalogEntry, notices: readonly WorkspaceNotice[]) {
 	const notEnabled = entry.noActionReason === "NOT_ENABLED";
 	// The page has no control for a repair while the integration is off.
 	const problems = new Map<string, { problem: ConnectionProblem; openedAt?: Date }>();
@@ -98,52 +86,165 @@ export function WorkspaceIntegrationOverviewCard({
 		? undefined
 		: (entry.problem ?? problems.values().next().value?.problem);
 
+	return { problems, repairable, notEnabled };
+}
+export function WorkspaceIntegrationOverviewCard({
+	workspaceSlug,
+	entry,
+	status,
+	latestPost,
+	notices = NO_NOTICES,
+	hasFailedEvent = false,
+	statusState,
+	pending = false,
+	primaryRepair = true,
+	onSync,
+}: WorkspaceIntegrationOverviewCardProps) {
+	const detailTo = isKnownValue(DETAIL_ROUTE, entry.kind) ? DETAIL_ROUTE[entry.kind] : undefined;
+
+	const isConnectionActive = entry.connectionState === "ACTIVE";
+
+	const { problems, repairable, notEnabled } = connectionProblems(entry, notices);
 	const { personalSetup, activity } = integrationDetail(entry.kind);
 
-	return (
-		<section className="grid min-w-0 items-start gap-3 py-5 text-sm @3xl/surface:grid-cols-[11rem_minmax(0,1fr)_auto]">
-			<ProviderStatus
-				workspaceSlug={workspaceSlug}
-				entry={entry}
-				detailTo={detailTo}
-				status={status}
-				isConnectionActive={isConnectionActive}
-				notEnabled={notEnabled}
+	const Icon = getProviderIcon(entry.kind);
+	const title = personalSetup === undefined ? entry.displayName : integrationPageTitle(entry.kind);
+
+	const hasActivity =
+		isConnectionActive &&
+		!notEnabled &&
+		(activity !== undefined ||
+			latestPost !== undefined ||
+			status?.lastSyncedResource != null ||
+			(status?.successfulDays?.length ?? 0) > 0);
+	let badge;
+	if (isConnectionActive && status && !notEnabled) {
+		badge = (
+			<WorkspaceConnectionHealthBadge
+				health={status.activeJob == null ? status.health : "SYNCING"}
+				synced={status.lastSuccessfulSyncAt != null}
 			/>
-			<div className="flex min-w-0 flex-col gap-2">
-				{[...problems.values()].map(({ problem, openedAt }) => (
-					<CardConnectionProblem
-						key={problem.type}
-						entry={entry}
-						problem={problem}
-						openedAt={openedAt}
-						notEnabled={notEnabled}
-					/>
-				))}
-				{hasFailedEvent && <WorkspaceFailedEventsNotice workspaceSlug={workspaceSlug} />}
-				{personalSetup !== undefined && !notEnabled ? (
-					<p className="text-sm text-muted-foreground">{personalSetup}</p>
-				) : (
-					<OverviewBody
-						workspaceSlug={workspaceSlug}
-						entry={entry}
-						detailTo={detailTo}
-						isConnectionActive={isConnectionActive}
-						status={status}
-						statusState={statusState}
-					/>
-				)}
-				{isConnectionActive && notEnabled && (
-					<p className="text-sm text-muted-foreground">{NO_ACTION_COPY.NOT_ENABLED}</p>
-				)}
-				{activity !== undefined &&
-					!notEnabled &&
-					(isConnectionActive ||
-						entry.nextAction === "CONNECT" ||
-						entry.nextAction === "RECONNECT") && (
-						<p className="text-muted-foreground">{activity}</p>
+		);
+	} else if (!isConnectionActive && personalSetup === undefined) {
+		badge = <span className="font-normal text-muted-foreground">Not connected</span>;
+	}
+	let description;
+	if (personalSetup !== undefined && !notEnabled) {
+		description = personalSetup;
+	} else if (isConnectionActive) {
+		description = (
+			<>
+				<SyncSummary status={status} statusState={statusState} />
+				{notEnabled && <p>{NO_ACTION_COPY.NOT_ENABLED}</p>}
+			</>
+		);
+	} else if (entry.noActionReason === undefined) {
+		description = activity;
+	} else {
+		description = <NextStep entry={entry} detailTo={detailTo} workspaceSlug={workspaceSlug} />;
+	}
+	return (
+		<section className="min-w-0 text-sm">
+			<Collapsible>
+				<SettingRow
+					media={<Icon />}
+					label={
+						<h2>
+							{isConnectionActive && detailTo ? (
+								<Link
+									className="text-foreground underline decoration-muted-foreground/50 underline-offset-4"
+									to={detailTo}
+									params={{ workspaceSlug }}
+								>
+									{entry.displayName}
+								</Link>
+							) : (
+								title
+							)}
+						</h2>
+					}
+					badge={badge}
+					description={description}
+				>
+					{isConnectionActive ? (
+						<ProviderActions
+							workspaceSlug={workspaceSlug}
+							entry={entry}
+							status={status}
+							statusState={statusState}
+							notEnabled={notEnabled}
+							pending={pending}
+							onSync={onSync}
+							detailTo={detailTo}
+							repairable={repairable}
+							primaryRepair={primaryRepair}
+						/>
+					) : (
+						personalSetup === undefined &&
+						entry.noActionReason === undefined && (
+							<NextStep entry={entry} detailTo={detailTo} workspaceSlug={workspaceSlug} />
+						)
 					)}
-				{isConnectionActive && !notEnabled && latestPost && (
+					{hasActivity ? (
+						<CollapsibleSummary aria-label={`Activity for ${entry.displayName}`}>
+							Activity
+						</CollapsibleSummary>
+					) : null}
+				</SettingRow>
+				{hasActivity ? (
+					<ProviderActivity
+						workspaceSlug={workspaceSlug}
+						status={status}
+						latestPost={latestPost}
+						entry={entry}
+					/>
+				) : null}
+			</Collapsible>
+			{status?.activeJob && <WorkspaceActiveJobProgress job={status.activeJob} />}
+			{(problems.size > 0 || hasFailedEvent) && (
+				<div className="space-y-2 pb-3">
+					{[...problems.values()].map(({ problem, openedAt }) => (
+						<CardConnectionProblem
+							key={problem.type}
+							entry={entry}
+							problem={problem}
+							openedAt={openedAt}
+							notEnabled={notEnabled}
+						/>
+					))}
+					{hasFailedEvent && <WorkspaceFailedEventsNotice workspaceSlug={workspaceSlug} />}
+				</div>
+			)}
+		</section>
+	);
+}
+function ProviderActivity({
+	workspaceSlug,
+	entry,
+	status,
+	latestPost,
+}: Pick<
+	WorkspaceIntegrationOverviewCardProps,
+	"workspaceSlug" | "status" | "entry" | "latestPost"
+>) {
+	const now = useNow();
+	const { activity } = integrationDetail(entry.kind);
+	return (
+		<CollapsibleContent>
+			<div className="grid gap-3 pb-4 sm:grid-cols-3">
+				{activity !== undefined && (
+					<p className="text-muted-foreground sm:col-span-3">{activity}</p>
+				)}
+				{status?.lastSyncedResource?.lastSyncedAt && (
+					<div>
+						<p className="text-xs text-muted-foreground">Last read</p>
+						<p className="flex flex-wrap items-baseline gap-x-1.5">
+							<span className="font-medium wrap-anywhere">{status.lastSyncedResource.name}</span>
+							<RelativeTime value={status.lastSyncedResource.lastSyncedAt} />
+						</p>
+					</div>
+				)}
+				{latestPost && (
 					<div>
 						<p className="text-xs text-muted-foreground">Last posted</p>
 						<p className="flex flex-wrap items-baseline gap-x-1.5">
@@ -159,64 +260,7 @@ export function WorkspaceIntegrationOverviewCard({
 						</p>
 					</div>
 				)}
-			</div>
-			{isConnectionActive && (
-				<ProviderActions
-					workspaceSlug={workspaceSlug}
-					entry={entry}
-					status={status}
-					statusState={statusState}
-					notEnabled={notEnabled}
-					pending={pending}
-					onSync={onSync}
-					detailTo={detailTo}
-					repairable={repairable}
-				/>
-			)}
-		</section>
-	);
-}
-
-function ProviderStatus({
-	workspaceSlug,
-	entry,
-	detailTo,
-	status,
-	isConnectionActive,
-	notEnabled,
-}: Omit<OverviewBodyProps, "statusState"> & { notEnabled: boolean }) {
-	const now = useNow();
-	const Icon = getProviderIcon(entry.kind);
-	const title =
-		integrationDetail(entry.kind).personalSetup === undefined
-			? entry.displayName
-			: integrationPageTitle(entry.kind);
-	return (
-		<div className="flex flex-wrap items-center gap-2 @3xl/surface:flex-col @3xl/surface:items-start">
-			<h2 className="flex items-center gap-2 text-base font-medium">
-				<Icon className="size-5" aria-hidden />
-				{isConnectionActive && detailTo ? (
-					<Link
-						className="text-foreground underline decoration-muted-foreground/50 underline-offset-4"
-						to={detailTo}
-						params={{ workspaceSlug }}
-					>
-						{entry.displayName}
-					</Link>
-				) : (
-					title
-				)}
-			</h2>
-			{status && !notEnabled && (
-				<WorkspaceConnectionHealthBadge
-					health={status.activeJob == null ? status.health : "SYNCING"}
-					synced={status.lastSuccessfulSyncAt != null}
-				/>
-			)}
-			{isConnectionActive &&
-				!notEnabled &&
-				status?.successfulDays &&
-				status.successfulDays.length > 0 && (
+				{status?.successfulDays && status.successfulDays.length > 0 && (
 					<div className="w-full max-w-40">
 						<BucketBars
 							name={`${entry.displayName} successful syncs`}
@@ -230,7 +274,8 @@ function ProviderStatus({
 						<p className="text-xs text-muted-foreground">Successful syncs · 7 days</p>
 					</div>
 				)}
-		</div>
+			</div>
+		</CollapsibleContent>
 	);
 }
 function ProviderActions({
@@ -242,6 +287,7 @@ function ProviderActions({
 	pending,
 	onSync,
 	repairable,
+	primaryRepair,
 	notEnabled,
 }: Pick<
 	WorkspaceIntegrationOverviewCardProps,
@@ -249,27 +295,42 @@ function ProviderActions({
 > & {
 	detailTo?: DetailRoute;
 	repairable?: ConnectionProblem;
+	primaryRepair: boolean;
 	notEnabled: boolean;
 	pending: boolean;
 }) {
-	const repairLabel = repairLinkLabel(repairable, entry.kind, entry.displayName);
+	const needsSelection =
+		!notEnabled &&
+		!repairable &&
+		statusState.status === "ready" &&
+		status?.activeJob == null &&
+		status?.resourceCounts.total === 0 &&
+		(entry.kind === "SLACK" || entry.kind === "OUTLINE");
+	const repairLabel = needsSelection
+		? `Choose ${integrationDetail(entry.kind).resource.many}`
+		: repairLinkLabel(repairable, entry.kind, entry.displayName);
+	const repairVariant = primaryRepair && repairable ? "default" : "outline";
 	return (
 		<div className="flex flex-wrap items-center gap-2 @3xl/surface:justify-end">
 			{/* This card's trigger only ever enqueues a reconciliation, so that is what it announces. */}
-			{entry.nextAction === "SYNC" && status && statusState.status === "ready" && (
-				<WorkspaceSyncNowButton
-					onClick={onSync}
-					triggeringType={pending ? "RECONCILIATION" : null}
-					activeJob={status.activeJob}
-					// Only a stopping reconciliation is this trigger's to retry; a backfill or initial
-					// sync stays with its detail page.
-					onRecover={
-						status.activeJob?.cancelRequested === true && status.activeJob.type === "RECONCILIATION"
-							? onSync
-							: undefined
-					}
-				/>
-			)}
+			{!needsSelection &&
+				entry.nextAction === "SYNC" &&
+				status &&
+				statusState.status === "ready" && (
+					<WorkspaceSyncNowButton
+						onClick={onSync}
+						triggeringType={pending ? "RECONCILIATION" : null}
+						activeJob={status.activeJob}
+						// Only a stopping reconciliation is this trigger's to retry; a backfill or initial
+						// sync stays with its detail page.
+						onRecover={
+							status.activeJob?.cancelRequested === true &&
+							status.activeJob.type === "RECONCILIATION"
+								? onSync
+								: undefined
+						}
+					/>
+				)}
 			{detailTo !== undefined &&
 				(repairLabel !== undefined ||
 					repairable !== undefined ||
@@ -280,7 +341,7 @@ function ProviderActions({
 						params={{ workspaceSlug }}
 						className={buttonVariants({
 							size: "sm",
-							variant: repairLabel === undefined ? "ghost" : "default",
+							variant: repairLabel === undefined ? "ghost" : repairVariant,
 						})}
 					>
 						{repairLabel ?? "View details"}
@@ -348,13 +409,10 @@ function CardConnectionProblem({
 	);
 }
 
-interface OverviewBodyProps {
+interface NextStepProps {
 	workspaceSlug: string;
 	entry: IntegrationCatalogEntry;
 	detailTo: DetailRoute | undefined;
-	isConnectionActive: boolean;
-	status: ConnectionSyncStatus | undefined;
-	statusState: LoadState;
 }
 
 /** A problem needs no words here: the notice above explains it. */
@@ -365,11 +423,7 @@ const NO_ACTION_COPY = {
 	PROBLEM: undefined,
 } satisfies Record<IntegrationNoActionReason, string | undefined>;
 
-function NextStep({
-	entry,
-	detailTo,
-	workspaceSlug,
-}: Pick<OverviewBodyProps, "entry" | "detailTo" | "workspaceSlug">) {
+function NextStep({ entry, detailTo, workspaceSlug }: NextStepProps) {
 	if (entry.noActionReason !== undefined) {
 		const copy = definitionFor(NO_ACTION_COPY, entry.noActionReason, undefined);
 		return (
@@ -395,7 +449,11 @@ function NextStep({
 		return null;
 	}
 	return (
-		<Link to={detailTo} params={{ workspaceSlug }} className={buttonVariants({ size: "sm" })}>
+		<Link
+			to={detailTo}
+			params={{ workspaceSlug }}
+			className={buttonVariants({ size: "sm", variant: "outline" })}
+		>
 			{reconnects ? (
 				`Reconnect ${entry.displayName}`
 			) : (
@@ -408,25 +466,10 @@ function NextStep({
 	);
 }
 
-function OverviewBody({
-	workspaceSlug,
-	entry,
-	detailTo,
-	isConnectionActive,
+function SyncSummary({
 	status,
 	statusState,
-}: OverviewBodyProps) {
-	if (!isConnectionActive) {
-		return (
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-					<PlugZapIcon className="size-4" />
-					Not connected
-				</p>
-				<NextStep entry={entry} detailTo={detailTo} workspaceSlug={workspaceSlug} />
-			</div>
-		);
-	}
+}: Pick<WorkspaceIntegrationOverviewCardProps, "status" | "statusState">) {
 	if (statusState.status === "loading") {
 		// Two text lines, matching the status strip this resolves into, so the card holds its
 		// height across the load.
@@ -451,48 +494,31 @@ function OverviewBody({
 		return null;
 	}
 	return (
-		<div className="space-y-3 text-sm">
-			<dl className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
-				<div>
-					<dt className="text-xs text-muted-foreground">Reads</dt>
-					<dd>
-						<ResourceHealthLine status={status} />
-					</dd>
-				</div>
-				<div>
-					<dt className="text-xs text-muted-foreground">Last synced</dt>
-					<dd>
-						{status.lastSuccessfulSyncAt ? (
-							<RelativeTime
-								value={status.lastSuccessfulSyncAt}
-								tone={freshnessTone(status.freshness)}
-							/>
-						) : (
-							neverSyncedLabel(status.health)
-						)}
-					</dd>
-				</div>
-				<div>
-					<dt className="text-xs text-muted-foreground">Last event</dt>
-					<dd>
-						{status.lastEventProcessedAt ? (
-							<RelativeTime value={status.lastEventProcessedAt} />
-						) : (
-							"No events received yet"
-						)}
-					</dd>
-				</div>
-			</dl>
-			{status.lastSyncedResource?.lastSyncedAt && (
-				<div>
-					<p className="text-xs text-muted-foreground">Last read</p>
-					<p className="flex flex-wrap items-baseline gap-x-1.5">
-						<span className="font-medium wrap-anywhere">{status.lastSyncedResource.name}</span>
-						<RelativeTime value={status.lastSyncedResource.lastSyncedAt} />
-					</p>
-				</div>
-			)}
-			<WorkspaceActiveJobProgress job={status.activeJob} />
+		<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+			<ResourceHealthLine status={status} />
+			<span className="inline-flex items-baseline gap-1">
+				{status.lastSuccessfulSyncAt ? (
+					<>
+						<span>Last synced</span>
+						<RelativeTime
+							value={status.lastSuccessfulSyncAt}
+							tone={freshnessTone(status.freshness)}
+						/>
+					</>
+				) : (
+					neverSyncedLabel(status.health)
+				)}
+			</span>
+			<span className="inline-flex items-baseline gap-1">
+				{status.lastEventProcessedAt ? (
+					<>
+						<span>Last event</span>
+						<RelativeTime value={status.lastEventProcessedAt} />
+					</>
+				) : (
+					"No events received yet"
+				)}
+			</span>
 		</div>
 	);
 }

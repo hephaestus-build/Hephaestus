@@ -54,9 +54,11 @@ export const Failed = meta.story({
 export const AwaitingApproval = meta.story({
 	args: { state: { status: "awaiting-approval", canApprove: false } },
 	play: async ({ canvas }) => {
-		canvas.getByText(
-			"An instance administrator must approve this installation before Hephaestus can use it.",
-		);
+		await expect(
+			canvas.getByRole("heading", {
+				name: "Waiting for an instance admin to approve the installation",
+			}),
+		).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: "Review installations" })).toBeNull();
 	},
 });
@@ -77,7 +79,7 @@ export const Declined = meta.story({
 	args: { state: { status: "declined", canApprove: false } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Installation declined");
-		await expect(canvas.queryByText(/must approve this installation/u)).toBeNull();
+		await expect(canvas.queryByText(/Waiting for an instance admin/u)).toBeNull();
 	},
 });
 
