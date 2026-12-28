@@ -26,6 +26,7 @@ import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-so
 import { reviewReadinessTone } from "@/components/practice-vocabulary/review-readiness";
 import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
 import { useNow } from "@/hooks/use-now";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute(
@@ -48,7 +49,7 @@ export const Route = createFileRoute(
 			replace: true,
 		});
 	},
-	head: practiceReviewsHead("Overview"),
+	head: practiceReviewsHead(PAGE_LABELS["practice-reviews"]),
 	component: PracticeReviewOverviewRoute,
 });
 

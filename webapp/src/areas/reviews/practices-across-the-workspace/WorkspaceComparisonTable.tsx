@@ -20,7 +20,7 @@ import { NOBODY_YET } from "./across-workspace-copy";
 import { EmptyTrack, WorkspaceSplitBar, WorkspaceSplitBarSkeleton } from "./WorkspaceSplitBar";
 
 /** The hidden words of the marked row, read after its name. */
-export const CAME_FROM_YOUR_PROFILE = ", where you came from in your Practice profile";
+export const CAME_FROM_YOUR_PROFILE = ", where you came from on your Practices page";
 
 /** One practice group or one practice. */
 export interface ComparisonRow {

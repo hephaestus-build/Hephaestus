@@ -22,7 +22,7 @@ export const Default = meta.story({
 			step.getByRole("heading", { name: "Hide Ada Lovelace from activity?" }),
 		).toBeVisible();
 		await expect(dialog).toHaveAccessibleDescription(
-			/Select Undo right away or restore them later under Hidden people in Workspace settings\.$/u,
+			/Select Undo right away or restore them later under Hidden people in Settings\.$/u,
 		);
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await userEvent.click(step.getByRole("button", { name: "Hide" }));

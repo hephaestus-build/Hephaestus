@@ -8,7 +8,7 @@ import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/w/acme/activity"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/w/acme/work?view=yours"), ROUTE_RENDER_WAIT.timeout);
 
 it("shows the page loading, not the previous page, while a slow navigation waits", async () => {
 	const onboarding = deferred();
@@ -25,19 +25,19 @@ it("shows the page loading, not the previous page, while a slow navigation waits
 			return HttpResponse.json(workspaceOnboarding());
 		}),
 	);
-	const { router } = renderRouteAtWithRouter("/w/acme/activity");
-	await screen.findByRole("heading", { level: 1, name: "Your activity" }, ROUTE_RENDER_WAIT);
+	const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+	await screen.findByRole("heading", { level: 1, name: "Work" }, ROUTE_RENDER_WAIT);
 
-	void router.navigate({ to: "/w/$workspaceSlug/activity", params: { workspaceSlug: "beta" } });
+	void router.navigate({ to: "/w/$workspaceSlug/work", params: { workspaceSlug: "beta" } });
 
 	await screen.findByText("Loading page…", {}, ROUTE_RENDER_WAIT);
 	// React keeps the previous page mounted under the skeleton, hidden, so no query finds it.
-	expect(screen.queryByRole("heading", { level: 1, name: "Your activity" })).toBeNull();
+	expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
 
 	onboarding.resolve();
 	await waitFor(() => {
 		expect(screen.queryByText("Loading page…")).toBeNull();
 	}, ROUTE_RENDER_WAIT);
-	expect(router.state.location.pathname).toBe("/w/beta/activity");
+	expect(router.state.location.pathname).toBe("/w/beta/work");
 	await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 });

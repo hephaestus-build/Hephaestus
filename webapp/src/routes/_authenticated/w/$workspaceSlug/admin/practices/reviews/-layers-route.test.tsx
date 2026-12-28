@@ -463,7 +463,7 @@ describe("the trace and a record over it", () => {
 		);
 		try {
 			const { router } = renderRouteAtWithRouter(REVIEWS);
-			await screen.findByRole("link", { name: "Reviews, 1" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("link", { name: "All reviews, 1" }, ROUTE_RENDER_WAIT);
 			await act(async () => router.history.push(`${REVIEWS}?detail=${TRACE}`));
 			within(await traceSheet()).getByText("You started here");
 			await act(async () =>
@@ -476,9 +476,9 @@ describe("the trace and a record over it", () => {
 					otherReads().filter((url) => apiPathOf(url) === `${OTHER}/practices/reviews/tab-counts`),
 				).not.toHaveLength(0);
 			}, ROUTE_RENDER_WAIT);
-			const tabs = document.querySelector('nav[aria-label="Practice review sections"]');
+			const tabs = document.querySelector('nav[aria-label="Reviews"]');
 			assert(tabs);
-			expect(tabs.querySelector('[aria-label^="Reviews,"]')).toBeNull();
+			expect(tabs.querySelector('[aria-label^="All reviews,"]')).toBeNull();
 			expect(tabs.querySelectorAll('[aria-label$=", 1"]')).toHaveLength(0);
 			expect(screen.queryByText("You started here")).toBeNull();
 			expect(otherReads().filter(readsOldReview)).toStrictEqual([]);

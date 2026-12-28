@@ -51,5 +51,5 @@ export function isEarlierBasis(basis: StandingBasis | null | undefined): basis i
 export const EARLIER_REVIEWS_COUNTED = {
 	title: "Some standings here are based on earlier reviews",
 	description:
-		"Those observations do not show whether the current criteria are met. Your Practice profile marks yours.",
+		"Those observations do not show whether the current criteria are met. Your Practices page marks yours.",
 } as const;

@@ -18,6 +18,7 @@ beforeAll(
 			"/w/acme/admin/practices/reviews/results",
 			"/w/acme/admin/practices/reviews/feedback",
 			"/w/acme/admin/practices/reviews/overview",
+			"/w/acme/admin/practices/review",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
@@ -59,12 +60,8 @@ beforeEach(() => {
  * An open level is modal, so the page under it leaves the accessibility tree while it is open; the
  * tabs are still the tabs the reader returns to, which is what is asserted here.
  */
-async function sectionNavigation() {
-	return screen.findByRole(
-		"navigation",
-		{ name: "Practice review sections", hidden: true },
-		ROUTE_RENDER_WAIT,
-	);
+async function sectionNavigation(entry: "Reviews" | "Mentoring" = "Reviews") {
+	return screen.findByRole("navigation", { name: entry, hidden: true }, ROUTE_RENDER_WAIT);
 }
 
 function carriedSearch(link: HTMLAnchorElement) {
@@ -122,10 +119,10 @@ function heldScopedCount() {
 describe("practice review routes", () => {
 	it.each([
 		["Overview", `${REVIEWS}/overview`],
-		["Reviews", REVIEWS],
+		["All reviews", REVIEWS],
 		["Observations", `${REVIEWS}/results`],
 		["Problems", `${REVIEWS}/problems`],
-		["Feedback", `${REVIEWS}/feedback`],
+		["Settings", "/w/acme/admin/practices/review"],
 		// A level is opened over the tab the reader is on, and never moves them off it.
 		["Observations", `${REVIEWS}/results?detail=feedback:${FEEDBACK}`],
 	])("marks only %s as current on %s", async (expectedCurrent, url) => {
@@ -141,13 +138,19 @@ describe("practice review routes", () => {
 		});
 	});
 
+	it("marks only Feedback as current among the tabs of Mentoring", async () => {
+		renderRouteAtWithRouter(`${REVIEWS}/feedback`);
+		const navigation = await sectionNavigation("Mentoring");
+		const currentLinks = within(navigation).getAllByRole("link", { current: "page" });
+		expect(currentLinks).toStrictEqual([sectionLink(navigation, "Feedback")]);
+	});
+
 	it.each([
 		["/results", `&severity=${encodeURIComponent('["MAJOR"]')}`],
 		["/problems", `&severity=${encodeURIComponent('["MAJOR"]')}`],
-		["/feedback", "&location=GITHUB"],
 		["", `&status=${encodeURIComponent('["FAILED"]')}`],
 		["/overview", ""],
-	])('carries the scope from "%s" to every tab', async (fromPath, own) => {
+	])('carries the scope from "%s" to every list', async (fromPath, own) => {
 		const scope = `${SCOPE_QUERY}&practiceSlug=${encodeURIComponent('["thin-controllers"]')}&groupSlug=${encodeURIComponent('["design"]')}`;
 		renderRouteAtWithRouter(`${REVIEWS}${fromPath}?${scope}${own}`);
 
@@ -158,7 +161,7 @@ describe("practice review routes", () => {
 			practiceSlug: "thin-controllers",
 			groupSlug: "design",
 		};
-		for (const tab of ["Overview", "Reviews", "Observations", "Problems", "Feedback"]) {
+		for (const tab of ["Overview", "All reviews", "Observations", "Problems"]) {
 			expect(carriedSearch(sectionLink(navigation, tab))).toStrictEqual(expected);
 		}
 	});
@@ -166,7 +169,7 @@ describe("practice review routes", () => {
 	it("carries nothing when nothing is scoped", async () => {
 		renderRouteAtWithRouter(`${REVIEWS}/results?severity=${encodeURIComponent('["MAJOR"]')}`);
 		const navigation = await sectionNavigation();
-		for (const tab of ["Overview", "Reviews", "Observations", "Problems", "Feedback"]) {
+		for (const tab of ["Overview", "All reviews", "Observations", "Problems"]) {
 			expect(carriedSearch(sectionLink(navigation, tab))).toStrictEqual({});
 		}
 	});
@@ -178,7 +181,7 @@ describe("practice review routes", () => {
 	it("keeps a chosen range on the overview and off every tab", async () => {
 		renderRouteAtWithRouter(`${REVIEWS}/overview?range=90d`);
 		const navigation = await sectionNavigation();
-		for (const tab of ["Overview", "Reviews", "Observations", "Problems", "Feedback"]) {
+		for (const tab of ["Overview", "All reviews", "Observations", "Problems"]) {
 			expect(carriedSearch(sectionLink(navigation, tab))).toStrictEqual({});
 		}
 	});
@@ -200,12 +203,12 @@ describe("practice review routes", () => {
 
 describe("practice review page titles", () => {
 	it.each([
-		["the tab, with nothing open", REVIEWS, "Reviews · Admin · Hephaestus"],
-		["the overview tab", `${REVIEWS}/overview`, "Overview · Admin · Hephaestus"],
+		["the tab, with nothing open", REVIEWS, "Reviews: All reviews · Admin · Hephaestus"],
+		["the overview tab", `${REVIEWS}/overview`, "Reviews · Admin · Hephaestus"],
 		[
 			"the record open in front",
 			`${REVIEWS}?detail=feedback:${FEEDBACK}`,
-			"Feedback · Practice reviews · Admin · Hephaestus",
+			"Feedback · Reviews · Admin · Hephaestus",
 		],
 	])("names %s", async (_, url, title) => {
 		const { router } = renderRouteAtWithRouter(url);
@@ -229,12 +232,11 @@ describe("practice review page titles", () => {
 		const navigation = await sectionNavigation();
 		await within(navigation).findByRole(
 			"link",
-			{ name: "Reviews, 1,688", hidden: true },
+			{ name: "All reviews, 1,688", hidden: true },
 			ROUTE_RENDER_WAIT,
 		);
 		await within(navigation).findByRole("link", { name: "Observations, 13,308", hidden: true });
 		await within(navigation).findByRole("link", { name: "Problems, 2,210", hidden: true });
-		await within(navigation).findByRole("link", { name: "Feedback, 1,951", hidden: true });
 		within(navigation).getByRole("link", { name: "Overview", hidden: true });
 
 		expect(counted).toHaveLength(1);

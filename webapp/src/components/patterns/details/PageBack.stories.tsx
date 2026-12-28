@@ -11,12 +11,12 @@ const meta = preview.meta({
 	subcomponents: { PageBackLink },
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	args: { parent: { path: "/", name: "Practice profile" } },
+	args: { parent: { path: "/", name: "Practices" } },
 });
 
 export const NamedParent = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Back to Practice profile" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Back to Practices" })).toBeVisible();
 	},
 });
 
@@ -24,9 +24,7 @@ export const HistoryBack = meta.story({
 	parameters: { router: { previousUrl: "/", initialUrl: "/?view=conversation" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Back$/u }));
-		await expect(
-			await canvas.findByRole("link", { name: "Back to Practice profile" }),
-		).toBeVisible();
+		await expect(await canvas.findByRole("link", { name: "Back to Practices" })).toBeVisible();
 	},
 });
 

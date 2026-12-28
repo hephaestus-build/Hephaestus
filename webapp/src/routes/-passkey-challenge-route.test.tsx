@@ -21,10 +21,10 @@ import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/tes
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/practice-profile",
+			"/w/acme/practices?view=yours",
 			"/verify-passkey",
 			"/settings",
-			"/w/acme/teams",
+			"/w/acme/people",
 			"/w/acme/admin/integrations",
 			"/w/acme/admin/integrations/scm",
 			"/w/acme/admin/integrations/slack",
@@ -87,7 +87,7 @@ function renderAt(path: string) {
 
 /** Wait for the mounted chrome's requests, including a refused request, to finish. */
 async function settleChrome(queryClient: QueryClient) {
-	await screen.findByText("Administration", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Admin", undefined, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 }
 
@@ -95,17 +95,17 @@ const ACME = { path: { workspaceSlug: "acme" } };
 
 it("keeps an administrator on an ordinary page without requesting protected sidebar data", async () => {
 	const refused = serveUnverifiedAdministrator();
-	const { router, queryClient } = renderAt("/w/acme/teams");
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	const { router, queryClient } = renderAt("/w/acme/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await settleChrome(queryClient);
 	expect(refused).toStrictEqual([]);
-	expect(router.state.location.pathname).toBe("/w/acme/teams");
+	expect(router.state.location.pathname).toBe("/w/acme/people");
 });
 
 it("does not request protected sidebar data from global user settings", async () => {
 	const refused = serveUnverifiedAdministrator();
 	const { router, queryClient } = renderAt("/settings");
-	await screen.findByRole("heading", { name: "User settings" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "Your settings" }, ROUTE_RENDER_WAIT);
 	await settleChrome(queryClient);
 	expect(refused).toStrictEqual([]);
 	expect(router.state.location.pathname).toBe("/settings");
@@ -140,8 +140,8 @@ it("takes an administrator from a refused administration page to confirm, then b
 	const accepted = servePasskeys("one");
 	stubPasskeyPrompt();
 	const catalog = serveAdministrationReads(accepted);
-	const { router, queryClient } = renderAt("/w/acme/teams");
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	const { router, queryClient } = renderAt("/w/acme/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await settleChrome(queryClient);
 	await act(async () => {
 		await router.navigate({
@@ -275,7 +275,7 @@ async function refusedOn(
 	refusedRequest: () => Promise<unknown> = async () => getIntegrationCatalog(ACME),
 ) {
 	const rendered = renderAt(path);
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await settleChrome(rendered.queryClient);
 	await refusedRequest();
 	await waitFor(
@@ -299,7 +299,7 @@ it("returns to the exact page, search and fragment without sending the refused c
 			);
 		}),
 	);
-	const { router } = await refusedOn("/w/acme/teams?view=all#members", async () =>
+	const { router } = await refusedOn("/w/acme/people?view=all#members", async () =>
 		requestReview({ ...ACME, body: { itemId: "1" } }),
 	);
 	expect(reviewRequests).toBe(1);
@@ -309,10 +309,10 @@ it("returns to the exact page, search and fragment without sending the refused c
 	);
 
 	await waitFor(
-		() => expect(router.state.location.href).toBe("/w/acme/teams?view=all#members"),
+		() => expect(router.state.location.href).toBe("/w/acme/people?view=all#members"),
 		ROUTE_RENDER_WAIT,
 	);
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	expect(prompt.get).toHaveBeenCalledOnce();
 	expect(accepted.verifications).toBe(1);
 	// The developer makes the change again themselves; nothing resends the refused one.
@@ -324,8 +324,8 @@ it("returns to the exact page, search and fragment without sending the refused c
 it("leaves a challenge for the page before the refused one, in the workspace the developer was in", async () => {
 	serveUnverifiedAdministrator();
 	servePasskeys("one");
-	const { router, queryClient } = renderAt("/w/tutors/teams");
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	const { router, queryClient } = renderAt("/w/tutors/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await settleChrome(queryClient);
 	await act(async () => {
 		await router.navigate({
@@ -339,10 +339,10 @@ it("leaves a challenge for the page before the refused one, in the workspace the
 
 	// Not the refused administration page, and not the first workspace: the page before it.
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/tutors/teams"),
+		() => expect(router.state.location.pathname).toBe("/w/tutors/people"),
 		ROUTE_RENDER_WAIT,
 	);
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 });
 
 it("leaves a challenge with no earlier page for the home of the workspace it was asked from", async () => {
@@ -355,7 +355,7 @@ it("leaves a challenge with no earlier page for the home of the workspace it was
 	await userEvent.click(await screen.findByRole("button", { name: "Not now" }, ROUTE_RENDER_WAIT));
 
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/tutors/practice-profile"),
+		() => expect(router.state.location.pathname).toBe("/w/tutors/practices"),
 		ROUTE_RENDER_WAIT,
 	);
 });
@@ -418,7 +418,7 @@ it("leaves the developer where they went when a confirmation they left finishes 
 	serveUnverifiedAdministrator();
 	const accepted = servePasskeys("one", held.promise);
 	stubPasskeyPrompt();
-	const { router, queryClient } = await refusedOn("/w/tutors/teams");
+	const { router, queryClient } = await refusedOn("/w/tutors/people");
 	await userEvent.click(
 		await screen.findByRole("button", { name: "Confirm with passkey" }, ROUTE_RENDER_WAIT),
 	);
@@ -426,7 +426,7 @@ it("leaves the developer where they went when a confirmation they left finishes 
 
 	await userEvent.click(screen.getByRole("button", { name: "Not now" }));
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/tutors/practice-profile"),
+		() => expect(router.state.location.pathname).toBe("/w/tutors/practices"),
 		ROUTE_RENDER_WAIT,
 	);
 	held.resolve();
@@ -437,7 +437,7 @@ it("leaves the developer where they went when a confirmation they left finishes 
 	});
 
 	// The late acceptance stands, but it does not take the developer back to the page they left.
-	expect(router.state.location.pathname).toBe("/w/tutors/practice-profile");
+	expect(router.state.location.pathname).toBe("/w/tutors/practices");
 });
 
 it("does not continue an earlier confirmation to the destination of a newer challenge", async () => {
@@ -445,14 +445,14 @@ it("does not continue an earlier confirmation to the destination of a newer chal
 	serveUnverifiedAdministrator();
 	const accepted = servePasskeys("one", held.promise);
 	stubPasskeyPrompt();
-	const { router, queryClient } = await refusedOn("/w/acme/teams");
+	const { router, queryClient } = await refusedOn("/w/acme/people");
 	await userEvent.click(
 		await screen.findByRole("button", { name: "Confirm with passkey" }, ROUTE_RENDER_WAIT),
 	);
 	await waitFor(() => expect(accepted.verificationsStarted).toBe(1), ROUTE_RENDER_WAIT);
 
 	await act(async () => {
-		await router.navigate({ to: "/verify-passkey", search: { returnTo: "/w/tutors/teams" } });
+		await router.navigate({ to: "/verify-passkey", search: { returnTo: "/w/tutors/people" } });
 	});
 	held.resolve();
 	await waitFor(() => expect(accepted.verifications).toBe(1), ROUTE_RENDER_WAIT);
@@ -462,14 +462,14 @@ it("does not continue an earlier confirmation to the destination of a newer chal
 	});
 
 	expect(router.state.location.pathname).toBe("/verify-passkey");
-	expect(router.state.location.search.returnTo).toBe("/w/tutors/teams");
+	expect(router.state.location.search.returnTo).toBe("/w/tutors/people");
 });
 
 it("adds a first passkey without a name, then asks for the confirmation it still needs", async () => {
 	serveUnverifiedAdministrator();
 	const accepted = servePasskeys("none");
 	const prompt = stubPasskeyPrompt();
-	const { router } = await refusedOn("/w/acme/teams");
+	const { router } = await refusedOn("/w/acme/people");
 	await screen.findByRole("heading", { name: "Add a passkey to continue" }, ROUTE_RENDER_WAIT);
 
 	await userEvent.click(screen.getByRole("button", { name: "Add passkey" }));
@@ -486,7 +486,7 @@ it("adds a first passkey without a name, then asks for the confirmation it still
 
 	await userEvent.click(screen.getByRole("button", { name: "Confirm with passkey" }));
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/acme/teams"),
+		() => expect(router.state.location.pathname).toBe("/w/acme/people"),
 		ROUTE_RENDER_WAIT,
 	);
 });
@@ -496,7 +496,7 @@ it("keeps the developer on the challenge with a retry when the passkey prompt do
 	const accepted = servePasskeys("one");
 	const prompt = stubPasskeyPrompt();
 	prompt.get.mockRejectedValueOnce(new DOMException("Canceled", "NotAllowedError"));
-	const { router } = await refusedOn("/w/acme/teams");
+	const { router } = await refusedOn("/w/acme/people");
 
 	await userEvent.click(
 		await screen.findByRole("button", { name: "Confirm with passkey" }, ROUTE_RENDER_WAIT),
@@ -529,7 +529,7 @@ it("goes home instead of to another site after a confirmation", async () => {
 
 	// Home sends a member to their first workspace’s practice profile.
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/acme/practice-profile"),
+		() => expect(router.state.location.pathname).toBe("/w/acme/practices"),
 		ROUTE_RENDER_WAIT,
 	);
 });
@@ -537,8 +537,8 @@ it("goes home instead of to another site after a confirmation", async () => {
 it("leaves the developer on the workspace they switched to when a refusal of the page they left arrives late", async () => {
 	const held = deferred();
 	const refused = serveUnverifiedAdministrator({ workspaceSlug: "acme", until: held.promise });
-	const { router, queryClient } = renderAt("/w/acme/teams");
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	const { router, queryClient } = renderAt("/w/acme/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await settleChrome(queryClient);
 	expect(refused).toStrictEqual([]);
 	const reads = refused.length;
@@ -549,7 +549,7 @@ it("leaves the developer on the workspace they switched to when a refusal of the
 	await waitFor(() => expect(refused).toHaveLength(reads + 1));
 	await act(async () => {
 		await router.navigate({
-			to: "/w/$workspaceSlug/teams",
+			to: "/w/$workspaceSlug/people",
 			params: { workspaceSlug: "tutors" },
 		});
 	});
@@ -557,8 +557,8 @@ it("leaves the developer on the workspace they switched to when a refusal of the
 	const { response } = await request;
 
 	expect(response?.status).toBe(403);
-	expect(router.state.location.pathname).toBe("/w/tutors/teams");
-	await screen.findByRole("heading", { name: "Teams" });
+	expect(router.state.location.pathname).toBe("/w/tutors/people");
+	await screen.findByRole("heading", { name: "People" });
 });
 
 it("leaves the current workspace intact when the old page changes while its response body is arriving", async () => {
@@ -584,8 +584,8 @@ it("leaves the current workspace intact when the old page changes while its resp
 			});
 		}),
 	);
-	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/teams");
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await settleChrome(queryClient);
 	// Only the request below remains: observe its headers before the passkey interceptor reads its body.
 	const observing = client.interceptors.response.use((response) => {
@@ -601,11 +601,11 @@ it("leaves the current workspace intact when the old page changes while its resp
 		await Promise.resolve();
 	});
 	await act(async () => {
-		await router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "tutors" } });
+		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "tutors" } });
 	});
 	finishBody.resolve();
 	const { response } = await request;
 	expect(response?.status).toBe(403);
-	expect(router.state.location.pathname).toBe("/w/tutors/teams");
-	await screen.findByRole("heading", { name: "Teams" });
+	expect(router.state.location.pathname).toBe("/w/tutors/people");
+	await screen.findByRole("heading", { name: "People" });
 });

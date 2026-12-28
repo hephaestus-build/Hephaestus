@@ -22,11 +22,11 @@ import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/tes
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/practice-profile",
+			"/w/acme/practices?view=yours",
 			"/w/acme/onboarding",
 			"/w/acme/admin/onboarding",
-			"/w/acme/activity",
-			"/w/acme/teams",
+			"/w/acme/work?view=yours",
+			"/w/acme/people",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
@@ -126,13 +126,13 @@ describe("workspace member onboarding route", () => {
 		renderRouteAtWithRouter("/w/acme/onboarding");
 		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 		// Every page behind the app's links would send the member back here, so there are none.
-		expect(screen.queryByRole("link", { name: "Your activity" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Work" })).toBeNull();
 		expect(screen.queryByRole("button", { name: /^Ask Hephaestus/u })).toBeNull();
 
 		cleanup();
 		mockWorkspace({ ...firstVisit, aiChoice: "IN_HOUSE_ONLY", needsSetup: false });
 		renderRouteAtWithRouter("/w/acme/onboarding");
-		await screen.findByRole("link", { name: "Your activity" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: "Work" }, ROUTE_RENDER_WAIT);
 	});
 
 	it("saves No AI before linking required accounts without completing or leaving setup", async () => {
@@ -304,11 +304,11 @@ describe("workspace member onboarding route", () => {
 				return HttpResponse.json(firstVisit);
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/onboarding?returnTo=%2Fw%2Facme%2Fteams");
+		const { router } = renderRouteAtWithRouter("/w/acme/onboarding?returnTo=%2Fw%2Facme%2Fpeople");
 		await screen.findByText("We could not load your setup", undefined, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("button", { name: "Back to workspace" }));
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/acme/teams"),
+			() => expect(router.state.location.pathname).toBe("/w/acme/people"),
 			ROUTE_RENDER_WAIT,
 		);
 		expect(dismissals).toBe(0);
@@ -335,7 +335,7 @@ describe("workspace member onboarding route", () => {
 					return HttpResponse.json(current);
 				}),
 			);
-			const destination = "/w/acme/teams?view=mine#feedback";
+			const destination = "/w/acme/people?view=mine#feedback";
 			const { router } = renderRouteAtWithRouter(
 				`/w/acme/onboarding?${new URLSearchParams({ returnTo: destination, step: "accounts" })}`,
 			);
@@ -343,7 +343,7 @@ describe("workspace member onboarding route", () => {
 			prepare?.();
 			fireEvent.click(await screen.findByRole("button", { name: button }));
 			await waitFor(
-				() => expect(router.state.location.pathname).toBe("/w/acme/teams"),
+				() => expect(router.state.location.pathname).toBe("/w/acme/people"),
 				ROUTE_RENDER_WAIT,
 			);
 			expect(router.state.location.search).toMatchObject({ view: "mine" });
@@ -352,8 +352,8 @@ describe("workspace member onboarding route", () => {
 	);
 
 	it.each([
-		"https://attacker.example/w/acme/teams",
-		"//attacker.example/w/acme/teams",
+		"https://attacker.example/w/acme/people",
+		"//attacker.example/w/acme/people",
 		"/w/other/practices",
 		"/w/acme/../other/practices",
 		"/w/acme/%2e%2e/other/practices",
@@ -377,7 +377,7 @@ describe("workspace member onboarding route", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
 		// The workspace home: Activity, since this workspace does not review practices.
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/acme/activity"),
+			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
 			ROUTE_RENDER_WAIT,
 		);
 	});
@@ -385,7 +385,7 @@ describe("workspace member onboarding route", () => {
 	it("preserves the destination and accounts step through provider linking", async () => {
 		mockWorkspace({ ...firstVisit, aiChoice: "NO_AI", links: [slack] });
 		const link = vi.spyOn(authClient, "linkAccount").mockImplementation(vi.fn());
-		const destination = "/w/acme/teams?view=mine#feedback";
+		const destination = "/w/acme/people?view=mine#feedback";
 		renderRouteAtWithRouter(
 			`/w/acme/onboarding?${new URLSearchParams({ returnTo: destination, step: "accounts" })}`,
 		);
@@ -465,7 +465,7 @@ describe("workspace member onboarding route", () => {
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/acme/activity"),
+			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
 			ROUTE_RENDER_WAIT,
 		);
 		expect(savedWorkspace).toBe("acme");
@@ -548,11 +548,11 @@ describe("workspace member onboarding route", () => {
 				return HttpResponse.json(firstVisit);
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/onboarding?returnTo=%2Fw%2Facme%2Fteams");
+		const { router } = renderRouteAtWithRouter("/w/acme/onboarding?returnTo=%2Fw%2Facme%2Fpeople");
 		await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("button", { name: "Back to workspace" }));
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/acme/teams"),
+			() => expect(router.state.location.pathname).toBe("/w/acme/people"),
 			ROUTE_RENDER_WAIT,
 		);
 		expect(writes).toBe(0);

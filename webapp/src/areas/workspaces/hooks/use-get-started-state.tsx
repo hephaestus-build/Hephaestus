@@ -85,7 +85,9 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 					search={{ returnTo: here }}
 				/>
 			),
-			requestReview: <Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />,
+			requestReview: (
+				<Link to="/w/$workspaceSlug/work" params={{ workspaceSlug }} search={{ view: "yours" }} />
+			),
 			example: practicesEnabled ? (
 				<Link
 					to="/w/$workspaceSlug/example"

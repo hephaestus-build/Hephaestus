@@ -57,11 +57,7 @@ function measured(
 	return { name, value, id, attribution, navigationType, navigationURL };
 }
 
-const PROFILE = [
-	"__root__",
-	"/_authenticated",
-	"/_authenticated/w/$workspaceSlug/practice-profile",
-];
+const PROFILE = ["__root__", "/_authenticated", "/_authenticated/w/$workspaceSlug/practices"];
 
 /** Answers the reader's flags with the operator's switch, and collects the reports the server receives. */
 function receive({ switchedOn = true } = {}) {
@@ -181,14 +177,14 @@ describe("reportVisitVitals", () => {
 
 		Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
 		navigate(
-			"/w/acme/activity#latest",
+			"/w/acme/work#latest",
 			"__root__",
 			"/_authenticated",
-			"/_authenticated/w/$workspaceSlug/activity",
+			"/_authenticated/w/$workspaceSlug/work",
 		);
 		const view = {
 			navigationType: "soft-navigation",
-			navigationURL: `${location.origin}/w/acme/activity`,
+			navigationURL: `${location.origin}/w/acme/work`,
 		};
 		reports.get("TTFB")?.(measured("TTFB", 0, { ...view, id: "TTFB-view" }));
 		reports.get("INP")?.(
@@ -267,7 +263,7 @@ describe("reportVisitVitals", () => {
 	it("measures nothing for a visit that started outside sign-in", async () => {
 		const sent = receive();
 		const visit = await land("__root__", "/login");
-		visit.navigate("/w/acme/practice-profile", ...PROFILE);
+		visit.navigate("/w/acme/practices", ...PROFILE);
 
 		await hide();
 

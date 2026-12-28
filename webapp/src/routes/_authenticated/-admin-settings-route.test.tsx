@@ -116,7 +116,7 @@ async function draftTurnOn(user: User, reason: string) {
 function expectSettingsNotShown() {
 	expect(screen.queryByText(BANNER)).toBeNull();
 	expect(screen.queryAllByText(/incident/u)).toStrictEqual([]);
-	expect(screen.queryAllByText(/account #42/u)).toStrictEqual([]);
+	expect(screen.queryAllByText(/turned on by/iu)).toStrictEqual([]);
 	expect(screen.queryByRole("alertdialog")).toBeNull();
 	expect(screen.queryByRole("dialog")).toBeNull();
 }
@@ -244,13 +244,13 @@ describe("silent mode", () => {
 
 		reads.answer = ok(off(2, 8));
 		await rereadSilentMode(queryClient);
-		await screen.findByText(/last changed by account #8/u);
+		await screen.findByText(/last changed by another instance admin/u);
 		reads.answer = failed(503);
 		await rereadSilentMode(queryClient);
 		await screen.findByText("We could not verify the current instance settings");
 		// The open modal dialog sets aria-hidden on the page behind it, which includes its Retry.
 		screen.getByRole("button", { name: "Retry (instance settings)", hidden: true });
-		screen.getByText(/last changed by account #8/u);
+		screen.getByText(/last changed by another instance admin/u);
 		expect(draft).toHaveProperty("isConnected", true);
 		expect(draft.value).toBe("outage");
 
@@ -318,7 +318,7 @@ describe("silent mode", () => {
 
 		reads.answer = ok(off(2));
 		await user.click(screen.getByRole("button", { name: "Retry (instance settings)" }));
-		await screen.findByText(/last changed by account #7/u);
+		await screen.findByText(/last changed by another instance admin/u);
 		screen.getByRole("button", { name: TURN_ON });
 		expect(screen.queryByText(BANNER)).toBeNull();
 		expect(reads.requests).toHaveLength(4);

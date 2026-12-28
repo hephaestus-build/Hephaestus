@@ -93,6 +93,6 @@ export const AssuranceDisabled = meta.story({
 		await expect(
 			canvas.getByText(/policy is saved, but extra authentication checks are disabled/u),
 		).toBeVisible();
-		await expect(canvas.queryByText(/Verify your passkey in User settings/u)).toBeNull();
+		await expect(canvas.queryByText(/Verify your passkey in Your settings/u)).toBeNull();
 	},
 });

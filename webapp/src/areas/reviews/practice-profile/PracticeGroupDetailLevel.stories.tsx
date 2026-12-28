@@ -33,7 +33,7 @@ const meta = preview.meta({
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
 		state: { status: "ready" },
-		path: { behind: [{ label: "Practice profile", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Practices", depth: 0 }], onClose: fn() },
 		group: packagingGroup,
 		standing: packagingStanding,
 		practices: detailPractices,

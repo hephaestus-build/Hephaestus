@@ -8,7 +8,7 @@ import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode("/w/acme/activity", "/");
+	await loadRouteCode("/w/acme/work?view=yours", "/");
 }, ROUTE_RENDER_WAIT.timeout);
 
 const NOTICE = "You cannot open the workspace “foreign”.";
@@ -24,33 +24,33 @@ beforeEach(() => {
 });
 
 it("says that a link named a workspace the reader cannot open, and opens theirs", async () => {
-	const { router } = renderRouteAtWithRouter("/w/foreign/activity");
+	const { router } = renderRouteAtWithRouter("/w/foreign/work?view=yours");
 
 	await screen.findByText(NOTICE, {}, ROUTE_RENDER_WAIT);
 	screen.getByText("This is acme.");
 	await waitFor(() => {
-		expect(router.state.location.pathname).toBe("/w/acme/activity");
+		expect(router.state.location.pathname).toBe("/w/acme/work");
 	}, ROUTE_RENDER_WAIT);
 });
 
 it("raises no notice when a link to such a workspace only preloads", async () => {
-	const { router } = renderRouteAtWithRouter("/w/acme/activity");
+	const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
 	await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 
 	await router
-		.preloadRoute({ to: "/w/$workspaceSlug/activity", params: { workspaceSlug: "foreign" } })
+		.preloadRoute({ to: "/w/$workspaceSlug/work", params: { workspaceSlug: "foreign" } })
 		.catch(() => undefined);
 
 	// A toast renders a moment after it is raised, so wait as long as one would take to show.
 	await expect(screen.findByText(NOTICE, {}, { timeout: 1000 })).rejects.toThrow(
 		/Unable to find an element/u,
 	);
-	expect(router.state.location.pathname).toBe("/w/acme/activity");
+	expect(router.state.location.pathname).toBe("/w/acme/work");
 });
 
 it("says it on the home page when the reader has no workspace to open", async () => {
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
-	const { router } = renderRouteAtWithRouter("/w/foreign/activity");
+	const { router } = renderRouteAtWithRouter("/w/foreign/work?view=yours");
 
 	await screen.findByText(NOTICE, {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText(/^This is /u)).toBeNull();

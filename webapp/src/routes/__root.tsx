@@ -25,10 +25,7 @@ import {
 	useState,
 } from "react";
 
-import {
-	getIntegrationCatalogOptions,
-	getMemberOnboardingOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -64,6 +61,7 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
+import { pageOf } from "@/lib/commands/page-view";
 import {
 	COMMAND_PALETTE_SHORTCUT,
 	FEEDBACK_SHORTCUT,
@@ -83,6 +81,7 @@ import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools
 import { useProviderColors } from "@/runtime/theme/provider-colors";
 import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
+import { PageSectionContainer } from "./-PageSectionContainer";
 
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
 /** Get started loads only for a member whose list can show; a member who hid it never downloads it. */
@@ -223,7 +222,9 @@ function AppLayout({
 								)}
 								{surface === "standard" ? (
 									<StandardPageSurface className="flex-1">
-										<Outlet />
+										<PageSectionContainer>
+											<Outlet />
+										</PageSectionContainer>
 									</StandardPageSurface>
 								) : (
 									<div
@@ -607,21 +608,25 @@ function HeaderContainer() {
 		logout,
 		getUserProfilePictureUrl,
 		getUserId,
+		isAppAdmin,
 	} = useAuth();
+	const waitingReports = useWaitingProductFeedback(isAppAdmin);
 	const { chromeWorkspaceSlug, selfLogin, userName: workspaceUserName } = useWorkspaceAccess();
 	const pageWorkspaceSlug = usePageConversation();
 	const searchButton = useRef<HTMLButtonElement>(null);
 	const navigate = useNavigate();
-	const { pathname } = useLocation();
+	const location = useLocation();
+	const { pathname } = location;
+	const page = pageOf(location);
 	const showGetStarted = use(GetStartedPageContext);
 	const effectiveName =
 		workspaceUserName ?? (userProfile && `${userProfile.firstName} ${userProfile.lastName}`);
 	const openFeedback = useRef<() => void>(null);
 	const canAskAboutPage = pageWorkspaceSlug !== undefined;
-	const [request, setRequest] = useState<{ path: string; workspace: string; draft: boolean }>();
+	const [request, setRequest] = useState<{ page: string; workspace: string; draft: boolean }>();
 	if (
 		request &&
-		(request.path !== pathname || request.workspace !== chromeWorkspaceSlug || !canAskAboutPage)
+		(request.page !== page || request.workspace !== chromeWorkspaceSlug || !canAskAboutPage)
 	) {
 		setRequest(undefined);
 	}
@@ -636,7 +641,7 @@ function HeaderContainer() {
 			prefillConversationDraft(chromeWorkspaceSlug, draft);
 		}
 		if (canAskAboutPage) {
-			setRequest({ path: pathname, workspace: chromeWorkspaceSlug, draft: draft !== "" });
+			setRequest({ page, workspace: chromeWorkspaceSlug, draft: draft !== "" });
 		} else {
 			void navigate({
 				to: "/w/$workspaceSlug/conversation",
@@ -681,6 +686,8 @@ function HeaderContainer() {
 					) : null
 				}
 				showGetStarted={showGetStarted}
+				isAppAdmin={isAppAdmin}
+				waitingReports={waitingReports}
 				onLogin={openLogin}
 				onRetrySession={retrySession}
 				onLogout={() => {
@@ -756,7 +763,7 @@ function WorkProviderScope({ children }: { children: ReactNode }) {
 	return <WorkProviderContext value={workProvider}>{children}</WorkProviderContext>;
 }
 
-/** The workspace's own source-control provider, as the integration kind the sidebar lists it under. */
+/** The provider of the workspace's work, when it is one that has its own terms. */
 function scmKindOf(providerType: string | undefined): ("GITHUB" | "GITLAB")[] {
 	if (providerType === "GITLAB" || providerType === "GITHUB") {
 		return [providerType];
@@ -780,29 +787,6 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const workspaceAccess = useWorkspaceAccess();
 	const { chromeWorkspace, workspaces, administrationWorkspace, administrationWorkspaceSlug } =
 		workspaceAccess;
-	const adminSlug = workspaceAccess.adminWorkspaceSlug;
-	// Admin-only menu data belongs to an admin journey. Ordinary member pages keep static links
-	// without asking protected endpoints for hints or an approval count.
-	const onWorkspaceAdministration =
-		useMatch({
-			from: "/_authenticated/w/$workspaceSlug/admin",
-			shouldThrow: false,
-		}) !== undefined;
-	const integrationCatalogQuery = useQuery({
-		...getIntegrationCatalogOptions({ path: { workspaceSlug: adminSlug ?? "" } }),
-		enabled: onWorkspaceAdministration && workspaceAccess.isAdmin && Boolean(adminSlug),
-		placeholderData: (previousData) => previousData,
-	});
-	const integrationCatalog = Array.isArray(integrationCatalogQuery.data)
-		? integrationCatalogQuery.data
-		: [];
-	const integrationKinds = [
-		...new Set([
-			...integrationCatalog.map((entry) => entry.kind),
-			...scmKindOf(administrationWorkspace?.providerType ?? chromeWorkspace?.providerType),
-		]),
-	];
-
 	const sidebarContext = sidebarContextOf(pathname);
 	const showConversation = useConversationInNavigation();
 	const conversationUnread = useConversationUnread(usePageConversation());
@@ -832,11 +816,9 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			getStarted={getStarted}
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={hasMinimumWorkspaceRole(workspaceAccess.role, "OWNER")}
-			isAppAdmin={isAppAdmin}
 			waitingReports={waitingReports}
 			showConversation={showConversation}
 			conversationUnread={conversationUnread}
-			integrationKinds={integrationKinds}
 			context={sidebarContext}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}

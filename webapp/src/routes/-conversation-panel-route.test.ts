@@ -16,7 +16,7 @@ describe("isConversationPanelExcludedRoute", () => {
 		expect(isConversationPanelExcludedRoute(pathname)).toBe(true);
 	});
 
-	it.each(["/", "/administrator", "/w/acme", "/w/acme/user/ada", "/w/acme/teams"])(
+	it.each(["/", "/administrator", "/w/acme", "/w/acme/user/ada", "/w/acme/people"])(
 		"allows %s",
 		(pathname) => {
 			expect(isConversationPanelExcludedRoute(pathname)).toBe(false);

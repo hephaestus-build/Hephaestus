@@ -9,7 +9,7 @@ const meta = preview.meta({
 	component: DetailPath,
 	args: {
 		behind: [
-			{ label: "Practice profile", depth: 0 },
+			{ label: "Practices", depth: 0 },
 			{ label: "All practice groups", depth: 1 },
 			{ label: "Packaging work for review", depth: 2 },
 		],
@@ -23,7 +23,7 @@ export const ThreeDeep = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const path = canvas.getByRole("list", { name: "Path" });
 		await expect(path).toHaveTextContent(
-			"Practice profileAll practice groupsPackaging work for reviewPractice",
+			"PracticesAll practice groupsPackaging work for reviewPractice",
 		);
 		await expect(canvas.getByText("Practice")).toHaveAttribute("aria-current", "location");
 		// The crumb's pointer target reaches the 24 px minimum although the text is smaller.
@@ -31,7 +31,7 @@ export const ThreeDeep = meta.story({
 		await expectTouchTarget(crumb);
 		await userEvent.click(crumb);
 		await expect(args.onClose).toHaveBeenCalledWith(1);
-		await userEvent.click(canvas.getByRole("button", { name: "Practice profile" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Practices" }));
 		await expect(args.onClose).toHaveBeenCalledWith(0);
 	},
 });
@@ -39,12 +39,12 @@ export const ThreeDeep = meta.story({
 /** One level over the page: the page is the only crumb behind. */
 export const OneOverThePage = meta.story({
 	args: {
-		behind: [{ label: "Practice profile", depth: 0 }],
+		behind: [{ label: "Practices", depth: 0 }],
 		current: "Group",
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
-		await expect(canvas.getByRole("button", { name: "Practice profile" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Practices" })).toBeVisible();
 	},
 });
 
@@ -63,7 +63,7 @@ export const Narrow = meta.story({
 		const trigger = canvas.getByRole("button", { name: "Earlier levels" });
 		await expect(trigger).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
-		await expect(await screen.findByRole("menuitem", { name: "Practice profile" })).toBeVisible();
+		await expect(await screen.findByRole("menuitem", { name: "Practices" })).toBeVisible();
 		await userEvent.keyboard("{End}{Enter}");
 		await expect(args.onClose).toHaveBeenCalledWith(1);
 	},

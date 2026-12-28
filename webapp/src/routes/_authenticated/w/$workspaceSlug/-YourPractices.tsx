@@ -1,23 +1,11 @@
 import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	Link,
-	Navigate,
-	retainSearchParams,
-	stripSearchParams,
-} from "@tanstack/react-router";
-import { z } from "zod";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
 import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
 import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
-import {
-	feedbackSearch,
-	type PracticeTab,
-	type FeedbackTab,
-} from "@/areas/mentor/feedback/feedback-search";
+import type { FeedbackTab, PracticeTab } from "@/areas/mentor/feedback/feedback-search";
 import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
 import {
 	PracticeGroupDetailDrawer,
@@ -61,10 +49,6 @@ import {
 	practiceTimeframe,
 } from "@/areas/reviews/practice-profile/practice-level-slots";
 import {
-	observationFilters,
-	observationWorkSchema,
-	practiceGroupSortSchema,
-	profileReviewSearchSchema,
 	REVIEW_SELECTION_CLEARED,
 	reviewRangeStart,
 } from "@/areas/reviews/practice-profile/practice-profile-search";
@@ -90,10 +74,7 @@ import {
 import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
-import {
-	detailStackSchema,
-	parseDetailStack,
-} from "@/components/patterns/details/drawer/detail-stack";
+import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -111,53 +92,17 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
-import { pageHead } from "@/lib/page-title";
 import { combinePanelStates, panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 
-// A forward navigation clears the previous level's selection before it opens the next level.
-const levelSearchSchema = z.object({
-	practiceTab: feedbackSearch.practiceTab,
-	...observationFilters,
-	feedbackCard: feedbackSearch.feedbackCard,
-	observationWork: observationWorkSchema,
-	...profileReviewSearchSchema.shape,
-});
+import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
 
-const practiceProfileFilterSchema = z.object({
-	dir: practiceGroupSortSchema,
-	feedback: feedbackSearch.feedback,
-	...levelSearchSchema.shape,
-});
+const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 
-const practiceProfileSearchSchema = practiceProfileFilterSchema.extend(
-	detailStackSchema(PRACTICE_PROFILE_LEVEL_KINDS).shape,
-);
-
-type PracticeProfileSearch = z.infer<typeof practiceProfileSearchSchema>;
-
-const PRACTICE_PROFILE_LEVEL_PARAMS = levelSearchSchema.keyof().options;
-
-export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practice-profile")({
-	component: PracticeProfile,
-	head: pageHead(PAGE_LABELS["practice-profile"]),
-	// A workspace switch starts the page afresh, so no step seen in the last workspace reads as done here.
-	remountDeps: ({ params }) => params.workspaceSlug,
-	validateSearch: practiceProfileSearchSchema,
-	search: {
-		middlewares: [
-			// The shortest address that means the same is the one a reader shares. Outermost, so it
-			// also strips the defaults the retain below copies into a link that names no search,
-			// such as the sidebar's.
-			stripSearchParams(practiceProfileFilterSchema.parse({})),
-			retainSearchParams(["dir", "feedback"]),
-		],
-	},
-});
-
-function PracticeProfile() {
+/** The reader's own practices: feedback for them, their standing, and the reviews behind both. */
+export function YourPractices() {
 	// From the reader's own membership: an admin read here would ask an admin for a passkey step-up.
 	const { isAdmin } = useWorkspaceAccess();
 	const { workspaceSlug } = Route.useParams();
@@ -169,7 +114,7 @@ function PracticeProfile() {
 		replaceOnClose: isFocusSwitchStep,
 	});
 
-	const setView = (view: Partial<PracticeProfileSearch>) => stackControls.setView(view);
+	const setView = (view: Partial<PracticesSearch>) => stackControls.setView(view);
 
 	const featureState = useWorkspaceFeatures(workspaceSlug);
 	const focusSwitch = usePracticeFocusSwitch(workspaceSlug);
@@ -282,7 +227,7 @@ function PracticeProfile() {
 	// that is open stays underneath. A practice whose standing this workspace does not carry opens
 	// alone and the level says so. A tab asked for, such as a card's "Learn more" asking for the
 	// guide, is the practice level's own search; without one the level opens on its default tab.
-	const pushPractice = (practiceSlug: string, levelSearch?: Partial<PracticeProfileSearch>) => {
+	const pushPractice = (practiceSlug: string, levelSearch?: Partial<PracticesSearch>) => {
 		const groupSlug = practiceStandings.find((entry) => entry.slug === practiceSlug)?.groupSlug;
 		void stackControls.push(
 			[...(hasText(groupSlug) ? [practiceGroupLevel(groupSlug)] : []), practiceLevel(practiceSlug)],
@@ -317,7 +262,7 @@ function PracticeProfile() {
 					...firstReviewLinks({
 						workspaceSlug,
 						isAdmin,
-						returnTo: `/w/${workspaceSlug}/practice-profile`,
+						returnTo: `/w/${workspaceSlug}/practices?view=yours`,
 					}),
 				};
 	const reviewed = composed.latestReview !== undefined;

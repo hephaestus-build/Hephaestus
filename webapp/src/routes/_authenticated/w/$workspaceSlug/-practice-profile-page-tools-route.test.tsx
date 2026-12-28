@@ -48,10 +48,10 @@ const reviewedPractices: ReviewedPractice[] = practiceStandings.map((standing) =
 
 /** The practice profile with an observation open, whose evidence quotes the work and the comments on it. */
 const SWEPT_ROUTE = {
-	url: `/w/acme/practice-profile?detail=${encodeURIComponent(
+	url: `/w/acme/practices?view=yours&detail=${encodeURIComponent(
 		JSON.stringify([`practice:${practice.slug}`]),
 	)}&practiceTab=results&observation=${ownResult.id}`,
-	heading: "Practice profile",
+	heading: "Practices",
 };
 
 /** Another person in the workspace: a reviewer whose comment on the reader's work is quoted. */

@@ -25,12 +25,13 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/practices-across-the-workspace", "/w/acme/practice-profile"),
+	async () => loadRouteCode("/w/acme/practices?view=workspace", "/w/acme/practices?view=workspace"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-const WORKSPACE_PAGE = "/w/acme/practices-across-the-workspace";
-const PROFILE = "/w/acme/practice-profile";
+const PRACTICES = "/w/acme/practices";
+const WORKSPACE_PAGE = `${PRACTICES}?view=workspace`;
+const PROFILE = `${PRACTICES}?view=yours`;
 const GROUP = `practice-group:${packagingGroup.slug}`;
 const TO_PROFILE = `See your own standing: ${packagingGroup.name}`;
 const ALL_GROUPS = "practice-groups:all";
@@ -126,15 +127,19 @@ async function openWorkspaceGroup() {
 	return router;
 }
 
-async function switchTo(
-	name: string,
-	pathname: string,
-	router: { state: { location: { pathname: string } } },
-) {
+type OpenRouter = ReturnType<typeof renderRouteAtWithRouter>["router"];
+
+/** The address without the levels open on it: the page and the view it shows. */
+function pageOf(router: OpenRouter) {
+	const { pathname, search } = router.state.location;
+	return `${pathname}?view=${String(search.view)}`;
+}
+
+async function switchTo(name: string, page: string, router: OpenRouter) {
 	const group = screen.getByRole("dialog", { name: packagingGroup.name });
 	await userEvent.click(within(group).getByRole("button", { name }));
 	await waitFor(() => {
-		expect(router.state.location.pathname).toBe(pathname);
+		expect(pageOf(router)).toBe(page);
 	}, ROUTE_RENDER_WAIT);
 	await screen.findByRole("dialog", { name: packagingGroup.name }, ROUTE_RENDER_WAIT);
 }
@@ -162,7 +167,7 @@ describe("going between the Practice profile and Workspace practices", () => {
 		// Back leaves the pair in one step, to where the reader stood before the first switch.
 		router.history.back();
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(WORKSPACE_PAGE);
+			expect(pageOf(router)).toBe(WORKSPACE_PAGE);
 		});
 		expect(router.state.location.state.focusSwitch).toBeUndefined();
 		expect(router.state.location.search).toMatchObject({ detail: GROUP });
@@ -176,7 +181,7 @@ describe("going between the Practice profile and Workspace practices", () => {
 		for (let trip = 0; trip < 2; trip += 1) {
 			await userEvent.click(await screen.findByRole("button", { name: TO_OWN_GROUPS }));
 			await waitFor(() => {
-				expect(router.state.location.pathname).toBe(PROFILE);
+				expect(pageOf(router)).toBe(PROFILE);
 			}, ROUTE_RENDER_WAIT);
 			expect(router.state.location.search).toMatchObject({ detail: ALL_GROUPS });
 			await screen.findByRole("dialog", { name: "All practice groups" }, ROUTE_RENDER_WAIT);
@@ -185,7 +190,7 @@ describe("going between the Practice profile and Workspace practices", () => {
 				await screen.findByRole("button", { name: TO_ALL_GROUPS }, ROUTE_RENDER_WAIT),
 			);
 			await waitFor(() => {
-				expect(router.state.location.pathname).toBe(WORKSPACE_PAGE);
+				expect(pageOf(router)).toBe(WORKSPACE_PAGE);
 			}, ROUTE_RENDER_WAIT);
 			expect(router.state.location.search.detail).toBeUndefined();
 			// One step for the first switch, none for every switch after it, and no level open.
@@ -195,7 +200,7 @@ describe("going between the Practice profile and Workspace practices", () => {
 
 		router.history.back();
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(WORKSPACE_PAGE);
+			expect(pageOf(router)).toBe(WORKSPACE_PAGE);
 		});
 		expect(router.state.location.state.focusSwitch).toBeUndefined();
 	});
@@ -218,7 +223,7 @@ describe("going between the Practice profile and Workspace practices", () => {
 
 		router.history.back();
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(WORKSPACE_PAGE);
+			expect(pageOf(router)).toBe(WORKSPACE_PAGE);
 		});
 	});
 
@@ -253,14 +258,14 @@ describe("going between the Practice profile and Workspace practices", () => {
 			),
 		);
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(WORKSPACE_PAGE);
+			expect(pageOf(router)).toBe(WORKSPACE_PAGE);
 		}, ROUTE_RENDER_WAIT);
 		expect(router.history).toHaveLength(afterSwitch + 2);
 
 		// Back returns to that level, not past it.
 		router.history.back();
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(PROFILE);
+			expect(pageOf(router)).toBe(PROFILE);
 		}, ROUTE_RENDER_WAIT);
 		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 			GROUP,
@@ -270,7 +275,7 @@ describe("going between the Practice profile and Workspace practices", () => {
 
 	it("carries the practice both ways and marks it in its group across the workspace", async () => {
 		const { router } = renderRouteAtWithRouter(
-			`${PROFILE}?detail=${encodeURIComponent(JSON.stringify([GROUP, `practice:${practice.slug}`]))}`,
+			`${PROFILE}&detail=${encodeURIComponent(JSON.stringify([GROUP, `practice:${practice.slug}`]))}`,
 			appQueryClient(),
 		);
 		await userEvent.click(
@@ -281,7 +286,7 @@ describe("going between the Practice profile and Workspace practices", () => {
 			),
 		);
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(WORKSPACE_PAGE);
+			expect(pageOf(router)).toBe(WORKSPACE_PAGE);
 		}, ROUTE_RENDER_WAIT);
 		expect(router.state.location.search).toMatchObject({
 			detail: GROUP,
@@ -292,12 +297,12 @@ describe("going between the Practice profile and Workspace practices", () => {
 		await userEvent.click(
 			await screen.findByRole(
 				"button",
-				{ name: "Open in your Practice profile Scope the change to one concern" },
+				{ name: "Open on your Practices page Scope the change to one concern" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(PROFILE);
+			expect(pageOf(router)).toBe(PROFILE);
 		}, ROUTE_RENDER_WAIT);
 		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 			GROUP,

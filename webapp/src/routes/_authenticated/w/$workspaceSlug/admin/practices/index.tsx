@@ -93,6 +93,7 @@ import {
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -106,6 +107,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { isRecord } from "@/lib/is-record";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { combineReadFailures, panelState } from "@/lib/panel-state";
@@ -232,6 +234,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 function PracticeCatalogRoute() {
 	const reviewDraftsId = useId();
 	const { workspaceSlug } = Route.useParams();
+	const { chromeWorkspace } = useWorkspaceAccess();
 	const { focus, library, detail } = Route.useSearch();
 	const setSearch = useSearchState();
 
@@ -816,6 +819,16 @@ function PracticeCatalogRoute() {
 	return (
 		<PageLayout>
 			<PageHeader
+				back={
+					// Someone who administers the workspace without being a member has no Practices page.
+					chromeWorkspace?.practicesEnabled === true && (
+						<PageBackLink
+							render={<Link to="/w/$workspaceSlug/practices" params={{ workspaceSlug }} />}
+						>
+							Back to Practices
+						</PageBackLink>
+					)
+				}
 				title={PAGE_LABELS["practice-setup"]}
 				headingId={HEADING_ID}
 				actions={

@@ -25,7 +25,7 @@ describe("passkeyReturnTo", () => {
 describe("passkeyLeaveTo", () => {
 	it.each([
 		["a workspace administration page", "/w/tutors/admin/integrations?tab=slack", "/w/tutors"],
-		["an ordinary workspace page", "/w/tutors/teams#members", "/w/tutors"],
+		["an ordinary workspace page", "/w/tutors/people#members", "/w/tutors"],
 		["instance administration", "/admin/users", "/"],
 		["another site", "//evil.example/w/tutors", "/"],
 		["a missing destination", undefined, "/"],

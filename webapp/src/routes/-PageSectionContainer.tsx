@@ -1,0 +1,113 @@
+import { Link, useMatches, useMatchRoute, useParams, useSearch } from "@tanstack/react-router";
+import { ListChecks } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
+import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
+import { Button } from "@/components/ui/button";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
+import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
+import { currentPage, type NavigationEntry, routeOf } from "@/lib/commands/navigation-entry";
+import { rememberPageView } from "@/lib/commands/page-view";
+import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+
+function useNavigationEntries(): NavigationEntry[] {
+	const access = useWorkspaceAccess();
+	const onInstance = useMatchRoute()({ to: "/admin", fuzzy: true }) !== false;
+	if (onInstance) {
+		return instanceEntries(access.chromeWorkspaceSlug);
+	}
+	const workspace = access.administrationWorkspace ?? access.chromeWorkspace;
+	if (workspace?.status === "SUSPENDED") {
+		// Only its settings open, so their other tabs would lead back to the same page.
+		return [];
+	}
+	if (access.administrationWorkspaceSlug !== undefined) {
+		const workspaceSlug = access.administrationWorkspaceSlug;
+		return [
+			...nonMemberEntries(workspaceSlug),
+			...workspaceAdminEntries({ workspaceSlug, isOwner: false }),
+		];
+	}
+	if (access.chromeWorkspace === undefined) {
+		return [];
+	}
+	const { workspaceSlug, practicesEnabled } = access.chromeWorkspace;
+	const isOwner = hasMinimumWorkspaceRole(access.role, "OWNER");
+	return [
+		// The conversation is a page without tabs, so its availability changes nothing here.
+		...memberEntries({
+			workspaceSlug,
+			practicesEnabled,
+			showConversation: false,
+			isAdmin: access.isAdmin,
+		}),
+		...(access.isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : []),
+	];
+}
+
+/** Heads a page that is one tab of a sidebar entry with the entry's name and tabs. */
+export function PageSectionContainer({ children }: { children: ReactNode }) {
+	const entries = useNavigationEntries();
+	// The matches, not the address: while a page loads, the address is still the page before it.
+	const route = useMatches({ select: (matches) => routeOf(matches.at(-1)?.fullPath) });
+	const view = useSearch({ strict: false, select: (search) => search.view });
+	const found = currentPage(
+		entries,
+		route,
+		view === "yours" || view === "workspace" ? view : undefined,
+	);
+	const { workspaceSlug } = useParams({ strict: false });
+	return (
+		<PageSectionContext value={found && sectionOf(found, workspaceSlug)}>
+			{children}
+		</PageSectionContext>
+	);
+}
+
+function sectionOf(
+	{ entry, page }: NonNullable<ReturnType<typeof currentPage>>,
+	workspaceSlug: string | undefined,
+): PageSection | undefined {
+	const tabs = entry.pages.filter(({ tab }) => tab !== undefined);
+	if (page.tab === undefined || tabs.length < 2) {
+		return undefined;
+	}
+	const title = entryLabel(entry.id);
+	const setup = entry.pages.find(({ id }) => id === "practice-setup");
+	return {
+		title,
+		tabs: (
+			<LineTabsRail render={<nav aria-label={title} />} className="justify-start gap-x-4 gap-y-1">
+				{tabs.map(({ id, tab, link, view }) => (
+					<PageTabLink
+						key={id}
+						page={id}
+						render={
+							<Link
+								{...link}
+								// Two views share a path. A search that is not exact lets a filter or a drawer stay open.
+								activeOptions={{ exact: view === undefined, includeSearch: view !== undefined }}
+								onClick={() => {
+									if (view !== undefined && workspaceSlug !== undefined) {
+										rememberPageView(workspaceSlug, entry.id, view);
+									}
+								}}
+							/>
+						}
+					>
+						{tab}
+					</PageTabLink>
+				))}
+			</LineTabsRail>
+		),
+		actions: setup && (
+			<Button variant="outline" size="sm" render={<Link {...setup.link} />}>
+				<ListChecks aria-hidden />
+				{PAGE_LABELS["practice-setup"]}
+			</Button>
+		),
+	};
+}

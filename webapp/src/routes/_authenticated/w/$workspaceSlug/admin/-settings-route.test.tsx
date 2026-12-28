@@ -275,10 +275,12 @@ function serveSuspended() {
 describe("a suspended workspace", () => {
 	it("sends its admin from any page to its settings, which offer only resume and deletion", async () => {
 		serveSuspended();
-		const { router } = renderRouteAtWithRouter("/w/acme/practice-profile");
+		const { router } = renderRouteAtWithRouter("/w/acme/practices?view=yours");
 		await screen.findByText("Acme is suspended", { exact: false }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe("/w/acme/admin/settings");
 		screen.getByRole("button", { name: "Delete workspace" });
+		// Every other tab of Settings would lead back here.
+		expect(screen.queryByRole("navigation", { name: "Settings" })).toBeNull();
 		expect(screen.queryByRole("heading", { name: "Capabilities" })).toBeNull();
 	});
 
@@ -1889,7 +1891,7 @@ describe("the support resources that a workspace saved", () => {
 		expect(screen.queryByText("Ask Dana, phone 123.")).toBeNull();
 		await waitFor(() =>
 			expect(document.activeElement).toBe(
-				screen.getByRole("heading", { level: 1, name: "Workspace settings" }),
+				screen.getByRole("heading", { level: 1, name: "Settings" }),
 			),
 		);
 	});

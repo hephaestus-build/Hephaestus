@@ -30,7 +30,7 @@ type RouteId = keyof FileRoutesById;
 export const ACCOUNT_ROUTES = {
 	"/_authenticated/settings": {
 		url: "/settings",
-		heading: "User settings",
+		heading: "Your settings",
 		mustReach: [
 			"Personal admin protection",
 			"Comments on your work",
@@ -39,7 +39,10 @@ export const ACCOUNT_ROUTES = {
 			"New product feedback",
 		],
 	},
-	"/_authenticated/product-feedback": { url: "/product-feedback", heading: "Feedback you sent" },
+	"/_authenticated/product-feedback": {
+		url: "/product-feedback",
+		heading: "Product feedback you sent",
+	},
 	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
@@ -72,8 +75,8 @@ export const ACCOUNT_ROUTES = {
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const INSTANCE_ROUTES = {
-	"/_authenticated/admin/": { url: "/admin", heading: "Instance overview" },
-	"/_authenticated/admin/audit": { url: "/admin/audit", heading: "Audit log" },
+	"/_authenticated/admin/": { url: "/admin", heading: "Overview" },
+	"/_authenticated/admin/audit": { url: "/admin/audit", heading: "Settings" },
 	"/_authenticated/admin/catalog/": {
 		url: "/admin/catalog",
 		heading: "Practice catalog",
@@ -81,16 +84,16 @@ export const INSTANCE_ROUTES = {
 	},
 	"/_authenticated/admin/failed-events": {
 		url: "/admin/failed-events",
-		heading: "Failed events",
+		heading: "Workspaces",
 	},
 	"/_authenticated/admin/feedback": { url: "/admin/feedback", heading: "Product feedback" },
 	"/_authenticated/admin/github-installations": {
 		url: "/admin/github-installations",
-		heading: "GitHub installations",
+		heading: "Workspaces",
 	},
 	"/_authenticated/admin/login-providers": {
 		url: "/admin/login-providers",
-		heading: "Sign-in providers",
+		heading: "Settings",
 		mustReach: ["GitHub", "University login"],
 	},
 	"/_authenticated/admin/models": {
@@ -98,23 +101,23 @@ export const INSTANCE_ROUTES = {
 		heading: "AI models",
 		mustReach: ["Spare provider"],
 	},
-	"/_authenticated/admin/person-data": { url: "/admin/person-data", heading: "Person data" },
+	"/_authenticated/admin/person-data": { url: "/admin/person-data", heading: "People" },
 	"/_authenticated/admin/provider-resource-cleanup": {
 		url: "/admin/provider-resource-cleanup",
-		heading: "Provider resource cleanup",
+		heading: "Settings",
 	},
-	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research datasets" },
+	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research" },
 	"/_authenticated/admin/settings": {
 		url: "/admin/settings",
-		heading: "Instance settings",
+		heading: "Settings",
 		mustReach: [
 			"Allow public activity pages",
 			"Publish Hephaestus in numbers",
 			"Personal admin protection",
 		],
 	},
-	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI usage" },
-	"/_authenticated/admin/users": { url: "/admin/users", heading: "Users" },
+	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI models" },
+	"/_authenticated/admin/users": { url: "/admin/users", heading: "People" },
 	"/_authenticated/admin/workspaces": { url: "/admin/workspaces", heading: "Workspaces" },
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
@@ -127,17 +130,17 @@ const WORKSPACE_SETTING_SWITCHES = [
 export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/": {
 		url: "/w/acme/admin",
-		heading: "Workspace settings",
+		heading: "Settings",
 		mustReach: WORKSPACE_SETTING_SWITCHES,
 	},
 	"/_authenticated/w/$workspaceSlug/admin/settings": {
 		url: "/w/acme/admin/settings",
-		heading: "Workspace settings",
+		heading: "Settings",
 		mustReach: WORKSPACE_SETTING_SWITCHES,
 	},
 	"/_authenticated/w/$workspaceSlug/admin/audit": {
 		url: "/w/acme/admin/audit",
-		heading: "Audit log",
+		heading: "Settings",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/integrations/": {
 		url: "/w/acme/admin/integrations",
@@ -161,7 +164,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/members": {
 		url: "/w/acme/admin/members",
-		heading: "Members",
+		heading: "People",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/models": {
 		url: "/w/acme/admin/models",
@@ -169,7 +172,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/onboarding": {
 		url: "/w/acme/admin/onboarding",
-		heading: "Member onboarding",
+		heading: "Settings",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/team-projects": {
 		url: "/w/acme/admin/team-projects",
@@ -177,7 +180,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
 		url: "/w/acme/admin/mentoring-plans",
-		heading: "Manage mentoring plans",
+		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
 		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
@@ -186,11 +189,11 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/teams": {
 		url: "/w/acme/admin/teams",
-		heading: "Team setup",
+		heading: "People",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/usage": {
 		url: "/w/acme/admin/usage",
-		heading: "AI usage",
+		heading: "AI models",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
@@ -210,7 +213,7 @@ export const GITLAB_WORKSPACE_ROUTES = {
 export const PRACTICE_REVIEW_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
 		url: "/w/acme/admin/practices/review",
-		heading: "Review settings",
+		heading: "Reviews",
 		parts: 12,
 		mustReach: [
 			"Workspace feedback mode",
@@ -230,7 +233,7 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/": {
 		url: "/w/acme/admin/practices",
 		heading: "Practice setup",
-		mustReach: ["Show Code quality on practice profiles"],
+		mustReach: ["Show Code quality on Practices pages"],
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/releases": {
 		url: "/w/acme/admin/practices/releases",
@@ -238,23 +241,23 @@ export const PRACTICE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/": {
 		url: "/w/acme/admin/practices/reviews",
-		heading: "Practice reviews",
+		heading: "Reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview": {
 		url: "/w/acme/admin/practices/reviews/overview",
-		heading: "Practice reviews",
+		heading: "Reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
 		url: "/w/acme/admin/practices/reviews/feedback",
-		heading: "Practice reviews",
+		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems": {
 		url: "/w/acme/admin/practices/reviews/problems",
-		heading: "Practice reviews",
+		heading: "Reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/results": {
 		url: "/w/acme/admin/practices/reviews/results",
-		heading: "Practice reviews",
+		heading: "Reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
 		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
@@ -266,10 +269,6 @@ export const PRACTICE_ADMIN_ROUTES = {
 const PROJECT_REVIEWS_URL = `/w/acme/team-projects/${TEAM_PROJECT_ID}/reviews`;
 
 export const MEMBER_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/activity": {
-		url: "/w/acme/activity",
-		heading: "Your activity",
-	},
 	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
 		url: "/w/acme/mentoring-plans",
 		heading: "Mentoring plans",
@@ -291,13 +290,9 @@ export const MEMBER_ROUTES = {
 		url: "/w/acme/onboarding",
 		heading: "Your AI choice",
 	},
-	"/_authenticated/w/$workspaceSlug/practice-profile": {
-		url: "/w/acme/practice-profile",
-		heading: "Practice profile",
-	},
-	"/_authenticated/w/$workspaceSlug/practices-across-the-workspace": {
-		url: "/w/acme/practices-across-the-workspace",
-		heading: "Workspace practices",
+	"/_authenticated/w/$workspaceSlug/practices": {
+		url: "/w/acme/practices?view=yours",
+		heading: "Practices",
 	},
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/": {
 		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}`,
@@ -319,13 +314,13 @@ export const MEMBER_ROUTES = {
 		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}/versions/${TEAM_VERSION_ID}`,
 		heading: "\u2068Journey map\u2069, version 1",
 	},
-	"/_authenticated/w/$workspaceSlug/teams/": {
-		url: "/w/acme/teams",
-		heading: "Teams",
+	"/_authenticated/w/$workspaceSlug/people": {
+		url: "/w/acme/people",
+		heading: "People",
 	},
-	"/_authenticated/w/$workspaceSlug/workspace-activity": {
-		url: "/w/acme/workspace-activity",
-		heading: "Workspace activity",
+	"/_authenticated/w/$workspaceSlug/work": {
+		url: "/w/acme/work?view=yours",
+		heading: "Work",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 

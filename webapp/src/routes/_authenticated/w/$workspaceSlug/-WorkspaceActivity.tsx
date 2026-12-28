@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
+import { entryLabel } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
 import {
@@ -21,14 +21,11 @@ import {
 	periodSearch,
 } from "@/areas/work/activity/activity-period";
 import {
-	PERIOD_SEARCH_KEYS,
 	parseActivityStack,
 	peopleDir,
 	peopleOrder,
 	WORKSPACE_ACTIVITY_LEVEL_KINDS,
-	WORKSPACE_ACTIVITY_SEARCH_DEFAULTS,
-	type WorkspaceActivitySearch,
-	workspaceActivitySearchSchema,
+	type WorkSearch,
 } from "@/areas/work/activity/activity-search";
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import type { PeopleOrder } from "@/areas/work/activity/ActivityPeopleTable";
@@ -48,10 +45,9 @@ import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-
 import { Button } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
-import { carriedSearchParams, nonEmpty, useSearchState } from "@/lib/search-params";
+import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
@@ -74,20 +70,9 @@ interface VisibilityChange {
 
 const HEADING_ID = "workspace-activity-heading";
 
-export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/workspace-activity")({
-	component: WorkspaceActivity,
-	head: pageHead(PAGE_LABELS["workspace-activity"]),
-	validateSearch: workspaceActivitySearchSchema,
-	search: {
-		// The team and the repositories are this workspace's; only the period carries over.
-		middlewares: carriedSearchParams<WorkspaceActivitySearch>(
-			PERIOD_SEARCH_KEYS,
-			WORKSPACE_ACTIVITY_SEARCH_DEFAULTS,
-		),
-	},
-});
+const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
-function WorkspaceActivity() {
+export function WorkspaceActivity() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
@@ -103,7 +88,7 @@ function WorkspaceActivity() {
 	const scope = { workspaceSlug, period, team: search.team, repo: search.repo };
 	const detailStack = parseActivityStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
 	const peopleEnabled =
-		search.view === "people" || detailStack.some(({ target }) => target.kind === "person");
+		search.list === "people" || detailStack.some(({ target }) => target.kind === "person");
 	const people = useActivityPeople({ ...scope, enabled: peopleEnabled });
 	const facets = useActivityFacets({ ...scope, enabled: peopleEnabled });
 	const ready = people.status === "ready" ? people.people : undefined;
@@ -259,6 +244,7 @@ function WorkspaceActivity() {
 			(match) =>
 				match.routeId === Route.id &&
 				match.params.workspaceSlug === submittedWorkspace &&
+				match.search.view === "workspace" &&
 				parseActivityStack(stackInSearch(match.search.detail), WORKSPACE_ACTIVITY_LEVEL_KINDS).some(
 					({ target }) => target.kind === "person" && target.login === submittedLogin,
 				),
@@ -294,7 +280,7 @@ function WorkspaceActivity() {
 			/>
 		) : undefined;
 
-	const setView = (view: Partial<WorkspaceActivitySearch>) => {
+	const setView = (view: Partial<WorkSearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { state: true, replace: true });
 	};
 
@@ -303,8 +289,8 @@ function WorkspaceActivity() {
 			<WorkspaceActivityPage
 				headingId={HEADING_ID}
 				syncing={syncing}
-				view={search.view}
-				onViewChange={(view) => setView({ view })}
+				view={search.list}
+				onViewChange={(list) => setView({ list })}
 				providerType={providerType}
 				period={period}
 				onPeriodChange={(next: ActivityPeriod) => setView(periodSearch(next))}
@@ -325,7 +311,7 @@ function WorkspaceActivity() {
 				stack={detailStack}
 				onClose={stackControls.close}
 				removedFocusId={HEADING_ID}
-				pageLabel="Workspace activity"
+				pageLabel={entryLabel("workspace-activity")}
 				providerType={providerType}
 				period={period}
 				owner={{

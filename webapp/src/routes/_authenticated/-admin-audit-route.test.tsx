@@ -135,7 +135,7 @@ describe("audit read lifecycle", () => {
 			await screen.findByRole("dialog", { name: "Choose a changed date range" }),
 		);
 		await user.click(popup.getByRole("gridcell", { name: /\b10 July 2026/u }));
-		await user.click(screen.getByRole("heading", { name: "Audit log" }));
+		await user.click(screen.getByRole("heading", { name: "Settings" }));
 		await waitFor(() => {
 			expect(screen.queryByRole("dialog", { name: "Choose a changed date range" })).toBeNull();
 			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-10&to=2026-07-10");

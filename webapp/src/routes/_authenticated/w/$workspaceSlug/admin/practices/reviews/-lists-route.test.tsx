@@ -226,36 +226,35 @@ describe("practice review list routes", () => {
 	});
 
 	/**
-	 * The time order is part of the shared scope: chosen once in the bar above the tabs, it orders
+	 * The time order is part of the shared scope: chosen once in the bar below the tabs, it orders
 	 * every list, travels with the tab links, outlasts the tab's Reset and leaves with "Clear scope".
 	 */
-	it("keeps the time order chosen above the tabs on every list until the scope is cleared", async () => {
-		const { reviewUrls, resultUrls, problemUrls, feedbackUrls } = recordRequests();
+	it("keeps the time order chosen below the tabs on every list until the scope is cleared", async () => {
+		const { reviewUrls, resultUrls, problemUrls } = recordRequests();
 
 		const { router } = renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?state=["READY"]',
+			'/w/acme/admin/practices/reviews/results?outcome=["NOT_MET"]',
 		);
-		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
-		const scope = screen.getByRole("group", { name: "Applies to every tab" });
+		await screen.findByText("No observations match these filters", undefined, ROUTE_RENDER_WAIT);
+		const scope = screen.getByRole("group", { name: "Applies to every list" });
 		await userEvent.click(within(scope).getByRole("combobox", { name: "Sort" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
 		await waitFor(() => expect(router.state.location.search).toMatchObject({ order: "OLDEST" }));
-		await waitFor(() => expect(feedbackUrls.at(-1)?.searchParams.get("sort")).toBe("OLDEST"));
+		await waitFor(() => expect(resultUrls.at(-1)?.searchParams.get("sort")).toBe("OLDEST"));
 
 		await userEvent.click(screen.getByRole("button", { name: "Reset" }));
-		await waitFor(() => expect(values(feedbackUrls.at(-1), "state")).toStrictEqual([]));
+		await waitFor(() => expect(values(resultUrls.at(-1), "outcome")).toStrictEqual([]));
 		expect(router.state.location.search).toMatchObject({ order: "OLDEST" });
 
-		const tabs = screen.getByRole("navigation", { name: "Practice review sections" });
+		const tabs = screen.getByRole("navigation", { name: "Reviews" });
 		for (const [tab, urls] of [
-			["Observations", resultUrls],
 			["Problems", problemUrls],
-			["Reviews", reviewUrls],
+			["All reviews", reviewUrls],
 		] as const) {
 			await userEvent.click(within(tabs).getByRole("link", { name: new RegExp(`^${tab}`, "u") }));
 			await waitFor(() => expect(urls.at(-1)?.searchParams.get("sort")).toBe("OLDEST"));
 			expect(
-				within(screen.getByRole("group", { name: "Applies to every tab" })).getByRole("combobox", {
+				within(screen.getByRole("group", { name: "Applies to every list" })).getByRole("combobox", {
 					name: "Sort",
 				}).textContent,
 			).toContain("Oldest first");
@@ -268,13 +267,13 @@ describe("practice review list routes", () => {
 
 	/** "Most actionable first" is the results list's own: no other list has it, so no link carries it. */
 	it("keeps the results list's own ordering on that list alone", async () => {
-		const { resultUrls, feedbackUrls } = recordRequests();
+		const { resultUrls, reviewUrls } = recordRequests();
 
 		renderRouteAtWithRouter(
 			"/w/acme/admin/practices/reviews/results?from=2030-01-01&order=ACTIONABILITY",
 		);
 		await screen.findByText("No observations match these filters", undefined, ROUTE_RENDER_WAIT);
-		const scope = screen.getByRole("group", { name: "Applies to every tab" });
+		const scope = screen.getByRole("group", { name: "Applies to every list" });
 		expect(within(scope).getByRole("combobox", { name: "Sort" }).textContent).toContain(
 			"Most actionable first",
 		);
@@ -284,12 +283,12 @@ describe("practice review list routes", () => {
 		await waitFor(() => expect(resultUrls.at(-1)?.searchParams.get("from")).toBeNull());
 		expect(resultUrls.at(-1)?.searchParams.get("sort")).toBe("ACTIONABILITY");
 
-		const tabs = screen.getByRole("navigation", { name: "Practice review sections" });
-		await userEvent.click(within(tabs).getByRole("link", { name: /^Feedback/u }));
-		await waitFor(() => expect(feedbackUrls.length).toBeGreaterThan(0));
-		expect(feedbackUrls.at(-1)?.searchParams.get("sort")).toBeNull();
+		const tabs = screen.getByRole("navigation", { name: "Reviews" });
+		await userEvent.click(within(tabs).getByRole("link", { name: /^All reviews/u }));
+		await waitFor(() => expect(reviewUrls.length).toBeGreaterThan(0));
+		expect(reviewUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 		await userEvent.click(
-			within(screen.getByRole("group", { name: "Applies to every tab" })).getByRole("combobox", {
+			within(screen.getByRole("group", { name: "Applies to every list" })).getByRole("combobox", {
 				name: "Sort",
 			}),
 		);
@@ -619,31 +618,27 @@ describe("practice review list routes", () => {
 	});
 
 	/**
-	 * The scope applies to every tab, so it is above the tabs, with the tracked record; each tab's own
-	 * filters, its Reset and its count are below them.
+	 * The tabs keep their place from tab to tab, so the scope and the tracked record come after them;
+	 * each tab's own filters, its Reset and its count come last.
 	 */
 	it.each([
-		["", "Created", "Status"],
-		["results", "Recorded", "Outcome"],
-		["problems", "Recorded", "Severity"],
-		["feedback", "Composed", "Delivery"],
+		["", "Created", "Status", "Reviews", "Applies to every list"],
+		["results", "Recorded", "Outcome", "Reviews", "Applies to every list"],
+		["problems", "Recorded", "Severity", "Reviews", "Applies to every list"],
+		["feedback", "Composed", "Delivery", "Mentoring", "Scope"],
 	])(
-		"puts the scope above the tabs and the %s tab's own filters below them",
-		async (tab, date, own) => {
+		"puts the scope below the tabs and above the %s tab's own filters",
+		async (tab, date, own, entry, label) => {
 			recordRequests();
 			renderRouteAtWithRouter(
 				`/w/acme/admin/practices/reviews/${tab}?from=2026-09-01&to=2026-09-10`,
 			);
 
-			const scope = await screen.findByRole(
-				"group",
-				{ name: "Applies to every tab" },
-				ROUTE_RENDER_WAIT,
-			);
-			const sections = screen.getByRole("navigation", { name: "Practice review sections" });
+			const scope = await screen.findByRole("group", { name: label }, ROUTE_RENDER_WAIT);
+			const sections = screen.getByRole("navigation", { name: entry });
 			const filters = screen.getByRole("group", { name: "Filters" });
-			expect(precedes(scope, sections)).toBe(true);
-			expect(precedes(sections, filters)).toBe(true);
+			expect(precedes(sections, scope)).toBe(true);
+			expect(precedes(scope, filters)).toBe(true);
 			within(scope).getByRole("combobox", { name: "Group" });
 			within(scope).getByRole("button", { name: new RegExp(`^${date}`, "u") });
 			within(scope).getByRole("button", { name: "Clear scope" });
@@ -653,8 +648,8 @@ describe("practice review list routes", () => {
 		},
 	);
 
-	/** The overview keeps the scope it does not apply in the same row above the tabs. */
-	it("keeps the scope above the tabs on the overview, marked as not applied", async () => {
+	/** The overview keeps the scope it does not apply in the same row below the tabs. */
+	it("keeps the scope below the tabs on the overview, marked as not applied", async () => {
 		recordRequests();
 		renderRouteAtWithRouter(
 			"/w/acme/admin/practices/reviews/overview?from=2026-09-01&to=2026-09-10",
@@ -662,12 +657,10 @@ describe("practice review list routes", () => {
 
 		const scope = await screen.findByRole(
 			"group",
-			{ name: "Applies to every tab" },
+			{ name: "Applies to every list" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(
-			precedes(scope, screen.getByRole("navigation", { name: "Practice review sections" })),
-		).toBe(true);
+		expect(precedes(screen.getByRole("navigation", { name: "Reviews" }), scope)).toBe(true);
 		within(scope).getByText("Not applied on the overview");
 	});
 

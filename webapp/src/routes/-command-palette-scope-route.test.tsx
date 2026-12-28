@@ -25,7 +25,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 beforeAll(async () => {
 	await loadRouteCode(
 		"/settings",
-		"/w/acme/teams",
+		"/w/acme/people",
 		"/w/acme/conversation",
 		"/w/acme/admin/integrations/scm",
 	);
@@ -128,8 +128,10 @@ describe("practices by name", () => {
 		// The practice page loads data this test does not serve, so it stops at the address.
 		server.use(http.get("*/workspaces/acme/*", () => HttpResponse.json(null, { status: 503 })));
 		await user.click(within(practices).getByRole("option", { name: focusedChanges.name }));
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/practice-profile"));
-		expect(router.state.location.searchStr).toBe(`?detail=practice:${focusedChanges.slug}`);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/practices"));
+		expect(router.state.location.searchStr).toBe(
+			`?view=yours&detail=practice:${focusedChanges.slug}`,
+		);
 	});
 
 	it("offers an admin the members page searched for the typed name", async () => {
@@ -297,12 +299,12 @@ describe("recent pages", () => {
 			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
 		);
 		await user.keyboard("{Enter}");
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/teams"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
 
 		await openPalette();
 		const recent = await screen.findByRole("group", { name: "Recent" }, ROUTE_RENDER_WAIT);
-		expect(optionNames(recent)).toStrictEqual(["Teams"]);
-		expect(optionNames()[0]).toBe("Teams");
+		expect(optionNames(recent)).toStrictEqual(["People"]);
+		expect(optionNames()[0]).toBe("People");
 	});
 });
 
@@ -313,7 +315,7 @@ describe("Ask Hephaestus from the search", () => {
 			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "team");
@@ -343,17 +345,17 @@ describe("Ask Hephaestus from the search", () => {
 			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 		await openConversationPanel(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 			"About my review:",
 		);
-		screen.getByText("From Teams");
+		screen.getByText("From People");
 		await user.click(
 			screen.getByRole("button", { name: "Do not send this page with your message" }),
 		);
-		expect(screen.queryByText("From Teams")).toBeNull();
+		expect(screen.queryByText("From People")).toBeNull();
 		// Search gives focus back to the control that had it. The question then still takes it to the draft.
 		screen.getByRole("button", { name: "Close Ask Hephaestus" }).focus();
 
@@ -368,7 +370,7 @@ describe("Ask Hephaestus from the search", () => {
 		);
 		const composer = screen.getByRole("textbox", { name: "Message Hephaestus" });
 		await waitFor(() => expect(document.activeElement).toBe(composer));
-		expect(screen.queryByText("From Teams")).toBeNull();
+		expect(screen.queryByText("From People")).toBeNull();
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 
@@ -436,7 +438,7 @@ describe("the highlight when no page matches", () => {
 		mockWorkspace();
 		server.use(TEAMS_UNAVAILABLE);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
@@ -453,7 +455,7 @@ describe("the highlight when no page matches", () => {
 			TEAMS_UNAVAILABLE,
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
@@ -480,13 +482,13 @@ describe("the highlight when no page matches", () => {
 			TEAMS_UNAVAILABLE,
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "teams");
 
 		await waitFor(() => expect(optionNames().at(-1)).toBe("Ask Hephaestus: “teams”"));
-		await waitFor(() => expect(highlightedName()).toBe("Teams"));
+		await waitFor(() => expect(highlightedName()).toBe("People"));
 	});
 });
 
@@ -527,7 +529,7 @@ describe("Enter on Ask Hephaestus when no page matches", () => {
 		async (_, role) => {
 			const conversation = mockRole(role);
 			const user = userEvent.setup();
-			renderRouteAtWithRouter("/w/acme/teams");
+			renderRouteAtWithRouter("/w/acme/people");
 			await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 			const field = await openPalette();
 			await user.type(field, "quarterly bonus");
@@ -557,8 +559,8 @@ describe("Ask Hephaestus in the search without an AI choice that answers", () =>
 		async (_, onboarding) => {
 			const conversation = mockRole("MEMBER", onboarding);
 			const user = userEvent.setup();
-			const { router } = renderRouteAtWithRouter("/w/acme/teams");
-			await screen.findByRole("heading", { level: 1, name: "Teams" }, ROUTE_RENDER_WAIT);
+			const { router } = renderRouteAtWithRouter("/w/acme/people");
+			await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
 			const field = await openPalette();
 			await user.type(field, "quarterly bonus");
 			await screen.findByText("No results", undefined, ROUTE_RENDER_WAIT);
@@ -567,7 +569,7 @@ describe("Ask Hephaestus in the search without an AI choice that answers", () =>
 			await user.keyboard("{Enter}");
 
 			expect(screen.queryAllByRole("option")).toStrictEqual([]);
-			expect(router.state.location.href).toBe("/w/acme/teams");
+			expect(router.state.location.href).toBe("/w/acme/people");
 			expect(screen.getByRole("combobox", { name: "Search pages and actions" })).toHaveProperty(
 				"value",
 				"quarterly bonus",
@@ -586,8 +588,8 @@ describe("Ask Hephaestus in the search without an AI choice that answers", () =>
 		async (_, onboarding) => {
 			const conversation = mockRole("ADMIN", onboarding);
 			const user = userEvent.setup();
-			const { router } = renderRouteAtWithRouter("/w/acme/teams");
-			await screen.findByRole("heading", { level: 1, name: "Teams" }, ROUTE_RENDER_WAIT);
+			const { router } = renderRouteAtWithRouter("/w/acme/people");
+			await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
 			const field = await openPalette();
 			await user.type(field, "quarterly bonus");
 			await waitFor(() =>

@@ -1,6 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { entryLabel } from "@/lib/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -11,10 +11,6 @@ import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequ
 import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import {
-	ACTIVITY_SEARCH_DEFAULTS,
-	type ActivitySearch,
-	activitySearchSchema,
-	PERIOD_SEARCH_KEYS,
 	parseActivityStack,
 	SELF_ACTIVITY_LEVEL_KINDS,
 } from "@/areas/work/activity/activity-search";
@@ -30,21 +26,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { type ProviderType, toScmProviderType } from "@/lib/provider/provider-terms";
-import { useSearchState, carriedSearchParams } from "@/lib/search-params";
+import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
-export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/activity")({
-	component: Activity,
-	head: pageHead(PAGE_LABELS.activity),
-	validateSearch: activitySearchSchema,
-	search: {
-		middlewares: carriedSearchParams<ActivitySearch>(PERIOD_SEARCH_KEYS, ACTIVITY_SEARCH_DEFAULTS),
-	},
-});
+const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
 const REQUEST_REVIEW_MUTATION_KEY = ["activityRequestReview"];
 
@@ -62,7 +50,8 @@ function notRequestable(reason?: string): Error {
 	return Object.assign(new Error(detail), { detail });
 }
 
-function Activity() {
+/** What the reader did, and what waits for them. */
+export function YourActivity() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
@@ -152,9 +141,9 @@ function Activity() {
 			<ReviewRequestedNotice
 				review={
 					<Link
-						to="/w/$workspaceSlug/practice-profile"
+						to="/w/$workspaceSlug/practices"
 						params={{ workspaceSlug }}
-						search={detailSearch(reviewLevel(acceptedReviewId))}
+						search={{ view: "yours", ...detailSearch(reviewLevel(acceptedReviewId)) }}
 					/>
 				}
 			/>
@@ -203,7 +192,7 @@ function Activity() {
 			<ActivityDetailDrawer
 				stack={login === undefined ? [] : detailStack}
 				onClose={stackControls.close}
-				pageLabel={PAGE_LABELS.activity}
+				pageLabel={entryLabel("activity")}
 				providerType={providerType}
 				period={period}
 				owner={{ login, overview, workLog: timeline, categoryWorkLog }}

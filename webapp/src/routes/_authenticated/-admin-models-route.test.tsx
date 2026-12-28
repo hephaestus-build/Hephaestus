@@ -106,7 +106,7 @@ const STEP_UP_NOTICE = "Changes were not saved. Confirm access and try again.";
 async function confirmTurnOff(name: string) {
 	fireEvent.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
 	const dialog = await screen.findByRole("alertdialog");
-	fireEvent.click(within(dialog).getByRole("button", { name: "Turn off connection" }));
+	fireEvent.click(within(dialog).getByRole("button", { name: "Turn off provider" }));
 	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 }
 
@@ -207,7 +207,7 @@ describe("instance AI models route", () => {
 
 		await waitFor(() =>
 			expect(
-				within(screen.getByRole("row", { name: /Main model/u })).queryByText("Connection off"),
+				within(screen.getByRole("row", { name: /Main model/u })).queryByText("Provider off"),
 			).not.toBeNull(),
 		);
 	});
@@ -434,14 +434,12 @@ describe("instance AI models route", () => {
 
 		await renderModelsRoute();
 
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Add connection" }, ROUTE_RENDER_WAIT),
-		);
-		const form = await screen.findByRole("dialog", { name: "Add connection" });
+		fireEvent.click(await screen.findByRole("button", { name: "Add provider" }, ROUTE_RENDER_WAIT));
+		const form = await screen.findByRole("dialog", { name: "Add provider" });
 		fireEvent.change(within(form).getByLabelText("Display name"), {
 			target: { value: "Production OpenAI" },
 		});
-		fireEvent.click(within(form).getByRole("button", { name: "Add connection" }));
+		fireEvent.click(within(form).getByRole("button", { name: "Add provider" }));
 
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" });
 		await within(ask).findByText(/within 5 minutes/u);
@@ -449,7 +447,7 @@ describe("instance AI models route", () => {
 		// Signing in with GitHub here would resolve a different account and end this session.
 		expect(screen.queryByRole("button", { name: "Continue with GitHub" })).toBeNull();
 		// The ask replaces the form it came from rather than stacking on top of it.
-		expect(screen.queryByRole("dialog", { name: "Add connection" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: "Add provider" })).toBeNull();
 		await screen.findByText(STEP_UP_NOTICE);
 	});
 
@@ -457,16 +455,16 @@ describe("instance AI models route", () => {
 		{
 			start: "an update of another connection",
 			openHeld: "Edit First provider",
-			heldTitle: "Edit connection",
+			heldTitle: "Edit provider",
 			heldName: "First provider",
 			submit: "Save changes",
 		},
 		{
 			start: "a new connection",
-			openHeld: "Add connection",
-			heldTitle: "Add connection",
+			openHeld: "Add provider",
+			heldTitle: "Add provider",
 			heldName: "Production OpenAI",
-			submit: "Add connection",
+			submit: "Add provider",
 		},
 	] as const)(
 		"keeps a connection's edit open and savable while $start finishes",
@@ -516,7 +514,7 @@ describe("instance AI models route", () => {
 				await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
 				fireEvent.click(screen.getByRole("button", { name: "Edit Second provider" }));
-				const secondDialog = await screen.findByRole("dialog", { name: "Edit connection" });
+				const secondDialog = await screen.findByRole("dialog", { name: "Edit provider" });
 				const name = within(secondDialog).getByLabelText<HTMLInputElement>("Display name");
 				expect(name.value).toBe("Second provider");
 				fireEvent.change(name, { target: { value: "Second provider renamed" } });
@@ -533,7 +531,7 @@ describe("instance AI models route", () => {
 				await waitFor(() => expect(connectionReads).toBeGreaterThan(readsBefore));
 				expect({
 					savableWhileOtherSaves,
-					stillOpen: screen.queryByRole("dialog", { name: "Edit connection" }) === secondDialog,
+					stillOpen: screen.queryByRole("dialog", { name: "Edit provider" }) === secondDialog,
 					draft: name.value,
 				}).toStrictEqual({
 					savableWhileOtherSaves: true,
@@ -587,7 +585,7 @@ describe("instance AI models route", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			await user.click(editFirst);
-			const first = within(await screen.findByRole("dialog", { name: "Edit connection" }));
+			const first = within(await screen.findByRole("dialog", { name: "Edit provider" }));
 			await user.click(first.getByRole("button", { name: "Save changes" }));
 			await waitFor(() => expect(writes).toStrictEqual(["PATCH 1"]));
 			// The save has no timeout, so its form may close while it runs; its row stays fenced.
@@ -596,7 +594,7 @@ describe("instance AI models route", () => {
 			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
 			await user.click(screen.getByRole("button", { name: "Edit Second provider" }));
-			const secondDialog = await screen.findByRole("dialog", { name: "Edit connection" });
+			const secondDialog = await screen.findByRole("dialog", { name: "Edit provider" });
 			const name = within(secondDialog).getByLabelText<HTMLInputElement>("Display name");
 			await user.clear(name);
 			await user.type(name, "Second provider renamed");
@@ -614,7 +612,7 @@ describe("instance AI models route", () => {
 				signInAsked: screen.queryByRole("dialog", { name: "Confirm access" }) !== null,
 				dialogs: screen.queryAllByRole("dialog").length,
 				alertDialogs: screen.queryAllByRole("alertdialog").length,
-				stillOpen: screen.queryByRole("dialog", { name: "Edit connection" }) === secondDialog,
+				stillOpen: screen.queryByRole("dialog", { name: "Edit provider" }) === secondDialog,
 				focused: document.activeElement === name,
 				draft: name.value,
 				savable: !save.disabled,

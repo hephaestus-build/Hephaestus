@@ -152,8 +152,8 @@ describe("workspace members route", () => {
 		mockMembersRoute();
 		const { router } = renderRouteAtWithRouter("/w/acme/admin/members");
 
-		await screen.findByRole("heading", { name: "Members" }, ROUTE_RENDER_WAIT);
-		fireEvent.click(await screen.findByRole("link", { name: "Workspace settings" }));
+		await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
+		fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
 
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
 	});

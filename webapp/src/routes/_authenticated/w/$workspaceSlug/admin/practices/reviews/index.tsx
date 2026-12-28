@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
@@ -33,7 +34,7 @@ import { RequestOutcome } from "./-PracticeReviewDrawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews/")({
 	validateSearch: reviewsSearchSchema,
-	head: practiceReviewsHead("Reviews"),
+	head: practiceReviewsHead(PAGE_LABELS["all-reviews"]),
 	component: ReviewsRoute,
 });
 

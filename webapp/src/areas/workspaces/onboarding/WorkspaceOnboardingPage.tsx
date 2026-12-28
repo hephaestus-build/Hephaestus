@@ -169,7 +169,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										description={
 											accountsRequired
 												? "You can save your AI choice before connecting required accounts."
-												: "Optional. You can do this later from User settings."
+												: "Optional. You can do this later from Your settings."
 										}
 									>
 										<ItemGroup variant="outline">

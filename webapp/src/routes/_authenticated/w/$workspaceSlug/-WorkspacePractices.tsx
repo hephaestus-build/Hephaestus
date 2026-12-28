@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Navigate, stripSearchParams } from "@tanstack/react-router";
-import { z } from "zod";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { getRouteApi, Navigate } from "@tanstack/react-router";
+import { entryLabel } from "@/lib/navigation-labels";
 
 import type {
 	PracticesAcrossWorkspace,
@@ -15,66 +14,28 @@ import {
 	PracticeFocusFooter,
 } from "@/areas/reviews/practice-focus/PracticeFocusFooter";
 import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
-import {
-	DEFAULT_WINDOW,
-	WINDOW_VALUES,
-} from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { PracticesAcrossTheWorkspacePage } from "@/areas/reviews/practices-across-the-workspace/PracticesAcrossTheWorkspacePage";
 import {
 	WorkspaceGroupLevel,
 	type WorkspaceGroupLevelState,
 } from "@/areas/reviews/practices-across-the-workspace/WorkspaceGroupLevel";
-import {
-	detailStackSchema,
-	parseDetailStack,
-} from "@/components/patterns/details/drawer/detail-stack";
+import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
-import { pageHead } from "@/lib/page-title";
 import { type PanelState, panelState, queryLoadState } from "@/lib/panel-state";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
-import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
 
-import { overviewRead, tilesRead } from "./-practices-across-the-workspace-reads";
+import type { PracticesSearch } from "./-practices-search";
+import { overviewRead, tilesRead } from "./-workspace-practices-reads";
 
-/** The reader's own group and practice levels live in their Practice profile, which this level links to. */
+/** The reader's own group and practice levels are on their own tab, which this level links to. */
 const LEVEL_KINDS = ["practice-group"] as const;
 
-const searchSchema = z
-	.object({
-		window: z.enum(WINDOW_VALUES).default(DEFAULT_WINDOW).catch(DEFAULT_WINDOW),
-		// The practice row the group level marks, written by a switch from the reader's profile.
-		practice: z.string().min(1).max(200).optional().catch(undefined),
-	})
-	.extend(detailStackSchema(LEVEL_KINDS).shape);
+const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 
-export const Route = createFileRoute(
-	"/_authenticated/w/$workspaceSlug/practices-across-the-workspace",
-)({
-	component: PracticesAcrossTheWorkspace,
-	head: pageHead(PAGE_LABELS["practices-across-the-workspace"]),
-	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
-	validateSearch: searchSchema,
-	search: {
-		middlewares: [stripSearchParams({ window: DEFAULT_WINDOW })],
-	},
-	// The loader reads the validated window from here: parsing the address in the split loader would
-	// pull the search schema and the page's copy out of the entry chunk into chunks of their own.
-	beforeLoad: ({ search }) => ({ figuresWindow: search.window }),
-	// No loader deps: a window change is a search change on this page, which reads the other window
-	// itself and shows the current figures marked stale meanwhile.
-	loader: ({ context, params }) => {
-		if (context.workspace?.practicesEnabled !== true) {
-			return;
-		}
-		prefetchPageRead(context.queryClient, overviewRead(params.workspaceSlug));
-		prefetchPageRead(context.queryClient, tilesRead(params.workspaceSlug, context.figuresWindow));
-	},
-});
-
-function PracticesAcrossTheWorkspace() {
+export function WorkspacePractices() {
 	const { workspaceSlug } = Route.useParams();
 	const { window, detail, practice } = Route.useSearch();
 	const featureState = useWorkspaceFeatures(workspaceSlug);
@@ -95,7 +56,7 @@ function PracticesAcrossTheWorkspace() {
 		replaceOnClose: isFocusSwitchStep,
 	});
 	// Typed by this page's search, so a misspelt key does not compile.
-	const setView = (view: Partial<z.infer<typeof searchSchema>>) => stackControls.setView(view);
+	const setView = (view: Partial<PracticesSearch>) => stackControls.setView(view);
 	const openGroupSlug = stack[0]?.id;
 	const focusSwitch = usePracticeFocusSwitch(workspaceSlug);
 
@@ -121,7 +82,7 @@ function PracticesAcrossTheWorkspace() {
 	// Each level reads its own group: a hand-edited address can stack two.
 	const groupOf = (slug: string) => overview?.groups.find((each) => each.groupSlug === slug);
 	const pathAt = levelPathAt(stack, {
-		pageLabel: PAGE_LABELS["practices-across-the-workspace"],
+		pageLabel: entryLabel("practices-across-the-workspace"),
 		labelOf: (entry) => groupOf(entry.id)?.groupName ?? "Group",
 	});
 

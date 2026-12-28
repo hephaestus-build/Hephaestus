@@ -21,7 +21,9 @@ export const budgets = {
 			"GET /w/practices/standings",
 			"GET /workspaces",
 		],
-		rounds: 4,
+		// The address names no tab, so one more round asks which one to open. A tab that the person
+		// chose before saves it.
+		rounds: 5,
 		moved: ["page"],
 	},
 	askHephaestus: {
@@ -43,10 +45,11 @@ export const budgets = {
 			"GET /user",
 			"GET /user/features",
 			"GET /user/restore-notice",
-			"GET /w/connections/catalog",
+			"GET /w/feedback-settings",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",
 			"GET /w/practice-groups",
+			"GET /w/practice-settings",
 			"GET /w/practices",
 			"GET /w/practices/reviews/feedback?size=25&page=0",
 			"GET /w/practices/reviews/tab-counts",

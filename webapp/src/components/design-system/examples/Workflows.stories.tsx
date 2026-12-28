@@ -163,7 +163,7 @@ export const Narrow = meta.story({
 		await expectNoPageOverflow();
 		await userEvent.keyboard("{ArrowRight}");
 		await expectNoPageOverflow();
-		await expect(canvas.getByRole("link", { name: "Practice profile" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Practices" })).toHaveAttribute(
 			"href",
 			"./?path=/docs/product-mentor-feedback-practiceprofilepage--docs",
 		);

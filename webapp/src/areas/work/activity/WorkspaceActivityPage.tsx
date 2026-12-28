@@ -6,6 +6,7 @@ import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import { coverageNote } from "./activity-coverage";
@@ -88,7 +89,7 @@ export function WorkspaceActivityPage({
 		<PageLayout>
 			<PageHeader
 				headingId={headingId}
-				title="Workspace activity"
+				title={PAGE_LABELS["workspace-activity"]}
 				description={ready && coverageNote(ready.coverage)}
 			/>
 			{facetsError && (
@@ -122,7 +123,7 @@ export function WorkspaceActivityPage({
 					}
 				}}
 			>
-				<TabsList aria-label="Workspace activity view">
+				<TabsList aria-label="Work of the workspace">
 					<TabsTrigger value="people">Overview</TabsTrigger>
 					<TabsTrigger value="timeline">Timeline</TabsTrigger>
 				</TabsList>

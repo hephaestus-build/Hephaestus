@@ -22,13 +22,12 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 const EARLIER_NOTE = `${EARLIER_REVIEWS_COUNTED.title}.`;
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/practices-across-the-workspace", "/w/acme/practice-profile"),
+	async () => loadRouteCode("/w/acme/practices?view=workspace", "/w/acme/practices?view=workspace"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-const PAGE = "/w/acme/practices-across-the-workspace";
-const PROFILE = "/w/acme/practice-profile";
-const GROUP_OPEN = `${PAGE}?detail=practice-group:review-ready-work`;
+const PAGE = "/w/acme/practices?view=workspace";
+const GROUP_OPEN = `${PAGE}&detail=practice-group:review-ready-work`;
 const OVERVIEW = "*/workspaces/:workspaceSlug/practices/workspace-overview";
 const TILES = "*/workspaces/:workspaceSlug/practices/tiles";
 
@@ -89,7 +88,7 @@ const profileReads = () =>
 
 async function renderPage(path = PAGE) {
 	const { router } = renderRouteAtWithRouter(path);
-	await screen.findByRole("heading", { level: 1, name: "Workspace practices" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { level: 1, name: "Practices" }, ROUTE_RENDER_WAIT);
 	await screen.findByRole(
 		"button",
 		{ name: "Open group Packaging work for review" },
@@ -139,7 +138,7 @@ describe("Workspace practices", () => {
 	});
 
 	it("reads the window named in the address", async () => {
-		await renderPage(`${PAGE}?window=ALL_TIME`);
+		await renderPage(`${PAGE}&window=ALL_TIME`);
 		await screen.findByText("64", undefined, ROUTE_RENDER_WAIT);
 		expect(tileWindows()).toStrictEqual(["ALL_TIME"]);
 	});
@@ -155,11 +154,14 @@ describe("Workspace practices", () => {
 				detail: "practice-group:review-ready-work",
 			});
 		});
-		expect(router.state.location.pathname).toBe(PAGE);
+		expect(router.state.location).toMatchObject({
+			pathname: "/w/acme/practices",
+			search: { view: "workspace" },
+		});
 		const level = within(
 			await screen.findByRole("dialog", { name: "Packaging work for review" }, ROUTE_RENDER_WAIT),
 		);
-		level.getByRole("button", { name: "Workspace practices" });
+		level.getByRole("button", { name: "Practices" });
 		const practices = within(
 			await level.findByRole(
 				"table",
@@ -190,7 +192,10 @@ describe("Workspace practices", () => {
 		);
 
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(PROFILE);
+			expect(router.state.location).toMatchObject({
+				pathname: "/w/acme/practices",
+				search: { view: "yours" },
+			});
 		});
 		expect(router.state.location.search).toMatchObject({
 			detail: "practice-group:review-ready-work",
@@ -202,27 +207,28 @@ describe("Workspace practices", () => {
 		await userEvent.click(
 			await screen.findByRole(
 				"button",
-				{ name: "Open in your Practice profile Scope the change to one concern" },
+				{ name: "Open on your Practices page Scope the change to one concern" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
 
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe(PROFILE);
+			expect(router.state.location).toMatchObject({
+				pathname: "/w/acme/practices",
+				search: { view: "yours" },
+			});
 		});
 		expect(router.state.location.search).toMatchObject({
 			detail: ["practice-group:review-ready-work", "practice:scope-to-one-concern"],
 		});
 	});
 
-	it("drops a level kind this page does not open", async () => {
-		const { router } = renderRouteAtWithRouter(
-			`${PAGE}?detail=practice-group:review-ready-work&detail=own-group:review-ready-work&detail=practice:scope-to-one-concern`,
+	it("opens no level that only the reader's own practices have", async () => {
+		renderRouteAtWithRouter(
+			`${PAGE}&detail=practice-group:review-ready-work&detail=own-group:review-ready-work&detail=practice:scope-to-one-concern`,
 		);
 		await screen.findByRole("dialog", { name: "Packaging work for review" }, ROUTE_RENDER_WAIT);
-		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-			"practice-group:review-ready-work",
-		]);
+		expect(screen.getAllByRole("dialog")).toHaveLength(1);
 		expect(profileReads()).toStrictEqual([]);
 	});
 
@@ -292,7 +298,7 @@ describe("Workspace practices", () => {
 			}),
 		);
 		renderRouteAtWithRouter(PAGE);
-		await screen.findByRole("heading", { name: "Workspace practices" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Practices" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(/^Counting /u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "About the wait" })).toBeNull();
 		counted.resolve();
@@ -304,15 +310,16 @@ describe("Workspace practices", () => {
 	});
 
 	it("reads its data when a link to it is pointed at, and opens whole", async () => {
-		const { router } = renderRouteAtWithRouter(PROFILE);
+		const { router } = renderRouteAtWithRouter("/w/acme/practices?view=yours");
 		await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
 		requests = [];
 
 		// What hover intent on a link to the page does.
 		await act(async () => {
 			await router.preloadRoute({
-				to: "/w/$workspaceSlug/practices-across-the-workspace",
+				to: "/w/$workspaceSlug/practices",
 				params: { workspaceSlug: "acme" },
+				search: { view: "workspace" },
 			});
 		});
 		await waitFor(() => {
@@ -322,8 +329,9 @@ describe("Workspace practices", () => {
 
 		await act(async () => {
 			await router.navigate({
-				to: "/w/$workspaceSlug/practices-across-the-workspace",
+				to: "/w/$workspaceSlug/practices",
 				params: { workspaceSlug: "acme" },
+				search: { view: "workspace" },
 			});
 		});
 		screen.getByRole("button", { name: "Open group Packaging work for review" });

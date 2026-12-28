@@ -54,7 +54,7 @@ export function WorkspaceDangerZoneSettings({
 							<p className="text-sm leading-relaxed text-muted-foreground">
 								Hephaestus has no workspace-level export. The{" "}
 								<InlineLink render={<Link to="/settings" />} tone="prose">
-									personal export in User settings
+									personal export in Your settings
 								</InlineLink>{" "}
 								covers your own account only.
 							</p>

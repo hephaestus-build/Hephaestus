@@ -10,6 +10,7 @@ import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
 
 import type { TeamProjectPerson, TeamProjectRow, TeamReviewPractice } from "./team-projects";
@@ -140,7 +141,7 @@ export function TeamProjectsPage({
 	return (
 		<PageLayout>
 			<PageHeader
-				title="Team projects"
+				title={PAGE_LABELS["team-projects"]}
 				description="Only a team’s current members read its discussion, decisions and reviewed versions. Workspace admins see each team and its members."
 			/>
 			{mentor !== undefined && <TeamMentorSwitch {...mentor} />}

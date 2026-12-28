@@ -361,7 +361,7 @@ describe("practice catalog route", () => {
 		renderRouteAt("/w/acme/admin/practices");
 		const toggle = await screen.findByRole(
 			"switch",
-			{ name: "Show Review-ready work on practice profiles" },
+			{ name: "Show Review-ready work on Practices pages" },
 			ROUTE_RENDER_WAIT,
 		);
 		try {

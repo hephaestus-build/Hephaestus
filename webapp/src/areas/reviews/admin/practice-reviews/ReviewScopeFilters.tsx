@@ -266,7 +266,7 @@ function ScopePills({
 }
 
 /**
- * The narrowing that every tab keeps, above the tabs (`GlobalScopeRow`): the scope's facets that this
+ * The narrowing that the lists share, below the tabs (`GlobalScopeRow`): the scope's facets that this
  * tab applies, "Clear scope", and the scope's pills. The overview applies none of the scope but keeps
  * it for the next tab, so every part shows there as a muted pill.
  */

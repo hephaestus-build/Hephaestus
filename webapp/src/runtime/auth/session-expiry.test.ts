@@ -78,7 +78,7 @@ const PRACTICES = "http://localhost:3000/api/workspaces/acme/practices";
 describe("handlePossibleSessionExpiry", () => {
 	it("leaves a refused browser report alone, so a hidden tab keeps its session", async () => {
 		const calls = serveSession({ user: 401, refresh: 401 });
-		const { assigned } = stubLocation("/w/acme/practice-profile", "");
+		const { assigned } = stubLocation("/w/acme/practices", "");
 
 		for (const report of ["web-vitals", "browser-faults"]) {
 			await expect(
@@ -108,7 +108,7 @@ describe("handlePossibleSessionExpiry", () => {
 
 	it("still renews after recovery reads a valid identity", async () => {
 		const calls = serveSession();
-		stubLocation("/w/acme/activity");
+		stubLocation("/w/acme/work");
 		await handlePossibleSessionExpiry(res(401, PRACTICES), makeQueryClient());
 		expect(calls).toStrictEqual({ user: 1, refresh: 0 });
 
@@ -119,7 +119,7 @@ describe("handlePossibleSessionExpiry", () => {
 
 	it("does not rotate twice when a late 401 follows a keep-alive renewal", async () => {
 		const calls = serveSession();
-		stubLocation("/w/acme/activity");
+		stubLocation("/w/acme/work");
 		const qc = makeQueryClient();
 
 		await expect(refreshAccessToken()).resolves.toBe("refreshed");
@@ -133,7 +133,7 @@ describe("handlePossibleSessionExpiry", () => {
 
 	it("holds recovery in this tab after a renewal in another tab", async () => {
 		const calls = serveSession();
-		stubLocation("/w/acme/activity");
+		stubLocation("/w/acme/work");
 		// What another tab's renewal leaves in the storage that all tabs share.
 		window.localStorage.setItem(
 			"hephaestus:session-refreshed",

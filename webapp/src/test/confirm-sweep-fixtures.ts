@@ -821,7 +821,7 @@ const breakdown = {
 	issuesClosed: 0,
 	pullRequestsClosed: 0,
 };
-const ownActivity = {
+export const ownActivity = {
 	from: people.from,
 	to: people.to,
 	kind: "PERSON",

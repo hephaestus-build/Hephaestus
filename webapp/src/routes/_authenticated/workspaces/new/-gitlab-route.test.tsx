@@ -27,7 +27,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/workspaces/new/gitlab", "/w/hephaestus/activity"),
+	async () => loadRouteCode("/workspaces/new/gitlab", "/w/hephaestus/work?view=yours"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -382,7 +382,7 @@ describe("GitLab workspace wizard", () => {
 
 		await screen.findByText("Workspace “Hephaestus” created");
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe("/w/hephaestus/activity");
+			expect(router.state.location.pathname).toBe("/w/hephaestus/work");
 		});
 		expect(
 			[...requests.tokenValidation, ...requests.groups, ...requests.create].map((r) => r.serverUrl),
@@ -615,7 +615,7 @@ describe("GitLab workspace wizard", () => {
 		const user = userEvent.setup();
 		serveGitLab();
 		const detail =
-			"Connect your GitLab account on https://gitlab.lrz.de before you create a workspace there. Do this in User settings, under Connected accounts.";
+			"Connect your GitLab account on https://gitlab.lrz.de before you create a workspace there. Do this in Your settings, under Connected accounts.";
 		server.use(
 			http.post("*/workspaces", () =>
 				HttpResponse.json(

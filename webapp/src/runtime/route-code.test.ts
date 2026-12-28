@@ -27,11 +27,10 @@ it("requests the page's code while the identity read is still open", async () =>
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,
-		history: createMemoryHistory({ initialEntries: ["/w/acme/practice-profile"] }),
+		history: createMemoryHistory({ initialEntries: ["/w/acme/practices"] }),
 		context: { queryClient: testQueryClient(), auth: undefined },
 	});
-	const { component } =
-		router.routesById["/_authenticated/w/$workspaceSlug/practice-profile"].options;
+	const { component } = router.routesById["/_authenticated/w/$workspaceSlug/practices"].options;
 	assert(component?.preload, "The page's component is split into its own chunk");
 	const requested = vi.spyOn(component, "preload");
 	installEarlyRouteCode(router);
