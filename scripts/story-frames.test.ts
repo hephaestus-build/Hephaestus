@@ -8,7 +8,6 @@ import {
 	awaitOutcome,
 	checkAgain,
 	checkAll,
-	describeLeftovers,
 	coldStories,
 	DEFAULT_SIZE,
 	describeFailure,
@@ -25,11 +24,11 @@ import {
 	type Result,
 	type Story,
 	type Trace,
-	storyIds,
+	assertStoryIndex,
 	type ViewportRequest,
 	viewportSize,
 	WATCHED_EVENTS,
-} from "./check-story-plays.ts";
+} from "./story-frames.ts";
 
 const OPTIONS = {
 	reflow: { name: "Reflow (320px)", styles: { width: "320px", height: "568px" } },
@@ -94,23 +93,20 @@ await test("every story is visible in the sidebar and Autodocs and runs in tests
 	};
 	const docs = { ...example, id: "button--docs", type: "docs" };
 	const keyboard = { ...example, id: "button--keyboard" };
-	assert.deepEqual(storyIds({ entries: { example, keyboard, docs } }, files), [
-		example.id,
-		keyboard.id,
-	]);
+	assert.doesNotThrow(() => assertStoryIndex({ entries: { example, keyboard, docs } }, files));
 	assert.throws(
-		() => storyIds({ entries: { example, docs: { ...docs, title: "Icon" } } }, files),
+		() => assertStoryIndex({ entries: { example, docs: { ...docs, title: "Icon" } } }, files),
 		/No Autodocs page for Button/u,
 	);
 	for (const tag of example.tags) {
 		const excluded = { ...keyboard, tags: keyboard.tags.filter((entry) => entry !== tag) };
-		assert.throws(() => storyIds({ entries: { example, excluded, docs } }, files), {
+		assert.throws(() => assertStoryIndex({ entries: { example, excluded, docs } }, files), {
 			message: `Story button--keyboard is missing the "${tag}" tag.`,
 		});
 	}
-	assert.throws(() => storyIds({ entries: [] }, files), /JSON object/u);
+	assert.throws(() => assertStoryIndex({ entries: [] }, files), /JSON object/u);
 	assert.throws(
-		() => storyIds({ entries: { example, docs } }, [...files, "src/ignored.stories.tsx"]),
+		() => assertStoryIndex({ entries: { example, docs } }, [...files, "src/ignored.stories.tsx"]),
 		/No story in the index for src\/ignored\.stories\.tsx/u,
 	);
 });
@@ -518,7 +514,7 @@ const fakeBrowser = (scripts: Record<string, Script>) => {
 
 const run = async (scripts: Record<string, Script>, concurrency = 1) => {
 	const browser = fakeBrowser(scripts);
-	const pass = await checkAll(
+	const results = await checkAll(
 		browser.openContext,
 		"http://x",
 		Object.keys(scripts),
@@ -526,15 +522,15 @@ const run = async (scripts: Record<string, Script>, concurrency = 1) => {
 		BUDGETS,
 	);
 	return {
-		...pass,
+		results,
 		...browser,
-		outcomes: pass.results.map(({ id, outcome }) => [id, outcome]),
+		outcomes: results.map(({ id, outcome }) => [id, outcome]),
 	};
 };
 
 await test("stories of one size share a document, and each story opens once at its own size", async () => {
 	const reflow = { key: "reflow", options: OPTIONS };
-	const { outcomes, visits, documents } = await run({
+	const { outcomes, visits } = await run({
 		a: {},
 		b: { viewport: reflow },
 		c: {},
@@ -542,7 +538,6 @@ await test("stories of one size share a document, and each story opens once at i
 	});
 	assert.deepEqual(visits(), ["open a 1440", "select c 1440", "open b 320", "select d 320"]);
 	assert.ok(outcomes.every(([, outcome]) => outcome === "passed"));
-	assert.equal(documents, 3, "one to read the sizes, and one for each size");
 });
 
 await test("a story with an unknown viewport fails without opening", async () => {
@@ -578,18 +573,13 @@ await test("a cold page opens one story for each late script, each overlay of a 
 		visit("h", "./src/areas/work/Late.stories.tsx", { overlay: true, late: ["/assets/tip-3.js"] }),
 	]);
 	assert.deepEqual(
-		[...chosen].map(([{ id }, reason]) => [id, reason]),
-		[
-			["a", "loads sheet-1.js, chart-2.js"],
-			["c", "opens an overlay of a shared component"],
-			["h", "loads tip-3.js"],
-			["f", "is the narrowest story of its file that opens an overlay"],
-		],
+		[...chosen].map(({ id }) => id),
+		["a", "c", "h", "f"],
 	);
 });
 
 await test("a story that opens on a cold page too must pass both times", async () => {
-	const { results, visits, cold } = await run({
+	const { results, visits } = await run({
 		a: {},
 		coldFault: {
 			file: SHARED,
@@ -608,7 +598,6 @@ await test("a story that opens on a cold page too must pass both times", async (
 		"open coldFault 1440",
 		"open fine 1440",
 	]);
-	assert.equal(cold.size, 2);
 	assert.deepEqual(
 		results.map(({ id, outcome }) => [id, outcome]),
 		[
@@ -619,8 +608,8 @@ await test("a story that opens on a cold page too must pass both times", async (
 	);
 });
 
-await test("a story that leaves something behind is named, and the next one starts on a clean page", async () => {
-	const { outcomes, visits, leftovers } = await run({
+await test("the story after a leftover opens again on a clean page", async () => {
+	const { outcomes, visits } = await run({
 		leaks: { leaves: '<div id="portal"> in <body>' },
 		next: {
 			events: async (_cold, earlier) =>
@@ -630,9 +619,7 @@ await test("a story that leaves something behind is named, and the next one star
 		},
 		last: {},
 	});
-	assert.deepEqual(leftovers, [
-		{ after: "leaks", before: "next", marks: ['<div id="portal"> in <body>'] },
-	]);
+
 	assert.deepEqual(visits(), [
 		"open leaks 1440",
 		"select next 1440",
@@ -780,20 +767,4 @@ await test("each second attempt opens alone, in a new browser context", async ()
 	assert.ok(results.every(({ outcome }) => outcome === "passed"));
 	assert.deepEqual(visits(), ["open a 1440", "open b 1440"]);
 	assert.equal(new Set(contexts()).size, 2);
-});
-
-void test("the report names the most frequent mark first, with the stories that left it", () => {
-	const everywhere = '<div id="new-tool-layer"> in <body>';
-	const report = describeLeftovers([
-		{ after: "z", before: "a", marks: ['<body> style="color: red"'] },
-		...["b", "c", "d", "e"].map((after) => ({ after, before: "next", marks: [everywhere] })),
-	]);
-	assert.equal(
-		report,
-		[
-			"Opened 5 new documents because a story left something behind:",
-			`  4 times: ${everywhere}, first left by b (found by next), c (found by next), d (found by next)`,
-			'  1 times: <body> style="color: red", first left by z (found by a)',
-		].join("\n"),
-	);
 });

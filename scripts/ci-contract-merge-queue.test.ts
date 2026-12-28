@@ -2278,6 +2278,7 @@ void test("a layer of a stack and a draft build their Storybook and defer the br
 		"./.github/actions/setup-browsers",
 		"Check the generated assets",
 		"Check affected story renders",
+		"Play selected stories in plain frames",
 	]);
 	for (const [light, draft] of [
 		["false", "false"],

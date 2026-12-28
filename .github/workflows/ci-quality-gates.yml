@@ -84,12 +84,7 @@ on:
         type: string
         default: "false"
       draft_tier:
-        description: "Whether a draft runs the draft tier, which skips the story browser checks and the story plays"
-        required: false
-        type: string
-        default: "false"
-      story_plays:
-        description: "Whether to open every story in a plain frame of the built Storybook: the Storybook setup changed, or the nightly run"
+        description: "Whether a draft runs the draft tier, which skips the story browser checks"
         required: false
         type: string
         default: "false"
@@ -777,6 +772,9 @@ jobs:
           mkdir -p .context
           git diff --no-renames -z --name-only "${BASE_SHA:-HEAD^1}" HEAD > .context/story-paths
           node scripts/ci-browser.ts node scripts/visual-review.ts check webapp/storybook-static .context/story-paths --concurrency "$(nproc)"
+      - name: Play selected stories in plain frames
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' }}
+        run: node scripts/ci-browser.ts node scripts/ci-deadline.ts 300 vp exec node scripts/check-story-setup.ts webapp/storybook-static
       - name: Retain the generated images
         if: always()
         uses: ./.github/actions/upload-artifact-retry
@@ -798,28 +796,3 @@ jobs:
           fi
           echo "::notice::$message"
           echo "$message" >> "$GITHUB_STEP_SUMMARY"
-
-  # The story tests run each play in Vitest, inside React's act. The Storybook interface and Chromatic
-  # open it in a plain frame of the built Storybook, where it can fail although the tests pass (#5911).
-  # Only the Storybook setup can make the two disagree, so this runs when that setup changes and
-  # nightly on main (story-plays-nightly.yml).
-  webapp-story-plays:
-    name: Webapp story plays
-    if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          install: "frozen"
-      - uses: ./.github/actions/setup-browsers
-      - name: Build Storybook
-        run: vp run --filter webapp build-storybook
-      # The deadline names a hung check before the job's 20 minutes end.
-      - name: Open every story in a plain frame
-        run: node scripts/ci-browser.ts node scripts/ci-deadline.ts 900 vp run ci:webapp-story-plays
