@@ -45,9 +45,9 @@ BEGIN
         RAISE EXCEPTION 'The upgrade did not keep the results and the feedback of the members and only those';
     END IF;
     IF (SELECT array_agg(id ORDER BY id) FROM item WHERE workspace_id = 979800)
-        IS DISTINCT FROM CASE WHEN EXISTS (SELECT FROM calibration_capture WHERE workspace_id = 979800)
+        IS DISTINCT FROM (CASE WHEN EXISTS (SELECT FROM calibration_capture WHERE workspace_id = 979800)
             THEN ARRAY[979803, 979804, 979805, 979806, 979807]::bigint[]
-            ELSE ARRAY[979803, 979804, 979805, 979806]::bigint[] END THEN
+            ELSE ARRAY[979803, 979804, 979805, 979806]::bigint[] END) THEN
         RAISE EXCEPTION 'The upgrade did not remove the board of the team and only that';
     END IF;
     -- A running server may already have removed the erased copies, so only a copy that kept its words is wrong.

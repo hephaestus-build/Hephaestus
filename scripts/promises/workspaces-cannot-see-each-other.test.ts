@@ -159,17 +159,7 @@ void test("workspaces cannot see each other", async (t) => {
 			input,
 			first: { ...home.values, [kind]: foreign.values[kind] ?? "" },
 			second: { ...home.values, [kind]: unknownThings[kind] ?? "" },
-			valueOf: (values: Values, op: Operation, one: Input) => {
-				if (input.name === "trial.versionId") {
-					if (one.name === "trial.practiceSlug") {
-						return values.boardPractice;
-					}
-					if (one.name === "trial.itemId") {
-						return values.trialBoardItem;
-					}
-				}
-				return valueOf(values, op, one);
-			},
+			valueOf,
 		}));
 		t.diagnostic(`${pairs.length} inputs that name a thing`);
 		const { different, hidden } = await ask(pairs, actorOf(home));

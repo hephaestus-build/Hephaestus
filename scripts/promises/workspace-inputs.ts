@@ -198,7 +198,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		["practiceKey", "shared", "workflowVersionId"],
 	"A workspace runs one trial at a time, and no trial here ends.": [
 		"POST /practice-trials practiceVersionId",
-		"POST /practice-trials versionId",
 	],
 	"A workspace that has an owner takes no other one from an instance admin.": [
 		"POST /members/owner accountId",
