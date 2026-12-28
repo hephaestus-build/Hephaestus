@@ -27,13 +27,18 @@ afterEach(() => {
 /** The reads of the open review in this test. */
 let reads = 0;
 
-async function follow(linked = false) {
+async function follow(linked = false, codeHost = true) {
 	const { review, item } = ownItemTrace;
 	let state: "RUNNING" | "COMPLETE" | "lost" = "RUNNING";
 	let stepReads = 0;
 	server.use(
 		http.get("*/workspaces", () =>
-			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
+			HttpResponse.json([
+				workspaceListItem("acme", {
+					practicesEnabled: true,
+					providerType: codeHost ? "GITHUB" : undefined,
+				}),
+			]),
 		),
 		http.get("*/workspaces/acme/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
@@ -103,6 +108,11 @@ async function follow(linked = false) {
 		},
 	};
 }
+
+it("keeps code work tabs out of a linked review in a workspace without a code host", async () => {
+	await follow(true, false);
+	expect(screen.queryByRole("navigation", { name: "Work", exact: true })).toBeNull();
+});
 
 it("reads a running review again until it has ended, and never in a hidden tab", async () => {
 	const { finish } = await follow();

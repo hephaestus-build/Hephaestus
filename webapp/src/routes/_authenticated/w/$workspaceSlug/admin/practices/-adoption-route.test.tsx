@@ -63,7 +63,7 @@ const preview: Wire<PracticeAdoptionPreview> = {
 function createPracticeLink() {
 	const command = commandList({
 		workspaces: [{ displayName: "Acme", workspaceSlug: "acme" }],
-		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 		isAdmin: true,
 		isOwner: false,
 		isAppAdmin: false,

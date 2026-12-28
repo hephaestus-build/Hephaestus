@@ -193,6 +193,8 @@ export function WeeklyWorkSeries({
 									role="group"
 									aria-label={`${label} by week`}
 									title={`Scale 0–${formatNumber(peak)}`}
+									// The weekly table gives page tools one selector per week across all series.
+									data-agent-hidden=""
 								>
 									{counts.map(({ start, count }) => {
 										const date = new Date(start);

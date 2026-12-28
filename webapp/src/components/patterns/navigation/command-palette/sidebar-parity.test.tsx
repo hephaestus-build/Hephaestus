@@ -150,7 +150,7 @@ describe("the palette, the sidebar and the account menu", () => {
 			const commands = commandList({
 				...role,
 				workspaces: [workspace],
-				activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
+				activeWorkspace: { workspaceSlug: "acme", practicesEnabled, providerType: "GITHUB" },
 				returnTo: initialPath,
 			});
 			expect(new Set(await sidebarEntries("main", role, practicesEnabled))).toStrictEqual(
@@ -218,7 +218,7 @@ it("reaches every signed-in page from an entry, the account menu, or a named pla
 		isAppAdmin: true,
 		showConversation: true,
 		workspaces: [workspace],
-		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	});
 	expect(unreachedPages(commands)).toStrictEqual([]);
 });
@@ -250,7 +250,7 @@ describe("the palette's pages from data", () => {
 			commandList({
 				...role,
 				workspaces: [workspace],
-				activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
+				activeWorkspace: { workspaceSlug: "acme", practicesEnabled, providerType: "GITHUB" },
 			})
 				.filter(isPage)
 				.map(({ link }) => pathRouter.buildLocation(link).pathname),

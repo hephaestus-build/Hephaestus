@@ -191,10 +191,16 @@ export function AppSidebar({
 			</SidebarGroup>
 		);
 	} else if (activeWorkspace) {
-		const { workspaceSlug, practicesEnabled } = activeWorkspace;
+		const { workspaceSlug, practicesEnabled, providerType } = activeWorkspace;
 		sidebarContent = (
 			<WorkspaceEntries
-				entries={memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin })}
+				entries={memberEntries({
+					workspaceSlug,
+					practicesEnabled,
+					providerType,
+					showConversation,
+					isAdmin,
+				})}
 				adminEntries={isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined}
 				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
 			/>

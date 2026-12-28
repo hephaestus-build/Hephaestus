@@ -72,6 +72,7 @@ const WORKSPACE_ENTRIES = [
 	...memberEntries({
 		workspaceSlug: "acme",
 		practicesEnabled: true,
+		providerType: "GITHUB",
 		showConversation: true,
 		isAdmin: true,
 	}),

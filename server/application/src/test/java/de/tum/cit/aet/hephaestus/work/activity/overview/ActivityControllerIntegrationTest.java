@@ -2329,7 +2329,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .extracting(ActivityWorkEventDTO::kind)
                     .containsExactly(ActivityKind.ISSUE_OPENED);
             assertThat(first.nextCursor()).isNotBlank();
-            get("/work/" + allowed.getId() + "/events", uri -> uri.queryParam("cursor", first.nextCursor()))
+            get(
+                            "/work/" + allowed.getId() + "/events",
+                            uri -> uri.queryParam("cursor", Objects.requireNonNull(first.nextCursor())))
                     .isOk()
                     .expectBody(EVENT_PAGE)
                     .value(result -> {

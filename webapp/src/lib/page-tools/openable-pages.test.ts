@@ -14,7 +14,7 @@ function everything(overrides: Partial<CommandListInputs> = {}): Command[] {
 			{ workspaceSlug: "acme", displayName: "Acme" },
 			{ workspaceSlug: "beta", displayName: INJECTED },
 		],
-		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 		isAdmin: true,
 		isOwner: true,
 		isAppAdmin: true,

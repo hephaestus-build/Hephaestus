@@ -387,7 +387,11 @@ export function openablePageRoutes(): OpenablePage[] {
 		routeTree,
 		context: { queryClient: testQueryClient(), auth: undefined },
 	});
-	const activeWorkspace = { workspaceSlug: "acme", practicesEnabled: true };
+	const activeWorkspace = {
+		workspaceSlug: "acme",
+		practicesEnabled: true,
+		providerType: "GITHUB",
+	} as const;
 	const roles = [
 		{ isAdmin: true, isOwner: true, isAppAdmin: true },
 		{ isAdmin: false, isOwner: false, isAppAdmin: false },

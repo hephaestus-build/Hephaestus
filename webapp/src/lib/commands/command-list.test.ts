@@ -8,7 +8,7 @@ const globex = { displayName: "Globex", workspaceSlug: "globex" };
 
 const member: CommandListInputs = {
 	workspaces: [acme, globex],
-	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	isAdmin: false,
 	isOwner: false,
 	isAppAdmin: false,
@@ -161,7 +161,7 @@ describe("commandList", () => {
 	it("leaves out the practice pages when practices are off", () => {
 		const commands = commandList({
 			...member,
-			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
+			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false, providerType: "GITHUB" },
 			showConversation: false,
 		});
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
@@ -249,7 +249,7 @@ describe("commandList", () => {
 	it("gives no sequence to a page that the role does not see", () => {
 		const commands = commandList({
 			...member,
-			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
+			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false, providerType: "GITHUB" },
 			showConversation: false,
 		});
 		const ids = commands.filter((command) => command.shortcut).map((command) => command.id);

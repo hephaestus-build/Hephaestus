@@ -1,12 +1,14 @@
 import { linkOptions } from "@tanstack/react-router";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
+import { hasScmActivity } from "@/lib/provider/provider-terms";
 
 import type { NavigationEntry, NavigationPage } from "./navigation-entry";
 
 export interface MemberNavigation {
 	workspaceSlug: string;
 	practicesEnabled: WorkspaceListItem["practicesEnabled"];
+	providerType?: WorkspaceListItem["providerType"];
 	showConversation: boolean;
 	/** At least an admin of the workspace: the admin pages of Practices and People join their entries. */
 	isAdmin: boolean;
@@ -42,6 +44,7 @@ function sharedAdminPages(workspaceSlug: string) {
 export function memberEntries({
 	workspaceSlug,
 	practicesEnabled,
+	providerType,
 	showConversation,
 	isAdmin,
 }: MemberNavigation): NavigationEntry[] {
@@ -71,20 +74,24 @@ export function memberEntries({
 		id: "activity",
 		link: work,
 		pages: [
-			{
-				id: "activity",
-				tab: "Yours",
-				view: "yours",
-				link: linkOptions({ ...work, search: { view: "yours" } }),
-				keywords: ["your activity", "needs you", "my work", "contributions"],
-			},
-			{
-				id: "workspace-activity",
-				tab: "Workspace",
-				view: "workspace",
-				link: linkOptions({ ...work, search: { view: "workspace" } }),
-				keywords: ["workspace activity", "team activity", "contributions", "contributors"],
-			},
+			...(hasScmActivity(providerType)
+				? ([
+						{
+							id: "activity",
+							tab: "Yours",
+							view: "yours",
+							link: linkOptions({ ...work, search: { view: "yours" } }),
+							keywords: ["your activity", "needs you", "my work", "contributions"],
+						},
+						{
+							id: "workspace-activity",
+							tab: "Workspace",
+							view: "workspace",
+							link: linkOptions({ ...work, search: { view: "workspace" } }),
+							keywords: ["workspace activity", "team activity", "contributions", "contributors"],
+						},
+					] satisfies NavigationPage[])
+				: [{ id: "activity", link: work, keywords: ["my work"] }]),
 			{
 				id: "my-reviews",
 				tab: "Reviews of your work",

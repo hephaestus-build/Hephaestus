@@ -26,15 +26,27 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-work-tabs.ts",
-			"growthBytes": 1214,
+			"growthBytes": 6084,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
 			"reason": "The work tabs load the default-view reads on demand instead of making them part of the app entry."
 		},
 		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"growthBytes": 4726,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The shared sidebar base groups review overview dependencies into this route load, while the shared entry is smaller than the CI base."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
-			"growthBytes": 91438,
+			"growthBytes": 107036,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
 			"reason": "People combines the previous team directory with member administration and its bulk actions."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=loader",
+			"growthBytes": 1330,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The People route reads the roster and selects the directory view after the address opens."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId.tsx?tsr-split=component",

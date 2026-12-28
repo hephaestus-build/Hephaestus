@@ -3,6 +3,7 @@ import { HttpResponse, http } from "msw";
 import type {
 	AccountAiChoice,
 	ActivityCounts,
+	ActivitySummary,
 	ActivityWork,
 	ActivityWorkList,
 	ConsentStatus,
@@ -14,6 +15,7 @@ import type {
 	ProductFeedbackSharing,
 	SlackUserPreferences,
 	ActivityPersonDetail,
+	CursorPageDtoActivityWorkEvent,
 	ConnectionDetail,
 	ConnectionSummary,
 	ConnectionSyncStatus,
@@ -1153,6 +1155,25 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
 			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/summary", () =>
+			HttpResponse.json({
+				from: people.from,
+				to: people.to,
+				coverage: people.coverage,
+				total: {
+					breakdown,
+					comments: quiet.comments,
+					issuesOpened: quiet.issuesOpened,
+					pullRequestsMerged: quiet.pullRequestsMerged,
+					pullRequestsOpened: quiet.pullRequestsOpened,
+					pullRequestsReviewed: quiet.pullRequestsReviewed,
+				},
+				weeks: [],
+			} satisfies ActivitySummary),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/work/:workId/events", () =>
+			HttpResponse.json({ content: [] } satisfies CursorPageDtoActivityWorkEvent),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/work/list", () =>
 			HttpResponse.json(wholeRange(WORKSPACE_WORK_LOG)),

@@ -20,7 +20,7 @@ const member: CommandListInputs = {
 		{ displayName: "Acme", workspaceSlug: "acme" },
 		{ displayName: "Globex", workspaceSlug: "globex" },
 	],
-	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	isAdmin: false,
 	isOwner: false,
 	isAppAdmin: false,
@@ -136,7 +136,7 @@ export const MemberWithoutPracticeReviews = meta.story({
 		groups: shortcutSheet(
 			commandList({
 				...member,
-				activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
+				activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false, providerType: "GITHUB" },
 				showConversation: false,
 			}),
 		),
