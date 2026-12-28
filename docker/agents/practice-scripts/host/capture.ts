@@ -463,6 +463,9 @@ export async function openCapture(folder: string) {
 
 		return {
 			sources,
+			/** What `work.parts()` gives without a choice. The repository is what the change lives in, not the reviewed work. */
+			reviewed:
+				assigned === undefined ? sources.filter((source) => source !== TREE_SOURCE) : sources,
 			record,
 			async initial() {
 				const witnessText = witness === undefined ? undefined : await read(witness);

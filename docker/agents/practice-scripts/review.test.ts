@@ -415,14 +415,22 @@ void test("parts use the capture of every supported kind and split long files by
 				limits: [],
 				about: null,
 				workflow: "test",
-				sources: [{ kind: item.source, required: true }],
+				sources: [
+					item.source,
+					...(item.kind === "scm.pull_request" ? ["scm.repository.tree"] : []),
+				].map((kind) => ({ kind, required: true })),
 				models: ["strong"],
 			},
 			item.kind,
 			item.kind === "chat.thread" ? json.parse(JSON.parse(item.text)) : { path: item.path },
 			contextSize(25_000).part,
 		);
-		const shown = await scope.parts([item.source]);
+		assert.deepEqual(
+			scope.reviewed,
+			[item.source],
+			"the repository of a change is no part of the work",
+		);
+		const shown = await scope.parts(scope.reviewed);
 		const parts = scope.resolveParts(shown.parts.map(({ id }) => id));
 		assert.ok(
 			parts.flatMap(({ pieces }) => pieces).some(({ title }) => title === item.heading),

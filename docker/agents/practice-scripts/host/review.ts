@@ -420,7 +420,7 @@ export const runReview: RunReview = async (input, outside) => {
 							}
 							case "parts": {
 								const found = await scope.parts(
-									request.sources ?? scope.sources,
+									request.sources ?? scope.reviewed,
 									request.atMost,
 									message.signal,
 								);
