@@ -174,7 +174,7 @@ export interface ProblemCopy {
 	cause?: string;
 	/** What the reader does next. */
 	next: string;
-	/** Re-words a "We could not load X" title when the failure is not a load failure. */
+	/** Re-words a "Hephaestus could not load X" title when the failure is not a load failure. */
 	retitle?: (what: string) => string;
 }
 

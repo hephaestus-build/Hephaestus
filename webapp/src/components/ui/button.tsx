@@ -16,6 +16,8 @@ const FILLED_FOCUS =
 /** 44 px for a finger, drawn smaller. The invisible edge meets the one of a button 8 px away. */
 const TOUCH = "relative pointer-coarse:before:absolute";
 const TOUCH_36 = `${TOUCH} pointer-coarse:before:-inset-y-1 pointer-coarse:before:inset-x-0`;
+/** Only a button that stands alone: beside a neighbour the wide edge would take its press. */
+const TOUCH_24 = `${TOUCH} pointer-coarse:only:before:-inset-2.5`;
 const TOUCH_32 = `${TOUCH} pointer-coarse:before:-inset-y-1.5 pointer-coarse:before:inset-x-0`;
 
 // A table cell sizes its column from the smallest width of its content. A label that may break
@@ -45,7 +47,7 @@ const buttonVariants = cva(
 			},
 			size: {
 				default: `${TOUCH_36} min-h-9 gap-1.5 px-2.5 py-1 has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2`,
-				xs: "min-h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3",
+				xs: `${TOUCH_24} min-h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3`,
 				sm: `${TOUCH_32} min-h-8 gap-1 rounded-md px-2.5 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3.5`,
 				lg: "min-h-10 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3",
 				// A button that sits inside a sentence: no height, no padding box, and the type size inherited
@@ -54,8 +56,7 @@ const buttonVariants = cva(
 				// from `text-highlight` to the surrounding grey.
 				inline: "h-auto gap-1 rounded-sm p-0 text-[length:inherit] font-normal",
 				icon: `${TOUCH} size-9 pointer-coarse:before:-inset-1`,
-				"icon-xs":
-					"size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-md [&_svg:not([class*='size-'])]:size-3",
+				"icon-xs": `${TOUCH_24} size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-md [&_svg:not([class*='size-'])]:size-3`,
 				"icon-sm": `${TOUCH} size-8 rounded-md in-data-[slot=button-group]:rounded-md pointer-coarse:before:-inset-1.5`,
 				"icon-lg": "size-10",
 			},

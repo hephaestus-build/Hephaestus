@@ -46,7 +46,7 @@ it("runs a failed route again on retry and shows the page once it renders", asyn
 	);
 
 	const alert = await screen.findByRole("alert");
-	expect(alert.textContent).toContain("We could not load this page");
+	expect(alert.textContent).toContain("Hephaestus could not load this page");
 	// The page names no error detail: a message can carry data the reader should not see.
 	expect(document.body.textContent).not.toContain(error.message);
 
@@ -57,7 +57,7 @@ it("runs a failed route again on retry and shows the page once it renders", asyn
 	await vi.waitFor(() =>
 		expect(onCaughtError.mock.calls.length).toBeGreaterThan(caughtBeforeRetry),
 	);
-	expect(screen.getByRole("alert").textContent).toContain("We could not load this page");
+	expect(screen.getByRole("alert").textContent).toContain("Hephaestus could not load this page");
 
 	renderPage.mockReturnValue(<h1>Recovered page</h1>);
 	await userEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -161,6 +161,6 @@ it("offers a reload when a route's code cannot load", async () => {
 	expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	expect(document.body.textContent).not.toContain("members-1a2b3c");
 
-	await userEvent.click(screen.getByRole("button", { name: "Reload" }));
+	await userEvent.click(screen.getByRole("button", { name: "Reload page" }));
 	expect(reload).toHaveBeenCalledOnce();
 });
