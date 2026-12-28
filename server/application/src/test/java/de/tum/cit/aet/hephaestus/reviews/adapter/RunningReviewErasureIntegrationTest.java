@@ -343,10 +343,10 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
         long stranger = Objects.requireNonNull(data.member(workspace).getId());
-        erase(ErasedWork.THREADS.about(stranger), () -> {});
+        erase(ErasedWork.THREADS.about(stranger, null), () -> {});
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
-        erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId())), () -> {});
+        erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId()), null), () -> {});
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", true));
     }
 

@@ -444,21 +444,25 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
             choose(admin, choice);
             choose(person, choice);
             for (var trial : List.of(own, ofAnother, unattributed)) {
-                assertThat(trials.mayReadDetail(workspaceId, trial, admin))
+                var loaded = trials.get(workspaceId, trial, admin);
+                assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail())
                         .as(choice.name())
                         .isTrue();
                 // Neither another admin nor the person started this trial.
-                assertThat(trials.mayReadDetail(workspaceId, trial, person)).isFalse();
+                assertThat(catchThrowable(() -> trials.forClient(workspaceId, loaded, person)))
+                        .isInstanceOf(EntityNotFoundException.class);
             }
         }
         // A review of another origin is no trial.
         var request = admissions.pending(scenario, Instant.now(), admin);
-        assertThat(trials.mayReadDetail(workspaceId, request.review().getId(), admin))
-                .isFalse();
+        assertThat(catchThrowable(() -> trials.get(workspaceId, request.review().getId(), admin)))
+                .isInstanceOf(EntityNotFoundException.class);
         // The report stays after its source no longer shows the work.
         jdbc.update("UPDATE item SET removed_at = now() WHERE workspace_id = ?", workspaceId);
-        assertThat(trials.mayReadDetail(workspaceId, ofAnother, admin)).isTrue();
-        assertThat(trials.mayReadDetail(workspaceId, ofAnother, person)).isFalse();
+        var loaded = trials.get(workspaceId, ofAnother, admin);
+        assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail()).isTrue();
+        assertThat(catchThrowable(() -> trials.forClient(workspaceId, loaded, person)))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     private UUID pendingTrial(@Nullable Long developer) {
