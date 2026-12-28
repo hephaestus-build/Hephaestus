@@ -27,7 +27,7 @@ import { toUtcDayParam } from "@/lib/date-range-search";
 import type { Wire } from "@/lib/dates";
 import { itemKindLabel } from "@/lib/item-kinds";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
-import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import {
@@ -432,7 +432,12 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 							description: null,
 							icon: null,
 							shownToPeople: true,
-							catalogOrigin: catalogOrigin(),
+							catalogOrigin: {
+								state: "YOURS",
+								catalogSlug: null,
+								localEdits: [],
+								offeredDigest: null,
+							},
 							etag: '"1"',
 						}) satisfies Wire<PracticeGroup>,
 				),
@@ -448,7 +453,7 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 				reviews: course.reviews.length,
 				results: course.observations.length,
 				problems: course.observations.filter(({ problem }) => problem !== null).length,
-				feedback: course.feedback.filter(({ destination }) => destination === "ON_WORK").length,
+				feedback: 0,
 			}),
 		),
 
