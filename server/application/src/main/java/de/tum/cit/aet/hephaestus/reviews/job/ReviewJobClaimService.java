@@ -385,6 +385,16 @@ public class ReviewJobClaimService {
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (composing || assignments.readyToSeal(job, assigned))
                 return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);
+            var since = Objects.requireNonNullElse(job.getAdmittedAt(), job.getSubmittedAt());
+            if (blockReason != LlmBudgetBlockReason.NOT_CHOSEN
+                    && !Instant.now().isBefore(since.plus(runs.capacity().modelOutageWindow()))) {
+                if (retained) return claimToWithhold(job, fence, assigned, CompositionStop.DEADLINE);
+                job.fail(Instant.now());
+                stopMeasurement(job, ReviewStopReason.TIMED_OUT);
+                job.setErrorMessage("The review's waiting window ended.");
+                jobRepository.save(job);
+                return new TerminalClaim(job, ReviewJobStatus.FAILED);
+            }
             return holdOrCancelOverBudget(job, blockReason, budgetRoute);
         }
 

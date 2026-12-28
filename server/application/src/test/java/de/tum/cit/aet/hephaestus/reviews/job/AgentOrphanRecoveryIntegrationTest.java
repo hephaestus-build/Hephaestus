@@ -1729,18 +1729,22 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReviewEngines engines;
 
-    @Test
-    void shouldEndTheLostMeasurementOfAnotherEngineAtItsNextClaim() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndTheLostMeasurementOfAnotherEngine(boolean lastTry) throws Exception {
         UUID id = runningJobOwnedBy("dead", Instant.now(), 0);
         var job = jobRepository.findById(id).orElseThrow();
         jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", job.getReviewId());
-        spentBeforeItWasLost(id, 2);
+        int limit = agentRuns.capacity().reviewRetries();
+        spentBeforeItWasLost(id, lastTry ? limit : Math.max(0, limit - 1));
         markForSwitch();
         assertThat(engineOf(id)).isEqualTo("before-steps");
         expireLeasesOf("dead");
         reaper.reap();
-        fastForwardAvailableAt(id);
-        offerToDifferentEngine(id);
+        if (!lastTry) {
+            fastForwardAvailableAt(id);
+            offerToDifferentEngine(id);
+        }
         assertEngineStop(id);
         settle();
         assertThat(usageCalls(id))

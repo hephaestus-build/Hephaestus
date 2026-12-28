@@ -3084,6 +3084,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
         assertThat(jobs.findById(job.getId()).orElseThrow().getEvidenceCopyId()).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_evidence_copy WHERE workspace_id=? AND job_id=?",
+                        Long.class,
+                        job.getWorkspaceId(),
+                        job.getId()))
+                .isZero();
     }
 
     @Test
@@ -3097,6 +3103,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(stopped.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         assertThat(stopped.getEvidenceCopyId()).isNull();
         assertThat(stopped.getExecutionStartedAt()).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_evidence_copy WHERE workspace_id=? AND job_id=?",
+                        Long.class,
+                        job.getWorkspaceId(),
+                        job.getId()))
+                .isZero();
     }
 
     /** The workspace has a ready review model, but the AI choice of a person of the job keeps every one from it. */

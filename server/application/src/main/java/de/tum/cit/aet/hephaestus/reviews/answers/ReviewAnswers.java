@@ -678,10 +678,14 @@ public class ReviewAnswers {
         }
 
         void checkAuthor(List<EvidenceCitation> citations, Set<String> errors) {
-            Long person = assignment.developerId();
-            if (person == null) return;
-            List<EvidenceCitation> first = citations.isEmpty() ? List.of() : List.of(citations.getFirst());
             String item = assignment.item().kind().value();
+            if (!item.equals("chat.thread") && !item.equals("scm.pull_request_review")) return;
+            Long person = assignment.developerId();
+            if (person == null) {
+                errors.add("Put a quote by the person under review first.");
+                return;
+            }
+            List<EvidenceCitation> first = citations.isEmpty() ? List.of() : List.of(citations.getFirst());
             if (item.equals("chat.thread")
                     && !authored(first, THREAD, "/messages/\\d+", "accountId", person.toString()))
                 errors.add("Put a turn by the participant under review first.");

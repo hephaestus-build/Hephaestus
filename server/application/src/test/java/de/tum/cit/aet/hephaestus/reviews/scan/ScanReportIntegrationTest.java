@@ -756,11 +756,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         var result = data.result(scenario, earlier);
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        var kept = data.result(scenario, scan);
         long workspace = scan.getWorkspaceId();
         jdbcTemplate.update(
-                "UPDATE review SET engine_build='another-build' WHERE workspace_id=? AND id=?",
-                workspace,
-                scan.getId());
+                "UPDATE review SET engine_build='before-steps' WHERE workspace_id=? AND id=?", workspace, scan.getId());
         assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(workspace, scan.getId()));
         assertThat(store.reuse(
                         workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), result.getItemId())))
@@ -772,6 +771,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         assertThat(end(scan)).isEqualTo("CANCELLED ENGINE_CHANGED");
         verifyNoInteractions(files, affordable);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM result WHERE workspace_id=? AND review_id=?",
+                        UUID.class,
+                        workspace,
+                        scan.getId()))
+                .containsExactly(kept.getId());
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT count(*) FROM review_job WHERE workspace_id=? AND review_id=?",
                         Long.class,
