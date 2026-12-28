@@ -109,7 +109,7 @@ it("keeps the result counts and case links the same from the workspace list to t
 	);
 	expect(periods).toHaveLength(2);
 	expect(periods[0]?.getAttribute("href")).toBe(href);
-	const totals = screen.getAllByRole("link", { name: /^(8 results|1 feedback)$/u });
+	const totals = screen.getAllByRole("link", { name: /^(?:8 results|1 feedback)$/u });
 	expect(
 		totals.map((total) => total.getAttribute("href")?.includes("utcDates=true")),
 	).toStrictEqual([true, true, true, true]);
