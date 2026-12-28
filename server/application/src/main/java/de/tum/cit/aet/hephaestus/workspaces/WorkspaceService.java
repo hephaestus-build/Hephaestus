@@ -120,7 +120,7 @@ public class WorkspaceService {
     private long ownerAccount(@Nullable Long ownerUserId) {
         if (ownerUserId == null) {
             throw new IllegalStateException("We could not create this workspace because your account has no connected"
-                    + " GitHub or GitLab account. Connect one in User settings, then try"
+                    + " GitHub or GitLab account. Connect one in Your settings, then try"
                     + " again.");
         }
         return workspaceMembershipService.accountIdForUser(ownerUserId);

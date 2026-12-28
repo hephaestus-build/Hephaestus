@@ -670,7 +670,7 @@ class LlmProxyService {
                     return refusals.of(
                             spendingRefusal,
                             held.refusal,
-                            "The installation budget blocked this test. Check AI usage.");
+                            "The installation budget blocked this test. Check AI models → Usage and budget.");
                 accounting.refused(held.refusal);
                 return errors.providerError(
                         spendingRefusal,

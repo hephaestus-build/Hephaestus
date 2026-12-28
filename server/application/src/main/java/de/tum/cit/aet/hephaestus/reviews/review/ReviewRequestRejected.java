@@ -104,7 +104,7 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         return new ReviewRequestRejected(
                 Reason.BUDGET_UNAVAILABLE,
                 "This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why,"
-                        + " and how to resume, under AI usage.");
+                        + " and how to resume, under AI models → Usage and budget.");
     }
 
     static ReviewRequestRejected held(ReviewRequestReason reason) {

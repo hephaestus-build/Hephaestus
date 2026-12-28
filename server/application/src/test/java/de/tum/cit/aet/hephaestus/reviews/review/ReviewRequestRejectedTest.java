@@ -95,7 +95,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
         assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(rejected.getBody().getDetail())
                 .isEqualTo("This workspace’s monthly AI budget does not allow another review now. A workspace admin"
-                        + " can see why, and how to resume, under AI usage.");
+                        + " can see why, and how to resume, under AI models → Usage and budget.");
         // A rate-limit 429 says when to try again; a spent budget is not a wait the client can count down.
         assertThat(rejected.getBody().getProperties()).isNullOrEmpty();
         assertThat(rejected.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER))
