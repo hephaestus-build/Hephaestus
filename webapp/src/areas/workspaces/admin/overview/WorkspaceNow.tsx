@@ -36,6 +36,12 @@ function stateOf(running: boolean, hold?: string): QueueItemState {
 	return hold === "BUDGET" ? "held" : "waiting";
 }
 
+function testStatus(test: ActiveComparison["tests"][number]) {
+	if (test.state === "QUEUED") {
+		return delayLabel(test.hold) ?? "waiting";
+	}
+	return test.state === "COMPLETE" ? "completed" : test.state.toLowerCase();
+}
 const lanes = [
 	{ state: "running", query: "RUNNING", label: "running", Icon: Spinner },
 	{ state: "waiting", query: "WAITING", label: "waiting", Icon: ClockIcon },
@@ -47,8 +53,8 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 	const reviews = queue.status === "ready" ? queue.queue : undefined;
 	const activity = mentoring.status === "ready" ? mentoring.activity : undefined;
 	const tests = comparisons.status === "ready" ? comparisons.comparisons : undefined;
-	const visible = [
-		...(reviews?.head.map((item) => ({
+	const visible =
+		reviews?.head.map((item) => ({
 			state: queueItemState(item),
 			row: (
 				<WorkspaceRunRow
@@ -58,8 +64,7 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 					openReview={(id) => <DetailStackLink entry={reviewLevel(id)} single />}
 				/>
 			),
-		})) ?? []),
-	];
+		})) ?? [];
 	const other = [
 		...(activity?.active.map((run, i) => {
 			const state = stateOf(run.state === "LEASED", run.hold);
@@ -107,12 +112,7 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 										className="flex flex-wrap items-baseline gap-x-2"
 									>
 										<span>
-											Test {i + 1} ·{" "}
-											{test.state === "COMPLETE"
-												? "completed"
-												: test.state === "QUEUED"
-													? (delayLabel(test.hold) ?? "waiting")
-													: test.state.toLowerCase()}
+											Test {i + 1} · {testStatus(test)}
 										</span>
 										<RunFacts run={test} />
 									</li>
@@ -131,26 +131,23 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 	const groups = lanes
 		.map(({ state, query, label, Icon }) => {
 			const listed = rows.filter((row) => row.state === state);
-			const reviewCount = reviews ? (state === "held" ? reviews.heldForBudget : reviews[state]) : 0;
+			const reviewCount = (state === "held" ? reviews?.heldForBudget : reviews?.[state]) ?? 0;
 			const more = Math.max(0, reviewCount - visible.filter((row) => row.state === state).length);
 			const total = listed.length + more;
 			return { state, query, label, Icon, listed, reviewCount, more, total };
 		})
 		.filter((g) => g.total > 0);
 	const idle = reviews && activity && tests && groups.length === 0;
-	const finished =
-		reviews &&
-		(reviews.finishedLastHour > 0 || reviews.waiting > 0
-			? reviews.finishedLastHour
-			: reviews.finishedLastDay);
+	const recentHour = reviews !== undefined && (reviews.finishedLastHour > 0 || waitsLong(reviews));
+	const finished = recentHour ? reviews.finishedLastHour : reviews?.finishedLastDay;
 	return (
 		<Section
 			title="Now"
 			actions={
-				reviews && finished !== undefined && (finished > 0 || reviews.waiting > 0) ? (
+				finished !== undefined && (finished > 0 || recentHour) ? (
 					<span className="text-sm text-muted-foreground tabular-nums">
 						{finished} {finished === 1 ? "review" : "reviews"} finished in the last{" "}
-						{reviews.finishedLastHour > 0 || reviews.waiting > 0 ? "hour" : "24 hours"}
+						{recentHour ? "hour" : "24 hours"}
 					</span>
 				) : undefined
 			}
@@ -177,14 +174,17 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 									{total} {label}
 								</h3>
 								{state === "waiting" && oldest !== undefined && reviews && (
-									<span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+									<span className="inline-flex items-center gap-1 text-xs text-muted-foreground @4xl:text-balance">
 										{waitsLong(reviews) && (
 											<>
 												<TriangleAlertIcon aria-hidden className="size-3.5 text-warning" />
 												<span className="sr-only">Long wait. </span>
 											</>
 										)}
-										Oldest review wait {durationText(oldest)}
+										<span>
+											Oldest review wait{" "}
+											<span className="whitespace-nowrap">{durationText(oldest)}</span>
+										</span>
 									</span>
 								)}
 								{state === "held" && (
@@ -199,7 +199,7 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 							</div>
 							<div className="min-w-0">
 								{listed.length > 0 && (
-									<ul aria-label={label + " operations"} className="divide-y divide-border/60">
+									<ul aria-label={`${label} operations`} className="divide-y divide-border/60">
 										{listed.map(({ row }) => row)}
 									</ul>
 								)}
@@ -214,8 +214,7 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 											/>
 										}
 									>
-										View {reviewCount === 1 ? "1 review" : "all " + reviewCount + " reviews"}{" "}
-										{label}
+										View {reviewCount === 1 ? "1 review" : `all ${reviewCount} reviews`} {label}
 									</InlineLink>
 								)}
 							</div>

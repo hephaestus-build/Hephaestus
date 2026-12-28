@@ -69,7 +69,7 @@ export function WorkspaceRunRow({
 			asOf={queue.asOf}
 			reason={reason}
 			progress={
-				progress &&
+				progress !== undefined &&
 				item.progress && (
 					<div className="flex items-center gap-2 text-xs text-muted-foreground">
 						<Meter
@@ -128,6 +128,13 @@ export function RunFacts({
 	);
 }
 
+function elapsedTime(since: Date, asOf: Date) {
+	const seconds = Math.max(0, Math.floor((asOf.getTime() - since.getTime()) / 1000));
+	if (seconds >= 60 && seconds < 600 && seconds % 60 !== 0) {
+		return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+	}
+	return durationText(seconds);
+}
 export function RunRow({
 	kind,
 	subject,
@@ -149,15 +156,11 @@ export function RunRow({
 	asOf: Date;
 	details: ReactNode;
 }) {
-	const Icon =
-		kind === "Calibration"
-			? FlaskConicalIcon
-			: kind.startsWith("Mentor")
-				? MessagesSquareIcon
-				: ClipboardCheckIcon;
+	const WorkIcon = kind.startsWith("Mentor") ? MessagesSquareIcon : ClipboardCheckIcon;
+	const Icon = kind === "Calibration" ? FlaskConicalIcon : WorkIcon;
 	const started = since.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 	return (
-		<li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_minmax(0,0.64fr)_5rem] @3xl:items-center">
+		<li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_minmax(0,0.64fr)_6rem] @3xl:items-center">
 			<div className="min-w-0 space-y-1">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
 					<span className="inline-flex items-center gap-1.5 font-medium">
@@ -176,10 +179,10 @@ export function RunRow({
 			<time
 				dateTime={since.toISOString()}
 				title={started}
-				className="col-start-2 row-start-1 text-right text-sm tabular-nums @3xl:col-start-3"
+				className="col-start-2 row-start-1 text-right text-sm whitespace-nowrap tabular-nums @3xl:col-start-3"
 			>
 				<span className="sr-only">{state} for </span>
-				{durationText(Math.max(0, asOf.getTime() - since.getTime()) / 1000)}
+				{elapsedTime(since, asOf)}
 			</time>
 		</li>
 	);

@@ -23,7 +23,6 @@ const meta = preview.meta({
 				active: [],
 				turns: 0,
 				knownParticipants: 0,
-				calibration: [],
 				testDays: [],
 				days: [],
 			},
@@ -53,6 +52,12 @@ export const InProgress = meta.story({
 								avatarUrl: null,
 							},
 						],
+						progress: {
+							practicesEnded: 2,
+							practicesTotal: 5,
+							continuing: false,
+							stage: "CHECKING",
+						},
 						attempt: 2,
 						models: "GPT-4o",
 						tokens: 8814,
@@ -91,7 +96,6 @@ export const InProgress = meta.story({
 				asOf,
 				turns: 1,
 				knownParticipants: 1,
-				calibration: [],
 				testDays: [],
 				days: [
 					{
@@ -121,17 +125,17 @@ export const InProgress = meta.story({
 			comparisons: [
 				{
 					comparisonId: "saved",
-					startedAt: new Date(asOf.getTime() - 81000),
+					startedAt: new Date(asOf.getTime() - 81_000),
 					running: true,
 					tests: [
 						{
-							startedAt: new Date(asOf.getTime() - 81000),
+							startedAt: new Date(asOf.getTime() - 81_000),
 							state: "COMPLETE",
 							models: "GPT-4o",
 							tokens: 3491,
 						},
 						{
-							startedAt: new Date(asOf.getTime() - 81000),
+							startedAt: new Date(asOf.getTime() - 81_000),
 							state: "RUNNING",
 							attempt: 1,
 							models: "GPT-4o mini",
@@ -143,8 +147,13 @@ export const InProgress = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Ada Lovelace", { exact: false })).toBeVisible();
+		await expect(canvas.getByRole("meter", { name: "Practices finished" })).toHaveAttribute(
+			"aria-valuenow",
+			"2",
+		);
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
+		await expect(canvas.getByText("1 min 21 s")).toBeVisible();
 		await expect(canvas.getByText("Test 2 · running")).toBeVisible();
 		await expect(canvas.getByText("Test 1 · completed")).toBeVisible();
 	},
