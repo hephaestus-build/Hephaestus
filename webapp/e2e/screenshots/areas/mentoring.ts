@@ -695,6 +695,26 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			),
 		),
 		http.get(`${base}/connections/catalog`, () => HttpResponse.json(integrations)),
+		http.get(`${base}/members`, ({ request }) => {
+			const url = new URL(request.url);
+			// The plan picker reads the directory in pages of 100.
+			if (url.searchParams.get("size") !== "100") {
+				return;
+			}
+			const people = orbitCourse.people.map((person) =>
+				ownMembership(person.id === story.people.theo.id ? "OWNER" : "MEMBER", {
+					account: {
+						id: String(person.id),
+						status: "ACTIVE",
+						displayName: person.name,
+						identities: [{ provider: "GITHUB", login: person.login, displayName: person.name }],
+					},
+				}),
+			);
+			return canReadDelivery
+				? HttpResponse.json(pageOf(people, url))
+				: new HttpResponse(null, { status: 403 });
+		}),
 		http.get(`${base}/admin/mentoring-plans`, () =>
 			canReadDelivery ? HttpResponse.json(plans) : new HttpResponse(null, { status: 403 }),
 		),
