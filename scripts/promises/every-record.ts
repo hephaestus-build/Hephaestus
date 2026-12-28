@@ -55,7 +55,7 @@ const GITLAB = "https://gitlab.invalid";
  * tests start some too. A person may ask for 10 in an hour, and each try counts, so few tries leave enough for the
  * requests that follow.
  */
-export async function startSync(
+async function startSync(
 	person: Person,
 	{ slug, connectionId }: Pick<TeamWorkspace, "slug" | "connectionId">,
 ) {

@@ -677,15 +677,13 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/conversation/entries`, () =>
 		HttpResponse.json(entries, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
 	),
-	// Open streams with no events: each screen shows one moment. The long retry keeps the browser
+	// An open stream with no events: each screen shows one moment. The long retry keeps the browser
 	// from reconnecting, and from showing that live updates paused, while it captures.
-	...[`${ws}/conversation/events`, `${ws}/sync/events`].map((stream) =>
-		http.get(
-			stream,
-			() =>
-				new HttpResponse("retry: 3600000\n\n", {
-					headers: { "Content-Type": "text/event-stream" },
-				}),
-		),
+	http.get(
+		`${ws}/conversation/events`,
+		() =>
+			new HttpResponse("retry: 3600000\n\n", {
+				headers: { "Content-Type": "text/event-stream" },
+			}),
 	),
 ];

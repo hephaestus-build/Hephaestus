@@ -364,7 +364,7 @@ An asynchronous listener or durable job is separate work; it does not inherit th
 Its existing natural keys, state transitions or delivery protocol own its idempotency.
 The inbox fence covers Spring write transactions on the dispatch thread. It does not cover autocommit writes or another thread.
 Provider handlers must delegate database writes to transactional services and must not send raw inbox envelopes to async jobs.
-Architecture guards both boundaries. `CommitEnrichmentEventListener`, `SyncPushService` and Modulith jobs are separate work.
+Architecture guards both boundaries. `CommitEnrichmentEventListener` and Modulith jobs are separate work.
 Their person-data contracts are recorded in the [personal-data map](/admin/dsms/personal-data-map).
 Do not carry an inbox step into a later job by thread-local context.
 
@@ -376,7 +376,7 @@ Do not carry an inbox step into a later job by thread-local context.
 | `ActivityEventListener` | Its `BEFORE_COMMIT` methods write the act in the publisher's transaction and inbox step. A failed write rolls both back. The inbox or the sync then handles it as a change that was not stored. A missing workspace, a repository that the workspace does not follow and an erased person get no act and no failure. `onCommitAuthorsReconciled` is async work with no inbox scope. It sets the author of recorded commits. |
 | `CommitEnrichmentEventListener` | Async work has no inbox scope. It reads [commit metadata](./sync-lifecycle.mdx#github-commit-metadata). The next repository sync retries a missed read. |
 | `ConnectionUpkeep.onActivated`, `SlackDataSyncScheduler` and `WorkspaceActivationService.onResumed` | Check webhooks or start a sync after commit. Scheduled checks and syncs cover a missed change. |
-| `ConnectionActivityRecorder` and `SyncPushService` | Invalidate local lookups or send UI refresh hints after commit. These effects do not write provider state. |
+| `ConnectionActivityRecorder` | Invalidates local lookups after commit. This effect does not write provider state. |
 | `ActivityScmMirrorErasureListener` and `ItemEventEvidenceErasure` | Synchronous erasure joins its publisher's transaction. Repeated scoped deletes or evidence removal retain the erased state. |
 
 Startup listeners and scheduled sweepers do not claim provider events.

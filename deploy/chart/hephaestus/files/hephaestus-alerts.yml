@@ -6,14 +6,6 @@ groups:
   # The application's own metrics, from the management listener of each runtime role.
   - name: hephaestus
     rules:
-      - alert: HephaestusSyncNotificationsFailing
-        expr: sum(increase(integration_sync_push_messages_total{job="hephaestus",outcome="failure"}[15m])) > 0
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: Sync notification delivery is failing; clients fall back to REST polling
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewStreamsFailing
         expr: >-
           sum(increase(practice_review_stream_wakes_total{job="hephaestus",outcome="failed"}[15m])) > 0

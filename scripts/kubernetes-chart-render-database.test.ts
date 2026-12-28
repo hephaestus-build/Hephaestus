@@ -1212,11 +1212,11 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 	const monitor = Number(monitorLimit);
 	const defaults = [prepared, operator, reviews, { sandbox: { enabled: true } }];
 	for (const { layers, expectedPool, expectedRequired, expectedMaximum } of [
-		{ layers: base, expectedPool: 42, expectedRequired: 110, expectedMaximum: 120 },
+		{ layers: base, expectedPool: 42, expectedRequired: 112, expectedMaximum: 120 },
 		{
 			layers: [...base, { server: { inboxClaimers: 12 } }],
 			expectedPool: 46,
-			expectedRequired: 118,
+			expectedRequired: 120,
 			expectedMaximum: 120,
 		},
 		{
@@ -1230,7 +1230,7 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 				},
 			],
 			expectedPool: 51,
-			expectedRequired: 128,
+			expectedRequired: 130,
 			expectedMaximum: 140,
 		},
 		{
@@ -1239,10 +1239,10 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 				{ server: { replicas: 2 }, sandbox: { budget: { cpu: "8", memory: "32Gi" } } },
 			],
 			expectedPool: 42,
-			expectedRequired: 204,
+			expectedRequired: 208,
 			expectedMaximum: 220,
 		},
-		{ layers: defaults, expectedPool: 48, expectedRequired: 228, expectedMaximum: 240 },
+		{ layers: defaults, expectedPool: 48, expectedRequired: 232, expectedMaximum: 240 },
 	]) {
 		const result = render(layers);
 		assert.ok(result.ok, result.stderr);
@@ -1268,7 +1268,7 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 		const backupSessions = 2;
 		const probeAndSetupSessions = 3;
 		const ordinary =
-			peakServers * (pool + 5) +
+			peakServers * (pool + 6) +
 			Number(envValue(migration, "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE")) +
 			monitor +
 			backupSessions +

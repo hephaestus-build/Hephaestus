@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
 import {
@@ -11,7 +11,6 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
-import { SyncLivenessProvider } from "@/areas/connections/hooks/use-sync-liveness";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { server } from "@/mocks/server";
@@ -27,15 +26,13 @@ vi.mock("@/lib/toast", () => ({
 	toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
-function renderContainer({ livePushUnavailable = false } = {}) {
+function renderContainer() {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
 	const { unmount } = render(
 		<QueryClientProvider client={queryClient}>
-			<SyncLivenessProvider livePushUnavailable={livePushUnavailable}>
-				<OutlineIntegrationTestContainer />
-			</SyncLivenessProvider>
+			<OutlineIntegrationTestContainer />
 		</QueryClientProvider>,
 	);
 	return { queryClient, unmount };
@@ -698,55 +695,6 @@ describe("Outline integration — a server at a new address", () => {
 	});
 });
 
-describe("Outline integration — with live push down, polling keeps a running sync honest", () => {
-	beforeEach(() => {
-		vi.useFakeTimers();
-	});
-	afterEach(() => {
-		vi.useRealTimers();
-	});
-
-	// With the SSE stream down, polling is the freshness channel and must be fast: the 5s poll clears
-	// a running job that has since settled. Polling doesn't halt at settle — it drops to the 60s idle
-	// cadence — so this asserts the running state clears, not that refetching stops. Fake timers keep
-	// it deterministic and off the wall clock.
-	it("clears a settled job on the fast 5s poll while the live stream is down", async () => {
-		const collectionsRef = { current: [engineering] as unknown[] };
-		let statusReads = 0;
-		useConnectedHandlers(collectionsRef);
-		const SYNC_STATUS = "*/workspaces/demo/connections/7/sync";
-		server.use(
-			http.get(
-				SYNC_STATUS,
-				() => {
-					statusReads += 1;
-					return HttpResponse.json({ ...healthyStatus, activeJob: runningJob });
-				},
-				{ once: true },
-			),
-			http.get(SYNC_STATUS, () => {
-				statusReads += 1;
-				return HttpResponse.json({ ...healthyStatus, activeJob: undefined });
-			}),
-		);
-
-		renderContainer({ livePushUnavailable: true });
-
-		// Flush the mount fetches: the shared header's WorkspaceActiveJobProgress narrates the running reconcile.
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(50);
-		});
-		screen.getByText(/reconciliation running/iu);
-
-		// No user interaction, no invalidation — only the 5s refetchInterval can clear this.
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(5000);
-		});
-		expect(screen.queryByText(/reconciliation running/iu)).toBeNull();
-		expect(statusReads).toBeGreaterThanOrEqual(2);
-	});
-});
-
 /**
  * The shared `WorkspaceSyncResourcesTable`, driven by the one hook. Rendered on its own here because it and
  * the management card name the same collection — the count and freshness are printed once, by
@@ -765,9 +713,7 @@ function renderLedger() {
 	});
 	return render(
 		<QueryClientProvider client={queryClient}>
-			<SyncLivenessProvider livePushUnavailable={false}>
-				<LedgerContainer />
-			</SyncLivenessProvider>
+			<LedgerContainer />
 		</QueryClientProvider>,
 	);
 }

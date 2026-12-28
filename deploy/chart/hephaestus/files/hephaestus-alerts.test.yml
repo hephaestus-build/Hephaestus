@@ -5942,26 +5942,6 @@ tests:
         alertname: HephaestusEmailNotSent
         exp_alerts: []
 
-  - name: sync notification failures fire but successful routing stays quiet
-    interval: 1m
-    input_series:
-      - series: 'integration_sync_push_messages_total{job="hephaestus",transport="postgres_publish",outcome="failure"}'
-        values: "0 0 1 1 1 1 1 1 1 1 1"
-      - series: 'integration_sync_push_messages_total{job="hephaestus",transport="postgres_receive",outcome="success"}'
-        values: "0+10x10"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusSyncNotificationsFailing
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusSyncNotificationsFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Sync notification delivery is failing; clients fall back to REST polling
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: a lost review listener fires beside healthy checks
     interval: 1m
     input_series:
