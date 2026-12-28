@@ -102,7 +102,8 @@ export interface Failure {
 export interface Call {
 	/**
 	 * SHA-256 of `input`, the workflow that calls, the branch, and how many equal inputs this branch asked before. A branch
-	 * does one thing after another, so the key does not depend on who was faster.
+	 * does one thing after another, so the key does not depend on who was faster. Below review.ts the branch is the slug of
+	 * the practice, so it does not depend on which others are still open.
 	 */
 	key: string;
 	/**
