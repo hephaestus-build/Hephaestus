@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
@@ -21,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.ResourceAccessException;
 
 /** When a new attempt goes on with the copy of an earlier one: each check alone sends it to a new capture. */
@@ -55,12 +59,14 @@ class KeptCopiesTest extends BaseUnitTest {
     private final AttemptInputs inputs = mock(AttemptInputs.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final PersonAiChoices choices = mock(PersonAiChoices.class);
+    private final ReviewStepQuery journal = mock(ReviewStepQuery.class);
     private final KeptCopies kept = new KeptCopies(
             receipts,
             inputs,
             assignments,
             choices,
             RuntimeReviewTestData.models(WORK_SECONDS),
+            journal,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final ReviewJob job = RuntimeReviewTestData.job();
@@ -78,6 +84,18 @@ class KeptCopiesTest extends BaseUnitTest {
     void shouldGoOnWithTheCopyWhenEveryOpenPracticeMayStillBeCheckedOnIt() {
         assertThat(kept.usable(job, List.of(open)))
                 .hasValueSatisfying(found -> assertThat(found.inputs()).isEqualTo(captured));
+    }
+
+    @Test
+    void shouldKeepTheJournalAnswersCopyBeforeAnyPracticeHasSaved() {
+        var copy = receipts.currentCopy(job).orElseThrow();
+        ReflectionTestUtils.setField(job, "evidenceCopyId", copy.id());
+        when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), copy.id()))
+                .thenReturn(true);
+
+        assertThat(kept.usable(job, List.of(open))).isPresent();
+
+        verify(assignments, never()).syncSources(any(), anyString());
     }
 
     /** The recorded files go at the expiry, and until its last upload the attempt can need them on another server. */

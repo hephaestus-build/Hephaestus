@@ -33,11 +33,13 @@ public final class ReviewAnswerFixtures {
 
     /** Reads written out in a capture fixture become the host's whole-source observations. */
     public static PracticeAnswer result(String practice, JsonNode fixture) {
-        var reads = new LinkedHashMap<String, Answer.Read>();
+        var reads = new LinkedHashMap<String, Answer.SourceRead>();
         var coverage = fixture.path("coverage");
         if (coverage.path("complete").asBoolean(false))
             coverage.path("receipts")
-                    .forEach(receipt -> reads.put(receipt.path("sourceKind").asString(), Answer.Read.WHOLE));
+                    .forEach(receipt -> reads.put(
+                            receipt.path("sourceKind").asString(),
+                            new Answer.SourceRead(Answer.Read.WHOLE, null, null, null)));
         var outcome = fixture.path("outcome").asString();
         var result = JSON.createObjectNode()
                 .put("outcome", outcome)
@@ -49,8 +51,6 @@ public final class ReviewAnswerFixtures {
                         .put("what", problem.path("summary").asString())
                         .put("why", problem.path("explanation").asString())
                         .put("severity", problem.path("severity").asString());
-                if (problem.hasNonNull("nextStep"))
-                    value.put("next", problem.path("nextStep").asString());
                 value.set("evidence", evidence(problem.path("citations"), coverage, reads));
             });
         } else {
@@ -69,7 +69,7 @@ public final class ReviewAnswerFixtures {
                 practice, new Answer.End(JSON.treeToValue(result, Answer.Result.class), Map.copyOf(reads), null));
     }
 
-    private static JsonNode evidence(JsonNode citations, JsonNode coverage, Map<String, Answer.Read> read) {
+    private static JsonNode evidence(JsonNode citations, JsonNode coverage, Map<String, Answer.SourceRead> read) {
         var values = JSON.createArrayNode();
         citations.forEach(citation -> {
             var value = values.addObject()
@@ -79,7 +79,9 @@ public final class ReviewAnswerFixtures {
                 value.put("line", citation.path("startLine").asInt());
             if ("OLD".equals(citation.path("side").asString())) value.put("removed", true);
             if (coverage.path("complete").asBoolean(false))
-                read.putIfAbsent(citation.path("sourceKind").asString(), Answer.Read.WHOLE);
+                read.putIfAbsent(
+                        citation.path("sourceKind").asString(),
+                        new Answer.SourceRead(Answer.Read.WHOLE, null, null, null));
         });
         return values;
     }

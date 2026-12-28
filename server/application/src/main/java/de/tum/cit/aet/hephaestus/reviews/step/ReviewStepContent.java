@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-final class ReviewStepContent {
+public final class ReviewStepContent {
     private ReviewStepContent() {}
 
     static JsonNode masked(JsonNode value) {
@@ -31,6 +31,16 @@ final class ReviewStepContent {
                 .forEach(cp -> valid.appendCodePoint(
                         cp == 0 || (cp >= Character.MIN_SURROGATE && cp <= Character.MAX_SURROGATE) ? 0xFFFD : cp));
         return valid.toString();
+    }
+
+    public static boolean isPlace(JsonNode value) {
+        return value.isObject()
+                && value.path("source").isString()
+                && value.path("path").isString()
+                && value.path("line").isIntegralNumber()
+                && value.path("endLine").isIntegralNumber()
+                && value.path("added").isBoolean()
+                && value.path("quote").isString();
     }
 
     static int bytes(String text) {

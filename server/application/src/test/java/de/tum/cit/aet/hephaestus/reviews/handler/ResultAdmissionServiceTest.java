@@ -666,7 +666,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         ReviewOrigin.EVENT,
                         original.rolloutRevision(),
                         original.practices(),
-                        List.of(),
                         UUID.randomUUID(),
                         deadline);
         when(assignments.review(job)).thenReturn(review);

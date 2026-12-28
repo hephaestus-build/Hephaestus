@@ -116,9 +116,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     private ReviewAdmissionData admissions;
 
     @Autowired
-    private ResultAdmissionService admission;
-
-    @Autowired
     private CompositionAdmissions compositionAdmissions;
 
     @Autowired

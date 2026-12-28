@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
@@ -140,6 +141,15 @@ public class ReviewAttemptPreparation {
                 new ResultAdmissionService.AdmissionIdentity(
                         jobId, fence.workspaceId(), job.getAttempt(), fence.runId()),
                 false);
+        var stop = job.getConfigSnapshot().get(ReviewJob.MEASUREMENT_STOP);
+        if (stop != null && stop.isString()) {
+            admission.finishInterrupted(
+                    new ResultAdmissionService.AdmissionIdentity(
+                            jobId, fence.workspaceId(), job.getAttempt(), fence.runId()),
+                    ReviewStopReason.valueOf(stop.asString()));
+            boolean staged = admission.admittedResults(owned(jobId, fence));
+            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
+        }
         // Keeping a result, staging one and withholding a practice commit at capture, at practice start or at staging.
         // If an earlier attempt ended every practice and then failed or was lost, this one has nothing left to capture.
         // Staging kept the inputs that a staged result's composition reads.
@@ -230,10 +240,8 @@ public class ReviewAttemptPreparation {
                             published.promptDigest());
             if (published == null) {
                 var files = new HashMap<>(agentSpec.inputFiles());
-                int contextTokens =
-                        model == null ? 128_000 : Objects.requireNonNullElse(model.contextWindow(), 128_000);
-                files.putAll(reviewInputs.build(
-                        owned(jobId, fence), preparedInputs, workDeadline, sessionLimit, contextTokens));
+                files.putAll(
+                        reviewInputs.build(owned(jobId, fence), preparedInputs, workDeadline, sessionLimit, model));
                 agentSpec = new PracticeSandboxSpec(
                         agentSpec.image(),
                         agentSpec.command(),

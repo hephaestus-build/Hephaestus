@@ -157,7 +157,7 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
-| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Workflow and agent calls that ended |
+| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Workflow and agent calls that ended or began again |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
 | `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
@@ -183,11 +183,17 @@ An item series starts with its first count, so `increase()` does not count the f
 
 ### Calls of a review [#steps-of-a-review]
 
-`practice_review_steps_ended_total` counts a finished [review call](../contributor/practice-review-glossary.mdx#runtime-terms).
+`practice_review_steps_ended_total` counts a [review call](../contributor/practice-review-glossary.mdx#runtime-terms) when its end commits or a later attempt opens it again.
+The `kind` is `workflow` or `agent`.
 
-- `kind` is `workflow` or `agent`.
-- `status` is `succeeded` or `failed`.
-- `reason` is the recorded reason of a failure, for example `model_failed`. A successful call has reason `none`.
+| Status | When the counter increases | Reason |
+| --- | --- | --- |
+| `succeeded` | A call saves its answer. | `none` |
+| `failed` | A call saves a failure. | `not_captured`, `not_read`, `no_access`, `model_failed`, `time`, `budget`, `limit`, or `workflow_failed` |
+| `interrupted` | A later attempt opens a call that the previous attempt left open. | `none` |
+| `stopped` | An ended job closes a call that an attempt left open. Each closed row counts once. | `provider_away`, `time`, or `interrupted` |
+
+A running call starts no counter. A read of a saved answer also leaves the counter unchanged.
 
 ## Feedback readback metric
 

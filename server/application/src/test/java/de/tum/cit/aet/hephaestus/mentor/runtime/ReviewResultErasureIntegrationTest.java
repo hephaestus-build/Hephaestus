@@ -492,7 +492,6 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         var primary = request(review, notMetCandidate(SUMMARY));
         stage(review, primary);
-        var main = primary.getFirst();
         stage(
                 review,
                 ReviewAnswerFixtures.answers(

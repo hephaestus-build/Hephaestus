@@ -239,17 +239,28 @@ class McpListToolSizeTest {
         var rows = IntStream.range(0, ListReviewStepsTool.PAGE_SIZE + 3)
                 .mapToObj(index -> new ReviewCallDTO(
                         UUID.randomUUID(),
+                        "a".repeat(64),
+                        "b".repeat(64),
                         UUID.randomUUID(),
+                        Integer.MAX_VALUE,
                         ReviewStepKind.WORKFLOW,
                         "s".repeat(64),
                         "p".repeat(128),
+                        "1.1",
                         "l".repeat(512),
                         ReviewStepView.State.STOPPED,
                         null,
+                        null,
+                        null,
+                        AT,
                         AT,
                         AT,
                         Long.MAX_VALUE,
                         Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        null,
+                        Integer.MAX_VALUE,
                         null,
                         ReviewCallDTO.ContentState.KEPT))
                 .toList();

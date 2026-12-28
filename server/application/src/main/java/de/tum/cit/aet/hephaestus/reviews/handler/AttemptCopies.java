@@ -32,6 +32,10 @@ class AttemptCopies {
     private final KeptCopies keptCopies;
     private final ReadyPracticeInputs readyInputs;
 
+    boolean holdsAnswer(ReviewJob job) {
+        return keptCopies.holdsAnswer(job);
+    }
+
     /**
      * Goes on with the kept copy; empty when the {@code open} practices need a new one.
      *

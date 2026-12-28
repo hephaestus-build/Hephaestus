@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.admission;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceExtent;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
@@ -60,6 +61,33 @@ public final class CapturedEvidence {
 
     public Set<SourceKind> availableSources() {
         return available;
+    }
+
+    /** A cut in a list of records could hide an entry. Drawings and past decisions are limited by design. */
+    public boolean entriesCutOff(SourceKind kind) {
+        return manifest.sources().stream()
+                .anyMatch(source -> source.kind().equals(kind)
+                        && source.state() instanceof SourceCaptureState.Available available
+                        && entriesCutOff(available));
+    }
+
+    public static boolean entriesCutOff(SourceCaptureState.Available available) {
+        return available.completeness() != SourceCompleteness.COMPLETE
+                && (available.limitations().isEmpty()
+                        || available.limitations().stream()
+                                .anyMatch(code -> !(code.contains("PICTURE")
+                                        || code.contains("IMAGE")
+                                        || code.contains("DRAWING")
+                                        || code.equals("DECISION_HISTORY_INCOMPLETE")
+                                        || code.equals(SourceCaptureState.Available.LINKED_WORK_NOT_PROVEN_COMPLETE))));
+    }
+
+    /** The sender chose part of a page. The captured part can be complete in its own right. */
+    public boolean isPartOfPage(SourceKind kind) {
+        return manifest.sources().stream()
+                .anyMatch(source -> source.kind().equals(kind)
+                        && source.state() instanceof SourceCaptureState.Available available
+                        && available.extent() == SourceExtent.PART_OF_PAGE);
     }
 
     /** Whether {@code kind} was captured whole: a partial capture leaves files out of it. */

@@ -98,7 +98,7 @@ class StoppedPracticesTest extends BaseUnitTest {
                 "check",
                 "a".repeat(64),
                 Map.of(),
-                new WorkflowMetaDTO("Check", null, List.of(), List.of()),
+                new WorkflowMetaDTO("Check", List.of(), List.of()),
                 WorkflowContentDTO.State.READY);
         when(workflows.forVersions(
                         WORKSPACE, Set.of(first.current().id(), second.current().id())))

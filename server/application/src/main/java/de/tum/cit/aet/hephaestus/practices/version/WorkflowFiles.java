@@ -137,9 +137,8 @@ class WorkflowFiles {
             throw problem(
                     ENTRY, source, start + Math.max(0, offset - 1), "Write meta as a literal with distinct fields.");
         }
-        fields(source, start, node, Set.of("name", "description", "phases", "models"));
+        fields(source, start, node, Set.of("name", "phases", "models"));
         String name = requiredText(source, start, node.path("name"), "name");
-        var description = optionalText(source, start, node.path("description"), "description");
         var phases = new ArrayList<PhaseDTO>();
         var seen = new HashSet<String>();
         var phaseValues = node.path("phases");
@@ -150,16 +149,10 @@ class WorkflowFiles {
             if (!seen.add(title)) throw problem(ENTRY, source, start, "Give each phase a distinct title.");
             phases.add(new PhaseDTO(title, optionalText(source, start, phase.path("detail"), "detail")));
         }
-        if (!node.has("models")) return new WorkflowMetaDTO(name, description, List.copyOf(phases), List.of("strong"));
-        var models = new ArrayList<String>();
-        if (!node.path("models").isArray()) throw problem(ENTRY, source, start, "Set models to a list.");
-        for (var model : node.path("models")) {
-            var value = requiredText(source, start, model, "model");
-            if ((!value.equals("quick") && !value.equals("strong")) || models.contains(value))
-                throw problem(ENTRY, source, start, "List quick and strong at most once in models.");
-            models.add(value);
-        }
-        return new WorkflowMetaDTO(name, description, List.copyOf(phases), List.copyOf(models));
+        var models = node.path("models");
+        if (!models.isMissingNode() && (!models.isArray() || !models.isEmpty()))
+            throw problem(ENTRY, source, start, "Leave models out or set it to [] for a workflow without agents.");
+        return new WorkflowMetaDTO(name, List.copyOf(phases), models.isMissingNode() ? List.of("strong") : List.of());
     }
 
     private static void fields(String source, int offset, JsonNode node, Set<String> allowed) {

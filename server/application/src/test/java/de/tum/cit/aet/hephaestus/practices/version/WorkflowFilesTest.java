@@ -73,6 +73,8 @@ class WorkflowFilesTest extends BaseUnitTest {
         return Stream.of(
                 Arguments.of("export const meta = build();\nexport default () => 1;", "object literal", 1),
                 Arguments.of(PROGRAM.replace("phases:", "unknown: true, phases:"), "unknown fields", 1),
+                Arguments.of(PROGRAM.replace("phases:", "description: 'Read', phases:"), "unknown fields", 1),
+                Arguments.of(PROGRAM.replace("phases:", "models: ['strong'], phases:"), "Leave models out", 1),
                 Arguments.of(META, "default export", 1),
                 Arguments.of("import fs from 'node:fs';\n" + PROGRAM, "Import @hephaestus/workflow", 1),
                 Arguments.of(META + "export default () => phase('Missing');", "Choose a phase", 6),
