@@ -13380,6 +13380,9 @@ export const addLabelToTeam = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+/**
+ * Show or hide a repository in this team's activity
+ */
 export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateRepositoryVisibilityData, ThrowOnError>,
 ): RequestResult<

@@ -149,7 +149,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
 
     @Test
     void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.pull_request_review_thread");
+        assertThat(handler.eventName()).isEqualTo("repository.pull_request_review_thread");
     }
 
     @Test

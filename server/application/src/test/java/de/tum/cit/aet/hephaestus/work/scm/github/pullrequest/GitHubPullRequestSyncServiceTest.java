@@ -13,7 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -263,7 +263,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(repositoryRepository.findById(REPO_ID)).thenReturn(Optional.of(repository));
             when(pullRequestProcessor.process(any(), any())).thenReturn(createPullRequest());
 
-            boolean refreshed = service.refreshPullRequest(SCOPE_ID, repository, PR_NUMBER, EventAttempt.none());
+            boolean refreshed = service.refreshPullRequest(SCOPE_ID, repository, PR_NUMBER, EventSteps.untracked());
 
             assertThat(refreshed).isTrue();
             verify(requestSpec).variable("number", PR_NUMBER);
@@ -279,7 +279,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
 
             boolean refreshed =
-                    service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventAttempt.none());
+                    service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked());
 
             assertThat(refreshed).isFalse();
             verify(pullRequestProcessor, never()).process(any(), any());

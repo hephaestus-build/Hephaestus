@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -577,7 +577,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     private void tombstone(OutlineDocument document) {
         var grant = outlineAccess.require(document.getWorkspaceId());
-        assertThat(retention.tombstone(grant, document.getDocumentId(), Instant.now(), null, null, EventAttempt.none()))
+        assertThat(retention.tombstone(
+                        grant, document.getDocumentId(), Instant.now(), null, null, EventSteps.untracked()))
                 .isTrue();
     }
 
