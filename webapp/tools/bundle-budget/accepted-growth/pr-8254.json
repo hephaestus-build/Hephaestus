@@ -8,9 +8,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 42843,
+			"growthBytes": 37326,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
-			"reason": "Adds the counted admin filter and open and closed connection notices to the connection catalog."
+			"reason": "Shows open problems and repair actions on the connection cards."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/github.tsx?tsr-split=component",
@@ -38,9 +38,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/failed-events.tsx?tsr-split=component",
-			"growthBytes": 17073,
+			"growthBytes": 17203,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
-			"reason": "Shows the explanation and recorded error class beside replay."
+			"reason": "Explains when to replay an event and shows its recorded error class."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/models/index.tsx?tsr-split=component",
@@ -88,7 +88,7 @@
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
 			"growthBytes": 155079,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
-			"reason": "Workspace Overview shares source-specific setup details with Settings and links to the connection notices in Integrations."
+			"reason": "Workspace Overview shares source-specific setup details with Settings and links to Integrations to review open connection problems."
 		}
 	]
 }
