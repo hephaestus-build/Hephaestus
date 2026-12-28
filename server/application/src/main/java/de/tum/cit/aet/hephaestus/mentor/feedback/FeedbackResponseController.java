@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -45,6 +46,12 @@ public class FeedbackResponseController {
     public record FeedbackRatingRequestDTO(
             @NotNull @NonNull FeedbackUsefulness usefulness,
             @Nullable @Size(max = 2000) String note) {}
+
+    @GetMapping("/{feedbackId}/response")
+    @Operation(operationId = "getOwnFeedbackResponse", summary = "Get your current response to feedback")
+    public FeedbackResponseDTO current(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
+        return responseService.getResponse(workspace, feedbackId);
+    }
 
     @PutMapping("/{feedbackId}/answer")
     @Operation(operationId = "answerOwnFeedback", summary = "Answer your feedback")

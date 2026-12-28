@@ -212,6 +212,7 @@ export { getOwnActivity } from "./sdk/getOwnActivity.gen.js";
 export { getOwnActivityWork } from "./sdk/getOwnActivityWork.gen.js";
 export { getOwnActivityWorkList } from "./sdk/getOwnActivityWorkList.gen.js";
 export { getOwnDeliveredWorkFeedback } from "./sdk/getOwnDeliveredWorkFeedback.gen.js";
+export { getOwnFeedbackResponse } from "./sdk/getOwnFeedbackResponse.gen.js";
 export { getOwnGroupStandings } from "./sdk/getOwnGroupStandings.gen.js";
 export { getOwnItemTrace } from "./sdk/getOwnItemTrace.gen.js";
 export { getOwnMembership } from "./sdk/getOwnMembership.gen.js";

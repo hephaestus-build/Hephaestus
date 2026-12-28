@@ -608,8 +608,14 @@ describe("the page a comment on the work links to", () => {
 			copy: { state: "POSTED", deadline: null, removable: true },
 			disagreeWith: row.feedback.id,
 		};
-		serveCard(() => response);
 		server.use(
+			http.get(`*/workspaces/acme/practices/feedback/${row.feedback.id}/response`, () =>
+				HttpResponse.json(response ?? {}),
+			),
+			http.post(
+				READ_PATH.replace(":feedbackId", row.feedback.id),
+				() => new HttpResponse(null, { status: 404 }),
+			),
 			http.get("*/user/home/feedback", () =>
 				HttpResponse.json({
 					scopes: [],

@@ -584,6 +584,9 @@ import type {
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
+	GetOwnFeedbackResponseData,
+	GetOwnFeedbackResponseErrors,
+	GetOwnFeedbackResponseResponses,
 	GetOwnGroupStandingsData,
 	GetOwnGroupStandingsErrors,
 	GetOwnGroupStandingsResponses,
@@ -10451,6 +10454,28 @@ export const rateOwnFeedback = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Get your current response to feedback
+ */
+export const getOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnFeedbackResponseData, ThrowOnError>,
+): RequestResult<GetOwnFeedbackResponseResponses, GetOwnFeedbackResponseErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnFeedbackResponseResponses,
+		GetOwnFeedbackResponseErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
+		...options,
 	});
 
 /**

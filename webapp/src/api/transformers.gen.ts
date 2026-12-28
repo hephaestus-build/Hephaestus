@@ -94,6 +94,7 @@ import type {
 	GetOwnActivityWorkListResponse,
 	GetOwnActivityWorkResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
+	GetOwnFeedbackResponseResponse,
 	GetOwnGroupStandingsResponse,
 	GetOwnItemTraceResponse,
 	GetOwnMembershipResponse,
@@ -3403,6 +3404,13 @@ export const clearOwnFeedbackRatingResponseTransformer = async (
 export const rateOwnFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<RateOwnFeedbackResponse> => {
+	data = feedbackResponseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getOwnFeedbackResponseResponseTransformer = async (
+	data: any,
+): Promise<GetOwnFeedbackResponseResponse> => {
 	data = feedbackResponseSchemaResponseTransformer(data);
 	return data;
 };

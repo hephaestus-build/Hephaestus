@@ -774,6 +774,30 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(row.getDeliveredAt()).isNull();
     }
 
+    @Test
+    void shouldReadTheAnswerAndRemoveTheCopyWhenEvidenceIsNoLongerAvailable() {
+        var unread = unreadWithAPostedCopy();
+        doReturn(Set.of()).when(resultVisibility).permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class));
+        var onWork = disagreeWith(unread);
+        readStatus(feedbackId).isNotFound();
+        var current = json(response(feedbackId).expectStatus().isOk());
+        assertThat(current.path("resolution").isNull()).isTrue();
+        assertThat(disagree(onWork)).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(json(response(feedbackId).expectStatus().isOk())
+                        .path("resolution")
+                        .asString())
+                .isEqualTo("DISAGREE");
+        run();
+        assertThat(provider.physical).isEmpty();
+    }
+
+    private WebTestClient.ResponseSpec response(UUID id) {
+        return client.get()
+                .uri(path(id) + "/response")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange();
+    }
+
     /** The person answers the feedback on the work. The card's own feedback, which nobody read, gets no answer. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -853,6 +877,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         String onWork = disagreeWith(unread);
         asTheMember(anotherMember("Second member"));
 
+        response(feedbackId).expectStatus().isNotFound();
         assertThat(disagree(onWork)).isEqualTo(HttpStatus.NOT_FOUND);
 
         assertThat(children())

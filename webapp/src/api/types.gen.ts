@@ -27345,6 +27345,43 @@ export type RateOwnFeedbackResponses = {
 
 export type RateOwnFeedbackResponse = RateOwnFeedbackResponses[keyof RateOwnFeedbackResponses];
 
+export type GetOwnFeedbackResponseData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response";
+};
+
+export type GetOwnFeedbackResponseErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnFeedbackResponseError =
+	GetOwnFeedbackResponseErrors[keyof GetOwnFeedbackResponseErrors];
+
+export type GetOwnFeedbackResponseResponses = {
+	/**
+	 * OK
+	 */
+	200: FeedbackResponse;
+};
+
+export type GetOwnFeedbackResponseResponse =
+	GetOwnFeedbackResponseResponses[keyof GetOwnFeedbackResponseResponses];
+
 export type ListReviewItemsData = {
 	body?: never;
 	path: {

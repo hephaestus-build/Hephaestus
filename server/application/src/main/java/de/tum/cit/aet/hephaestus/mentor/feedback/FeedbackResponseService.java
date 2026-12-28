@@ -37,6 +37,17 @@ public class FeedbackResponseService {
     private final PracticeTrustMeters trust;
     private final CommentRemoval removal;
 
+    /** A live comment can outlast the practice that its card needs to display the feedback. */
+    @Transactional(readOnly = true)
+    public FeedbackResponseDTO getResponse(WorkspaceContext workspace, UUID feedbackId) {
+        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
+        if (!feedbackRepository.isShownToRecipient(workspace.id(), developerId, feedbackId)) throw unknown(feedbackId);
+        return responses
+                .findCurrent(workspace.id(), feedbackId)
+                .map(FeedbackResponses::dto)
+                .orElseGet(FeedbackResponseDTO::empty);
+    }
+
     public FeedbackResponseDTO answer(
             WorkspaceContext workspace, UUID feedbackId, FeedbackResolution resolution, @Nullable String note) {
         return answer(
