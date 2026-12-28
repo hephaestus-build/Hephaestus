@@ -233,7 +233,7 @@ export const ByDay = meta.story({
 			within(footer)
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent),
-		).toStrictEqual(["$12.40", "$3.15", "189", "4"]);
+		).toStrictEqual(["$12.40", "$3.15", "$12.40", "$3.15", "189", "4"]);
 	},
 });
 

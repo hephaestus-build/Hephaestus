@@ -18,7 +18,11 @@ import {
 	USAGE_SEARCH_PARAMS,
 	usageSearchSchema,
 } from "@/areas/ai-models/admin/usage/usage-search";
-import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
+import {
+	addMonths,
+	canStepForwardFrom,
+	isCurrentMonthUtc,
+} from "@/areas/ai-models/admin/usage/usage-utils";
 import {
 	type UsageView,
 	WorkspaceLlmUsagePage,
@@ -28,6 +32,7 @@ import { useNow } from "@/hooks/use-now";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/models/usage")({
 	staticData: { workspaceAccess: workspaceAdminAccess },
@@ -49,15 +54,25 @@ function AdminUsageContainer() {
 		setIsEditingOwnProviderCap(isEditing);
 	};
 
+	const reportOptions = getLlmUsageReportOptions({ path: { workspaceSlug }, query: { month } });
 	const reportQuery = useQuery({
-		...getLlmUsageReportOptions({ path: { workspaceSlug }, query: { month } }),
+		...reportOptions,
 		placeholderData: keepPreviousData,
 	});
+	useQueryReadRefusal(reportOptions.queryKey, reportQuery.isError, reportQuery.error);
 	const report = reportQuery.data;
-	const view: UsageView = panelState(reportQuery, (data) => ({
-		status: "ready" as const,
-		report: data,
-	}));
+	const previousOptions = getLlmUsageReportOptions({
+		path: { workspaceSlug },
+		query: { month: addMonths(month, -1) },
+	});
+	const previous = useQuery({
+		...previousOptions,
+		enabled: report?.month === month && report.byDay.length > 0,
+	});
+	useQueryReadRefusal(previousOptions.queryKey, previous.isError, previous.error);
+	const view: UsageView = reportQuery.isPlaceholderData
+		? { status: "loading" }
+		: panelState(reportQuery, (data) => ({ status: "ready" as const, report: data }));
 
 	const updateOwnProviderCap = useMutation({
 		...updateWorkspaceLlmBudgetMutation(),
@@ -92,6 +107,7 @@ function AdminUsageContainer() {
 				canGoNext={canGoNext}
 				workspaceSlug={workspaceSlug}
 				view={view}
+				previous={previous.isSuccess ? previous.data : undefined}
 				onEditOwnProviderCap={() => editOwnProviderCap(true)}
 			/>
 			<WorkspaceSetOwnProviderBudgetDialog

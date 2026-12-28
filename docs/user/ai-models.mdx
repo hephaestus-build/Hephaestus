@@ -175,9 +175,15 @@ A tile can show one of these states:
 A tile can also show calls whose usage was not measured, such as `Up to $0.42 more from 3 calls whose usage was not measured`.
 The limit counts this amount, but the spend on the tile does not.
 
+**Confirmed spend over time** shows how spend adds up during the UTC month.
+Shared models and your provider have separate limits and charts.
+When the current month has enough measured data, the chart estimates the rest of the month from confirmed spend divided by the days elapsed, including today.
+If that pace would reach the limit, the chart shows the first day it would happen.
+It omits the date when spend is incomplete or when the estimate stays below the limit.
+
 **By use** shows the spend and **Avg per use** of each purse.
 A use is one review attempt or one conversation answer.
-**By day** shows the spend of each purse for each day.
+**By day** shows the spend of each purse for each day and the confirmed total to date where all daily amounts are available.
 
 ## Set up member onboarding
 

@@ -29,6 +29,7 @@ import type {
 	SyncResourceCount,
 	UserSettings,
 	WorkspaceLlmSettings,
+	WorkspaceLlmConnection,
 	WorkspaceLlmUsageReport,
 	WorkspaceMembership,
 	WorkspaceNotice,
@@ -41,6 +42,7 @@ import {
 	eurRate,
 	usageReport,
 	withMonthTotals,
+	withOwnProvider,
 } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels } from "@/areas/ai-models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
@@ -332,13 +334,25 @@ const auditEntry: Wire<ConfigAuditEntryView> = {
 };
 
 const currentMonth = NOW.toISOString().slice(0, 7);
+const workspaceProvider: Wire<WorkspaceLlmConnection> = {
+	id: 10,
+	slug: "orbit-ai",
+	displayName: "Orbit AI provider",
+	baseUrl: "https://models.orbit.example/v1",
+	apiProtocol: "openai-completions",
+	authMode: "BEARER",
+	enabled: true,
+	hasApiKey: true,
+	createdAt: daysAgo(21),
+	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+};
 const availableModels = mockAvailableModels
 	.filter((model) => model.scope === "SHARED")
 	.map((model) => ({ ...model, id: model.dataHandlingTier === "IN_HOUSE" ? 1 : 2 }));
 
 function usage(month: string): WorkspaceLlmUsageReport {
 	const report = {
-		...usageReport(month),
+		...withOwnProvider(usageReport(month)),
 		instanceMonthlyBudgetUsd: 16,
 		fx: { ...eurRate, rateDate: dayOfMonth(month, 6) },
 	};
@@ -397,10 +411,11 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${ws}/support-resources`, () => reply({} satisfies SupportResources)),
 		http.get(`${ws}/llm/settings`, () =>
-			reply({ ownProviderAllowed: false } satisfies WorkspaceLlmSettings),
+			reply({ ownProviderAllowed: true } satisfies WorkspaceLlmSettings),
 		),
 		http.get(`${ws}/llm/available-models`, () => reply(availableModels)),
-		http.get(`${ws}/llm/connections`, () => reply([])),
+		http.get(`${ws}/llm/connections`, () => reply([workspaceProvider])),
+		http.get(`${ws}/llm/models`, () => reply([])),
 		http.get(`${ws}/llm/usage`, ({ request }) =>
 			reply(usage(new URL(request.url).searchParams.get("month") ?? currentMonth)),
 		),
