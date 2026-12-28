@@ -297,7 +297,12 @@ function AdminMembersContainer() {
 			name: memberOnPage(variables.path.accountId)?.name ?? "the member",
 		}),
 		onSuccess: (_data, _variables, { name }) => {
-			toast.success(`You removed ${name} from this workspace`);
+			toast.success(`You removed ${name} from this workspace`, {
+				description: invitation.data?.token
+					? "The invitation link no longer works. You can create a new link on this page."
+					: undefined,
+			});
+			void refreshLink();
 			void queryClient.invalidateQueries({ queryKey: membersKey });
 			void queryClient.invalidateQueries({
 				queryKey: getUsersWithTeamsQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),

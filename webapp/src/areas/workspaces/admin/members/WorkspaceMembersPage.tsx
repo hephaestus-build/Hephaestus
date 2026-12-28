@@ -113,8 +113,8 @@ export function WorkspaceMembersPage({
 						<>
 							<p className="text-sm text-muted-foreground">
 								Anyone who signs in with the link can join as a member. Links expire after 30 days.
-								Replacing a link stops the old one and lets people you removed join with the new
-								one.
+								If you remove a member, the link stops working for everyone. You can create a new
+								link here.
 							</p>
 							<div className="flex flex-wrap gap-2">
 								{invitation.copy && (
