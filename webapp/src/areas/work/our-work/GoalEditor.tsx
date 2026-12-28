@@ -62,17 +62,7 @@ export interface GoalEditorProps {
 /** The person's own goal: see it, save or edit it, choose where answers use it, and forget it. */
 export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 	return (
-		<section aria-labelledby="goal-heading" className="max-w-2xl space-y-4">
-			<div className="space-y-1">
-				<h2 id="goal-heading" className="text-xl type-display">
-					Your goal
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					What you want to get better at, in your own words. Only you can see it. In the workspace
-					that you choose, the AI model that answers your private questions in the app reads it. No
-					review or answer to a team contains it.
-				</p>
-			</div>
+		<div className="max-w-2xl space-y-4">
 			{state.status === "loading" && (
 				<div className="space-y-3">
 					<Skeleton className="h-4 w-56" />
@@ -89,7 +79,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 				/>
 			)}
 			{state.status === "ready" && <GoalForm state={state} onSave={onSave} onForget={onForget} />}
-		</section>
+		</div>
 	);
 }
 

@@ -1004,7 +1004,7 @@ describe("Get started", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			assert(steps);
-			const enter = await within(first).findByRole("link", {
+			const enter = await within(steps).findByRole("link", {
 				name: "Follow an example of feedback",
 			});
 			expect(addressOf(enter).searchParams.get("returnTo")).toBe("/home");
