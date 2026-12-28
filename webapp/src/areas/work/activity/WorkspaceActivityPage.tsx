@@ -138,7 +138,13 @@ export function WorkspaceActivityPage({
 				<TabsContent value="people" keepMounted>
 					<div className="space-y-8">
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
-						{view === "people" && <LatestActivity state={timeline} providerType={providerType} />}
+						{view === "people" && (
+							<LatestActivity
+								state={timeline}
+								providerType={providerType}
+								personLink={personLink}
+							/>
+						)}
 						<Section
 							size="lg"
 							title="Activity by person"
@@ -188,6 +194,7 @@ export function WorkspaceActivityPage({
 							state={timeline}
 							providerType={providerType}
 							subject={{ people: "several" }}
+							personLink={personLink}
 						/>
 					</Section>
 				</TabsContent>

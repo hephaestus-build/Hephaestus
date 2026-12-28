@@ -80,6 +80,7 @@ function workspaceReads() {
 		),
 		http.get("*/workspaces/acme/public-activity", () => HttpResponse.json({ published: false })),
 		http.get("*/workspaces/acme/activity/hidden-contributors", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/conversation", () => new HttpResponse(null, { status: 404 })),
 	);
 	return {
 		workspaces: mutableRead("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),

@@ -2,6 +2,7 @@ import { Eye, EyeOff, Settings } from "lucide-react";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { LabelBadge } from "@/areas/workspaces/admin/teams/LabelBadge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Item, ItemContent, ItemDescription, ItemActions } from "@/components/ui/item";
@@ -64,9 +65,7 @@ export function RepositoryCard({
 				</div>
 				{repository.hiddenFromContributions && (
 					<div className="mt-1 flex flex-wrap items-center gap-1">
-						<span className="rounded bg-muted px-1.5 py-0.5 text-xs tracking-wide text-muted-foreground uppercase">
-							Hidden from team work
-						</span>
+						<Badge variant="secondary">Hidden from team work</Badge>
 					</div>
 				)}
 				{hasText(repository.description) && (

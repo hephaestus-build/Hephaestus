@@ -117,6 +117,11 @@ export function ActivityPage({
 					/>
 				</FilterToolbar>
 			)}
+			{repositoryFilter && repositoryFilter.selected.length > 0 && (
+				<p className="text-sm text-muted-foreground">
+					Repository filters apply to Needs you, Waiting on others, Assigned issues and activity.
+				</p>
+			)}
 			<OpenWorkSections
 				state={openWork}
 				providerType={providerType}

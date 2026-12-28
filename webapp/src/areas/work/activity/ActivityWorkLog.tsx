@@ -67,6 +67,7 @@ export interface ActivityWorkLogProps {
 	providerType: ProviderType;
 	subject: WorkLogSubject;
 	feedbackLink?: (workId: number) => ReactElement | undefined;
+	personLink?: (person: UserInfo) => ReactElement;
 }
 
 const SKELETON_ROWS = 4;
@@ -81,6 +82,7 @@ export function ActivityWorkLog({
 	providerType,
 	subject,
 	feedbackLink,
+	personLink,
 }: ActivityWorkLogProps) {
 	const nowMs = useNow();
 	if (state.status === "error") {
@@ -138,6 +140,7 @@ export function ActivityWorkLog({
 							item={item}
 							providerType={providerType}
 							subject={subject}
+							personLink={personLink}
 							feedbackLink={item.work?.id === undefined ? undefined : feedbackLink?.(item.work.id)}
 							when={
 								<time dateTime={item.lastOccurredAt.toISOString()}>
@@ -210,12 +213,14 @@ export function WorkLogRow({
 	subject,
 	when,
 	feedbackLink,
+	personLink,
 }: {
 	item: ActivityWorkLogItem;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
 	when: ReactNode;
 	feedbackLink?: ReactElement;
+	personLink?: (person: UserInfo) => ReactElement;
 }) {
 	const { work } = item;
 	const kinds = item.actions.map((action) => action.kind);
@@ -253,6 +258,7 @@ export function WorkLogRow({
 				{subject.people === "several" && item.people !== undefined && item.people.length > 0 && (
 					<PeopleStack
 						people={item.people.map((user) => ({ user }))}
+						personLink={personLink}
 						providerType={providerType}
 						aria-label="People"
 					/>

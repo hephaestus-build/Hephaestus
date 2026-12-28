@@ -1,10 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
 
 import { getWorkspaceTeamOptions } from "@/api/@tanstack/react-query.gen";
 import type { ActivityTeam } from "@/api/types.gen";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
-import { peopleDir, peopleOrder, type WorkSearch } from "@/areas/work/activity/activity-search";
+import {
+	parseActivityStack,
+	peopleDir,
+	peopleOrder,
+	type WorkSearch,
+	WORKSPACE_ACTIVITY_LEVEL_KINDS,
+} from "@/areas/work/activity/activity-search";
 import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import { WorkspaceActivityPage } from "@/areas/work/activity/WorkspaceActivityPage";
@@ -26,6 +32,8 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 export function WorkspaceActivity() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
+	const returnTo = useLocation({ select: ({ href }) => href });
+	const oldLevel = parseActivityStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS).at(-1)?.target;
 	const setSearch = useSearchState();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
@@ -57,7 +65,7 @@ export function WorkspaceActivity() {
 		...scope,
 		workspace: true,
 		copy: {
-			title: workspaceWorkTitle(selected, facets.data?.teams, workspace?.displayName),
+			title: workspaceWorkTitle(selected, facets.data?.teams, search.team, workspace?.displayName),
 			providerType,
 			people: true,
 		},
@@ -94,7 +102,7 @@ export function WorkspaceActivity() {
 						{selectedTeam.hidden
 							? "Hidden from workspace activity"
 							: `Counts ${formatNumber(included.length)} of ${formatNumber(readable.length)} repositories`}
-						{labels.length > 0 && ` · Team labels: ${[...new Set(labels)].join(", ")}`}
+						{labels.length > 0 && ` · Review labels: ${[...new Set(labels)].join(", ")}`}
 					</p>
 				)
 			}
@@ -107,7 +115,13 @@ export function WorkspaceActivity() {
 				<Link
 					to="/w/$workspaceSlug/people/$personId"
 					params={{ workspaceSlug, personId: `scm-${person.id}` }}
-					search={periodSearch(period)}
+					search={{
+						...periodSearch(period),
+						category: oldLevel?.kind === "activity" ? oldLevel.category : "all",
+						team: search.team,
+						repo: search.repo,
+						returnTo,
+					}}
 				/>
 			)}
 			automationLink={(person) => (
@@ -117,7 +131,13 @@ export function WorkspaceActivity() {
 						<Link
 							to="/w/$workspaceSlug/people/$personId"
 							params={{ workspaceSlug, personId: `scm-${person.id}` }}
-							search={periodSearch(period)}
+							search={{
+								...periodSearch(period),
+								category: oldLevel?.kind === "activity" ? oldLevel.category : "all",
+								team: search.team,
+								repo: search.repo,
+								returnTo,
+							}}
 						/>
 					}
 				/>
@@ -132,8 +152,10 @@ export function WorkspaceActivity() {
 function workspaceWorkTitle(
 	team: ActivityTeam | undefined,
 	teams: readonly ActivityTeam[] | undefined,
+	teamKey: string | undefined,
 	workspaceName: string | undefined,
 ) {
-	const teamName = teamPaths(teams ?? []).find(({ key }) => key === String(team?.id))?.label;
+	const teamName =
+		teamPaths(teams ?? []).find(({ key }) => key === String(team?.id))?.label ?? teamKey;
 	return workLogTitle(teamName ?? workspaceName ?? "Activity");
 }

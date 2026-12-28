@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { UsersRoundIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { TeamInfo } from "@/api/types.gen";
 import { RepositoryCard } from "@/areas/workspaces/admin/teams/RepositoryCard";
@@ -30,10 +31,19 @@ interface WorkspaceTeamPageProps {
 	workspaceSlug: string;
 	state: PanelState<{ team: TeamInfo; subteams: readonly TeamInfo[] }>;
 	settings?: TeamSettings;
+	recentWork?: ReactNode;
 }
 
-export function WorkspaceTeamPage({ workspaceSlug, state, settings }: WorkspaceTeamPageProps) {
+export function WorkspaceTeamPage({
+	workspaceSlug,
+	state,
+	settings,
+	recentWork,
+}: WorkspaceTeamPageProps) {
 	const team = state.status === "ready" ? state.team : undefined;
+	const repositories =
+		team?.repositories.filter((repo) => settings !== undefined || !repo.hiddenFromContributions) ??
+		[];
 	return (
 		<PageLayout width="focused">
 			<PageHeader
@@ -131,7 +141,7 @@ export function WorkspaceTeamPage({ workspaceSlug, state, settings }: WorkspaceT
 						</Section>
 					)}
 					<Section
-						title="What counts"
+						title="Repositories"
 						description={
 							state.team.hidden ? "This team is hidden from workspace activity." : undefined
 						}
@@ -147,11 +157,11 @@ export function WorkspaceTeamPage({ workspaceSlug, state, settings }: WorkspaceT
 							) : undefined
 						}
 					>
-						{state.team.repositories.length === 0 ? (
+						{repositories.length === 0 ? (
 							<p className="text-sm text-muted-foreground">No repositories to show.</p>
 						) : (
 							<ItemGroup render={<ul />} variant="outline">
-								{state.team.repositories.map((repo) => (
+								{repositories.map((repo) => (
 									<RepositoryCard
 										key={repo.id}
 										repository={repo}
@@ -169,6 +179,7 @@ export function WorkspaceTeamPage({ workspaceSlug, state, settings }: WorkspaceT
 							</ItemGroup>
 						)}
 					</Section>
+					{recentWork != null && <Section title="Recent work">{recentWork}</Section>}
 				</>
 			)}
 		</PageLayout>

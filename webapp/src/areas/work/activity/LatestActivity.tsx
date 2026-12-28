@@ -1,3 +1,5 @@
+import type { ReactElement } from "react";
+import type { UserInfo } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -10,6 +12,7 @@ export interface LatestActivityProps {
 	/** The first page of the timeline of the same people, repositories and range. */
 	state: ActivityWorkLogState;
 	providerType: ProviderType;
+	personLink?: (person: UserInfo) => ReactElement;
 }
 
 const ROWS = 5;
@@ -19,7 +22,7 @@ const ROWS = 5;
  * An empty range shows no section: the people below it already say that there was no activity. Only a
  * refresh that failed still shows, because the range may no longer be empty.
  */
-export function LatestActivity({ state, providerType }: LatestActivityProps) {
+export function LatestActivity({ state, providerType, personLink }: LatestActivityProps) {
 	if (state.status === "ready" && state.items.length === 0 && state.refreshFailure === undefined) {
 		return;
 	}
@@ -66,6 +69,7 @@ export function LatestActivity({ state, providerType }: LatestActivityProps) {
 									item={item}
 									providerType={providerType}
 									subject={{ people: "several" }}
+									personLink={personLink}
 									when={
 										// Wide enough for "about 23 hours ago", so what stands before it lines up.
 										<span className="inline-block sm:min-w-28">

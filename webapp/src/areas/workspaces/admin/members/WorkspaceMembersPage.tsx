@@ -88,18 +88,22 @@ export function WorkspaceMembersPage({
 			<PageHeader
 				title={PAGE_LABELS.teams}
 				description={
-					<InlineLink
-						render={
-							<Link
-								to="/w/$workspaceSlug/admin/practices/review"
-								params={{ workspaceSlug }}
-								search={{ section: "automated-review" }}
-								hash="review-scope-heading"
-							/>
-						}
-					>
-						Change in review settings
-					</InlineLink>
+					<>
+						Review scope determines whose work Hephaestus can review. Members’ own settings still
+						apply.{" "}
+						<InlineLink
+							render={
+								<Link
+									to="/w/$workspaceSlug/admin/practices/review"
+									params={{ workspaceSlug }}
+									search={{ section: "automated-review" }}
+									hash="review-scope-heading"
+								/>
+							}
+						>
+							Change in review settings
+						</InlineLink>
+					</>
 				}
 			/>
 			{state.status === "error" ? (

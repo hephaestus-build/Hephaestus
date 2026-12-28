@@ -72,6 +72,12 @@ function member(
 	};
 }
 
+async function showUsernames() {
+	await userEvent.click(screen.getByRole("button", { name: "Columns" }));
+	await userEvent.click(screen.getByRole("menuitemcheckbox", { name: /username/iu }));
+	await userEvent.keyboard("{Escape}");
+}
+
 const ADA = member("7", {
 	displayName: "Ada Lovelace",
 	identities: [
@@ -175,6 +181,7 @@ describe("workspace members route", () => {
 		renderRouteAt("/w/acme/people");
 
 		await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
+		await showUsernames();
 		const ada = within(rowOf("Ada Lovelace"));
 		ada.getByText("ada");
 		ada.getByText("ada-lrz");
@@ -377,6 +384,7 @@ describe("workspace members route", () => {
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByText("Ada Lovelace", { selector: "span" }, ROUTE_RENDER_WAIT);
+		await showUsernames();
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/members", ({ request }) => {
 				sorts.push(new URL(request.url).searchParams.get("sort"));

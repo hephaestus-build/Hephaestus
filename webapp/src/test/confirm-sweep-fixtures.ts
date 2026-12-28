@@ -1147,6 +1147,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
 			HttpResponse.json(OPEN_WORK),
 		),
+		http.get("*/workspaces/:workspaceSlug/activity/people/:userId/work", () =>
+			HttpResponse.json({ content: WORK_LOG }),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
 			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),

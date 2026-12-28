@@ -73,6 +73,12 @@ beforeEach(() => {
 			HttpResponse.json(ownMembership(params.workspaceSlug === "acme" ? "ADMIN" : "MEMBER")),
 		),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/people", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/members", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
 		http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 		// Teams reads the workspace to know whether to list the reader's team projects.
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
@@ -139,7 +145,7 @@ describe("the page tools for a browser assistant", () => {
 		renderRouteAtWithRouter("/settings");
 
 		await registeredTools();
-		expect(openPageIds(liveOpenPage())).toContain("members");
+		expect(openPageIds(liveOpenPage())).toContain("practice-setup");
 	});
 
 	it("register nothing without the grant, and register when the person grants it", async () => {
@@ -202,7 +208,7 @@ describe("the page tools for a browser assistant", () => {
 		renderRouteAtWithRouter("/settings");
 		await registeredTools();
 		const first = liveOpenPage();
-		expect(openPageIds(first)).toContain("members");
+		expect(openPageIds(first)).toContain("practice-setup");
 
 		// The sidebar's workspace switcher: the settings page lists the workspace again to leave it.
 		await user.click(
@@ -212,7 +218,7 @@ describe("the page tools for a browser assistant", () => {
 
 		await waitFor(() => expect(first.signal.aborted).toBe(true), ROUTE_RENDER_WAIT);
 		await registeredTools();
-		await waitFor(() => expect(openPageIds(liveOpenPage())).not.toContain("members"));
+		await waitFor(() => expect(openPageIds(liveOpenPage())).not.toContain("practice-setup"));
 		expect(openPageIds(liveOpenPage())).toContain("activity");
 	});
 });

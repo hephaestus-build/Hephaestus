@@ -177,7 +177,7 @@ describe("commandList", () => {
 		["practice-profile", "Practice profile"],
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
-		["my-reviews", "My reviews"],
+		["my-reviews", "Reviews of your work"],
 		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],

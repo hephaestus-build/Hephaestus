@@ -99,8 +99,6 @@ export function OpenWorkSections({
 									<NothingIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success.text)} />
 									Nothing needs you
 								</p>
-								{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
-								<p>Hephaestus checks your access to each repository before showing its work.</p>
 							</div>
 						)}
 						<WaitingOnOthers

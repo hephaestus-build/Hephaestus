@@ -59,16 +59,15 @@ export const Default = meta.story({
 			"aria-sort",
 			"ascending",
 		);
-		await expect(canvas.getByRole("columnheader", { name: "Username" })).toHaveAttribute(
-			"aria-sort",
-			"none",
-		);
+		await expect(canvas.queryByRole("columnheader", { name: "Username" })).toBeNull();
 	},
 });
 
 export const MultiProviderAccount = meta.story({
 	args: { members: workspaceMemberRows([multiProviderMember]), rowCount: 1 },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Columns" }));
+		await userEvent.click(screen.getByRole("menuitemcheckbox", { name: /username/iu }));
 		const row = within(rowOf(canvas, "Alice Johnson"));
 		await expect(row.getByText("alice")).toBeVisible();
 		await expect(row.getByText("ajohnson")).toBeVisible();

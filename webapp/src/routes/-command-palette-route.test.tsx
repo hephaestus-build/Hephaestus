@@ -177,6 +177,9 @@ describe("keyboard shortcuts without a modifier", () => {
 			),
 			// The destination's own data is not under test here.
 			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
+			http.get("*/workspaces/:workspaceSlug/people", () =>
+				HttpResponse.json({ content: [], totalPages: 0 }),
+			),
 			...new ConversationFake("acme").handlers(),
 		);
 	});

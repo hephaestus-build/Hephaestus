@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { ReactElement } from "react";
 import type { UserInfo } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -24,6 +25,7 @@ export interface StackedPerson {
 export interface PeopleStackProps {
 	people: readonly StackedPerson[];
 	providerType: ProviderType;
+	personLink?: (person: UserInfo) => ReactElement;
 	/** What the people are to the row, since no heading names them: "Reviewers", "People". */
 	"aria-label": string;
 }
@@ -39,7 +41,12 @@ function describe(person: StackedPerson): string {
  * face carries a dot in the provider's icon and colour for where their review stands, as GitHub's
  * reviewer list and GitLab's reviewer avatars draw it, so the state is a shape as well as a colour.
  */
-export function PeopleStack({ people, providerType, "aria-label": label }: PeopleStackProps) {
+export function PeopleStack({
+	people,
+	providerType,
+	personLink,
+	"aria-label": label,
+}: PeopleStackProps) {
 	const shown = people.slice(0, SHOWN);
 	const rest = people.slice(SHOWN);
 	return (
@@ -54,7 +61,8 @@ export function PeopleStack({ people, providerType, "aria-label": label }: Peopl
 					<li key={person.user.id} className="flex">
 						<Tooltip>
 							<TooltipTrigger
-								render={<span role="img" aria-label={describe(person)} />}
+								aria-label={describe(person)}
+								render={personLink?.(person.user) ?? <span role="img" />}
 								className="relative flex"
 							>
 								<PersonAvatar person={person.user} size="sm" />

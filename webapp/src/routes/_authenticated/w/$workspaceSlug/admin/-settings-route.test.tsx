@@ -1102,6 +1102,10 @@ function renderTwoWorkspaces(path = "/w/acme/admin/settings") {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/members", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
 	);
 	return renderRouteAtWithRouter(path);
 }
@@ -1305,6 +1309,7 @@ describe("workspace settings lifetime", () => {
 
 				await switchWorkspace(user, "acme", "beta");
 				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/people"));
+				await user.click(await screen.findByRole("button", { name: "Hidden", pressed: false }));
 				const betaShowAgain = await screen.findByRole(
 					"button",
 					{ name: "Show again" },
@@ -1325,6 +1330,7 @@ describe("workspace settings lifetime", () => {
 
 				await switchWorkspace(user, "beta", "acme");
 				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
+				await user.click(await screen.findByRole("button", { name: "Hidden", pressed: false }));
 				await waitFor(() =>
 					expect(screen.queryAllByRole("button", { name: "Show again" })).toHaveLength(
 						acmeHiddenAfter.length,

@@ -177,6 +177,8 @@ const OPENED_ELSEWHERE = new Set([
 	"/pair",
 	"/verify-passkey",
 	"/w/$workspaceSlug/feedback/$itemId",
+	// Team cards and links open a team's page from People and Work.
+	"/w/$workspaceSlug/teams/$teamId",
 	// The workspace switcher.
 	"/workspaces/new",
 	"/workspaces/new/github",
@@ -267,8 +269,8 @@ describe("the palette's pages from data", () => {
 		}
 		expect(named.some((page) => page.group === "Practices")).toBe(practicesEnabled);
 		expect(named.some((page) => page.group !== "Practices")).toBe(role.isAdmin);
-		// The container offers the members search to an admin only; the list decides it the same way.
-		expect(offered.has(pathOf(memberSearchPage("acme", "ada")))).toBe(role.isAdmin);
+		// The directory is open to all members. The admin search opens it with the requested text.
+		expect(offered.has(pathOf(memberSearchPage("acme", "ada")))).toBe(true);
 	});
 
 	it("give a member no administration page even with an admin's data", () => {

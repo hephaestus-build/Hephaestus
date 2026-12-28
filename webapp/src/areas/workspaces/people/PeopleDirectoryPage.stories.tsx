@@ -26,11 +26,13 @@ const meta = preview.meta({
 		onSearch: fn(),
 		onTeam: fn(),
 		onGroup: fn(),
+		onShowAll: fn(),
 		onReset: fn(),
 	},
 });
 
 export const Directory = meta.story({
+	args: { showAll: true },
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByRole("link", { name: "Alex Rivera" })).toHaveAttribute(
 			"href",
@@ -41,10 +43,25 @@ export const Directory = meta.story({
 	},
 });
 
+export const Teams = meta.story({
+	play: async ({ canvas, args, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: "Alex Rivera" })).toHaveAttribute(
+			"href",
+			"/w/orbit/people/scm-7",
+		);
+		await expect(canvas.getByRole("link", { name: "Telemetry" })).toHaveAttribute(
+			"href",
+			"/w/orbit/teams/21",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "All people" }));
+		await expect(args.onShowAll).toHaveBeenCalledWith(true);
+	},
+});
+
 export const Grouped = meta.story({ args: { grouped: true } });
 
 export const Large = meta.story({
-	args: { people: orbitPeople.slice(0, 5), pageCount: 60 },
+	args: { people: orbitPeople.slice(0, 5), pageCount: 60, showAll: true },
 });
 
 export const Empty = meta.story({ args: { people: [], teams: [] } });

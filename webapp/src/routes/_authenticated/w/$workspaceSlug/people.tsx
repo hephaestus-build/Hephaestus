@@ -21,6 +21,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")(
 			.optional()
 			.catch(undefined),
 		grouped: z.boolean().optional().catch(undefined),
+		all: z.boolean().optional().catch(undefined),
 		former: z.boolean().optional().catch(undefined),
 		hidden: z.boolean().optional().catch(undefined),
 		sort: z.enum(["name", "username"]).optional().catch(undefined),
@@ -75,6 +76,8 @@ function MemberDirectory() {
 			search={search.q ?? ""}
 			team={search.team}
 			grouped={search.grouped === true}
+			showAll={search.all === true}
+			onShowAll={(all) => setFilter({ all: all || undefined, grouped: undefined })}
 			page={search.page ?? 0}
 			pageCount={people.data?.totalPages ?? 0}
 			pageLinks={{

@@ -404,7 +404,10 @@ export function WorkspaceMembersTable({
 	const showsPublicActivity = members.some(
 		({ membership }) => membership.publicActivityAnswered !== null,
 	);
-	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
+	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({
+		username: view.sort === "username",
+		joined: false,
+	});
 	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
 	// so a fresh array here writes the sorting atom every time the parent re-renders.
 	const teamsFor = useMemo(() => {
@@ -469,6 +472,8 @@ export function WorkspaceMembersTable({
 			columnHelper.accessor((row) => row.name, {
 				id: "name",
 				header: "Name",
+				enableHiding: false,
+				meta: { className: "sticky left-0 z-10 bg-card" },
 				cell: ({ row }) =>
 					workspaceSlug === undefined ? (
 						<span className="font-medium">{row.original.name}</span>
@@ -636,6 +641,7 @@ export function WorkspaceMembersTable({
 						columnHelper.display({
 							id: "actions",
 							enableHiding: false,
+							meta: { className: "sticky right-0 z-10 w-10 bg-card" },
 							header: () => <span className="sr-only">Actions</span>,
 							cell: ({ row }) => {
 								const { account, role } = row.original.membership;
@@ -794,50 +800,50 @@ export function WorkspaceMembersTable({
 
 	return (
 		<div className="w-full space-y-4">
-			<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:flex-wrap sm:items-center">
-				<div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-					<Label htmlFor="member-search" className="sr-only">
-						Search members
-					</Label>
-					<SearchInput
-						className="w-full sm:w-[300px]"
-						id="member-search"
-						placeholder="Search by name or username…"
-						value={view.q}
-						onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
-					/>
-					<Select
-						value={view.team}
-						onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
-						items={teamFilterItems}
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<Label htmlFor="member-search" className="sr-only">
+					Search members
+				</Label>
+				<SearchInput
+					className="w-full sm:w-48"
+					id="member-search"
+					placeholder="Search by name or username…"
+					value={view.q}
+					onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
+				/>
+				<Select
+					value={view.team}
+					onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
+					items={teamFilterItems}
+				>
+					<SelectTrigger
+						id="member-team-filter"
+						className="w-full min-[420px]:w-36"
+						aria-label="Filter members by team"
 					>
-						<SelectTrigger
-							id="member-team-filter"
-							className="w-full sm:w-[200px]"
-							aria-label="Filter members by team"
-						>
-							<Filter />
-							<SelectValue placeholder="Filter by team" />
-						</SelectTrigger>
-						<SelectContent aria-label="Filter members by team" />
-					</Select>
-				</div>
-				<div className="flex flex-wrap items-center gap-2">
+						<Filter />
+						<SelectValue placeholder="Filter by team" />
+					</SelectTrigger>
+					<SelectContent aria-label="Filter members by team" />
+				</Select>
+				<div className="flex flex-wrap items-center gap-1">
 					{onGroup && teams.length > 0 && (
-						<Toggle variant="outline" pressed={grouped === true} onPressedChange={onGroup}>
+						<Toggle pressed={grouped === true} onPressedChange={onGroup}>
 							Group by team
 						</Toggle>
 					)}
 					{onShowFormer && (
-						<Toggle variant="outline" pressed={showFormer === true} onPressedChange={onShowFormer}>
+						<Toggle pressed={showFormer === true} onPressedChange={onShowFormer}>
 							Left
 						</Toggle>
 					)}
 					{onShowHidden && (
-						<Toggle variant="outline" pressed={showHidden === true} onPressedChange={onShowHidden}>
+						<Toggle pressed={showHidden === true} onPressedChange={onShowHidden}>
 							Hidden
 						</Toggle>
 					)}
+				</div>
+				<div className="ml-auto flex items-center gap-2">
 					{onBulkChange && (
 						<Button
 							variant="outline"

@@ -1,10 +1,12 @@
 import { HttpResponse, http } from "msw";
 
-import { daysAgo, story, WORKSPACE } from "#screenshot-story";
+import { daysAgo, NOW, story, WORKSPACE } from "#screenshot-story";
 import type {
 	ActivityWork,
 	OpenWork,
+	ProfileReview,
 	TeamInfo,
+	UserInfo,
 	WorkspaceMembership,
 	WorkspaceProviders,
 	WorkspaceSyncProgress,
@@ -13,7 +15,6 @@ import { zVisibilityUpdate } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import {
-	activity,
 	alex,
 	facets,
 	noWork,
@@ -21,45 +22,139 @@ import {
 	orbitTeams,
 	orbitWork,
 	ownActivity,
+	personById,
+	personForWork,
+	personWork,
+	workspaceActivity,
+	workspaceWork,
 } from "@/stories/work-and-people-story-data";
 
 const path = `*/workspaces/${WORKSPACE}`;
-const filtered = (request: Request, rows: Wire<ActivityWork>[]) => {
-	const repo = new URL(request.url).searchParams.getAll("repo");
-	return repo.length === 0
-		? rows
-		: rows.filter(({ work }) => repo.includes(work?.repository?.nameWithOwner ?? ""));
+const teams = new Map(orbitTeams.map((team) => [String(team.id), team]));
+const RANGE_DAYS = new Map([
+	["30d", 30],
+	["1y", 365],
+	["all", 3650],
+]);
+function periodOf(request: Request) {
+	const params = new URL(request.url).searchParams;
+	const days = RANGE_DAYS.get(params.get("range") ?? "") ?? 90;
+	return {
+		from: params.get("from") ?? daysAgo(days),
+		to: params.get("to") ?? NOW.toISOString(),
+	};
+}
+function feedbackFor(itemId: string): Wire<ProfileReview>[] {
+	const entry = orbitWork.find(({ work }) => String(work?.id) === itemId)?.work;
+	if (entry === undefined) {
+		return [];
+	}
+	const feedback =
+		entry.number === 219 || entry.number === 223 ? story.feedback.verify : story.feedback.tests;
+	const createdAt = daysAgo(1);
+	const item = {
+		id: itemId,
+		label: `#${entry.number}`,
+		title: entry.title,
+		url: entry.htmlUrl,
+		container: entry.repository?.nameWithOwner,
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+	};
+	const reviewId = `11111111-1111-4111-8111-${itemId.padStart(12, "0")}`;
+	return [
+		{
+			review: {
+				id: reviewId,
+				item,
+				kind: "ITEM",
+				origin: "EVENT",
+				status: "COMPLETE",
+				createdAt,
+				completedAt: createdAt,
+			},
+			positionOnWork: 1,
+			totalOnWork: 1,
+			results: [
+				{
+					id: reviewId,
+					reviewId,
+					item,
+					practiceName: feedback.practice.name,
+					practiceSlug: feedback.practice.slug,
+					outcome: "NOT_MET",
+					summary: feedback.headline,
+					severity: "MINOR",
+					origin: "EVENT",
+					recordedAt: createdAt,
+					currentness: "CURRENT",
+					problems: [{ id: reviewId, severity: "MINOR", summary: feedback.headline }],
+				},
+			],
+			feedback: [
+				{
+					id: feedback.id,
+					destination: "PRACTICE_PAGE",
+					state: "DELIVERED",
+					deliveredAt: createdAt,
+					copies: [],
+				},
+			],
+		},
+	];
+}
+
+const filtered = (request: Request, rows: Wire<ActivityWork>[], usePeriod = true) => {
+	const params = new URL(request.url).searchParams;
+	const repo = params.getAll("repo");
+	const kinds = params.getAll("kinds");
+	const span = periodOf(request);
+	return rows.filter(
+		({ work, actions, lastOccurredAt }) =>
+			(!usePeriod || (lastOccurredAt >= span.from && lastOccurredAt < span.to)) &&
+			(repo.length === 0 || repo.includes(work?.repository?.nameWithOwner ?? "")) &&
+			(kinds.length === 0 || actions.some(({ kind }) => kinds.includes(kind))),
+	);
+};
+
+const findTeam = (id: string) =>
+	teams.get(id) ?? [...teams.values()].find(({ slug }) => slug === id);
+const update = (id: string, patch: (team: TeamInfo) => TeamInfo) => {
+	const team = findTeam(id);
+	if (!team) {
+		return new HttpResponse(null, { status: 404 });
+	}
+	const next = patch(team);
+	teams.set(String(next.id), next);
+	return HttpResponse.json(next);
+};
+const teamScope = (request: Request) => {
+	const params = new URL(request.url).searchParams;
+	const team = findTeam(params.get("team") ?? "");
+	const repos = params.getAll("repo");
+	const span = periodOf(request);
+	const members = new Set(team?.members.map(({ id }) => id));
+	const included = new Set(
+		team?.repositories.filter((repo) => !repo.hiddenFromContributions).map(({ id }) => id),
+	);
+	return ({ work, lastOccurredAt }: Wire<ActivityWork>, person: UserInfo) =>
+		lastOccurredAt >= span.from &&
+		lastOccurredAt < span.to &&
+		work?.repository !== undefined &&
+		(repos.length === 0 || repos.includes(work.repository.nameWithOwner)) &&
+		(team === undefined ||
+			(!team.hidden && members.has(person.id) && included.has(work.repository.id)));
+};
+const reader = (cookies: Readonly<Record<string, string>>) => {
+	const identity = Object.entries(cookies).find(([name]) => /^as\d+$/u.test(name))?.[1];
+	if (identity === "lea") {
+		return personForWork("lea");
+	}
+	return identity === "theo" ? personForWork("theo") : alex;
 };
 
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
 	const mayManage = hasMinimumWorkspaceRole(role, "ADMIN") || instanceAdmin;
-	const teams = new Map(orbitTeams.map((team) => [String(team.id), team]));
-	const findTeam = (id: string) =>
-		teams.get(id) ?? [...teams.values()].find(({ slug }) => slug === id);
-	const update = (id: string, patch: (team: TeamInfo) => TeamInfo) => {
-		const team = findTeam(id);
-		if (!team) {
-			return new HttpResponse(null, { status: 404 });
-		}
-		const next = patch(team);
-		teams.set(String(next.id), next);
-		return HttpResponse.json(next);
-	};
-	const workInWorkspace = (request: Request) => {
-		const team = findTeam(new URL(request.url).searchParams.get("team") ?? "");
-		const rows = filtered(request, orbitWork);
-		if (!team) {
-			return rows;
-		}
-		const included = new Set(
-			team.repositories.filter((repo) => !repo.hiddenFromContributions).map(({ id }) => id),
-		);
-		return team.hidden
-			? []
-			: rows.filter(
-					({ work }) => work?.repository !== undefined && included.has(work.repository.id),
-				);
-	};
 	return [
 		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({
@@ -173,38 +268,79 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		}),
 		http.get(`${path}/activity/hidden-contributors`, () => HttpResponse.json([])),
 		http.get(`${path}/activity/facets`, () => HttpResponse.json(facets)),
-		http.get(`${path}/activity/people`, () => HttpResponse.json(activity)),
-		http.get(`${path}/activity/work`, ({ request }) =>
-			HttpResponse.json({ content: workInWorkspace(request) }),
+		http.get(`${path}/activity/people`, ({ request }) =>
+			HttpResponse.json(workspaceActivity(teamScope(request), periodOf(request))),
 		),
-		http.get(`${path}/activity/people/:userId/work`, ({ params, request }) =>
-			HttpResponse.json({
-				content: Number(params.userId) === alex.id ? filtered(request, orbitWork) : [],
-			}),
+		http.get(`${path}/activity/work`, ({ request }) => {
+			const included = teamScope(request);
+			const content = workspaceWork().filter((row) =>
+				row.people.some((person) => included(row, person)),
+			);
+			const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
+			return HttpResponse.json({ content: content.slice(0, size) });
+		}),
+		http.get(`${path}/activity/people/:userId/work`, ({ params, request }) => {
+			const person = personById(Number(params.userId));
+			if (person === undefined) {
+				return new HttpResponse(null, { status: 404 });
+			}
+			const withinTeam = teamScope(request);
+			const content = filtered(request, personWork(person.id)).filter((row) =>
+				withinTeam(row, person),
+			);
+			return HttpResponse.json({ content });
+		}),
+		http.get(`${path}/activity/people/:userId`, ({ params, request }) => {
+			const person = personById(Number(params.userId));
+			if (person === undefined) {
+				return new HttpResponse(null, { status: 404 });
+			}
+			const withinTeam = teamScope(request);
+			const content = personWork(person.id).filter((row) => withinTeam(row, person));
+			return HttpResponse.json(ownActivity(person, content, periodOf(request)));
+		}),
+		http.get(`${path}/activity/me`, ({ request, cookies }) => {
+			const person = reader(cookies);
+			return HttpResponse.json(
+				ownActivity(person, filtered(request, personWork(person.id)), periodOf(request)),
+			);
+		}),
+		http.get(`${path}/activity/me/work`, ({ request, cookies }) =>
+			HttpResponse.json({ content: filtered(request, personWork(reader(cookies).id)) }),
 		),
-		http.get(`${path}/activity/me`, () => HttpResponse.json(ownActivity)),
-		http.get(`${path}/activity/me/work`, ({ request }) =>
-			HttpResponse.json({ content: filtered(request, orbitWork) }),
-		),
-		http.get(`${path}/activity/me/open-work`, ({ request }) =>
-			HttpResponse.json({
+		http.get(`${path}/activity/me/open-work`, ({ request, cookies }) => {
+			const person = reader(cookies);
+			const rows = filtered(request, personWork(person.id), false).flatMap(({ work }) =>
+				work?.state === "OPEN" && work.author?.id === person.id ? [work] : [],
+			);
+			return HttpResponse.json({
 				pullRequests: {
-					content: filtered(request, orbitWork).flatMap(({ work }) =>
-						work?.state === "OPEN" ? [work] : [],
-					),
+					content: rows.filter(({ type }) => type === "PULL_REQUEST"),
 					hasMore: false,
 				},
 				reviewRequests: noWork,
 				teamReviewRequests: noWork,
-				issues: noWork,
-			} satisfies Wire<OpenWork>),
-		),
-		http.get(`${path}/practices/items/own-feedback-links`, () =>
+				issues: { content: rows.filter(({ type }) => type === "ISSUE"), hasMore: false },
+			} satisfies Wire<OpenWork>);
+		}),
+		http.get(`${path}/practices/items/own-feedback-links`, ({ cookies }) =>
 			HttpResponse.json(
-				orbitWork.flatMap(({ work }) =>
-					work ? [{ workId: work.id, itemId: String(work.id) }] : [],
-				),
+				reader(cookies).id === alex.id
+					? orbitWork.flatMap(({ work }) =>
+							work ? [{ workId: work.id, itemId: String(work.id) }] : [],
+						)
+					: [],
 			),
 		),
+		http.get(`${path}/practices/items/:itemId/reviews`, ({ params, cookies }) => {
+			const content = reader(cookies).id === alex.id ? feedbackFor(String(params.itemId)) : [];
+			return HttpResponse.json({
+				content,
+				page: 0,
+				size: 10,
+				totalElements: content.length,
+				totalPages: content.length,
+			});
+		}),
 	];
 };

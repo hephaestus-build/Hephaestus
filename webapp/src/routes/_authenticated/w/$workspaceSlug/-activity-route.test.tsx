@@ -1225,6 +1225,10 @@ describe("Workspace activity", () => {
 				record(request);
 				return HttpResponse.json({ repositories: people.repositories, teams: people.teams });
 			}),
+			http.get(
+				"*/workspaces/:workspaceSlug/teams/:teamId",
+				() => new HttpResponse(null, { status: 404 }),
+			),
 			http.get("*/workspaces/:workspaceSlug/activity/people/:userId", ({ request }) => {
 				record(request);
 				return HttpResponse.json(personDetail);
@@ -1476,11 +1480,9 @@ describe("Workspace activity", () => {
 		await user.click(await teamPicker("Everyone", ROUTE_RENDER_WAIT));
 		await user.click(await screen.findByRole("option", { name: "Core / Backend" }));
 		await waitFor(() =>
-			expect(readsOf("/activity/work").map((url) => url.searchParams.get("team"))).toContain(
-				"backend",
-			),
+			expect(readsOf("/activity/work").map((url) => url.searchParams.get("team"))).toContain("8"),
 		);
-		expect(router.state.location.search.team).toBe("backend");
+		expect(router.state.location.search.team).toBe("8");
 		expect(readsOf("/activity/facets").map(({ search }) => search)).toStrictEqual([""]);
 		expect(readsOf("/activity/people")).toStrictEqual([]);
 	});
@@ -1893,13 +1895,9 @@ describe("Workspace activity", () => {
 			"Core / Backend",
 		]);
 		await user.click(screen.getByRole("option", { name: "Core / Backend" }));
+		await waitFor(() => expect(router.state.location.search.team).toBe("8"));
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/acme/work?view=workspace&team=backend"),
-		);
-		await waitFor(() =>
-			expect(readsOf("/activity/people").map((url) => url.searchParams.get("team"))).toContain(
-				"backend",
-			),
+			expect(readsOf("/activity/people").map((url) => url.searchParams.get("team"))).toContain("8"),
 		);
 	});
 

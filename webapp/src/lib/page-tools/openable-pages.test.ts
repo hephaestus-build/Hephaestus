@@ -35,7 +35,7 @@ describe("openablePages", () => {
 	it("lists the pages of this workspace and the person's own settings", () => {
 		const ids = openablePages(everything(), "acme").map((page) => page.id);
 		expect(ids).toContain("activity");
-		expect(ids).toContain("members");
+		expect(ids).toContain("teams");
 		// An admin's assistant can open the empty form; only the person presses Create practice.
 		expect(ids).toContain("create-practice");
 		expect(ids).toContain("ai-choice");

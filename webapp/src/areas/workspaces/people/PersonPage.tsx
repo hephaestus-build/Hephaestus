@@ -9,6 +9,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PersonAvatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Item, ItemContent, ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,8 +20,9 @@ interface PersonPageProps {
 	state: PanelState<{ person: WorkspacePerson }>;
 	own: boolean;
 	work?: ReactNode;
-	adminActions?: ReactNode;
+	adminActions?: ReactElement;
 	workActions?: ReactElement;
+	backToWork?: boolean;
 }
 
 export function PersonPage({
@@ -29,6 +31,7 @@ export function PersonPage({
 	own,
 	work,
 	workActions,
+	backToWork,
 	adminActions,
 }: PersonPageProps) {
 	const person = state.status === "ready" ? state.person : undefined;
@@ -39,23 +42,34 @@ export function PersonPage({
 				back={
 					<PageBack
 						parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}/people`, name: "People" }}
+						alternateParent={
+							backToWork === true
+								? { path: `/w/${encodeURIComponent(workspaceSlug)}/work`, name: "Work" }
+								: undefined
+						}
 					/>
 				}
 				status={person?.formerMember === true ? "Former member" : undefined}
 				actions={
 					own ? (
-						<InlineLink
-							render={
-								<Link
-									to="/w/$workspaceSlug/work"
-									params={{ workspaceSlug }}
-									search={{ view: "yours" }}
-								/>
-							}
-						>
-							Your work
-						</InlineLink>
-					) : undefined
+						<>
+							<Button
+								variant="outline"
+								render={
+									<Link
+										to="/w/$workspaceSlug/work"
+										params={{ workspaceSlug }}
+										search={{ view: "yours" }}
+									/>
+								}
+							>
+								Your work
+							</Button>
+							{adminActions}
+						</>
+					) : (
+						adminActions
+					)
 				}
 			/>
 			{state.status === "loading" && (
@@ -98,7 +112,6 @@ export function PersonPage({
 							</ItemGroup>
 						</Section>
 					)}
-					{adminActions != null && <Section title="Activity settings">{adminActions}</Section>}
 					<Section title="Work" actions={workActions}>
 						{work ?? <p className="text-sm text-muted-foreground">No work to show.</p>}
 					</Section>

@@ -130,7 +130,7 @@ export function MyReviewsPage({
 	return (
 		<PageLayout width="reading">
 			<PageHeader
-				title="My reviews"
+				title="Reviews of your work"
 				description="Open a review to see which practices Hephaestus checked and where your feedback went."
 			/>
 			{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}

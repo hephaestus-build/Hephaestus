@@ -52,6 +52,7 @@ function workspace(role: "MEMBER" | "ADMIN" = "MEMBER") {
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership(role))),
 		http.get("*/workspaces/acme/teams", () => HttpResponse.json([team])),
 		http.get("*/workspaces/acme/teams/21", () => HttpResponse.json(team)),
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
 	);
 }
 

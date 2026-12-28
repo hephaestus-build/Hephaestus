@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useLinkProps, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useRef, useState } from "react";
-import { queryLoadState } from "@/lib/panel-state";
+import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -37,7 +37,7 @@ import type {
 import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/WorkspaceRemoveMemberDialog";
 import { useHiddenContributors } from "@/areas/workspaces/hooks/use-hidden-contributors";
 import { HiddenContributors } from "@/areas/workspaces/people/HiddenContributors";
-import { PeopleTeams } from "@/areas/workspaces/people/PeopleDirectoryPage";
+import { PeopleTeams } from "@/areas/workspaces/people/PeopleTeams";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -408,6 +408,12 @@ export function PeopleAdmin() {
 	});
 
 	const teams = teamsQuery.isError ? [] : (teamsQuery.data ?? []);
+	const membersState = queryLoadState(membersQuery);
+	const teamsState = queryLoadState(teamsQuery);
+	const memberPageRead =
+		access.error !== undefined || membersState.status === "error"
+			? combinePanelStates([membersState, teamsState])
+			: membersState;
 
 	if (!hasText(workspaceSlug) && !access.isLoading && access.error === undefined) {
 		return <NoWorkspaceContainer />;
@@ -446,8 +452,8 @@ export function PeopleAdmin() {
 				}}
 				rowCount={membersQuery.data?.totalElements ?? 0}
 				teams={teams}
-				state={workspaceAdminState(access, queryLoadState(membersQuery))}
-				teamsState={queryLoadState(teamsQuery)}
+				state={workspaceAdminState(access, memberPageRead)}
+				teamsState={teamsState}
 				updating={membersQuery.isPlaceholderData}
 				onToggleHidden={handleToggleHidden}
 				onRoleChange={handleRoleChange}
