@@ -28,6 +28,8 @@ export const endsAttempt = (error: unknown) =>
 	error instanceof AttemptEndedError || error instanceof AwayError;
 
 const IDLE_MS = 60_000;
+const RSS_SAMPLE_MS = 250;
+export const PROGRAM_MEMORY = 768 * 1024 * 1024;
 
 export interface ProgramRequest {
 	id: number;
@@ -45,6 +47,7 @@ interface ProgramActions {
 	signal: AbortSignal;
 	mark: (path: string) => void;
 	log: (line: string, session?: string) => void;
+	markListed: () => void;
 	markChange: (paths: readonly string[]) => void;
 	request: (request: ProgramRequest) => Promise<unknown>;
 	stop: (error: AttemptEndedError | AwayError) => void;
@@ -91,6 +94,24 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 		}
 	};
 	watchIdle();
+	const memoryLimit = job.run === true ? 256 * 1024 * 1024 : PROGRAM_MEMORY;
+	let sample: ReturnType<typeof setTimeout> | undefined;
+	async function watchMemory() {
+		const resident = await process.residentBytes();
+		if (resident === null || signal.aborted) {
+			return;
+		}
+		if (resident > memoryLimit) {
+			fail(errorWith({ reason: "LIMIT", message: "The program reached its memory limit.", at }));
+			return;
+		}
+		sample = setTimeout(() => {
+			void watchMemory();
+		}, RSS_SAMPLE_MS);
+	}
+	sample = setTimeout(() => {
+		void watchMemory();
+	}, RSS_SAMPLE_MS);
 	const bad = (message: string) => fail(errorWith({ reason: "WORKFLOW_FAILED", message, at }));
 	logOutput(process, job.file, (line) => {
 		if (!signal.aborted) {
@@ -207,6 +228,10 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					actions.mark(message.path);
 					break;
 				}
+				case "change-listed": {
+					actions.markListed();
+					break;
+				}
 				case "change-read": {
 					actions.markChange(message.paths);
 					break;
@@ -243,6 +268,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	const [outcome] = await Promise.allSettled([done.promise] as const);
 	abort[Symbol.dispose]();
 	clearTimeout(idle);
+	clearTimeout(sample);
 	local.abort();
 	for (const resolve of checks.values()) {
 		resolve({ refused: "The workflow ended." });

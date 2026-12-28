@@ -3,6 +3,7 @@
  */
 import { fork } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -29,6 +30,8 @@ export interface ProgramStart {
 /** A program's process. It may run on another side of a trust boundary, so what it says is untrusted. */
 export interface ProgramProcess {
 	readonly connected: boolean;
+	/** Available on the Linux sandbox host. */
+	residentBytes: () => Promise<number | null>;
 	send: (message: HostMessage) => void;
 	disconnect: () => void;
 	kill: (signal?: "SIGTERM" | "SIGKILL") => void;
@@ -67,6 +70,19 @@ export function forkedProgram(start: ProgramStart): ProgramProcess {
 	return {
 		get connected() {
 			return child.connected;
+		},
+		residentBytes: async () => {
+			if (process.platform !== "linux" || child.pid === undefined || child.exitCode !== null) {
+				return null;
+			}
+			try {
+				const status = await readFile(`/proc/${child.pid}/status`, "utf8");
+				const kilobytes = /^VmRSS:\s+(?<kb>\d+) kB$/mu.exec(status)?.groups?.kb;
+				return kilobytes === undefined ? null : Number(kilobytes) * 1024;
+			} catch {
+				// The process can exit between the check and the read.
+				return null;
+			}
 		},
 		send: (message) => {
 			child.send(message);

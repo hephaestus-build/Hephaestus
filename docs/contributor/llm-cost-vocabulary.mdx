@@ -88,7 +88,7 @@ A review attempt or a conversation turn with at least one unknown-cost row count
 Synthetic capability probes add calls, tokens and cost, but no runs.
 
 A test with unavailable cost still counts once in `unpricedEventCount`, so the unknown spend is visible.
-A usage row of a model for practice scripts counts toward the run of its review.
+A model call of a practice workflow counts toward the run of its review.
 The table by practice counts reviews instead, because its other count is **Reviews**.
 `usage-utils.ts#UNPRICED_RUNS` owns the heading.
 
@@ -270,7 +270,7 @@ The transaction ends before the request leaves, so calls can run at the same tim
   The row of a review call also opens with an unknown price.
   In usage reports and in the call limit of the attempt it is one call.
   Other kinds of paused calls have no row, unless an earlier try of the same call opened one.
-- A practice script call names its practice (`practice_id`). Its chat calls bill as the review's own calls (`REVIEW_JOB`).
+- A model call of a practice workflow names its practice (`practice_id`). Its chat calls bill as the review's own calls (`REVIEW_JOB`).
 
 If a stream stops after the final usage report, the proxy uses that report.
 Without a final report, the call keeps its upper bound even if the stream ends normally.

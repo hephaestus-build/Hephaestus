@@ -11,6 +11,7 @@ import { DIFF_SOURCE, TREE_SOURCE } from "../kits/scm/sources.ts";
 import type { EvidenceQuote } from "../lib/result.ts";
 import {
 	matchesIdentity,
+	changePaths as listChangePaths,
 	primaryRecord,
 	type CapturedRecord,
 	type WorkFile,
@@ -37,6 +38,7 @@ const manifestSchema = z.object({
 			state: z.object({
 				availability: z.string(),
 				content: z.string().optional(),
+				completeness: z.string().optional(),
 				limitations: z.array(z.string()).default([]),
 				extent: z.enum(["WHOLE_PAGE", "PART_OF_PAGE", "NOT_KNOWN"]).optional(),
 			}),
@@ -314,7 +316,7 @@ export async function openCapture(folder: string) {
 						.filter(
 							(candidate) =>
 								candidate.source === entry.source &&
-								paths.has("context/" + contextName(candidate.path)),
+								paths.has(`context/${contextName(candidate.path)}`),
 						)
 						.map((candidate) => candidate.path),
 				);
@@ -354,6 +356,8 @@ export async function openCapture(folder: string) {
 		const omitted = new Map<Source, string>();
 		const changeRead = new Set<string>();
 		let readChange = false;
+		let listedChange = false;
+		let servedList = false;
 		let changePaths: readonly string[] = [];
 		let availableToRead: readonly string[] = [];
 		const searches = new Set<string>();
@@ -596,12 +600,21 @@ export async function openCapture(folder: string) {
 			async initial() {
 				const witnessText = witness === undefined ? undefined : await read(witness);
 				const diffText = patch === undefined ? undefined : await read(patch);
+				const diffFiles = diffText === undefined ? undefined : parseDiff(diffText);
 				availableToRead =
-					diffText === undefined
+					diffFiles === undefined
 						? []
-						: [...parseDiff(diffText).values()]
-								.filter(({ generated }) => !generated)
-								.map(({ path }) => path);
+						: [...diffFiles.values()].filter(({ generated }) => !generated).map(({ path }) => path);
+				const diff = patch === undefined || diffText === undefined ? null : serve(patch, diffText);
+				const list =
+					diff === null && patch !== undefined && diffText !== undefined
+						? listChangePaths({ path: patch.path, text: diffText }, diffFiles)
+						: undefined;
+				const listedPaths =
+					list === undefined || Buffer.byteLength(JSON.stringify(list)) > MAX_PROGRAM_READ_BYTES
+						? undefined
+						: list;
+				servedList ||= diff !== null || listedPaths !== undefined;
 				const primaryText = primary === undefined ? undefined : await read(primary);
 				if (
 					primary !== undefined &&
@@ -612,11 +625,11 @@ export async function openCapture(folder: string) {
 						(entry) =>
 							entry.source === primary.source && contextName(entry.path) === "description.md",
 					);
-					const record = bodyRecord.safeParse(JSON.parse(primaryText));
+					const body = bodyRecord.safeParse(JSON.parse(primaryText));
 					if (
 						description !== undefined &&
-						record.success &&
-						(record.data.body ?? "") === (await read(description))
+						body.success &&
+						(body.data.body ?? "") === (await read(description))
 					) {
 						equivalents.set(primary.path, [description.path]);
 					}
@@ -633,7 +646,8 @@ export async function openCapture(folder: string) {
 									added: false,
 									quote: witnessText?.split("\n").find((line) => line.trim() !== "") ?? "",
 								},
-					diff: patch === undefined || diffText === undefined ? null : serve(patch, diffText),
+					diff,
+					listedPaths,
 				};
 			},
 			/** What the capture lacks, one line for each declared source. */
@@ -690,6 +704,12 @@ export async function openCapture(folder: string) {
 			async paths(wanted?: readonly Source[]) {
 				const sections = await sectionsFor(wanted);
 				return [...new Set(sections.map((item) => item.file ?? item.path))];
+			},
+			markListed() {
+				if (!servedList) {
+					throw new Error("The program did not read the changed paths.");
+				}
+				listedChange = true;
 			},
 			markChange(paths: readonly string[]) {
 				if (patch === undefined) {
@@ -800,18 +820,19 @@ export async function openCapture(folder: string) {
 				for (const source of sources) {
 					const units = unitsOf.get(source) ?? [];
 					const cut = opened.has(source);
-					const leftOut = cut
-						? omitted.get(source)
-						: source === DIFF_SOURCE && readChange && changePaths.length > 0
-							? `${changePaths.length} of ${availableToRead.length} files`
-							: undefined;
+					let leftOut = cut ? omitted.get(source) : undefined;
+					if (!cut && source === DIFF_SOURCE && readChange && changePaths.length > 0) {
+						leftOut = `${changePaths.length} of ${availableToRead.length} files`;
+					}
 					const programRead = [...observations].some((entry) => readUnits.get(entry) === source);
 					const searched = source === TREE_SOURCE ? [...searches] : [];
 					const readDiff = source === DIFF_SOURCE && readChange;
+					const listed = source === DIFF_SOURCE && listedChange && !cut && !readDiff;
 					if (
 						!cut &&
 						!programRead &&
 						!readDiff &&
+						!listed &&
 						searched.length === 0 &&
 						!emptySources.has(source)
 					) {
@@ -819,6 +840,7 @@ export async function openCapture(folder: string) {
 					}
 					const planned = plannedPieces.get(source);
 					const seen = answered.get(source);
+					const readAllChange = readDiff && (changeRead.size > 0 || availableToRead.length === 0);
 					const whole = cut
 						? planned !== undefined &&
 							seen !== undefined &&
@@ -828,18 +850,17 @@ export async function openCapture(folder: string) {
 							units.every(
 								(entry) =>
 									observations.has(entry.path) ||
-									(entry === patch &&
-										readDiff &&
-										(changeRead.size > 0 || availableToRead.length === 0)) ||
+									(entry === patch && readAllChange) ||
 									(kind === "chat.thread" &&
 										primary !== undefined &&
 										observations.has(primary.path)),
 							);
 					const gaps = availability.get(source)?.limitations;
+					const state = whole || (!cut && emptySources.has(source)) ? "WHOLE" : "PART";
 					reads.push([
 						source,
 						{
-							state: whole || (!cut && emptySources.has(source)) ? "WHOLE" : "PART",
+							state: listed ? "LISTED" : state,
 							...(leftOut === undefined ? {} : { leftOut }),
 							...(gaps === undefined ? {} : { gaps }),
 							...(searched.length === 0 ? {} : { searched }),
@@ -850,6 +871,20 @@ export async function openCapture(folder: string) {
 			},
 		};
 	}
-	return { scope, checkEvidence };
+	return {
+		scope,
+		checkEvidence,
+		entriesCutOff(source: Source) {
+			const state = availability.get(source);
+			return (
+				state?.completeness === "PARTIAL" &&
+				(state.limitations.length === 0 ||
+					state.limitations.some(
+						(code) =>
+							!/(?:PICTURE|IMAGE|DRAWING)/u.test(code) && code !== "DECISION_HISTORY_INCOMPLETE",
+					))
+			);
+		},
+	};
 }
 export type Capture = Awaited<ReturnType<typeof openCapture>>;
