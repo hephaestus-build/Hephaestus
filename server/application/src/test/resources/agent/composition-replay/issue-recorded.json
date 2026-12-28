@@ -30,7 +30,7 @@
             "type" : "function",
             "function" : {
               "name" : "publish_package",
-              "arguments" : "{\"draftId\": \"ca08c88d8ba1af6a7e541f35b73ec931f6494331729e0d382d1761a8cb3717b4\"}"
+              "arguments" : "{\"draftId\": \"eeb435dcedba64dfe47d38956ad1d6b2171bfd7301eb119b91e50e3ce615b31b\"}"
             }
           } ]
         }
@@ -64,7 +64,7 @@
             "type" : "function",
             "function" : {
               "name" : "publish_package",
-              "arguments" : "{\"draftId\": \"88da0a6891988ca1688828539621acbdafa3518a82836503325eac89e43a9103\"}"
+              "arguments" : "{\"draftId\": \"9016a8ec79e505eed64ffac3819a1f517ebc185161d06228b4624b098fad2c91\"}"
             }
           } ]
         }
@@ -162,7 +162,7 @@
         } ]
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"ca08c88d8ba1af6a7e541f35b73ec931f6494331729e0d382d1761a8cb3717b4\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"eeb435dcedba64dfe47d38956ad1d6b2171bfd7301eb119b91e50e3ce615b31b\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     }, {
       "starts" : [ "check_package", "publish_package" ],
@@ -189,7 +189,7 @@
         "text" : "The composition request opens only CONVERSATION this turn, and it may carry only `describes-changes`. The other NOT_MET result, `handles-errors`, is not eligible there, so it cannot be written — and the work review already made that point, so nothing here would add to it.\n\nFor `describes-changes`: the captured issue #3 has a null body and no description was captured, yet a NOT_MET result is recorded with an empty criteria file, so the standard itself is unknown. The prepared entry on this same practice and destination is already STALE, and the recorded delivered feedback and earlier-review history are not staged. Against that, the only concrete thing a conversation could add is asking for the missing reason — but the point the current result rests on (no reason given) was already prepared, and the prior maintainer request for steps already sits in the conversation. A fresh note would restate what was said rather than add a current fact, and I cannot ground it in anything verified. The bar for a new or superseding conversation piece is not met.\n\nI am withholding `describes-changes` on CONVERSATION."
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"88da0a6891988ca1688828539621acbdafa3518a82836503325eac89e43a9103\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"9016a8ec79e505eed64ffac3819a1f517ebc185161d06228b4624b098fad2c91\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     } ]
   }

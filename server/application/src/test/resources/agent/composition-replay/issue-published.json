@@ -123,7 +123,7 @@
         } ]
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"dbfdc826ab8abd4be4d83f65f2e9b8f77a93bd369dabbad6f69c7fc169b04cc9\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"86129ee8a43d676dde48c90c4423b778b880e1af820c598319f980e40a414088\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     }, {
       "starts" : [ "check_package", "publish_package" ],
@@ -149,7 +149,7 @@
         } ]
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"88da0a6891988ca1688828539621acbdafa3518a82836503325eac89e43a9103\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"9016a8ec79e505eed64ffac3819a1f517ebc185161d06228b4624b098fad2c91\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     } ]
   }

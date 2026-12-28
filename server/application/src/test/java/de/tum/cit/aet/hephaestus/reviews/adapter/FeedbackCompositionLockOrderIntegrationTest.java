@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -385,7 +386,9 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 data.result(colleague, ResultOutcome.NOT_MET, Instant.now()).getId();
         boolean ordered = one.toString().compareTo(other.toString()) < 0;
         // Each round's composer review has its own work, so its current result is new (uk_result_current).
-        UUID composerReview = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now())
+        // It still runs, because the store takes new feedback for no other review.
+        UUID composerReview = data.result(
+                        data.onOtherWork(scenario), ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING)
                 .getReviewId();
         return new CitedPair(channel, composerReview, ordered ? one : other, ordered ? other : one);
     }

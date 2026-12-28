@@ -33,7 +33,7 @@ final class EarlierEdits {
 
     /**
      * Stores an edit of the posted {@code target} by {@code reviewId}, with its send queued. The summary rests on
-     * {@code summary} and each note on {@code note}.
+     * {@code summary} and each note on {@code note}. The review keeps the public history that the edit was composed on.
      */
     static UUID store(
             ApplicationContext context, UUID target, UUID reviewId, String words, Result summary, Result note) {
@@ -120,7 +120,13 @@ final class EarlierEdits {
                                     .toList(),
                             List.of(),
                             null,
-                            null);
+                            null,
+                            context.getBean(FeedbackPublicationContext.class)
+                                    .issue(
+                                            workspaceId,
+                                            Objects.requireNonNull(edited.getItemId()),
+                                            reviewId,
+                                            List.of(edited.getDeveloperId())));
                     context.getBean(JdbcTemplate.class)
                             .update(
                                     "UPDATE review SET checks = jsonb_set(checks, '{feedbackComposition}',"

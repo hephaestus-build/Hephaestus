@@ -620,6 +620,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 job.getWorkspaceId(),
                 job.getReviewId());
         var developer = accounts.saveAndFlush(new Account("Developer"));
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
+                job.getWorkspaceId(),
+                developer.getId());
         var at = Instant.now();
         var posted = Feedback.builder()
                 .id(UUID.randomUUID())

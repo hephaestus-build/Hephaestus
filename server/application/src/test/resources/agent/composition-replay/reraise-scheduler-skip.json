@@ -103,7 +103,7 @@
         } ]
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"fe0629516ded7729ac91dffd5441a6b645fd72bff9bdeabc7c0f88f0f87daff9\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"71258986ff658f6ac51c9c924fae2d752c1bc76b2223524293179e9bdf7e98e2\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     } ]
   }

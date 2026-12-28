@@ -232,7 +232,7 @@
         } ]
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"3b6397c3b0a175936ffdc9fe305492d61c609d267db67c64ee919eb127e6b13a\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"bbb873830bbd799e0163c52e291cdd8885091c916bada16022e1f24cc8354c97\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     }, {
       "starts" : [ "check_package", "publish_package" ],

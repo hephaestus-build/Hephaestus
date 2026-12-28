@@ -30,7 +30,7 @@
             "type" : "function",
             "function" : {
               "name" : "publish_package",
-              "arguments" : "{\"draftId\": \"627ec6c6e33bce4e0c1c9a98d8a2bf12dd1575a2fd8c54aca4b3fc08a0f6faa8\"}"
+              "arguments" : "{\"draftId\": \"51948deb1be85ea31710c3ba37c2075176cb20dba8211cd26115e72ec5848019\"}"
             }
           } ]
         }
@@ -64,7 +64,7 @@
             "type" : "function",
             "function" : {
               "name" : "publish_package",
-              "arguments" : "{\"draftId\": \"407a889e55f36c5844978b4f0d181fc283432642afc4941207a7a4e2505cdfc8\"}"
+              "arguments" : "{\"draftId\": \"dc48529afbd60717938fda752fd604b199ed867ed970c7ab8f4e5babd10696e5\"}"
             }
           } ]
         }
@@ -132,7 +132,7 @@
             "type" : "function",
             "function" : {
               "name" : "publish_package",
-              "arguments" : "{\"draftId\": \"0334a306ab18447960d9cd7a68e7aa13cc2fbc3f021580970526a4689c0e2124\"}"
+              "arguments" : "{\"draftId\": \"dba62f957df78ed7eef02c5318acbfee1fbb66f0e19c8507a27a1d4af44cd989\"}"
             }
           } ]
         }
@@ -290,7 +290,7 @@
         "text" : "I'll analyze the two NOT_MET results and decide how to handle each.\n\n**Result 1 (`handles-errors`)**: The catch swallows the IOException. This was already communicated on this work — the reviewer comment 501 (\"Please do not swallow the IOException here.\") and the prior Hephaestus feedback both flagged it, and the developer replied \"Will change it.\" The current code at line 15-16 still shows the same swallow, so the advice is unchanged from what the work already received. This is `NO_MATERIAL_CHANGE`: the advice was already given on this work (witness `comment:context/comments.json:501` is `eligibleForPriorAdvice`) and the code hasn't changed since. So I'll withhold it and no text speaks about it or its problems.\n\nWait — but the current code still has the catch. The dev said \"Will change it\" but the captured code still shows the swallow. The advice is the same, so repeating it is NO_MATERIAL_CHANGE. I'll withhold.\n\n**Result 2 (`describes-changes`)**: The description omits the reason. This was NOT previously raised — no witness for it. This is a new concern worth raising. The description \"Wraps the client call.\" doesn't say why. This should go in the summary (no useful line note — the citation is the description, not anchorable as a code line).\n\nLet me decide:\n- Result 1: `NO_MATERIAL_CHANGE` with witness `comment:context/comments.json:501` (eligibleForPriorAdvice = true). The dev already was told and said they'd change it; the code still shows the swallow so the point is unchanged. No text speaks about it.\n- Result 2: `RAISE` — carry in summary.\n\nLet me write the summary for result 2. It should be about the description lacking the why. The description says \"Wraps the client call.\" and \"Closes #3.\" It names what but not why. The linked issue is \"Fetch fails silently\" / \"Fetch returns null.\" — so there's context, but the description itself doesn't explain why the retry is needed.\n\nLet me draft:\n\nSummary: \"The description says what changes (\"Wraps the client call.\") but not why the retry is needed. A line or two on the problem it solves — e.g. that a single failed fetch now succeeds on retry — would let a reader judge whether this is the right fix for #3 without reopening the diff.\"\n\nThat's about 300 chars. Good, one point.\n\nNow for result 1 withholding — since I'm withholding as NO_MATERIAL_CHANGE, no text about it. The summary must not mention the catch.\n\nLet me make sure the summary basedOn names only result 2's resultId (and maybe problem). I'll name result 30000000-0000-4000-8000-000000000002 and its problem 40000000-0000-4000-8000-000000000002.\n\nNo inline notes (result 2's citation isn't anchorable, and result 1 is withheld)."
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"627ec6c6e33bce4e0c1c9a98d8a2bf12dd1575a2fd8c54aca4b3fc08a0f6faa8\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"51948deb1be85ea31710c3ba37c2075176cb20dba8211cd26115e72ec5848019\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     }, {
       "starts" : [ "check_package", "publish_package" ],
@@ -318,7 +318,7 @@
         "text" : "I need to work through this."
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"407a889e55f36c5844978b4f0d181fc283432642afc4941207a7a4e2505cdfc8\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"dc48529afbd60717938fda752fd604b199ed867ed970c7ab8f4e5babd10696e5\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     }, {
       "starts" : [ "check_package", "publish_package" ],
@@ -419,7 +419,7 @@
         "text" : "The NO_MATERIAL_CHANGE reason can't rest on the practice-page card, since that was delivered on a different destination. CONVERSATION's own evidence doesn't support that reason, so I'll withhold handles-errors here with BELOW_BAR."
       }, {
         "role" : "tool",
-        "text" : "{\"draftId\":\"0334a306ab18447960d9cd7a68e7aa13cc2fbc3f021580970526a4689c0e2124\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
+        "text" : "{\"draftId\":\"dba62f957df78ed7eef02c5318acbfee1fbb66f0e19c8507a27a1d4af44cd989\",\"checked\":true,\"next\":\"Correct the draft and check again, or publish_package with this draftId.\"}"
       } ]
     } ]
   }
