@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 
 import { z } from "zod";
 
+import { shapeRefusal } from "./host/answer-shape.ts";
 import { agentQueue } from "./host/queue.ts";
 import {
 	json,
@@ -470,10 +471,7 @@ try {
 					const parsed = shape.safeParse(value);
 					if (!parsed.success) {
 						return {
-							malformed: parsed.error.issues
-								.map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-								.join("\n")
-								.slice(0, 8000),
+							malformed: shapeRefusal(parsed.error, value),
 						};
 					}
 					if (!normalized || check === undefined) {

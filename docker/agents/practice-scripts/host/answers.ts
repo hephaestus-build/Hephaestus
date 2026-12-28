@@ -5,7 +5,7 @@ import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.t
 import { errorWith } from "../lib/core/workflow-failure.ts";
 import { quote, result, type EvidenceQuote } from "../lib/result.ts";
 import type { Json, Practice } from "../lib/workflow.ts";
-import { answerShape } from "./answer-shape.ts";
+import { answerShape, shapeRefusal } from "./answer-shape.ts";
 import type { Server } from "./contract.ts";
 import type { PackedPart } from "./parts.ts";
 
@@ -211,7 +211,7 @@ export async function answerTo(options: {
 	const { size, validate, server, practice, searched, schema } = options;
 	const answer = json.safeParse(options.value);
 	if (!answer.success) {
-		return { refused: "Give a JSON answer." };
+		return { refused: "answer: expected a JSON value." };
 	}
 	let value: Json = answer.data;
 	const bytes = Buffer.byteLength(JSON.stringify(value));
@@ -223,7 +223,11 @@ export async function answerTo(options: {
 		if (typeof value === "string") {
 			value = await decodeString(value, validate);
 		}
-		value = answerShape(schema, value).normalized;
+		const shape = answerShape(schema, value);
+		if (shape.refusal !== undefined) {
+			return { refused: shape.refusal };
+		}
+		value = shape.normalized;
 	}
 	const author = await validate(value);
 	if (author.malformed !== undefined) {
@@ -239,14 +243,14 @@ export async function answerTo(options: {
 	for (const nested of schema === undefined
 		? []
 		: answerShape(schema, checked.accepted).results()) {
-		const parsed = result.safeParse(nested);
+		const parsed = result.safeParse(nested.value);
 		if (parsed.success) {
 			const refused = await server.check(practice, parsed.data, searched);
 			if (refused !== undefined) {
 				reasons.push(refused);
 			}
 		} else {
-			reasons.push("Give a valid practice result.");
+			reasons.push(shapeRefusal(parsed.error, nested.value, nested.path));
 		}
 	}
 	return reasons.length === 0 ? checked : { refused: reasons.join("\n") };
