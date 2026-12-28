@@ -29,8 +29,6 @@ public class LlmModelProbeGateway {
 
     private final LlmProxyService proxy;
     private final ObjectMapper mapper;
-    private final ProxyRequestPolicy requestPolicy;
-    private final ProxyBudgetGate budgetGate;
 
     /**
      * @param refusal the proxy rule that refused the call before it reached the provider ({@link ProxyRefusal}), or
@@ -42,22 +40,10 @@ public class LlmModelProbeGateway {
         }
     }
 
-    /** Whether a refusal that {@link Answer#refusal()} or {@link #refusal} names is a reached budget. */
+    /** Whether a refusal that {@link Answer#refusal()} names is a reached budget. */
     public static boolean isBudgetRefusal(String refusal) {
         return ProxyRefusal.BUDGET.name().equals(refusal)
                 || ProxyRefusal.BUDGET_HELD.name().equals(refusal);
-    }
-
-    /**
-     * The proxy rule that would refuse a probe of the model now, or {@code null} when it may be sent: the request rule of
-     * a synthetic call, which refuses a probe only when the model's credential no longer resolves, and the budget of its
-     * workspace. The proxy applies both again to each call.
-     */
-    public @Nullable String refusal(LlmModelResolver.ConnectionRef model) {
-        var route = route(UUID.randomUUID(), model, "");
-        ProxyRefusal refused = requestPolicy.refusal(route);
-        if (refused != null) return refused.name();
-        return budgetGate.isBlocked(route) ? ProxyRefusal.BUDGET.name() : null;
     }
 
     private static ProxyRouting route(UUID probeId, LlmModelResolver.ConnectionRef model, String protocol) {

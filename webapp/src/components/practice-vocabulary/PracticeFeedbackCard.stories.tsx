@@ -2,6 +2,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
+import { WorkOptionsContext } from "@/lib/work-provider-context";
 import { expectSettledVisible } from "@/stories/overlay";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { conversation, issue, pullRequest } from "@/stories/practice-profile-story-mock-data";
@@ -24,8 +25,8 @@ import {
 const card = NEW_FEEDBACK_CARD;
 
 /** The headline of a card with its words; a copy-only card has none. */
-function headlineOf(entry: PracticeFeedbackCardProps["card"]): string {
-	if (isCopyOnly(entry)) {
+function headlineOf(entry: PracticeFeedbackCardProps["card"] | undefined): string {
+	if (entry === undefined || isCopyOnly(entry)) {
 		throw new Error("A copy-only card has no headline");
 	}
 	return entry.headline;
@@ -1450,5 +1451,37 @@ export const OpensItsObservation = meta.story({
 			"href",
 			pullRequest(22).url,
 		);
+	},
+});
+
+export const ThreadVocabulary = meta.story({
+	args: { card: workWithoutAnAddress },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext
+				value={[
+					{
+						kind: "chat.thread",
+						provider: "SLACK",
+						name: { one: "thread", many: "threads" },
+						part: { one: "message", many: "messages" },
+						events: [
+							{
+								key: "chat.thread.settled",
+								label: "Discussion settled",
+								versionScheme: "CONTENT_DIGEST",
+							},
+						],
+						roles: ["AUTHOR"],
+						onWork: [],
+					},
+				]}
+			>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /^Recurring in one thread:/u })).toBeVisible();
 	},
 });

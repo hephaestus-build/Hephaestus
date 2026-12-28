@@ -5,8 +5,6 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { isSeq, parseAllDocuments } from "yaml";
-
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 
 const repoRoot = new URL("../", import.meta.url);
@@ -37,22 +35,6 @@ const HISTORICAL_ALLOWLIST = new Set([
 	"docs/admin/release-image-lock.mdx",
 	"docs/decisions/0018-pg-partman-for-auth-event-partitioning.md",
 ]);
-
-await test("default GitHub workspace follows Hephaestus without moving Artemis", () => {
-	const documents = parseAllDocuments(
-		source("server/application/src/main/resources/application.yml"),
-	);
-	for (const document of documents) {
-		assert.deepEqual(document.errors, []);
-	}
-	const config = documents[0];
-	assert.ok(config);
-	const workspacePath = ["hephaestus", "workspace", "default"];
-	assert.equal(config.getIn([...workspacePath, "login"]), `\${GITHUB_PAT_LOGIN:hephaestus-build}`);
-	const repositories = config.getIn([...workspacePath, "repositories-to-monitor"], true);
-	assert.ok(isSeq(repositories));
-	assert.deepEqual(repositories.toJSON(), ["hephaestus-build/Hephaestus", "ls1intum/Artemis"]);
-});
 
 await test("no shipped surface drifts back to ls1intum/Hephaestus", () => {
 	const offenders: string[] = [];

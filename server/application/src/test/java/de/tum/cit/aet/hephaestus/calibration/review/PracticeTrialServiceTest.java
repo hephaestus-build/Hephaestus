@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -68,7 +68,7 @@ class PracticeTrialServiceTest {
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ReviewService reviews = mock(ReviewService.class);
     private final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
-    private final PracticeVersions practices = mock(PracticeVersions.class);
+    private final Practices practices = mock(Practices.class);
     private final TrialReviews trials = mock(TrialReviews.class);
     private final Removals removals = mock(Removals.class);
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
@@ -86,7 +86,7 @@ class PracticeTrialServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(practices.matching(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
+        when(practices.bySlug(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
         when(items.require(WORKSPACE, ITEM))
                 .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null));
     }

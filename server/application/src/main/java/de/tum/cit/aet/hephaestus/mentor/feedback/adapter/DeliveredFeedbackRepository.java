@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.Delivered;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -33,8 +32,8 @@ interface DeliveredFeedbackRepository extends Repository<Feedback, UUID> {
                 FROM feedback f
                 JOIN periods p ON f.delivered_at >= p.starts AND f.delivered_at < p.ends
                 JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
-                WHERE v.""" + ReviewRepository.REVIEWED_WORK + " AND f.state = 'DELIVERED' AND " + BoardAudience.REVIEW_V
-            + "\n" + """
+                WHERE v.""" + ReviewRepository.REVIEWED_WORK + """
+                  AND f.state = 'DELIVERED'
                 GROUP BY p.period, f.workspace_id
             )
             SELECT period, count(*) AS workspaces, CAST(sum(n) AS bigint) AS total, max(n) AS largest

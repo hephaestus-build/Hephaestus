@@ -215,12 +215,12 @@ overrides:
   js-yaml@>=4.0.0: 4.3.3
   qs@>=2.2.5 <6.16.1: 6.17.2
   shell-quote@<1.11.0: 1.12.0
-  undici@>=8.0.0 <8.13.0: 8.14.1
+  undici@>=8.0.0 <8.14.1: 8.14.1
   uuid@<11.1.1: 11.1.1
-  minimatch@>=10.0.0 <11.0.12: 11.0.23
+  minimatch@>=10.0.0 <11.0.12: 11.0.24
   brace-expansion@>=5.0.0 <5.1.6: 5.1.6
   postcss-selector-parser@<6.1.5: 6.1.6
-  katex@<0.18.2: 0.19.1
+  katex@<0.18.2: 0.19.2
   cross-spawn@>=7.0.0 <7.1.1: 7.1.2
   ws@>=8.0.0 <8.23.0: 8.23.4
   semver@>=7.0.0 <7.8.6: 7.8.6
@@ -268,9 +268,6 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: 1.6.0
         version: 1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.23.4)(zod@4.6.7)
-      '@hephaestus-build/ichnaea':
-        specifier: github:hephaestus-build/ichnaea#970b38b9425069c09a4484523775d98dd6c30f0b
-        version: https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)
       '@hylimo/cli':
         specifier: 3.0.0-alpha.2
         version: 3.0.0-alpha.2
@@ -1900,14 +1897,6 @@ packages:
       '@modelcontextprotocol/sdk':
         optional: true
 
-  '@hephaestus-build/ichnaea@https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b':
-    resolution: {gitHosted: true, integrity: sha512-x8rJS3He80+rJCQ7616v7YMj5TJvYPVQPh4kLt90RL4Fk0EK1zYDh/KFeADZDXCjv8Rw4RwVA2hsbdzVR1ljYQ==, tarball: https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b}
-    version: 0.0.0
-    engines: {node: '>=24.3'}
-    hasBin: true
-    peerDependencies:
-      zod: ^4.6.0
-
   '@hey-api/codegen-core@0.9.1':
     resolution: {integrity: sha512-s97jL1dgTMuiMHv2BZ1X4Tgd99Mf9GOvGdNqNcGwIMmnR+PgYNoraj4Zvp134MKsNCap/m7k0r0vKKnl56pj4w==}
     engines: {node: '>=22.18.0'}
@@ -2027,6 +2016,9 @@ packages:
 
   '@isaacs/nonrecursive-glob-match@1.1.11':
     resolution: {integrity: sha512-sOusAQgGncjOTVw+B4F9fZOiyW4Azu+iMCg7zGOSCCUE6G3NgYL7FITkl2vb1sKbSTbZq+7vbd9OYqcGi4ls2g==}
+
+  '@isaacs/nonrecursive-glob-match@1.1.13':
+    resolution: {integrity: sha512-ap2HdFYRGVOtvlEWco4U6rroKG8eFIjVCZPggbCBzctGQ/b/U6AFpfYiQazEkpo7aHxf6e7rJjjuRttbcgCylQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -6730,6 +6722,10 @@ packages:
     resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
     hasBin: true
 
+  katex@0.19.2:
+    resolution: {integrity: sha512-4r4PIvWU9ocypqm5oshBhZlpaXLcZe0Xij7w8bdryFC0XPpa2iBt6RrojtnrcpeWMQeMKTjscLRzsMnj6LMl3g==}
+    hasBin: true
+
   keyv@5.6.0:
     resolution: {integrity: sha512-CYDD3SOtsHtyXeEORYRx2qBtpDJFjRTGXUtmNEMGyzYOKj1TE3tycdlho7kA1Ufx9OYWZzg52QFBGALTirzDSw==}
 
@@ -7168,6 +7164,10 @@ packages:
 
   minimatch@11.0.23:
     resolution: {integrity: sha512-WHiydKyU5ZyO/Oyu3Cvgzx/P6Gxh8B7Gef9f+AprkOKVyFkCFuxPxvf1zCG1RUiQ1XkKINqazRCtpQSWgAm4Hw==}
+    engines: {node: 20 || >=22}
+
+  minimatch@11.0.24:
+    resolution: {integrity: sha512-aOdwBWdgv/7fEfKo+GPzOyxezslYD6cZ29D0EKS/eD/l3Siy4G9xHJ6eKZL7n8gXxue0n19xhw3oi2DAT2edJQ==}
     engines: {node: 20 || >=22}
 
   minimizer-webpack-plugin@5.14.0:
@@ -10277,7 +10277,7 @@ snapshots:
       ignore: 7.0.8
       jiti: 2.7.0
       lovely-mermaid: 0.3.3
-      minimatch: 11.0.23
+      minimatch: 11.0.24
       proper-lockfile: 4.1.2
       quickjs-wasi: 3.6.2
       semver: 7.8.6
@@ -10479,7 +10479,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.23
+      minimatch: 11.0.24
     transitivePeerDependencies:
       - supports-color
 
@@ -10668,10 +10668,6 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@hephaestus-build/ichnaea@https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)':
-    dependencies:
-      zod: 4.6.7
-
   '@hey-api/codegen-core@0.9.1(magicast@0.5.5)':
     dependencies:
       '@hey-api/types': 0.1.4
@@ -10844,6 +10840,8 @@ snapshots:
       '@types/node': 26.6.12
 
   '@isaacs/nonrecursive-glob-match@1.1.11': {}
+
+  '@isaacs/nonrecursive-glob-match@1.1.13': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -12618,7 +12616,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.23
+      minimatch: 11.0.24
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -12633,7 +12631,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.23
+      minimatch: 11.0.24
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -12648,7 +12646,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.23
+      minimatch: 11.0.24
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@7.0.2)
@@ -12663,7 +12661,7 @@ snapshots:
       '@typescript-eslint/types': 8.76.0
       '@typescript-eslint/visitor-keys': 8.76.0
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.23
+      minimatch: 11.0.24
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -14332,7 +14330,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.23
+      minimatch: 11.0.24
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -15251,6 +15249,10 @@ snapshots:
     dependencies:
       commander: 15.0.0
 
+  katex@0.19.2:
+    dependencies:
+      commander: 15.0.0
+
   keyv@5.6.0:
     dependencies:
       '@keyv/serialize': 1.1.1
@@ -15666,7 +15668,7 @@ snapshots:
       dompurify: 3.5.2
       elkjs: 0.12.2
       es-toolkit: 1.53.1
-      katex: 0.19.1
+      katex: 0.19.2
       khroma: 2.1.0
       marked: 16.4.2
       roughjs: 4.6.6
@@ -15765,7 +15767,7 @@ snapshots:
     dependencies:
       '@types/katex': 0.16.8
       devlop: 1.1.0
-      katex: 0.19.1
+      katex: 0.19.2
       micromark-factory-space: 2.1.0
       micromark-util-character: 2.1.1
       micromark-util-symbol: 2.0.1
@@ -15979,6 +15981,11 @@ snapshots:
   minimatch@11.0.23:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.11
+      brace-expansion: 5.1.6
+
+  minimatch@11.0.24:
+    dependencies:
+      '@isaacs/nonrecursive-glob-match': 1.1.13
       brace-expansion: 5.1.6
 
   minimizer-webpack-plugin@5.14.0(@swc/core@1.16.20(@swc/helpers@0.5.24))(@swc/html@1.16.20)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(svgo@3.3.5)(webpack@5.112.2(@swc/core@1.16.20(@swc/helpers@0.5.24))(@swc/html@1.16.20)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(svgo@3.3.5)):

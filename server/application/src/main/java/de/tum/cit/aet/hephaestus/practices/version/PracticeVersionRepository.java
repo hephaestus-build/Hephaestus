@@ -24,7 +24,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
      */
     @Query("""
         SELECT v FROM PracticeVersion v JOIN FETCH v.practice p
-        WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
+        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
         ORDER BY p.slug, v.name, v.id
         """)
     List<PracticeVersion> findWithPracticesAndDrafts(long workspaceId, Collection<Long> ids);
@@ -41,20 +41,6 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<MeaningAt> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
 
     record MeaningAt(long id, long practiceId, long meaningKey) {}
-
-    /** The item kind that each version's scan section declares; null when it declares no scan. */
-    @Query(value = """
-        SELECT v.id AS id, v.definition -> 'scan' ->> 'itemKind' AS "itemKind" FROM practice_version v
-        WHERE v.workspace_id = :workspaceId AND v.id IN (:ids)
-        """, nativeQuery = true)
-    List<ScanKind> scanKinds(long workspaceId, Collection<Long> ids);
-
-    interface ScanKind {
-        long getId();
-
-        @Nullable
-        String getItemKind();
-    }
 
     List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(
             Long workspaceId, Long practiceId);
@@ -83,26 +69,6 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         WHERE used.workspaceId = :workspaceId AND used.practiceId = :practiceId ORDER BY used.id
         """)
     List<Long> findUses(long workspaceId, long practiceId);
-
-    /**
-     * The comparability class of each version of the practice with this check that is the current one or was in use: the
-     * current one first, then the one that was in use last.
-     */
-    @Query("""
-        SELECT v.comparabilityClass FROM PracticeVersion v LEFT JOIN PracticeVersionUse used
-            ON used.workspaceId = v.workspaceId AND used.practiceVersionId = v.id
-        WHERE v.workspaceId = :workspaceId AND v.practice.id = :practiceId AND v.reviewDigest = :reviewDigest
-          AND v.workflowVersionId = :workflowVersionId AND v.workflowPracticeKey = :workflowPracticeKey
-          AND (v.id = :currentId OR used.id IS NOT NULL)
-        ORDER BY CASE WHEN v.id = :currentId THEN 0 ELSE 1 END, used.id DESC
-        """)
-    List<String> findClassesOfCheck(
-            long workspaceId,
-            long practiceId,
-            long currentId,
-            String reviewDigest,
-            long workflowVersionId,
-            String workflowPracticeKey);
 
     /** Those of the versions that were in use, now or earlier. */
     @Query("""

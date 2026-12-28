@@ -749,15 +749,15 @@ import type {
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
-	GetUserFeaturesData,
-	GetUserFeaturesErrors,
-	GetUserFeaturesResponses,
 	GetUserSettingsData,
 	GetUserSettingsErrors,
 	GetUserSettingsResponses,
 	GetUsersWithTeamsData,
 	GetUsersWithTeamsErrors,
 	GetUsersWithTeamsResponses,
+	GetWorkOptionsData,
+	GetWorkOptionsErrors,
+	GetWorkOptionsResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspaceJoinLinkData,
@@ -5290,26 +5290,6 @@ export const downloadDataExport = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/exports/{id}/download",
-		...options,
-	});
-
-/**
- * Get feature flags for the current user
- *
- * Returns the operational feature flags from the server configuration.
- */
-export const getUserFeatures = <ThrowOnError extends boolean = false>(
-	options?: Options<GetUserFeaturesData, ThrowOnError>,
-): RequestResult<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError> =>
-	(options?.client ?? client).get<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/features",
 		...options,
 	});
 
@@ -12524,6 +12504,9 @@ export const addLabelToTeam = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+/**
+ * Show or hide a repository in this team's activity
+ */
 export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateRepositoryVisibilityData, ThrowOnError>,
 ): RequestResult<
@@ -12570,3 +12553,21 @@ export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * List work kinds, their terms and the events and copies each source supports
+ */
+export const getWorkOptions = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkOptionsData, ThrowOnError>,
+): RequestResult<GetWorkOptionsResponses, GetWorkOptionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkOptionsResponses, GetWorkOptionsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work-options",
+		...options,
+	});

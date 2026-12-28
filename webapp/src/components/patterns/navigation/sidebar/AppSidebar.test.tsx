@@ -37,9 +37,7 @@ function renderMobileSidebar() {
 				<SidebarTrigger aria-label="Open navigation" />
 				<AppSidebar
 					isAdmin={false}
-					isAppAdmin={false}
 					showConversation
-					integrationKinds={[]}
 					context="main"
 					workspaces={[workspace]}
 					activeWorkspace={workspace}
@@ -47,28 +45,27 @@ function renderMobileSidebar() {
 			</SidebarProvider>
 		),
 	});
-	const activityRoute = createRoute({
+	const workRoute = createRoute({
 		getParentRoute: () => rootRoute,
-		path: "w/$workspaceSlug/activity",
+		path: "w/$workspaceSlug/work",
 		component: () => null,
 	});
 	const router = createRouter({
 		...ROUTER_SEARCH,
-		routeTree: rootRoute.addChildren([activityRoute]),
-		history: createMemoryHistory({ initialEntries: ["/w/acme/activity"] }),
+		routeTree: rootRoute.addChildren([workRoute]),
+		history: createMemoryHistory({ initialEntries: ["/w/acme/work"] }),
 	});
 
 	render(<RouterProvider router={router} />);
 }
 
 describe("AppSidebar on mobile", () => {
-	it("names both groups and returns focus to the opener after Escape", async () => {
+	it("names the list and returns focus to the opener after Escape", async () => {
 		renderMobileSidebar();
 		const opener = await screen.findByRole("button", { name: "Open navigation" });
 		opener.focus();
 		fireEvent.click(opener);
 		const dialog = await screen.findByRole("dialog", { name: "Navigation" });
-		expect(within(dialog).getByRole("list", { name: "You" })).not.toBeNull();
 		expect(within(dialog).getByRole("list", { name: "Workspace" })).not.toBeNull();
 		fireEvent.keyDown(dialog, { key: "Escape" });
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -78,8 +75,8 @@ describe("AppSidebar on mobile", () => {
 		renderMobileSidebar();
 		fireEvent.click(await screen.findByRole("button", { name: "Open navigation" }));
 
-		const activity = await screen.findByRole("link", { name: "Your activity" });
-		fireEvent.click(activity);
+		const work = await screen.findByRole("link", { name: "Work" });
+		fireEvent.click(work);
 
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});

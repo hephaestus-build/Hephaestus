@@ -73,8 +73,7 @@ class WorkspaceCreationControllerTest {
     }
 
     private WorkspaceCreationController controller(WorkspaceProperties.CreationPolicy policy) {
-        var workspaces = new NewWorkspacesAdapter(
-                mock(), mock(), mock(), mock(), mock(), new WorkspaceProperties(policy), mock(), mock(), mock());
+        var workspaces = new NewWorkspacesAdapter(mock(), new WorkspaceProperties(policy), mock(), mock(), mock());
         return new WorkspaceCreationController(
                 new PublicApiUrls(AuthPropertiesFixture.defaults()),
                 workspaces,

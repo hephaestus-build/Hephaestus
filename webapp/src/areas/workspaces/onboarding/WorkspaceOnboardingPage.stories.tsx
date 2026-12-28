@@ -492,7 +492,7 @@ export const OptionalLinksOnly = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
 		await expect(
-			canvas.getByText("Optional. You can do this later from User settings."),
+			canvas.getByText("Optional. You can do this later from Your settings."),
 		).toBeVisible();
 	},
 });

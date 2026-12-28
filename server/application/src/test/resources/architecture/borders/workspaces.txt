@@ -1,12 +1,12 @@
 # debt: shrink-only
-Accounts account database-writes x1
+Accounts account database-writes
 # Stays: the trigger workspace_status_ends_slack_authorization. Connections owns its function, and a trigger covers
 # each writer of the status, so none can forget this step. The comment on the function has the full reason (ADR 0134).
-Connections connection database-writes x1
-Mentor mentoring_plan_person database-writes x1
-Reviews ReviewScopeMode x4
-Reviews ReviewScopeRepository x2
-Reviews ReviewScopeRepositoryRepository x2
-Reviews WorkspaceReviewScope x1
-Work SyncSchedulerProperties x2
-Work organization key x1
+Connections connection database-writes
+Mentor mentoring_plan_person database-writes
+Reviews ReviewScopeMode
+Reviews ReviewScopeRepository
+Reviews ReviewScopeRepositoryRepository
+Reviews WorkspaceReviewScope
+Work SyncSchedulerProperties
+Work organization key

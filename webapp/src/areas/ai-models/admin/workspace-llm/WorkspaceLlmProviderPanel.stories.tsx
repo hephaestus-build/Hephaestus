@@ -14,7 +14,7 @@ const openAi: WorkspaceLlmConnection = {
 	displayName: "My OpenAI account",
 	authMode: "BEARER",
 	apiProtocol: "openai-responses",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	baseUrl: "https://api.openai.com/v1",
 	enabled: true,
 	hasApiKey: true,
@@ -88,9 +88,6 @@ export const Default = meta.story({
 		await expect(chat.getByRole("table", { name: "Models on My OpenAI account" })).toBeVisible();
 		const onPremProvider = within(canvas.getByRole("region", { name: "On-prem vLLM" }));
 		await expect(onPremProvider.getByText("Chat Completions API")).toBeVisible();
-		await expect(onPremProvider.getByText(", for Practice reviews and Ask Hephaestus")).toHaveClass(
-			"sr-only",
-		);
 		await expect(
 			onPremProvider.getByRole("cell", {
 				name: "This provider has no models yet.",
@@ -146,7 +143,7 @@ export const ProviderOff = meta.story({
 	play: async ({ canvas }) => {
 		const off = within(canvas.getByRole("region", { name: "My OpenAI account" }));
 		await expect(off.getByText("Off")).toBeVisible();
-		await expect(off.getByRole("cell", { name: "Connection off" })).toBeVisible();
+		await expect(off.getByRole("cell", { name: "Provider off" })).toBeVisible();
 		await expect(off.queryByText("Ready")).toBeNull();
 		const on = within(canvas.getByRole("region", { name: "On-prem vLLM" }));
 		await expect(on.queryByText("Off")).toBeNull();

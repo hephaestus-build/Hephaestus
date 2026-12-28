@@ -106,8 +106,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     }
 
     private WorkspaceCreationService service(WorkspaceProperties.CreationPolicy policy) {
-        var creation = new NewWorkspacesAdapter(
-                workspaces, mock(), mock(), mock(), mock(), new WorkspaceProperties(policy), mock(), removals, roles);
+        var creation = new NewWorkspacesAdapter(workspaces, new WorkspaceProperties(policy), mock(), removals, roles);
         return new WorkspaceCreationService(
                 creation, source, copies, followed, new WorkspaceProperties(policy), transactionManager);
     }

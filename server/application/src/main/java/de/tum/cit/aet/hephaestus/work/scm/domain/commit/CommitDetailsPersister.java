@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
@@ -90,7 +90,7 @@ public class CommitDetailsPersister {
     }
 
     /** @throws ConnectionEndedException when the origin's connection ended, so no commit of the walk is stored any more */
-    public Outcome persist(CommitDetails details, Repository repository, Origin origin, EventAttempt attempt) {
+    public Outcome persist(CommitDetails details, Repository repository, Origin origin, EventSteps attempt) {
         SourceGrant grant = origin.grant();
         try {
             return Objects.requireNonNull(
@@ -107,7 +107,7 @@ public class CommitDetailsPersister {
         }
     }
 
-    private Outcome capture(CommitDetails details, Repository repository, Origin origin, EventAttempt attempt) {
+    private Outcome capture(CommitDetails details, Repository repository, Origin origin, EventSteps attempt) {
         Long repositoryId = repository.getId();
         if (!attempt.claim("commit.details." + repositoryId + "." + details.sha())) return Outcome.ALREADY_CAPTURED;
         Commit existing = commitRepository

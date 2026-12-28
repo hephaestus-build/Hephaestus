@@ -21,8 +21,8 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "Repository";
+    public WorkWords words() {
+        return new WorkWords("Repository", new Words("repository", "repositories"), new Words("file", "files"));
     }
 
     @Override

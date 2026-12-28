@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -402,14 +402,14 @@ public class SlackChannelHistorySyncService {
                             message.getUser(),
                             text,
                             message.getEdited().getTs()),
-                    EventAttempt.none());
+                    EventSteps.untracked());
         } else {
             ingestService.ingestChannelMessage(
                     teamId,
                     channelId,
                     new SlackIngestService.ChannelMessage(
                             message.getTs(), message.getThreadTs(), message.getUser(), text),
-                    EventAttempt.none());
+                    EventSteps.untracked());
         }
         return Routed.INGESTED;
     }

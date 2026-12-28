@@ -928,6 +928,8 @@ export const zConversationVoteRequest = z.object({
 	vote: zConversationEntryVote,
 });
 
+export const zCopyCapability = z.enum(["SUMMARY", "LINE_NOTE", "CONVERSATION", "PRACTICE_PAGE"]);
+
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 
 export const zCreatePracticeGroupRequest = z.object({
@@ -1167,14 +1169,6 @@ export const zExportStatus = z.object({
 	id: z.int().optional(),
 	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	status: z.string().optional(),
-});
-
-/**
- * Feature flags evaluated for the current user
- */
-export const zFeatureFlags = z.object({
-	PAGE_EXPERIENCE_METRICS: z.boolean(),
-	PAGE_TOOLS: z.boolean(),
 });
 
 /**
@@ -2194,24 +2188,6 @@ export const zIntegrationNoActionReason = z.enum([
 	"PROBLEM",
 ]);
 
-/**
- * Integration kind availability + connection status for this workspace
- */
-export const zIntegrationCatalogEntry = z.object({
-	connectionEtag: z.string().optional(),
-	connectionId: z.int().optional(),
-	connectionState: zConnectionState.optional(),
-	credentialsStored: z.boolean(),
-	disconnectEffects: zDisconnectEffects.optional(),
-	displayName: z.string(),
-	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	kind: zIntegrationKind,
-	managedAtProvider: z.boolean(),
-	nextAction: zIntegrationNextAction,
-	noActionReason: zIntegrationNoActionReason.optional(),
-	problem: zConnectionProblem.optional(),
-});
-
 export const zIntroducedBasis = zClaimBasis.and(
 	z.object({
 		explanation: z.string().optional(),
@@ -2264,6 +2240,8 @@ export const zItemFacts = z.object({
 	facts: z.array(zItemFact),
 	item: zItemRef,
 });
+
+export const zItemVersionScheme = z.enum(["HEAD_COMMIT", "CONTENT_DIGEST", "TERMINAL_STATE"]);
 
 /**
  * One named value for a label template
@@ -2600,6 +2578,25 @@ export const zCreateWorkspaceLlmConnectionRequest = z.object({
 	slug: z.string().min(0).max(63).optional(),
 });
 
+/**
+ * Instance LLM provider connection (API key redacted)
+ */
+export const zLlmConnection = z.object({
+	apiKeyLast4: z.string().optional(),
+	apiProtocol: zLlmApiProtocol,
+	authMode: zLlmAuthMode,
+	baseUrl: z.string(),
+	connectionPlatform: zLlmConnectionPlatform.optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	displayName: z.string(),
+	enabled: z.boolean(),
+	hasApiKey: z.boolean(),
+	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	slug: z.string(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zLlmDataOperator = z.enum(["OWN_ORGANISATION", "PROVIDER"]);
 
 export const zLlmLimitSource = z.enum(["ADMIN", "DISCOVERED", "CATALOG", "DERIVED"]);
@@ -2878,26 +2875,6 @@ export const zBoundModelSlot = z.object({
 });
 
 export const zModelPurpose = z.enum(["PRACTICE_REVIEW", "CONVERSATION"]);
-
-/**
- * Instance LLM provider connection (API key redacted)
- */
-export const zLlmConnection = z.object({
-	apiKeyLast4: z.string().optional(),
-	apiProtocol: zLlmApiProtocol,
-	authMode: zLlmAuthMode,
-	baseUrl: z.string(),
-	connectionPlatform: zLlmConnectionPlatform.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	displayName: z.string(),
-	enabled: z.boolean(),
-	hasApiKey: z.boolean(),
-	id: z.int(),
-	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	purposes: z.array(zModelPurpose),
-	slug: z.string(),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
 
 /**
  * A workspace's model assignment for one purpose
@@ -3509,14 +3486,6 @@ export const zPracticeGroup = z.object({
 export const zPracticeGuide = z.object({
 	figures: z.record(z.string(), z.string()),
 	markdown: z.string().max(12000),
-});
-
-/**
- * What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.
- */
-export const zPracticeIdentity = z.object({
-	comparabilityClass: z.string(),
-	key: z.string(),
 });
 
 export const zPracticeLevel = z.enum(["ITEM", "MEMBER"]);
@@ -4557,7 +4526,6 @@ export const zAvailableLlmModel = z.object({
 	per1mInputUsd: z.number().optional(),
 	per1mOutputUsd: z.number().optional(),
 	pricingMode: zPricingMode,
-	purposes: z.array(zModelPurpose),
 	reasoningEffort: zReasoningEffort.optional(),
 	scope: zLlmModelScope,
 });
@@ -6564,6 +6532,30 @@ export const zScopeEvidence = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zScopeWords = z.object({
+	many: z.string(),
+	one: z.string(),
+});
+
+/**
+ * Integration kind availability + connection status for this workspace
+ */
+export const zIntegrationCatalogEntry = z.object({
+	connectionEtag: z.string().optional(),
+	connectionId: z.int().optional(),
+	connectionState: zConnectionState.optional(),
+	credentialsStored: z.boolean(),
+	disconnectEffects: zDisconnectEffects.optional(),
+	displayName: z.string(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	kind: zIntegrationKind,
+	managedAtProvider: z.boolean(),
+	nextAction: zIntegrationNextAction,
+	noActionReason: zIntegrationNoActionReason.optional(),
+	problem: zConnectionProblem.optional(),
+	scope: zScopeWords.optional(),
+});
+
 export const zSearchWarrant = z.object({
 	boundary: z.string().optional(),
 	consulted: z.array(z.string()).optional(),
@@ -8436,6 +8428,12 @@ export const zCursorPageDtoScanReportItem = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zWorkEvent = z.object({
+	key: z.string(),
+	label: z.string(),
+	versionScheme: zItemVersionScheme,
+});
+
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
 
 /**
@@ -8511,6 +8509,35 @@ export const zPublicActivityWork = z.object({
 export const zCursorPageDtoPublicActivityWork = z.object({
 	content: z.array(zPublicActivityWork),
 	nextCursor: z.string().optional(),
+});
+
+export const zWorkNoun = z.object({
+	many: z.string(),
+	one: z.string(),
+});
+
+export const zWorkOption = z.object({
+	events: z.array(zWorkEvent),
+	kind: z.string(),
+	name: zWorkNoun,
+	onWork: z.array(zCopyCapability),
+	part: zWorkNoun,
+	provider: zIntegrationKind,
+	roles: z.array(zAboutRole),
+});
+
+export const zWorkOptions = z.object({
+	kinds: z.array(zWorkOption),
+});
+
+export const zWorkSource = z.object({
+	active: z.boolean(),
+	failed: z.boolean(),
+	firstRead: z.boolean().optional(),
+	provider: zIntegrationKind,
+	ready: z.boolean(),
+	selected: z.boolean(),
+	usable: z.boolean(),
 });
 
 /**
@@ -8724,9 +8751,7 @@ export const zPractice = z.object({
 	feedbackMode: zFeedbackModeAssignment,
 	groupSlug: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
-	identity: zPracticeIdentity.nullable(),
 	kind: z.string(),
-	portable: z.boolean(),
 	position: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -8818,7 +8843,6 @@ export const zWorkspaceLlmConnection = z.object({
 	hasApiKey: z.boolean(),
 	id: z.int(),
 	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
@@ -9069,6 +9093,7 @@ export const zUpdateReviewSettingsRequest = z.object({
 
 export const zWorkspaceSetup = z.object({
 	open: z.boolean().optional(),
+	sources: z.array(zWorkSource).optional(),
 });
 
 /**

@@ -99,8 +99,7 @@ class FeedbackOwnCopyEditorTest {
                         note(previous, 1, FeedbackCopyState.POSTED), note(previous, 2, FeedbackCopyState.POSTED)));
         when(reader.read(eq(target), anyList())).thenAnswer(call -> {
             CopyReadRequest asked = call.<List<CopyReadRequest>>getArgument(1).getFirst();
-            return List.of(new CopyReadback(
-                    asked.copyId(), CopyReadback.Status.FOUND, "words", "words", ANCHOR, false, false));
+            return List.of(new CopyReadback(asked.copyId(), CopyReadback.Status.FOUND, "words", ANCHOR, false, false));
         });
         when(writer.editOwn(eq(target), anyList())).thenAnswer(call -> {
             var copy = call.<List<InlineCommentWriter.OwnedEdit>>getArgument(1)
@@ -196,8 +195,8 @@ class FeedbackOwnCopyEditorTest {
         first = note(edit, 1, FeedbackCopyState.WRITE_STARTED);
         when(reader.read(eq(target), anyList()))
                 .thenThrow(LIMIT)
-                .thenAnswer(call -> List.of(new CopyReadback(
-                        second.getId(), CopyReadback.Status.FOUND, "words", "words", ANCHOR, false, false)));
+                .thenAnswer(call -> List.of(
+                        new CopyReadback(second.getId(), CopyReadback.Status.FOUND, "words", ANCHOR, false, false)));
 
         assertThat(edit()).isSameAs(LIMIT);
 
@@ -208,8 +207,8 @@ class FeedbackOwnCopyEditorTest {
     @Test
     void shouldLeaveAnEditUnconfirmedWhenTheProviderLimitsTheReadAfterIt() {
         when(reader.read(eq(target), anyList()))
-                .thenAnswer(call -> List.of(new CopyReadback(
-                        first.getId(), CopyReadback.Status.FOUND, "words", "words", ANCHOR, false, false)))
+                .thenAnswer(call -> List.of(
+                        new CopyReadback(first.getId(), CopyReadback.Status.FOUND, "words", ANCHOR, false, false)))
                 .thenThrow(LIMIT);
 
         assertThat(edit()).isSameAs(LIMIT);

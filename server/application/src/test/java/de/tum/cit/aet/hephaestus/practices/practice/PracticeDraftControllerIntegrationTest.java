@@ -257,8 +257,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var current = String.valueOf(scenario.practice().getCurrentVersion().getId());
         var old = String.valueOf(jdbc.queryForObject(
                 """
-                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key, comparability_class)
-                SELECT workspace_id, practice_id, 9, definition #- CAST(? AS text[]), identity_key, comparability_class
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition)
+                SELECT workspace_id, practice_id, 9, definition #- CAST(? AS text[])
                 FROM practice_version WHERE workspace_id = ? AND id = ? RETURNING id
                 """,
                 Long.class,
@@ -383,14 +383,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var proposed = DefinitionTestFixtures.withCriteria(current, criteria);
         var otherPin = DefinitionTestFixtures.onPredecessorContract(proposed);
         assertThat(otherPin).isNotEqualTo(proposed);
-        var stored = versionRows.saveAndFlush(new PracticeVersion(
-                practice,
-                2,
-                mapper.valueToTree(otherPin),
-                null,
-                true,
-                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
-                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
+        var stored = versionRows.saveAndFlush(
+                new PracticeVersion(practice, 2, mapper.valueToTree(otherPin), null, true, null));
         var storedId = Objects.requireNonNull(stored.getId()).toString();
         assertThat(proposalIds()).containsExactly(storedId);
 
@@ -408,14 +402,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var current = versions.definitionOf(practice.getCurrentVersion());
         var otherPin = DefinitionTestFixtures.onPredecessorContract(current);
         assertThat(otherPin).isNotEqualTo(current);
-        versionRows.saveAndFlush(new PracticeVersion(
-                practice,
-                2,
-                mapper.valueToTree(otherPin),
-                null,
-                true,
-                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
-                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
+        versionRows.saveAndFlush(new PracticeVersion(practice, 2, mapper.valueToTree(otherPin), null, true, null));
         var proposed = save(practice.getSlug(), folder("Explain the risk."));
 
         jdbc.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice.getId());

@@ -125,6 +125,8 @@ tags:
   name: Teams
 - description: Page load and interaction timings from the browser
   name: Web vitals
+- description: Kinds of work available to this member
+  name: Work Options
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
@@ -6521,32 +6523,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Download the data-export bundle
-      tags:
-      - Account
-  /user/features:
-    get:
-      description: Returns the operational feature flags from the server configuration.
-      operationId: getUserFeatures
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeatureFlags"
-          description: Feature flags evaluated successfully
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get feature flags for the current user
       tags:
       - Account
   /user/host-pairings/{pairingId}:
@@ -22965,6 +22941,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+      summary: Show or hide a repository in this team's activity
       tags:
       - Teams
   /workspaces/{workspaceSlug}/users:
@@ -23004,6 +22981,42 @@ paths:
       summary: List workspace users and the teams they belong to
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/work-options:
+    get:
+      operationId: getWorkOptions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkOptions"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List work kinds, their terms and the events and copies each source\
+        \ supports"
+      tags:
+      - Work Options
 components:
   schemas:
     AboutRole:
@@ -24037,12 +24050,6 @@ components:
         pricingMode:
           $ref: "#/components/schemas/PricingMode"
           description: Pricing mode
-        purposes:
-          type: array
-          description: "The model purposes this model can be assigned to, from its\
-            \ connection's protocol"
-          items:
-            $ref: "#/components/schemas/ModelPurpose"
         reasoningEffort:
           $ref: "#/components/schemas/ReasoningEffort"
           description: "Reasoning effort requested of the model; null sends none,\
@@ -24056,7 +24063,6 @@ components:
       - displayName
       - id
       - pricingMode
-      - purposes
       - scope
     AvailableWorkspaceProvider:
       type: object
@@ -26100,6 +26106,13 @@ components:
           $ref: "#/components/schemas/ConversationEntryVote"
       required:
       - vote
+    CopyCapability:
+      type: string
+      enum:
+      - SUMMARY
+      - LINE_NOTE
+      - CONVERSATION
+      - PRACTICE_PAGE
     CopyEditState:
       type: string
       enum:
@@ -27356,20 +27369,6 @@ components:
       - id
       - provider
       - receivedAt
-    FeatureFlags:
-      type: object
-      description: Feature flags evaluated for the current user
-      properties:
-        PAGE_EXPERIENCE_METRICS:
-          type: boolean
-          description: The browser measures and reports how page visits feel to the
-            reader
-        PAGE_TOOLS:
-          type: boolean
-          description: Shows the Browser assistant setting and its page tools
-      required:
-      - PAGE_EXPERIENCE_METRICS
-      - PAGE_TOOLS
     FeedbackAccountRef:
       type: object
       description: "Who produced a record, as an administrator sees it; absent once\
@@ -29464,6 +29463,8 @@ components:
           $ref: "#/components/schemas/ConnectionProblem"
           description: The problem that an admin acts on first; absent when nothing
             is wrong
+        scope:
+          $ref: "#/components/schemas/ScopeWords"
       required:
       - credentialsStored
       - displayName
@@ -29686,6 +29687,12 @@ components:
       - item
       - practices
       - reviews
+    ItemVersionScheme:
+      type: string
+      enum:
+      - HEAD_COMMIT
+      - CONTENT_DIGEST
+      - TERMINAL_STATE
     JudgedScanReportItem:
       type: object
       properties:
@@ -30112,12 +30119,6 @@ components:
           format: date-time
           description: When the provider first refused the stored API key; absent
             while no refusal is known
-        purposes:
-          type: array
-          description: "The purposes a model on this connection can serve, from its\
-            \ protocol"
-          items:
-            $ref: "#/components/schemas/ModelPurpose"
         slug:
           type: string
           description: Unique slug
@@ -30135,7 +30136,6 @@ components:
       - enabled
       - hasApiKey
       - id
-      - purposes
       - slug
     LlmConnectionPlatform:
       type: string
@@ -32572,22 +32572,8 @@ components:
         id:
           type: string
           pattern: "^[1-9][0-9]*$"
-        identity:
-          anyOf:
-          - $ref: "#/components/schemas/PracticeIdentity"
-            description: "The identity of the current version. The upgrade and every\
-              \ write give each version one, so it is null only for a version written\
-              \ outside them"
-          - type: "null"
-          description: "The identity of the current version. The upgrade and every\
-            \ write give each version one, so it is null only for a version written\
-            \ outside them"
         kind:
           type: string
-        portable:
-          type: boolean
-          description: "Whether the identity comes from the catalog, so it means the\
-            \ same in other workspaces"
         position:
           type: integer
           format: int32
@@ -32610,9 +32596,7 @@ components:
       - feedbackMode
       - groupSlug
       - id
-      - identity
       - kind
-      - portable
       - position
       - slug
       - state
@@ -33146,22 +33130,6 @@ components:
       required:
       - figures
       - markdown
-    PracticeIdentity:
-      type: object
-      description: "What the practice's current version judges (ADR 0130). Two versions\
-        \ with one key and one comparability class judge the same thing, in any workspace."
-      properties:
-        comparabilityClass:
-          type: string
-          description: The comparability class. An edit that changes the judgement
-            starts a new class
-        key:
-          type: string
-          description: "The domain-qualified key: <domain>/<key> from the catalog,\
-            \ or local/<workspace>/<practice> for a practice of this workspace"
-      required:
-      - comparabilityClass
-      - key
     PracticeItemTypeOption:
       type: object
       properties:
@@ -40837,6 +40805,16 @@ components:
       required:
       - selectedPeople
       - selectedRepositories
+    ScopeWords:
+      type: object
+      properties:
+        many:
+          type: string
+        one:
+          type: string
+      required:
+      - many
+      - one
     SearchWarrant:
       type: object
       properties:
@@ -43029,6 +43007,19 @@ components:
       required:
       - unavailable
       - workspaces
+    WorkEvent:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        versionScheme:
+          $ref: "#/components/schemas/ItemVersionScheme"
+      required:
+      - key
+      - label
+      - versionScheme
     WorkInWorkspace:
       type: object
       description: A workspace of the caller that knows a piece of work
@@ -43139,6 +43130,80 @@ components:
       enum:
       - PULL_REQUEST
       - ISSUE
+    WorkNoun:
+      type: object
+      properties:
+        many:
+          type: string
+        one:
+          type: string
+      required:
+      - many
+      - one
+    WorkOption:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkEvent"
+        kind:
+          type: string
+        name:
+          $ref: "#/components/schemas/WorkNoun"
+        onWork:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopyCapability"
+        part:
+          $ref: "#/components/schemas/WorkNoun"
+        provider:
+          $ref: "#/components/schemas/IntegrationKind"
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutRole"
+      required:
+      - events
+      - kind
+      - name
+      - onWork
+      - part
+      - provider
+      - roles
+    WorkOptions:
+      type: object
+      properties:
+        kinds:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkOption"
+      required:
+      - kinds
+    WorkSource:
+      type: object
+      properties:
+        active:
+          type: boolean
+        failed:
+          type: boolean
+        firstRead:
+          type: boolean
+        provider:
+          $ref: "#/components/schemas/IntegrationKind"
+        ready:
+          type: boolean
+        selected:
+          type: boolean
+        usable:
+          type: boolean
+      required:
+      - active
+      - failed
+      - provider
+      - ready
+      - selected
+      - usable
     WorkflowChoice:
       type: object
       description: A workflow package of this workspace and the check in it that belongs
@@ -43521,12 +43586,6 @@ components:
           format: date-time
           description: When the provider first refused the stored API key; absent
             while no refusal is known
-        purposes:
-          type: array
-          description: "The purposes a model on this connection can serve, from its\
-            \ protocol"
-          items:
-            $ref: "#/components/schemas/ModelPurpose"
         slug:
           type: string
           description: Unique slug within the workspace
@@ -43544,7 +43603,6 @@ components:
       - enabled
       - hasApiKey
       - id
-      - purposes
       - slug
     WorkspaceLlmModel:
       type: object
@@ -44093,9 +44151,12 @@ components:
       properties:
         open:
           type: boolean
-          description: Whether the workspace lacks an active GitHub or GitLab connection
-            or a repository in review scope. Present only for workspace admins and
-            owners.
+          description: Whether no source is ready. Only workspace admins and owners
+            receive setup details.
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkSource"
     WorkspaceSlackPreferences:
       type: object
       description: One workspace's Slack preferences of the signed-in person.

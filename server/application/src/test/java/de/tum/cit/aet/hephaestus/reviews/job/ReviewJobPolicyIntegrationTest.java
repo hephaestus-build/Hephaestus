@@ -94,8 +94,13 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
@@ -103,6 +108,7 @@ import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
@@ -110,6 +116,7 @@ import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
@@ -556,6 +563,84 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
         assertThat(parentStatus(job)).isEqualTo("CANCELLED");
         assertThat(claimLeased(job)).isEmpty();
+    }
+
+    /** An earlier release queued the composition of a closed review again, to read its comment and edit it. */
+    @Test
+    void shouldCancelAWaitingCompositionWhoseReviewIsComplete() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var started = claimLeased(job).orElseThrow();
+        jdbc.update(
+                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
+                "a".repeat(64),
+                job.getId());
+        transactions.executeWithoutResult(
+                status -> assertThat(reviewRuns.continueToCompose(job.getId(), started.fence()))
+                        .isPresent());
+        jdbc.update(
+                "UPDATE review SET status='COMPLETE',completed_at=clock_timestamp() WHERE workspace_id=? AND id=?",
+                job.getWorkspaceId(),
+                job.getReviewId());
+        UUID waiting = postedFeedbackWithReadback(job);
+        var before = storedFeedback(waiting);
+
+        assertThat(claimLeased(jobs.findById(job.getId()).orElseThrow())).isEmpty();
+
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
+        assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
+        assertThat(parentStatus(job)).isEqualTo("COMPLETE");
+        assertThat(storedFeedback(waiting)).isEqualTo(before);
+    }
+
+    /**
+     * Posted feedback of the job's review as the last release left it when the composer could still correct the comment:
+     * the composition has the provider's readback and no stop.
+     */
+    private UUID postedFeedbackWithReadback(ReviewJob job) {
+        var item = jdbc.queryForMap(
+                "SELECT item_id, item_kind FROM review WHERE workspace_id=? AND id=?",
+                job.getWorkspaceId(),
+                job.getReviewId());
+        var developer = accounts.saveAndFlush(new Account("Developer"));
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
+                job.getWorkspaceId(),
+                developer.getId());
+        var at = Instant.now();
+        var posted = Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(job.getWorkspaceId())
+                .reviewId(job.getReviewId())
+                .itemId((Long) item.get("item_id"))
+                .itemKind((String) item.get("item_kind"))
+                .developerId(Objects.requireNonNull(developer.getId()))
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.DELIVERED)
+                .body("Check the exception type.")
+                .createdAt(at)
+                .deliveredAt(at)
+                .build();
+        var copy = RetainedFeedbackTestData.posted(
+                posted, FeedbackCopyKind.SUMMARY, 0, "PRR_posted", "https://github.com/review/posted");
+        context.getBean(FeedbackRepository.class).saveAndFlush(posted);
+        context.getBean(FeedbackCopyRepository.class).saveAndFlush(copy);
+        jdbc.update("""
+                UPDATE feedback SET composition=jsonb_build_object('readback', jsonb_build_array(jsonb_build_object(
+                    'copyId', CAST(? AS text), 'status', 'FOUND', 'body', body, 'renderedBody', '<p>' || body || '</p>',
+                    'anchor', NULL, 'resolved', false, 'outdated', false)))
+                WHERE id=?
+                """, copy.getId(), posted.getId());
+        return posted.getId();
+    }
+
+    private String storedFeedback(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT jsonb_build_array(to_jsonb(f), to_jsonb(c))::text
+                FROM feedback f JOIN feedback_copy c ON c.workspace_id=f.workspace_id AND c.feedback_id=f.id
+                WHERE f.id=?
+                """, String.class, id));
     }
 
     @ParameterizedTest
@@ -2795,9 +2880,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = claimService(jobs, budgets);
         String explanation = funding == UsageFundingSource.INSTANCE
                 ? "Nobody has chosen a monthly budget for this workspace's shared AI models. "
-                        + "An instance admin chooses an amount or No limit under AI usage."
+                        + "An instance admin chooses an amount or No limit under AI models → Usage and budget."
                 : "Nobody has chosen a monthly cap for this workspace's own AI provider. "
-                        + "A workspace admin chooses an amount or No limit under AI usage.";
+                        + "A workspace admin chooses an amount or No limit under AI models → Usage and budget.";
 
         try (var logs = new LogCapture(ReviewJobClaimService.class)) {
             assertThat(claimLeased(job, claims)).isEmpty();

@@ -12,18 +12,14 @@ import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Each form of {@link BoardAudience} leaves out exactly the content of a board review. */
 class BoardAudienceIntegrationTest extends BaseIntegrationTest {
@@ -41,16 +37,10 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
     private JdbcClient jdbc;
 
     @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
     private QueryPlans plans;
 
     @Autowired
     private SqlReadMeasurement reads;
-
-    @PersistenceContext
-    private @Nullable EntityManager entities;
 
     private Scenario scm;
     private long ws;
@@ -92,20 +82,13 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDropTheResultsOfABoardReviewInSqlAndJpql() {
+    void shouldDropTheResultsOfABoardReview() {
         var sql = jdbc.sql("SELECT r.id FROM result r WHERE r.workspace_id = :ws AND " + BoardAudience.RESULT)
                 .param("ws", ws)
                 .query(UUID.class)
                 .list();
-        var jpql = transactions.execute(status -> Objects.requireNonNull(entities)
-                .createQuery(
-                        "SELECT r.id FROM Result r WHERE r.workspaceId = :ws AND " + BoardAudience.JPQL_RESULT,
-                        UUID.class)
-                .setParameter("ws", ws)
-                .getResultList());
 
         assertThat(sql).containsExactlyInAnyOrder(personal.getId(), operational.getId());
-        assertThat(jpql).containsExactlyInAnyOrder(personal.getId(), operational.getId());
         assertThat(results.findShown(ofBoard.getId(), ws)).isEmpty();
         assertThat(results.findShown(personal.getId(), ws)).isPresent();
     }

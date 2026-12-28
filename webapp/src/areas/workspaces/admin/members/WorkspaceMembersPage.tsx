@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import type { PaginationLinks } from "@/components/ui/pagination";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
 
 import type { TeamInfo } from "@/api/types.gen";
@@ -77,7 +78,7 @@ export function WorkspaceMembersPage({
 	return (
 		<PageLayout>
 			<PageHeader
-				title="Members"
+				title={PAGE_LABELS.members}
 				description={
 					<>
 						Review scope determines whose work Hephaestus can review. Members’ own settings still

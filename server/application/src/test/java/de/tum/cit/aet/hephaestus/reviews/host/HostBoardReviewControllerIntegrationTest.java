@@ -369,6 +369,22 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(reviews()).containsExactly(started(asker, stored.versionId()));
     }
 
+    /** The Mentor's reads for one person have no rule about boards, because a board review has nobody to be about. */
+    @Test
+    void shouldFreezeNoPersonInTheAssignmentOfABoardReview() {
+        var stored =
+                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+
+        UUID review = started(asker, stored.versionId());
+
+        assertThat(jdbc.queryForList(
+                        "SELECT (detail -> 'developerId')::text FROM review_item WHERE review_id = ?",
+                        String.class,
+                        review))
+                .as("a JSON null: without the field, no practice could start")
+                .containsExactly("null");
+    }
+
     /** A review that ended without the whole answer does not keep the member from asking again. */
     @ParameterizedTest
     @CsvSource({"FAILED, EXECUTION_FAILED", "PARTIAL, EXECUTION_INCOMPLETE", "CANCELLED, MODEL_CHANGED"})
@@ -613,7 +629,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     @CsvSource(
             nullValues = "none",
             value = {
-                "none, review.refused.no-ai-choice, NO_AI_CHOICE, Choose it under Your AI choice in User settings",
+                "none, review.refused.no-ai-choice, NO_AI_CHOICE, Choose it under Your AI choice in Your settings",
                 "NO_AI, review.refused.own-ai-choice, OWN_AI_CHOICE, Your AI choice allows no AI model",
                 "IN_HOUSE_ONLY, review.refused.no-allowed-ai, OWN_AI_CHOICE, Your AI choice allows no AI model"
             })

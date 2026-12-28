@@ -1,0 +1,133 @@
+package de.tum.cit.aet.hephaestus.work.activity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionService;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
+    private static final String EMAIL = "author@example.com";
+    private static final Instant AT = Instant.parse("2025-01-03T10:11:12Z");
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private CommitIdentityResolutionService service;
+
+    @Autowired
+    private CommitErasure erasure;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private PersonRemovals removals;
+
+    private long providerId;
+    private long repositoryId;
+    private long wrong;
+    private long commit;
+    private long resolution;
+
+    @BeforeEach
+    void fixture() {
+        String unique = UUID.randomUUID().toString();
+        String serverUrl = "https://" + unique + ".example.com";
+        providerId = Objects.requireNonNull(providers
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, serverUrl))
+                .getId());
+        wrong = user(1, "wrong");
+        repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+            VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
+            """, Long.class, providerId, "repair/" + unique));
+        commit = commit(EMAIL, wrong);
+        resolution = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO commit_identity_resolution(repository_id,commit_id,source,state,attempts)
+            VALUES (?,?,'AUTHOR','PENDING',0) RETURNING id
+            """, Long.class, repositoryId, commit));
+    }
+
+    @Test
+    void shouldClearTheOldActorWhenTheProviderSaysNoAccount() {
+        apply(new Answer.NoAccount());
+
+        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
+                .isNull();
+    }
+
+    /** An erasure holds its person before it locks a commit. A correction that holds the commit must not wait for it. */
+    @Test
+    void shouldNotWaitForThePersonWhoKeepsTheCommitWhenTheProviderNamesAnErasedOne() throws Exception {
+        jdbc.update("UPDATE \"user\" SET email=? WHERE id=?", EMAIL, wrong);
+        var erasing = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> removals.holdForErasure(List.of(new PersonIdentity(providerId, "1", null))),
+                () -> erasure.lockForMarks(List.of(commit)));
+        var applied = CompletableFuture.supplyAsync(() -> apply(new Answer.Erased()));
+
+        erasing.commitAfter(
+                applied, () -> assertThat(erasing.blockedStatements()).isEmpty());
+
+        assertThat(applied.get(30, TimeUnit.SECONDS).outcome()).isEqualTo("erased");
+        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
+                .isEqualTo(wrong);
+    }
+
+    private CommitIdentityResolutionService.Result apply(Answer answer) {
+        return service.apply(resolution, repositoryId, providerId, EMAIL, answer);
+    }
+
+    private long user(long nativeId, String login) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                Long.class,
+                nativeId,
+                providerId,
+                login));
+    }
+
+    private long commit(String email, long actor) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+            INSERT INTO git_commit(sha,message,authored_at,committed_at,created_at,updated_at,
+                additions,deletions,changed_files,repository_id,author_id,author_email)
+            VALUES (?,'Work',?,?,?,?,0,0,0,?,?,?) RETURNING id
+            """,
+                Long.class,
+                UUID.randomUUID().toString().replace("-", "") + "00000000",
+                Timestamp.from(AT),
+                Timestamp.from(AT),
+                Timestamp.from(AT),
+                Timestamp.from(AT),
+                repositoryId,
+                actor,
+                email));
+    }
+}

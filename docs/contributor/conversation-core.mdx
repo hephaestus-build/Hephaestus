@@ -126,7 +126,7 @@ The [product vocabulary](./practice-feedback-language.mdx) defines the copy on t
 The composer writes it. It runs on the work place of the pull request or merge request, and it reads only scoped projections of that place.
 A scoped projection binds the workspace, the audience, the place kind and the place together in SQL, so no private row is in its reach.
 
-- **Staged results.** `publish_package`, `edit_own` and `reply_on_work` return a staged draft. The commit admits it.
+- **Staged results.** `publish_package` and `reply_on_work` return a staged draft. The commit admits it.
 - **The action outbox.** The commit inserts one effect on the target's ordering key. The first-write transaction checks the create predicate and marks the write started. Then the outbox writes with its marker and reads the provider back.
 - **One delivery key.** The `delivery_key` comes from source facts. Replay, readback and restore use the same key, so a write happens once.
 

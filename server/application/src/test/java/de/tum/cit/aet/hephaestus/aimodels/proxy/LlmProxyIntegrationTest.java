@@ -361,7 +361,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     capacity,
                     new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                     policy);
-            var gateway = new LlmModelProbeGateway(proxy, objectMapper, policy, new ProxyBudgetGate(liveBudgetService));
+            var gateway = new LlmModelProbeGateway(proxy, objectMapper);
             UUID probe = UUID.randomUUID();
             var body = objectMapper.createObjectNode().put("model", "stale-probe-alias");
             body.putArray("messages").addObject().put("role", "user").put("content", "Call probe.");
@@ -476,7 +476,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             UUID probe = UUID.randomUUID();
             var blocked = gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody());
             assertThat(blocked.refusal()).isEqualTo("BUDGET");
-            assertThat(blocked.body()).isEqualTo("The installation budget blocked this test. Check AI usage.");
+            assertThat(blocked.body())
+                    .isEqualTo("The installation budget blocked this test. Check AI models → Usage and budget.");
             assertThat(upstream.getRequestCount()).isZero();
             String sql = "SELECT pricing_state FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?";
             assertThat(jdbc.queryForList(sql, String.class, probe)).isEmpty();
@@ -553,9 +554,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                         policy,
                         health),
-                objectMapper,
-                policy,
-                new ProxyBudgetGate(liveBudgetService));
+                objectMapper);
     }
 
     private ObjectNode probeBody() {

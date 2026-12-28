@@ -624,10 +624,6 @@ export type AvailableLlmModel = {
 	 */
 	pricingMode: PricingMode;
 	/**
-	 * The model purposes this model can be assigned to, from its connection's protocol
-	 */
-	purposes: Array<ModelPurpose>;
-	/**
 	 * Reasoning effort requested of the model; null sends none, the provider's default applies
 	 */
 	reasoningEffort?: ReasoningEffort;
@@ -1859,6 +1855,8 @@ export type ConversationVoteRequest = {
 	vote: ConversationEntryVote;
 };
 
+export type CopyCapability = "SUMMARY" | "LINE_NOTE" | "CONVERSATION" | "PRACTICE_PAGE";
+
 export type CopyEditState = "RUNNING" | "PARTIAL";
 
 export type CopyNote =
@@ -2654,20 +2652,6 @@ export type FailedEvent = {
 	receivedAt: string;
 	replayedAt?: string;
 	replayedBy?: number;
-};
-
-/**
- * Feature flags evaluated for the current user
- */
-export type FeatureFlags = {
-	/**
-	 * The browser measures and reports how page visits feel to the reader
-	 */
-	PAGE_EXPERIENCE_METRICS: boolean;
-	/**
-	 * Shows the Browser assistant setting and its page tools
-	 */
-	PAGE_TOOLS: boolean;
 };
 
 /**
@@ -3936,6 +3920,7 @@ export type IntegrationCatalogEntry = {
 	 * The problem that an admin acts on first; absent when nothing is wrong
 	 */
 	problem?: ConnectionProblem;
+	scope?: ScopeWords;
 };
 
 /**
@@ -4020,6 +4005,8 @@ export type ItemTrace = {
 	practices: Array<PracticeTraceEntry>;
 	reviews: Array<ReviewRef>;
 };
+
+export type ItemVersionScheme = "HEAD_COMMIT" | "CONTENT_DIGEST" | "TERMINAL_STATE";
 
 export type JudgedScanReportItem = {
 	currentness: Currentness;
@@ -4302,10 +4289,6 @@ export type LlmConnection = {
 	 * When the provider first refused the stored API key; absent while no refusal is known
 	 */
 	keyRefusedAt?: string;
-	/**
-	 * The purposes a model on this connection can serve, from its protocol
-	 */
-	purposes: Array<ModelPurpose>;
 	/**
 	 * Unique slug
 	 */
@@ -5943,15 +5926,7 @@ export type Practice = {
 	feedbackMode: FeedbackModeAssignment;
 	groupSlug: string | null;
 	id: string;
-	/**
-	 * The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them
-	 */
-	identity: PracticeIdentity | null;
 	kind: string;
-	/**
-	 * Whether the identity comes from the catalog, so it means the same in other workspaces
-	 */
-	portable: boolean;
 	position: number;
 	slug: string;
 	/**
@@ -6225,20 +6200,6 @@ export type PracticeGuide = {
 	 * Markdown. Shows a figure with ![description](figures/<name>.svg)
 	 */
 	markdown: string;
-};
-
-/**
- * What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.
- */
-export type PracticeIdentity = {
-	/**
-	 * The comparability class. An edit that changes the judgement starts a new class
-	 */
-	comparabilityClass: string;
-	/**
-	 * The domain-qualified key: <domain>/<key> from the catalog, or local/<workspace>/<practice> for a practice of this workspace
-	 */
-	key: string;
 };
 
 export type PracticeItemTypeOption = {
@@ -9698,6 +9659,11 @@ export type ScopeEvidence = {
 	selectedRepositories: number;
 };
 
+export type ScopeWords = {
+	many: string;
+	one: string;
+};
+
 export type SearchWarrant = {
 	boundary?: string;
 	consulted?: Array<string>;
@@ -11226,6 +11192,12 @@ export type WorkAcrossWorkspaces = {
 	workspaces: Array<WorkInWorkspace>;
 };
 
+export type WorkEvent = {
+	key: string;
+	label: string;
+	versionScheme: ItemVersionScheme;
+};
+
 /**
  * A workspace of the caller that knows a piece of work
  */
@@ -11323,6 +11295,35 @@ export type WorkItemList = {
 };
 
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
+
+export type WorkNoun = {
+	many: string;
+	one: string;
+};
+
+export type WorkOption = {
+	events: Array<WorkEvent>;
+	kind: string;
+	name: WorkNoun;
+	onWork: Array<CopyCapability>;
+	part: WorkNoun;
+	provider: IntegrationKind;
+	roles: Array<AboutRole>;
+};
+
+export type WorkOptions = {
+	kinds: Array<WorkOption>;
+};
+
+export type WorkSource = {
+	active: boolean;
+	failed: boolean;
+	firstRead?: boolean;
+	provider: IntegrationKind;
+	ready: boolean;
+	selected: boolean;
+	usable: boolean;
+};
 
 /**
  * A workflow package of this workspace and the check in it that belongs to the practice
@@ -11625,10 +11626,6 @@ export type WorkspaceLlmConnection = {
 	 * When the provider first refused the stored API key; absent while no refusal is known
 	 */
 	keyRefusedAt?: string;
-	/**
-	 * The purposes a model on this connection can serve, from its protocol
-	 */
-	purposes: Array<ModelPurpose>;
 	/**
 	 * Unique slug within the workspace
 	 */
@@ -12014,9 +12011,10 @@ export type WorkspaceReviewScope = {
 
 export type WorkspaceSetup = {
 	/**
-	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
+	 * Whether no source is ready. Only workspace admins and owners receive setup details.
 	 */
 	open?: boolean;
+	sources?: Array<WorkSource>;
 };
 
 /**
@@ -17857,35 +17855,6 @@ export type DownloadDataExportResponses = {
 
 export type DownloadDataExportResponse =
 	DownloadDataExportResponses[keyof DownloadDataExportResponses];
-
-export type GetUserFeaturesData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/features";
-};
-
-export type GetUserFeaturesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetUserFeaturesError = GetUserFeaturesErrors[keyof GetUserFeaturesErrors];
-
-export type GetUserFeaturesResponses = {
-	/**
-	 * Feature flags evaluated successfully
-	 */
-	200: FeatureFlags;
-};
-
-export type GetUserFeaturesResponse = GetUserFeaturesResponses[keyof GetUserFeaturesResponses];
 
 export type GetHostPairingData = {
 	body?: never;
@@ -30868,3 +30837,37 @@ export type GetUsersWithTeamsResponses = {
 
 export type GetUsersWithTeamsResponse =
 	GetUsersWithTeamsResponses[keyof GetUsersWithTeamsResponses];
+
+export type GetWorkOptionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work-options";
+};
+
+export type GetWorkOptionsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkOptionsError = GetWorkOptionsErrors[keyof GetWorkOptionsErrors];
+
+export type GetWorkOptionsResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkOptions;
+};
+
+export type GetWorkOptionsResponse = GetWorkOptionsResponses[keyof GetWorkOptionsResponses];

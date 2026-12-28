@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpoolFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
@@ -83,6 +85,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.Co
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -117,6 +120,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -136,6 +140,7 @@ import java.util.function.Function;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -147,6 +152,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -311,6 +317,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(tree.resolve(any(), eq("refs/heads/main"))).thenReturn(COMMIT);
         when(tree.inventory(any(), eq(COMMIT)))
                 .thenReturn(List.of(new ScmFileVersions.Entry("src/a.ts", "100644", "d".repeat(40))));
+        when(git.reviewBase(any(), anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         var built = pipeline(git);
         sources = built.sources();
         reader = built.reader();
@@ -321,6 +328,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
+        return pipeline(git, null);
+    }
+
+    private Pipeline pipeline(GitRepositoryManager git, @Nullable GitTreeSnapshots snapshots) {
         var access = new ScmRepositoryAccess(sourceConnections, items, repositories, credentials, git, providerLookup);
         var preparer =
                 new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
@@ -340,7 +351,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 generalComments,
                 threads,
                 linked,
-                repositoryTree,
+                snapshots == null
+                        ? repositoryTree
+                        : new RepositoryTreeContentSource(
+                                git, snapshots, preparer, context.getBean(PersonDataCopyRecorder.class)),
                 new ScmCaptureContributors(users, consent, contributorQueries, rangeAuthors),
                 preparer,
                 workLookup,
@@ -1165,6 +1179,55 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(full).containsKey(LinkedWorkItemContentSource.KIND);
         assertThat(ResultFreshness.compare(recorded, Objects.requireNonNull(full)))
                 .isNotEqualTo(Currentness.STALE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPrepareTheTreeOutsideTheTransactionAndReleaseItWhenThePinChanges(boolean pinChanges, @TempDir Path root)
+            throws Exception {
+        mirrorHolds(true);
+        var pull = pullRequestItem(fixture());
+        var snapshots = mock(GitTreeSnapshots.class);
+        var source = pipeline(git, snapshots).sources();
+        var pinned = source.pin(pull, null);
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.3.0", 3);
+        var layout = new FabricLayout(root.toString());
+        try (var copy = EvidenceSpoolFixtures.directory(layout.spool(), pull.workspaceId())) {
+            Path staging = copy.path();
+            when(snapshots.readTreeSnapshot(any(), eq("a".repeat(40)), eq("b".repeat(40))))
+                    .thenAnswer(call -> {
+                        assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                                .isFalse();
+                        Files.writeString(staging.resolve("App.java"), "class App {}\n");
+                        if (pinChanges) {
+                            var update = new TransactionTemplate(transactions);
+                            update.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                            update.executeWithoutResult(status ->
+                                    jdbc.update("UPDATE issue SET title=? WHERE id=?", "A new title", pull.sourceId()));
+                        }
+                        return new GitTreeSnapshots.GitTreeSnapshot(
+                                staging, "a".repeat(40), "c".repeat(40), 13, 1, true, Set.of());
+                    });
+
+            if (pinChanges) {
+                assertThatThrownBy(() -> source.capture(pinned, request))
+                        .isInstanceOfSatisfying(
+                                ItemCaptureException.class,
+                                failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
+                assertThat(staging).doesNotExist();
+            } else {
+                var captured = source.capture(pinned, request);
+                try (var cleanup = captured.cleanup()) {
+                    assertThat(cleanup).isNotNull();
+                    assertThat(captured.directories())
+                            .singleElement()
+                            .satisfies(
+                                    directory -> assertThat(directory.source()).isEqualTo(staging));
+                }
+                assertThat(staging).doesNotExist();
+            }
+        }
     }
 
     @Test

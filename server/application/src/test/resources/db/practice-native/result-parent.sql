@@ -22,5 +22,4 @@ INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_
 VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978005,'READY','ITEM');
 INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)
 VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978006,'scm.pull_request','native-v1');
-UPDATE practice_version SET identity_key='local/978001/978004', comparability_class=review_digest WHERE id=978005;
 COMMIT;

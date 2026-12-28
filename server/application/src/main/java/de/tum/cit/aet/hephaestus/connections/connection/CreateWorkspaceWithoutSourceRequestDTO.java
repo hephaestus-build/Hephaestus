@@ -29,7 +29,7 @@ public record CreateWorkspaceWithoutSourceRequestDTO(
         @Nullable
         String displayName) {
     @JsonAnySetter
-    public void rejectUnknownField(String field, @Nullable JsonNode value) {
+    private void rejectUnknownField(String field, @Nullable JsonNode value) {
         throw new IllegalArgumentException("Only a display name and a workspace address are accepted.");
     }
 }

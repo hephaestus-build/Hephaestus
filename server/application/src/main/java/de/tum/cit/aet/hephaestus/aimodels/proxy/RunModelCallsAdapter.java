@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
@@ -141,9 +140,7 @@ class RunModelCallsAdapter implements RunModelCalls {
             boolean lean,
             Function<LlmApiProtocol, ProxyRouting> routingFor,
             Runnable names) {
-        var protocol = LlmApiProtocol.parse(routed.model().apiProtocol())
-                .filter(parsed -> parsed.serves(ModelKind.CHAT))
-                .orElse(null);
+        var protocol = LlmApiProtocol.parse(routed.model().apiProtocol()).orElse(null);
         if (protocol == null) return new Answer.Refused("PROTOCOL_UNSUPPORTED", true);
         @Nullable ReasoningEffort effort = routed.model().reasoningEffort();
         if (lean) {

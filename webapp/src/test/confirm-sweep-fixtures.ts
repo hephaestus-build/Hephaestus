@@ -86,7 +86,6 @@ import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fix
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import {
 	ada,
 	OPEN_WORK,
@@ -165,7 +164,7 @@ const connection = {
 	enabled: true,
 	hasApiKey: true,
 	apiKeyLast4: "1234",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	createdAt: CREATED,
 } satisfies Wire<LlmConnection>;
 
@@ -331,7 +330,6 @@ export const accountHandlers = [
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
 	),
-	http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags({ PAGE_TOOLS: true }))),
 	http.get("*/user/ai-choice", () =>
 		HttpResponse.json({
 			choice: "IN_HOUSE_ONLY",
@@ -660,7 +658,7 @@ const breakdown = {
 	issuesClosed: 0,
 	pullRequestsClosed: 0,
 };
-const ownActivity = {
+export const ownActivity = {
 	from: people.from,
 	to: people.to,
 	kind: "PERSON",

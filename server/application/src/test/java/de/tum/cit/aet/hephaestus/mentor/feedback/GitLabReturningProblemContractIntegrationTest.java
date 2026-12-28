@@ -697,7 +697,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                         null)),
                 true,
                 publicationContext,
-                null,
                 null);
     }
 

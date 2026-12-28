@@ -521,10 +521,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /user/features",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /user/host-pairings/{pairingId}",
 		"access": "internal"
 	},
@@ -1207,6 +1203,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/users",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work-options",
 		"access": "internal"
 	},
 	{

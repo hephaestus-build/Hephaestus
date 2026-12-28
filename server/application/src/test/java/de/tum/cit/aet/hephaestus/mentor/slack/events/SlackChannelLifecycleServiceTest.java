@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -59,7 +59,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void botRemoved_pausesTheChannel() {
-        service.onBotRemoved(TEAM, stringChannelEvent(CHANNEL), EventAttempt.none());
+        service.onBotRemoved(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
 
         verify(consentService)
                 .pauseForPlatformEvent(eq(WORKSPACE), eq(CHANNEL), eq(LEFT_AT), eq("bot removed from channel"), any());
@@ -67,7 +67,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void archived_pausesTheChannel() {
-        service.onArchived(TEAM, stringChannelEvent(CHANNEL), EventAttempt.none());
+        service.onArchived(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
 
         verify(consentService)
                 .pauseForPlatformEvent(eq(WORKSPACE), eq(CHANNEL), eq(LEFT_AT), eq("channel archived"), any());
@@ -75,7 +75,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void deleted_revokesAndErases() {
-        service.onDeleted(TEAM, stringChannelEvent(CHANNEL), DELETED_AT, EventAttempt.none());
+        service.onDeleted(TEAM, stringChannelEvent(CHANNEL), DELETED_AT, EventSteps.untracked());
 
         verify(consentService)
                 .revokeForPlatformEvent(
@@ -86,7 +86,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
     void anUnavailableChannelWithoutATimePausesTheChannel() {
         ObjectNode event = mapper.createObjectNode().put("channel", CHANNEL);
 
-        service.onBotRemoved(TEAM, event, EventAttempt.none());
+        service.onBotRemoved(TEAM, event, EventSteps.untracked());
 
         verify(consentService)
                 .pauseForPlatformEvent(eq(WORKSPACE), eq(CHANNEL), eq(null), eq("bot removed from channel"), any());
@@ -96,9 +96,9 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
     void aRemovedApp_takesOnlyTheDeletionOfAChannel() {
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.empty());
 
-        service.onBotRemoved(TEAM, stringChannelEvent(CHANNEL), EventAttempt.none());
-        service.onArchived(TEAM, stringChannelEvent(CHANNEL), EventAttempt.none());
-        service.onDeleted(TEAM, stringChannelEvent(CHANNEL), DELETED_AT, EventAttempt.none());
+        service.onBotRemoved(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
+        service.onArchived(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
+        service.onDeleted(TEAM, stringChannelEvent(CHANNEL), DELETED_AT, EventSteps.untracked());
 
         verify(consentService)
                 .revokeForPlatformEvent(
@@ -113,7 +113,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
         channel.put("id", CHANNEL);
         channel.put("name", "new-name");
 
-        service.onRenamed(TEAM, event, EventAttempt.none());
+        service.onRenamed(TEAM, event, EventSteps.untracked());
 
         verify(consentService).renameChannel(eq(WORKSPACE), eq(CHANNEL), eq("new-name"), any());
     }
@@ -124,18 +124,18 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
         when(history.findStoredWorkspaceId("T-unknown")).thenReturn(Optional.empty());
         JsonNode event = stringChannelEvent(CHANNEL);
 
-        service.onBotRemoved("T-unknown", event, EventAttempt.none());
-        service.onArchived("T-unknown", event, EventAttempt.none());
-        service.onDeleted("T-unknown", event, DELETED_AT, EventAttempt.none());
-        service.onRenamed("T-unknown", event, EventAttempt.none());
+        service.onBotRemoved("T-unknown", event, EventSteps.untracked());
+        service.onArchived("T-unknown", event, EventSteps.untracked());
+        service.onDeleted("T-unknown", event, DELETED_AT, EventSteps.untracked());
+        service.onRenamed("T-unknown", event, EventSteps.untracked());
 
         verifyNoInteractions(consentService);
     }
 
     @Test
     void blankChannel_isANoOp() {
-        service.onBotRemoved(TEAM, stringChannelEvent(""), EventAttempt.none());
-        service.onDeleted(TEAM, mapper.createObjectNode(), DELETED_AT, EventAttempt.none());
+        service.onBotRemoved(TEAM, stringChannelEvent(""), EventSteps.untracked());
+        service.onDeleted(TEAM, mapper.createObjectNode(), DELETED_AT, EventSteps.untracked());
 
         verifyNoInteractions(consentService);
     }

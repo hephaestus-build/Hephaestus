@@ -1239,14 +1239,6 @@ export const AvailableLlmModelSchema = {
 			$ref: "#/components/schemas/PricingMode",
 			description: "Pricing mode",
 		},
-		purposes: {
-			type: "array",
-			description:
-				"The model purposes this model can be assigned to, from its connection's protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		reasoningEffort: {
 			$ref: "#/components/schemas/ReasoningEffort",
 			description:
@@ -1263,7 +1255,6 @@ export const AvailableLlmModelSchema = {
 		"displayName",
 		"id",
 		"pricingMode",
-		"purposes",
 		"scope",
 	],
 } as const;
@@ -3642,6 +3633,11 @@ export const ConversationVoteRequestSchema = {
 	required: ["vote"],
 } as const;
 
+export const CopyCapabilitySchema = {
+	type: "string",
+	enum: ["SUMMARY", "LINE_NOTE", "CONVERSATION", "PRACTICE_PAGE"],
+} as const;
+
 export const CopyEditStateSchema = {
 	type: "string",
 	enum: ["RUNNING", "PARTIAL"],
@@ -5181,22 +5177,6 @@ export const FailedEventSchema = {
 		},
 	},
 	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
-} as const;
-
-export const FeatureFlagsSchema = {
-	type: "object",
-	description: "Feature flags evaluated for the current user",
-	properties: {
-		PAGE_EXPERIENCE_METRICS: {
-			type: "boolean",
-			description: "The browser measures and reports how page visits feel to the reader",
-		},
-		PAGE_TOOLS: {
-			type: "boolean",
-			description: "Shows the Browser assistant setting and its page tools",
-		},
-	},
-	required: ["PAGE_EXPERIENCE_METRICS", "PAGE_TOOLS"],
 } as const;
 
 export const FeedbackAccountRefSchema = {
@@ -7616,6 +7596,9 @@ export const IntegrationCatalogEntrySchema = {
 			$ref: "#/components/schemas/ConnectionProblem",
 			description: "The problem that an admin acts on first; absent when nothing is wrong",
 		},
+		scope: {
+			$ref: "#/components/schemas/ScopeWords",
+		},
 	},
 	required: ["credentialsStored", "displayName", "kind", "managedAtProvider", "nextAction"],
 } as const;
@@ -7864,6 +7847,11 @@ export const ItemTraceSchema = {
 		},
 	},
 	required: ["events", "item", "practices", "reviews"],
+} as const;
+
+export const ItemVersionSchemeSchema = {
+	type: "string",
+	enum: ["HEAD_COMMIT", "CONTENT_DIGEST", "TERMINAL_STATE"],
 } as const;
 
 export const JudgedScanReportItemSchema = {
@@ -8372,13 +8360,6 @@ export const LlmConnectionSchema = {
 			description:
 				"When the provider first refused the stored API key; absent while no refusal is known",
 		},
-		purposes: {
-			type: "array",
-			description: "The purposes a model on this connection can serve, from its protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		slug: {
 			type: "string",
 			description: "Unique slug",
@@ -8399,7 +8380,6 @@ export const LlmConnectionSchema = {
 		"enabled",
 		"hasApiKey",
 		"id",
-		"purposes",
 		"slug",
 	],
 } as const;
@@ -11292,27 +11272,8 @@ export const PracticeSchema = {
 			type: "string",
 			pattern: "^[1-9][0-9]*$",
 		},
-		identity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/PracticeIdentity",
-					description:
-						"The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them",
-		},
 		kind: {
 			type: "string",
-		},
-		portable: {
-			type: "boolean",
-			description:
-				"Whether the identity comes from the catalog, so it means the same in other workspaces",
 		},
 		position: {
 			type: "integer",
@@ -11339,9 +11300,7 @@ export const PracticeSchema = {
 		"feedbackMode",
 		"groupSlug",
 		"id",
-		"identity",
 		"kind",
-		"portable",
 		"position",
 		"slug",
 		"state",
@@ -12047,24 +12006,6 @@ export const PracticeGuideSchema = {
 		},
 	},
 	required: ["figures", "markdown"],
-} as const;
-
-export const PracticeIdentitySchema = {
-	type: "object",
-	description:
-		"What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.",
-	properties: {
-		comparabilityClass: {
-			type: "string",
-			description: "The comparability class. An edit that changes the judgement starts a new class",
-		},
-		key: {
-			type: "string",
-			description:
-				"The domain-qualified key: <domain>/<key> from the catalog, or local/<workspace>/<practice> for a practice of this workspace",
-		},
-	},
-	required: ["comparabilityClass", "key"],
 } as const;
 
 export const PracticeItemTypeOptionSchema = {
@@ -21481,6 +21422,19 @@ export const ScopeEvidenceSchema = {
 	required: ["selectedPeople", "selectedRepositories"],
 } as const;
 
+export const ScopeWordsSchema = {
+	type: "object",
+	properties: {
+		many: {
+			type: "string",
+		},
+		one: {
+			type: "string",
+		},
+	},
+	required: ["many", "one"],
+} as const;
+
 export const SearchWarrantSchema = {
 	type: "object",
 	properties: {
@@ -24042,6 +23996,22 @@ export const WorkAcrossWorkspacesSchema = {
 	required: ["unavailable", "workspaces"],
 } as const;
 
+export const WorkEventSchema = {
+	type: "object",
+	properties: {
+		key: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		versionScheme: {
+			$ref: "#/components/schemas/ItemVersionScheme",
+		},
+	},
+	required: ["key", "label", "versionScheme"],
+} as const;
+
 export const WorkInWorkspaceSchema = {
 	type: "object",
 	description: "A workspace of the caller that knows a piece of work",
@@ -24167,6 +24137,97 @@ export const WorkItemListSchema = {
 export const WorkItemTypeSchema = {
 	type: "string",
 	enum: ["PULL_REQUEST", "ISSUE"],
+} as const;
+
+export const WorkNounSchema = {
+	type: "object",
+	properties: {
+		many: {
+			type: "string",
+		},
+		one: {
+			type: "string",
+		},
+	},
+	required: ["many", "one"],
+} as const;
+
+export const WorkOptionSchema = {
+	type: "object",
+	properties: {
+		events: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkEvent",
+			},
+		},
+		kind: {
+			type: "string",
+		},
+		name: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		onWork: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CopyCapability",
+			},
+		},
+		part: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		roles: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AboutRole",
+			},
+		},
+	},
+	required: ["events", "kind", "name", "onWork", "part", "provider", "roles"],
+} as const;
+
+export const WorkOptionsSchema = {
+	type: "object",
+	properties: {
+		kinds: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkOption",
+			},
+		},
+	},
+	required: ["kinds"],
+} as const;
+
+export const WorkSourceSchema = {
+	type: "object",
+	properties: {
+		active: {
+			type: "boolean",
+		},
+		failed: {
+			type: "boolean",
+		},
+		firstRead: {
+			type: "boolean",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		ready: {
+			type: "boolean",
+		},
+		selected: {
+			type: "boolean",
+		},
+		usable: {
+			type: "boolean",
+		},
+	},
+	required: ["active", "failed", "provider", "ready", "selected", "usable"],
 } as const;
 
 export const WorkflowChoiceSchema = {
@@ -24637,13 +24698,6 @@ export const WorkspaceLlmConnectionSchema = {
 			description:
 				"When the provider first refused the stored API key; absent while no refusal is known",
 		},
-		purposes: {
-			type: "array",
-			description: "The purposes a model on this connection can serve, from its protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		slug: {
 			type: "string",
 			description: "Unique slug within the workspace",
@@ -24664,7 +24718,6 @@ export const WorkspaceLlmConnectionSchema = {
 		"enabled",
 		"hasApiKey",
 		"id",
-		"purposes",
 		"slug",
 	],
 } as const;
@@ -25303,7 +25356,13 @@ export const WorkspaceSetupSchema = {
 		open: {
 			type: "boolean",
 			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
+				"Whether no source is ready. Only workspace admins and owners receive setup details.",
+		},
+		sources: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkSource",
+			},
 		},
 	},
 } as const;

@@ -10,13 +10,12 @@ import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { deferred } from "@/test/async";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode("/w/acme/teams");
+	await loadRouteCode("/w/acme/people");
 }, ROUTE_RENDER_WAIT.timeout);
 
 const failure = vi.hoisted(() => ({ always: true }));
@@ -73,12 +72,11 @@ function mountConversation(alwaysFail: boolean) {
 	};
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
-		http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
 		http.get("*/workspaces/:workspaceSlug/members/me", () => HttpResponse.json(ownMembership())),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(ready)),
 		...new ConversationFake("acme").handlers(),
 	);
-	return renderRouteAtWithRouter("/w/acme/teams");
+	return renderRouteAtWithRouter("/w/acme/people");
 }
 
 it("retains the open thread and a removed page attachment across Retry", async () => {
@@ -95,7 +93,7 @@ it("retains the open thread and a removed page attachment across Retry", async (
 	await screen.findByRole("button", { name: "Fail test-thread" });
 	await user.click(screen.getByRole("button", { name: "Back to the conversation" }));
 	await screen.findByRole("button", { name: "Read replies" });
-	expect(screen.queryByText("From Teams")).toBeNull();
+	expect(screen.queryByText("From People")).toBeNull();
 	await waitFor(() =>
 		expect(document.activeElement).toBe(screen.getByRole("heading", { name: /^Ask Hephaestus/u })),
 	);
@@ -117,7 +115,7 @@ it("retries the panel and offers a reload if the same draft still cannot open", 
 	const first = await toastSaying("We could not open Ask Hephaestus.");
 	within(first).getByRole("button", { name: "Close message" });
 	// The page under it still works.
-	screen.getByRole("heading", { name: "Teams" });
+	screen.getByRole("heading", { name: "People" });
 
 	// Retry opens the same draft again.
 	await user.click(within(first).getByRole("button", { name: "Retry" }));

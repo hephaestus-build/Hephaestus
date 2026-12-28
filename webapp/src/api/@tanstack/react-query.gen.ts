@@ -712,10 +712,6 @@ export {
 	getStoppedGitLabProjectsQueryKey,
 } from "./react-query/getStoppedGitLabProjects.gen.js";
 export {
-	getUserFeaturesOptions,
-	getUserFeaturesQueryKey,
-} from "./react-query/getUserFeatures.gen.js";
-export {
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
 } from "./react-query/getUserSettings.gen.js";
@@ -723,6 +719,7 @@ export {
 	getUsersWithTeamsOptions,
 	getUsersWithTeamsQueryKey,
 } from "./react-query/getUsersWithTeams.gen.js";
+export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
 	getWorkspaceJoinLinkOptions,

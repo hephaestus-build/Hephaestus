@@ -34,7 +34,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.ConnectionPendingRemovalMigrationTest": 9.5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ConnectionProblemsMigrationTest": 4.8,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ConnectionSuspendRemovalMigrationTest": 13.2,
-		"de.tum.cit.aet.hephaestus.platform.persistence.ConnectionWorkspaceIdMigrationTest": 0,
 		"de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigrationTest": 79.1,
 		"de.tum.cit.aet.hephaestus.platform.persistence.DatabaseReaderDatabaseTest": 4.5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.DatabaseRoleGuardTest": 0,

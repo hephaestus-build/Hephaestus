@@ -85,7 +85,7 @@ Research exports keep their own rules. See [Research program](./research-program
 ## No per-person views for admins
 
 On this page, admins are instance admins, workspace admins and workspace owners.
-Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
+Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
 
 - Admins see results and problems of operational reviews, and of reviews of their own teams, without names.
   The details of a personal review show which practices it checked, but no outcome.
@@ -114,6 +114,7 @@ Each row covers the page and its API. The API can return a field that the page d
 Workspace admins and owners can list workspace members, and users with their teams. Instance admins can also list members when they administer a workspace.
 
 Admins can see all provider teams in team setup.
+Each team has its own repository visibility setting for team activity.
 The team list and the team filter for members omit hidden teams and their subteams, also for the people in them.
 Members see a secret GitHub team only when they are in it.
 

@@ -84,7 +84,7 @@ export function PublicActivityNotice({
 							</ul>
 							<p>
 								Your choice covers every public activity page, and you can change it at any time in
-								User settings. Right now, public pages {currentlyVisible ? "show" : "hide"} you.
+								Your settings. Right now, public pages {currentlyVisible ? "show" : "hide"} you.
 							</p>
 							{answer.status === "error" && (
 								<p role="alert" className="text-destructive">

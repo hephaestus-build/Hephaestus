@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeIdentities;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublications;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
@@ -27,7 +26,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
-import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeIdentityDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionStatusDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -62,8 +60,7 @@ public class CatalogOriginPresenter {
 
     public PracticeVersionDTO viewCurrent(Practice practice) {
         return Objects.requireNonNull(
-                currentViews(Objects.requireNonNull(practice.getWorkspace().getId()), List.of(practice))
-                        .get(practice.getId()));
+                currentViews(practice.getWorkspaceId(), List.of(practice)).get(practice.getId()));
     }
 
     /** Where the version stands that the practice uses now. */
@@ -74,7 +71,7 @@ public class CatalogOriginPresenter {
     }
 
     public List<PracticeVersionDTO> history(Practice practice) {
-        long workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
+        long workspaceId = practice.getWorkspaceId();
         var rows = publications.history(workspaceId, practice.getId());
         var uses = versionRepository.findUses(workspaceId, practice.getId());
         // A version that was never in use waits for its first use, so it comes last. If it was saved as the current
@@ -201,7 +198,6 @@ public class CatalogOriginPresenter {
             WorkflowComparison packages,
             String etag) {
         var effective = FeedbackModeResolver.resolvePractice(practice, mode);
-        var identity = identity(practice.getCurrentVersion());
         return new PracticeDTO(
                 EntityTagPrecondition.format(etag),
                 practice.getId().toString(),
@@ -218,16 +214,8 @@ public class CatalogOriginPresenter {
                         practice.isWorkCopyEnabled(),
                         FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
                 origin(practice, effectiveCatalog, packages),
-                identity,
-                identity != null && PracticeIdentities.portable(identity.key()),
                 practice.getCreatedAt(),
                 practice.getUpdatedAt());
-    }
-
-    private static @Nullable PracticeIdentityDTO identity(PracticeVersion version) {
-        String key = version.getIdentityKey();
-        String comparabilityClass = version.getComparabilityClass();
-        return key == null || comparabilityClass == null ? null : new PracticeIdentityDTO(key, comparabilityClass);
     }
 
     public PracticeGroupDTO present(Long workspaceId, PracticeGroup group) {

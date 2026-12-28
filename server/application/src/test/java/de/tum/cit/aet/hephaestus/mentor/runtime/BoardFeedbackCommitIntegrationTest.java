@@ -2,14 +2,25 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardFeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardFeedbackPacket;
@@ -21,10 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
-import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
@@ -32,6 +40,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
@@ -42,6 +51,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -51,6 +61,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -151,6 +162,9 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private BoardStorageData submitted;
 
+    @Autowired
+    private FeedbackQueryRepository feedbackQueries;
+
     /** The application's own connection, which joins the transaction of the commit. */
     @Autowired
     private JdbcTemplate app;
@@ -194,18 +208,15 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         review = boardReview(base, sealedAt, true);
         result = resultWithProblem(base, review);
         admitSealedReview();
-        FrozenRoute route = FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L);
-        ReviewRouteAdmission routes = new ReviewRouteAdmission() {
-            @Override
-            public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef sealed) {
-                return new RouteAdmission.Admitted(route);
-            }
-
-            @Override
-            public boolean routes(ReviewScope scope, SealedReviewRef sealed, FrozenRoute frozen) {
-                return true;
-            }
-        };
+        var modelRoutes = mock(RunModelRoutes.class);
+        var models = mock(RunModelAdmission.class);
+        var target = new ModelTarget(UsageFundingSource.WORKSPACE, 12L, 11L, workspace);
+        var cloud = new ModelRoute(workspace, 1L, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, target);
+        when(modelRoutes.route(workspace, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(cloud));
+        when(modelRoutes.isSharedWorkModel(workspace, target)).thenReturn(true);
+        when(models.pinIfAvailable(cloud))
+                .thenReturn(Optional.of(new ModelPin("openai-completions", "model", null, null, null)));
+        var routes = MentorCallFixtures.reviewRoutes(modelRoutes, models, sharedWorkAi);
         var rules = new ReviewKindRules(reviewRows, authority, routes, onWork, sealCommit) {
             @Override
             public void committed(
@@ -525,6 +536,19 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldSendAndStoreNothingOnCloudWhenTheRequesterSwitchesToInHouseOnly() {
+        var lease = prepared();
+        var post = recordRead(lease);
+        owner.update("UPDATE account SET ai_choice = 'IN_HOUSE_ONLY', ai_choice_at = now() WHERE id = ?", student);
+        var calls = new AtomicInteger();
+
+        assertThat(send(lease, 11L, calls)).isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(calls).hasValue(0);
+        assertThat(commit(lease, post)).isInstanceOf(CommitResult.Settled.class);
+        assertThat(written()).isEmpty();
+    }
+
+    @Test
     void shouldRetryTheBoardCallWhenTheRequestersAccountIsLocked() throws Exception {
         BoardAttemptLease lease = prepared();
         recordRead(lease);
@@ -618,6 +642,28 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                         lease)));
 
         assertThat(payload).contains("The route has no fallback").doesNotContainIgnoringCase("planted");
+    }
+
+    @Test
+    void shouldKeepABoardResultFromTheMentorsReadForTheMemberWhoAsked() {
+        assertThat(currentResultsAbout(null)).isEmpty();
+        assertThat(currentResultsAbout(student))
+                .as("a control: the same result, if it named the member")
+                .containsExactly(result);
+    }
+
+    /** What the Mentor reads for the member while the result is current and names {@code person}. */
+    private List<UUID> currentResultsAbout(@Nullable Long person) {
+        // A result never changes the person that it names, so the guards refuse this fixture write.
+        app.execute("SET LOCAL session_replication_role = replica;"
+                + " UPDATE result SET ended_at = NULL, end_reason = NULL, person_account_id = " + person
+                + " WHERE id = '" + result + "'; SET LOCAL session_replication_role = origin");
+        long practice = Objects.requireNonNull(scenario.practice().getId());
+        return feedbackQueries
+                .findPageSupport(workspace, student, practice, Instant.EPOCH, ResultMarkKind.INCORRECT)
+                .stream()
+                .map(Result::getId)
+                .toList();
     }
 
     private MentorReviewDispatch fence() {

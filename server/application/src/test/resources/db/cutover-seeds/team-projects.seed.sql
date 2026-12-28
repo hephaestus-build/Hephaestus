@@ -208,6 +208,22 @@ BEGIN
             'work_id', 979803 + n, 'sequence_number', 1, 'request_key', pg_temp.key(23 + n), 'content', 'stays',
             'content_sha256', repeat('b', 64), 'normalizer_id', 'figma', 'normalizer_version', 1, 'extent', 'WHOLE_PAGE'));
     END LOOP;
+    IF teams AND to_regclass('public.text_source') IS NOT NULL THEN
+        PERFORM pg_temp.put('conversation', base || person || jsonb_build_object('id', pg_temp.key(750),
+            'last_activity_at', now()));
+        PERFORM pg_temp.put('agent_run', base || jsonb_build_object('id', pg_temp.key(751), 'kind', 'TURN',
+            'band', 'INTERACTIVE', 'concurrency_key', 'conversation:' || pg_temp.key(750), 'state', 'ENDED',
+            'stop_reason', 'COMPLETED', 'ended_at', now()));
+        PERFORM pg_temp.put('conversation_turn', base || person || jsonb_build_object('id', pg_temp.key(752),
+            'conversation_id', pg_temp.key(750), 'request_id', 'source-history', 'status', 'DONE', 'surface', 'APP',
+            'run_id', pg_temp.key(751), 'basis_id', pg_temp.key(754), 'started_at', now()));
+        PERFORM pg_temp.put('conversation_entry', base || person || jsonb_build_object('id', pg_temp.key(753),
+            'conversation_id', pg_temp.key(750), 'turn_id', pg_temp.key(752), 'basis_id', pg_temp.key(754), 'seq', 1,
+            'kind', 'ANSWER', 'surface', 'APP', 'text', 'Check the title.', 'payload',
+            '{"type":"message","id":"source-history","message":{"role":"assistant","content":[{"type":"text","text":"Check the title."}]}}'::jsonb));
+        PERFORM pg_temp.put('text_source', ws || jsonb_build_object('basis_id', pg_temp.key(754),
+            'turn_id', pg_temp.key(752), 'source_kind', 'RESULT', 'read_id', pg_temp.key(31), 'via', 'LOAD', 'file', ''));
+    END IF;
     IF teams AND to_regclass('public.calibration_capture') IS NOT NULL THEN
         UPDATE public.practice_version SET definition = jsonb_set(definition, '{script}', to_jsonb(
             'import { definePracticeScript } from "@hephaestus/practice-scripts"; '

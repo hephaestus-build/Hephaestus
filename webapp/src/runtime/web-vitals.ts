@@ -1,4 +1,3 @@
-import { noop, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import type {
 	CLSMetricWithAttribution,
@@ -9,16 +8,16 @@ import type {
 
 import { reportWebVitals } from "@/api/sdk.gen";
 import type { WebVital } from "@/api/types.gen";
+import environment from "@/environment";
 import type { FileRoutesById } from "@/routeTree.gen";
-import { featureFlagsQueryOptions } from "@/runtime/feature-flags/hooks";
 
 /** The journey pages the server knows by name. Every other page reports as `OTHER`. */
 const JOURNEY_PAGES: [keyof FileRoutesById, WebVital["page"]][] = [
-	["/_authenticated/w/$workspaceSlug/practice-profile", "PRACTICE_PROFILE"],
+	["/_authenticated/w/$workspaceSlug/practices", "PRACTICE_PROFILE"],
 	["/_authenticated/w/$workspaceSlug/conversation", "ASK_HEPHAESTUS"],
 	["/_authenticated/w/$workspaceSlug/feedback/$itemId", "FEEDBACK"],
 	["/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback", "FEEDBACK_APPROVAL"],
-	["/_authenticated/w/$workspaceSlug/activity", "ACTIVITY"],
+	["/_authenticated/w/$workspaceSlug/work", "ACTIVITY"],
 ];
 
 const SIGNED_IN: keyof FileRoutesById = "/_authenticated";
@@ -102,7 +101,7 @@ const addressOf = (href: string) => {
  * back-forward cache restores reports nothing more: `web-vitals` starts late and readies its own
  * restore handling only after timers that a restore can overtake.
  */
-export function reportVisitVitals(router: AnyRouter, queryClient: QueryClient) {
+export function reportVisitVitals(router: AnyRouter) {
 	const pageNow = () => {
 		const routeIds = router.state.matches.map(({ routeId }) => routeId);
 		return routeIds.includes(SIGNED_IN) ? journeyPageOf(routeIds) : null;
@@ -193,14 +192,8 @@ export function reportVisitVitals(router: AnyRouter, queryClient: QueryClient) {
 			return;
 		}
 		landing = page;
-		// While the app's own read of the flags is fresh, this shares it.
-		queryClient
-			.query({ ...featureFlagsQueryOptions, retry: false })
-			.then(async (flags) => {
-				if (flags.PAGE_EXPERIENCE_METRICS) {
-					await measure();
-				}
-			})
-			.catch(noop);
+		if (environment.pageExperienceMetrics) {
+			void measure().catch(() => undefined);
+		}
 	});
 }

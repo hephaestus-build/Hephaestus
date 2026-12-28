@@ -21,8 +21,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The stopped upgrade that deletes the team projects for good, with their boards, reviews, results and feedback. The
- * boards that members sent for themselves become boards of the workspace, and everything else stays. The seed describes
- * the rows.
+ * boards that members sent for themselves go too. The seed describes what stays.
  */
 @Tag("database")
 class TeamProjectsRemovalMigrationTest {
@@ -32,7 +31,7 @@ class TeamProjectsRemovalMigrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"baseline", "before"})
-    void shouldDeleteWhatTheTeamsStoredAndKeepEverythingElse(String release) throws Exception {
+    void shouldDeleteTeamDataAndEarlierBoardsAndKeepOtherWork(String release) throws Exception {
         var owner = PostgreSQLTestContainer.createDatabase("team_projects_" + release);
         if (release.equals("before"))
             PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-convert-practice-scripts.xml");
@@ -50,8 +49,23 @@ class TeamProjectsRemovalMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, USED))
                 .as("what the workspace used of AI, also for the deleted reviews")
                 .isEqualTo(used);
-        // The baseline has no such record and no captured board.
-        if (release.equals("baseline")) return;
+        // The second account has a captured board only in the later release.
+        boolean baseline = release.equals("baseline");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws('/', id, status, payload IS NULL)
+                FROM account_export WHERE account_id IN (979801, 979802) ORDER BY id
+                """))
+                .containsExactly("979801/EXPIRED/t", baseline ? "979802/READY/f" : "979802/EXPIRED/t");
+        if (baseline) return;
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT e.text FROM conversation c
+                JOIN conversation_entry e ON e.conversation_id = c.id AND e.workspace_id = c.workspace_id
+                JOIN text_source s ON s.basis_id = e.basis_id AND s.workspace_id = e.workspace_id
+                LEFT JOIN result r ON r.id::text = s.source_id AND r.workspace_id = s.workspace_id
+                WHERE c.workspace_id = 979800 AND c.account_id = 979801 AND e.redacted_at IS NULL
+                    AND s.source_kind = 'RESULT' AND s.source_id = '00000000-0000-4000-8000-000097980031'
+                    AND r.id IS NULL
+                """)).containsExactly("Check the title.");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT concat_ws(' ', p.kind, p.state, v.number, v.definition #>> '{reads,contract}',
                     v.definition #>> '{reads,sources,0,source}')
@@ -102,34 +116,17 @@ class TeamProjectsRemovalMigrationTest {
                   ON f.workspace_id = c.workspace_id AND f.capture_id = c.id
                 WHERE c.workspace_id = 979800 ORDER BY c.id
                 """))
-                .containsExactly(
-                        "Pull request note context/source.txt",
-                        "Issue note context/source.txt",
-                        "Private board note context/source.txt");
+                .containsExactly("Pull request note context/source.txt", "Issue note context/source.txt");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT id FROM review WHERE id = '00000000-0000-4000-8000-000097980012'
                 """)).isEmpty();
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT concat_ws(' ', right(id::text, 3), content ->> 'output')
                 FROM review_step WHERE workspace_id = 979800 ORDER BY id
-                """)).containsExactly("904 stays", "905 stays", "906 stays");
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT stop_reason FROM review WHERE id = '00000000-0000-4000-8000-000097980014'
-                """)).containsExactly("EVIDENCE_NOT_READ");
+                """)).containsExactly("906 stays");
         assertThat(PracticeMigrationFixture.column(
                         owner, "SELECT audience FROM review_feedback WHERE workspace_id = 979800"))
                 .containsExactly("PERSON");
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT concat_ws(' ', w.id, v.account_id) FROM captured_work w JOIN captured_version v ON v.work_id = w.id
-                WHERE w.workspace_id = 979800 AND v.workspace_id = 979800 ORDER BY w.id
-                """))
-                .as("each member's board and its sender")
-                .containsExactly("979804 979801", "979805 979802");
-        assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT DISTINCT source_key FROM captured_work WHERE workspace_id = 979800"))
-                .as("the key on the board opens neither review of the time when only its sender could read it")
-                .hasSize(2)
-                .doesNotContain("00000000-0000-4000-8000-000097980700");
     }
 
     @Test

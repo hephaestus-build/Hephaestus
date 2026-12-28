@@ -4,7 +4,7 @@ import type { CapState } from "@/areas/ai-models/vocabulary/cap-state-defs";
 import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 
-import { BUDGET_WARN_PERCENT } from "./usage-utils";
+import { BUDGET_WARN_PERCENT, budgetUsedPercent } from "./usage-utils";
 
 // Caps compare current limits; a past month cannot establish the current cap state.
 export function capState(
@@ -25,7 +25,7 @@ export interface CapMeterProps {
 	spendUsd: number;
 	capUsd: number;
 	/** Share of the cap consumed. May exceed 100; the bar clamps, the announcement does not. */
-	percent: number;
+	percent?: number;
 	paused: boolean;
 	/** Accessible name, distinct per meter: "Shared-model budget used", "Provider cap used by Acme". */
 	label: string;
@@ -35,7 +35,13 @@ export interface CapMeterProps {
  * The bar is all this owns — layout and the caption belong to the surface — but the tone, the
  * clamping and the announcement must not diverge between the surfaces that show a cap.
  */
-export function CapMeter({ spendUsd, capUsd, percent, paused, label }: CapMeterProps): ReactNode {
+export function CapMeter({
+	spendUsd,
+	capUsd,
+	percent = budgetUsedPercent(spendUsd, capUsd),
+	paused,
+	label,
+}: CapMeterProps): ReactNode {
 	const value = Math.min(Math.max(percent, 0), 100);
 	const rounded = Math.round(percent);
 	// Comma, not an em-dash: screen readers render an em-dash inconsistently, and some spell it out.

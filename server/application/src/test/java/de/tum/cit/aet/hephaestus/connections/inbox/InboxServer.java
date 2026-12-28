@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -20,6 +21,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -40,15 +42,17 @@ final class InboxServer implements AutoCloseable {
             ApplicationContext context,
             ProviderEventConsumerProperties properties,
             List<ProviderEventInterceptor> interceptors,
-            ProviderEventHandler<?>... handlers) {
+            EventHandler... handlers) {
         jdbc = context.getBean(JdbcTemplate.class);
         var clock = context.getBean(Clock.class);
         var subjects = new ProviderEventSubjects(List.of(new GitHubSubjectParser()));
-        resolver = new ProviderEventHandlerResolver(new ProviderEventHandlerRegistry(List.of(handlers)), subjects);
+        var mapper = context.getBean(ObjectMapper.class);
+        resolver = new ProviderEventHandlerResolver(
+                StoredEventHandling.registry(mapper, context.getBean(TransactionTemplate.class), handlers), subjects);
         var notifications = new ProviderEventNotifications(null);
         var target = new ProviderEventStore(
                 context.getBean(ProviderEventRepository.class),
-                context.getBean(ObjectMapper.class),
+                mapper,
                 notifications,
                 context.getBean(PersonDataCopyFence.class),
                 subjects,

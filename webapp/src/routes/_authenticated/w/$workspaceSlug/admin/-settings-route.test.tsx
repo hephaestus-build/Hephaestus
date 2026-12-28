@@ -21,6 +21,7 @@ import type {
 } from "@/api/types.gen";
 import { SETUP_SYNC_POLL_MS } from "@/areas/workspaces/hooks/use-workspace-setup";
 import type { Wire } from "@/lib/dates";
+import { toast } from "@/lib/toast";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -157,6 +158,73 @@ describe("workspace settings route", () => {
 		expect(policyReads).toBe(0);
 	});
 
+	it("saves either value of the board reviews setting and waits for the server", async () => {
+		const saving = deferred();
+		const writes: unknown[] = [];
+		let enabled = false;
+		const workspace = () => ({ ...workspaceListItem("acme"), boardReviewsEnabled: enabled });
+		server.use(
+			http.get("*/workspaces/acme", () => HttpResponse.json(workspace())),
+			http.patch("*/workspaces/acme/features", async ({ request }) => {
+				writes.push(await request.json());
+				await saving.promise;
+				enabled = !enabled;
+				return HttpResponse.json(workspace());
+			}),
+		);
+		renderSettingsRoute(true);
+
+		const user = userEvent.setup();
+		const control = await screen.findByRole(
+			"switch",
+			{ name: "Enable board reviews" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(control.getAttribute("aria-checked")).toBe("false");
+
+		await user.click(control);
+		await waitFor(() => expect(writes).toStrictEqual([{ boardReviewsEnabled: true }]));
+		expect(control.getAttribute("aria-busy")).toBe("true");
+		expect(control.getAttribute("aria-checked")).toBe("false");
+		await user.click(control);
+		expect(writes).toHaveLength(1);
+		saving.resolve();
+		await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("true"));
+
+		await user.click(control);
+		await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("false"));
+		expect(writes).toStrictEqual([{ boardReviewsEnabled: true }, { boardReviewsEnabled: false }]);
+	});
+
+	it("keeps the saved board reviews setting when the server refuses a change", async () => {
+		const saveError = vi.spyOn(toast, "error");
+		onTestFinished(() => saveError.mockRestore());
+		server.use(
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...workspaceListItem("acme"), boardReviewsEnabled: false }),
+			),
+			http.patch("*/workspaces/acme/features", () =>
+				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+			),
+		);
+		renderSettingsRoute(true);
+
+		const control = await screen.findByRole(
+			"switch",
+			{ name: "Enable board reviews" },
+			ROUTE_RENDER_WAIT,
+		);
+		await userEvent.setup().click(control);
+
+		await waitFor(() =>
+			expect(saveError).toHaveBeenCalledWith(
+				"We could not save the board reviews setting.",
+				expect.anything(),
+			),
+		);
+		expect(control.getAttribute("aria-checked")).toBe("false");
+	});
+
 	it("says practice reviews are off when the workspace has not turned them on", async () => {
 		renderSettingsRoute(false);
 
@@ -274,10 +342,12 @@ function serveSuspended() {
 describe("a suspended workspace", () => {
 	it("sends its admin from any page to its settings, which offer only resume and deletion", async () => {
 		serveSuspended();
-		const { router } = renderRouteAtWithRouter("/w/acme/practice-profile");
+		const { router } = renderRouteAtWithRouter("/w/acme/practices?view=yours");
 		await screen.findByText("Acme is suspended", { exact: false }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe("/w/acme/admin/settings");
 		screen.getByRole("button", { name: "Delete workspace" });
+		// Every other tab of Settings would lead back here.
+		expect(screen.queryByRole("navigation", { name: "Settings" })).toBeNull();
 		expect(screen.queryByRole("heading", { name: "Capabilities" })).toBeNull();
 	});
 
@@ -425,11 +495,12 @@ describe("the setup summary", () => {
 	it("states each fact from the admin reads, and a fact that could not be read as Unknown", async () => {
 		serveSetupReads("acme");
 		serveAcmeWorkspace();
+		serveRead("*/workspaces/acme/setup", { status: 200, body: { open: true, sources: [] } });
 		renderSettingsRoute(false);
 
 		await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Unknown"));
-		expect(setupRow("Repositories").textContent).toContain("Not connected");
+		expect(setupRow("Work sources").textContent).toContain("Connect a source");
 		expect(setupRow("Practice reviews").textContent).toContain("Off");
 		expect(setupRow("Practices").textContent).toContain("None chosen");
 		expect(setupRow("First review").textContent).toContain("None yet");
@@ -1888,7 +1959,7 @@ describe("the support resources that a workspace saved", () => {
 		expect(screen.queryByText("Ask Dana, phone 123.")).toBeNull();
 		await waitFor(() =>
 			expect(document.activeElement).toBe(
-				screen.getByRole("heading", { level: 1, name: "Workspace settings" }),
+				screen.getByRole("heading", { level: 1, name: "Settings" }),
 			),
 		);
 	});
