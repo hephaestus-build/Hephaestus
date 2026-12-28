@@ -544,6 +544,32 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimLeased(job)).isEmpty();
     }
 
+    /** An earlier release queued the composition of a closed review again, to read its comment and edit it. */
+    @Test
+    void shouldCancelAWaitingCompositionWhoseReviewIsComplete() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var started = claimLeased(job).orElseThrow();
+        jdbc.update(
+                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
+                "a".repeat(64),
+                job.getId());
+        transactions.executeWithoutResult(
+                status -> assertThat(reviewRuns.continueToCompose(job.getId(), started.fence()))
+                        .isPresent());
+        jdbc.update(
+                "UPDATE review SET status='COMPLETE',completed_at=clock_timestamp() WHERE workspace_id=? AND id=?",
+                job.getWorkspaceId(),
+                job.getReviewId());
+
+        assertThat(claimLeased(jobs.findById(job.getId()).orElseThrow())).isEmpty();
+
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
+        assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
+        assertThat(parentStatus(job)).isEqualTo("COMPLETE");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"EVENT", "REQUEST"})
     void shouldClaimAQueuedReviewAlthoughAReviewSettingThatIsNotAboutItChangedWhileItWaited(String origin) {
