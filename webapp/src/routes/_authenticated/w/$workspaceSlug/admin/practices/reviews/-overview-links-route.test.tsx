@@ -155,6 +155,31 @@ it("waits for the selected range's overview before showing its feedback reasons"
  * browser's back returns to the overview and the address can be shared.
  */
 describe("the overview's figures open the lists filtered to them", () => {
+	it("links the practice totals and individual counts to their observations and feedback", async () => {
+		serveAttention();
+		renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
+		const totalRow = await screen.findByRole("row", { name: /All practices/u }, ROUTE_RENDER_WAIT);
+		const rows = within(screen.getByRole("table", { name: "Practices by priority" }));
+		const totals = within(totalRow);
+		const period = new URL(
+			totals.getByRole("link", { name: /not met$/u }).getAttribute("href") ?? "",
+			"http://localhost",
+		);
+		expect(period.pathname).toBe("/w/acme/admin/practices/reviews/results");
+		expect(period.searchParams.get("outcome")).toBe("NOT_MET");
+		expect(period.searchParams.get("from")).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+		expect(period.searchParams.has("practiceSlug")).toBe(false);
+
+		const feedback = new URL(
+			rows.getAllByRole("link", { name: /feedback delivered$/u })[0]?.getAttribute("href") ?? "",
+			"http://localhost",
+		);
+		expect(feedback.pathname).toBe("/w/acme/admin/practices/reviews/feedback");
+		expect(feedback.searchParams.get("state")).toBe("DELIVERED");
+		expect(feedback.searchParams.get("from")).toBe(period.searchParams.get("from"));
+		expect(feedback.searchParams.get("practiceSlug")).toBeTruthy();
+	});
+
 	it("opens the Feedback table filtered to a Feedback tile count over the range, and back", async () => {
 		serveAttention();
 		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);

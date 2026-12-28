@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Badge } from "@/components/ui/badge";
+import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
 	exactCount,
@@ -36,13 +37,23 @@ import {
 import { needsALookFirst, PRACTICE_MARKER_DEFS, practiceMarker } from "./review-attention";
 import { PRACTICE_MARKER_THRESHOLDS } from "./review-attention-thresholds";
 import { practiceLevel } from "./review-levels";
-import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
+import {
+	familyCount,
+	type OutcomeScope,
+	resultSlots,
+	type ReviewListTarget,
+	scopeSearch,
+	slotsTotal,
+} from "./review-outcomes";
 import type { OverviewRegionState } from "./review-states";
+import { ReviewListLink } from "./ReviewListLink";
 import { ReviewSortSelect, type ReviewSortItem } from "./ReviewSortSelect";
 import { type CurrentPractice, isTurnedOff, ShowTurnedOffSwitch } from "./ShowTurnedOffSwitch";
 
 export interface PracticeCountsTableProps {
 	state: OverviewRegionState;
+	workspaceSlug?: string;
+	scope?: OutcomeScope;
 	/**
 	 * The workspace's practices, to tell which are turned off today; absent while they load, when
 	 * none is hidden.
@@ -130,7 +141,13 @@ const TABLE_LABELS: Record<PracticeSort, string> = {
 const STACKED_FULL_WIDTH =
 	"@max-2xl:[&>td]:col-span-2! @max-2xl:[&>td]:col-start-1! @max-2xl:[&>td]:row-span-1!";
 
-export function PracticeCountsTable({ state, practices, filter }: PracticeCountsTableProps) {
+export function PracticeCountsTable({
+	state,
+	workspaceSlug,
+	scope,
+	practices,
+	filter,
+}: PracticeCountsTableProps) {
 	const [ownGroups, setOwnGroups] = useState<string[]>([]);
 	const [ownShowTurnedOff, setOwnShowTurnedOff] = useState(false);
 	const [ownSort, setOwnSort] = useState<PracticeSort>("ATTENTION");
@@ -169,6 +186,10 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 	const totals =
 		state.status === "ready" && shown ? practiceTotals(state.overview, shown) : undefined;
 	const notes = totals ? practiceTotalsNotes(totals) : [];
+	const links =
+		workspaceSlug && scope && state.status === "ready" && !state.stale
+			? { workspaceSlug, scope }
+			: undefined;
 	const columns: readonly RecordTableColumn[] = [
 		{ label: "Practice" },
 		// Six columns of counts, each head at most two lines; the practice's name takes the rest.
@@ -243,13 +264,13 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 					columns={columns}
 					rows={shown}
 					rowKey={(counts) => counts.practiceSlug}
-					renderRow={(counts) => <PracticeCountsRow counts={counts} />}
+					renderRow={(counts) => <PracticeCountsRow counts={counts} links={links} />}
 					empty={
 						<span className="text-muted-foreground">
 							No practice in this range matches these filters.
 						</span>
 					}
-					totals={totals && <TotalsRow totals={totals} />}
+					totals={totals && <TotalsRow totals={totals} links={links} />}
 					footer={
 						<>
 							{notes.length > 0 && <TotalsNotes notes={notes} />}
@@ -293,14 +314,25 @@ function WithheldCells({ columns }: { columns: number }) {
 /** How many columns count observations, before the one that counts feedback. */
 const RESULT_COLUMNS = 5;
 
+type CountLinks = { workspaceSlug: string; scope: OutcomeScope };
 type CountCell = [label: string, value: ShownSum, of?: ShownSum];
+
+const countTargets: Partial<Record<string, ReviewListTarget>> = {
+	Observations: { list: "results", search: {} },
+	[NOT_MET]: { list: "results", search: { outcome: ["NOT_MET"] } },
+	[DOES_NOT_APPLY]: { list: "results", search: { outcome: ["DOES_NOT_APPLY"] } },
+	[COULD_NOT_DETERMINE]: { list: "results", search: { outcome: ["COULD_NOT_DETERMINE"] } },
+	[MARKED_INCORRECT.label]: { list: "results", search: { markedIncorrect: true } },
+	[DELIVERED]: { list: "feedback", search: { state: ["DELIVERED"] } },
+};
 
 /** The six counts of a row or of the totals, in the order of the columns. */
 function CountCells({
 	results,
 	feedback,
 	className,
-}: Pick<PracticeTotals, "results" | "feedback"> & { className?: string }) {
+	links,
+}: Pick<PracticeTotals, "results" | "feedback"> & { className?: string; links?: CountLinks }) {
 	if (results === null && feedback === null) {
 		return <WithheldCells columns={RESULT_COLUMNS + 1} />;
 	}
@@ -317,11 +349,33 @@ function CountCells({
 	if (feedback !== null) {
 		cells.push([DELIVERED, feedback.delivered, feedback.composed]);
 	}
-	const drawn = cells.map(([label, value, of]) => (
-		<TableCell key={label} numeric data-label={label} className={cn(COUNT_CELL, className)}>
-			<Count value={value} of={of} />
-		</TableCell>
-	));
+	const drawn = cells.map(([label, value, of]) => {
+		const target = countTargets[label];
+		const count = <Count value={value} of={of} />;
+		return (
+			<TableCell key={label} numeric data-label={label} className={cn(COUNT_CELL, className)}>
+				{links && target && value.missing === 0 ? (
+					<InlineLink
+						tone="count"
+						render={
+							<ReviewListLink
+								workspaceSlug={links.workspaceSlug}
+								destination={{
+									...target,
+									search: { ...scopeSearch(links.scope), ...target.search },
+								}}
+							/>
+						}
+					>
+						{count}
+						<span className="sr-only"> {label.toLowerCase()}</span>
+					</InlineLink>
+				) : (
+					count
+				)}
+			</TableCell>
+		);
+	});
 	return (
 		<>
 			{results === null && <WithheldCells columns={RESULT_COLUMNS} />}
@@ -335,11 +389,16 @@ function CountCells({
  * The last row: every practice of the range, filtered or not, in the figures the tiles above show,
  * so the table and the tiles say the same.
  */
-function TotalsRow({ totals }: { totals: PracticeTotals }) {
+function TotalsRow({ totals, links }: { totals: PracticeTotals; links?: CountLinks }) {
 	return (
 		<TableRow variant="static" className={STACKED_FULL_WIDTH}>
 			<TableCell className="font-semibold">All practices</TableCell>
-			<CountCells results={totals.results} feedback={totals.feedback} className="font-semibold" />
+			<CountCells
+				results={totals.results}
+				feedback={totals.feedback}
+				className="font-semibold"
+				links={links}
+			/>
 			<TableCell />
 		</TableRow>
 	);
@@ -433,7 +492,13 @@ function rowCounts({
 	};
 }
 
-function PracticeCountsRow({ counts }: { counts: ReviewPracticeCounts }) {
+function PracticeCountsRow({
+	counts,
+	links,
+}: {
+	counts: ReviewPracticeCounts;
+	links?: CountLinks;
+}) {
 	return (
 		<PracticeTableRow
 			className={STACKED_FULL_WIDTH}
@@ -461,7 +526,10 @@ function PracticeCountsRow({ counts }: { counts: ReviewPracticeCounts }) {
 					<Marker counts={counts} />
 				</span>
 			</TableCell>
-			<CountCells {...rowCounts(counts)} />
+			<CountCells
+				{...rowCounts(counts)}
+				links={links && { ...links, scope: { ...links.scope, practiceSlug: counts.practiceSlug } }}
+			/>
 		</PracticeTableRow>
 	);
 }
