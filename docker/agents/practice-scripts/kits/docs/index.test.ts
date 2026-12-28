@@ -32,6 +32,7 @@ void test("the docs kit gives each captured line its evidence", async () => {
 		primary: null,
 		item: metadata,
 		diff: null,
+		markChange: () => undefined,
 		mark: () => undefined,
 		record: async () => (body === null ? null : { path: "context/document.md", text: body }),
 		file: async () => null,
@@ -44,6 +45,7 @@ void test("the docs kit gives each captured line its evidence", async () => {
 	assert.deepEqual(lines?.[1]?.evidence, {
 		path: "context/document.md",
 		line: 2,
+		added: false,
 		quote: "Run the checks first.",
 	});
 });

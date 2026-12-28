@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { AgentOptions, Budget, CallWorkflow, Check, Work } from "./workflow.ts";
+import type { AgentOptions, Budget, CallWorkflow, Check, Part, Work } from "./workflow.ts";
 
 interface Runtime {
 	agent: (
@@ -7,7 +7,13 @@ interface Runtime {
 		options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
 	) => Promise<unknown>;
 	workflow: CallWorkflow;
-	phase: (title: string) => void;
+	branch: () => {
+		run: <T>(index: number, run: () => Promise<T>) => Promise<T>;
+		join: () => void;
+	};
+	dataBytes: number;
+	workBytes: (part: Part) => number;
+	notRead: (error: Error) => void;
 	log: (message: string) => void;
 	budget: Budget;
 	work: Work;

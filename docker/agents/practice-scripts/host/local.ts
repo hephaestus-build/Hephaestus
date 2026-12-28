@@ -9,7 +9,7 @@ export async function localServer(input: ReviewInput, folder: string) {
 	const practices = new Map(input.practices.map((practice) => [practice.key, practice]));
 	const calls = new Map<string, CallEnd>();
 	const results = new Map<string, Parameters<Server["save"]>[1]>();
-	const logs = new Map<string, readonly string[]>();
+	const logs = new Map<string, Parameters<Server["log"]>[1]>();
 	let finished = false;
 
 	function getPractice(key: string) {
@@ -19,37 +19,53 @@ export async function localServer(input: ReviewInput, folder: string) {
 		}
 		return found;
 	}
+	function notRead(key: string, value: Result, read: SourcesRead): string | undefined {
+		const absence =
+			value.outcome === "NOT_MET" && value.problems.some(({ missing }) => missing !== undefined);
+		const sources = getPractice(key).sources.filter(({ kind, required }) => {
+			if (kind === "scm.repository.tree" && input.scope !== "SCAN") {
+				return absence && required && !read[kind]?.searched?.length;
+			}
+			return (
+				(read[kind] !== undefined || (required && value.outcome !== "DOES_NOT_APPLY")) &&
+				read[kind]?.state !== "WHOLE"
+			);
+		});
+		if (sources.length > 0) {
+			return `Read the whole source: ${sources.map(({ kind }) => kind).join(", ")}.`;
+		}
+		if (
+			value.outcome === "DOES_NOT_APPLY" &&
+			!Object.values(read).some(({ state }) => state === "WHOLE")
+		) {
+			return "Read at least one source.";
+		}
+		return undefined;
+	}
 	const server: Server = {
-		begin: async ({ key }): Promise<BegunCall> => {
+		begin: async ({ key, kind }): Promise<BegunCall> => {
 			const stored = calls.get(key);
-			if (stored === undefined || !("answer" in stored)) {
+			if (kind === "WORKFLOW" || stored === undefined || !("answer" in stored)) {
 				return { id: key };
 			}
-			return { id: key, answer: { value: stored.answer, searched: stored.searched } };
+			return {
+				id: key,
+				answer: { value: stored.answer, searched: stored.searched, tokens: stored.tokens ?? 0 },
+			};
 		},
+		start: async () => {},
 		end: async (id, value) => {
 			calls.set(id, value);
+			return "answer" in value
+				? { value: value.answer, searched: value.searched, tokens: value.tokens ?? 0 }
+				: undefined;
 		},
 		log: async (id, value) => {
 			logs.set(id, value);
 		},
 		evidence: async (key, values) =>
 			Promise.all(values.map(async (value) => capture.checkEvidence(getPractice(key), value))),
-		check: async (key, value: Result, read: SourcesRead) => {
-			const absence =
-				value.outcome === "NOT_MET" && value.problems.some(({ missing }) => missing !== undefined);
-			if (value.outcome === "NOT_MET" && !absence) {
-				return;
-			}
-			// Nobody reads a whole repository: only a claim that something is missing needs a search over all of it.
-			const missing = getPractice(key).sources.filter(
-				({ kind, required }) =>
-					required && read[kind] !== "WHOLE" && (absence || kind !== "scm.repository.tree"),
-			);
-			return missing.length === 0
-				? undefined
-				: `Read the whole required source: ${missing.map(({ kind }) => kind).join(", ")}.`;
-		},
+		check: async () => undefined,
 		save: async (key, value) => {
 			if ("failure" in value) {
 				results.set(key, value);
@@ -64,17 +80,15 @@ export async function localServer(input: ReviewInput, folder: string) {
 							...(outcome.outcome === "MET" && outcome.example ? [outcome.example.evidence] : []),
 						];
 			const checked = await server.evidence(key, evidence);
-			const reason = await server.check(key, outcome, value.read);
-			const failures = [
-				...checked.flatMap((item) => ("refused" in item ? [item.refused] : [])),
-				...(reason === undefined ? [] : [reason]),
-			];
-			results.set(
-				key,
-				failures.length === 0
-					? value
-					: { failure: { reason: "NOT_CAPTURED", message: failures.join("\n") } },
-			);
+			const refused = checked.flatMap((item) => ("refused" in item ? [item.refused] : []));
+			const unread = notRead(key, outcome, value.read);
+			if (refused.length > 0) {
+				results.set(key, { failure: { reason: "NOT_CAPTURED", message: refused.join("\n") } });
+			} else if (unread === undefined) {
+				results.set(key, value);
+			} else {
+				results.set(key, { failure: { reason: "NOT_READ", message: unread } });
+			}
 		},
 		finish: async () => {
 			if (results.size !== practices.size) {
