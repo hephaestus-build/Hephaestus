@@ -30,6 +30,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -248,6 +250,23 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
             var change = mapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
             assertThat(change.path("base_sha").asString()).isEqualTo(target.name());
             assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
+        }
+    }
+
+    @Test
+    void shouldLeaveTheDiffUnavailableWhenTheTargetFastForwardedPastTheHead() throws Exception {
+        try (Git mirror = mirror()) {
+            commit(mirror, "reviewed.txt", "before");
+            var head = commit(mirror, "reviewed.txt", "after");
+            var target = commit(mirror, "target-only.txt", "target advanced");
+            var diff = PullRequestContentSource.DIFF;
+
+            var captured = contentSource(new ObjectMapper()).capture(context(target, head), Set.of(diff));
+
+            assertThat(captured.stateOverrides())
+                    .containsEntry(
+                            diff, new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE));
+            assertThat(captured.files()).doesNotContainKey(PullRequestContentSource.CHANGE_FILE);
         }
     }
 
