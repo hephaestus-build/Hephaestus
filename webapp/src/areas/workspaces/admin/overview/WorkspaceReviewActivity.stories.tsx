@@ -99,9 +99,9 @@ export const StopReasons = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Reasons for withheld feedback" }));
-		await expect(canvas.getByText("There was nothing new to send.")).toBeVisible();
-		await expect(canvas.getByText("The draft left this feedback out.")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /[0-9]+ withheld/u }));
+		await expect(await screen.findByText("There was nothing new to send.")).toBeVisible();
+		await expect(screen.getByText("The draft left this feedback out.")).toBeVisible();
 	},
 });
 export const Loading = meta.story({

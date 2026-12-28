@@ -32,6 +32,9 @@ export interface OutcomeMixProps {
 	 */
 	total: ShownSum | null;
 	slots: readonly OutcomeSlot[];
+	/** Open a breakdown at the count. Otherwise the count opens its filtered list. */
+	slotAction?: (slot: OutcomeSlot) => ReactElement | undefined;
+	caption?: ReactNode;
 	/**
 	 * Counts that overlap the parts — a met result marked incorrect is still a met
 	 * result — listed last in the same row, under their own name, quiet, and
@@ -95,6 +98,8 @@ function Total({ total, noun, totalLink }: Pick<OutcomeMixProps, "total" | "noun
 export function OutcomeMix({
 	total,
 	slots,
+	slotAction,
+	caption,
 	flags,
 	noun,
 	totalLink,
@@ -110,7 +115,10 @@ export function OutcomeMix({
 }: OutcomeMixProps) {
 	const shownFlags =
 		flags?.slots.filter(({ count, missing }) => count > 0 || (missing ?? 0) > 0) ?? [];
-	const legend = slots.map((slot) => legendSlot(workspaceSlug, slot));
+	const legend = slots.map((slot) => {
+		const action = slotAction?.(slot);
+		return action ? { ...slot, link: action } : legendSlot(workspaceSlug, slot);
+	});
 	const timeline = (
 		<div className={cn(sideBySide ? "@2xl:contents" : "space-y-3")}>
 			<div className={cn("space-y-1", sideBySide && "@2xl:pt-4")}>
@@ -121,6 +129,7 @@ export function OutcomeMix({
 				</div>
 				{delta === null && <Skeleton className="h-4 w-40" />}
 				{typeof delta === "string" && <p className={OVERVIEW_TYPE.aside}>{delta}</p>}
+				{caption}
 			</div>
 			{children}
 		</div>

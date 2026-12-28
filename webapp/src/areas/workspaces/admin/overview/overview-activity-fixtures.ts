@@ -105,7 +105,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		record("REVIEW", broken, "FAILED");
 		record("REVIEW", running + queued);
 		record("TURN", count - error - cancelled - pending, "COMPLETED");
-		record("TURN", error, "FAILED");
+		record("TURN", error, "DEADLINE");
 		record("TURN", cancelled, "CANCELLED");
 		record("TURN", pending);
 		record("FEEDBACK", sent, "COMPLETED");

@@ -194,6 +194,8 @@ export function ReviewStageTile({
 	stale,
 	scope,
 	workspaceSlug,
+	slotAction,
+	caption,
 	calendar = false,
 	showAxis = true,
 	comparison,
@@ -208,6 +210,8 @@ export function ReviewStageTile({
 	stale: boolean;
 	scope: OutcomeScope;
 	workspaceSlug?: string;
+	slotAction?: OutcomeMixProps["slotAction"];
+	caption?: OutcomeMixProps["caption"];
 	calendar?: boolean;
 	showAxis?: boolean;
 	comparison?: readonly (number | null)[];
@@ -256,6 +260,8 @@ export function ReviewStageTile({
 			<CardContent>
 				<OutcomeMix
 					total={total}
+					slotAction={slotAction}
+					caption={caption}
 					sideBySide={calendar}
 					heading={
 						calendar && exactCount(total) === undefined ? (

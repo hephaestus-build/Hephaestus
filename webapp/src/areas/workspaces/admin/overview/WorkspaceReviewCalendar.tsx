@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { OutcomeMix } from "@/areas/reviews/admin/practice-reviews/OutcomeMix";
 import { feedbackLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
@@ -14,7 +14,7 @@ import {
 	reviewStopReasonSentence,
 	REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
+import { Popover, PopoverTrigger, PopoverTitle, PopoverContent } from "@/components/ui/popover";
 import { durationText } from "@/lib/dates";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import type { WorkspaceReviewActivityProps } from "./WorkspaceReviewActivity";
@@ -43,6 +43,8 @@ import { OVERVIEW_TYPE } from "@/areas/reviews/admin/practice-reviews/overview-t
 import {
 	scopeSearch,
 	type OutcomeScope,
+	type ReviewListTarget,
+	type OutcomeSlot,
 } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
 import {
@@ -146,6 +148,21 @@ export function WorkspaceReviewCalendar({
 							) : (
 								<ReviewStageTile
 									stage={stage}
+									caption={
+										!busy && stage.key === "reviews" ? (
+											<WorkKinds
+												counts={overview.workKinds}
+												provider={provider}
+												scope={scope}
+												workspaceSlug={workspaceSlug}
+											/>
+										) : undefined
+									}
+									slotAction={
+										busy
+											? undefined
+											: (slot) => reasonAction(stage.key, slot, overview, workspaceSlug)
+									}
 									overview={overview}
 									previous={previous}
 									previousName={previousName}
@@ -159,28 +176,13 @@ export function WorkspaceReviewCalendar({
 									onSelect={busy ? undefined : setPicked}
 								/>
 							)}
-							{!busy && stage.key === "reviews" && (
-								<>
-									<WorkKinds
-										counts={overview?.workKinds ?? {}}
-										provider={provider}
-										scope={scope}
-										workspaceSlug={workspaceSlug}
-									/>
-									<StopReasons label="failed reviews" reasons={overview?.failedReviews} review />
-								</>
-							)}
 							{!busy && stage.key === "feedback" && (
-								<>
-									<DeliveryPlaces
-										workspaceSlug={workspaceSlug}
-										scope={scope}
-										locations={locations}
-										recent={recent}
-									/>
-									<StopReasons label="withheld feedback" reasons={overview?.withheldFeedback} />
-									<StopReasons label="failed deliveries" reasons={overview?.failedFeedback} />
-								</>
+								<DeliveryPlaces
+									workspaceSlug={workspaceSlug}
+									scope={scope}
+									locations={locations}
+									recent={recent}
+								/>
 							)}
 						</li>
 					))}
@@ -341,7 +343,7 @@ function WorkKinds({
 	return (
 		<ul
 			aria-label="Reviews by kind of work"
-			className={cn("flex flex-wrap gap-x-4 gap-y-1 px-4", OVERVIEW_TYPE.note)}
+			className={cn("flex flex-wrap gap-x-4 gap-y-1", OVERVIEW_TYPE.note)}
 		>
 			{kinds.map(([kind, count]) => {
 				const label = `${count} ${itemKindNoun(kind, count, provider)}`;
@@ -400,11 +402,13 @@ function TurnActivity({
 	const answered = total("COMPLETED");
 	const cancelled = total("CANCELLED");
 	const active = total("ACTIVE");
-	const failed = activity.turns - answered - cancelled - active;
+	const passed = total("HANDED_OFF");
+	const failed = activity.turns - answered - cancelled - active - passed;
 	const seconds = days.reduce((sum, day) => sum + (day.response ?? 0), 0);
 	const slots = [
 		{ key: "answered", def: REVIEW_STATUS_DEFS.COMPLETE, count: answered, label: "answered" },
 		{ key: "failed", def: REVIEW_STATUS_DEFS.FAILED, count: failed, label: "failed" },
+		{ key: "handed", def: REVIEW_STATUS_DEFS.RUNNING, count: passed, label: "handed off" },
 		{ key: "cancelled", def: REVIEW_STATUS_DEFS.CANCELLED, count: cancelled, label: "cancelled" },
 		{ key: "active", def: REVIEW_STATUS_DEFS.RUNNING, count: active, label: "in progress" },
 	].filter((slot) => slot.count > 0);
@@ -413,6 +417,22 @@ function TurnActivity({
 			<OutcomeMix
 				total={{ count: activity.turns, missing: 0 }}
 				label="Turn outcomes"
+				slotAction={(slot) =>
+					slot.key === "failed" ? (
+						<ReasonPopover
+							title="Why turns failed"
+							stage="turns"
+							reasons={Object.fromEntries(
+								days.flatMap(({ outcome }) =>
+									outcome !== undefined &&
+									!["COMPLETED", "HANDED_OFF", "CANCELLED"].includes(outcome)
+										? [[outcome, total(outcome)]]
+										: [],
+								),
+							)}
+						/>
+					) : undefined
+				}
 				slots={slots}
 				sideBySide
 				noun={(n) => (n === 1 ? "mentoring turn" : "mentoring turns")}
@@ -439,63 +459,117 @@ function TurnActivity({
 					fill="var(--color-muted-foreground)"
 				/>
 			</OutcomeMix>
-
-			{failed > 0 && (
-				<Collapsible>
-					<CollapsibleSummary>Why turns failed</CollapsibleSummary>
-					<CollapsibleContent>
-						<ul className="space-y-1 text-sm">
-							{[...new Set(days.map((day) => day.outcome))].map(
-								(reason) =>
-									reason !== undefined &&
-									!["COMPLETED", "CANCELLED"].includes(reason) && (
-										<li key={reason}>
-											{total(reason)} · {reason.replaceAll("_", " ").toLowerCase()}
-										</li>
-									),
-							)}
-						</ul>
-					</CollapsibleContent>
-				</Collapsible>
-			)}
 		</CardContent>
 	);
 }
 
-function StopReasons({
-	reasons,
-	label,
-	review = false,
-}: {
-	reasons?: Record<string, number>;
-	label: string;
-	review?: boolean;
-}) {
-	if (!reasons || Object.keys(reasons).length === 0) {
-		return null;
+function reasonAction(
+	stage: StageDef["key"],
+	slot: OutcomeSlot,
+	overview: ReviewOverview,
+	workspaceSlug: string,
+) {
+	let reasons: Record<string, number>;
+	let title: string;
+	if (stage === "reviews" && slot.key === "FAILED") {
+		reasons = overview.failedReviews;
+		title = "Why reviews failed";
+	} else if (stage === "feedback" && slot.key === "FAILED") {
+		reasons = overview.failedFeedback;
+		title = "Why delivery failed";
+	} else if (stage === "feedback" && slot.key === "WITHHELD") {
+		reasons = overview.withheldFeedback;
+		title = "Why feedback was withheld";
+	} else {
+		return;
+	}
+	if (Object.keys(reasons).length === 0) {
+		return;
 	}
 	return (
-		<div className="px-4">
-			<Collapsible>
-				<CollapsibleSummary>Reasons for {label}</CollapsibleSummary>
-				<CollapsibleContent>
-					<ul className="space-y-1 text-sm">
-						{Object.entries(reasons).map(([reason, count]) => (
-							<li key={reason} className="flex items-baseline gap-2">
-								<span className="font-medium tabular-nums">{count}</span>
-								{review
-									? reviewStopReasonSentence(reason)
-									: definitionFor(
-											WITHHOLDING_REASON_DEFS,
-											reason,
-											reason === "REJECTED" ? "Rejected before delivery." : "No reason recorded.",
-										)}
-							</li>
-						))}
-					</ul>
-				</CollapsibleContent>
-			</Collapsible>
-		</div>
+		<ReasonPopover
+			title={title}
+			reasons={reasons}
+			stage={stage}
+			destination={slot.target}
+			workspaceSlug={workspaceSlug}
+		/>
+	);
+}
+
+function reasonText(stage: StageDef["key"] | "turns", reason: string) {
+	if (stage === "reviews") {
+		return reviewStopReasonSentence(reason);
+	}
+	if (stage === "turns") {
+		switch (reason) {
+			case "NOT_STARTED": {
+				return "The turn waited too long to start.";
+			}
+			case "ATTEMPTS_EXHAUSTED": {
+				return "The turn ran out of retries.";
+			}
+			case "DEADLINE": {
+				return "The turn timed out.";
+			}
+			case "AUTHORITY_CHANGED": {
+				return "Access changed during the turn.";
+			}
+			case "FAILED": {
+				return "The turn failed without a more specific reason.";
+			}
+			default: {
+				return reason.replaceAll("_", " ").toLowerCase();
+			}
+		}
+	}
+	return definitionFor(
+		WITHHOLDING_REASON_DEFS,
+		reason,
+		reason === "REJECTED" ? "Rejected before delivery." : "No reason recorded.",
+	);
+}
+
+function ReasonPopover({
+	reasons,
+	title,
+	stage,
+	destination,
+	workspaceSlug,
+	children,
+	className,
+}: {
+	reasons: Record<string, number>;
+	title: string;
+	stage: StageDef["key"] | "turns";
+	destination?: ReviewListTarget;
+	workspaceSlug?: string;
+	children?: ReactNode;
+	className?: string;
+}) {
+	return (
+		<Popover>
+			<PopoverTrigger className={className}>{children}</PopoverTrigger>
+			<PopoverContent className="space-y-3">
+				<PopoverTitle>{title}</PopoverTitle>
+				<ul className="space-y-2 text-sm">
+					{Object.entries(reasons).map(([reason, count]) => (
+						<li key={reason} className="flex items-baseline gap-2">
+							<span className="font-medium tabular-nums">{count}</span>
+							{reasonText(stage, reason)}
+						</li>
+					))}
+				</ul>
+				{destination && workspaceSlug !== undefined && (
+					<InlineLink
+						tone="action"
+						render={<ReviewListLink workspaceSlug={workspaceSlug} destination={destination} />}
+					>
+						{stage === "reviews" ? "View reviews" : "View feedback"}
+					</InlineLink>
+				)}
+			</PopoverContent>
+		</Popover>
 	);
 }
 
