@@ -15,7 +15,6 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "ase",
-		provider: "GITHUB",
 		state: { status: "ready", people: [ADA, BOB] },
 		restoring: undefined,
 		onShowAgain: fn(),

@@ -52,7 +52,6 @@ export interface DataPageInputs {
 	practiceSettings?: readonly PracticeDestination[];
 	/** The repositories that the workspace monitors, as the GitHub or GitLab settings page reads them. */
 	repositories?: readonly string[];
-	providerType?: string;
 }
 
 /**
@@ -66,7 +65,6 @@ export function dataPages({
 	practicesEnabled,
 	practices = [],
 	practiceSettings = [],
-	providerType,
 	repositories = [],
 }: DataPageInputs): DataPage[] {
 	const params = { workspaceSlug };
@@ -112,10 +110,7 @@ export function dataPages({
 			group: "Repositories",
 			keywords: ["repository"],
 			link: linkOptions({
-				to:
-					providerType === "GITLAB"
-						? "/w/$workspaceSlug/integrations/gitlab"
-						: "/w/$workspaceSlug/integrations/github",
+				to: "/w/$workspaceSlug/admin/integrations/scm",
 				params,
 				search: { repository },
 			}),

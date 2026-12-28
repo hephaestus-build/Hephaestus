@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
-import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
@@ -61,14 +59,14 @@ public class WorkspaceAdminService {
         var teams = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
         var listings = provider.findAll(teams.stream().map(Workspace::getId).toList());
         var owners = actingOwners();
-        var members = membershipRepository.countViewableMembersOfTeamWorkspaces().stream()
+        var members = membershipRepository.countViewableMembersOfTeamWorkspaces(null).stream()
                 .collect(Collectors.toMap(MemberCount::workspaceId, MemberCount::members));
         return teams.stream()
                 .map(ws -> toView(
                         ws,
                         Objects.requireNonNull(listings.get(ws.getId())).kind(),
                         owners.get(ws.getId()),
-                        memberCount(members.getOrDefault(ws.getId(), 0L))))
+                        members.getOrDefault(ws.getId(), 0L)))
                 .toList();
     }
 
@@ -86,7 +84,9 @@ public class WorkspaceAdminService {
                             .findFirst()
                             .flatMap(accounts::find)
                             .orElse(null);
-                    return toView(workspace, providerKind, owner, null);
+                    long members = membershipRepository.countViewableMembersOfTeamWorkspaces(id).stream()
+                            .mapToLong(MemberCount::members).sum();
+                    return toView(workspace, providerKind, owner, members);
                 });
     }
 
@@ -126,20 +126,11 @@ public class WorkspaceAdminService {
         return acting;
     }
 
-    /**
-     * The members the workspace's member list shows: zero is shown, one to four are withheld. An instance admin cannot
-     * open that list in most workspaces that are not active, so a small count there would tell about few people whom
-     * the admin cannot see.
-     */
-    private static @Nullable ShownCount memberCount(long members) {
-        return SmallCounts.count(Math.toIntExact(members));
-    }
-
     private static AdminWorkspaceViewDTO toView(
             Workspace ws,
             @Nullable IntegrationKind source,
             @Nullable AccountView owner,
-            @Nullable ShownCount memberCount) {
+            long memberCount) {
         return new AdminWorkspaceViewDTO(
                 ws.getId(),
                 ws.getWorkspaceSlug(),

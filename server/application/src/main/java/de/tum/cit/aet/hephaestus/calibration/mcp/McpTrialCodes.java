@@ -43,8 +43,6 @@ final class McpTrialCodes {
         BUDGET("The workspace's AI budget ran out. Start the trial again when the budget allows it"),
         NOT_PERMITTED("Hephaestus may not review this work with this practice. This says nothing about the work. Try"
                 + " other work"),
-        TEAM_AI("No team AI rule lets a model read this team's work, so no model read it. This says nothing about the"
-                + " work"),
         WORKSPACE_INACTIVE("The workspace is not active, so Hephaestus reviews no work in it. Start the trial again"
                 + " when the workspace is active"),
         PRACTICE_STOPPED("An admin stopped the practice, so this review did not run it. A trial reviews a stopped"
@@ -59,8 +57,7 @@ final class McpTrialCodes {
         UNKNOWN_MODEL_PURPOSE(
                 "The practice names a model purpose that this version of Hephaestus does not know. This says"
                         + " nothing about the work. Change the practice"),
-        VERSION_GONE("The submitted version that the trial read is no longer available, or its item was removed. Try"
-                + " a version that is still available"),
+        VERSION_GONE("The version that the trial read is no longer available. Start the trial again"),
         RESULT_REFUSED("The model's answer did not pass the checks of Hephaestus against the evidence, so no outcome"
                 + " goes out. This says nothing about the work. Start the trial again. If this occurs again, check"
                 + " the criteria and the sources that the practice reads"),
@@ -110,8 +107,7 @@ final class McpTrialCodes {
             case BUDGET -> Step.BUDGET;
             case PRACTICES_DISABLED -> Step.PRACTICES_DISABLED;
             case PERSON_DATA_ERASED -> Step.NOT_PERMITTED;
-            case PERSON_ATTRIBUTION_UNKNOWN -> Step.NOT_PERMITTED;
-            case TEAM_AI_NOT_PERMITTED -> Step.TEAM_AI;
+            case PERSON_ATTRIBUTION_UNKNOWN, BOARD_REVIEWS_OFF -> Step.NOT_PERMITTED;
             case RESULT_WITHHELD -> Step.WITHHELD;
         };
     }
@@ -166,7 +162,8 @@ final class McpTrialCodes {
      */
     private static Step withholding(String code) {
         return switch (code) {
-            case ReviewWithholdings.ROLE_UNAVAILABLE,
+            case ReviewWithholdings.WORK_NOT_PERMITTED,
+                    ReviewWithholdings.ROLE_UNAVAILABLE,
                     ReviewWithholdings.ROLE_AMBIGUOUS,
                     ReviewWithholdings.BOT_AUTHOR,
                     ReviewWithholdings.BOT_REVIEWER,
@@ -194,8 +191,7 @@ final class McpTrialCodes {
     }
 
     /**
-     * The step of a stored withheld reason, as the trial service gives it to staff. A consent that is not in place
-     * already reads as {@code ROLE_UNAVAILABLE}, and it would get the same step if it did not.
+     * The step of a stored withheld reason, as the trial service gives it to staff.
      */
     static Step step(String withheldReason) {
         var step = STORED_STEPS.get(withheldReason);

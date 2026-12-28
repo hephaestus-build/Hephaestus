@@ -22,17 +22,14 @@ const meta = preview.meta({
 
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No connection notices yet.")).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Connection notices" })).toBeNull();
 	},
 });
 
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("region", { name: "Connection notices" })).toHaveAttribute(
-			"aria-busy",
-			"true",
-		);
+		await expect(canvas.queryByRole("heading", { name: "Connection notices" })).toBeNull();
 	},
 });
 
@@ -54,10 +51,10 @@ export const Open = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "The app is suspended in GitHub" }),
-		).toHaveAttribute("href", "/w/ase/integrations/github");
+		).toHaveAttribute("href", "/w/ase/admin/integrations/scm");
 		await expect(canvas.getByRole("link", { name: "Slack refused access" })).toHaveAttribute(
 			"href",
-			"/w/ase/integrations/slack",
+			"/w/ase/admin/integrations/slack",
 		);
 		await expect(canvas.getByText(/connect the same Slack workspace/u)).toBeVisible();
 		await expect(canvas.queryByText(/disconnect Slack/iu)).toBeNull();
@@ -81,7 +78,7 @@ export const Webhook = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Hephaestus could not confirm a webhook in GitLab" }),
-		).toHaveAttribute("href", "/w/ase/integrations/gitlab");
+		).toHaveAttribute("href", "/w/ase/admin/integrations/scm");
 	},
 });
 
@@ -90,7 +87,6 @@ export const Closed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Connection notices" })).toBeVisible();
 		await expect(canvas.getByText("The app is suspended in GitHub")).toBeVisible();
-		await expect(canvas.getByText(/Opened/u)).toHaveTextContent("Opened about 3 hours ago");
 		await expect(canvas.getByText(/Closed/u)).toHaveTextContent("Closed 5 minutes ago");
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},

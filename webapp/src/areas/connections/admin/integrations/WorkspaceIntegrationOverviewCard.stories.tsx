@@ -1,6 +1,5 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
-import { seminarCourse, studioCourse } from "#screenshot-story";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -54,56 +53,11 @@ const meta = preview.meta({
 /** Enter on the focused button starts the sync. */
 export const Connected = meta.story({
 	play: async ({ args, canvas, userEvent: user }) => {
-		await expect(canvas.getByText("12 repositories")).toBeVisible();
 		canvas.getByRole("button", { name: /^1 minute ago/iu }).focus();
 		await user.tab();
 		await expect(canvas.getByRole("button", { name: "Sync now" })).toHaveFocus();
 		await user.keyboard("{Enter}");
 		await expect(args.onSync).toHaveBeenCalledOnce();
-	},
-});
-
-export const StudioCourse = meta.story({
-	args: {
-		workspaceSlug: studioCourse.slug,
-		entry: {
-			kind: "FIGMA",
-			displayName: "Figma",
-			nextAction: "NONE",
-			managedAtProvider: false,
-			credentialsStored: false,
-		},
-		status: undefined,
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("FigJam plugin")).toBeVisible();
-		await expect(canvas.getByText(/each person pairs the FigJam plugin/iu)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /sync/iu })).toBeNull();
-	},
-});
-
-export const ThesisSeminar = meta.story({
-	args: {
-		workspaceSlug: seminarCourse.slug,
-		entry: { ...meta.input.args.entry, kind: "OUTLINE", displayName: "Outline" },
-		status: {
-			...status,
-			kind: "OUTLINE",
-			resourceCounts: {
-				total: new Set(seminarCourse.work.map(({ item }) => item.container)).size,
-				errored: 0,
-				pending: 0,
-				stale: 0,
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("2 collections")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "View details for Outline" })).toHaveAttribute(
-			"href",
-			`/w/${seminarCourse.slug}/integrations/outline`,
-		);
-		await expect(canvas.queryByText(/repositories/iu)).toBeNull();
 	},
 });
 
@@ -124,7 +78,7 @@ export const WithErroredResources = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("3 errored");
-		canvas.getByText("12 repositories");
+		canvas.getByText(/of 12 resources/iu);
 	},
 });
 
@@ -433,7 +387,7 @@ export const DisconnectedGitLab = meta.story({
 		const reconnect = canvas.getByRole("link", { name: "Reconnect GitLab" });
 		await user.tab();
 		await expect(reconnect).toHaveFocus();
-		await expect(reconnect).toHaveAttribute("href", "/w/demo/integrations/gitlab");
+		await expect(reconnect).toHaveAttribute("href", "/w/demo/admin/integrations/scm");
 		await expect(canvas.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
 	},
 });
@@ -454,7 +408,7 @@ export const GitHubDisconnected = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Reconnect GitHub" })).toHaveAttribute(
 			"href",
-			"/w/demo/integrations/github",
+			"/w/demo/admin/integrations/scm",
 		);
 	},
 });

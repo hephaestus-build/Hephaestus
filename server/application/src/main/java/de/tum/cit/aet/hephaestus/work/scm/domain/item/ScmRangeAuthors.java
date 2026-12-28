@@ -63,7 +63,7 @@ class ScmRangeAuthors {
     private People read(PreparedReview range) {
         Map<String, Map<String, Boolean>> named = new LinkedHashMap<>();
         git.forEachCommitSignature(
-                range.key(), range.target(), range.head(), commit -> named.put(commit.sha(), addresses(commit)));
+                range.key(), range.base(), range.head(), commit -> named.put(commit.sha(), addresses(commit)));
         if (named.isEmpty()) return People.NONE;
         long repositoryId = range.key().repositoryId();
         Map<String, Map<String, Set<Long>>> links = new HashMap<>();

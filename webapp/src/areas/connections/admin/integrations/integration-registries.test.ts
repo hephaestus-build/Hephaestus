@@ -8,7 +8,6 @@ import {
 	SyncJobTriggerSchema,
 	SyncJobTypeSchema,
 } from "@/api/schemas.gen";
-import { PROVIDER_ICONS } from "@/components/icons/integration-provider-icons";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import {
 	connectionProblemCopy,
@@ -17,6 +16,7 @@ import {
 	TOOL_WORDS,
 } from "./connection-problem-copy";
 import { JOB_STATUS_DEFS, JOB_TRIGGER_LABEL, JOB_TYPE_LABEL } from "./sync-format";
+import { KIND_ICON } from "./WorkspaceIntegrationOverviewCard";
 
 describe("integration registries", () => {
 	it("does not offer a settings page for submitted Figma work", () => {
@@ -31,7 +31,7 @@ describe("integration registries", () => {
 		["connection problem", Object.keys(PROBLEM_COPY), ConnectionProblemTypeSchema],
 		["connection repair", Object.keys(REPAIR_COPY), ConnectionProblemActionSchema],
 		["integration words", Object.keys(TOOL_WORDS), IntegrationKindSchema],
-		["integration icon", Object.keys(PROVIDER_ICONS), IntegrationKindSchema],
+		["integration icon", Object.keys(KIND_ICON), IntegrationKindSchema],
 	] as const)("the %s registry covers the API examples", (_name, keys, schema) => {
 		expect([...keys].sort()).toStrictEqual([...schema.examples].sort());
 	});

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.operations.configuration.ConfigurationReadiness
 import de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackDestinationsController;
 import de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureService;
-import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
@@ -32,7 +31,6 @@ import java.time.Clock;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -79,14 +77,7 @@ class InstanceOverviewService {
                         : spaces.stream()
                                 .filter(space -> space.status() == WorkspaceStatus.ACTIVE)
                                 .count(),
-                spaces == null
-                        ? null
-                        : spaces.stream()
-                                .map(AdminWorkspaceViewDTO::memberCount)
-                                .filter(Objects::nonNull)
-                                .mapToLong(ShownCount::people)
-                                .sum(),
-                spaces == null ? null : spaces.stream().anyMatch(space -> space.memberCount() == null),
+                spaces == null ? null : spaces.stream().mapToLong(AdminWorkspaceViewDTO::memberCount).sum(),
                 refusals == null
                         ? null
                         : refusals.stream()

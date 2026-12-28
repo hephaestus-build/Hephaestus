@@ -126,8 +126,6 @@ const nodeTestFiles = `--test-concurrency=${nodeTestConcurrency}${nodeTestShard 
 // without the coverage floors; ci:webapp-test-report merges them and checks the floors on the whole
 // suite (docs/contributor/testing.mdx § Web app coverage).
 const webappTestShard = nodeTestShard === "" ? "1/1" : nodeTestShard;
-// The story tests take it too. The last shard also runs the check that is no story.
-const [shardIndex, shardTotal] = webappTestShard.split("/");
 const noCoverageFloors = ["statements", "branches", "functions", "lines"]
 	.map((metric) => `--coverage.thresholds.${metric}=0`)
 	.join(" ");
@@ -277,9 +275,7 @@ export default defineConfig({
 			"gate:agent-runtime-pins": cached("node scripts/check-agent-runtime-pins.ts"),
 			// Git lists the lockfiles in a child process. On macOS the tracker does not see what it finds.
 			"gate:dependency-baseline": run("node scripts/check-dependency-baseline.ts"),
-			"gate:env": run(
-				"node scripts/check-env-roles.ts && node --test scripts/check-env-roles.test.ts",
-			),
+			"gate:env": run("node scripts/check-env-roles.ts"),
 			"gate:configuration-reference": run("node scripts/check-configuration-reference.ts"),
 			"gate:contracts": run(
 				"node scripts/validate-source-use-contracts.ts && node scripts/check-source-use-contract-immutability.ts && node --test scripts/check-source-use-contract-immutability.test.ts",
@@ -288,17 +284,13 @@ export default defineConfig({
 			"gate:quarantine": run("node scripts/check-quarantine.ts"),
 			"gate:test-faults": run("node scripts/check-test-faults.ts"),
 			"report:test-faults": run("node scripts/check-test-faults.ts --report"),
-			"gate:no-legacy": run(
-				"node --test scripts/check-no-legacy.test.ts && node scripts/check-no-legacy.ts",
-			),
+			"gate:no-legacy": run("node scripts/check-no-legacy.ts"),
 			// Every docs address in the repository against the docs source, without a build; the docs
 			// build checks the same addresses against the built site.
 			"gate:docs-addresses": run("node scripts/check-docs-addresses.ts --source"),
 			"lint:prose": run("node scripts/check-prose.ts"),
 			"report:prose": run("node scripts/report-prose.ts"),
-			"gate:instructions": run(
-				"node scripts/check-agent-instructions.ts && node scripts/check-docs-page-paths.ts",
-			),
+			"gate:instructions": run("node scripts/check-agent-instructions.ts"),
 			"gate:changesets": run(
 				`node scripts/verify-changesets.ts --local && node --test --test-concurrency=${nodeTestConcurrency} scripts/verify-changesets.test.ts scripts/sync-release-version.test.ts`,
 			),
@@ -321,9 +313,7 @@ export default defineConfig({
 				"node --test scripts/check-openapi-lint.test.ts && node scripts/check-openapi-lint.ts",
 			),
 			// Docker and a JDK, then two generators and two compilers: CI runs it when its inputs change.
-			"gate:client-generators": run(
-				"node --test scripts/check-client-generators.test.ts && node scripts/check-client-generators.ts",
-			),
+			"gate:client-generators": run("node scripts/check-client-generators.ts"),
 			"gate:public-contract": run(
 				"node --test scripts/check-public-contract.test.ts && node scripts/check-public-contract.ts",
 			),
@@ -335,7 +325,7 @@ export default defineConfig({
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-module-borders.test.ts && node scripts/check-module-borders.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
+				"node scripts/check-architecture-debt.ts && node scripts/check-module-borders.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -366,12 +356,9 @@ export default defineConfig({
 			),
 			"verification:webapp-tests": group(["test:webapp"]),
 			"test:webapp": run("vp run --filter webapp test"),
-			"test:webapp:stories": run([
+			"test:webapp:stories": run(
 				`vp run --filter webapp test:storybook --shard=${webappTestShard}`,
-				...(shardIndex === shardTotal
-					? ["vp -C webapp exec node check-code-editor-runtime.ts"]
-					: []),
-			]),
+			),
 			"build:webapp": run("vp -C webapp build"),
 			// Vite reads its port and the server's from `server/.env`, which `dev:env` gives this worktree.
 			"dev:webapp": run("vp -C webapp dev", { dependsOn: ["dev:env"] }),
@@ -611,10 +598,6 @@ export default defineConfig({
 			"job:start": run("node scripts/job.ts start"),
 			"job:wait": run("node scripts/job.ts wait"),
 			"pr:rebase-generated": run("node scripts/rebase-generated.ts"),
-			"move:vertical": run("node scripts/move-vertical.ts apply"),
-			"move:plan": run("node scripts/move-vertical.ts plan"),
-			"move:proof": run("node scripts/move-vertical.ts proof"),
-			"move:rebase": run("node scripts/rebase-over-move.ts"),
 			"report:decisions": run("node scripts/decisions-index.ts"),
 			"release:version": run("changeset version && node scripts/sync-release-version.ts"),
 

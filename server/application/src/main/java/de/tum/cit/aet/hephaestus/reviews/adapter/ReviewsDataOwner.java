@@ -13,14 +13,14 @@ import tools.jackson.databind.ObjectMapper;
 final class ReviewsDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ObjectMapper mapper;
-    private final PrivateReviewExportAdapter reviews;
+    private final BoardReviewExportAdapter reviews;
 
     ReviewsDataOwner(
             ObjectMapper mapper,
             EvidenceFolderPersonDataCatalog evidenceFolder,
             GrowthPointPersonDataCatalog growthPoint,
             ReviewOccasionPersonDataCatalog occasions,
-            PrivateReviewExportAdapter reviews) {
+            BoardReviewExportAdapter reviews) {
         local = OwnedStores.of(evidenceFolder, growthPoint, occasions);
         this.mapper = mapper;
         this.reviews = reviews;
@@ -40,7 +40,7 @@ final class ReviewsDataOwner implements DataOwner {
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return local.records((Frozen) request);
         return List.of(new Section(
-                PortableField.PRIVATE_REVIEW_OBSERVATIONS,
+                PortableField.BOARD_REVIEW_OBSERVATIONS,
                 mapper.valueToTree(reviews.observations(current.accountId()))));
     }
 }

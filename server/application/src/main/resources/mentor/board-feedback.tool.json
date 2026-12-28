@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "body": {
+      "type": "string",
+      "description": "The feedback for the board, in Markdown, at most 4000 characters.",
+      "maxLength": 4000
+    },
+    "citations": {
+      "type": "array",
+      "description": "The ids of the observations in EVIDENCE that the feedback rests on, each once.",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "minItems": 1,
+      "maxItems": 8
+    }
+  },
+  "required": [
+    "body",
+    "citations"
+  ],
+  "additionalProperties": false
+}

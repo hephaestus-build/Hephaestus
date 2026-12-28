@@ -89,7 +89,7 @@ class GetReviewTimingTool implements McpTool {
                 "Get review timing",
                 "Shows how long reviews wait and how much time each stage takes over the last 7, 30 or 90 UTC days."
                         + " It gives the median, 90th percentile, stage shares, and counts of long waits and finishes after merge."
-                        + " The times leave out team reviews that you may not read."
+                        + " The times leave out board reviews."
                         + " These times and counts measure how Hephaestus runs reviews."
                         + " Use list_reviews to find reviews in a time range and get_review for one review.",
                 INPUT_SCHEMA,

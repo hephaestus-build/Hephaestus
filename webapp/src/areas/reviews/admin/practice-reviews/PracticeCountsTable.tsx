@@ -19,6 +19,7 @@ import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Badge } from "@/components/ui/badge";
 import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { formatNumber } from "@/lib/numbers";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,
@@ -112,13 +113,13 @@ const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARK
 /** How each column's count is reached, for its (i). */
 const COLUMN_INFO = {
 	results:
-		"Every result about this practice in the range from operational reviews, such as scans, and from reviews of your teams: met, not met, does not apply and could not determine.",
+		"Results from live reviews of this practice in the selected period, excluding board reviews. Personal reviews count here but do not appear in the Results list.",
 	notMet: "The results of this practice whose outcome was not met, out of all its results.",
 	doesNotApply: `The results where the practice did not apply to the work, out of all its results. From ${minimumResults} results, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
 	couldNotDetermine: `The results where the review could not decide, out of all its results. From ${minimumResults} results, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
 	markedIncorrect: `The results an admin marked incorrect, out of all its results. They keep their outcome too. ${MARKED_INCORRECT.note}`,
 	feedbackDelivered:
-		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted, and in a practice's row neither is feedback from personal reviews.",
+		"The share of feedback about this practice that reached the developer. Replaced feedback does not count. The list filtered by practice omits personal reviews.",
 } as const;
 
 export type PracticeSort = "ATTENTION" | "BUSIEST";
@@ -233,7 +234,7 @@ export function PracticeCountsTable({
 			<EmptyState
 				icon={<ScanSearchIcon />}
 				title="No practice figures in this range"
-				description="Practices appear here once an operational review, such as a scan, or a review of your team records a result about them. Personal reviews are not counted."
+				description="Practices appear here when a live review records a result for them."
 			/>
 		);
 	}
@@ -286,7 +287,7 @@ export function PracticeCountsTable({
 					footer={
 						<>
 							{notes.length > 0 && <TotalsNotes notes={notes} />}
-							<StackedColumnInfo />
+							<CountInfo stacked />
 						</>
 					}
 					stale={state.status === "ready" && state.stale}
@@ -308,20 +309,18 @@ function Count({ value, of }: { value: ShownSum; of?: ShownSum }) {
 		return <span className={cn("whitespace-normal", OVERVIEW_TYPE.meta)}>{sumText(value)}</span>;
 	}
 	const whole = of === undefined ? undefined : exactCount(of);
+	const amount = formatNumber(value.count);
 	return (
-		<span className={cn(value.count === 0 && "text-muted-foreground")}>
-			{value.count}
-			{whole !== undefined && whole > 0 && (
-				<span className="text-muted-foreground"> of {whole}</span>
-			)}
+		<span className={cn("whitespace-nowrap", value.count === 0 && "text-muted-foreground")}>
+			{whole !== undefined && whole > 0 ? `${amount} of ${formatNumber(whole)}` : amount}
 		</span>
 	);
 }
 
 /** The cells of columns that the server withholds together: one cell that says so once. */
-function WithheldCells({ columns }: { columns: number }) {
+function WithheldCells({ columns, label = "Counts" }: { columns: number; label?: string }) {
 	return (
-		<TableCell colSpan={columns} data-label="Counts" className={cn(COUNT_CELL, OVERVIEW_TYPE.meta)}>
+		<TableCell colSpan={columns} data-label={label} className={cn(COUNT_CELL, OVERVIEW_TYPE.meta)}>
 			{REVIEW_FIGURE_WITHHELD}
 		</TableCell>
 	);
@@ -360,12 +359,14 @@ export function CountCells({
 	className,
 	links,
 	met,
+	compact = false,
 	showFeedback = true,
 	compactOutcomes = false,
 }: Pick<PracticeTotals, "results" | "feedback"> & {
 	className?: string;
 	links?: CountLinks;
 	met?: ShownSum;
+	compact?: boolean;
 	showFeedback?: boolean;
 	compactOutcomes?: boolean;
 }) {
@@ -388,7 +389,7 @@ export function CountCells({
 		cells.push([DELIVERED, feedback.delivered, feedback.composed]);
 	}
 	const drawn = cells.map(([label, value, of]) => {
-		const count = <Count value={value} of={of} />;
+		const count = <Count value={value} of={compact && label !== DELIVERED ? undefined : of} />;
 		return (
 			<TableCell
 				key={label}
@@ -397,14 +398,18 @@ export function CountCells({
 				className={cn(
 					COUNT_CELL,
 					compactOutcomes &&
-						[MET, NOT_MET, DOES_NOT_APPLY, COULD_NOT_DETERMINE].includes(label) &&
+						([MET, NOT_MET, DOES_NOT_APPLY, COULD_NOT_DETERMINE].includes(label) ||
+							(label !== "Results" &&
+								value.count === 0 &&
+								value.missing === 0 &&
+								(label !== DELIVERED || (of?.count ?? 0) === 0))) &&
 						"@max-2xl:hidden!",
 					className,
 				)}
 			>
 				{links && value.missing === 0 ? (
 					<InlineLink
-						tone="count"
+						tone={compact ? "inherit" : "count"}
 						render={
 							<ReviewListLink
 								workspaceSlug={links.workspaceSlug}
@@ -425,7 +430,7 @@ export function CountCells({
 		<>
 			{results === null && <WithheldCells columns={resultColumns} />}
 			{drawn}
-			{showFeedback && feedback === null && <WithheldCells columns={1} />}
+			{showFeedback && feedback === null && <WithheldCells columns={1} label={DELIVERED} />}
 		</>
 	);
 }
@@ -472,11 +477,21 @@ function TotalsNotes({ notes }: { notes: readonly string[] }) {
  * Every column's (i) in one, for the stacked layout: there the heads are hidden, so their (i)
  * cannot be reached, and the thresholds behind a marker are only said there.
  */
-function StackedColumnInfo() {
-	const label = "How the counts are reached";
+export function CountInfo({
+	stacked = false,
+	showFeedback = true,
+}: {
+	stacked?: boolean;
+	showFeedback?: boolean;
+}) {
+	const label = "How we count results";
 	return (
 		<div
-			className={cn("flex items-center gap-1 border-t px-3 py-2 @2xl:hidden", OVERVIEW_TYPE.note)}
+			className={cn(
+				"flex items-center gap-1 border-t px-3 py-2",
+				stacked && "@2xl:hidden",
+				OVERVIEW_TYPE.note,
+			)}
 		>
 			{label}
 			<InfoTip label={label}>
@@ -487,7 +502,7 @@ function StackedColumnInfo() {
 						{ term: DOES_NOT_APPLY, text: COLUMN_INFO.doesNotApply },
 						{ term: COULD_NOT_DETERMINE, text: COLUMN_INFO.couldNotDetermine },
 						{ term: MARKED_INCORRECT.label, text: COLUMN_INFO.markedIncorrect },
-						{ term: DELIVERED, text: COLUMN_INFO.feedbackDelivered },
+						...(showFeedback ? [{ term: DELIVERED, text: COLUMN_INFO.feedbackDelivered }] : []),
 					]}
 				/>
 			</InfoTip>

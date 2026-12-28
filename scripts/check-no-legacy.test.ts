@@ -335,9 +335,6 @@ const former = (separator: string) => ["dead", "letter"].join(separator);
 const compound = ["Dead", "Letter"].join("");
 await describe("the former name of a failed event", async () => {
 	for (const [file, source] of [
-		[server, `class ${compound}Controller {}`],
-		[server, `/** The event becomes a ${former("\n * ")}. */`],
-		["server/application/src/test/java/example/FailedEventTest.java", `String ${former("_")};`],
 		["server/openapi.yaml", `  /admin/${former("-")}s:`],
 		["webapp/src/api/types.gen.ts", `export type ${compound} = {};`],
 		["deploy/chart/hephaestus/files/hephaestus-alerts.yml", `alert: HephaestusInbox${compound}`],

@@ -1,14 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PlugZapIcon } from "lucide-react";
+import { ArrowRightIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
 import type {
 	ConnectionSyncStatus,
 	IntegrationCatalogEntry,
 	IntegrationNoActionReason,
 } from "@/api/types.gen";
-import { getProviderIcon } from "@/components/icons/integration-provider-icons";
+import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
+import {
+	definitionFor,
+	isKnownValue,
+	UNKNOWN_STATUS_DEF,
+} from "@/components/patterns/status/status-def";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	Card,
@@ -19,10 +23,9 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
-import { integrationDetail, integrationPageTitle } from "@/lib/provider/integration-details";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import { repairLinkLabel } from "./connection-problem-copy";
@@ -34,19 +37,34 @@ import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
 
 type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 
-function ResourceHealthLine({ status }: { status: ConnectionSyncStatus }) {
-	const { total, pending, errored, stale } = status.resourceCounts;
-	const { one, many } = integrationDetail(status.kind).resource;
+export const KIND_ICON = {
+	GITHUB: <GitHubIcon className="size-5" />,
+	GITLAB: <GitLabIcon className="size-5" />,
+	SLACK: <SlackIcon className="size-5" />,
+	OUTLINE: <OutlineIcon className="size-5" />,
+	FIGMA: <PaletteIcon className="size-5" />,
+} satisfies Record<string, React.ReactNode>;
+
+/** An integration kind that this build does not know has no page here and a neutral mark. */
+const UnknownKindIcon = UNKNOWN_STATUS_DEF.icon;
+
+/**
+ * The two ways a connection can read healthy overall and still be failing its job: errored resources,
+ * and the quieter, more common stale ones — a connection whose scheduler has stopped reports HEALTHY
+ * forever. Plain tinted text rather than badges: the health badge is the one badge a card gets, and
+ * two more would out-shout it.
+ */
+function ResourceHealthLine({ counts }: { counts: ConnectionSyncStatus["resourceCounts"] }) {
+	if (counts.errored === 0 && counts.stale === 0) {
+		return null;
+	}
+
 	return (
-		<p className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-			<span className="font-medium">
-				{formatNumber(total)} {total === 1 ? one : many}
-			</span>
-			{pending > 0 && (
-				<span className="text-muted-foreground">{formatNumber(pending)} pending</span>
-			)}
-			{errored > 0 && <span className="text-destructive">{formatNumber(errored)} errored</span>}
-			{stale > 0 && <span className="text-warning">{formatNumber(stale)} stale</span>}
+		<p className="flex flex-wrap items-center gap-x-1.5">
+			{counts.errored > 0 && <span className="text-destructive">{counts.errored} errored</span>}
+			{counts.errored > 0 && counts.stale > 0 && <DotSeparator muted />}
+			{counts.stale > 0 && <span className="text-warning">{counts.stale} stale</span>}
+			<span className="text-muted-foreground">of {counts.total} resources</span>
 		</p>
 	);
 }
@@ -75,18 +93,18 @@ export function WorkspaceIntegrationOverviewCard({
 	// The page has no control for a repair while the integration is off.
 	const repairable = notEnabled ? undefined : entry.problem;
 	const repairLabel = repairLinkLabel(repairable, entry.kind, entry.displayName);
-	const Icon = getProviderIcon(entry.kind);
-	const { personalSetup } = integrationDetail(entry.kind);
 
 	return (
-		<Card>
+		// `h-full` so a grid of these stretches to one row height and the footer controls line up
+		// across the row instead of tracking each card's own content height.
+		<Card className="h-full">
 			<CardHeader>
 				<CardTitle
 					className="flex items-center gap-2"
 					render={
 						<h2>
-							<Icon className="size-5" aria-hidden />
-							{personalSetup === undefined ? entry.displayName : integrationPageTitle(entry.kind)}
+							{definitionFor(KIND_ICON, entry.kind, <UnknownKindIcon className="size-5" />)}
+							{entry.displayName}
 						</h2>
 					}
 				/>
@@ -106,18 +124,14 @@ export function WorkspaceIntegrationOverviewCard({
 					displayName={entry.displayName}
 					notEnabled={notEnabled}
 				/>
-				{personalSetup !== undefined && !notEnabled ? (
-					<p className="text-sm text-muted-foreground">{personalSetup}</p>
-				) : (
-					<OverviewBody
-						workspaceSlug={workspaceSlug}
-						entry={entry}
-						detailTo={detailTo}
-						isConnectionActive={isConnectionActive}
-						status={status}
-						statusState={statusState}
-					/>
-				)}
+				<OverviewBody
+					workspaceSlug={workspaceSlug}
+					entry={entry}
+					detailTo={detailTo}
+					isConnectionActive={isConnectionActive}
+					status={status}
+					statusState={statusState}
+				/>
 				{isConnectionActive && notEnabled && (
 					<p className="text-sm text-muted-foreground">{NO_ACTION_COPY.NOT_ENABLED}</p>
 				)}
@@ -294,7 +308,7 @@ function OverviewBody({
 					)}
 				</span>
 			</div>
-			<ResourceHealthLine status={status} />
+			<ResourceHealthLine counts={status.resourceCounts} />
 			<WorkspaceActiveJobProgress job={status.activeJob} />
 		</div>
 	);

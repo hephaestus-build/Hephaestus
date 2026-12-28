@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticesPurgeContributor;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService;
@@ -52,23 +51,18 @@ class ServerActivityService {
         var read = new TransactionTemplate(transactions);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        return Objects.requireNonNull(read.execute(ignored -> activity(asOf, teams, names, connectionFaults)));
+        return Objects.requireNonNull(read.execute(ignored -> activity(asOf, names, connectionFaults)));
     }
 
     private ServerActivityDTO activity(
             Instant asOf,
-            List<AdminWorkspaceViewDTO> teams,
             Map<Long, String> names,
             List<ServerActivityDTO.ConnectionFault> connectionFaults) {
         var end = asOf.truncatedTo(ChronoUnit.DAYS);
         var current = end.minus(WINDOW_DAYS, ChronoUnit.DAYS);
         var previous = current.minus(WINDOW_DAYS, ChronoUnit.DAYS);
         var earliestEvent = asOf.minus(eventTiming.historyFor());
-        var cohort = teams.stream()
-                .filter(w -> w.memberCount() != null
-                        && SmallCounts.enough(w.memberCount().people()))
-                .map(AdminWorkspaceViewDTO::id)
-                .toList();
+        var cohort = names.keySet();
 
         List<ServerActivityDTO.Day> days;
         var queue = new ServerActivityDTO.Queue(0L, 0L, 0L, null);
@@ -79,31 +73,27 @@ class ServerActivityService {
                     .mapToObj(day -> new ServerActivityDTO.Day(previous.plus(day, ChronoUnit.DAYS), 0L, 0L, 0L, 0L))
                     .toList();
         } else {
-            var params = window(previous, end).addValue("cohort", cohort).addValue("floor", SmallCounts.MINIMUM);
+            var params = window(previous, end).addValue("cohort", cohort);
             days = jdbc.query(DAYS, params, (row, index) -> {
                 var day = Objects.requireNonNull(time(row, "day"));
                 return new ServerActivityDTO.Day(
                         day,
-                        day.isBefore(earliestEvent) ? null : shown(row.getLong("incoming")),
-                        shown(row.getLong("reviews")),
-                        row.getLong("feedback") == 0 || SmallCounts.enough(row.getLong("recipients"))
-                                ? shown(row.getLong("feedback"))
-                                : null,
-                        shown(row.getLong("budget")));
+                        day.isBefore(earliestEvent) ? null : row.getLong("incoming"),
+                        row.getLong("reviews"),
+                        row.getLong("feedback"),
+                        row.getLong("budget"));
             });
             queue = Objects.requireNonNull(jdbc.queryForObject(QUEUE, params, (row, index) -> {
                 long waiting = row.getLong("waiting");
                 return new ServerActivityDTO.Queue(
-                        shown(waiting),
-                        shown(row.getLong("running")),
-                        shown(row.getLong("held")),
-                        SmallCounts.enough(waiting) ? time(row, "oldest") : null);
+                        waiting,
+                        row.getLong("running"),
+                        row.getLong("held"),
+                        time(row, "oldest"));
             }));
             var timingParams = window(current, end).addValue("cohort", cohort);
             timing = Objects.requireNonNull(jdbc.queryForObject(TIMING, timingParams, (row, index) -> {
                 long samples = row.getLong("samples");
-                if (!SmallCounts.enough(samples))
-                    return new ServerActivityDTO.Timing(shown(samples), null, null, null, null);
                 return new ServerActivityDTO.Timing(
                         samples,
                         row.getObject("median", Double.class),
@@ -162,11 +152,6 @@ class ServerActivityService {
         return value == null ? null : value.toInstant();
     }
 
-    private static @Nullable Long shown(long value) {
-        return value == 0 || SmallCounts.enough(value) ? value : null;
-    }
-
-    // Fixed UTC buckets prevent a caller from moving a boundary to isolate one event.
     private static final String DAYS = """
             WITH calendar AS (
                 SELECT generate_series(CAST(:from AS timestamptz), CAST(:to AS timestamptz) - interval '24 hours',
@@ -184,8 +169,7 @@ class ServerActivityService {
                 WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND origin <> 'TRIAL'
                   AND completed_at >= :from AND completed_at < :to GROUP BY 1
             ), delivered AS (
-                SELECT date_trunc('day', f.delivered_at, 'UTC') AS day, count(*) AS total,
-                       count(DISTINCT f.person_account_id) AS recipients
+                SELECT date_trunc('day', f.delivered_at, 'UTC') AS day, count(*) AS total
                 FROM feedback f
                 JOIN review r ON r.workspace_id = f.workspace_id AND r.id = f.review_id
                 WHERE f.workspace_id IN (:cohort) AND f.audience IN ('OPEN', 'TEAM')
@@ -194,7 +178,7 @@ class ServerActivityService {
                   AND f.delivered_at >= :from AND f.delivered_at < :to GROUP BY 1
             )
             SELECT day, coalesce(arriving.total, 0) AS incoming, coalesce(finished.total, 0) AS reviews,
-                   coalesce(delivered.total, 0) AS feedback, coalesce(delivered.recipients, 0) AS recipients,
+                   coalesce(delivered.total, 0) AS feedback,
                    coalesce(finished.budget, 0) AS budget
             FROM calendar LEFT JOIN arriving USING (day) LEFT JOIN finished USING (day)
                           LEFT JOIN delivered USING (day) ORDER BY day
@@ -238,16 +222,11 @@ class ServerActivityService {
             FROM sample
             """;
 
-    // If any part of a day is withheld, the displayed total carries no workspace breakdown for that day.
     private static final String BUDGET_STOPS = """
-            WITH by_workspace AS (
-                SELECT date_trunc('day', completed_at, 'UTC') AS day, workspace_id, count(*) AS total
-                  FROM review
-                 WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND origin <> 'TRIAL'
-                   AND stop_reason = 'BUDGET' AND completed_at >= :from AND completed_at < :to GROUP BY 1, 2
-            )
-            SELECT day, workspace_id FROM by_workspace
-             WHERE day NOT IN (SELECT day FROM by_workspace WHERE total < :floor)
+            SELECT DISTINCT date_trunc('day', completed_at, 'UTC') AS day, workspace_id
+              FROM review
+             WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND origin <> 'TRIAL'
+               AND stop_reason = 'BUDGET' AND completed_at >= :from AND completed_at < :to
              ORDER BY day, workspace_id
             """;
 }

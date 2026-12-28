@@ -1,8 +1,9 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { MemberReviewReadiness, WorkspaceOnboarding } from "@/api/types.gen";
+import type { MemberReviewReadiness, WorkSource, WorkspaceOnboarding } from "@/api/types.gen";
 import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { expectSettledVisible } from "@/stories/overlay";
 import { LATEST_REVIEW, READY_REVIEW_READINESS } from "@/stories/practice-profile-story-mock-data";
@@ -90,11 +91,17 @@ function derived({
 	latestStatus,
 	onboarding = workspaceOnboarding(),
 	isAdmin = false,
+	workspaceSetupOpen,
+	sources,
+	workspaceSetupState = { status: "ready" },
 }: {
 	blocker?: MemberReviewReadiness["blocker"];
 	latestStatus?: string;
 	onboarding?: WorkspaceOnboarding;
 	isAdmin?: boolean;
+	workspaceSetupOpen?: boolean;
+	sources?: WorkSource[];
+	workspaceSetupState?: LoadState;
 }): GetStartedState {
 	const readiness = { ...READY_REVIEW_READINESS, blocker };
 	const overview = {
@@ -106,6 +113,7 @@ function derived({
 		workspaceName: "Acme",
 		isAdmin,
 		onboarding: { state: { status: "ready" }, data: onboarding },
+		workspaceSetup: { state: workspaceSetupState, open: workspaceSetupOpen, sources },
 		review: {
 			state: { status: "ready" },
 			facts: reviewFromOverview(overview),
@@ -343,6 +351,74 @@ export const RequestOnlyAfterFailedReview = meta.story({
 });
 
 /**
+ * New workspace: an admin whose workspace has no practice that reviews anyone's work yet. The gap
+ * is theirs to close, so the step is To do and Continue leads to Overview. A member of the
+ * same workspace meets no such step.
+ */
+export const AdminSetupGap = meta.story({
+	args: { state: derived({ blocker: "NO_PRACTICE", isAdmin: true }) },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 1 done/u }));
+		const opened = await card();
+		await expect(opened.getByText("No practice here reviews your work yet")).toBeVisible();
+		await expect(
+			opened.getByRole("link", { name: "Continue: Your first practice review" }),
+		).toHaveAttribute("href", "#overview");
+	},
+});
+
+/**
+ * New workspace: an admin whose workspace has no source of work yet, by the server's
+ * own fact. The step comes first, so Continue leads to Overview.
+ */
+export const AdminWorkspaceSetup = meta.story({
+	args: {
+		state: derived({
+			isAdmin: true,
+			workspaceSetupOpen: true,
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
+		const opened = await card();
+		const setup = within(opened.getByRole("list", { name: "Set up" }));
+		await expect(setup.getByText(/^Connect a source/u)).toBeVisible();
+		await expect(
+			opened.getByRole("link", { name: "Continue: Set up the workspace" }),
+		).toHaveAttribute("href", "#overview");
+	},
+});
+
+/**
+ * The read of the workspace's setup failed for an admin whose other steps are done. The rows stay,
+ * the button counts nothing, and the list offers a retry in place of "Every step is done."
+ */
+export const WorkspaceSetupReadFailed = meta.story({
+	args: {
+		state: derived({
+			isAdmin: true,
+			latestStatus: "COMPLETE",
+			workspaceSetupState: {
+				status: "error",
+				error: new Error("no answer"),
+				pending: false,
+				onRetry: fn(),
+			},
+		}),
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
+		const opened = await card();
+		await expect(opened.getByText("Your first practice review")).toBeVisible();
+		await expect(opened.queryByText("Every step is done.")).toBeNull();
+		await userEvent.click(opened.getByRole("button", { name: "Try again" }));
+		if (args.state.status === "ready") {
+			await expect(args.state.failure?.onRetry).toHaveBeenCalledOnce();
+		}
+	},
+});
+
+/**
  * Integration: Slack, which member onboarding requires, does not work. An admin gets the step to
  * reconnect it; members cannot connect their account until then, and see no row for it.
  */
@@ -423,5 +499,29 @@ export const NarrowEntry = meta.story({
 		await expectNoOverflowingElement();
 		await userEvent.click(canvas.getByRole("button", { name: "Hide Get started" }));
 		await expect(args.onHide).toHaveBeenCalledOnce();
+	},
+});
+
+export const FirstCollectionSync = meta.story({
+	args: {
+		state: derived({
+			isAdmin: true,
+			workspaceSetupOpen: true,
+			sources: [
+				{
+					provider: "OUTLINE",
+					active: true,
+					usable: true,
+					selected: true,
+					ready: false,
+					failed: false,
+				},
+			],
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
+		const opened = await card();
+		await expect(opened.getByText("Syncing work from Outline for the first time.")).toBeVisible();
 	},
 });

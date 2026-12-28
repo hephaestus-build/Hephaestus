@@ -1,15 +1,16 @@
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
+import { ChevronRight, CircleCheck, CircleDashed, CircleHelp, Clock } from "lucide-react";
 import { type ReactElement, useId } from "react";
 import { Section } from "@/components/patterns/page/Section";
 import { useSectionOpen } from "@/components/patterns/page/section-folds";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	ItemGroup,
+	ItemMedia,
 	Item,
 	ItemActions,
 	ItemContent,
@@ -18,7 +19,6 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { isScmProvider } from "@/lib/provider/provider-terms";
 
 import {
@@ -28,7 +28,10 @@ import {
 	workspaceSetupRows,
 } from "./workspace-setup";
 
-export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts }>;
+export type WorkspaceSetupSummaryState = PanelState<{
+	facts: WorkspaceSetupFacts;
+	onRetry?: () => void;
+}>;
 
 export interface WorkspaceSetupSummaryProps {
 	workspaceSlug: string;
@@ -38,19 +41,21 @@ export interface WorkspaceSetupSummaryProps {
 }
 
 /** The page that changes each fact. */
-function rowLink(
-	id: WorkspaceSetupRowId,
-	workspaceSlug: string,
-	sourceKind?: string,
-): ReactElement {
+function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
+		case "channels": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/slack" params={params} />;
+		}
+		case "collections": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/outline" params={params} />;
+		}
+		case "boards":
+		case "sources": {
+			return <Link to="/w/$workspaceSlug/admin/integrations" params={params} />;
+		}
 		case "repositories": {
-			const to =
-				(sourceKind === undefined
-					? undefined
-					: definitionFor(DETAIL_ROUTE, sourceKind, undefined)) ?? "/w/$workspaceSlug/integrations";
-			return <Link to={to} params={params} />;
+			return <Link to="/w/$workspaceSlug/admin/integrations/scm" params={params} />;
 		}
 		case "practiceReviews": {
 			return (
@@ -67,7 +72,7 @@ function rowLink(
 		case "reviewModel": {
 			return (
 				<Link
-					to="/w/$workspaceSlug/models"
+					to="/w/$workspaceSlug/admin/models"
 					params={params}
 					search={{ purpose: "PRACTICE_REVIEW" }}
 				/>
@@ -82,6 +87,14 @@ function rowLink(
 	}
 }
 
+function supportsRecentWork({ sources }: WorkspaceSetupFacts) {
+	return (
+		sources === undefined ||
+		sources.length === 0 ||
+		sources.some(({ provider }) => isScmProvider(provider))
+	);
+}
+
 /** Links each setup step to its settings. The server state determines which steps are complete. */
 export function WorkspaceSetupSummary({
 	workspaceSlug,
@@ -89,31 +102,36 @@ export function WorkspaceSetupSummary({
 	preferenceKey,
 	overview = false,
 }: WorkspaceSetupSummaryProps) {
-	const id = "setup-summary";
-	const linked = useLocation({ select: ({ hash }) => hash === id });
-	const navigate = useNavigate();
+	const id = useId();
 	const facts = state.status === "ready" ? workspaceSetupRows(state.facts) : [];
-	const sourceKind = state.status === "ready" ? state.facts.source?.kind : undefined;
+	const canReviewRecent = state.status === "ready" && supportsRecentWork(state.facts);
 	const complete = facts.length > 0 && facts.every(({ status }) => status === "done");
 	const [open, onOpenChange] = useSectionOpen(
 		state.status === "ready" ? (preferenceKey ?? `setup-details:${workspaceSlug}`) : undefined,
 		{ defaultOpen: !complete },
 	);
-	const overviewTitle = complete ? "Workspace setup complete" : "Set up this workspace";
+	if (overview && complete) {
+		return (
+			<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+				<CircleCheck className="size-4" aria-hidden />
+				Setup complete
+			</span>
+		);
+	}
+	const remaining = facts.filter((row) => row.status !== "done");
 	return (
 		<Section
-			size="lg"
-			title={overview ? overviewTitle : "Setup summary"}
+			size="md"
+			title={overview ? "Set up this workspace" : "Setup details"}
+			actions={
+				overview && state.status === "ready" ? (
+					<span className="text-sm text-muted-foreground">
+						{facts.length - remaining.length} of {facts.length} complete
+					</span>
+				) : undefined
+			}
 			id={id}
-			fold={{
-				open: linked || open,
-				onOpenChange: (next) => {
-					onOpenChange(next);
-					if (linked && !next) {
-						void navigate({ hash: undefined, replace: true });
-					}
-				},
-			}}
+			fold={{ open, onOpenChange }}
 		>
 			{state.status === "error" ? (
 				<QueryErrorAlert
@@ -129,21 +147,112 @@ export function WorkspaceSetupSummary({
 					aria-labelledby={`${id}-title`}
 					aria-busy={state.status === "loading"}
 				>
-					{state.status === "loading"
-						? Array.from({ length: SETUP_ROW_COUNT }, (_, index) => (
-								<SetupRowSkeleton key={index} />
-							))
-						: facts.map((setupRow) => (
-								<SetupRow
-									key={setupRow.id}
-									row={setupRow}
-									workspaceSlug={workspaceSlug}
-									sourceKind={sourceKind}
-								/>
-							))}
+					{state.status === "loading" &&
+						Array.from({ length: SETUP_ROW_COUNT }, (_, index) => <SetupRowSkeleton key={index} />)}
+					{overview &&
+						state.status === "ready" &&
+						remaining.map((row, index) => (
+							<SetupAction
+								primary={index === 0}
+								key={row.id}
+								row={row}
+								facts={state.facts}
+								workspaceSlug={workspaceSlug}
+							/>
+						))}
+					{!overview &&
+						state.status === "ready" &&
+						facts.map((setupRow) => (
+							<SetupRow
+								key={setupRow.id}
+								row={setupRow}
+								workspaceSlug={workspaceSlug}
+								canReviewRecent={canReviewRecent}
+							/>
+						))}
 				</ItemGroup>
 			)}
 		</Section>
+	);
+}
+
+function SetupAction({
+	primary,
+	row,
+	facts,
+	workspaceSlug,
+}: {
+	primary: boolean;
+	row: WorkspaceSetupRow;
+	facts: WorkspaceSetupFacts;
+	workspaceSlug: string;
+}) {
+	const recent = row.id === "firstReview" && row.status === "to-do" && supportsRecentWork(facts);
+	const actions = {
+		sources: "Connect a source",
+		channels: row.title,
+		boards: row.title,
+		collections: row.title,
+		repositories: facts.repositories.status === "empty" ? "Add a repository" : row.title,
+		practiceReviews: "Turn on reviews",
+		practices: "Choose practices",
+		reviewModel: "Choose a review model",
+		feedbackMode: "Choose a feedback mode",
+		firstReview: recent ? "Review recent work" : "Check the first review",
+	};
+	const unknown = row.status === "unknown";
+	const pendingIcon = row.status === "in-progress" ? Clock : CircleDashed;
+	const Icon = unknown ? CircleHelp : pendingIcon;
+	const action = unknown ? `Check ${row.title.toLowerCase()}` : actions[row.id];
+	let target = rowLink(row.id, workspaceSlug);
+	if (recent) {
+		target = (
+			<Link
+				to="/w/$workspaceSlug/admin/practices/review"
+				params={{ workspaceSlug }}
+				search={{ section: "past-work" }}
+			/>
+		);
+	}
+	const purpose = {
+		sources: "Bring in work from GitHub, GitLab, Slack or Figma.",
+		channels: row.summary,
+		collections: row.summary,
+		boards: row.summary,
+		repositories: row.summary,
+		practiceReviews: "Run reviews automatically or let members request them.",
+		practices: "Choose what Hephaestus checks in each review.",
+		reviewModel: "Select the AI model that checks the work.",
+		feedbackMode: "Decide when to send comments and practice cards.",
+		firstReview: recent
+			? "Check a recent change against your practices."
+			: "See whether the first review has finished.",
+	};
+	const description = unknown || row.status === "in-progress" ? row.summary : purpose[row.id];
+	return (
+		<li>
+			<Item variant="row" render={target}>
+				<ItemMedia className={primary ? "text-foreground" : "text-muted-foreground"}>
+					<Icon className="size-4" aria-hidden />
+				</ItemMedia>
+				<ItemContent>
+					<ItemTitle>
+						{primary ? (
+							<strong>
+								<span className="sr-only">Next step · </span>
+								{action}
+							</strong>
+						) : (
+							action
+						)}
+					</ItemTitle>
+					<ItemDescription>{description}</ItemDescription>
+				</ItemContent>
+				<ItemActions>
+					<ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+				</ItemActions>
+			</Item>
+		</li>
 	);
 }
 
@@ -152,11 +261,11 @@ const SETUP_ROW_COUNT = 6;
 function SetupRow({
 	row,
 	workspaceSlug,
-	sourceKind,
+	canReviewRecent,
 }: {
 	row: WorkspaceSetupRow;
 	workspaceSlug: string;
-	sourceKind?: string;
+	canReviewRecent: boolean;
 }) {
 	const summaryId = useId();
 	const statusId = useId();
@@ -165,7 +274,7 @@ function SetupRow({
 			<ItemContent>
 				<ItemTitle>
 					<InlineLink
-						render={rowLink(row.id, workspaceSlug, sourceKind)}
+						render={rowLink(row.id, workspaceSlug)}
 						className="inline-flex min-h-6 items-center"
 						aria-describedby={`${summaryId} ${statusId}`}
 					>
@@ -173,11 +282,9 @@ function SetupRow({
 					</InlineLink>
 				</ItemTitle>
 				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
-				{row.id === "firstReview" &&
-					row.status === "to-do" &&
-					(sourceKind === undefined || isScmProvider(sourceKind)) && (
-						<RecentWorkNote workspaceSlug={workspaceSlug} />
-					)}
+				{row.id === "firstReview" && row.status === "to-do" && canReviewRecent && (
+					<RecentWorkNote workspaceSlug={workspaceSlug} />
+				)}
 			</ItemContent>
 			<ItemActions>
 				<StatusBadge id={statusId} def={WORKSPACE_SETUP_STATUS_DEFS[row.status]} />

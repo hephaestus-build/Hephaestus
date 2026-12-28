@@ -27,8 +27,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "Document";
+    public WorkWords words() {
+        return new WorkWords("Document", new Words("document", "documents"), new Words("section", "sections"));
     }
 
     @Override
@@ -101,7 +101,6 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         "State",
                         List.of(new ReviewStateValue("ACTIVE", "Active"), new ReviewStateValue("ARCHIVED", "Archived")),
                         Set.of("ACTIVE", "ARCHIVED"))),
-                Set.of(),
                 Set.of(),
                 Set.of(),
                 Set.of(),

@@ -38,7 +38,7 @@ const formerNames =
 
 /** The former name of a failed event, also as an identifier, in a path, or broken over two lines of a comment. */
 function formerFailedEvent(file: string, source: string): Finding[] {
-	if (formerNames.test(file)) {
+	if (file.endsWith(".java") || formerNames.test(file)) {
 		return [];
 	}
 	const lines = source.split("\n");

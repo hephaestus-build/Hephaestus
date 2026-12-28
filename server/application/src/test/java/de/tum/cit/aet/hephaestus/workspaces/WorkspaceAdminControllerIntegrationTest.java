@@ -99,7 +99,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
         assertThat(acme.displayName()).isEqualTo("Acme");
         assertThat(acme.ownerLogin()).isEqualTo(owner.getName());
-        assertThat(acme.memberCount()).hasToString("5");
+        assertThat(acme.memberCount()).isEqualTo(5);
         assertThat(acme.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
@@ -188,7 +188,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldCompareFixedActivityPeriodsWithoutPublishingSmallCounts() {
+    void shouldCountSmallTeamsAndExcludePersonalFeedbackAndTheUnfinishedDay() {
         Workspace visible = ownedWorkspace("activity-visible");
         var readers = IntStream.range(0, 5)
                 .mapToObj(i -> persistUser("activity-member-" + i))
@@ -220,7 +220,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .jsonPath("$.previous.length()")
                 .isEqualTo(7)
                 .jsonPath("$.current[0].incoming")
-                .isEqualTo(5)
+                .isEqualTo(25)
                 .jsonPath("$.current[0].reviews")
                 .isEqualTo(5)
                 .jsonPath("$.current[0].feedback")
@@ -228,9 +228,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .jsonPath("$.previous[0].incoming")
                 .isEqualTo(7)
                 .jsonPath("$.current[1].incoming")
-                .hasJsonPath()
-                .jsonPath("$.current[1].incoming")
-                .isEmpty()
+                .isEqualTo(2)
                 .jsonPath("$.current[6].incoming")
                 .isEqualTo(0)
                 .jsonPath("$.queue.head")
@@ -378,7 +376,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldWithholdASmallMemberCount() {
+    void shouldCountMembersInASmallSuspendedTeam() {
         User owner = persistUser("quiet-owner");
         Workspace ws = createWorkspace("quiet-space", "Quiet", "quiet", AccountType.ORG, owner);
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
@@ -390,8 +388,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
 
-        // Two members are fewer than 5. A suspended workspace's member list cannot even be opened.
-        assertThat(quiet.memberCount()).isNull();
+        assertThat(quiet.memberCount()).isEqualTo(2);
     }
 
     @Test

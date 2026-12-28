@@ -1,7 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 
 import { LeaveWorkspaceSection } from "./LeaveWorkspaceSection";
@@ -47,26 +46,6 @@ export const Leaving = meta.story({
 			canvas.getByRole("button", { name: "Leave Applied Software Engineering" }),
 		).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Leave Intro Course" })).toBeEnabled();
-	},
-});
-
-export const ActiveWorkspaceActions = meta.story({
-	args: {
-		activeWorkspaceActions: {
-			slug: "intro-course",
-			content: (
-				<Button size="sm" variant="outline">
-					Show Get started
-				</Button>
-			),
-		},
-	},
-	play: async ({ canvas }) => {
-		const rows = canvas.getAllByRole("listitem");
-		const active = rows.find((row) => row.textContent.includes("Intro Course"));
-		const other = rows.find((row) => row.textContent.includes("Applied Software Engineering"));
-		await expect(active).toHaveTextContent("Show Get started");
-		await expect(other).not.toHaveTextContent("Show Get started");
 	},
 });
 

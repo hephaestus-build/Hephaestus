@@ -50,7 +50,6 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	isOwner?: boolean;
 	/** Product feedback that waits for an instance admin, shown in the instance sidebar. */
 	waitingReports?: number;
-	showResearch?: boolean;
 	overviewNeedsAttention?: boolean;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
@@ -75,7 +74,6 @@ export function AppSidebar({
 	isAdmin,
 	isOwner = false,
 	waitingReports = 0,
-	showResearch = false,
 	overviewNeedsAttention,
 	showConversation,
 	conversationUnread = false,
@@ -136,7 +134,7 @@ export function AppSidebar({
 			>
 				<NavEntries
 					label={PAGE_LABELS["instance-administration"]}
-					entries={instanceEntries(workspaceSlug, showResearch)}
+					entries={instanceEntries(workspaceSlug)}
 					mark={waiting}
 				/>
 			</NavContextHeader>
@@ -154,19 +152,14 @@ export function AppSidebar({
 			/>
 		);
 		sidebarContent = (
-			<>
-				<SidebarGroup className="px-4 group-data-[collapsible=icon]:hidden">
-					<p className="text-xs text-muted-foreground">Instance admin access</p>
-				</SidebarGroup>
-				<WorkspaceEntries
-					entries={nonMemberEntries(administrationWorkspaceSlug)}
-					overviewNeedsAttention={overviewNeedsAttention}
-					adminEntries={workspaceAdminEntries({
-						workspaceSlug: administrationWorkspaceSlug,
-						isOwner: false,
-					})}
-				/>
-			</>
+			<WorkspaceEntries
+				entries={nonMemberEntries(administrationWorkspaceSlug)}
+				overviewNeedsAttention={overviewNeedsAttention}
+				adminEntries={workspaceAdminEntries({
+					workspaceSlug: administrationWorkspaceSlug,
+					isOwner: false,
+				})}
+			/>
 		);
 	} else if (!workspacesLoading && administrationWorkspaceError !== undefined) {
 		// The page reads the same workspace and announces the failure as an alert. The sidebar only

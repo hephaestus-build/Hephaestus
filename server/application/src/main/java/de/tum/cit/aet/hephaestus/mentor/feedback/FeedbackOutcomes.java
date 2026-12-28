@@ -196,14 +196,8 @@ public class FeedbackOutcomes {
                 reason);
     }
 
-    /**
-     * The reason as staff read it: a developer's answer reads as one with the other reasons that hold feedback back
-     * (ADR 0164, amendment of 2026-12-05). A separate count or log line for it would tell an operator, next to the
-     * feedback id, that the developer answered. The row keeps the exact reason.
-     */
     private static String reasonLabel(@Nullable FeedbackStopReason reason) {
-        var shown = StaffStopReasons.shown(reason);
-        return shown == null ? "none" : label(shown.name());
+        return reason == null ? "none" : label(reason.name());
     }
 
     private Timer firstDelivery(ReviewOrigin trigger) {

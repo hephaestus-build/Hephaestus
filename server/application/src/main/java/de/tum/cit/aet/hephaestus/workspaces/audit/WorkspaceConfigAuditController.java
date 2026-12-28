@@ -16,7 +16,6 @@ import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -51,13 +50,6 @@ public class WorkspaceConfigAuditController {
         // tenancy boundary, so a caller must not be able to widen it.
         return ResponseEntity.ok(
                 configAuditQuery.listForWorkspace(workspaceContext.id(), filter.toFilter(), cursor, size));
-    }
-
-    @GetMapping("/{id}")
-    @Operation(summary = "Read a workspace configuration change", operationId = "getWorkspaceConfigAuditEvent")
-    @RequireAtLeastWorkspaceAdmin
-    public ResponseEntity<ConfigAuditEntryViewDTO> get(WorkspaceContext workspaceContext, @PathVariable Long id) {
-        return ResponseEntity.of(configAuditQuery.getForWorkspace(workspaceContext.id(), id));
     }
 
     @GetMapping("/count")

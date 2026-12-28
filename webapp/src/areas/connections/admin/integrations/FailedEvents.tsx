@@ -63,17 +63,10 @@ export interface FailedEventsProps {
 	/** The events whose replay request has no answer yet. */
 	replaying: ReadonlySet<number>;
 	onReplay: (event: FailedEvent) => void;
-	/** Shows just the error type in the instance console. */
-	showErrorClass?: boolean;
 }
 
 /** The events from connected tools that Hephaestus stopped trying to handle, each with its replay. */
-export function FailedEvents({
-	state,
-	replaying,
-	onReplay,
-	showErrorClass = false,
-}: FailedEventsProps) {
+export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -87,7 +80,7 @@ export function FailedEvents({
 	if (state.status === "loading") {
 		return (
 			<Table bordered aria-label="Failed events" aria-busy>
-				<FailedEventsHeader showErrorClass={showErrorClass} />
+				<FailedEventsHeader />
 				<TableSkeleton columns={SKELETON_COLUMNS} />
 			</Table>
 		);
@@ -113,13 +106,12 @@ export function FailedEvents({
 						default, Hephaestus deletes a failed event 30 days after it failed.
 					</p>
 					<Table bordered aria-label="Failed events" aria-busy={more.isLoadingMore || undefined}>
-						<FailedEventsHeader showErrorClass={showErrorClass} />
+						<FailedEventsHeader />
 						<TableBody>
 							{events.map((event) => (
 								<FailedEventRow
 									key={event.id}
 									event={event}
-									showErrorClass={showErrorClass}
 									replaying={replaying.has(event.id)}
 									onReplay={() => onReplay(event)}
 								/>
@@ -136,12 +128,12 @@ export function FailedEvents({
 	);
 }
 
-function FailedEventsHeader({ showErrorClass }: { showErrorClass: boolean }) {
+function FailedEventsHeader() {
 	return (
 		<TableHeader>
 			<TableRow>
 				<TableHead scope="col">Event</TableHead>
-				<TableHead scope="col">{showErrorClass ? "Error type" : "Problem"}</TableHead>
+				<TableHead scope="col">Error type</TableHead>
 				<TableHead scope="col">Received</TableHead>
 				<TableHead scope="col">Failed</TableHead>
 				<TableHead scope="col">Status</TableHead>
@@ -155,12 +147,10 @@ function FailedEventsHeader({ showErrorClass }: { showErrorClass: boolean }) {
 
 function FailedEventRow({
 	event,
-	showErrorClass,
 	replaying,
 	onReplay,
 }: {
 	event: FailedEvent;
-	showErrorClass: boolean;
 	replaying: boolean;
 	onReplay: () => void;
 }) {
@@ -185,10 +175,7 @@ function FailedEventRow({
 					</span>
 				</span>
 			</TableCell>
-			<TableCell className="text-sm">
-				{!showErrorClass && <p>{problemOf(event.errorClass)}</p>}
-				<code className="text-xs break-all">{errorTypeOf(event.errorClass)}</code>
-			</TableCell>
+			<TableCell className="font-mono text-xs">{errorTypeOf(event.errorClass)}</TableCell>
 			<TableCell className="whitespace-nowrap">
 				<RelativeTime value={event.receivedAt} />
 			</TableCell>
@@ -232,18 +219,4 @@ function FailedEventRow({
 /** The class without its package. The server log writes the full name. */
 function errorTypeOf(errorClass: string): string {
 	return errorClass.slice(errorClass.lastIndexOf(".") + 1);
-}
-
-function problemOf(errorClass: string): string {
-	switch (errorTypeOf(errorClass)) {
-		case "HandlerTimeoutException": {
-			return "Timed out";
-		}
-		case "MismatchedInputException": {
-			return "Could not read the event";
-		}
-		default: {
-			return "Could not handle the event";
-		}
-	}
 }

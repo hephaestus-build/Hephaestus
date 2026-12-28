@@ -44,7 +44,7 @@ const PROBLEM_WORDS: RecordResultsWords = {
 	emptyTitle: "No problems listed",
 	filteredTitle: "No problems match these filters",
 	emptyDescription:
-		"You can see problems from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
+		"You can see problems from operational reviews. Personal reviews stay off this list.",
 	filteredNote: "Personal reviews stay off this list.",
 };
 

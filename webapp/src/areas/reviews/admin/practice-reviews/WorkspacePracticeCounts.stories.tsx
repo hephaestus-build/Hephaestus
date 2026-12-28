@@ -1,9 +1,9 @@
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
-import { reviewOverviewScope, workspacePractices } from "./fixtures";
+import { readyReviewOverview, reviewOverviewScope, workspacePractices } from "./fixtures";
 import { WorkspacePracticeCounts } from "./WorkspacePracticeCounts";
 
 const meta = preview.meta({
@@ -25,5 +25,17 @@ export const Loading = meta.story({
 			"aria-busy",
 			"true",
 		);
+	},
+});
+
+export const LinkedCounts = meta.story({
+	args: { state: readyReviewOverview() },
+	play: async ({ canvas }) => {
+		const row = within(canvas.getByRole("row", { name: /Thin controllers/u }));
+		await expect(row.getByRole("link", { name: "18 met" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("outcome=MET"),
+		);
+		await expect(row.getByRole("link", { name: "7 of 10 feedback delivered" })).toBeVisible();
 	},
 });

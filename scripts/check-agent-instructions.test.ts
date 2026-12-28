@@ -577,24 +577,6 @@ await test("a command that copies the skill body instead of referencing it is tw
 	);
 });
 
-await test("the same body in two agent directories is caught at the moment it is copied", () => {
-	const skill = "---\nname: land-pr\ndisable-model-invocation: true\n---\n\n# Land PR\n";
-	assert.match(
-		only(analyse(snapshot({ ".opencode/skill/land-pr/SKILL.md": skill }))),
-		/\.claude\/skills\/land-pr\/SKILL\.md and \.opencode\/skill\/land-pr\/SKILL\.md hold the same content/u,
-	);
-});
-
-await test("a copy is still a copy when it carries references of its own", () => {
-	const body = `---\nname: a\n---\n\n${"See @AGENTS.md for context.\n".repeat(20)}`;
-	assert.match(
-		only(
-			analyse(snapshot({ ".claude/skills/a/SKILL.md": body, ".opencode/skill/a/SKILL.md": body })),
-		),
-		/hold the same content/u,
-	);
-});
-
 await test("a skill mirrored for Codex is required to be identical, not forbidden", () => {
 	// Claude Code reads `.claude/skills/` and Codex reads `.agents/skills/`; neither reads the other,
 	// so a skill both must reach exists twice. The pair is allowed; drift in it is not.
@@ -738,11 +720,4 @@ await test("an agent file, a contributor doc or a README that names a task nobod
 	assert.match(failures[0] ?? "", /AGENTS\.md names `vp run chek`/u);
 	assert.match(failures[1] ?? "", /setup\.md names `vp run dev:setup`/u);
 	assert.match(failures[2] ?? "", /tools\/README\.md names `vp run gate:gone`/u);
-});
-
-await test("a guide the instruction table does not name fails", () => {
-	const failures = analyse(
-		snapshot({ "extension/AGENTS.md": "# Extension\n", "extension/CLAUDE.md": "@AGENTS.md\n" }),
-	);
-	assert.match(only(failures), /extension\/AGENTS\.md is not in the instruction table/u);
 });

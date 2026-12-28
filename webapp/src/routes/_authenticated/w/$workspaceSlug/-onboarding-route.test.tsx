@@ -24,7 +24,7 @@ beforeAll(
 		loadRouteCode(
 			"/w/acme/practices?view=yours",
 			"/w/acme/onboarding",
-			"/w/acme/settings",
+			"/w/acme/admin/onboarding",
 			"/w/acme/work?view=yours",
 			"/w/acme/people",
 		),
@@ -94,6 +94,30 @@ it("keeps Get started Retry focused while the practice overview loads again", as
 		read.finish();
 	}
 	await waitFor(() => expect(retry.isConnected).toBe(false));
+});
+
+it("shows an admin the workspace setup step that a retry of its failed read finds open", async () => {
+	mockWorkspace(workspaceOnboarding(), true);
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/me", () =>
+			HttpResponse.json(ownMembership("ADMIN")),
+		),
+		http.get("*/workspaces/acme/practice-profile/overview", () =>
+			HttpResponse.json(OVERVIEW_FIXTURE),
+		),
+		http.get("*/workspaces/acme/setup", () => new HttpResponse(null, { status: 500 })),
+	);
+	renderRouteAtWithRouter("/w/acme/onboarding");
+	const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
+	const retry = await within(section).findByRole("button", { name: "Try again" });
+	expect(within(section).queryByText("Every step is done.")).toBeNull();
+
+	server.use(http.get("*/workspaces/acme/setup", () => HttpResponse.json({ open: true })));
+	fireEvent.click(retry);
+
+	await within(section).findByText("Set up the workspace");
+	expect(within(section).queryByRole("button", { name: "Try again" })).toBeNull();
+	expect(within(section).queryByText("Every step is done.")).toBeNull();
 });
 
 describe("workspace member onboarding route", () => {
@@ -697,14 +721,14 @@ describe("onboarding mutations across workspace navigation", () => {
 				});
 			}),
 		);
-		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/settings");
+		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/admin/onboarding");
 		await screen.findByRole("switch", { name: ASK_ON_FIRST_VISIT }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("switch", { name: ASK_ON_FIRST_VISIT }));
 		fireEvent.click(screen.getByRole("button", { name: "Save onboarding settings" }));
 		await waitFor(() => expect(started).toBe(true));
 		await act(async () => {
 			await router.navigate({
-				to: "/w/$workspaceSlug/settings",
+				to: "/w/$workspaceSlug/admin/onboarding",
 				params: { workspaceSlug: "other" },
 			});
 		});

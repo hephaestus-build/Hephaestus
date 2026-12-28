@@ -67,8 +67,8 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
             @Schema(
                     requiredMode = RequiredMode.REQUIRED,
                     description = "How long the oldest waiting review has waited, among the reviews that the reader"
-                            + " may read. Null when none of them waits. A waiting team review that the reader may"
-                            + " not read counts in waiting, but not here.")
+                            + " may read. Null when none of them waits. A waiting board review"
+                            + " counts in waiting, but not here.")
             @Nullable
             Double oldestWaitSeconds,
 

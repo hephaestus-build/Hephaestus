@@ -5,11 +5,12 @@ import {
 	getFeedbackModeRollupOptions,
 	getIntegrationCatalogOptions,
 	getWorkspaceOptions,
+	getWorkspaceSetupOptions,
 	listModelAssignmentsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
+import type { Workspace } from "@/api/types.gen";
 import {
 	type FeedbackModeFact,
 	type FirstReviewFact,
@@ -24,7 +25,6 @@ import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/settin
 import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
 import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { combineReadFailures } from "@/lib/panel-state";
-import { integrationDetail, integrationPageTitle } from "@/lib/provider/integration-details";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
 function settled(query: UseQueryResult<unknown, unknown>): boolean {
@@ -44,9 +44,7 @@ function fresh<TData>(query: UseQueryResult<TData, unknown>): TData | undefined 
 export const SETUP_SYNC_POLL_MS = 15_000;
 
 function inFlight(fact: RepositoriesFact): boolean {
-	return (
-		fact.status === "waiting" || fact.status === "syncing" || fact.status === "waiting-for-event"
-	);
+	return fact.status === "waiting" || fact.status === "syncing";
 }
 
 function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsFact {
@@ -62,33 +60,6 @@ function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsF
 		: { status: "off" };
 }
 
-function resolveSetupSource(
-	workspace: Workspace | undefined,
-	catalog: readonly IntegrationCatalogEntry[] | undefined,
-	firstProvider: string | undefined,
-) {
-	const kind =
-		workspace?.kind ??
-		workspace?.providerType ??
-		catalog?.find((candidate) => candidate.connectionState === "ACTIVE")?.kind ??
-		firstProvider ??
-		catalog?.find((candidate) => integrationDetail(candidate.kind).personalSetup !== undefined)
-			?.kind ??
-		catalog?.[0]?.kind;
-	const entry = catalog?.find((candidate) => candidate.kind === kind);
-	const service = integrationDetail(kind);
-	const personal = service.personalSetup !== undefined;
-	return {
-		source:
-			kind === undefined
-				? undefined
-				: { kind, name: service.title ?? entry?.displayName ?? integrationPageTitle(kind) },
-		connectionId: entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined,
-		personal,
-		showFeedbackMode: !personal && service.observationsOnly !== true,
-	};
-}
-
 /**
  * The admin setup facts come from the existing admin reads. A read failure leaves its row unknown.
  */
@@ -99,23 +70,23 @@ export function useWorkspaceSetup(
 	const path = { workspaceSlug };
 	const workspaceQuery = useQuery({ ...getWorkspaceOptions({ path }), enabled });
 	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
-	const finishedReviewsQuery = useQuery({
-		...listReviewsOptions({
-			path,
-			query: { size: 1, kind: "ITEM", status: ["COMPLETE", "PARTIAL"] },
-		}),
-		enabled,
-	});
 	const workspace = fresh(workspaceQuery);
-	const catalog = fresh(catalogQuery);
-	const finishedReviews = fresh(finishedReviewsQuery);
-	const firstProvider = finishedReviews?.content[0]?.item.provider;
-	const { source, connectionId, personal, showFeedbackMode } = resolveSetupSource(
-		workspace,
-		catalog,
-		firstProvider,
-	);
-	const sourceKind = source?.kind;
+
+	const setupQuery = useQuery({
+		...getWorkspaceSetupOptions({ path }),
+		enabled,
+		refetchInterval: (query) =>
+			query.state.data?.sources?.some(
+				(source) => source.usable && source.selected && !source.ready && !source.failed,
+			) === true
+				? SETUP_SYNC_POLL_MS
+				: false,
+	});
+	const connectionId = fresh(catalogQuery)?.find(
+		(candidate) =>
+			(candidate.kind === "GITHUB" || candidate.kind === "GITLAB") &&
+			candidate.connectionState === "ACTIVE",
+	)?.connectionId;
 	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
 		...getConnectionSyncStatusOptions({
@@ -123,30 +94,29 @@ export function useWorkspaceSetup(
 		}),
 		enabled: enabled && connectionId !== undefined,
 		refetchInterval: (query) =>
-			query.state.data !== undefined &&
-			inFlight(repositoriesFact(catalog, sourceKind, query.state.data))
+			query.state.data !== undefined && inFlight(repositoriesFact(query.state.data))
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
 	const practicesQuery = useQuery({ ...listPracticesOptions({ path }), enabled });
 	const bindingsQuery = useQuery({ ...listModelAssignmentsOptions({ path }), enabled });
-	const rollupQuery = useQuery({
-		...getFeedbackModeRollupOptions({ path }),
-		enabled:
-			enabled &&
-			settled(workspaceQuery) &&
-			settled(catalogQuery) &&
-			settled(finishedReviewsQuery) &&
-			showFeedbackMode,
+	const rollupQuery = useQuery({ ...getFeedbackModeRollupOptions({ path }), enabled });
+	const finishedReviewsQuery = useQuery({
+		...listReviewsOptions({
+			path,
+			query: { size: 1, kind: "ITEM", status: ["COMPLETE", "PARTIAL"] },
+		}),
+		enabled,
 	});
 
 	const queries: UseQueryResult<unknown, unknown>[] = [
 		workspaceQuery,
 		catalogQuery,
+		setupQuery,
 		...(connectionId === undefined ? [] : [statusQuery]),
 		practicesQuery,
 		bindingsQuery,
-		...(showFeedbackMode ? [rollupQuery] : []),
+		rollupQuery,
 		finishedReviewsQuery,
 	];
 	if (!enabled) {
@@ -165,7 +135,7 @@ export function useWorkspaceSetup(
 		bindings === undefined
 			? { status: "unknown" }
 			: { status: "known", serves: reviewModelServes(bindings) };
-	const finished = finishedReviews?.totalElements;
+	const finished = fresh(finishedReviewsQuery)?.totalElements;
 	let firstReview: FirstReviewFact = { status: "unknown" };
 	if (finished !== undefined) {
 		firstReview = finished > 0 ? { status: "done" } : { status: "none" };
@@ -181,10 +151,8 @@ export function useWorkspaceSetup(
 		feedbackMode = resultsOnly ? { status: "results-only" } : { status: "known", ...rollup };
 	}
 	const facts: WorkspaceSetupFacts = {
-		repositories: personal
-			? { status: "paired", reviewed: firstProvider === sourceKind }
-			: repositoriesFact(catalog, sourceKind, fresh(statusQuery)),
-		source,
+		sources: fresh(setupQuery)?.sources,
+		repositories: repositoriesFact(fresh(statusQuery)),
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined
@@ -197,5 +165,5 @@ export function useWorkspaceSetup(
 	if (failure !== undefined && setupUnreadable(facts)) {
 		return failure;
 	}
-	return { status: "ready", facts };
+	return { status: "ready", facts, onRetry: failure?.onRetry };
 }

@@ -14,7 +14,7 @@
 **Relates to:**
 
 - ADR 0120 to ADR 0123 (proposed in #4862)
-- ADR 0125 to ADR 0130, ADR 0134 and ADR 0137 (proposed in #4863)
+- ADR 0126 to ADR 0130, ADR 0134 and ADR 0137 (proposed in #4863)
 - ADR 0132 and ADR 0133 (proposed in #4865)
 
 ## Context
@@ -89,18 +89,18 @@ Option 4.
    - Hephaestus comes back at agreed times (ADR 0133). Help fades on evidence (ADR 0130).
    - The person sees and controls what Hephaestus keeps in mind (ADR 0132). Hephaestus refers the person to people for what it cannot do.
 9. **What Hephaestus is not.**
-   - Practice feedback and any assessment of a person show no score, rank, streak, badge or level. ADR 0125 (proposed in #4863) owns what Activity shows to each reader.
+   - Practice feedback and any assessment of a person show no score, rank, streak, badge or level. [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) owns what Activity shows to each reader.
    - It never writes what a person submits as their own work.
    - It claims no feeling, infers no emotion, and sends no message only to bring a person back.
    - It is not a friend, a therapist or a channel to human resources.
-   - It is never a performance instrument (ADR 0125, proposed in #4863).
+   - It is never a performance instrument ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 3).
 
 ### What this changes in other ADRs and docs
 
 - The language guide (`docs/contributor/practice-feedback-language.mdx`) changes with this ADR. The row for Hephaestus removes "AI mentor" from its Avoid column. A new row names "AI mentor" as the product category. The row for Mentor stays.
 - "Developer" stays the term in practice feedback. "Person" becomes the term in the API and the schema elsewhere, because a domain other than software has no developers.
 - [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0056-one-practice-model-for-items-and-scans.md) stays. ADR 0130 (proposed in #4863) adds a portable identity to each practice.
-- [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) keeps its Activity sort. ADR 0125 (proposed in #4863) changes only who may read each Activity projection.
+- [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) keeps its Activity rules.
 
 ## Consequences
 

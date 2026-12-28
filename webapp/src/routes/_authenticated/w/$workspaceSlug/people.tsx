@@ -1,23 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import {
-	getAllTeamsOptions,
-	getWorkspaceOptions,
-	listMyTeamProjectsOptions,
-} from "@/api/@tanstack/react-query.gen";
-import { useLeaveTeamProject } from "@/areas/workspaces/hooks/use-leave-team-project";
-import { LeaveTeamProject } from "@/areas/workspaces/team-projects/LeaveTeamProject";
-import {
-	type OwnTeamProject,
-	YourTeamProjects,
-} from "@/areas/workspaces/team-projects/YourTeamProjects";
+import { getAllTeamsOptions } from "@/api/@tanstack/react-query.gen";
 import { TeamsPage, type TeamsPageProps } from "@/areas/workspaces/teams/TeamsPage";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
-import { panelState, queryLoadState } from "@/lib/panel-state";
+import { queryLoadState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
@@ -76,61 +66,5 @@ function TeamsContainer() {
 				}
 			: queryLoadState(teamsQuery);
 
-	return (
-		<TeamsPage
-			yourTeamProjects={<OwnTeamProjects workspaceSlug={workspaceSlug} />}
-			teams={teamsQuery.data ?? []}
-			state={state}
-		/>
-	);
-}
-
-/** While the team mentor is off, the reader can open none of their team projects, but can still leave one. */
-function OwnTeamProjects({ workspaceSlug }: { workspaceSlug: string }) {
-	const path = { workspaceSlug };
-	const workspace = useQuery(getWorkspaceOptions({ path }));
-	const own = useQuery(listMyTeamProjectsOptions({ path }));
-	if (workspace.data === undefined) {
-		return null;
-	}
-	const mentorOn = workspace.data.teamMentorEnabled;
-	// Most people are in no team, so a page without the team mentor shows no placeholder for this list.
-	if (!mentorOn && own.isPending) {
-		return null;
-	}
-	return (
-		<YourTeamProjects
-			state={panelState(own, (teams) => ({ status: "ready" as const, teams }))}
-			teamLink={(team) => (
-				<Link
-					to="/w/$workspaceSlug/team-projects/$teamProjectId"
-					params={{ workspaceSlug, teamProjectId: team.id }}
-				/>
-			)}
-			leaveWhileOff={
-				mentorOn
-					? undefined
-					: (team) => <LeaveOwnTeamProject workspaceSlug={workspaceSlug} team={team} />
-			}
-		/>
-	);
-}
-
-function LeaveOwnTeamProject({
-	workspaceSlug,
-	team,
-}: {
-	workspaceSlug: string;
-	team: OwnTeamProject;
-}) {
-	const leave = useLeaveTeamProject(workspaceSlug, team);
-	return (
-		<LeaveTeamProject
-			teamName={team.name}
-			label={`Leave Team ${team.name}`}
-			pending={leave.pending}
-			error={leave.error}
-			onLeave={leave.send}
-		/>
-	);
+	return <TeamsPage teams={teamsQuery.data ?? []} state={state} />;
 }

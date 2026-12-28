@@ -42,7 +42,7 @@ A member can also delete their own account under [Danger zone](/user/user-settin
 ## Answer an access request
 
 You deliver the records to the person's own data exports.
-You never receive them yourself ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
+You never receive them yourself ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
 
 1. [Preview the data](#preview-the-data) of the person's account.
    Add only identities that the account holds.
@@ -373,8 +373,6 @@ These limits apply:
   They go when the provider answers about the email, within the limits above.
 - While an erasure waits or is stopped, the provider can link a commit to another person.
   The erasure then keeps the commit of that person.
-  The erasure removes events in Activity before it removes commit data.
-  Thus, the event of that commit stays only if the answer of the provider came before this.
   It still removes the message and the file list if an author or co-author of the commit has no link.
   That can be the erased person.
   In two cases, the erasure still removes the part of the other person.
@@ -472,7 +470,7 @@ In the workspaces of the list below, erasure redacts each answer that could use 
 - A pull request that Hephaestus no longer stores.
   This applies only if it had a commit with an unlinked author or co-author when Hephaestus read it.
 
-Some answers have no complete record: those from a release before this record, and those to a question about private work of a project team.
+Some answers have no complete record: those from a release before this record.
 Of these, erasure redacts each answer that comes after a note of what Hephaestus read.
 
 These are the workspaces:

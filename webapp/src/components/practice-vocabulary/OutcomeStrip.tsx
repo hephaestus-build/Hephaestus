@@ -29,7 +29,7 @@ interface OutcomeLegendProps {
 
 const fill: Record<BadgeVariant, string> = {
 	default: "bg-foreground",
-	secondary: "bg-muted-foreground/50",
+	secondary: "bg-muted-foreground/30",
 	destructive: "bg-destructive",
 	outline: "bg-border",
 	success: "bg-success",
@@ -71,7 +71,7 @@ export function OutcomeLegend({ slots, label, quiet, className }: OutcomeLegendP
 							)}
 						/>
 						{link !== undefined && !unnumbered ? (
-							<InlineLink render={link} tone="count">
+							<InlineLink render={link} tone="inherit">
 								{text}
 							</InlineLink>
 						) : (
@@ -107,7 +107,9 @@ export function OutcomeStrip({ slots, label, afterLegend, legendClassName }: Out
 							data-slot="outcome-segment"
 							className={cn(
 								"min-w-0 grow-(--outcome-count) basis-0",
-								def === OUTCOME_DEFS.COULD_NOT_DETERMINE ? "bg-foreground" : fill[def.badgeVariant],
+								def === OUTCOME_DEFS.COULD_NOT_DETERMINE
+									? "bg-muted-foreground"
+									: fill[def.badgeVariant],
 							)}
 							style={{ "--outcome-count": count }}
 						/>

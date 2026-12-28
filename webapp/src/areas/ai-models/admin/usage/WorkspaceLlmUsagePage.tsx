@@ -21,7 +21,6 @@ export interface WorkspaceLlmUsagePageProps {
 	canGoNext: boolean;
 	workspaceSlug: string;
 	view: UsageView;
-	previous?: WorkspaceLlmUsageReport;
 	onEditOwnProviderCap: () => void;
 	/** The instant the projection is measured against. */
 	now: Date;
@@ -33,7 +32,6 @@ export function WorkspaceLlmUsagePage({
 	canGoNext,
 	workspaceSlug,
 	view,
-	previous,
 	onEditOwnProviderCap,
 	now,
 }: WorkspaceLlmUsagePageProps) {
@@ -49,9 +47,9 @@ export function WorkspaceLlmUsagePage({
 						renderMonthLink={(nextMonth, props) => (
 							<Link
 								{...props}
-								to="/w/$workspaceSlug/models/usage"
+								to="/w/$workspaceSlug/admin/usage"
 								params={{ workspaceSlug }}
-								search={(search) => ({ ...search, month: nextMonth })}
+								search={(previous) => ({ ...previous, month: nextMonth })}
 								resetScroll={false}
 							/>
 						)}
@@ -71,7 +69,6 @@ export function WorkspaceLlmUsagePage({
 			{view.status === "ready" && (
 				<WorkspaceUsageReport
 					report={view.report}
-					previous={previous}
 					month={month}
 					isCurrentMonth={isCurrentMonth}
 					workspaceSlug={workspaceSlug}

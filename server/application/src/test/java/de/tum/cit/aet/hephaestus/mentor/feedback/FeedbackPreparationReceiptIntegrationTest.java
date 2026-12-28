@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
@@ -75,7 +76,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
@@ -168,9 +168,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     ProvenanceVerifier provenance;
-
-    @Autowired
-    FeedbackPreparationStore preparations;
 
     @Autowired
     FeedbackReadService staffReads;
@@ -508,8 +505,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add the steps that reproduce the failure."));
         var card = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(
-                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -623,7 +619,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @ParameterizedTest
     @EnumSource(FeedbackDestination.class)
-    void shouldReadNothingNewExactlyLikeTheComposersWithholdingOnTheSameFirstResult(FeedbackDestination destination) {
+    void shouldDistinguishNothingNewFromTheComposersWithholding(FeedbackDestination destination) {
         when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
         permitStaffBasis();
         doReturn(AT.plusSeconds(60)).when(clock).instant();
@@ -632,11 +628,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
         assertThat(nothingNew.id()).isEqualTo(quiet.id());
         assertThat(nothingNew.basis()).containsExactlyElementsOf(quiet.basis());
-        assertSameBytes(firstStaffRead(nothingNew), firstStaffRead(quiet));
+        if (destination == FeedbackDestination.CONVERSATION) {
+            assertSameBytes(firstStaffRead(nothingNew), firstStaffRead(quiet));
+            return;
+        }
+        assertThat(new String(firstStaffRead(nothingNew), StandardCharsets.UTF_8))
+                .contains("NOTHING_NEW");
+        assertThat(new String(firstStaffRead(quiet), StandardCharsets.UTF_8)).contains("COMPOSER_WITHHELD");
     }
 
     @Test
-    void shouldReadAClosedPracticeLikeAQuietPieceInTheSamePrivateBatch() {
+    void shouldShowTheRecordedReasonOnThePracticePageAndKeepConversationPiecesClosed() {
         when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
         var sibling = negativeResult();
         var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
@@ -651,7 +653,14 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             var quiet = compositionDrafts(
                     FeedbackPackageFixtures.mixedPrivateBatch(destination, result, other, false), snapshots);
             var at = AT.plusSeconds(60);
-            assertThat(readBatch(answered, at)).containsExactlyElementsOf(readBatch(quiet, at));
+            var closedRows = readBatch(answered, at);
+            var quietRows = readBatch(quiet, at);
+            if (destination == FeedbackDestination.CONVERSATION) {
+                assertThat(closedRows).containsExactlyElementsOf(quietRows);
+            } else {
+                assertThat(closedRows).anyMatch(row -> row.contains("NOTHING_NEW"));
+                assertThat(quietRows).noneMatch(row -> row.contains("NOTHING_NEW"));
+            }
         }
     }
 
@@ -792,7 +801,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldApplyTheCumulativeByteCheckOnWorkAndDuringRepair() {
+    void shouldApplyTheCumulativeByteCheckOnWork() {
         var proposal =
                 compositionDraft(FeedbackPackageFixtures.quiet(FeedbackDestination.ON_WORK, supportingResult.getId()));
         var checks = mapper.createObjectNode().put("padding", "");
@@ -805,8 +814,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 reviewId);
 
         assertThatThrownBy(() -> store.checkPackage(ws, reviewId, List.of(proposal), null))
-                .hasMessageContaining("review checks limit");
-        assertThatThrownBy(() -> preparations.checkRepair(ws, reviewId, proposal))
                 .hasMessageContaining("review checks limit");
         assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(ws, reviewId))
                 .isEmpty();
@@ -1246,9 +1253,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         }
     }
 
-    /** A preparation that comes late or twice, around a mark that is set, removed and set again. */
+    /** A preparation that comes late or twice, around a mark that is set and removed. */
     @Test
-    void shouldLeaveNoReadyTextOnAMarkedResultHoweverOftenItIsPrepared() {
+    void shouldKeepACommentThatAMarkHeldBackUnsentHoweverOftenItIsPrepared() {
         long ws = workspace.getId();
         // A comment on the work reaches the decision on the held results. A conversation is refused before it.
         var piece = draft(false);
@@ -1259,10 +1266,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .returns(FeedbackStopReason.RESULT_MARKED_INCORRECT, Feedback::getStopReason);
 
         markWriter.remove(ws, supportingResult.getId(), mark, developerId, "The claim is verified");
-        assertThat(store.prepareAll(ws, reviewId, List.of(piece))).isEqualTo(receipt);
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-
-        markSupport();
         assertThat(store.prepareAll(ws, reviewId, List.of(piece))).isEqualTo(receipt);
         assertThat(current())
                 .returns(FeedbackState.WITHHELD, Feedback::getState)
@@ -1487,7 +1490,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var range = new TimeRangeFilterParams(from, to);
         output.set(
                 "overview",
-                mapper.valueToTree(admin.getPracticeReviewOverview(workspaceContext, range, false)
+                mapper.valueToTree(admin.getPracticeReviewOverview(workspaceContext, range, false, true)
                         .getBody()));
         output.set(
                 "timing",
@@ -1515,7 +1518,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                         ReviewListSort.NEWEST,
                                         null,
                                         null),
-                                null,
                                 developerId,
                                 PageRequest.of(0, 20))
                         .getContent()));
@@ -1695,7 +1697,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldShowStaffNoCopyOfHistoricallyWithheldFeedback() {
+    void shouldReportTheRecordedDisagreementWithoutTheWithheldText() {
         permitStaffBasis();
         var awaiting = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
         store.prepareAll(workspace.getId(), reviewId, List.of(awaiting));
@@ -1710,7 +1712,11 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     null);
         });
         var legacy = staffReads.detail(workspace.getId(), awaiting.id());
-        assertThat(legacy.copies()).isEmpty();
+        assertThat(legacy.stopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        assertThat(legacy.copies()).isNotEmpty().allSatisfy(copy -> {
+            assertThat(copy.body()).isNull();
+            assertThat(copy.stopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        });
     }
 
     private byte[] firstStaffRead(FeedbackDraft draft) {
@@ -1936,7 +1942,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                   || jsonb_build_object('id', ?::text, 'ordered_at', v.ordered_at - interval '1 minute'))).*
                 FROM review v WHERE v.id = ?
                 """, earlier.toString(), reviewId);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        var rows = new BoardReviewRows(JdbcClient.create(jdbc));
         UUID queued = rows.feedback(earlier, supportingResult, "CONVERSATION", "READY", null, false);
         UUID ofAnotherPractice = rows.feedback(earlier, negativeResult(), "CONVERSATION", "READY", null, false);
         jdbc.update("UPDATE feedback SET created_at=created_at+interval '1 minute' WHERE id=?", ofAnotherPractice);
@@ -1965,7 +1971,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         'created_at', v.created_at - interval '1 minute'))).*
                 FROM review v WHERE v.id = ?
                 """, later.toString(), reviewId);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        var rows = new BoardReviewRows(JdbcClient.create(jdbc));
         UUID queued = rows.feedback(later, supportingResult, "CONVERSATION", "READY", null, false);
         var late = conversationAboutThePractice(null);
 
@@ -2194,12 +2200,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var proposal = FeedbackDraftBuilder.build(
                         job,
                         new FeedbackPackage(
-                                List.copyOf(Set.of(supportingResult.getId())),
-                                List.of(composed),
-                                false,
-                                null,
-                                null,
-                                null),
+                                List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -2295,7 +2296,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         List.of(conversation, withheld, card),
                         false,
                         null,
-                        null,
                         null),
                 admitted,
                 Set.of(),
@@ -2380,8 +2380,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add a test that reaches the failure case."));
         var draft = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(
-                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),

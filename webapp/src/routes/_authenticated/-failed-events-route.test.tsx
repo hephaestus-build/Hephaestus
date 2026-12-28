@@ -12,7 +12,6 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { deferred } from "@/test/async";
-import { ConversationFake } from "@/test/conversation-server";
 import { ObserverStub } from "@/test/observers";
 import {
 	loadRouteCode,
@@ -21,10 +20,10 @@ import {
 	testQueryClient,
 } from "@/test/router-harness";
 
-const WORKSPACE_PAGE = "/w/acme/integrations/failed-events";
+const WORKSPACE_PAGE = "/w/acme/admin/integrations/failed-events";
 const INSTANCE_PAGE = "/admin/workspaces/access";
 const OLD_INSTANCE_PAGE = "/admin/failed-events";
-const OVERVIEW_PAGE = "/w/acme/integrations";
+const OVERVIEW_PAGE = "/w/acme/admin/integrations";
 
 beforeAll(
 	async () => loadRouteCode(WORKSPACE_PAGE, INSTANCE_PAGE, OLD_INSTANCE_PAGE, OVERVIEW_PAGE),
@@ -82,7 +81,6 @@ const replayButton = async (id: number) =>
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
-		...new ConversationFake().handlers(),
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
@@ -278,10 +276,6 @@ describe("workspace failed events route", () => {
 });
 
 describe("integrations overview", () => {
-	beforeEach(() => {
-		server.use(http.get("*/workspaces/acme/notices", () => HttpResponse.json([])));
-	});
-
 	it("leads to the failed events only while the workspace has one", async () => {
 		const served = serveEvents(WORKSPACE_API, { first: { content: [event] } });
 		renderRouteAt(OVERVIEW_PAGE);

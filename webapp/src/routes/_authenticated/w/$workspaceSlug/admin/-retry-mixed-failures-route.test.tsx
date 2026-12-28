@@ -8,6 +8,7 @@ import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { membersRead, viewOf } from "@/routes/_authenticated/w/$workspaceSlug/admin/-members-read";
+import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { deferred } from "@/test/async";
 import {
 	loadRouteCode,
@@ -17,7 +18,8 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/admin/members", "/w/acme/admin/teams"),
+	async () =>
+		loadRouteCode("/w/acme/admin/settings", "/w/acme/admin/members", "/w/acme/admin/teams"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -101,11 +103,16 @@ function workspaceReads() {
 
 const slug = { path: { workspaceSlug: "acme" } };
 const primary = {
+	settings: {
+		heading: "Capabilities",
+		read: "membership",
+		key: workspaceMembershipQueryOptions("acme").queryKey,
+	},
 	members: { heading: "People", read: "members", key: membersRead("acme", viewOf({})).queryKey },
 	teams: { heading: "People", read: "teams", key: getAllTeamsQueryKey(slug) },
 } as const;
 
-const pages = ["members", "teams"] as const;
+const pages = ["settings", "members", "teams"] as const;
 const unavailable = "Workspace list was unavailable.";
 const answers = [
 	{ status: 503, keepsRetry: true, detail: unavailable },

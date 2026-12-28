@@ -1,237 +1,206 @@
-import { expect, fn } from "storybook/test";
-
+import { screen, expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { WorkspaceOverview } from "@/api/types.gen";
-import { withStandardPage } from "@/stories/decorators";
-
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
-
+import {
+	CompletedOverview,
+	Onboarding,
+} from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary.stories";
+import { withStandardPage } from "@/stories/decorators";
+import { monthlyBudget, type Phase } from "@/stories/overview-activity-fixtures";
+import { reviewSections } from "@/stories/workspace-overview-sections";
+import { healthy } from "./overview-fixtures";
 import { WorkspaceOverviewPage } from "./WorkspaceOverviewPage";
-
-const healthy = {
-	checkedAt: new Date("2026-10-20T09:30:00Z"),
-	reviews: { automatic: true, onRequest: true, sourceReady: true, faults: [] },
-	feedback: { paused: false, automatic: true, onRequest: false, workCopyEnabled: true },
-	models: {
-		reviewReady: true,
-		chatReady: true,
-		reviewNeedsBudget: false,
-		budgetReached: false,
-		unpricedUsage: false,
-		reviewUnavailable: false,
-		chatUnavailable: false,
-		reviewModel: "GPT-4o mini",
-		budget: { spentUsd: 41, budgetUsd: 100 },
-	},
-	integrations: { connected: ["GITHUB", "SLACK"], faults: [] },
-	silentMode: false,
-	commentDelivery: { failed: false, unconfirmed: false },
-	practicesChosen: true,
-	firstReviewAvailable: true,
-	practiceUpdates: { total: 0 },
-} satisfies WorkspaceOverview;
+import { ThreeFaults } from "./WorkspaceStatus.stories";
 
 const meta = preview.meta({
 	component: WorkspaceOverviewPage,
 	decorators: [withStandardPage],
-	parameters: { layout: "fullscreen", chromatic: { viewports: [390, 1440] } },
+	parameters: {
+		layout: "fullscreen",
+		chromatic: { viewports: [390, 1440] },
+		docs: {
+			description: {
+				component:
+					"Follow the same workspace from its first connection to its first review, live mentoring, interruptions and recovery. Change the period, inspect a trend or open a review. The page uses the same components as the workspace route.",
+			},
+		},
+	},
 	args: { workspaceSlug: "orbit", state: { status: "ready", overview: healthy }, onRetry: fn() },
 });
 
-export const AllWell = meta.story({
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /^Reviews/u })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /AI models.*GPT-4o mini/u })).toBeVisible();
-	},
-});
+function sections(phase: Phase) {
+	const setup = phase === "new" ? Onboarding.composed.args : CompletedOverview.composed.args;
+	const { state } = setup;
+	const first = phase === "first";
+	return {
+		...reviewSections(phase),
+		setupComplete: phase !== "new" && !first,
+		setupDetails: (
+			<WorkspaceSetupSummary
+				{...setup}
+				workspaceSlug="orbit"
+				state={
+					first && state.status === "ready"
+						? { ...state, facts: { ...state.facts, firstReview: { status: "none" } } }
+						: state
+				}
+			/>
+		),
+	};
+}
 
-export const FeedbackStopped = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			overview: {
-				...healthy,
-				feedback: {
-					...healthy.feedback,
-					paused: true,
-					pause: { by: "Theo Marsh", at: new Date("2026-10-19T09:30:00Z") },
-				},
-			},
-		},
-	},
+/** Read each operation in place. Open a review from its work or follow a chart to the records for that day. */
+export const FullOverview = meta.story({
+	args: { ...sections("busy") },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
-	},
-});
-
-export const PauseDetailsUnchecked = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			overview: { ...healthy, feedback: { ...healthy.feedback, paused: true } },
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Could not check when feedback was stopped")).toBeVisible();
-		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-	},
-});
-
-export const SilentMode = meta.story({
-	args: { state: { status: "ready", overview: { ...healthy, silentMode: true } } },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-		await expect(
-			canvas.getByText(/Server silent mode holds back feedback outside Hephaestus/u),
-		).toBeVisible();
-	},
-});
-
-export const ThreeFaults = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			overview: {
-				...healthy,
-				reviews: { ...healthy.reviews, faults: ["QUEUE_STALLED"] },
-				models: { ...healthy.models, reviewUnavailable: true, chatUnavailable: true },
-				integrations: {
-					connected: ["GITHUB", "SLACK"],
-					faults: [
-						{
-							tool: "SLACK",
-							cause: "CREDENTIAL_REFUSED",
-							action: "RECONNECT",
-							openedAt: new Date("2026-10-19T09:30:00Z"),
-						},
-					],
-				},
-				practiceUpdates: { total: 1, name: "Describe what changed and why" },
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Assigned review and chat models are unavailable")).toBeVisible();
-		await expect(canvas.getByText("An assigned chat model is unavailable")).toBeVisible();
-		await expect(canvas.getByText(/An assigned review model is unavailable/u)).toBeVisible();
-		await expect(canvas.getByText("GitHub connected · Slack refused access")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Review update" })).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-	},
-});
-
-export const PartUnchecked = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			overview: {
-				...healthy,
-				integrations: undefined,
-				reviews: { ...healthy.reviews, faults: ["QUEUE_STALLED"] },
-			},
-		},
-	},
-	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByText("Could not check Integrations")).toBeVisible();
-		await expect(canvas.getByText(/Reviews are waiting/u)).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
-		await expect(args.onRetry).toHaveBeenCalledOnce();
-	},
-});
-
-export const DeliveryProblems = meta.story({
-	args: {
-		deliveryWindow: { from: "2026-09-21", to: "2026-10-20", utcDates: true },
-		state: {
-			status: "ready",
-			overview: { ...healthy, commentDelivery: { failed: true, unconfirmed: true } },
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-		await expect(canvas.getByRole("link", { name: "Open delivery failures" })).toHaveAttribute(
+		await expect(canvas.getByRole("heading", { name: "2 running" })).toBeVisible();
+		await expect(canvas.queryByText("Setup complete")).toBeNull();
+		await expect(canvas.getByText("Lee Park")).toBeVisible();
+		await expect(canvas.getByText("63 runs")).toBeVisible();
+		await expect(canvas.getByText("20 after reviews")).toBeVisible();
+		await expect(canvas.getByText("43 from messages")).toBeVisible();
+		await expect(canvas.getByText("11 people")).toBeVisible();
+		await expect(canvas.queryByRole("combobox", { name: "Date in review activity" })).toBeNull();
+		await expect(canvas.getByRole("link", { name: "7 in Hephaestus delivered" })).toHaveAttribute(
 			"href",
-			expect.stringMatching(/from=2026-09-21.*state=FAILED/u),
+			expect.stringContaining("location=PRACTICE_PAGES"),
 		);
-		await expect(canvas.getByRole("link", { name: "Open unconfirmed deliveries" })).toHaveAttribute(
-			"href",
-			expect.stringContaining("state=UNCONFIRMED"),
-		);
+		const github = canvas.getByRole<HTMLAnchorElement>("link", { name: /GitHub delivered/u });
+		await expect(new URL(github.href).searchParams.get("location")).toBe("GITHUB");
+		const withheld = canvas.getByRole<HTMLAnchorElement>("link", { name: /GitHub withheld/u });
+		const heldSearch = new URL(withheld.href).searchParams;
+		await expect(heldSearch.get("location")).toBe("GITHUB");
+		await expect(heldSearch.get("state")).toContain("WITHHELD");
+		await expect(heldSearch.get("from")).toBe(new URL(github.href).searchParams.get("from"));
+		await expect(canvas.queryByText("Recent comments")).toBeNull();
+		await expect(canvas.getByRole("list", { name: "Test outcomes" })).toBeVisible();
+		await expect(canvas.getByText("10 tests")).toBeVisible();
+		await expect(canvas.getByText("5 version comparisons")).toBeVisible();
+		await expect(canvas.getByText("3 saved cases")).toBeVisible();
+		await expect(canvas.getByText("4 versions tested")).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
+		await expect(canvas.getByRole("group", { name: "Reviews by hour" })).toBeVisible();
 	},
 });
-
-export const SetupStepTwo = meta.story({
+/** Start without Git or a model. Each incomplete step links to the place to finish it. */
+export const NewWorkspace = meta.story({
 	args: {
+		...sections("new"),
 		state: {
 			status: "ready",
 			overview: {
 				...healthy,
-				reviews: { ...healthy.reviews, automatic: false, onRequest: false },
+				integrations: { connected: [], faults: [] },
+				reviews: { ...healthy.reviews, sourceReady: false, automatic: false, onRequest: false },
+				practicesChosen: false,
+				hasRuns: false,
+				firstReviewAvailable: false,
 				models: {
 					...healthy.models,
 					reviewReady: false,
 					reviewModel: undefined,
 					budget: undefined,
 				},
-				practicesChosen: false,
-				firstReviewAvailable: false,
 			},
 		},
-		setupDetails: (
-			<WorkspaceSetupSummary
-				overview
-				workspaceSlug="orbit"
-				state={{
-					status: "ready",
-					facts: {
-						repositories: { status: "synced", repositories: 3 },
-						practiceReviews: { status: "off" },
-						practices: { status: "known", chosen: 0 },
-						reviewModel: { status: "known", serves: false },
-						feedbackMode: { status: "unknown" },
-						firstReview: { status: "none" },
-					},
-				}}
-			/>
-		),
 	},
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
-			"href",
-			"/w/orbit/models?purpose=PRACTICE_REVIEW",
-		);
-		const setup = canvas.getByRole("button", { name: "Set up this workspace" });
-		await expect(setup).toHaveAttribute("aria-expanded", "true");
-		await userEvent.click(setup);
-		await expect(setup).toHaveAttribute("aria-expanded", "false");
-		await userEvent.click(setup);
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /Connect a source/u })).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Now" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Activity" })).toBeNull();
 	},
 });
-
+/** Setup remains open while the first review runs. No results have been recorded yet. */
+export const FirstReview = meta.story({
+	args: {
+		...sections("first"),
+		state: { status: "ready", overview: { ...healthy, firstReviewAvailable: false } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Now" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible();
+		await expect(canvas.queryByRole("slider", { name: "Date for run time" })).toBeNull();
+		await expect(canvas.queryByText("Time to first comment")).toBeNull();
+	},
+});
+/** Setup is complete. There is history, but no work in progress. */
+export const ReadyAndIdle = meta.story({
+	args: sections("quiet"),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No work running or waiting.")).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
+	},
+});
+const heldBudget = monthlyBudget("held").report;
+/** A budget hold keeps past activity visible and identifies the paused budget. */
+export const BudgetHold = meta.story({
+	args: {
+		...sections("held"),
+		state: {
+			status: "ready",
+			overview: {
+				...healthy,
+				models: {
+					...healthy.models,
+					budgetReached: true,
+					budget: {
+						spentUsd: heldBudget.instanceTotalCostUsd,
+						budgetUsd: heldBudget.instanceMonthlyBudgetUsd,
+					},
+				},
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Paused")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Monthly budget" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("/admin/usage"),
+		);
+	},
+});
+/** The queue, models and Slack need attention at the same time. */
+export const NeedsAttention = meta.story({
+	args: { ...sections("fault"), state: ThreeFaults.composed.args.state },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Provider paused")).toBeVisible();
+		await expect(canvas.queryByText("No work running or waiting.")).toBeNull();
+	},
+});
+/** After the issue clears, inspect the completed work in Activity. */
+export const Recovered = meta.story({
+	args: sections("recovered"),
+	play: async ({ canvas, userEvent }) => {
+		const outcomes = canvas.getByRole("list", { name: "Reviews by outcome" });
+		const { left, top } = outcomes.getBoundingClientRect();
+		await userEvent.click(canvas.getByText("Today", { selector: "button" }));
+		await expect(
+			canvas.getByRole("toolbar", { name: "Reviews by date" }).querySelectorAll("a"),
+		).toHaveLength(1);
+		await expect(
+			canvas.getByRole("list", { name: "Reviews by outcome" }).getBoundingClientRect().left,
+		).toBe(left);
+		await expect(
+			canvas.getByRole("list", { name: "Reviews by outcome" }).getBoundingClientRect().top,
+		).toBe(top);
+		await userEvent.click(canvas.getByText("30 days"));
+		await expect(
+			canvas.getByRole("toolbar", { name: "Reviews by date" }).querySelectorAll("a"),
+		).toHaveLength(30);
+		await userEvent.click(canvas.getByText("All time"));
+		const reviews = canvas.getByRole<HTMLAnchorElement>("link", { name: "Reviews" });
+		await expect(new URL(reviews.href).searchParams.has("from")).toBe(false);
+		await expect(new URL(reviews.href).searchParams.has("to")).toBe(false);
+		await expect(canvas.queryByText(/in the previous/u)).toBeNull();
+		await userEvent.click(canvas.getByText("30 days"));
+		await userEvent.click(canvas.getByText("7 days"));
+		const delta = canvas.getByRole("button", { name: "Reviews, up 3" });
+		await userEvent.hover(delta);
+		await expect(await screen.findByText("7 in the previous 7 days")).toBeVisible();
+		await userEvent.unhover(delta);
+	},
+});
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
-
 export const ReadError = meta.story({
 	args: { state: { status: "error", error: { status: 503 } } },
-});
-
-export const RefreshFailed = meta.story({
-	args: { state: { status: "ready", overview: healthy, refreshFailed: true } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Could not refresh the overview")).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-	},
-});
-
-export const FaultsOnPhone = meta.story({
-	...ThreeFaults.input,
-	globals: { viewport: { value: "phone390" } },
-});
-
-export const FaultsInDark = meta.story({
-	...ThreeFaults.input,
-	globals: { theme: "dark", viewport: { value: "phone390" } },
 });

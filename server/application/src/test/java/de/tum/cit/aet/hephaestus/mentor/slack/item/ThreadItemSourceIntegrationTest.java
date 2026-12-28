@@ -806,8 +806,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             definition.script(),
                             definition.scan(),
                             definition.lineNotes(),
-                            definition.guidance(),
-                            null),
+                            definition.guidance()),
                     null,
                     0,
                     null));
@@ -957,7 +956,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.3.0", 3);
     }
 
     private record Fixture(ItemRef item, long secondAccountId, long providerId, String teamId) {}

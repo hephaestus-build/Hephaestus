@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.audit.spi;
 
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -10,8 +9,6 @@ import org.jspecify.annotations.Nullable;
  * {@code workspace}.
  */
 public interface ConfigAuditQuery {
-    Optional<ConfigAuditEntryViewDTO> getForWorkspace(Long workspaceId, Long id);
-
     /**
      * History for one workspace, newest first. The workspace is a required argument, not a filter:
      * callers cannot widen the result by omitting it.

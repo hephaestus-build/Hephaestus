@@ -54,6 +54,7 @@ export interface OutcomeScope {
 	from?: string;
 	to?: string;
 	utcDates?: true;
+	liveOnly?: true;
 	practiceSlug?: string;
 }
 
@@ -255,10 +256,11 @@ export function rangeScope(from: Date, nowMs: number): OutcomeScope {
 
 export function scopeSearch(
 	scope: OutcomeScope,
-): Pick<FeedbackSearch, "from" | "to" | "utcDates" | "practiceSlug"> {
+): Pick<FeedbackSearch, "from" | "to" | "utcDates" | "liveOnly" | "practiceSlug"> {
 	return {
 		from: scope.from,
 		to: scope.to,
+		...(scope.liveOnly ? { liveOnly: true as const } : {}),
 		...(scope.utcDates === undefined ? {} : { utcDates: scope.utcDates }),
 		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
 	};

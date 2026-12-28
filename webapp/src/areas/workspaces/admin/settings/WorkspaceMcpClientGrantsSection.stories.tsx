@@ -89,10 +89,9 @@ export const LastUseUnknown = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { grants: [], address: "https://hephaestus.example/api/workspaces/acme/mcp" },
+	args: { grants: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No client is connected.")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Copy MCP address" })).toBeVisible();
 	},
 });
 

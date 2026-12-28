@@ -137,10 +137,9 @@ class ScanAdmissionTest extends BaseUnitTest {
                         List.of("**/*"),
                         List.of(),
                         List.of("**/*"),
-                        new PracticeReads("3.2.0", List.of(new PracticeReadSource(SOURCE, ReadNeed.REQUIRED)))),
+                        new PracticeReads("3.3.0", List.of(new PracticeReadSource(SOURCE, ReadNeed.REQUIRED)))),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
     }
 
     private JobEvidenceFiles files() {
@@ -252,7 +251,7 @@ class ScanAdmissionTest extends BaseUnitTest {
                 assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts, null);
         service.prepareStage(
                         job,
-                        new AdmissionRequestDTO(3, job.getReviewId(), job.getId(), 0, List.of(entry), List.of(), null),
+                        new AdmissionRequestDTO(3, job.getReviewId(), job.getId(), 0, List.of(entry), List.of()),
                         (owned, candidates) -> staged = List.copyOf(candidates))
                 .record(job);
     }

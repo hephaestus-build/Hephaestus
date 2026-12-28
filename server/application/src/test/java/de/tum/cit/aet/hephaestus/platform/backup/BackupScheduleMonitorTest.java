@@ -48,6 +48,7 @@ class BackupScheduleMonitorTest extends BaseUnitTest {
     @Test
     void shouldReportInfiniteAgeWhenNothingWasReadYet() {
         assertThat(age()).isInfinite();
+        assertThat(monitor.lastSuccess()).isNull();
     }
 
     @Test
@@ -58,6 +59,7 @@ class BackupScheduleMonitorTest extends BaseUnitTest {
         monitor.sample();
 
         assertThat(age()).isEqualTo(3_600);
+        assertThat(monitor.lastSuccess()).isEqualTo(NOW.minusSeconds(3_600));
         assertThat(failures()).isZero();
     }
 
@@ -70,6 +72,7 @@ class BackupScheduleMonitorTest extends BaseUnitTest {
 
         // A first backup that never runs, such as a Job that waits Pending, grows old from the schedules' creation.
         assertThat(age()).isEqualTo(200_000);
+        assertThat(monitor.lastSuccess()).isNull();
     }
 
     @Test
@@ -79,6 +82,7 @@ class BackupScheduleMonitorTest extends BaseUnitTest {
         monitor.sample();
 
         assertThat(age()).isInfinite();
+        assertThat(monitor.lastSuccess()).isNull();
         assertThat(failures()).isEqualTo(1);
     }
 
@@ -88,11 +92,13 @@ class BackupScheduleMonitorTest extends BaseUnitTest {
         schedules.put(DIFF, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(3_600)));
         monitor.sample();
         assertThat(age()).isEqualTo(3_600);
+        assertThat(monitor.lastSuccess()).isEqualTo(NOW.minusSeconds(3_600));
 
         failure = new IllegalStateException("forbidden");
         monitor.sample();
 
         assertThat(age()).isInfinite();
+        assertThat(monitor.lastSuccess()).isNull();
         assertThat(failures()).isEqualTo(1);
     }
 

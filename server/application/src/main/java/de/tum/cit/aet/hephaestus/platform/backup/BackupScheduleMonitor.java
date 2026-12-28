@@ -44,6 +44,12 @@ public class BackupScheduleMonitor {
     private final List<String> names;
     private final AtomicReference<@Nullable Instant> since = new AtomicReference<>();
     private final Counter failures;
+    private volatile @Nullable Instant lastSuccess;
+
+    /** The last confirmed success. A schedule creation time is only a starting point for the alert. */
+    public @Nullable Instant lastSuccess() {
+        return lastSuccess;
+    }
 
     public BackupScheduleMonitor(
             BackupSchedules schedules, BackupScheduleProperties properties, Clock clock, MeterRegistry meters) {
@@ -73,6 +79,7 @@ public class BackupScheduleMonitor {
             }
         } catch (RuntimeException e) {
             since.set(null);
+            lastSuccess = null;
             failures.increment();
             log.warn(
                     "Backup schedule read failed, reporting an infinite age: errorType={}",
@@ -89,6 +96,7 @@ public class BackupScheduleMonitor {
             BackupSchedules.Schedule schedule = schedules.read(name).orElse(null);
             if (schedule == null) {
                 log.warn("Backup schedule missing, reporting an infinite age: schedule={}", name);
+                lastSuccess = null;
                 return null;
             }
             Instant success = schedule.lastSuccess();
@@ -99,6 +107,7 @@ public class BackupScheduleMonitor {
                 oldestCreated = schedule.created();
             }
         }
+        lastSuccess = newestSuccess;
         return newestSuccess != null ? newestSuccess : oldestCreated;
     }
 

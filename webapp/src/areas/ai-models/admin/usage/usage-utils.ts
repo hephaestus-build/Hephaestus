@@ -40,14 +40,6 @@ export function breakdownSpend(rows: readonly PurseSpend[], purse: Purse): numbe
 	);
 }
 
-export function dailySpendMatchesTotal(report: WorkspaceLlmUsageReport, purse: Purse) {
-	return (
-		report.byDay.length > 0 &&
-		Math.round(spendOf(report, purse) * 1_000_000) ===
-			Math.round(breakdownSpend(report.byDay, purse) * 1_000_000)
-	);
-}
-
 /** Whether the report still lists any call of its month. */
 export function hasBreakdown(report: WorkspaceLlmUsageReport): boolean {
 	return report.byJobType.length > 0 || report.byDay.length > 0;
@@ -291,26 +283,6 @@ export function projectBudget(
 	};
 }
 
-export function workspaceBudgetProjection(
-	report: WorkspaceLlmUsageReport,
-	purse: Purse,
-	now: Date,
-): BudgetProjection | null {
-	const { spendUsd, capUsd, paused, verdict } = purseCap(report, purse);
-	if (
-		paused ||
-		verdict !== "WITHIN" ||
-		(capUsd ?? 0) <= spendUsd ||
-		report.unpricedEventCount !== 0 ||
-		unmeasuredOf(report, purse).calls !== 0 ||
-		!dailySpendMatchesTotal(report, purse) ||
-		report.byDay.filter((row) => spendOf(row, purse) > 0).length < 2
-	) {
-		return null;
-	}
-	return projectBudget(spendUsd, capUsd, report.month, now);
-}
-
 export const FIRST_COLUMN =
 	"sticky left-0 z-1 bg-card after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border";
 
@@ -321,3 +293,5 @@ export const UNPRICED_RUNS = {
 	label: "Unavailable cost",
 	className: "min-w-24 whitespace-normal text-balance",
 };
+
+export const WIDE_ONLY = "hidden lg:table-cell";

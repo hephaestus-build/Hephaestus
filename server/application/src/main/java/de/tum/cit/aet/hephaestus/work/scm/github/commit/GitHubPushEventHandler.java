@@ -8,12 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
@@ -60,9 +59,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Component
-public class GitHubPushEventHandler implements ProviderEventHandler<GitHubPushEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.PUSH.getValue());
+public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO> {
 
     private static final String ZERO_SHA = "0000000000000000000000000000000000000000";
 
@@ -104,17 +101,22 @@ public class GitHubPushEventHandler implements ProviderEventHandler<GitHubPushEv
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubPushEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.push";
+    }
+
+    @Override
+    protected Class<GitHubPushEventDTO> payloadType() {
         return GitHubPushEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubPushEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubPushEventDTO event, EventSteps attempt) {
         String repoName =
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown";
 
@@ -189,7 +191,7 @@ public class GitHubPushEventHandler implements ProviderEventHandler<GitHubPushEv
      *     again; the next walk skips the commits that are stored
      */
     private void processCommitsViaLocalGit(
-            GitHubPushEventDTO event, Repository repository, SourceGrant grant, EventAttempt attempt) {
+            GitHubPushEventDTO event, Repository repository, SourceGrant grant, EventSteps attempt) {
         long scopeId = grant.workspaceId();
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
         String repoName = sanitizeForLog(repository.getNameWithOwner());
@@ -261,7 +263,7 @@ public class GitHubPushEventHandler implements ProviderEventHandler<GitHubPushEv
      * supplies it.
      */
     private void processCommitsViaWebhook(
-            GitHubPushEventDTO event, Repository repository, boolean asFallback, EventAttempt attempt) {
+            GitHubPushEventDTO event, Repository repository, boolean asFallback, EventSteps attempt) {
         transactions.executeWithoutResult(status -> {
             if (attempt.claim("github.push.webhook")) persistWebhookCommits(event, repository, asFallback);
         });

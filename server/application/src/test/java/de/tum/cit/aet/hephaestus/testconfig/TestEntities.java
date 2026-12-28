@@ -142,7 +142,7 @@ public final class TestEntities {
     public static PracticeVersion version(
             Practice practice, int number, JsonNode definition, @Nullable Long createdByAccountId) {
         Long practiceId = practice.getId();
-        String key = "local/" + practice.getWorkspace().getId() + "/" + (practiceId == null ? 0 : practiceId);
+        String key = "local/" + practice.getWorkspaceId() + "/" + (practiceId == null ? 0 : practiceId);
         return new PracticeVersion(
                 practice, number, definition, createdByAccountId, false, key, "v6:" + "0".repeat(64));
     }
@@ -150,7 +150,7 @@ public final class TestEntities {
     /** Database-generated metadata is supplied explicitly for detached unit-test rows. */
     public static PracticeVersion practiceVersion(long id, int number, JsonNode definition, String digest) {
         var practice = new Practice();
-        practice.setWorkspace(workspace(1L));
+        practice.setWorkspaceId(1L);
         var version = version(practice, number, definition, null);
         ReflectionTestUtils.setField(version, "id", id);
         ReflectionTestUtils.setField(version, "name", definition.path("name").asString());

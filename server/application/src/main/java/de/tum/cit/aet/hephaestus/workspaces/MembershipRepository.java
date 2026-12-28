@@ -297,7 +297,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
      * The members that the member list of each team workspace shows: present, with an account it lists. A workspace
      * without one has no row.
      */
-    @WorkspaceAgnostic("An instance admin sees how many members each workspace has, but no count of one to four")
+    @WorkspaceAgnostic("An instance admin sees the member count of each team workspace")
     @QueryHints({
         @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "membership"),
         @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "account"),
@@ -309,9 +309,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         JOIN account_view a ON a.account_id = m.account_id
         JOIN workspace w ON w.id = m.workspace_id
         WHERE m.left_at IS NULL AND a.status IN ('ACTIVE', 'UNCLAIMED', 'BLOCKED') AND w.kind = 'TEAM'
+          AND m.workspace_id = coalesce(:teamId, m.workspace_id)
         GROUP BY m.workspace_id
         """, nativeQuery = true)
-    List<MemberCount> countViewableMembersOfTeamWorkspaces();
+    List<MemberCount> countViewableMembersOfTeamWorkspaces(@Param("teamId") @Nullable Long teamId);
 
     /** What {@link MembershipRequest} reads of a row that this transaction changes with SQL, as committed now. */
     record PlaceFacts(
@@ -330,36 +331,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId
         """)
     Optional<PlaceFacts> findPlaceFacts(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
-
-    /**
-     * A new membership of an account that joins by its own act through a team project join link. A membership row that
-     * exists stays as it is.
-     */
-    @Modifying
-    @Query(value = """
-        INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected,
-                                public_activity_seen, joined_at)
-        VALUES (:workspaceId, :accountId, :role, :source, false, false, false, CURRENT_TIMESTAMP)
-        ON CONFLICT (workspace_id, account_id) DO NOTHING
-        """, nativeQuery = true)
-    int insertJoinedByLink(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("role") String role,
-            @Param("source") String source);
-
-    /** An ended membership that comes back by the account's own act. A current one stays as it is. */
-    @Modifying
-    @Query(value = """
-        UPDATE membership SET left_at = NULL, role = :role, role_source = :source,
-            joined_at = CASE WHEN never_joined THEN CURRENT_TIMESTAMP ELSE joined_at END
-        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
-        """, nativeQuery = true)
-    int rejoinByLink(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("role") String role,
-            @Param("source") String source);
 
     /**
      * Does not replace an existing membership or its role under concurrent insertion. The row of a hidden contributor

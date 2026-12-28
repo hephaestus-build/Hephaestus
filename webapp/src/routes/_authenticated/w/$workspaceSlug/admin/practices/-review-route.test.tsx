@@ -40,7 +40,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/admin/practices/review", "/w/acme/models"),
+	async () => loadRouteCode("/w/acme/admin/practices/review", "/w/acme/admin/models"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -93,7 +93,6 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 				practicesEnabled: true,
 				practiceReviewEventEnabled: true,
 				practiceReviewRequestEnabled: true,
-				teamMentorEnabled: false,
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/model-assignments", () => HttpResponse.json([])),
@@ -233,7 +232,6 @@ describe("review route", () => {
 			practicesEnabled: true,
 			practiceReviewEventEnabled: true,
 			practiceReviewRequestEnabled: true,
-			teamMentorEnabled: false,
 		};
 		stubWorkspace([
 			http.get("*/user", () => HttpResponse.json(currentUser)),
@@ -263,7 +261,7 @@ describe("review route", () => {
 		expect(screen.queryByRole("link", { name: "Hephaestus" })).toBeNull();
 		expect(
 			screen.getAllByRole("link", { name: "Settings" }).map((link) => link.getAttribute("href")),
-		).toContain("/w/tutors/settings");
+		).toContain("/w/tutors/admin/settings");
 		const automatic = await screen.findByRole(
 			"switch",
 			{ name: "Start from work activity" },
@@ -293,7 +291,7 @@ describe("review route", () => {
 			stubReaderWithRole(role);
 			renderRouteAt("/w/acme/admin/practices/review");
 			const link = await screen.findByRole("link", { name: "Open AI models" }, ROUTE_RENDER_WAIT);
-			expect(link.getAttribute("href")).toBe("/w/acme/models?purpose=PRACTICE_REVIEW");
+			expect(link.getAttribute("href")).toBe("/w/acme/admin/models?purpose=PRACTICE_REVIEW");
 		},
 	);
 

@@ -10,7 +10,7 @@ import {
 import {
 	DEFAULT_WINDOW,
 	WINDOW_VALUES,
-} from "@/areas/reviews/practices-across-the-workspace/across-workspace-window";
+} from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import { PRACTICE_PROFILE_LEVEL_KINDS } from "@/components/practice-vocabulary/practice-profile-address";
 import { pageViewSchema } from "@/lib/commands/page-view";

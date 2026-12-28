@@ -129,7 +129,7 @@ export function WorkspaceConversationNotice({
 				<EmptyContent>
 					{setUpModel && (
 						<Link
-							to="/w/$workspaceSlug/models"
+							to="/w/$workspaceSlug/admin/models"
 							params={{ workspaceSlug }}
 							className={buttonVariants()}
 						>

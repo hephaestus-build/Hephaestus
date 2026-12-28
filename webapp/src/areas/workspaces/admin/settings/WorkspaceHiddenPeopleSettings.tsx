@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { integrationDetail } from "@/lib/provider/integration-details";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type WorkspaceHiddenPeopleState = PanelState<{
@@ -27,7 +26,6 @@ export type WorkspaceHiddenPeopleState = PanelState<{
 
 export interface WorkspaceHiddenPeopleSettingsProps {
 	workspaceSlug: string;
-	provider?: string;
 	state: WorkspaceHiddenPeopleState;
 	/** The person being shown again, if any. */
 	restoring: number | undefined;
@@ -41,12 +39,10 @@ export interface WorkspaceHiddenPeopleSettingsProps {
  */
 export function WorkspaceHiddenPeopleSettings({
 	workspaceSlug,
-	provider,
 	state,
 	restoring,
 	onShowAgain,
 }: WorkspaceHiddenPeopleSettingsProps) {
-	const service = integrationDetail(provider);
 	return (
 		<Section
 			size="lg"
@@ -60,16 +56,12 @@ export function WorkspaceHiddenPeopleSettings({
 					>
 						Members
 					</InlineLink>{" "}
-					{service.repositorySettings === true && (
-						<>
-							and teams or {service.resource.many} in{" "}
-							<InlineLink
-								render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
-							>
-								Team setup
-							</InlineLink>
-						</>
-					)}
+					and teams or repositories in{" "}
+					<InlineLink
+						render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
+					>
+						Team setup
+					</InlineLink>
 					.
 				</>
 			}

@@ -26,7 +26,7 @@ import { LlmConnectionApi } from "@/areas/ai-models/admin/llm/LlmConnectionApi";
 import type { WorkspaceOption } from "./workspace-options";
 
 export interface AdminLlmModelsSectionProps {
-	connection: Pick<LlmConnection, "displayName" | "apiProtocol" | "purposes">;
+	connection: Pick<LlmConnection, "displayName" | "apiProtocol">;
 	workspaceOptions: WorkspaceOption[];
 	models: LlmModel[];
 	/** The models have not been read yet; the table keeps its header and holds placeholder rows. */
@@ -98,7 +98,6 @@ export function AdminLlmModelsSection({
 					{/* `CardTitle` is a `<div>` and the caption a `<caption>`, so neither contributes to the
 					    outline and an `h3` here would skip a level (WCAG SC 1.3.1) — despite the `text-sm`. */}
 					<h2 className="text-sm font-medium wrap-anywhere">{heading}</h2>
-					{/* The API decides which purposes these models can serve. */}
 					<p className="text-sm text-muted-foreground">
 						<LlmConnectionApi connection={connection} />
 					</p>

@@ -121,7 +121,7 @@ const ROLES: [string, Role, boolean, SidebarContext[]][] = [
 
 const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 
-/** Practice administration opens from Practices. The server opens on its Overview. */
+/** Setup and catalog updates open from Practices. The server opens on its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
 	"Practice setup": "Practices",
 	[PAGE_LABELS["practice-updates"]]: "Practices",
@@ -174,7 +174,6 @@ describe("the palette, the sidebar and the account menu", () => {
 const OPENED_ELSEWHERE = new Set([
 	// A posted link, an invitation, or a program that asks for access.
 	"/integrations",
-	"/join/$workspaceSlug/confirm",
 	"/mcp/authorize",
 	"/pair",
 	"/verify-passkey",
@@ -186,13 +185,6 @@ const OPENED_ELSEWHERE = new Set([
 	// Get started, Your settings, and the conversation.
 	"/w/$workspaceSlug/example",
 	"/w/$workspaceSlug/onboarding",
-	// The team's own invitation, or a bookmark.
-	"/w/$workspaceSlug/admin/team-projects",
-	"/w/$workspaceSlug/team-projects/$teamProjectId",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId",
 	// It opens the settings.
 	"/w/$workspaceSlug/admin",
 ]);

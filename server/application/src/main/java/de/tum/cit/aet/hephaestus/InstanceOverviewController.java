@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 class InstanceOverviewController {
     private final InstanceOverviewService overview;
     private final ServerActivityService activity;
+    private final ServerOperationsService operations;
 
     @GetMapping("/overview")
     @Operation(summary = "Read the server overview", operationId = "adminGetInstanceOverview")
@@ -29,6 +30,12 @@ class InstanceOverviewController {
     @Operation(summary = "Read server activity and review queue aggregates", operationId = "adminGetServerActivity")
     public ServerActivityDTO activity() {
         return activity.read();
+    }
+
+    @GetMapping("/overview/operations")
+    @Operation(summary = "Compare review flow and service delays across team workspaces", operationId = "adminGetServerOperations")
+    public ServerOperationsDTO operations() {
+        return operations.read();
     }
 
     @GetMapping("/workspaces/health")

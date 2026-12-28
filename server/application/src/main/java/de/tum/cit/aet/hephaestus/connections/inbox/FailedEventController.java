@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -56,10 +55,9 @@ public class FailedEventController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public CursorPageDTO<FailedEventDTO> list(
             WorkspaceContext workspace,
-            @RequestParam(required = false) @Nullable IntegrationKind provider,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "100") @Min(1) @Max(100) int size) {
-        return service.listWorkspace(workspace.id(), provider, cursor, size);
+        return service.listWorkspace(workspace.id(), cursor, size);
     }
 
     @RateLimitExempt(reason = "queues one stored event, which must fail again before anyone can replay it again")

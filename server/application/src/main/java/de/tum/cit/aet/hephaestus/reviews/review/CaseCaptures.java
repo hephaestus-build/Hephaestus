@@ -83,7 +83,6 @@ class CaseCaptures {
                     request.practiceIds().getFirst(),
                     item.kind().value(),
                     CaseAccess.connection(pinned),
-                    request.audienceTeamId(),
                     pinned.roles().stream().map(RoleHolder::identity).distinct().toList(),
                     copied.identities(),
                     copied.writers(),

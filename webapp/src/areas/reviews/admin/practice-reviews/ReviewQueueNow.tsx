@@ -2,8 +2,9 @@ import { ClockIcon, ListOrderedIcon, LoaderIcon, PauseIcon, TriangleAlertIcon } 
 import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
-import type { ReviewQueue, ReviewQueueItem, ServerActivityQueue } from "@/api/types.gen";
-import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
+import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { type StatusDef, statusToneClass } from "@/components/patterns/status/status-def";
@@ -21,14 +22,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { asDate, durationText } from "@/lib/dates";
-import { itemKindIcon, itemName } from "@/lib/item-kinds";
+import { durationText } from "@/lib/dates";
+import { itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
-import { FEWER_THAN_SMALLEST } from "@/lib/small-counts";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
-import { QUEUE_WAIT_THRESHOLDS } from "./review-attention-thresholds";
 import { reviewLevel } from "./review-levels";
 import {
 	oldestWaitSeconds,
@@ -52,10 +51,6 @@ export interface ReviewQueueNowProps {
 }
 
 const reviewDrawer = (reviewId: string) => <DetailStackLink entry={reviewLevel(reviewId)} single />;
-
-interface ServerReviewQueueNowProps {
-	state: PanelState<{ queue: ServerActivityQueue; asOf: Date }>;
-}
 
 /**
  * The status of a row: the review registry's words for running and queued, and a hold of its own,
@@ -85,16 +80,11 @@ const QUEUE_ITEM_DEFS: Record<QueueItemState, StatusDef & { short: string }> = {
 	},
 };
 
-export function ReviewQueueNow(props: ReviewQueueNowProps) {
-	return <QueueNow {...props} />;
-}
-
-export function ServerReviewQueueNow(props: ServerReviewQueueNowProps) {
-	return <QueueNow {...props} />;
-}
-
-function QueueNow(props: ReviewQueueNowProps | ServerReviewQueueNowProps) {
-	const { state } = props;
+export function ReviewQueueNow({
+	workspaceSlug,
+	state,
+	openReview = reviewDrawer,
+}: ReviewQueueNowProps) {
 	let body: ReactNode;
 	if (state.status === "error") {
 		body = (
@@ -113,32 +103,27 @@ function QueueNow(props: ReviewQueueNowProps | ServerReviewQueueNowProps) {
 				<Skeleton className="h-4 w-40" />
 			</div>
 		);
-	} else if ("workspaceSlug" in props && props.state.status === "ready") {
+	} else {
 		body = (
-			<WorkspaceQueueFigures
-				workspaceSlug={props.workspaceSlug}
-				queue={props.state.queue}
-				openReview={props.openReview ?? reviewDrawer}
-			/>
-		);
-	} else if ("asOf" in state) {
-		const since = asDate(state.queue.oldestWaitingSince);
-		const oldest = since && Math.max(0, (state.asOf.getTime() - since.getTime()) / 1000);
-		body = (
-			<QueueFigures
-				queue={state.queue}
-				oldest={oldest}
-				longWait={oldest !== undefined && oldest >= QUEUE_WAIT_THRESHOLDS.warningSeconds}
-			/>
+			<QueueFigures workspaceSlug={workspaceSlug} queue={state.queue} openReview={openReview} />
 		);
 	}
 	return (
-		<div role="region" aria-label="The queue" className="flex flex-col gap-3">
+		<div
+			role="region"
+			aria-label="The queue"
+			className={cn(
+				"flex gap-3",
+				state.status === "ready" && queueTotal(state.queue) === 0
+					? "flex-wrap items-center"
+					: "flex-col",
+			)}
+		>
 			<FigureCaption
 				icon={ListOrderedIcon}
 				info={
 					<InfoTip label="About the queue">
-						<InfoLines lines={"workspaceSlug" in props ? QUEUE_INFO : SERVER_QUEUE_INFO} />
+						Open a count to see the matching reviews. Open work to inspect a run.
 					</InfoTip>
 				}
 			>
@@ -149,45 +134,7 @@ function QueueNow(props: ReviewQueueNowProps | ServerReviewQueueNowProps) {
 	);
 }
 
-/**
- * The (i) beside "Now": what each figure counts. It names no figure that no list opens exactly, so
- * neither the pace nor the number of workers.
- */
-const QUEUE_INFO: readonly InfoLine[] = [
-	{
-		term: "Waiting",
-		text: "counts reviews that wait for capacity now, a retry included, but not those on hold. The count opens them.",
-	},
-	{
-		term: "Running",
-		text: "counts reviews that run now. The count opens them.",
-	},
-	{
-		term: "Continuing",
-		text: "marks a waiting review whose earlier attempts finished some of its practices. A slow AI provider can take several attempts. It counts as waiting.",
-	},
-	{
-		term: "On hold for budget",
-		text: "counts reviews that wait now because the monthly AI budget is used up or not chosen yet. A hold is red. The count opens them.",
-	},
-	{
-		term: "Oldest wait",
-		text: "is how long the first waiting review has waited; from 30 minutes it is marked. It opens that review while the review is among the first in line. It is left out while nothing waits.",
-	},
-	{
-		term: "Since / Waited",
-		text: "is how long a review has run or waited. For a review on hold, it counts from its request.",
-	},
-];
-
-const SERVER_QUEUE_INFO: readonly InfoLine[] = [
-	{ term: "Waiting", text: "Operational reviews waiting for capacity, including retries." },
-	{ term: "Running", text: "Operational reviews running now." },
-	{ term: "On hold for budget", text: "Operational reviews waiting for a model budget." },
-	{ term: "Oldest wait", text: "How long the first of the waiting reviews has waited." },
-];
-
-function WorkspaceQueueFigures({
+function QueueFigures({
 	workspaceSlug,
 	queue,
 	openReview,
@@ -199,16 +146,59 @@ function WorkspaceQueueFigures({
 	const total = queueTotal(queue);
 	const rows = queue.head.slice(0, QUEUE_ROWS);
 	const oldest = oldestWaitSeconds(queue);
-	const longest = longestWaiting(queue);
+	const figures: CardFigure[] = [
+		{
+			key: "waiting",
+			term: "waiting",
+			value: queue.waiting,
+			none: queue.waiting === 0,
+			link: queueLink(workspaceSlug, "WAITING", queue.waiting),
+		},
+		{
+			key: "running",
+			term: "running",
+			value: queue.running,
+			none: queue.running === 0,
+			link: queueLink(workspaceSlug, "RUNNING", queue.running),
+		},
+		{
+			key: "held",
+			term: "on hold for budget",
+			value: (
+				<QueueHold show={queue.heldForBudget > 0} broken>
+					{queue.heldForBudget}
+				</QueueHold>
+			),
+			none: queue.heldForBudget === 0,
+			// The link takes its name from its content, the hold's hidden "Needs a look" included.
+			link: queueLink(workspaceSlug, "HELD", queue.heldForBudget),
+		},
+	];
+	// While nothing waits there is no oldest wait to tell: "0 waiting" says it already.
+	if (oldest !== undefined) {
+		const longest = longestWaiting(queue);
+		figures.push({
+			key: "oldest",
+			term: "oldest wait",
+			value: <QueueHold show={waitsLong(queue)}>{durationText(oldest)}</QueueHold>,
+			// It counts no rows but times one review: the whole figure opens that review, so it reads
+			// as the other figures that open something. Not among the head, it opens nothing.
+			link:
+				longest === undefined
+					? undefined
+					: {
+							render: openReview(longest.reviewId),
+							// The name says the figure too: the link's own name hides the hold's words.
+							label: `${durationText(oldest)} oldest wait${waitsLong(queue) ? ", needs a look" : ""}: open that review`,
+						},
+		});
+	}
 	return (
 		<>
-			<QueueFigures
-				queue={queue}
-				workspaceSlug={workspaceSlug}
-				oldest={oldest}
-				longWait={waitsLong(queue)}
-				oldestLink={longest && openReview(longest.reviewId)}
-			/>
+			{total > 0 && (
+				<FigureRow label="Queue now" figures={figures.filter((figure) => figure.none !== true)} />
+			)}
+			{total === 0 && <p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>}
 			{rows.length > 0 && <QueueTable queue={queue} rows={rows} openReview={openReview} />}
 			{total > rows.length && (
 				<p className="text-sm">
@@ -217,6 +207,8 @@ function WorkspaceQueueFigures({
 						render={
 							<ReviewListLink
 								workspaceSlug={workspaceSlug}
+								// The queue's statuses, by review and not by job, so the link names no count: the
+								// list need not hold as many reviews as the figures above add up to.
 								destination={{ list: "reviews", search: { status: ["RUNNING", "QUEUED"] } }}
 							/>
 						}
@@ -229,87 +221,17 @@ function WorkspaceQueueFigures({
 	);
 }
 
-function QueueFigures({
-	queue,
-	workspaceSlug,
-	oldest,
-	longWait,
-	oldestLink,
-}: {
-	queue: ServerActivityQueue;
-	workspaceSlug?: string;
-	oldest: number | undefined;
-	longWait: boolean;
-	oldestLink?: ReactElement;
-}) {
-	const withheld = FEWER_THAN_SMALLEST;
-	const figures: CardFigure[] = [
-		{
-			key: "waiting",
-			term: "waiting",
-			value: queue.waiting ?? withheld,
-			none: queue.waiting === 0,
-			link: queueLink(workspaceSlug, "WAITING", queue.waiting),
-		},
-		{
-			key: "running",
-			term: "running",
-			value: queue.running ?? withheld,
-			none: queue.running === 0,
-			link: queueLink(workspaceSlug, "RUNNING", queue.running),
-		},
-		{
-			key: "held",
-			term: "on hold for budget",
-			value: (
-				<QueueHold show={(queue.heldForBudget ?? 0) > 0} broken>
-					{queue.heldForBudget ?? withheld}
-				</QueueHold>
-			),
-			none: queue.heldForBudget === 0,
-			// The link takes its name from its content, the hold's hidden "Needs a look" included.
-			link: queueLink(workspaceSlug, "HELD", queue.heldForBudget),
-		},
-	];
-	// While nothing waits there is no oldest wait to tell: "0 waiting" says it already.
-	if (oldest !== undefined) {
-		figures.push({
-			key: "oldest",
-			term: "oldest wait",
-			value: <QueueHold show={longWait}>{durationText(oldest)}</QueueHold>,
-			// It counts no rows but times one review: the whole figure opens that review, so it reads
-			// as the other figures that open something. Not among the head, it opens nothing.
-			link:
-				oldestLink === undefined
-					? undefined
-					: {
-							render: oldestLink,
-							// The name says the figure too: the link's own name hides the hold's words.
-							label: `${durationText(oldest)} oldest wait${longWait ? ", needs a look" : ""}: open that review`,
-						},
-		});
-	}
-	return (
-		<>
-			<FigureRow label="Queue now" figures={figures} />
-			{queue.waiting === 0 && queue.running === 0 && queue.heldForBudget === 0 && (
-				<p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>
-			)}
-		</>
-	);
-}
-
 /**
  * A figure of the queue as the link to the Reviews table filtered to the same queue state, with no
  * days: the queue is now. The list keeps the reviews whose job the figure counts, so it shows as
  * many rows as the figure says. Nothing of it opens nothing.
  */
 function queueLink(
-	workspaceSlug: string | undefined,
+	workspaceSlug: string,
 	queueState: QueueState,
-	count: number | null,
+	count: number,
 ): CardFigure["link"] {
-	if (workspaceSlug === undefined || count === null || count === 0) {
+	if (count === 0) {
 		return undefined;
 	}
 	return {
@@ -390,7 +312,7 @@ function QueueTable({
 						State
 					</TableHead>
 					<TableHead scope="col" className={cn(QUEUE_HEAD, "text-right")}>
-						Since / Waited
+						Elapsed
 					</TableHead>
 				</TableRow>
 			</TableHeader>
@@ -419,7 +341,7 @@ function QueueRow({
 			? { ...REVIEW_CONTINUING_DEF, short: REVIEW_CONTINUING_DEF.label }
 			: QUEUE_ITEM_DEFS[state];
 	const progress = reviewProgressWords(item.progress);
-	const Icon = itemKindIcon(item.item.kind);
+	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
 	const name = itemName(item.item);
 	const title = item.item.title ?? item.item.label;
 	const StateIcon = def.icon;
@@ -456,11 +378,7 @@ function QueueRow({
 					/>
 					{def.short}
 					{progress !== undefined && (
-						<span className="text-muted-foreground tabular-nums">
-							{`· ${item.progress?.practicesEnded ?? 0} of ${item.progress?.practicesTotal ?? 0}`}
-							{/* The title is not read on touch or by every screen reader, so the noun is in the text. */}
-							<span className="sr-only"> practices finished</span>
-						</span>
+						<span className="text-muted-foreground tabular-nums">{progress}</span>
 					)}
 				</span>
 			</TableCell>

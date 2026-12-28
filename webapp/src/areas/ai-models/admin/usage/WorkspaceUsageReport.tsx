@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CircleDollarSign } from "lucide-react";
-import { lazy, type ReactNode, Suspense } from "react";
+import type { ReactNode } from "react";
 
 import type { LlmUnmeasuredUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { CAP_STATE_DEFS, type CapState } from "@/areas/ai-models/vocabulary/cap-state-defs";
@@ -10,7 +10,6 @@ import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
 
@@ -32,20 +31,17 @@ import { UnavailableCostAlert } from "./UnavailableCostAlert";
 import { usageAlerts } from "./usage-alerts";
 import {
 	budgetUsedPercent,
-	dailySpendMatchesTotal,
 	formatMonthLabel,
 	hasBreakdown,
 	hasExpiredDetails,
+	projectBudget,
 	purseCap,
 	pursesOf,
 	type UnchosenState,
 	unchosenState,
 	unmeasuredOf,
 	unmeasuredSpendText,
-	workspaceBudgetProjection,
 } from "./usage-utils";
-
-const WorkspaceUsageTrend = lazy(async () => import("./WorkspaceUsageTrend"));
 
 export interface WorkspaceUsageReportProps {
 	report: WorkspaceLlmUsageReport;
@@ -55,7 +51,6 @@ export interface WorkspaceUsageReportProps {
 	onEditOwnProviderCap: () => void;
 	/** The instant the projection is measured against. */
 	now: Date;
-	previous?: WorkspaceLlmUsageReport;
 }
 
 export function WorkspaceUsageReport({
@@ -65,7 +60,6 @@ export function WorkspaceUsageReport({
 	workspaceSlug,
 	onEditOwnProviderCap,
 	now,
-	previous,
 }: WorkspaceUsageReportProps) {
 	const shared = purseCap(report, "SHARED");
 	const provider = purseCap(report, "OWN_PROVIDER");
@@ -82,7 +76,6 @@ export function WorkspaceUsageReport({
 	const hasTables = hasBreakdown(report);
 	const hasUsage = hasTables || sharedSpend > 0 || providerSpend > 0;
 	const purses = pursesOf(report);
-	const chartPurses = purses.filter((purse) => dailySpendMatchesTotal(report, purse));
 	const usesOwnProvider = purses.includes("OWN_PROVIDER");
 	const providerUnchosen = unchosenState(provider.choice);
 	const providerCapAction =
@@ -140,7 +133,7 @@ export function WorkspaceUsageReport({
 						percent={alert.percent}
 						spendUsd={alert.spendUsd}
 						capUsd={alert.capUsd}
-						projection={workspaceBudgetProjection(report, alert.purse, now)}
+						projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
 						fx={fx}
 					/>
 				);
@@ -216,30 +209,11 @@ export function WorkspaceUsageReport({
 
 			{hasTables && (
 				<>
-					{chartPurses.length > 0 && (
-						<Section
-							title="Confirmed spend over time"
-							description="Daily totals accumulate from the start of the month."
-						>
-							<div className="space-y-5">
-								{chartPurses.map((purse) => (
-									<Suspense key={purse} fallback={<Skeleton className="h-52 w-full" />}>
-										<WorkspaceUsageTrend
-											report={report}
-											purse={purse}
-											now={now}
-											previous={previous}
-										/>
-									</Suspense>
-								))}
-							</div>
-						</Section>
-					)}
 					<Section title="By use">
 						<LlmUsageByJobTypeTable report={report} purses={purses} />
 					</Section>
 
-					<Section title="By day" id="daily-spend">
+					<Section title="By day">
 						{report.byDay.length === 0 ? (
 							<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
 						) : (
@@ -255,7 +229,7 @@ export function WorkspaceUsageReport({
 					description="Spend appears here after practice reviews or conversations use a model."
 					action={
 						<Link
-							to="/w/$workspaceSlug/models"
+							to="/w/$workspaceSlug/admin/models"
 							params={{ workspaceSlug }}
 							className={buttonVariants({ variant: "outline", size: "sm" })}
 						>
@@ -273,7 +247,7 @@ export function WorkspaceUsageReport({
 function AiModelsLink({ workspaceSlug }: { workspaceSlug: string }) {
 	return (
 		<Link
-			to="/w/$workspaceSlug/models"
+			to="/w/$workspaceSlug/admin/models"
 			params={{ workspaceSlug }}
 			className="underline underline-offset-4"
 		>

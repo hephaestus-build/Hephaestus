@@ -14,7 +14,6 @@ const inHouseModel: AvailableLlmModel = {
 	displayName: "GPT Test",
 	connectionDisplayName: "Shared OpenAI",
 	pricingMode: "NO_CHARGE",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 };
 
 const cloudModel: AvailableLlmModel = {
@@ -24,7 +23,6 @@ const cloudModel: AvailableLlmModel = {
 	displayName: "GPT Other",
 	connectionDisplayName: "Shared OpenAI",
 	pricingMode: "NO_CHARGE",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 };
 
 const inHouseBinding: ModelAssignment = {
@@ -105,7 +103,7 @@ describe("ModelAssignmentsPage", () => {
 					},
 				]}
 			/>,
-			"/w/demo/models",
+			"/w/demo/admin/models",
 		);
 		const summary = await screen.findByRole("button", { name: rowName("Practice reviews") });
 		const cells = within(summary);

@@ -58,7 +58,6 @@ export function PracticeResultsSummary({
 					{name}
 				</h2>
 				<p className="text-xs text-muted-foreground">{rangeLabel}</p>
-				<p className="text-xs text-muted-foreground">Personal reviews are not counted.</p>
 				<p className="text-sm">
 					<InlineLink
 						tone="action"

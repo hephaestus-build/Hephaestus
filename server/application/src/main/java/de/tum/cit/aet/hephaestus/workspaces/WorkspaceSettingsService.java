@@ -21,23 +21,6 @@ public class WorkspaceSettingsService {
     private final WorkspaceRepository workspaceRepository;
     private final AuditLog configAudit;
 
-    @Transactional
-    public Workspace updateName(Long workspaceId, String displayName) {
-        Workspace workspace = requireWorkspaceForUpdate(workspaceId);
-        String previous = workspace.getDisplayName();
-        if (previous.equals(displayName)) {
-            return workspace;
-        }
-        workspace.setDisplayName(displayName);
-        configAudit.record(ConfigAuditEntry.updated(
-                ConfigAuditEntityType.WORKSPACE_FEATURES,
-                workspaceId,
-                workspaceId,
-                new WorkspaceAuditSnapshots.NameSnapshot(previous),
-                new WorkspaceAuditSnapshots.NameSnapshot(displayName)));
-        return workspaceRepository.save(workspace);
-    }
-
     public boolean isAdminPasskeyRequired(Long workspaceId) {
         return requireWorkspace(workspaceId).isAdminPasskeyRequired();
     }
@@ -110,12 +93,12 @@ public class WorkspaceSettingsService {
 
         log.info(
                 "Updated workspace features: workspaceId={}, practices={}, autoTrigger={}, manualTrigger={},"
-                        + " teamMentor={}",
+                        + " boardReviews={}",
                 workspaceId,
                 request.practicesEnabled(),
                 request.practiceReviewEventEnabled(),
                 request.practiceReviewRequestEnabled(),
-                request.teamMentorEnabled());
+                request.boardReviewsEnabled());
         return workspaceRepository.save(workspace);
     }
 

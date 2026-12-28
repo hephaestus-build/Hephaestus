@@ -88,14 +88,12 @@ export interface ProviderResourceCleanupsProps {
 
 function owningPage(kind: ProviderResourceCleanup["kind"]) {
 	if (kind === "SLACK") {
-		return "/w/$workspaceSlug/integrations/slack";
+		return "/w/$workspaceSlug/admin/integrations/slack";
 	}
 	if (kind === "OUTLINE") {
-		return "/w/$workspaceSlug/integrations/outline";
+		return "/w/$workspaceSlug/admin/integrations/outline";
 	}
-	return kind === "GITLAB"
-		? "/w/$workspaceSlug/integrations/gitlab"
-		: "/w/$workspaceSlug/integrations/github";
+	return "/w/$workspaceSlug/admin/integrations/scm";
 }
 
 export function ProviderResourceCleanups({

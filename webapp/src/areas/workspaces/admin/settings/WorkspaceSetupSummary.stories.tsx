@@ -1,6 +1,5 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { seminarCourse, studioCourse } from "#screenshot-story";
 
 import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { withStandardPage } from "@/stories/decorators";
@@ -9,7 +8,6 @@ import type { WorkspaceSetupFacts } from "./workspace-setup";
 import { WorkspaceSetupSummary } from "./WorkspaceSetupSummary";
 
 const ready: WorkspaceSetupFacts = {
-	source: { kind: "GITHUB", name: "GitHub" },
 	repositories: { status: "synced", repositories: 12 },
 	practiceReviews: { status: "on", automatic: true, onRequest: true },
 	practices: { status: "known", chosen: 9 },
@@ -28,8 +26,8 @@ const ready: WorkspaceSetupFacts = {
 };
 
 const fresh: WorkspaceSetupFacts = {
-	source: { kind: "GITHUB", name: "GitHub" },
-	repositories: { status: "not-connected" },
+	sources: [],
+	repositories: { status: "unknown" },
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
 	reviewModel: { status: "known", serves: false },
@@ -70,17 +68,17 @@ const meta = preview.meta({
 export const Default = meta.story({
 	args: { workspaceSlug: "ase-complete" },
 	play: async ({ canvas, userEvent }) => {
-		const setup = canvas.getByRole("button", { name: "Setup summary" });
+		const setup = canvas.getByRole("button", { name: "Setup details" });
 		await expect(setup).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(setup);
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
 		await expect(canvas.getByRole("link", { name: "Repositories" })).toHaveAttribute(
 			"href",
-			"/w/ase-complete/integrations/github",
+			"/w/ase-complete/admin/integrations/scm",
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
-			"/w/ase-complete/models?purpose=PRACTICE_REVIEW",
+			"/w/ase-complete/admin/models?purpose=PRACTICE_REVIEW",
 		);
 		await expect(canvas.getByRole("link", { name: "Practice reviews" })).toHaveAttribute(
 			"href",
@@ -91,70 +89,14 @@ export const Default = meta.story({
 	},
 });
 
-export const StudioCourse = meta.story({
-	args: {
-		workspaceSlug: studioCourse.slug,
-		state: {
-			status: "ready",
-			facts: {
-				...ready,
-				source: { kind: "FIGMA", name: "FigJam plugin" },
-				repositories: { status: "paired", reviewed: true },
-				practices: { status: "known", chosen: studioCourse.practices.length },
-			},
-		},
-	},
-	play: async ({ canvas, userEvent }) => {
-		const section = canvas.getByRole("button", { name: "Setup summary" });
-		if (section.getAttribute("aria-expanded") === "false") {
-			await userEvent.click(section);
-		}
-		const boards = canvas.getByRole("link", { name: "Boards" });
-		await expect(boards).toHaveAttribute("href", `/w/${studioCourse.slug}/integrations`);
-		await expect(rowOf(boards)).toHaveTextContent("Done");
-		await expect(canvas.queryByRole("link", { name: /repositories|feedback mode/iu })).toBeNull();
-	},
-});
-
-export const ThesisSeminar = meta.story({
-	args: {
-		workspaceSlug: seminarCourse.slug,
-		state: {
-			status: "ready",
-			facts: {
-				...ready,
-				source: { kind: "OUTLINE", name: "Outline" },
-				repositories: {
-					status: "synced",
-					repositories: new Set(seminarCourse.work.map(({ item }) => item.container)).size,
-				},
-				practices: { status: "known", chosen: seminarCourse.practices.length },
-			},
-		},
-	},
-	play: async ({ canvas, userEvent }) => {
-		const section = canvas.getByRole("button", { name: "Setup summary" });
-		if (section.getAttribute("aria-expanded") === "false") {
-			await userEvent.click(section);
-		}
-		const collections = canvas.getByRole("link", { name: "Collections" });
-		await expect(collections).toHaveAttribute(
-			"href",
-			`/w/${seminarCourse.slug}/integrations/outline`,
-		);
-		await expect(rowOf(collections)).toHaveTextContent("2 collections synced.");
-		await expect(canvas.queryByRole("link", { name: /repositories|feedback mode/iu })).toBeNull();
-	},
-});
-
 /** A workspace just created: nothing is set up, and the first review waits for an admin. */
 export const FreshWorkspace = meta.story({
 	args: { workspaceSlug: "ase-new", state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
+		await expect(rowOf(canvas.getByRole("link", { name: "Work sources" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText(/^Not connected\./u)).toBeVisible();
+		await expect(canvas.getByText(/^Connect a source/u)).toBeVisible();
 		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
 		await expect(
 			canvas.getByText("Only practices that need no model can run until a review model is ready."),
@@ -228,7 +170,7 @@ export const OnRequestOnly = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		const row = rowOf(canvas.getByRole("link", { name: "Practice reviews" }));
 		await expect(row).toHaveTextContent("Done");
 		await expect(row).toHaveTextContent("Reviews start only on request.");
@@ -274,7 +216,7 @@ export const MixedFeedbackModes = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(
 			canvas.getByText(
 				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Hephaestus posts copies on the work.",
@@ -334,7 +276,7 @@ export const FeedbackOff = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -363,7 +305,7 @@ export const FeedbackAutomatic = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -396,7 +338,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -420,7 +362,7 @@ export const UnknownRow = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Setup summary" })).toHaveAttribute(
+		await expect(canvas.getByRole("list", { name: "Setup details" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
@@ -451,5 +393,69 @@ export const RetryPending = meta.story({
 			"aria-disabled",
 			"true",
 		);
+	},
+});
+
+/** Only unfinished tasks appear here. The server confirms completion. */
+export const Onboarding = meta.story({
+	args: { overview: true, state: { status: "ready", facts: fresh } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: /Connect a source/u })).toHaveAttribute(
+			"href",
+			"/w/ase/admin/integrations",
+		);
+		await expect(canvas.getByRole("link", { name: /Next step · Connect a source/u })).toBeVisible();
+		await expect(canvas.getByText(/GitHub, GitLab, Slack or Figma/u)).toBeVisible();
+		await expect(canvas.getByText("0 of 6 complete")).toBeVisible();
+		const toggle = canvas.getByRole("button", { name: "Set up this workspace" });
+		const { left } = toggle.getBoundingClientRect();
+		await userEvent.click(toggle);
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(toggle.getBoundingClientRect().left).toBe(left);
+		await userEvent.click(toggle);
+	},
+});
+
+/** Once setup is complete the page keeps a single status beside its title. */
+export const CompletedOverview = meta.story({
+	args: { workspaceSlug: "ase-complete", overview: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Setup complete")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByText("Done")).toBeNull();
+	},
+});
+
+export const DocumentsAndChannels = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				sources: [
+					{
+						provider: "OUTLINE",
+						active: true,
+						usable: true,
+						selected: true,
+						ready: true,
+						failed: false,
+					},
+					{
+						provider: "SLACK",
+						active: true,
+						usable: false,
+						selected: true,
+						ready: false,
+						failed: true,
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline is ready for reviews.")).toBeVisible();
+		await expect(canvas.getByText(/^Reconnect Slack/u)).toBeVisible();
+		await expect(canvas.queryByText("Repositories")).not.toBeInTheDocument();
 	},
 });

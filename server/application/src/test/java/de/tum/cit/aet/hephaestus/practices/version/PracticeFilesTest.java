@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
@@ -117,34 +116,6 @@ class PracticeFilesTest extends BaseUnitTest {
 
         assertThat(read.problems()).isEmpty();
         assertThat(read.document()).isEqualTo(document);
-    }
-
-    @Test
-    void shouldRoundTripTheQuestionsInTheirOrder() {
-        // A scan or a practice that reads the repository files cannot have questions.
-        var checkout = new SourceKind("scm.repository.tree");
-        var practice = offered().stream()
-                .filter(candidate -> candidate.definition().definition().scan() == null
-                        && candidate.definition().definition().reads().sources().stream()
-                                .noneMatch(read -> read.source().equals(checkout)))
-                .findFirst()
-                .orElseThrow();
-        ObjectNode tree = json.valueToTree(practice.definition().definition());
-        var questions = tree.putArray("questions");
-        questions.addObject().put("key", "names-change").put("text", "Does the description name the change?");
-        // Text that a YAML writer could misread as a mapping or a boolean.
-        questions.addObject().put("key", "says-why").put("text", "Does it say why: yes or no?");
-        questions.addObject().put("key", "no").put("text", "no");
-        var document = new CatalogPracticeDocument(
-                practice.definition().kind(), null, json.treeToValue(tree, PracticeDefinition.class));
-
-        var read = files.read(practice.slug(), files.write(document));
-
-        assertThat(read.problems()).isEmpty();
-        assertThat(read.document()).isEqualTo(document);
-        assertThat(Objects.requireNonNull(read.document()).definition().questions())
-                .extracting(PracticeQuestion::key)
-                .containsExactly("names-change", "says-why", "no");
     }
 
     @Test

@@ -34,7 +34,7 @@ export const PRACTICE_MARKER_DEFS: Record<PracticeMarker, PracticeMarkerDef> = {
 			`Does not apply in ${count} of ${whole} results. Consider turning it off for this workspace.`,
 	},
 	OFTEN_UNDECIDED: {
-		label: "Often could not determine",
+		label: "Frequent “Could not determine”",
 		reason: (count, whole) =>
 			`Could not determine in ${count} of ${whole} results. The review may lack the evidence to decide.`,
 	},

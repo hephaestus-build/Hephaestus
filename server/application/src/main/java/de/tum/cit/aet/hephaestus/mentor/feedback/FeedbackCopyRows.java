@@ -63,13 +63,10 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     @Query(value = """
  SELECT c.feedback_id AS "feedbackId", CASE WHEN cp.state='POSTED' AND cp.seen='GONE' THEN 'RETRACTED' ELSE coalesce(cp.state,c.chat_state) END AS state, count(*) AS total, count(c.body) AS bodies
  FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
- JOIN feedback f ON f.workspace_id=c.workspace_id AND f.id=c.feedback_id
  WHERE c.workspace_id=:workspaceId AND c.feedback_id IN (:feedbackIds)
- AND NOT (f.destination='ON_WORK' AND coalesce(f.stop_reason IN (:reasons),false))
- AND NOT (coalesce(coalesce(cp.stop_reason,c.stop_reason) IN (:reasons),false) AND NOT coalesce(f.stop_reason IN (:reasons),false))
  GROUP BY c.feedback_id, 2
  """, nativeQuery = true)
-    List<CountRow> counts(long workspaceId, Collection<UUID> feedbackIds, Set<String> reasons);
+    List<CountRow> counts(long workspaceId, Collection<UUID> feedbackIds);
 
     interface CountRow {
         UUID getFeedbackId();
@@ -469,22 +466,6 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("feedbackId") UUID feedbackId,
             @Param("externalRef") String externalRef);
-
-    /**
-     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved, while people have not taken
-     * it over. A reopen that waits leaves that resolve in effect until the reopen is confirmed.
-     */
-    @Query(value = """
-        SELECT c.id FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
-        JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-        JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
-          AND t.thread_ref = cp.thread_ref
-        JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written
-          AND t.stop_reason IS DISTINCT FROM 'HUMAN_CONTROLLED'
-        """, nativeQuery = true)
-    List<UUID> findResolvedByHephaestus(
-            @Param("workspaceId") long workspaceId, @Param("copyIds") Collection<UUID> copyIds);
 
     /**
      * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved where it never reopens: a

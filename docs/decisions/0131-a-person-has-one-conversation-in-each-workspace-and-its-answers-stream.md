@@ -60,7 +60,7 @@ Option 4.
 2. **A message thread** starts under one message and never merges back. It is one level deep. A Slack direct message thread reply opens one.
 3. **A work thread** has the key account, workspace and item. It starts when the person selects **Reply** on an item card, or asks from the extension on the item's page. Its anchor is the item's current results, read from rows at each turn.
 4. **A proposed cross-workspace view** shows the conversations of all the account's workspaces together. Each message carries a workspace chip. The view reads each workspace under its own tenancy and stores nothing.
-5. **Only the owner reads the conversation.** No staff role reads it. ADR 0125 (proposed in #4863) deletes View as user.
+5. **Only the owner reads the conversation.** No admin reads it ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
 6. **Hephaestus answers where its model is ready,** within the member's AI choice. A member who chose No AI still reads the conversation. Hephaestus writes no message and no item card about that member.
 
    Inbox items, one turn at a time, cancel, steering and Stop are [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decisions 2 to 9. This ADR does not restate them.
@@ -92,7 +92,7 @@ ADR 0082 is superseded. Each of its decisions lives here now:
 | --- | --- |
 | 1. One conversation | Decision 1. Steering returns at the tool-result boundary, for compatible input only ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 9). |
 | 2. Hephaestus threads | Decision 2, as message threads. Decision 3 adds work threads. |
-| 3. Only the owner reads it | Decision 5. No instance admin reads the conversation through View as user. |
+| 3. Only the owner reads it | Decision 5 |
 | 4. Hephaestus answers where its model is ready | Decision 6 |
 | 5. The answer appears where the developer asked | Decision 12 and [ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md). A background message can also go to the Slack direct message. |
 | 6. A Slack reply is never posted twice | [ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md) decision 7 and [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md). The key is the covered set of source keys, not one question. |

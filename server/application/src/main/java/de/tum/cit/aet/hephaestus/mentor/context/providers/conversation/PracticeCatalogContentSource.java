@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import java.util.Comparator;
@@ -35,7 +35,7 @@ public class PracticeCatalogContentSource implements ContentSource {
     private static final List<String> SHORTENABLE =
             List.of("criteria", "whyItMatters", "whatGoodLooksLike", "guide", "visualDescription");
 
-    private final Practices practices;
+    private final FeedbackPractices practices;
     private final ObjectMapper objectMapper;
 
     @Override

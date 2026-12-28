@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -35,10 +34,7 @@ public record AdminWorkspaceViewDTO(
                         + " appoints one where it has none")
         boolean hasOwner,
 
-        @Schema(
-                implementation = Integer.class,
-                description = "Members the workspace's member list shows. Absent for 1 to 4")
-        @Nullable
-        ShownCount memberCount,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Members on the workspace member list")
+        long memberCount,
 
         @NonNull Instant createdAt) {}

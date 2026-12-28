@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import type { PanelState } from "@/lib/panel-state";
 
 import { Section } from "@/components/patterns/page/Section";
@@ -32,7 +32,6 @@ export interface LeaveWorkspaceSectionProps {
 	onLeave: (slug: string) => Promise<void>;
 	/** Clears the last failure when the confirmation closes. */
 	onDismissError: () => void;
-	activeWorkspaceActions?: { slug: string; content: ReactNode };
 }
 
 /** The workspaces the reader belongs to, each with a way to leave it. */
@@ -42,7 +41,6 @@ export function LeaveWorkspaceSection({
 	leaveError,
 	onLeave,
 	onDismissError,
-	activeWorkspaceActions,
 }: LeaveWorkspaceSectionProps) {
 	const [confirming, setConfirming] = useState<LeavableWorkspace>();
 	const leaving = confirming !== undefined && leavingSlug === confirming.slug;
@@ -70,7 +68,6 @@ export function LeaveWorkspaceSection({
 					<Item key={workspace.slug} role="listitem" variant="row">
 						<ItemContent>
 							<ItemTitle>{workspace.name}</ItemTitle>
-							{workspace.slug === activeWorkspaceActions?.slug && activeWorkspaceActions.content}
 						</ItemContent>
 						<ItemActions>
 							<Button

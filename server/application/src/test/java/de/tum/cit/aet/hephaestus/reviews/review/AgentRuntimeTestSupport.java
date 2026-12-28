@@ -51,7 +51,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -276,12 +275,12 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
         bindReviewModel(workspace, null, DataHandlingTier.UNDECLARED);
     }
 
-    /** A model of an outside provider: it also serves the private review of a member who allows cloud AI. */
+    /** A model of an outside provider: it also serves the board review of a member who allows cloud AI. */
     public void bindCloudReviewModel(Workspace workspace) {
         bindReviewModel(workspace, LlmDataOperator.PROVIDER, DataHandlingTier.CLOUD);
     }
 
-    /** A model that the organization runs: it also serves the private review of a member who allows only such AI. */
+    /** A model that the organization runs: it also serves the board review of a member who allows only such AI. */
     public void bindInHouseReviewModel(Workspace workspace) {
         bindReviewModel(workspace, LlmDataOperator.OWN_ORGANISATION, DataHandlingTier.IN_HOUSE);
     }
@@ -440,13 +439,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                     composing.job(),
                     composing.identity(),
                     new CompositionSessions.ToolCall(
-                            session.destination(),
-                            tool,
-                            tool,
-                            arguments,
-                            session.publicationContext(),
-                            // Nothing is sent while the writer runs, so there is no answer of the provider to wait for.
-                            Instant.now()));
+                            session.destination(), tool, tool, arguments, session.publicationContext()));
         }
     }
 
@@ -469,7 +462,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
      * version, in this order.
      */
     public void settleCiting(UUID reviewId, List<String> quotes) {
-        sandbox.citeTeamLines(quotes);
+        sandbox.citeBoardLines(quotes);
         settle(reviewId);
     }
 

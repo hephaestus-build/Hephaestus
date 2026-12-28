@@ -116,7 +116,7 @@ function PauseAction({
 		if (context === "models") {
 			return (
 				<Link
-					to="/w/$workspaceSlug/models/usage"
+					to="/w/$workspaceSlug/admin/usage"
 					params={{ workspaceSlug }}
 					className={buttonVariants({ variant: "outline", size: "sm", className: "mt-2" })}
 				>
@@ -128,7 +128,7 @@ function PauseAction({
 			<div className="mt-2 flex flex-wrap gap-2">
 				{unverifiable && (
 					<Link
-						to="/w/$workspaceSlug/models"
+						to="/w/$workspaceSlug/admin/models"
 						params={{ workspaceSlug }}
 						className={buttonVariants({ variant: "outline", size: "sm" })}
 					>
@@ -148,7 +148,7 @@ function PauseAction({
 	}
 	return (
 		<Link
-			to="/w/$workspaceSlug/models"
+			to="/w/$workspaceSlug/admin/models"
 			params={{ workspaceSlug }}
 			className={buttonVariants({ variant: "outline", size: "sm", className: "mt-2" })}
 		>

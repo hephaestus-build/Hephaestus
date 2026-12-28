@@ -37,7 +37,7 @@ export const Ready = meta.story({
 		).toBeVisible();
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-		).toStrictEqual(["Spend this month", "Confirmed spend over time", "By use", "By day"]);
+		).toStrictEqual(["Spend this month", "By use", "By day"]);
 		canvas.getByRole("region", { name: "Spend this month" });
 	},
 });

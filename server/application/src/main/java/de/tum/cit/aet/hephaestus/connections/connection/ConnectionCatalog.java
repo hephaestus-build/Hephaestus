@@ -145,6 +145,7 @@ public class ConnectionCatalog {
         return new IntegrationCatalogEntryDTO(
                 kind,
                 kind.displayName(),
+                tools.scope(kind),
                 noAction == null ? nextAction(kind, row) : IntegrationNextAction.NONE,
                 noAction,
                 row == null ? null : row.id(),

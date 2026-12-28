@@ -62,7 +62,7 @@ const RESULT_WORDS: RecordResultsWords = {
 	emptyTitle: "No results listed",
 	filteredTitle: "No results match these filters",
 	emptyDescription:
-		"You can see results from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
+		"You can see results from operational reviews. Personal reviews stay off this list.",
 	filteredNote: "Personal reviews stay off this list.",
 };
 

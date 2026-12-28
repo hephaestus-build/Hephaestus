@@ -58,12 +58,11 @@ export const Default = meta.story({
 
 		const again = within(canvas.getByRole("row", { name: /Slack event 4907/u }));
 		await expect(again.getByText("Failed again")).toBeVisible();
-		await expect(again.getByText("IllegalStateException")).toBeVisible();
 		await expect(again.getByRole("button", { name: "Replay event 4907" })).toBeEnabled();
 
 		const waiting = within(canvas.getByRole("row", { name: /GitLab event 4915/u }));
 		await expect(waiting.getByText("Replayed", { exact: true })).toBeVisible();
-		await expect(waiting.getByText("Timed out")).toBeVisible();
+		await expect(waiting.getByText("HandlerTimeoutException")).toBeVisible();
 		await expect(waiting.queryByRole("button", { name: /Replay event/u })).toBeNull();
 	},
 });

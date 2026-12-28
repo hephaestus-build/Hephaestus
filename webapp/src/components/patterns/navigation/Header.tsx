@@ -90,9 +90,6 @@ export default function Header({
 	onRetrySession,
 }: HeaderProps) {
 	const initials = getInitials(name, username);
-	const waitingFeedback =
-		isAppAdmin && waitingReports > 0 ? reportsWaiting(waitingReports) : undefined;
-	const waitingNumber = waitingReports > 99 ? "99+" : waitingReports;
 	const openingGetStarted = useRef(false);
 	const hasWorkspace = Boolean(workspaceSlug);
 	const badge = resolveHeaderBadge(version, environmentName, isProduction);
@@ -212,31 +209,19 @@ export default function Header({
 									}
 								}}
 							>
-								<div className="relative">
-									<DropdownMenuTrigger
-										// The initials show when there is no picture, so the name holds them too (WCAG 2.5.3).
-										aria-label={`Account, ${initials}${waitingFeedback === undefined ? "" : `, ${waitingFeedback}`}`}
-										render={<Button variant="ghost" size="icon" shape="pill" />}
-									>
-										<Avatar className="hover:brightness-90">
-											<AvatarImage
-												src={firstNonBlank(avatarUrl)}
-												alt={hasText(username) ? `${username}’s avatar` : ""}
-											/>
-											<AvatarFallback>{initials}</AvatarFallback>
-										</Avatar>
-									</DropdownMenuTrigger>
-									{waitingFeedback !== undefined && (
-										<Badge
-											variant="destructive"
-											size="xs"
-											className="pointer-events-none absolute -end-1 top-0"
-											aria-hidden
-										>
-											{waitingNumber}
-										</Badge>
-									)}
-								</div>
+								<DropdownMenuTrigger
+									// The initials show when there is no picture, so the name holds them too (WCAG 2.5.3).
+									aria-label={`Account, ${initials}`}
+									render={<Button variant="ghost" size="icon" shape="pill" />}
+								>
+									<Avatar className="hover:brightness-90">
+										<AvatarImage
+											src={firstNonBlank(avatarUrl)}
+											alt={hasText(username) ? `${username}’s avatar` : ""}
+										/>
+										<AvatarFallback>{initials}</AvatarFallback>
+									</Avatar>
+								</DropdownMenuTrigger>
 								<DropdownMenuContent
 									className="w-60"
 									align="end"
@@ -290,10 +275,10 @@ export default function Header({
 										>
 											<ShieldCheck aria-hidden />
 											<span>{PAGE_LABELS["instance-administration"]}</span>
-											{waitingFeedback !== undefined && (
+											{waitingReports > 0 && (
 												<Badge variant="secondary" className="ms-auto">
-													<span aria-hidden>{waitingNumber}</span>
-													<span className="sr-only">, {waitingFeedback}</span>
+													<span aria-hidden>{waitingReports > 99 ? "99+" : waitingReports}</span>
+													<span className="sr-only">, {reportsWaiting(waitingReports)}</span>
 												</Badge>
 											)}
 										</DropdownMenuItem>

@@ -36,11 +36,10 @@ class GitHubFeedbackCopyReaderTest {
     private static final String MARKER = "<!-- hephaestus-feedback-copy:" + COPY + " -->";
 
     @Test
-    void shouldReadActualProviderWordsRenderingAndPositionInsteadOfTheExpectedAnchor() {
+    void shouldReadActualProviderWordsAndPositionInsteadOfTheExpectedAnchor() {
         var observed = read(thread(), true);
         assertThat(observed.status()).isEqualTo(CopyReadback.Status.FOUND);
         assertThat(observed.body()).isEqualTo("Actual provider words\n" + MARKER);
-        assertThat(observed.renderedBody()).isEqualTo("<p>Actual rendered words</p>");
         assertThat(observed.anchor()).isEqualTo(new CommentAnchor("src/actual.ts", 12, 14, CommentAnchor.Side.OLD));
     }
 
@@ -145,7 +144,6 @@ class GitHubFeedbackCopyReaderTest {
                 .put("__typename", "PullRequestReview")
                 .put("id", "PRR_1")
                 .put("body", "Provider summary\n" + MARKER)
-                .put("bodyHTML", "<p>Provider summary</p>")
                 .put("viewerDidAuthor", true)
                 .put("state", "COMMENTED");
         node.putNull("editor");
@@ -162,7 +160,6 @@ class GitHubFeedbackCopyReaderTest {
                 .put("__typename", "IssueComment")
                 .put("id", "IC_1")
                 .put("body", "Actual issue note\n" + MARKER)
-                .put("bodyHTML", "<p>Actual issue note</p>")
                 .put("viewerDidAuthor", true);
         node.putNull("editor");
         node.putNull("commentPullRequest");
@@ -233,7 +230,6 @@ class GitHubFeedbackCopyReaderTest {
                 .addObject()
                 .put("id", "PRRC_1")
                 .put("body", "Actual provider words\n" + MARKER)
-                .put("bodyHTML", "<p>Actual rendered words</p>")
                 .put("viewerDidAuthor", true);
         first.putNull("editor");
         return node;

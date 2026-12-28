@@ -27,8 +27,7 @@ beforeAll(async () => {
 		"/settings",
 		"/w/acme/people",
 		"/w/acme/conversation",
-		"/w/acme/integrations/github",
-		"/w/acme/integrations/gitlab",
+		"/w/acme/admin/integrations/scm",
 	);
 	await import("@/routes/-CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
@@ -66,7 +65,6 @@ function mockWorkspace({
 } = {}) {
 	const conversation = new ConversationFake("acme");
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([
 				workspaceListItem("acme", { displayName: "Acme", practicesEnabled, providerType }),
@@ -75,7 +73,6 @@ function mockWorkspace({
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership(role)),
 		),
-		// Teams reads the workspace to know whether to list the reader's team projects.
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
@@ -163,7 +160,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 	};
 	const entry: IntegrationCatalogEntry = {
 		kind,
@@ -225,11 +222,11 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 
 describe("repositories by name", () => {
 	it.each([
-		["GitHub", "GITHUB", "Search repositories"],
-		["GitLab", "GITLAB", "Search projects"],
+		["GitHub", "GITHUB"],
+		["GitLab", "GITLAB"],
 	] as const)(
 		"opens each %s repository with Enter and restores the filter on Back",
-		async (label, kind, searchName) => {
+		async (label, kind) => {
 			mockWorkspace({ role: "ADMIN", providerType: kind });
 			serveRepositoryLedger(kind, label);
 			const user = userEvent.setup();
@@ -245,7 +242,7 @@ describe("repositories by name", () => {
 				await user.keyboard("{Enter}");
 
 				await waitFor(() =>
-					expect(router.state.location.pathname).toBe(`/w/acme/integrations/${kind.toLowerCase()}`),
+					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations/scm"),
 				);
 				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
 					repository,
@@ -253,26 +250,26 @@ describe("repositories by name", () => {
 				await screen.findByRole("heading", { name: label, level: 1 }, ROUTE_RENDER_WAIT);
 				const search = await screen.findByRole(
 					"searchbox",
-					{ name: searchName },
+					{ name: "Search repositories" },
 					ROUTE_RENDER_WAIT,
 				);
 				expect(search).toHaveProperty("value", repository);
-				await screen.findByRole("cell", { name: repository });
+				expect(screen.getByRole("cell", { name: repository })).not.toBeNull();
 				expect(screen.queryByRole("cell", { name: other })).toBeNull();
 			}
 
 			await act(async () => router.history.back());
 			await waitFor(() => expect(router.state.location.searchStr).toBe("?repository=acme/api"));
-			const search = screen.getByRole("searchbox", { name: searchName });
+			const search = screen.getByRole("searchbox", { name: "Search repositories" });
 			expect(search).toHaveProperty("value", "acme/api");
-			await screen.findByRole("cell", { name: "acme/api" });
+			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
 			expect(screen.queryByRole("cell", { name: "acme/web" })).toBeNull();
 
 			await user.clear(search);
 			await waitFor(() => expect(router.state.location.searchStr).toBe(""));
 			expect(search).toHaveProperty("value", "");
-			await screen.findByRole("cell", { name: "acme/api" });
-			await screen.findByRole("cell", { name: "acme/web" });
+			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
+			expect(screen.getByRole("cell", { name: "acme/web" })).not.toBeNull();
 		},
 	);
 });

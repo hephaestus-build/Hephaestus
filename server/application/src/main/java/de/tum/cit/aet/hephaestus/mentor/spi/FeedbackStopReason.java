@@ -66,10 +66,7 @@ public enum FeedbackStopReason {
     PUBLIC_DELIVERY_UNRESOLVED,
     STEP_LIMIT,
     NOT_COMPOSED,
-    /**
-     * Only a staff read or a research dataset reports it, and no row stores it: it stands for
-     * {@link #READ_AS_NOT_SENT_AGAIN}.
-     */
+    /** A prior answer stopped this piece. The answer itself is not part of a staff read. */
     NOT_SENT_AGAIN,
     /**
      * The review's seal sent the copy on its own, and its first write had not started by {@link OnWorkCopyDeadline}.
@@ -119,25 +116,20 @@ public enum FeedbackStopReason {
     public static final Set<FeedbackStopReason> SHOWN_TO_PERSON = Collections.unmodifiableSet(EnumSet.of(
             DEADLINE_PASSED, NOT_COMPOSED, COMPOSER_WITHHELD, PUBLIC_HISTORY_CHANGED, PUBLIC_DELIVERY_UNRESOLVED));
 
-    /**
-     * What a person answered or set for themselves is private (ADR 0125 decision 1). So for every reader but the person,
-     * those reasons read as one with reasons that no person caused. A narrower group would still say that the person
-     * answered or changed a setting.
-     */
-    public static final Set<FeedbackStopReason> READ_AS_NOT_SENT_AGAIN = Collections.unmodifiableSet(EnumSet.of(
-            REACTED_DISAGREE,
-            REACTED_NOT_APPLICABLE,
-            NOTHING_NEW,
-            REPEATS_DELIVERED_NOTE,
-            COMPOSER_WITHHELD,
-            NO_AI,
-            DELIVERY_OFF,
-            PERSON_SUPPRESSED,
-            RECIPIENT_UNAVAILABLE,
-            CONSENT_WITHHELD));
-
-    /** The reason as a reader other than the person gets it. */
-    public FeedbackStopReason withoutPrivateCause() {
-        return READ_AS_NOT_SENT_AGAIN.contains(this) ? NOT_SENT_AGAIN : this;
+    /** Research exports do not identify a participant's answer or personal settings. */
+    public FeedbackStopReason forResearch() {
+        return switch (this) {
+            case REACTED_DISAGREE,
+                    REACTED_NOT_APPLICABLE,
+                    NOTHING_NEW,
+                    REPEATS_DELIVERED_NOTE,
+                    COMPOSER_WITHHELD,
+                    NO_AI,
+                    DELIVERY_OFF,
+                    PERSON_SUPPRESSED,
+                    RECIPIENT_UNAVAILABLE,
+                    CONSENT_WITHHELD -> NOT_SENT_AGAIN;
+            default -> this;
+        };
     }
 }

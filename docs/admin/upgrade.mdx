@@ -33,6 +33,18 @@ A rolling upgrade keeps a ready server, and a stopped upgrade stops every server
 | A one-host installation. Its installer refuses every other release change. | [Stopped](#stopped-schema-upgrades) |
 | A 1.0 release candidate to 1.0.0 | Stopped, as [Upgrade to 1.0](./upgrade-to-1-0) describes |
 
+When you upgrade to the release that removes team projects, use a [stopped upgrade](#stopped-schema-upgrades).
+The upgrade deletes team uploads and the saved practice cases made from them, including their notes, files and comparisons.
+A saved case holds a copy of the upload.
+Cases made from other work stay.
+
+The upgrade also deletes boards sent before the upgrade, with their reviews, observations and feedback. Practices stay.
+Finished data exports of affected members expire. These members can request a new export.
+
+Workspaces that had the team mentor on take board reviews after the upgrade. To stop them, turn off **Enable board reviews** in the settings of the workspace.
+
+For a board practice with custom workflow files, replace imports from `@hephaestus/practice-scripts/team` with `@hephaestus/practice-scripts/board` and save the practice again.
+
 During a stopped upgrade, no server receives provider deliveries.
 [Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
 

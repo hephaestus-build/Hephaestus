@@ -22,7 +22,6 @@ record InstanceOverviewDTO(
         @Nullable Long workspaceCount,
         @Nullable Long activeWorkspaces,
         @Nullable Long visibleMemberships,
-        @Nullable Boolean membershipsWithheld,
         @Nullable Long refusedWorkspaces,
         @Nullable List<WorkspaceConnectionFaultDTO> refusedConnections,
         @Nullable List<WorkspaceRepairDTO> ownerlessWorkspaces,

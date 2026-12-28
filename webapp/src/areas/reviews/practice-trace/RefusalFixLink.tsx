@@ -29,18 +29,6 @@ export function RefusalFixLink({ workspaceSlug, reason, className }: RefusalFixL
 			</Link>
 		);
 	}
-	if (fix.to === "/w/$workspaceSlug/models") {
-		return (
-			<Link
-				to={fix.to}
-				params={{ workspaceSlug }}
-				search={{ purpose: "PRACTICE_REVIEW" }}
-				className={linkClass}
-			>
-				{fix.label}
-			</Link>
-		);
-	}
 	return (
 		<Link to={fix.to} params={{ workspaceSlug }} className={linkClass}>
 			{fix.label}

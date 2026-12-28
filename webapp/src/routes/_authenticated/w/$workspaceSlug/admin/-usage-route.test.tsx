@@ -4,16 +4,13 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
-import { usageReport, withMonthTotals } from "@/areas/ai-models/admin/usage/fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { ConversationFake } from "@/test/conversation-server";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.
-
-beforeAll(async () => loadRouteCode("/w/acme/models/usage"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/w/acme/admin/usage"), ROUTE_RENDER_WAIT.timeout);
 
 const REPORT: Wire<WorkspaceLlmUsageReport> = {
 	month: "2026-07",
@@ -54,7 +51,7 @@ function mockUsageRoute() {
 
 async function renderUsageRoute() {
 	mockUsageRoute();
-	renderRouteAt("/w/acme/models/usage");
+	renderRouteAt("/w/acme/admin/usage");
 	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
 	return screen.findByRole("button", { name: "Change provider cap" }, ROUTE_RENDER_WAIT);
 }
@@ -62,7 +59,6 @@ async function renderUsageRoute() {
 const capField = () => screen.getByLabelText(/Monthly cap/iu);
 
 beforeEach(() => {
-	server.use(...new ConversationFake("acme").handlers());
 	server.use(http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])));
 });
 
@@ -124,7 +120,7 @@ describe("workspace AI usage route", () => {
 			ownProviderTotalCostUsd: 0,
 			ownProviderInUse: true,
 		});
-		renderRouteAt("/w/acme/models/usage");
+		renderRouteAt("/w/acme/admin/usage");
 
 		await screen.findByRole("button", { name: "Choose provider cap" }, ROUTE_RENDER_WAIT);
 	});
@@ -143,26 +139,6 @@ function mockReport(report: Wire<WorkspaceLlmUsageReport>, requestedMonths: stri
 }
 
 describe("workspace AI usage route, the report", () => {
-	it("shows the preceding calendar month beside a closed month with spend", async () => {
-		mockUsageRoute();
-		const reports = new Map<string | null, WorkspaceLlmUsageReport>([
-			["2026-07", usageReport("2026-07")],
-			["2026-06", withMonthTotals(usageReport("2026-06"), { instanceTotalCostUsd: 10.36 })],
-		]);
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/llm/usage", ({ request }) => {
-				const month = new URL(request.url).searchParams.get("month");
-				return HttpResponse.json(reports.get(month));
-			}),
-		);
-		renderRouteAt("/w/acme/models/usage?month=2026-07");
-
-		await expect(
-			screen.findByText("$10.36 confirmed in June 2026.", undefined, ROUTE_RENDER_WAIT),
-		).resolves.not.toBeNull();
-		expect(screen.getByRole("table", { name: "AI spend by day" })).not.toBeNull();
-	});
-
 	it("asks for the month in the address and lists each use from the wire", async () => {
 		const requestedMonths: string[] = [];
 		mockReport(
@@ -185,7 +161,7 @@ describe("workspace AI usage route, the report", () => {
 			},
 			requestedMonths,
 		);
-		renderRouteAt("/w/acme/models/usage?month=2026-07");
+		renderRouteAt("/w/acme/admin/usage?month=2026-07");
 
 		const use = await screen.findByText("Practice review", undefined, ROUTE_RENDER_WAIT);
 		expect(requestedMonths).toContain("2026-07");
@@ -204,7 +180,7 @@ describe("workspace AI usage route, the report", () => {
 				),
 			),
 		);
-		renderRouteAt("/w/acme/models/usage");
+		renderRouteAt("/w/acme/admin/usage");
 
 		await screen.findByText("We could not load AI usage", undefined, ROUTE_RENDER_WAIT);
 		screen.getByRole("button", { name: /retry/iu });

@@ -5,6 +5,7 @@ import type { NavigationEntry } from "./navigation-entry";
 /** What only the admins of a workspace run, under the heading Admin. */
 export function workspaceAdminEntries({
 	workspaceSlug,
+	isOwner,
 }: {
 	workspaceSlug: string;
 	isOwner: boolean;
@@ -16,9 +17,9 @@ export function workspaceAdminEntries({
 		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
 		params,
 	});
-	const integrations = linkOptions({ to: "/w/$workspaceSlug/integrations", params });
-	const models = linkOptions({ to: "/w/$workspaceSlug/models", params });
-	const settings = linkOptions({ to: "/w/$workspaceSlug/settings", params });
+	const integrations = linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params });
+	const models = linkOptions({ to: "/w/$workspaceSlug/admin/models", params });
+	const settings = linkOptions({ to: "/w/$workspaceSlug/admin/settings", params });
 	return [
 		{
 			id: "workspace-overview",
@@ -102,7 +103,7 @@ export function workspaceAdminEntries({
 				{
 					id: "workspace-ai-usage",
 					tab: "Usage and budget",
-					link: linkOptions({ to: "/w/$workspaceSlug/models/usage", params }),
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/usage", params }),
 					keywords: ["AI usage", "cost"],
 				},
 			],
@@ -117,21 +118,20 @@ export function workspaceAdminEntries({
 					link: settings,
 					keywords: ["workspace settings", "hidden people", "public activity", "delete workspace"],
 				},
-				{
-					id: "member-onboarding",
-					link: linkOptions({ to: "/w/$workspaceSlug/settings", params, hash: "first-visit" }),
-					keywords: ["first visit"],
-				},
-				{
-					id: "workspace-security",
-					tab: "Security",
-					link: linkOptions({ to: "/w/$workspaceSlug/settings/security", params }),
-					keywords: ["passkeys", "AI clients"],
-				},
+				...(isOwner
+					? [
+							{
+								id: "member-onboarding" as const,
+								tab: "Member onboarding",
+								link: linkOptions({ to: "/w/$workspaceSlug/admin/onboarding", params }),
+								keywords: ["first visit"],
+							},
+						]
+					: []),
 				{
 					id: "workspace-audit-log",
 					tab: "Audit log",
-					link: linkOptions({ to: "/w/$workspaceSlug/settings/audit", params, search: {} }),
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/audit", params, search: {} }),
 				},
 			],
 		},

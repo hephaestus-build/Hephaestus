@@ -1,11 +1,12 @@
 import {
-	PauseCircle,
-	Type,
+	Blocks,
 	CircleAlert,
 	ClipboardList,
-	Blocks,
 	Globe,
+	KeyRound,
 	LifeBuoy,
+	Plug,
+	StickyNote,
 	UserRoundX,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -15,7 +16,12 @@ import {
 	SettingsSections,
 	type SettingsSection,
 } from "@/components/patterns/page/SettingsSections";
-import { integrationDetail } from "@/lib/provider/integration-details";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import type { PanelState } from "@/lib/panel-state";
 import { rendersContent } from "@/lib/react-node";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
@@ -32,19 +38,30 @@ import {
 } from "./WorkspacePublicActivitySettings";
 
 export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
-	return <PageHeader title="Workspace settings" headingId={headingId} />;
+	return (
+		<PageHeader
+			title={PAGE_LABELS["workspace-settings"]}
+			headingId={headingId}
+			description="Manage workspace features, access, and public activity."
+		/>
+	);
 }
 
 export interface WorkspaceSettingsPageProps {
 	showSetup?: ReactNode;
+	connectionNotices?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
+	security?: ReactNode;
+	/** The connected MCP clients; absent while the instance has MCP clients turned off. */
+	mcpClients?: ReactNode;
 	workspaceSlug: string;
-	provider?: string;
 	practicesEnabled: boolean;
-	name?: ReactNode;
-	firstVisit?: ReactNode;
-	suspend?: ReactNode;
+	boardReviews: PanelState<{
+		enabled: boolean;
+		pending: boolean;
+		onChange: (enabled: boolean) => void;
+	}>;
 	publicActivity: WorkspacePublicActivitySettingsProps;
 	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
@@ -52,34 +69,18 @@ export interface WorkspaceSettingsPageProps {
 
 export function WorkspaceSettingsPage({
 	showSetup,
+	connectionNotices,
 	supportResources,
+	security,
+	mcpClients,
 	workspaceSlug,
-	provider,
 	practicesEnabled,
-	name,
-	firstVisit,
-	suspend,
+	boardReviews,
 	publicActivity,
 	hiddenPeople,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
-	const repositoryActivity = integrationDetail(provider).repositorySettings === true;
-	const canUnpublish = publicActivity.state.status === "ready" && publicActivity.state.enabled;
-	const hasHiddenPeople =
-		hiddenPeople.state.status === "ready" && hiddenPeople.state.people.length > 0;
 	const sections: SettingsSection[] = [
-		{
-			id: "workspace-name",
-			label: "Name",
-			icon: <Type aria-hidden />,
-			content: name,
-		},
-		{
-			id: "first-visit",
-			label: "First visit",
-			icon: <ClipboardList aria-hidden />,
-			content: firstVisit,
-		},
 		{
 			id: "get-started",
 			label: "Get started",
@@ -91,36 +92,70 @@ export function WorkspaceSettingsPage({
 			),
 		},
 		{
-			id: "public-activity",
-			label: "Public activity page",
-			icon: <Globe aria-hidden />,
-			content: (repositoryActivity || canUnpublish) && (
-				<WorkspacePublicActivitySettings {...publicActivity} />
-			),
-		},
-		{
 			id: "capabilities",
 			label: "Capabilities",
 			icon: <Blocks aria-hidden />,
 			content: (
 				<WorkspaceCapabilitiesSettings
 					workspaceSlug={workspaceSlug}
-					provider={provider}
 					practicesEnabled={practicesEnabled}
 				/>
 			),
 		},
 		{
+			id: "connection-notices",
+			label: "Connection notices",
+			icon: <Plug aria-hidden />,
+			content: connectionNotices,
+		},
+		{
+			id: "board-reviews",
+			label: "Board reviews",
+			icon: <StickyNote aria-hidden />,
+			content: (
+				<Section size="lg" title="Board reviews">
+					{boardReviews.status === "loading" && <Skeleton className="h-16 rounded-lg" />}
+					{boardReviews.status === "error" && (
+						<QueryErrorAlert
+							title="We could not load board review settings"
+							retrySubject="board reviews"
+							{...boardReviews}
+						/>
+					)}
+					{boardReviews.status === "ready" && (
+						<Field orientation="horizontal" className="rounded-lg border p-4">
+							<FieldContent>
+								<FieldLabel>Enable board reviews</FieldLabel>
+								<FieldDescription>
+									Members can ask for a review of a FigJam board in the Hephaestus plugin.
+								</FieldDescription>
+							</FieldContent>
+							<Switch
+								checked={boardReviews.enabled}
+								pending={boardReviews.pending}
+								data-agent-hidden
+								data-agent-confirm="Turns board reviews on or off in this workspace."
+								onCheckedChange={(enabled, details) => {
+									details.cancel();
+									boardReviews.onChange(enabled);
+								}}
+							/>
+						</Field>
+					)}
+				</Section>
+			),
+		},
+		{
+			id: "public-activity",
+			label: "Public activity page",
+			icon: <Globe aria-hidden />,
+			content: <WorkspacePublicActivitySettings {...publicActivity} />,
+		},
+		{
 			id: "hidden-people",
 			label: "Hidden people",
 			icon: <UserRoundX aria-hidden />,
-			content: (repositoryActivity || hasHiddenPeople) && (
-				<WorkspaceHiddenPeopleSettings
-					workspaceSlug={workspaceSlug}
-					provider={provider}
-					{...hiddenPeople}
-				/>
-			),
+			content: <WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />,
 		},
 		{
 			id: "support-resources",
@@ -129,10 +164,16 @@ export function WorkspaceSettingsPage({
 			content: supportResources,
 		},
 		{
-			id: "suspend",
-			label: "Suspend workspace",
-			icon: <PauseCircle aria-hidden />,
-			content: suspend,
+			id: "admin-passkeys",
+			label: "Admin passkeys",
+			icon: <KeyRound aria-hidden />,
+			content: security,
+		},
+		{
+			id: "mcp-clients",
+			label: "Connected MCP clients",
+			icon: <Plug aria-hidden />,
+			content: mcpClients,
 		},
 		{
 			id: "danger-zone",

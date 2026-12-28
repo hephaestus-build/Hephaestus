@@ -7,8 +7,6 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetups;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
@@ -43,8 +41,7 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + "..gitlab..",
         BASE_PACKAGE + "..slack..",
         BASE_PACKAGE + "..outline..",
-        BASE_PACKAGE + "..figma..",
-        BASE_PACKAGE + "..apollon.."
+        BASE_PACKAGE + "..figma.."
     };
 
     /** The adapters and the code that their provider families share: source control, chat, documents, submissions. */
@@ -121,10 +118,8 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".operations.usage..",
                     BASE_PACKAGE + ".practices..",
                     BASE_PACKAGE + ".reviews..",
-                    BASE_PACKAGE + ".workspaces.mcp..",
-                    BASE_PACKAGE + ".workspaces.review..")
-            .or(belongToAnyOf(
-                    ReviewAudience.class, ReviewCadence.class, TeamReviewSetupPractices.class, TeamReviewSetups.class));
+                    BASE_PACKAGE + ".workspaces.mcp..")
+            .or(belongToAnyOf(ReviewAudience.class, ReviewCadence.class));
 
     /** Where production Java lies: the modules, and the Java migrations beside them. */
     public static final List<Path> PRODUCTION_SOURCES =

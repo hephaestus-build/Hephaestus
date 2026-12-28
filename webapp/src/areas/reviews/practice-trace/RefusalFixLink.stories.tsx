@@ -55,9 +55,9 @@ const EXPECTED_HREFS: readonly (readonly [RefusalReason, string])[] = [
 	["PRACTICES_DISABLED", "/w/demo/admin/practices/review?section=automated-review"],
 	["FEEDBACK_MODE_OFF", "/w/demo/admin/practices/review"],
 	["NO_ACTIVE_PRACTICE", "/w/demo/admin/practices"],
-	["REVIEW_MODEL_UNBOUND", "/w/demo/models?purpose=PRACTICE_REVIEW"],
-	["MODEL_UNAVAILABLE", "/w/demo/models?purpose=PRACTICE_REVIEW"],
-	["BUDGET_EXHAUSTED", "/w/demo/models/usage"],
+	["REVIEW_MODEL_UNBOUND", "/w/demo/admin/models"],
+	["MODEL_UNAVAILABLE", "/w/demo/admin/models"],
+	["BUDGET_EXHAUSTED", "/w/demo/admin/usage"],
 ];
 
 /**
@@ -89,7 +89,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Set up a review model" })).toHaveAttribute(
 			"href",
-			"/w/demo/models?purpose=PRACTICE_REVIEW",
+			"/w/demo/admin/models",
 		);
 	},
 });

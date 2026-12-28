@@ -13,7 +13,7 @@ import {
 	replayFailedEventMutation,
 	replayInstanceFailedEventMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { FailedEvent, CursorPageDtoFailedEvent, IntegrationKind } from "@/api/types.gen";
+import type { FailedEvent, CursorPageDtoFailedEvent } from "@/api/types.gen";
 import type { FailedEventsProps } from "@/areas/connections/admin/integrations/FailedEvents";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import {
@@ -41,15 +41,12 @@ const READS_OF_FAILED_EVENTS: ReadonlySet<string> = new Set(["listFailedEvents"]
 /** Nothing tells the client that a replayed event failed again, so the list is read again after a replay. */
 const AFTER_REPLAY_POLL_MS = 15_000;
 
-export function useWorkspaceFailedEvents(
-	workspaceSlug: string,
-	provider?: IntegrationKind,
-): FailedEventsProps {
+export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsProps {
 	const queryClient = useQueryClient();
 	const workspace = { workspaceSlug };
 	const options = listFailedEventsInfiniteOptions({
 		path: workspace,
-		query: { size: PAGE_SIZE, provider },
+		query: { size: PAGE_SIZE },
 	});
 	const replays = useReplays(syncPollInterval(false));
 	const query = useInfiniteQuery({

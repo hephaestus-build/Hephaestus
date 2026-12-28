@@ -22,6 +22,7 @@ import type {
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
+	WorkspaceSetup,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
@@ -74,7 +75,6 @@ export const reviewCoverageHandler = http.get(
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
 			status: "COMPLETED",
-			contentState: "SHOWN",
 			practices: [],
 			files: [],
 			fileCount: 0,
@@ -141,10 +141,6 @@ export const handlers = [
 	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
 	// page shows no copy.
 	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
-	http.get("*/workspaces/:workspaceSlug/onboarding/settings", () =>
-		HttpResponse.json({ enabled: false, requiredConnectionIds: [], revision: 1 }),
-	),
-	http.get("*/workspaces/:workspaceSlug/onboarding/settings/links", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
@@ -170,6 +166,10 @@ export const handlers = [
 			firstReviewAvailable: true,
 			practiceUpdates: { total: 0 },
 		}),
+	),
+	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
+	http.get("*/workspaces/:workspaceSlug/setup", () =>
+		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),
 	// The account's AI choice: unanswered by default, so no story or test inherits an answer.
 	http.get("*/user/ai-choice", () =>

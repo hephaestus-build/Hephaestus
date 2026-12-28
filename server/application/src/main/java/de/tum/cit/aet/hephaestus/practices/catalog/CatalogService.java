@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -40,6 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class CatalogService {
     private final CatalogEntryRepository entries;
     private final PracticeRepository practices;
+    private final WorkspaceQueries workspaces;
     private final StoredWorkflows workflows;
     private final BundledPracticeCatalogLoader bundled;
     private final PracticeReviewDigest reviewDigest;
@@ -246,6 +248,10 @@ public class CatalogService {
                 entry.etag());
     }
 
+    public long countEligibleWorkspaces(String slug) {
+        return workspaces.countActiveTeamWorkspaces(practices.findWorkspaceIdsByCatalogSlug(slug));
+    }
+
     public CatalogPracticeReleaseDTO proposal(String slug) {
         var entry = practice(slug);
         var shipped = entry.shipped();
@@ -268,7 +274,7 @@ public class CatalogService {
                         .toList(),
                 workflows.describe(entry.effective().workflow()),
                 workflows.describe(shipped.workflow()),
-                entry.offered() ? practices.countWorkspacesByCatalogSlug(slug) : 0,
+                entry.offered() ? countEligibleWorkspaces(slug) : 0,
                 WorkflowComparison.catalog(entry.effective().workflow(), shipped.workflow()));
     }
 }
