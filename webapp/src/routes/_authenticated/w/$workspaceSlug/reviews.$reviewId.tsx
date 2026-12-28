@@ -539,6 +539,16 @@ function ReviewChanges({
 			{work}
 			{present !== undefined && (
 				<Section title="Compared with the previous review">
+					{previous !== undefined &&
+						item.kind === ITEM_KIND.document &&
+						previous.review.itemVersion != null &&
+						present.review.itemVersion != null && (
+							<p className="mb-3">
+								{previous.review.itemVersion === present.review.itemVersion
+									? "Both reviews read the same document revision."
+									: "The document changed between these reviews."}
+							</p>
+						)}
 					{previous === undefined ? (
 						<p>No earlier review is recorded here.</p>
 					) : (
@@ -586,7 +596,7 @@ function ReviewChanges({
 }
 
 function historyVersion(review: ReviewRef) {
-	const version = versionLabel(review.item, review.itemVersion);
+	const version = reviewedWorkVersion(review.item, review.itemVersion);
 	return version === undefined ? null : <span>Version {version}</span>;
 }
 
@@ -625,14 +635,8 @@ function planProgress(done: number, planned: number) {
 function reviewVersion(item: ItemRef, version: string | undefined | null) {
 	return {
 		source: item.container,
-		reviewedVersion: versionLabel(item, version),
+		reviewedVersion: reviewedWorkVersion(item, version),
 	};
-}
-
-function versionLabel(item: ItemRef, version: string | null | undefined) {
-	return item.kind === ITEM_KIND.document && version != null
-		? shortVersion(version)
-		: reviewedWorkVersion(item, version);
 }
 
 function elapsed(created: Date, completed: Date | null | undefined) {

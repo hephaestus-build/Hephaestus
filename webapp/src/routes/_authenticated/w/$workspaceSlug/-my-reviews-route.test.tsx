@@ -339,7 +339,10 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	expect(within(results).getByRole("link", { name: practice.practiceName })).not.toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: /src\/queue.ts:14/u }));
 	expect(screen.getByText("src/queue.ts · After")).not.toBeNull();
-	expect(screen.getByText(/ran past the time/u)).not.toBeNull();
+	const missing = screen
+		.getByRole("button", { name: new RegExp(second.practiceName, "u") })
+		.closest("li");
+	expect(missing?.textContent).toContain("ran past the time");
 	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
 	await screen.findByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));

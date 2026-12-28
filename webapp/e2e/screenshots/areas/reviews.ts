@@ -284,6 +284,11 @@ const completeCase = courseReviews.find(
 		entry.status === "COMPLETE" &&
 		entry.results !== null &&
 		entry.results.notMet > 0 &&
+		entry.results.met +
+			entry.results.notMet +
+			entry.results.doesNotApply +
+			entry.results.couldNotDetermine >=
+			5 &&
 		courseReviews.some(
 			(earlier) => earlier.item.id === entry.item.id && earlier.createdAt < entry.createdAt,
 		) &&
