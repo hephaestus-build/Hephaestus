@@ -214,6 +214,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void shouldStopBeforeLedgerRepairWhenTheJobIsLostDuringACommitRead() {
+        monitorRepository.delete(monitor(second));
         var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(false, old, 0);
         String sha = "a".repeat(40);

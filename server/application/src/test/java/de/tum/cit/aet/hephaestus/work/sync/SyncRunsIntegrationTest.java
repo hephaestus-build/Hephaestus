@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 
@@ -423,9 +424,17 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             SyncJobStatus stored, boolean cancelRequested, int lost, SyncJobStatus expected) throws Exception {
         long id = lostJob(0, cancelRequested);
         jdbc.update("UPDATE sync_job SET held_by = NULL, status = ? WHERE id = ?", stored.name(), id);
+        var admission = spy(requests);
+        var claiming = new CyclicBarrier(2);
+        doAnswer(call -> {
+                    claiming.await(10, TimeUnit.SECONDS);
+                    return call.callRealMethod();
+                })
+                .when(admission)
+                .holdActiveSource(workspace.getId(), connection.getId());
         var servers = List.of(
-                new Server(SyncRunsIntegrationTest::endWhenStopped),
-                new Server(SyncRunsIntegrationTest::endWhenStopped));
+                new Server(SyncRunsIntegrationTest::endWhenStopped, admission),
+                new Server(SyncRunsIntegrationTest::endWhenStopped, admission));
         var together = new CyclicBarrier(servers.size());
 
         try (var threads = Executors.newFixedThreadPool(servers.size())) {
