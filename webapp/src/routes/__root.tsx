@@ -332,7 +332,7 @@ function useGetStartedOffer(pathname: string): {
 		!isLoading &&
 		isAuthenticated &&
 		workspaceSlug !== undefined &&
-		role !== undefined &&
+		role === "MEMBER" &&
 		pathname.startsWith(`/w/${workspaceSlug}`) &&
 		!isConversationPanelExcludedRoute(pathname);
 	// The workspace layout holds this read already.
@@ -592,10 +592,19 @@ function usePageConversation() {
 	const { isAuthenticated, isLoading } = useAuth();
 	const { workspaceSlug, chromeWorkspaceSlug } = useActiveWorkspaceSlug();
 	const answers = useConversationAnswers();
+	const workspaceAdminPage = useMatches({
+		select: (matches) =>
+			matches.some(
+				({ staticData }) =>
+					staticData.workspaceAccess?.role === "ADMIN" ||
+					staticData.workspaceAccess?.role === "OWNER",
+			),
+	});
 	return isAuthenticated &&
 		!isLoading &&
 		answers &&
 		workspaceSlug === chromeWorkspaceSlug &&
+		!workspaceAdminPage &&
 		!isConversationPanelExcludedRoute(pathname)
 		? workspaceSlug
 		: undefined;

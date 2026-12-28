@@ -116,7 +116,7 @@ function derived({
 					reviewed: false,
 					adminLinks: isAdmin
 						? {
-								setupSummary: (label) => <a href="#admin-settings">{label}</a>,
+								overview: (label) => <a href="#overview">{label}</a>,
 								reviewScope: (label) => <a href="#review-scope">{label}</a>,
 							}
 						: undefined,
