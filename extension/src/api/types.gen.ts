@@ -3605,11 +3605,17 @@ export type HomeFeedbackList = {
 	unavailable: Array<HomeWorkspace>;
 };
 
+export type HomeFeedbackPattern = {
+	cleanCount: number;
+	cleanNeeded: number;
+};
+
 export type HomeFeedbackPreview = {
 	headline: string;
 	id: string;
 	isNew: boolean;
 	open: boolean;
+	pattern?: HomeFeedbackPattern;
 	practice: string;
 	practiceSlug: string;
 	preparedAt: string;

@@ -1847,11 +1847,23 @@ export const zHomeActivity = z.object({
 	hasNew: z.boolean(),
 });
 
+export const zHomeFeedbackPattern = z.object({
+	cleanCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	cleanNeeded: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
 export const zHomeFeedbackPreview = z.object({
 	headline: z.string(),
 	id: z.uuid(),
 	isNew: z.boolean(),
 	open: z.boolean(),
+	pattern: zHomeFeedbackPattern.optional(),
 	practice: z.string(),
 	practiceSlug: z.string(),
 	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

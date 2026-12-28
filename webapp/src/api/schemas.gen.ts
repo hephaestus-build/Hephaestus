@@ -7038,6 +7038,21 @@ export const HomeFeedbackListSchema = {
 	required: ["feedback", "unavailable"],
 } as const;
 
+export const HomeFeedbackPatternSchema = {
+	type: "object",
+	properties: {
+		cleanCount: {
+			type: "integer",
+			format: "int32",
+		},
+		cleanNeeded: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["cleanCount", "cleanNeeded"],
+} as const;
+
 export const HomeFeedbackPreviewSchema = {
 	type: "object",
 	properties: {
@@ -7053,6 +7068,9 @@ export const HomeFeedbackPreviewSchema = {
 		},
 		open: {
 			type: "boolean",
+		},
+		pattern: {
+			$ref: "#/components/schemas/HomeFeedbackPattern",
 		},
 		practice: {
 			type: "string",

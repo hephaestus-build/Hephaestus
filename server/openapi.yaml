@@ -31529,6 +31529,18 @@ components:
       required:
       - feedback
       - unavailable
+    HomeFeedbackPattern:
+      type: object
+      properties:
+        cleanCount:
+          type: integer
+          format: int32
+        cleanNeeded:
+          type: integer
+          format: int32
+      required:
+      - cleanCount
+      - cleanNeeded
     HomeFeedbackPreview:
       type: object
       properties:
@@ -31541,6 +31553,8 @@ components:
           type: boolean
         open:
           type: boolean
+        pattern:
+          $ref: "#/components/schemas/HomeFeedbackPattern"
         practice:
           type: string
         practiceSlug:
