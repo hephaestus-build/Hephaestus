@@ -6125,9 +6125,14 @@ export const FeedbackResponseRequestSchema = {
 	type: "object",
 	description: "The complete response to delivered feedback",
 	properties: {
+		adminsMayRead: {
+			type: "boolean",
+			description:
+				"Whether the page told the person that the workspace admins can read this response. Without it, admins do not see the response.",
+		},
 		comment: {
 			type: "string",
-			description: "Optional note. Only the recipient reads it, a disagreement's included.",
+			description: "Optional note",
 			maxLength: 2000,
 			minLength: 0,
 		},
@@ -18561,6 +18566,20 @@ export const ReviewFeedbackDetailSchema = {
 			type: ["string", "null"],
 			format: "uuid",
 		},
+		response: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackResponse",
+					description:
+						"The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it",
+		},
 		resultCount: {
 			type: "integer",
 			format: "int32",
@@ -18616,6 +18635,7 @@ export const ReviewFeedbackDetailSchema = {
 		"markedComment",
 		"person",
 		"replacesId",
+		"response",
 		"resultCount",
 		"reviewId",
 		"sends",
@@ -23656,12 +23676,7 @@ export const TeamProjectSchema = {
 export const TeamProjectDisclosureSchema = {
 	type: "string",
 	description: "A fact that the page states before and after a person joins a team project",
-	enum: [
-		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
-		"TEAM_HISTORY_IS_SHARED",
-		"TEAM_AI_RULE",
-		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
-	],
+	enum: ["JOINING_MAKES_YOU_A_WORKSPACE_MEMBER", "TEAM_HISTORY_IS_SHARED", "TEAM_AI_RULE"],
 } as const;
 
 export const TeamProjectJoinSchema = {

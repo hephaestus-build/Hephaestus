@@ -3069,7 +3069,11 @@ export type FeedbackResponse = {
  */
 export type FeedbackResponseRequest = {
 	/**
-	 * Optional note. Only the recipient reads it, a disagreement's included.
+	 * Whether the page told the person that the workspace admins can read this response. Without it, admins do not see the response.
+	 */
+	adminsMayRead?: boolean;
+	/**
+	 * Optional note
 	 */
 	comment?: string;
 	/**
@@ -8828,6 +8832,10 @@ export type ReviewFeedbackDetail = {
 	 */
 	person: ReviewPerson | null;
 	replacesId: string | null;
+	/**
+	 * The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it
+	 */
+	response: FeedbackResponse | null;
 	resultCount: number;
 	reviewId: string;
 	sends: Array<FeedbackSend>;
@@ -10909,8 +10917,7 @@ export type TeamProject = {
 export type TeamProjectDisclosure =
 	| "JOINING_MAKES_YOU_A_WORKSPACE_MEMBER"
 	| "TEAM_HISTORY_IS_SHARED"
-	| "TEAM_AI_RULE"
-	| "PERSONAL_CONVERSATIONS_STAY_PRIVATE";
+	| "TEAM_AI_RULE";
 
 /**
  * The team project that the person is a member of now, and what that means

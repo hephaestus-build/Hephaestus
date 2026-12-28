@@ -12,12 +12,7 @@ const team: TeamProjectJoinView = {
 	teamId: "c1000000-0000-4000-8000-000000000001",
 	name: "Team Lighthouse",
 	workspace: { name: "Practice Lab", slug: "practice-lab" },
-	disclosures: [
-		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
-		"TEAM_HISTORY_IS_SHARED",
-		"TEAM_AI_RULE",
-		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
-	],
+	disclosures: ["JOINING_MAKES_YOU_A_WORKSPACE_MEMBER", "TEAM_HISTORY_IS_SHARED", "TEAM_AI_RULE"],
 };
 
 /** A parent that answers Join the way a route does: the outcome replaces the preview, and its button with it. */
@@ -51,9 +46,6 @@ export const Preview = meta.story({
 		await expect(canvas.getByText(/also join this workspace/u)).toBeVisible();
 		await expect(canvas.getByText(/The workspace chooses the AI/u)).toBeVisible();
 		await expect(canvas.getByText(/personal AI settings do not apply/u)).toBeVisible();
-		await expect(
-			canvas.getByText(/personal conversations with Hephaestus stay private/u),
-		).toBeVisible();
 		await expect(canvas.getByText(/stay with the team, except for your notes/u)).toBeVisible();
 		// Only the person presses Join, so a browser assistant says what it does (ADR 0170 decision 3).
 		await expect(canvas.getByRole("button", { name: "Join team project" })).toHaveAttribute(

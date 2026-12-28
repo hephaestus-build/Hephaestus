@@ -433,11 +433,7 @@ export const accountHandlers = [
 			teamId: TEAM_PROJECT_ID,
 			name: "Team Lighthouse",
 			workspace: { name: "Acme", slug: WORKSPACE },
-			disclosures: [
-				"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
-				"TEAM_HISTORY_IS_SHARED",
-				"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
-			],
+			disclosures: ["JOINING_MAKES_YOU_A_WORKSPACE_MEMBER", "TEAM_HISTORY_IS_SHARED"],
 		} satisfies TeamProjectJoinPreview),
 	),
 	http.get(`*/user/host-pairings/${PAIRING_REQUEST}`, () =>

@@ -1531,6 +1531,7 @@ export const zFeedbackResponse = z.object({
  * The complete response to delivered feedback
  */
 export const zFeedbackResponseRequest = z.object({
+	adminsMayRead: z.boolean().optional(),
 	comment: z.string().min(0).max(2000).optional(),
 	removeComment: z.boolean().optional(),
 	resolution: zFeedbackResolution.optional(),
@@ -7461,7 +7462,6 @@ export const zTeamProjectDisclosure = z.enum([
 	"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 	"TEAM_HISTORY_IS_SHARED",
 	"TEAM_AI_RULE",
-	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 ]);
 
 /**
@@ -8141,6 +8141,7 @@ export const zReviewFeedbackDetail = z.object({
 	markedComment: zMarkedCommentState.nullable(),
 	person: zReviewPerson.nullable(),
 	replacesId: z.uuid().nullable(),
+	response: zFeedbackResponse.nullable(),
 	resultCount: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })

@@ -60,7 +60,6 @@ const DISCLOSURES: Record<TeamProjectDisclosure, string> = {
 		"You can read the team’s full history, including work from before you joined.",
 	TEAM_AI_RULE:
 		"The workspace chooses the AI that reviews the team’s work. Your personal AI settings do not apply.",
-	PERSONAL_CONVERSATIONS_STAY_PRIVATE: "Your personal conversations with Hephaestus stay private.",
 };
 
 /**

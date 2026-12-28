@@ -54,15 +54,12 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String LINK = "/workspaces/{slug}/admin/team-projects/{team}/join-link";
     private static final String JOIN = "/team-project-joins/{slug}";
     private static final String TOKEN = "[A-Za-z0-9_-]{43}";
-    private static final List<TeamProjectDisclosure> TEAM_FACTS = List.of(
-            TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED,
-            TeamProjectDisclosure.TEAM_AI_RULE,
-            TeamProjectDisclosure.PERSONAL_CONVERSATIONS_STAY_PRIVATE);
+    private static final List<TeamProjectDisclosure> TEAM_FACTS =
+            List.of(TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED, TeamProjectDisclosure.TEAM_AI_RULE);
     private static final List<TeamProjectDisclosure> NEW_MEMBER_FACTS = List.of(
             TeamProjectDisclosure.JOINING_MAKES_YOU_A_WORKSPACE_MEMBER,
             TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED,
-            TeamProjectDisclosure.TEAM_AI_RULE,
-            TeamProjectDisclosure.PERSONAL_CONVERSATIONS_STAY_PRIVATE);
+            TeamProjectDisclosure.TEAM_AI_RULE);
 
     @Autowired
     private WebTestClient client;

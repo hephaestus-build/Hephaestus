@@ -37,11 +37,7 @@ const team = {
 	teamId: "6f1c2a40-7d1e-4b6a-9a51-3c2d1e0f9a8b",
 	name: "Team Lighthouse",
 	workspace: { name: "Acme Lab", slug: "acme" },
-	disclosures: [
-		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
-		"TEAM_HISTORY_IS_SHARED",
-		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
-	],
+	disclosures: ["JOINING_MAKES_YOU_A_WORKSPACE_MEMBER", "TEAM_HISTORY_IS_SHARED"],
 };
 
 const joined = () => HttpResponse.json({ ...team, joinedAt: "2026-12-03T10:00:00Z" });

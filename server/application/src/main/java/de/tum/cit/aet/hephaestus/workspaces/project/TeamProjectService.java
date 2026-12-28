@@ -49,10 +49,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class TeamProjectService {
 
     /** What joining a team means for every person, in the order the page states it. */
-    private static final List<TeamProjectDisclosure> TEAM_DISCLOSURES = List.of(
-            TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED,
-            TeamProjectDisclosure.TEAM_AI_RULE,
-            TeamProjectDisclosure.PERSONAL_CONVERSATIONS_STAY_PRIVATE);
+    private static final List<TeamProjectDisclosure> TEAM_DISCLOSURES =
+            List.of(TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED, TeamProjectDisclosure.TEAM_AI_RULE);
 
     private static final SecureRandom RANDOM = new SecureRandom();
     /**
