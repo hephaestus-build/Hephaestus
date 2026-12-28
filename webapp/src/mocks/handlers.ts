@@ -166,7 +166,9 @@ export const handlers = [
 			commentDeliveryFailed: false,
 			practicesChosen: true,
 			firstReviewAvailable: true,
-			pendingPracticeUpdates: 0,
+			practiceUpdates: { total: 0 },
+			reviewActivity: { total: 0 },
+			feedbackSent: 0,
 		}),
 	),
 	// The account's AI choice: unanswered by default, so no story or test inherits an answer.

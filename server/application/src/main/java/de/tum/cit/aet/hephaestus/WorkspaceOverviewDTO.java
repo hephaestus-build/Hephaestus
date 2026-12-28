@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService.MeasuredSpend;
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
 import java.time.Instant;
@@ -18,7 +19,15 @@ public record WorkspaceOverviewDTO(
         @Nullable Boolean commentDeliveryFailed,
         @Nullable Boolean practicesChosen,
         @Nullable Boolean firstReviewAvailable,
-        @Nullable Long pendingPracticeUpdates) {
+        @Nullable OverviewPracticeUpdates practiceUpdates,
+        @Nullable OverviewReviewActivity reviewActivity,
+        @Nullable Long feedbackSent) {
+
+    public record OverviewReviewActivity(
+            long total, @Nullable Instant latest) {}
+
+    public record OverviewPracticeUpdates(
+            int total, @Nullable String name) {}
 
     public record OverviewReviewState(
             boolean automatic,
@@ -43,7 +52,9 @@ public record WorkspaceOverviewDTO(
             boolean budgetReached,
             boolean unpricedUsage,
             boolean reviewUnavailable,
-            boolean chatUnavailable) {}
+            boolean chatUnavailable,
+            @Nullable String reviewModel,
+            @Nullable MeasuredSpend budget) {}
 
     public record OverviewIntegrationState(
             @NonNull List<IntegrationKind> connected,

@@ -18,13 +18,17 @@ const healthy = {
 		unpricedUsage: false,
 		reviewUnavailable: false,
 		chatUnavailable: false,
+		reviewModel: "GPT-4o mini",
+		budget: { spentUsd: 41, budgetUsd: 100 },
 	},
 	integrations: { connected: ["GITHUB", "SLACK"], faults: [] },
 	silentMode: false,
 	commentDeliveryFailed: false,
 	practicesChosen: true,
 	firstReviewAvailable: true,
-	pendingPracticeUpdates: 0,
+	practiceUpdates: { total: 0 },
+	reviewActivity: { total: 39, latest: new Date("2026-10-20T07:30:00Z") },
+	feedbackSent: 12,
 } satisfies WorkspaceOverview;
 
 const meta = preview.meta({
@@ -37,6 +41,10 @@ const meta = preview.meta({
 export const AllWell = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: /Reviews.*39 in the last 30 days/u }),
+		).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /AI models.*GPT-4o mini/u })).toBeVisible();
 	},
 });
 
@@ -79,7 +87,7 @@ export const SilentMode = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
 		await expect(
-			canvas.getByText("Server silent mode holds back feedback outside Hephaestus"),
+			canvas.getByText(/Server silent mode holds back feedback outside Hephaestus/u),
 		).toBeVisible();
 	},
 });
@@ -99,18 +107,20 @@ export const ThreeFaults = meta.story({
 							tool: "SLACK",
 							cause: "CREDENTIAL_REFUSED",
 							action: "RECONNECT",
-							openedAt: healthy.checkedAt,
+							openedAt: new Date("2026-10-19T09:30:00Z"),
 						},
 					],
 				},
-				pendingPracticeUpdates: 2,
+				practiceUpdates: { total: 1, name: "Describe what changed and why" },
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Assigned review and chat models are unavailable")).toBeVisible();
 		await expect(canvas.getByText("An assigned chat model is unavailable")).toBeVisible();
-		await expect(canvas.getByText("An assigned review model is unavailable")).toBeVisible();
+		await expect(canvas.getByText(/An assigned review model is unavailable/u)).toBeVisible();
+		await expect(canvas.getByText("GitHub works · Slack refused access")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Review update" })).toBeVisible();
 		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 	},
 });
@@ -142,9 +152,16 @@ export const SetupStepTwo = meta.story({
 			overview: {
 				...healthy,
 				reviews: { ...healthy.reviews, automatic: false, onRequest: false },
-				models: { ...healthy.models, reviewReady: false },
+				models: {
+					...healthy.models,
+					reviewReady: false,
+					reviewModel: undefined,
+					budget: undefined,
+				},
 				practicesChosen: false,
 				firstReviewAvailable: false,
+				reviewActivity: { total: 0 },
+				feedbackSent: 0,
 			},
 		},
 		onHideSetup: fn(),
