@@ -719,6 +719,30 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(0);
     }
 
+    @Test
+    @WithAdminUser
+    void shouldWithholdCountsWhenTheSamePeopleReceiveAndMissFeedback() {
+        for (int member = 0; member < 5; member++) {
+            var accountId = anotherMember("Learner " + member);
+            privatePiece(accountId, FeedbackState.DELIVERED);
+            privatePiece(accountId, FeedbackState.WITHHELD);
+        }
+
+        client.get()
+                .uri(route() + "/delivery-summary")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.current.stages[0].pieces")
+                .isEqualTo(10)
+                .jsonPath("$.current.stages[1].pieces")
+                .doesNotExist()
+                .jsonPath("$.current.stages[2].pieces")
+                .doesNotExist();
+    }
+
     private Feedback privatePiece(long accountId, FeedbackState state) {
         var lastWeek = clock.instant()
                 .atOffset(ZoneOffset.UTC)

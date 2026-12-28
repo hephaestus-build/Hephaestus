@@ -119,7 +119,9 @@ public class FeedbackReadService {
         // Keep the entire private split out if any reason could point to a small group of recipients.
         var breakdown = shownPrivateStage(stages.get(MentoringFeedbackPeriod.Stage.WITHHELD.name())) == null
                         || reasons.size() < 2
-                        || reasons.stream().anyMatch(row -> !SmallCounts.enough(row.getRecipients()))
+                        || reasons.stream()
+                                .anyMatch(row -> !SmallCounts.enough(row.getRecipients())
+                                        || !SmallCounts.enough(row.getOthers()))
                 ? List.<ReasonCountDTO>of()
                 : reasons.stream()
                         .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))

@@ -180,31 +180,40 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
     String PRIVATE_FEEDBACK_PERIOD = """
         f.workspace_id = :workspaceId AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')
-          AND f.created_at >= :from AND f.created_at < :to
+          AND f.created_at >= :from AND f.created_at < :to AND f.person_account_id IS NOT NULL
         """;
 
     @Query(value = """
-        SELECT stage, COUNT(*) FILTER (WHERE reached) AS pieces,
-               COUNT(DISTINCT f.person_account_id) FILTER (WHERE reached) AS recipients,
-               COUNT(DISTINCT f.person_account_id) FILTER (WHERE NOT reached) AS others
-        FROM feedback f
-        CROSS JOIN LATERAL (VALUES
-          ('PREPARED', true),
-          ('SENT', f.delivered_at IS NOT NULL AND f.delivered_at < :to),
-          ('WITHHELD', f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED'))
-        ) stages(stage, reached)
-        WHERE\s""" + PRIVATE_FEEDBACK_PERIOD + """
+        WITH people AS (
+          SELECT stage, f.person_account_id, COUNT(*) FILTER (WHERE reached) AS pieces
+          FROM feedback f
+          CROSS JOIN LATERAL (VALUES
+            ('PREPARED', true),
+            ('SENT', f.delivered_at IS NOT NULL AND f.delivered_at < :to),
+            ('WITHHELD', f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED'))
+          ) stages(stage, reached)
+          WHERE\s""" + PRIVATE_FEEDBACK_PERIOD + """
+          GROUP BY stage, f.person_account_id
+        )
+        SELECT stage, CAST(SUM(pieces) AS bigint) AS pieces,
+               COUNT(*) FILTER (WHERE pieces > 0) AS recipients,
+               COUNT(*) FILTER (WHERE pieces = 0) AS others
+        FROM people
         GROUP BY stage
         """, nativeQuery = true)
     List<PrivateStage> privateFeedbackStages(
             @Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
     @Query(value = """
-        SELECT COALESCE(f.stop_reason, f.state) AS reason,
-               COUNT(*) AS count, COUNT(DISTINCT f.person_account_id) AS recipients
-        FROM feedback f
-        WHERE\s""" + PRIVATE_FEEDBACK_PERIOD + """
-          AND f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED')
+        WITH withheld AS (
+          SELECT COALESCE(f.stop_reason, f.state) AS reason, f.person_account_id
+          FROM feedback f
+          WHERE\s""" + PRIVATE_FEEDBACK_PERIOD + """
+            AND f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED')
+        )
+        SELECT reason, COUNT(*) AS count, COUNT(DISTINCT person_account_id) AS recipients,
+               (SELECT COUNT(DISTINCT person_account_id) FROM withheld) - COUNT(DISTINCT person_account_id) AS others
+        FROM withheld
         GROUP BY reason
         ORDER BY count DESC, reason
         """, nativeQuery = true)
@@ -223,6 +232,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
     interface PrivateReason extends CountRow {
         long getRecipients();
+
+        long getOthers();
     }
 
     String WORK_COMMENTS = LOCATED + """

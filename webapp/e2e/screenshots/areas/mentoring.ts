@@ -171,7 +171,8 @@ function privatePeriod(
 		reached: (item: (typeof pieces)[number]) => boolean,
 	) => {
 		const matches = pieces.filter(reached);
-		const others = pieces.filter((item) => !reached(item));
+		const reachedPeople = new Set(matches.map(({ reviewId }) => recipients.get(reviewId)));
+		const others = pieces.filter(({ reviewId }) => !reachedPeople.has(recipients.get(reviewId)));
 		return {
 			stage: name,
 			pieces:
