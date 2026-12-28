@@ -16,6 +16,7 @@ export interface OutcomeStripSlot {
 	count: number;
 	missing?: number;
 	link?: ReactElement;
+	color?: string;
 }
 
 interface OutcomeLegendProps {
@@ -48,7 +49,7 @@ export function OutcomeLegend({ slots, label, quiet, className }: OutcomeLegendP
 				className,
 			)}
 		>
-			{shown.map(({ key, def, label: slotLabel, count, missing = 0, link }) => {
+			{shown.map(({ key, def, label: slotLabel, count, missing = 0, link, color }) => {
 				const Icon = def.icon;
 				const name = slotLabel ?? def.label.toLowerCase();
 				const amount = sumText({ count, missing });
@@ -64,9 +65,11 @@ export function OutcomeLegend({ slots, label, quiet, className }: OutcomeLegendP
 					<li key={key} className="inline-flex items-center gap-1.5">
 						<Icon
 							aria-hidden
+							style={{ "--outcome-color": color }}
 							className={cn(
 								"shrink-0",
 								quiet === true ? "text-muted-foreground" : statusToneClass(def.badgeVariant),
+								quiet !== true && color !== undefined && "text-(--outcome-color)",
 							)}
 						/>
 						{link !== undefined && !unnumbered ? (
@@ -99,12 +102,15 @@ export function OutcomeStrip({ slots, label, afterLegend }: OutcomeStripProps) {
 					aria-hidden
 					className="flex h-2 gap-0.5 overflow-hidden rounded-full border border-border"
 				>
-					{segments.map(({ key, count, def }) => (
+					{segments.map(({ key, count, def, color }) => (
 						<span
 							key={key}
 							data-slot="outcome-segment"
-							className={cn("min-w-0 grow-(--outcome-count) basis-0", fill[def.badgeVariant])}
-							style={{ "--outcome-count": count }}
+							className={cn(
+								"min-w-0 grow-(--outcome-count) basis-0",
+								color === undefined ? fill[def.badgeVariant] : "bg-(--outcome-color)",
+							)}
+							style={{ "--outcome-count": count, "--outcome-color": color }}
 						/>
 					))}
 				</div>

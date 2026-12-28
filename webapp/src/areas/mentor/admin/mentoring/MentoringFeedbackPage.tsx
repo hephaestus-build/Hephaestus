@@ -1,4 +1,4 @@
-import { MessageSquareIcon } from "lucide-react";
+import { MessageSquareIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import type {
@@ -22,7 +22,6 @@ import { FeedbackSendingStatus } from "@/components/practice-vocabulary/Feedback
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Item,
 	ItemActions,
@@ -67,6 +66,7 @@ interface MentoringFeedbackPageProps {
 	pending: boolean;
 	onSetSending: (status: FeedbackSettings["deliveryStatus"]) => void;
 	summary: PanelState<{ summary: MentoringDeliverySummary }>;
+	connectionFailures?: { id: string; title: string; openedAt: Date; repair: ReactNode }[];
 	comments: PagedListState<MentoringComment>;
 	deliveryAvailable?: boolean;
 	failedOnly: boolean;
@@ -76,6 +76,8 @@ interface MentoringFeedbackPageProps {
 	rowTitle: (row: MentoringComment) => ReactNode;
 	rowStatus: (row: MentoringComment) => ReactNode;
 }
+
+const NO_CONNECTION_FAILURES: NonNullable<MentoringFeedbackPageProps["connectionFailures"]> = [];
 
 export function MentoringFeedbackPage({
 	sending,
@@ -95,6 +97,7 @@ export function MentoringFeedbackPage({
 	pending,
 	onSetSending,
 	summary,
+	connectionFailures = NO_CONNECTION_FAILURES,
 	comments,
 	deliveryAvailable = true,
 	failedOnly,
@@ -111,11 +114,6 @@ export function MentoringFeedbackPage({
 	return (
 		<PageLayout>
 			<PageHeader title="Mentoring" />
-			{deliveryAvailable && Boolean(history) && (
-				<p className="text-sm">
-					<InlineLink href="#feedback-history">Feedback history and filters</InlineLink>
-				</p>
-			)}
 			{publicDelivery || privateDelivery ? (
 				<WorkspaceSending
 					sending={sending}
@@ -129,8 +127,12 @@ export function MentoringFeedbackPage({
 			) : (
 				<Section title="Feedback in this workspace">{workLimits}</Section>
 			)}
-			{deliveryAvailable && publicDelivery && (
-				<OpenDeliveryFailures summary={summary} repairFor={repairFor} />
+			{deliveryAvailable && (publicDelivery || connectionFailures.length > 0) && (
+				<OpenDeliveryFailures
+					summary={summary}
+					repairFor={repairFor}
+					connectionFailures={connectionFailures}
+				/>
 			)}
 			{deliveryAvailable && activity}
 			{deliveryAvailable && deliveryBreakdown}
@@ -141,6 +143,13 @@ export function MentoringFeedbackPage({
 				<Section
 					title="Comments on the work"
 					id="comments-on-the-work"
+					actions={
+						deliveryAvailable && Boolean(history) ? (
+							<Button variant="outline" size="sm" render={<a href="#feedback-history" />}>
+								Feedback history and filters
+							</Button>
+						) : undefined
+					}
 					description={
 						deliveryAvailable
 							? undefined
@@ -308,11 +317,11 @@ function WorkspaceSending({
 function OpenDeliveryFailures({
 	summary,
 	repairFor,
-}: Pick<MentoringFeedbackPageProps, "summary" | "repairFor">) {
-	if (
-		summary.status === "loading" ||
-		(summary.status === "ready" && summary.summary.openFailures.length === 0)
-	) {
+	connectionFailures = NO_CONNECTION_FAILURES,
+}: Pick<MentoringFeedbackPageProps, "summary" | "repairFor" | "connectionFailures">) {
+	const failures = summary.status === "ready" ? summary.summary.openFailures : [];
+	const hasFailures = failures.length > 0 || connectionFailures.length > 0;
+	if (!hasFailures && summary.status !== "error") {
 		return null;
 	}
 	return (
@@ -320,9 +329,9 @@ function OpenDeliveryFailures({
 			{summary.status === "error" && (
 				<QueryErrorAlert title="We could not load delivery counts" {...summary} />
 			)}
-			{summary.status === "ready" && (
+			{hasFailures && (
 				<ItemGroup variant="outline" aria-label="Delivery problems">
-					{summary.summary.openFailures.map((cause) => (
+					{failures.map((cause) => (
 						<Item key={cause.reason} variant="row" role="listitem">
 							<ItemContent>
 								<ItemTitle>{cause.description}</ItemTitle>
@@ -332,6 +341,20 @@ function OpenDeliveryFailures({
 								</ItemDescription>
 							</ItemContent>
 							<ItemActions>{repairFor(cause.reason)}</ItemActions>
+						</Item>
+					))}
+					{connectionFailures.map(({ id, title, openedAt, repair }) => (
+						<Item key={id} id={id} variant="row" role="listitem" className="scroll-mt-24">
+							<ItemMedia variant="icon">
+								<TriangleAlertIcon aria-hidden />
+							</ItemMedia>
+							<ItemContent>
+								<ItemTitle>{title}</ItemTitle>
+								<ItemDescription>
+									First seen <RelativeTime value={openedAt} />
+								</ItemDescription>
+							</ItemContent>
+							<ItemActions>{repair}</ItemActions>
 						</Item>
 					))}
 				</ItemGroup>

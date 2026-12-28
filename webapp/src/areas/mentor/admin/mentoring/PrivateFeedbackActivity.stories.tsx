@@ -1,4 +1,4 @@
-import { expect, within } from "storybook/test";
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { daysBefore } from "@/stories/story-clock";
@@ -23,12 +23,9 @@ const meta = preview.meta({
 
 export const LatestCompleteWeek = meta.story({
 	play: async ({ canvas }) => {
-		const table = within(
-			canvas.getByRole("table", { name: "Private feedback in the last complete week" }),
-		);
-		const sent = within(table.getByRole("row", { name: /Sent 14/u }));
-		await expect(sent.getByRole("cell", { name: "14" })).toBeVisible();
-		await expect(table.queryByRole("row", { name: /^Withheld or failed/u })).toBeNull();
+		await expect(
+			canvas.getByText("Hephaestus prepared 21 and sent 14 pieces of private feedback."),
+		).toBeVisible();
 		await expect(
 			canvas.getByText("Some counts are withheld to protect small groups."),
 		).toBeVisible();

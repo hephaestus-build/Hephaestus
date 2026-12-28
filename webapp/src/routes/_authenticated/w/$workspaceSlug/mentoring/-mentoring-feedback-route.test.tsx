@@ -106,7 +106,7 @@ it("stops and starts new feedback while delivery counts stay available", async (
 		['"3"', "PAUSED"],
 		['"4"', "ACTIVE"],
 	]);
-	await screen.findByRole("table", { name: "Private feedback in the last complete week" });
+	await screen.findByText("Hephaestus sent 5 pieces of private feedback.");
 });
 
 it("replaces a saved legacy default and saves the workspace's copy choice with its ETag", async () => {
@@ -178,40 +178,52 @@ it("opens failed comments from a delivery link", async () => {
 	);
 });
 
-it("links a fault on its actual day to the connection details", async () => {
-	serveFeedback();
-	server.use(
-		http.get(`${api}/overview`, () =>
-			HttpResponse.json({
-				checkedAt: "2026-10-20T14:00:00Z",
-				integrations: {
-					connected: ["SLACK"],
-					faults: [
-						{ tool: "SLACK", cause: "CREDENTIAL_REFUSED", openedAt: "2026-10-20T09:30:00Z" },
-					],
-				},
-			}),
-		),
-	);
-	renderRouteAt(page);
+it.each([
+	["19", ["#mentoring-fault-slack-credential_refused"]],
+	["20", []],
+])(
+	"shows the connection in Open delivery failures when it opened on the %s Oct",
+	async (day, marks) => {
+		serveFeedback();
+		server.use(
+			http.get(`${api}/overview`, () =>
+				HttpResponse.json({
+					checkedAt: "2026-10-20T14:00:00Z",
+					integrations: {
+						connected: ["SLACK"],
+						faults: [
+							{
+								tool: "SLACK",
+								cause: "CREDENTIAL_REFUSED",
+								action: "RECONNECT",
+								openedAt: `2026-10-${day}T09:30:00Z`,
+							},
+						],
+					},
+				}),
+			),
+		);
+		renderRouteAt(page);
 
-	const markers = await screen.findByRole(
-		"list",
-		{
-			name: "Connection faults outside the week shown",
-		},
-		ROUTE_RENDER_WAIT,
-	);
-	expect(markers.textContent).toContain("20 Oct");
-	const marker = within(markers).getByRole("link", { name: "Slack refused access" });
-	const href = marker.getAttribute("href");
-	assert(href !== null);
-	const target = document.getElementById(href.slice(1));
-	assert(target);
-	expect(within(target).getByRole("link").getAttribute("href")).toBe(
-		"/w/acme/admin/integrations/slack",
-	);
-});
+		const failures = await screen.findByRole(
+			"region",
+			{ name: "Open delivery failures" },
+			ROUTE_RENDER_WAIT,
+		);
+		const repair = await within(failures).findByRole("link", { name: "Open Slack connection" });
+		expect(repair.getAttribute("href")).toBe("/w/acme/admin/integrations/slack");
+		const activity = await screen.findByRole(
+			"table",
+			{ name: "Daily reviews, results and posted comments" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(
+			within(activity)
+				.queryAllByRole("link", { name: "Slack refused access" })
+				.map((link) => link.getAttribute("href")),
+		).toStrictEqual(marks);
+	},
+);
 
 it("opens the posted comments for the day selected in the activity table", async () => {
 	const commentRequests = serveFeedback();

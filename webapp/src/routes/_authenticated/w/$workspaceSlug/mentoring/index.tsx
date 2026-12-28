@@ -12,7 +12,7 @@ import {
 	listPracticesOptions,
 	listMentoringCommentsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { Practice, PracticeDefinitionOptions } from "@/api/types.gen";
+import type { Practice, PracticeDefinitionOptions, WorkspaceNotice } from "@/api/types.gen";
 import { MentoringFeedbackPage } from "@/areas/mentor/admin/mentoring/MentoringFeedbackPage";
 import { useFeedbackSettingsMutation } from "@/areas/practices/hooks/use-feedback-settings";
 import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
@@ -35,6 +35,7 @@ import { itemKindIcon, itemKindLabel, ITEM_KIND } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
+import { connectionNoticeTitle } from "@/lib/provider/connection-notice-title";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -46,7 +47,7 @@ import { PracticeReviewDrawer } from "@/routes/_authenticated/w/$workspaceSlug/a
 import { CommentDetails } from "./-CommentDetails";
 import { DeliveryBreakdown } from "./-DeliveryBreakdown";
 import { FeedbackHistory } from "./-FeedbackHistory";
-import { MentoringActivity } from "./-MentoringActivity";
+import { connectionId, MentoringActivity } from "./-MentoringActivity";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring/")({
 	head: workspaceAdminHead(PAGE_LABELS["sent-feedback"]),
@@ -114,6 +115,7 @@ function FeedbackRoute() {
 	const hasPublicHistory = (comments.data?.pages[0]?.totalElements ?? 0) > 0;
 	const showPublicDelivery = canPost || hasPublicHistory;
 	const connected = overview.data?.integrations?.connected ?? [];
+	const faults = overview.data?.integrations?.faults ?? [];
 	const commentProviders = new Set(
 		commentKinds
 			.flatMap(({ events }) => events.flatMap(({ raisedBy }) => raisedBy))
@@ -243,6 +245,7 @@ function FeedbackRoute() {
 							workspaceSlug={workspaceSlug}
 							summary={summary.data}
 							publicDelivery={showPublicDelivery}
+							faults={faults}
 						/>
 					)
 				}
@@ -266,6 +269,7 @@ function FeedbackRoute() {
 				}}
 				deliveryAvailable={readDelivery}
 				summary={panelState(summary, (data) => ({ status: "ready" as const, summary: data }))}
+				connectionFailures={openConnectionFailures(workspaceSlug, faults)}
 				comments={pagedListState(comments, (row) => row.id, paused)}
 				failedOnly={failed === true}
 				onChooseFailed={(show) => {
@@ -325,6 +329,39 @@ function FeedbackRoute() {
 			)}
 		</>
 	);
+}
+
+function openConnectionFailures(workspaceSlug: string, faults: WorkspaceNotice[]) {
+	return faults
+		.filter(({ closedAt }) => closedAt === undefined)
+		.map((fault) => ({
+			id: connectionId(fault),
+			title: connectionNoticeTitle(fault),
+			openedAt: fault.openedAt,
+			repair: (
+				<InlineLink render={<Link to={connectionRoute(fault.tool)} params={{ workspaceSlug }} />}>
+					Open {getProviderLabel(fault.tool)} connection
+				</InlineLink>
+			),
+		}));
+}
+
+function connectionRoute(tool: string) {
+	switch (tool) {
+		case "SLACK": {
+			return "/w/$workspaceSlug/admin/integrations/slack";
+		}
+		case "OUTLINE": {
+			return "/w/$workspaceSlug/admin/integrations/outline";
+		}
+		case "GITHUB":
+		case "GITLAB": {
+			return "/w/$workspaceSlug/admin/integrations/scm";
+		}
+		default: {
+			return "/w/$workspaceSlug/admin/integrations";
+		}
+	}
 }
 
 function WorkDestinations({ kinds }: { kinds: PracticeDefinitionOptions["itemTypes"] }) {

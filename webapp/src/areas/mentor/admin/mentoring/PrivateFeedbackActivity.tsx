@@ -1,5 +1,3 @@
-import type { CSSProperties } from "react";
-
 import type { MentoringFeedbackPeriod, MentoringFeedbackStage } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import {
@@ -12,38 +10,26 @@ import {
 } from "@/components/ui/table";
 import { formatUtcDayRange } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
+import { andList } from "@/lib/text";
 
-const STAGE_LABELS = {
-	PREPARED: "Prepared",
-	SENT: "Sent",
-	WITHHELD: "Withheld or failed",
+const STAGE_VERBS = {
+	PREPARED: "prepared",
+	SENT: "sent",
+	WITHHELD: "withheld or could not send",
 } satisfies Record<MentoringFeedbackStage, string>;
 
 function periodLabel(period: MentoringFeedbackPeriod) {
 	return formatUtcDayRange(period.from, new Date(period.to.getTime() - 1));
 }
 
-function Pieces({ pieces, scale }: { pieces: number; scale: number }) {
-	return (
-		<TableCell className="min-w-24 align-top tabular-nums">
-			{formatNumber(pieces)}
-			{pieces > 0 && (
-				<div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden>
-					<div
-						className="h-full w-(--count-width) rounded-full bg-muted-foreground"
-						style={{ "--count-width": `${(pieces * 100) / scale}%` } satisfies CSSProperties}
-					/>
-				</div>
-			)}
-		</TableCell>
-	);
-}
-
 export function PrivateFeedbackActivity({ current }: { current: MentoringFeedbackPeriod }) {
 	const stages = current.stages.flatMap(({ stage, pieces }) =>
 		pieces == null ? [] : [{ stage, pieces }],
 	);
-	const scale = Math.max(1, ...stages.map(({ pieces }) => pieces));
+	const figures = andList.format(
+		stages.map(({ stage, pieces }) => `${STAGE_VERBS[stage]} ${formatNumber(pieces)}`),
+	);
+	const unit = stages.at(-1)?.pieces === 1 ? "piece" : "pieces";
 	const period = periodLabel(current);
 	const withheld = stages.length < current.stages.length;
 	return (
@@ -53,24 +39,9 @@ export function PrivateFeedbackActivity({ current }: { current: MentoringFeedbac
 			description={`${period} (UTC). Feedback prepared that week for practice pages and conversations.`}
 		>
 			{stages.length > 0 && (
-				<Table aria-label="Private feedback in the last complete week" className="table-fixed">
-					<TableHeader>
-						<TableRow>
-							<TableHead scope="col">Stage</TableHead>
-							<TableHead scope="col">Feedback</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{stages.map((row) => (
-							<TableRow key={row.stage}>
-								<TableHead scope="row" className="whitespace-normal">
-									{STAGE_LABELS[row.stage]}
-								</TableHead>
-								<Pieces pieces={row.pieces} scale={scale} />
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
+				<p className="text-sm">
+					Hephaestus {figures} {unit} of private feedback.
+				</p>
 			)}
 			{withheld && (
 				<p className="text-sm text-muted-foreground">

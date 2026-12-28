@@ -4,10 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
 
-import {
-	getReviewOverviewOptions,
-	getWorkspaceOverviewOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getReviewOverviewOptions } from "@/api/@tanstack/react-query.gen";
 import type {
 	MentoringDeliverySummary,
 	MentoringFeedbackPeriod,
@@ -15,12 +12,10 @@ import type {
 	WorkspaceNotice,
 } from "@/api/types.gen";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
-import { AlertRegion } from "@/components/ui/alert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -142,33 +137,16 @@ function DailyActivity({
 	current,
 	previous,
 	publicDelivery,
-	outsideWeek,
 	previousLabel,
 }: {
 	workspaceSlug: string;
 	current: DayActivity[];
 	previous: DayActivity[];
 	publicDelivery: boolean;
-	outsideWeek: WorkspaceNotice[];
 	previousLabel: string;
 }) {
 	return (
 		<div className="overflow-hidden rounded-lg border">
-			{outsideWeek.length > 0 && (
-				<ul
-					aria-label="Connection faults outside the week shown"
-					className="grid gap-1 border-b bg-muted/40 px-3 py-2 text-sm"
-				>
-					{outsideWeek.map((fault) => (
-						<li key={connectionId(fault)} className="flex flex-wrap items-baseline gap-x-3">
-							<time className="text-muted-foreground" dateTime={toUtcDayParam(fault.openedAt)}>
-								{formatUtcShortDay(fault.openedAt)} · Outside this week
-							</time>
-							<ConnectionMarker fault={fault} />
-						</li>
-					))}
-				</ul>
-			)}
 			<Table
 				aria-label={
 					publicDelivery
@@ -289,13 +267,13 @@ function ActivityCell({
 }
 
 const COMPARED_STATES = [
-	"DELIVERED",
-	"FAILED",
-	"WITHHELD",
-	"UNCONFIRMED",
-	"READY",
-	"REJECTED",
-	"REPLACED",
+	{ state: "DELIVERED", color: "var(--success)" },
+	{ state: "FAILED", color: "var(--destructive)" },
+	{ state: "WITHHELD", color: "var(--warning)" },
+	{ state: "UNCONFIRMED", color: "var(--chart-3)" },
+	{ state: "READY", color: "var(--chart-2)" },
+	{ state: "REJECTED", color: "var(--muted-foreground)" },
+	{ state: "REPLACED", color: "var(--chart-5)" },
 ] as const;
 
 function periodLabel(period: MentoringFeedbackPeriod) {
@@ -314,8 +292,8 @@ function DeliveryComparison({
 		{ label: "Last complete week", period: summary.current, column: "currentCount" },
 		{ label: "Week before", period: summary.previous, column: "previousCount" },
 	] as const;
-	const states = COMPARED_STATES.filter((state) => outcomes.has(state));
-	const changes = states.flatMap((state) => {
+	const states = COMPARED_STATES.filter(({ state }) => outcomes.has(state));
+	const changes = states.flatMap(({ state }) => {
 		const outcome = outcomes.get(state);
 		const difference = (outcome?.currentCount ?? 0) - (outcome?.previousCount ?? 0);
 		return difference === 0 ? [] : [{ state, difference }];
@@ -327,8 +305,9 @@ function DeliveryComparison({
 				Counts feedback prepared for the work in each week.
 			</p>
 			{periods.map(({ label, period, column }) => {
-				const slots = states.map((state) => ({
+				const slots = states.map(({ state, color }) => ({
 					key: state,
+					color,
 					def: definitionFor(DELIVERY_STATE_DEFS, state),
 					count: outcomes.get(state)?.[column] ?? 0,
 					link: (
@@ -379,16 +358,19 @@ function DeliveryComparison({
 	);
 }
 
-function connectionId({ tool, cause }: WorkspaceNotice) {
+export function connectionId({ tool, cause }: WorkspaceNotice) {
 	return `mentoring-fault-${tool.toLowerCase()}-${cause.toLowerCase()}`;
 }
 
 function ConnectionMarker({ fault }: { fault: WorkspaceNotice }) {
-	return (
+	const title = connectionNoticeTitle(fault);
+	return fault.closedAt === undefined ? (
 		<InlineLink href={`#${connectionId(fault)}`} tone="action">
 			<TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-			<span className="whitespace-normal">{connectionNoticeTitle(fault)}</span>
+			<span className="whitespace-normal">{title}</span>
 		</InlineLink>
+	) : (
+		<span className="whitespace-normal text-muted-foreground">{title}</span>
 	);
 }
 
@@ -396,10 +378,12 @@ export function MentoringActivity({
 	workspaceSlug,
 	summary,
 	publicDelivery,
+	faults,
 }: {
 	workspaceSlug: string;
 	summary: MentoringDeliverySummary;
 	publicDelivery: boolean;
+	faults: WorkspaceNotice[];
 }) {
 	const path = { workspaceSlug };
 	const reviews = useQuery(
@@ -408,8 +392,6 @@ export function MentoringActivity({
 			query: { from: summary.previous.from, to: summary.current.to },
 		}),
 	);
-	const workspace = useQuery(getWorkspaceOverviewOptions({ path }));
-	const faults = workspace.data?.integrations?.faults ?? [];
 	const posted = new Map(summary.postedByDay.map(({ day, count }) => [toUtcDayParam(day), count]));
 	const overview = panelState(reviews, (data) => {
 		const buckets = new Map(data.buckets.map((bucket) => [toUtcDayParam(bucket.start), bucket]));
@@ -435,44 +417,9 @@ export function MentoringActivity({
 					previous={overview.previous}
 					publicDelivery={publicDelivery}
 					previousLabel={periodLabel(summary.previous)}
-					outsideWeek={faults.filter(
-						({ openedAt }) => openedAt >= summary.current.to || openedAt < summary.current.from,
-					)}
 				/>
 			)}
 			{publicDelivery && <DeliveryComparison workspaceSlug={workspaceSlug} summary={summary} />}
-			{faults.length > 0 && (
-				<AlertRegion>
-					<ul className="space-y-2 text-sm">
-						{faults.map((fault) => (
-							<li id={connectionId(fault)} key={connectionId(fault)} className="scroll-mt-24">
-								<InlineLink
-									render={
-										<Link
-											to={
-												fault.tool === "SLACK"
-													? "/w/$workspaceSlug/admin/integrations/slack"
-													: "/w/$workspaceSlug/admin/integrations/scm"
-											}
-											params={path}
-										/>
-									}
-								>
-									{connectionNoticeTitle(fault)}
-								</InlineLink>
-								{" · First seen "}
-								<RelativeTime value={fault.openedAt} />
-								{fault.closedAt !== undefined && (
-									<>
-										{" "}
-										· Resolved <RelativeTime value={fault.closedAt} />
-									</>
-								)}
-							</li>
-						))}
-					</ul>
-				</AlertRegion>
-			)}
 		</Section>
 	);
 }
