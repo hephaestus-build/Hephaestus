@@ -209,7 +209,7 @@ class ServerActivityService {
                 JOIN agent_run a ON a.workspace_id = j.workspace_id AND a.id = j.run_id
                 WHERE j.workspace_id IN (:cohort) AND r.audience IN ('OPERATIONAL', 'TEAM') AND r.origin <> 'TRIAL'
                   AND r.status IN ('COMPLETE', 'PARTIAL') AND r.completed_at >= :from AND r.completed_at < :to
-                  AND j.status = 'COMPLETED' AND a.attempt = 1
+                  AND j.status = 'COMPLETED' AND a.lease_epoch = 1
                   AND j.submitted_at <= j.started_at AND j.started_at <= j.execution_started_at
                   AND j.execution_started_at <= j.completed_at
                 ORDER BY r.workspace_id, r.id, j.completed_at DESC, j.id

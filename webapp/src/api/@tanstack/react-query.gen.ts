@@ -117,6 +117,10 @@ export {
 	adminGetConfigurationReadinessQueryKey,
 } from "./react-query/adminGetConfigurationReadiness.gen.js";
 export {
+	adminGetInstanceOverviewOptions,
+	adminGetInstanceOverviewQueryKey,
+} from "./react-query/adminGetInstanceOverview.gen.js";
+export {
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
 } from "./react-query/adminGetLlmSettings.gen.js";
@@ -155,9 +159,33 @@ export {
 	adminGetRestoreBarrierQueryKey,
 } from "./react-query/adminGetRestoreBarrier.gen.js";
 export {
+	adminGetServerActivityOptions,
+	adminGetServerActivityQueryKey,
+} from "./react-query/adminGetServerActivity.gen.js";
+export {
+	adminGetServerOperationsOptions,
+	adminGetServerOperationsQueryKey,
+} from "./react-query/adminGetServerOperations.gen.js";
+export {
 	adminGetSilentModeOptions,
 	adminGetSilentModeQueryKey,
 } from "./react-query/adminGetSilentMode.gen.js";
+export {
+	adminGetWorkspaceDetailsOptions,
+	adminGetWorkspaceDetailsQueryKey,
+} from "./react-query/adminGetWorkspaceDetails.gen.js";
+export {
+	adminGetWorkspaceHealthOptions,
+	adminGetWorkspaceHealthQueryKey,
+} from "./react-query/adminGetWorkspaceHealth.gen.js";
+export {
+	adminGetWorkspaceUsageOptions,
+	adminGetWorkspaceUsageQueryKey,
+} from "./react-query/adminGetWorkspaceUsage.gen.js";
+export {
+	adminHasResearchOptions,
+	adminHasResearchQueryKey,
+} from "./react-query/adminHasResearch.gen.js";
 export { adminHoldProviderChangesMutation } from "./react-query/adminHoldProviderChanges.gen.js";
 export { adminHoldRestoreSendsMutation } from "./react-query/adminHoldRestoreSends.gen.js";
 export {
@@ -214,6 +242,10 @@ export {
 	adminListUsersOptions,
 	adminListUsersQueryKey,
 } from "./react-query/adminListUsers.gen.js";
+export {
+	adminListWorkspaceOwnerCandidatesOptions,
+	adminListWorkspaceOwnerCandidatesQueryKey,
+} from "./react-query/adminListWorkspaceOwnerCandidates.gen.js";
 export {
 	adminListWorkspacesOptions,
 	adminListWorkspacesQueryKey,

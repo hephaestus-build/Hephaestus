@@ -173,6 +173,14 @@ export const zAdminLlmUsageReportInstallationBudgetChoice = z.enum([
 	"ADMIN",
 ]);
 
+export const zAgentRunHold = z.enum([
+	"BUDGET",
+	"SANDBOX_ROOM",
+	"MODEL_POOL",
+	"SOURCE",
+	"SOURCE_PAUSED",
+]);
+
 export const zAiChoice = z.enum(["NO_AI", "IN_HOUSE_ONLY", "CLOUD"]);
 
 /**
@@ -259,6 +267,17 @@ export const zAuthAuditAccount = z.object({
 	displayName: z.string().optional(),
 	email: z.string().optional(),
 	id: z.int(),
+});
+
+export const zAuthActivity = z.object({
+	account: zAuthAuditAccount.optional(),
+	accountId: z.int().optional(),
+	actingAccountId: z.int().optional(),
+	actor: zAuthAuditAccount.optional(),
+	eventType: z.string(),
+	id: z.int(),
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	result: z.string(),
 });
 
 export const zAuthEventEventType = z.enum([
@@ -2145,6 +2164,14 @@ export const zIntegrationFamily = z.string();
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zIntegrationKind = z.string();
+
+export const zAdminIntegrationHealth = z.object({
+	kind: zIntegrationKind,
+	problems: z.array(zConnectionProblemType),
+	refused: z.boolean(),
+	refusedSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	state: zConnectionState,
+});
 
 /**
  * A provider that a new workspace can start with
@@ -4211,6 +4238,31 @@ export const zMcpClientGrant = z.object({
 	lastUsedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	passkeyBacked: z.boolean(),
 	scopes: z.array(z.string()),
+});
+
+export const zOwnerCandidate = z.object({
+	account: zAccountRef,
+	role: zMembershipWorkspaceRole,
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoOwnerCandidate = z.object({
+	content: z.array(zOwnerCandidate),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**
@@ -6762,6 +6814,172 @@ export const zResultEvidence = z.object({
 	search: zSearchWarrant.nullable(),
 });
 
+export const zServerActivityBudgetStop = z.object({
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workspaceId: z.int().optional(),
+	workspaceName: z.string(),
+});
+
+export const zServerActivityConnectionFault = z.object({
+	action: zConnectionProblemAction,
+	cause: zConnectionProblemType,
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	kind: zIntegrationKind,
+	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workspaceId: z.int(),
+	workspaceName: z.string(),
+});
+
+export const zServerActivityDay = z.object({
+	feedback: z.int().nullable(),
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	incoming: z.int().nullable(),
+	reviews: z.int().nullable(),
+	stoppedForBudget: z.int().nullable(),
+});
+
+export const zServerActivityQueue = z.object({
+	heldForBudget: z.int().nullable(),
+	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	running: z.int().nullable(),
+	waiting: z.int().nullable(),
+});
+
+export const zServerActivityTiming = z.object({
+	executionShare: z.number().nullable(),
+	medianSeconds: z.number().nullable(),
+	preparationShare: z.number().nullable(),
+	queueShare: z.number().nullable(),
+	samples: z.int().nullable(),
+});
+
+export const zServerActivity = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	budgetStops: z.array(zServerActivityBudgetStop),
+	connectionFaults: z.array(zServerActivityConnectionFault),
+	current: z.array(zServerActivityDay),
+	previous: z.array(zServerActivityDay),
+	queue: zServerActivityQueue,
+	timing: zServerActivityTiming,
+});
+
+export const zServerHold = z.object({
+	amount: z.int(),
+	cause: z.string(),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+export const zServerHour = z.object({
+	arrived: z.int(),
+	failed: z.int(),
+	finished: z.int(),
+	open: z.int(),
+	other: z.int(),
+	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zServerInbox = z.object({
+	failed: z.int(),
+	lastEventAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	medianSeconds: z.number().optional(),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	pending: z.int(),
+	provider: zIntegrationKind,
+	received: z.int(),
+	syncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	workspaceId: z.int(),
+});
+
+export const zServerModel = z.object({
+	calls: z.int(),
+	failed: z.int(),
+	lastFailureAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	medianSeconds: z.number().optional(),
+	modelId: z.int().optional(),
+	name: z.string(),
+});
+
+export const zServerPool = z.object({
+	active: z.int(),
+	name: z.string(),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	waiting: z.int(),
+});
+
+export const zServerReviewDay = z.object({
+	calls: z.int(),
+	completed: z.int(),
+	confirmedUsd: z.number(),
+	failed: z.int(),
+	medianSeconds: z.number().optional(),
+	requested: z.int(),
+	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	unmeasured: z.int(),
+	waitSeconds: z.number().optional(),
+});
+
+export const zServerRun = z.object({
+	attempt: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	confirmedUsd: z.number().optional(),
+	hold: zAgentRunHold.optional(),
+	kind: zReviewKind,
+	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	stage: z.string(),
+});
+
+export const zServerSandboxes = z.object({
+	limit: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	used: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zServerStage = z.object({
+	active: z.int(),
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	slow: z.number().optional(),
+	stage: z.string(),
+	typical: z.number().optional(),
+});
+
+export const zServerWorkspaceFlow = z.object({
+	days: z.array(zServerReviewDay),
+	holds: z.array(zServerHold),
+	hours: z.array(zServerHour),
+	lastCompletedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	lastFeedbackAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	lastRequestAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	longest: z.array(zServerRun),
+	name: z.string(),
+	stages: z.array(zServerStage),
+	workspaceId: z.int(),
+});
+
+/**
+ * Work and service clocks at one observation, without item, account or conversation content.
+ */
+export const zServerOperations = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	databaseBytes: z.int().optional(),
+	days: z.array(zServerReviewDay),
+	inboxes: z.array(zServerInbox),
+	lastBackupAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	models: z.array(zServerModel),
+	pools: z.array(zServerPool),
+	sandboxes: zServerSandboxes.optional(),
+	stages: z.array(zServerStage),
+	volumeBytes: z.int().optional(),
+	workspaces: z.array(zServerWorkspaceFlow),
+});
+
 export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 export const zSessionView = z.object({
@@ -6900,6 +7118,19 @@ export const zReviewTraceResult = z.object({
 export const zReviewTraceResults = z.object({
 	shown: z.array(zReviewTraceResult),
 	total: z.int(),
+});
+
+export const zSharedAdminModel = z.object({
+	id: z.int(),
+	name: z.string(),
+	refusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+export const zSharedModelOverview = z.object({
+	configured: z.int(),
+	confirmedCostUsd: z.number().optional(),
+	costUnavailable: z.boolean().optional(),
+	refused: z.array(zSharedAdminModel),
 });
 
 /**
@@ -9035,6 +9266,13 @@ export const zWorkspaceAiOption = z.object({
 	practiceReviewsReady: z.boolean(),
 });
 
+export const zWorkspaceConnectionFault = z.object({
+	kind: zIntegrationKind,
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	workspaceId: z.int(),
+	workspaceName: z.string(),
+});
+
 /**
  * Your AI provider connection (API key redacted)
  */
@@ -9225,6 +9463,18 @@ export const zWorkspaceOnboardingSettings = z.object({
 	revision: z.int(),
 });
 
+export const zWorkspaceOperationalStatus = z.object({
+	integrations: z.array(zAdminIntegrationHealth),
+	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	workspaceId: z.int(),
+});
+
+export const zAdminWorkspaceHealth = z.object({
+	refusedWorkspaceIds: z.array(z.int()),
+	unchosenBudgetWorkspaceIds: z.array(z.int()),
+	workspaces: z.array(zWorkspaceOperationalStatus),
+});
+
 export const zWorkspaceOverview = z.object({
 	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	commentDelivery: zOverviewCommentDelivery.optional(),
@@ -9309,6 +9559,31 @@ export const zWorkInWorkspace = z.object({
 export const zWorkAcrossWorkspaces = z.object({
 	unavailable: z.array(zWorkspaceRef),
 	workspaces: z.array(zWorkInWorkspace),
+});
+
+export const zWorkspaceRepair = z.object({
+	id: z.int(),
+	name: z.string(),
+});
+
+export const zInstanceOverview = z.object({
+	activeWorkspaces: z.int().optional(),
+	catalogUpdates: z.int().optional(),
+	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	configuration: z.array(zConfigurationFact).optional(),
+	email: zEmailStatus.optional(),
+	feedbackToCleanUp: z.int().optional(),
+	feedbackToRetry: z.int().optional(),
+	installationsAwaitingApproval: z.int().optional(),
+	models: zSharedModelOverview.optional(),
+	ownerlessWorkspaces: z.array(zWorkspaceRepair).optional(),
+	recentActivity: z.array(zAuthActivity).optional(),
+	refusedConnections: z.array(zWorkspaceConnectionFault).optional(),
+	refusedWorkspaces: z.int().optional(),
+	release: zReleaseStatus.optional(),
+	visibleMemberships: z.int().optional(),
+	workspaceCount: z.int().optional(),
+	workspacesWithoutBudget: z.int().optional(),
 });
 
 export const zWorkspaceReviewScope = z.object({
@@ -9519,15 +9794,20 @@ export const zAdminWorkspaceView = z.object({
 	displayName: z.string(),
 	hasOwner: z.boolean(),
 	id: z.int(),
-	memberCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
+	memberCount: z.int(),
 	ownerLogin: z.string().optional(),
 	providerType: zIdentityProviderType.optional(),
 	status: zWorkspaceStatus,
 	workspaceSlug: z.string(),
+});
+
+export const zAdminWorkspaceDetails = z.object({
+	integrations: z.array(zAdminIntegrationHealth),
+	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	month: z.string(),
+	sharedModels: z.array(zSharedAdminModel),
+	usage: zAdminWorkspaceLlmUsage,
+	workspace: zAdminWorkspaceView,
 });
 
 /**
