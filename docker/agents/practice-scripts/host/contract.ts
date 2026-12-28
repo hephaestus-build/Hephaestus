@@ -127,7 +127,13 @@ export interface Call {
 	model?: ModelChoice;
 	effort?: Effort;
 	/** What was asked. `parts` names the work in the prompt; its text stays in the copy. */
-	asked?: { prompt: string; data?: Json; parts: readonly Part[] };
+	asked?: {
+		prompt: string;
+		data?: Json;
+		/** `data` is the numbered items of `decideEach`, and the answer has one verdict with each number. */
+		decides?: true;
+		parts: readonly Part[];
+	};
 }
 export interface BegunCall {
 	id: string;

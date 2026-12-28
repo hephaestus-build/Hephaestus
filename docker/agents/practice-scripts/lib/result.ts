@@ -20,6 +20,8 @@ export const evidence = z
 		line: place.line ?? 1,
 		/** The change adds a line of the quote. Only the server sets it. */
 		added: false as boolean,
+		/** The row of the call that returned this place. Only the host sets it. Absent when the program quoted it itself. */
+		from: undefined as string | undefined,
 	}));
 export type Evidence = z.infer<typeof evidence>;
 
