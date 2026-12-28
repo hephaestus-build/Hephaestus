@@ -41,9 +41,7 @@ export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
 }
 
 export interface WorkspaceSettingsPageProps {
-	/** Whether members get value from the workspace yet. */
-	setupSummary?: ReactNode;
-	notices?: ReactNode;
+	showSetup?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	security?: ReactNode;
@@ -57,8 +55,7 @@ export interface WorkspaceSettingsPageProps {
 }
 
 export function WorkspaceSettingsPage({
-	setupSummary,
-	notices,
+	showSetup,
 	supportResources,
 	security,
 	mcpClients,
@@ -70,10 +67,10 @@ export function WorkspaceSettingsPage({
 }: WorkspaceSettingsPageProps) {
 	const sections: SettingsSection[] = [
 		{
-			id: "setup-summary",
-			label: "Setup summary",
+			id: "get-started",
+			label: "Get started",
 			icon: <ClipboardList aria-hidden />,
-			content: setupSummary,
+			content: showSetup,
 		},
 		{
 			id: "capabilities",
@@ -123,10 +120,5 @@ export function WorkspaceSettingsPage({
 			content: <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />,
 		},
 	];
-	return (
-		<>
-			{notices}
-			<SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />
-		</>
-	);
+	return <SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />;
 }

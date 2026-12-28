@@ -6053,6 +6053,41 @@ export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
+export type OverviewFeedbackPause = {
+	at: Date;
+	by?: string;
+};
+
+export type OverviewFeedbackState = {
+	automatic?: boolean;
+	onRequest?: boolean;
+	pause?: OverviewFeedbackPause;
+	paused?: boolean;
+	workCopyEnabled?: boolean;
+};
+
+export type OverviewIntegrationState = {
+	connected: Array<IntegrationKind>;
+	faults: Array<WorkspaceNotice>;
+};
+
+export type OverviewModelState = {
+	budgetReached?: boolean;
+	chatReady?: boolean;
+	chatUnavailable?: boolean;
+	reviewNeedsBudget?: boolean;
+	reviewReady?: boolean;
+	reviewUnavailable?: boolean;
+	unpricedUsage?: boolean;
+};
+
+export type OverviewReviewState = {
+	automatic?: boolean;
+	faults: Array<ReviewHealthCode>;
+	onRequest?: boolean;
+	sourceReady?: boolean;
+};
+
 export type OverviewWindow = {
 	since: Date;
 	until: Date;
@@ -12921,6 +12956,19 @@ export type WorkspaceOnboardingSettings = {
 	revision: number;
 };
 
+export type WorkspaceOverview = {
+	checkedAt: Date;
+	commentDeliveryFailed?: boolean;
+	feedback?: OverviewFeedbackState;
+	firstReviewAvailable?: boolean;
+	integrations?: OverviewIntegrationState;
+	models?: OverviewModelState;
+	pendingPracticeUpdates?: number;
+	practicesChosen?: boolean;
+	reviews?: OverviewReviewState;
+	silentMode?: boolean;
+};
+
 export type WorkspacePasskeyPolicy = {
 	assuranceEnforced: boolean;
 	instanceRequired: boolean;
@@ -12996,13 +13044,6 @@ export type WorkspaceReviewScope = {
 	people: ReviewScopeMode;
 	repositories: ReviewScopeMode;
 	selectedRepositories: Array<ReviewScopeRepository>;
-};
-
-export type WorkspaceSetup = {
-	/**
-	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
-	 */
-	open?: boolean;
 };
 
 /**
@@ -26337,50 +26378,6 @@ export type ListMyReviewStepsResponses = {
 export type ListMyReviewStepsResponse =
 	ListMyReviewStepsResponses[keyof ListMyReviewStepsResponses];
 
-export type ListWorkspaceNoticesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/notices";
-};
-
-export type ListWorkspaceNoticesErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListWorkspaceNoticesError =
-	ListWorkspaceNoticesErrors[keyof ListWorkspaceNoticesErrors];
-
-export type ListWorkspaceNoticesResponses = {
-	/**
-	 * The latest notice for each tool and cause
-	 */
-	200: Array<WorkspaceNotice>;
-};
-
-export type ListWorkspaceNoticesResponse =
-	ListWorkspaceNoticesResponses[keyof ListWorkspaceNoticesResponses];
-
 export type GetMemberOnboardingData = {
 	body?: never;
 	path: {
@@ -26893,6 +26890,78 @@ export type UpdateOutlineCollectionStateResponses = {
 
 export type UpdateOutlineCollectionStateResponse =
 	UpdateOutlineCollectionStateResponses[keyof UpdateOutlineCollectionStateResponses];
+
+export type GetWorkspaceOverviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/overview";
+};
+
+export type GetWorkspaceOverviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceOverviewError =
+	GetWorkspaceOverviewErrors[keyof GetWorkspaceOverviewErrors];
+
+export type GetWorkspaceOverviewResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceOverview;
+};
+
+export type GetWorkspaceOverviewResponse =
+	GetWorkspaceOverviewResponses[keyof GetWorkspaceOverviewResponses];
+
+export type GetWorkspaceOverviewAttentionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/overview/attention";
+};
+
+export type GetWorkspaceOverviewAttentionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceOverviewAttentionError =
+	GetWorkspaceOverviewAttentionErrors[keyof GetWorkspaceOverviewAttentionErrors];
+
+export type GetWorkspaceOverviewAttentionResponses = {
+	/**
+	 * OK
+	 */
+	200: boolean;
+};
+
+export type GetWorkspaceOverviewAttentionResponse =
+	GetWorkspaceOverviewAttentionResponses[keyof GetWorkspaceOverviewAttentionResponses];
 
 export type GetWorkspacePasskeyPolicyData = {
 	body?: never;
@@ -32494,45 +32563,6 @@ export type ListTeamReviewResultsResponses = {
 
 export type ListTeamReviewResultsResponse =
 	ListTeamReviewResultsResponses[keyof ListTeamReviewResultsResponses];
-
-export type GetWorkspaceSetupData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/setup";
-};
-
-export type GetWorkspaceSetupErrors = {
-	/**
-	 * The workspace does not exist, or the account is not a member of it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkspaceSetupError = GetWorkspaceSetupErrors[keyof GetWorkspaceSetupErrors];
-
-export type GetWorkspaceSetupResponses = {
-	/**
-	 * Whether the setup is open, for an admin or owner
-	 */
-	200: WorkspaceSetup;
-};
-
-export type GetWorkspaceSetupResponse =
-	GetWorkspaceSetupResponses[keyof GetWorkspaceSetupResponses];
 
 export type ListSlackChannelsData = {
 	body?: never;

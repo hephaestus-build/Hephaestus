@@ -39,6 +39,7 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	integrations: PlugZap,
 	"workspace-ai-models": BrainCircuit,
 	"workspace-settings": Settings2,
+	"workspace-overview": Gauge,
 	"instance-overview": Gauge,
 	"instance-administration": ShieldCheck,
 	"instance-workspaces": Layers,

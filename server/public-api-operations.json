@@ -888,10 +888,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/notices",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/onboarding/me",
 		"access": "internal"
 	},
@@ -909,6 +905,14 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/outline/collections/candidates",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/overview",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/overview/attention",
 		"access": "internal"
 	},
 	{
@@ -1267,10 +1271,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}/results",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/setup",
 		"access": "internal"
 	},
 	{

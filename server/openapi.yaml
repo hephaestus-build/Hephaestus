@@ -137,10 +137,7 @@ tags:
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
-- description: What an admin still has to set up in a workspace
-  name: Workspace Setup
-- description: Problems that need a workspace admin
-  name: Workspace notices
+- name: Workspace overview
 - name: account-public-activity
 - name: catalog-admin
 - name: failed-event
@@ -16001,55 +15998,6 @@ paths:
       summary: List the steps of a review of your work
       tags:
       - my-review-steps
-  /workspaces/{workspaceSlug}/notices:
-    get:
-      operationId: listWorkspaceNotices
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/WorkspaceNotice"
-          description: The latest notice for each tool and cause
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List workspace notices, with open problems first"
-      tags:
-      - Workspace notices
   /workspaces/{workspaceSlug}/onboarding/me:
     get:
       operationId: getMemberOnboarding
@@ -16651,6 +16599,76 @@ paths:
         resume)
       tags:
       - Outline collections
+  /workspaces/{workspaceSlug}/overview:
+    get:
+      operationId: getWorkspaceOverview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceOverview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the workspace overview
+      tags:
+      - Workspace overview
+  /workspaces/{workspaceSlug}/overview/attention:
+    get:
+      operationId: getWorkspaceOverviewAttention
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: boolean
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Check if a workspace needs an admin
+      tags:
+      - Workspace overview
   /workspaces/{workspaceSlug}/passkey-policy:
     get:
       operationId: getWorkspacePasskeyPolicy
@@ -24007,48 +24025,6 @@ paths:
       summary: List the observations of a review of your team project
       tags:
       - Team reviews
-  /workspaces/{workspaceSlug}/setup:
-    get:
-      operationId: getWorkspaceSetup
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceSetup"
-          description: "Whether the setup is open, for an admin or owner"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account is not a member\
-            \ of it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Whether the workspace's own setup is still open
-      tags:
-      - Workspace Setup
   /workspaces/{workspaceSlug}/slack/channels:
     get:
       operationId: listSlackChannels
@@ -35335,6 +35311,75 @@ components:
       enum:
       - PENDING
       - COMPLETE
+    OverviewFeedbackPause:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+      required:
+      - at
+    OverviewFeedbackState:
+      type: object
+      properties:
+        automatic:
+          type: boolean
+        onRequest:
+          type: boolean
+        pause:
+          $ref: "#/components/schemas/OverviewFeedbackPause"
+        paused:
+          type: boolean
+        workCopyEnabled:
+          type: boolean
+    OverviewIntegrationState:
+      type: object
+      properties:
+        connected:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntegrationKind"
+        faults:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceNotice"
+      required:
+      - connected
+      - faults
+    OverviewModelState:
+      type: object
+      properties:
+        budgetReached:
+          type: boolean
+        chatReady:
+          type: boolean
+        chatUnavailable:
+          type: boolean
+        reviewNeedsBudget:
+          type: boolean
+        reviewReady:
+          type: boolean
+        reviewUnavailable:
+          type: boolean
+        unpricedUsage:
+          type: boolean
+    OverviewReviewState:
+      type: object
+      properties:
+        automatic:
+          type: boolean
+        faults:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewHealthCode"
+        onRequest:
+          type: boolean
+        sourceReady:
+          type: boolean
+      required:
+      - faults
     OverviewWindow:
       type: object
       properties:
@@ -48239,6 +48284,33 @@ components:
       - enabled
       - requiredConnectionIds
       - revision
+    WorkspaceOverview:
+      type: object
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+        commentDeliveryFailed:
+          type: boolean
+        feedback:
+          $ref: "#/components/schemas/OverviewFeedbackState"
+        firstReviewAvailable:
+          type: boolean
+        integrations:
+          $ref: "#/components/schemas/OverviewIntegrationState"
+        models:
+          $ref: "#/components/schemas/OverviewModelState"
+        pendingPracticeUpdates:
+          type: integer
+          format: int64
+        practicesChosen:
+          type: boolean
+        reviews:
+          $ref: "#/components/schemas/OverviewReviewState"
+        silentMode:
+          type: boolean
+      required:
+      - checkedAt
     WorkspacePasskeyPolicy:
       type: object
       properties:
@@ -48359,14 +48431,6 @@ components:
       - people
       - repositories
       - selectedRepositories
-    WorkspaceSetup:
-      type: object
-      properties:
-        open:
-          type: boolean
-          description: Whether the workspace lacks an active GitHub or GitLab connection
-            or a repository in review scope. Present only for workspace admins and
-            owners.
     WorkspaceSlackPreferences:
       type: object
       description: One workspace's Slack preferences of the signed-in person.

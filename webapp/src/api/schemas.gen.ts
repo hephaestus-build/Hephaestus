@@ -11471,6 +11471,109 @@ export const OutlineCollectionSyncStatusSchema = {
 	enum: ["PENDING", "COMPLETE"],
 } as const;
 
+export const OverviewFeedbackPauseSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "string",
+			format: "date-time",
+		},
+		by: {
+			type: "string",
+		},
+	},
+	required: ["at"],
+} as const;
+
+export const OverviewFeedbackStateSchema = {
+	type: "object",
+	properties: {
+		automatic: {
+			type: "boolean",
+		},
+		onRequest: {
+			type: "boolean",
+		},
+		pause: {
+			$ref: "#/components/schemas/OverviewFeedbackPause",
+		},
+		paused: {
+			type: "boolean",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewIntegrationStateSchema = {
+	type: "object",
+	properties: {
+		connected: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IntegrationKind",
+			},
+		},
+		faults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceNotice",
+			},
+		},
+	},
+	required: ["connected", "faults"],
+} as const;
+
+export const OverviewModelStateSchema = {
+	type: "object",
+	properties: {
+		budgetReached: {
+			type: "boolean",
+		},
+		chatReady: {
+			type: "boolean",
+		},
+		chatUnavailable: {
+			type: "boolean",
+		},
+		reviewNeedsBudget: {
+			type: "boolean",
+		},
+		reviewReady: {
+			type: "boolean",
+		},
+		reviewUnavailable: {
+			type: "boolean",
+		},
+		unpricedUsage: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewReviewStateSchema = {
+	type: "object",
+	properties: {
+		automatic: {
+			type: "boolean",
+		},
+		faults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewHealthCode",
+			},
+		},
+		onRequest: {
+			type: "boolean",
+		},
+		sourceReady: {
+			type: "boolean",
+		},
+	},
+	required: ["faults"],
+} as const;
+
 export const OverviewWindowSchema = {
 	type: "object",
 	properties: {
@@ -27082,6 +27185,45 @@ export const WorkspaceOnboardingSettingsSchema = {
 	required: ["enabled", "requiredConnectionIds", "revision"],
 } as const;
 
+export const WorkspaceOverviewSchema = {
+	type: "object",
+	properties: {
+		checkedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		commentDeliveryFailed: {
+			type: "boolean",
+		},
+		feedback: {
+			$ref: "#/components/schemas/OverviewFeedbackState",
+		},
+		firstReviewAvailable: {
+			type: "boolean",
+		},
+		integrations: {
+			$ref: "#/components/schemas/OverviewIntegrationState",
+		},
+		models: {
+			$ref: "#/components/schemas/OverviewModelState",
+		},
+		pendingPracticeUpdates: {
+			type: "integer",
+			format: "int64",
+		},
+		practicesChosen: {
+			type: "boolean",
+		},
+		reviews: {
+			$ref: "#/components/schemas/OverviewReviewState",
+		},
+		silentMode: {
+			type: "boolean",
+		},
+	},
+	required: ["checkedAt"],
+} as const;
+
 export const WorkspacePasskeyPolicySchema = {
 	type: "object",
 	properties: {
@@ -27227,17 +27369,6 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
-} as const;
-
-export const WorkspaceSetupSchema = {
-	type: "object",
-	properties: {
-		open: {
-			type: "boolean",
-			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
-		},
-	},
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {

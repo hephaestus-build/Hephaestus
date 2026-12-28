@@ -23,6 +23,10 @@ function sharedAdminPages(workspaceSlug: string) {
 				keywords: ["practices", "edit practices"],
 			},
 			{
+				id: "practice-updates",
+				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/releases", params }),
+			},
+			{
 				// The form that Practice setup's own button opens (its detail key, practice-setup-address.ts),
 				// so Search and a browser assistant's open_page reach it too. Nothing is created until the
 				// person presses Create practice.
