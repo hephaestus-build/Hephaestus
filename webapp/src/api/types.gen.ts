@@ -290,6 +290,13 @@ export type AdminAccountView = {
 	status: AccountStatus;
 };
 
+export type AdminIntegrationHealth = {
+	kind: IntegrationKind;
+	problems: Array<ConnectionProblemType>;
+	refused: boolean;
+	state: ConnectionState;
+};
+
 /**
  * Monthly installation and workspace spending for instance administrators
  */
@@ -313,6 +320,19 @@ export type AdminLlmUsageReport = {
 };
 
 export type AdminLlmUsageReportInstallationBudgetChoice = "NOT_CHOSEN" | "UPGRADE" | "ADMIN";
+
+export type AdminWorkspaceDetails = {
+	integrations: Array<AdminIntegrationHealth>;
+	month: string;
+	sharedModels: Array<SharedAdminModel>;
+	usage: AdminWorkspaceLlmUsage;
+	workspace: AdminWorkspaceView;
+};
+
+export type AdminWorkspaceHealth = {
+	refusedWorkspaceIds: Array<number>;
+	unchosenBudgetWorkspaceIds: Array<number>;
+};
 
 /**
  * One workspace's month of spend, as an instance admin sees it
@@ -4227,6 +4247,22 @@ export type InstanceLlmSettings = {
 	allowedEgressHosts?: string;
 };
 
+export type InstanceOverview = {
+	activeWorkspaces?: number;
+	catalogUpdates?: number;
+	checkedAt: Date;
+	configuration?: Array<ConfigurationFact>;
+	email?: EmailStatus;
+	feedbackToCleanUp?: number;
+	feedbackToRetry?: number;
+	installationsAwaitingApproval?: number;
+	models?: SharedModelOverview;
+	refusedWorkspaces?: number;
+	release?: ReleaseStatus;
+	workspaceCount?: number;
+	workspacesWithoutBudget?: number;
+};
+
 /**
  * Integration kind availability + connection status for this workspace
  */
@@ -5536,6 +5572,29 @@ export type OffsetPageDtoLlmModelPrice = {
 /**
  * One numbered page of a list
  */
+export type OffsetPageDtoOwnerCandidate = {
+	content: Array<OwnerCandidate>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
 export type OffsetPageDtoProfileReview = {
 	content: Array<ProfileReview>;
 	/**
@@ -6075,6 +6134,11 @@ export type OwnMilestoneStatus = "OPEN" | "DONE" | "LEFT_OUT";
 export type Owner = {
 	connectionId: number;
 	workspaceSlug: string;
+};
+
+export type OwnerCandidate = {
+	account: AccountRef;
+	role: MembershipWorkspaceRole;
 };
 
 export type PackageRef = {
@@ -10318,6 +10382,19 @@ export type SetTeamWorkRetentionRequest = {
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
+
+export type SharedAdminModel = {
+	id: number;
+	name: string;
+	refusedAt?: Date;
+};
+
+export type SharedModelOverview = {
+	configured: number;
+	confirmedCostUsd?: number;
+	costUnavailable?: boolean;
+	refused: Array<SharedAdminModel>;
+};
 
 /**
  * Another practice that uses the same workflow package and gets a draft with the changed one
@@ -14740,6 +14817,37 @@ export type AdminCountLoginProviderDependentAccountsResponses = {
 export type AdminCountLoginProviderDependentAccountsResponse =
 	AdminCountLoginProviderDependentAccountsResponses[keyof AdminCountLoginProviderDependentAccountsResponses];
 
+export type AdminGetInstanceOverviewData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/overview";
+};
+
+export type AdminGetInstanceOverviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetInstanceOverviewError =
+	AdminGetInstanceOverviewErrors[keyof AdminGetInstanceOverviewErrors];
+
+export type AdminGetInstanceOverviewResponses = {
+	/**
+	 * OK
+	 */
+	200: InstanceOverview;
+};
+
+export type AdminGetInstanceOverviewResponse =
+	AdminGetInstanceOverviewResponses[keyof AdminGetInstanceOverviewResponses];
+
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;
 	path?: never;
@@ -16116,6 +16224,35 @@ export type ReleaseResearchDatasetResponses = {
 export type ReleaseResearchDatasetResponse =
 	ReleaseResearchDatasetResponses[keyof ReleaseResearchDatasetResponses];
 
+export type AdminHasResearchData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/availability";
+};
+
+export type AdminHasResearchErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminHasResearchError = AdminHasResearchErrors[keyof AdminHasResearchErrors];
+
+export type AdminHasResearchResponses = {
+	/**
+	 * OK
+	 */
+	200: boolean;
+};
+
+export type AdminHasResearchResponse = AdminHasResearchResponses[keyof AdminHasResearchResponses];
+
 export type CheckResearchRemovalsData = {
 	body?: never;
 	path?: never;
@@ -17042,6 +17179,140 @@ export type AdminListWorkspacesResponses = {
 
 export type AdminListWorkspacesResponse =
 	AdminListWorkspacesResponses[keyof AdminListWorkspacesResponses];
+
+export type AdminGetWorkspaceHealthData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/workspaces/health";
+};
+
+export type AdminGetWorkspaceHealthErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetWorkspaceHealthError =
+	AdminGetWorkspaceHealthErrors[keyof AdminGetWorkspaceHealthErrors];
+
+export type AdminGetWorkspaceHealthResponses = {
+	/**
+	 * OK
+	 */
+	200: AdminWorkspaceHealth;
+};
+
+export type AdminGetWorkspaceHealthResponse =
+	AdminGetWorkspaceHealthResponses[keyof AdminGetWorkspaceHealthResponses];
+
+export type AdminGetWorkspaceDetailsData = {
+	body?: never;
+	path: {
+		workspaceId: number;
+	};
+	query?: never;
+	url: "/admin/workspaces/{workspaceId}";
+};
+
+export type AdminGetWorkspaceDetailsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetWorkspaceDetailsError =
+	AdminGetWorkspaceDetailsErrors[keyof AdminGetWorkspaceDetailsErrors];
+
+export type AdminGetWorkspaceDetailsResponses = {
+	/**
+	 * OK
+	 */
+	200: AdminWorkspaceDetails;
+};
+
+export type AdminGetWorkspaceDetailsResponse =
+	AdminGetWorkspaceDetailsResponses[keyof AdminGetWorkspaceDetailsResponses];
+
+export type AdminListWorkspaceOwnerCandidatesData = {
+	body?: never;
+	path: {
+		workspaceId: number;
+	};
+	query?: {
+		q?: string;
+	};
+	url: "/admin/workspaces/{workspaceId}/owner-candidates";
+};
+
+export type AdminListWorkspaceOwnerCandidatesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminListWorkspaceOwnerCandidatesError =
+	AdminListWorkspaceOwnerCandidatesErrors[keyof AdminListWorkspaceOwnerCandidatesErrors];
+
+export type AdminListWorkspaceOwnerCandidatesResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoOwnerCandidate;
+};
+
+export type AdminListWorkspaceOwnerCandidatesResponse =
+	AdminListWorkspaceOwnerCandidatesResponses[keyof AdminListWorkspaceOwnerCandidatesResponses];
+
+export type AdminGetWorkspaceUsageData = {
+	body?: never;
+	path: {
+		workspaceId: number;
+	};
+	query?: {
+		month?: string;
+	};
+	url: "/admin/workspaces/{workspaceId}/usage";
+};
+
+export type AdminGetWorkspaceUsageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetWorkspaceUsageError =
+	AdminGetWorkspaceUsageErrors[keyof AdminGetWorkspaceUsageErrors];
+
+export type AdminGetWorkspaceUsageResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceLlmUsageReport;
+};
+
+export type AdminGetWorkspaceUsageResponse =
+	AdminGetWorkspaceUsageResponses[keyof AdminGetWorkspaceUsageResponses];
 
 export type AdminUpdateWorkspaceLlmBudgetData = {
 	body: UpdateLlmBudgetRequest;

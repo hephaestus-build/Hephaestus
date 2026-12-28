@@ -684,6 +684,28 @@ export const AdminAccountViewSchema = {
 	required: ["appRole", "status"],
 } as const;
 
+export const AdminIntegrationHealthSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ConnectionProblemType",
+			},
+		},
+		refused: {
+			type: "boolean",
+		},
+		state: {
+			$ref: "#/components/schemas/ConnectionState",
+		},
+	},
+	required: ["kind", "problems", "refused", "state"],
+} as const;
+
 export const AdminLlmUsageReportSchema = {
 	type: "object",
 	description: "Monthly installation and workspace spending for instance administrators",
@@ -717,6 +739,55 @@ export const AdminLlmUsageReportSchema = {
 export const AdminLlmUsageReportInstallationBudgetChoiceSchema = {
 	type: "string",
 	enum: ["NOT_CHOSEN", "UPGRADE", "ADMIN"],
+} as const;
+
+export const AdminWorkspaceDetailsSchema = {
+	type: "object",
+	properties: {
+		integrations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AdminIntegrationHealth",
+			},
+		},
+		month: {
+			type: "string",
+		},
+		sharedModels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SharedAdminModel",
+			},
+		},
+		usage: {
+			$ref: "#/components/schemas/AdminWorkspaceLlmUsage",
+		},
+		workspace: {
+			$ref: "#/components/schemas/AdminWorkspaceView",
+		},
+	},
+	required: ["integrations", "month", "sharedModels", "usage", "workspace"],
+} as const;
+
+export const AdminWorkspaceHealthSchema = {
+	type: "object",
+	properties: {
+		refusedWorkspaceIds: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+		},
+		unchosenBudgetWorkspaceIds: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+		},
+	},
+	required: ["refusedWorkspaceIds", "unchosenBudgetWorkspaceIds"],
 } as const;
 
 export const AdminWorkspaceLlmUsageSchema = {
@@ -8231,6 +8302,64 @@ export const InstanceLlmSettingsSchema = {
 	required: ["allowWorkspaceConnections"],
 } as const;
 
+export const InstanceOverviewSchema = {
+	type: "object",
+	properties: {
+		activeWorkspaces: {
+			type: "integer",
+			format: "int64",
+		},
+		catalogUpdates: {
+			type: "integer",
+			format: "int64",
+		},
+		checkedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		configuration: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ConfigurationFact",
+			},
+		},
+		email: {
+			$ref: "#/components/schemas/EmailStatus",
+		},
+		feedbackToCleanUp: {
+			type: "integer",
+			format: "int64",
+		},
+		feedbackToRetry: {
+			type: "integer",
+			format: "int64",
+		},
+		installationsAwaitingApproval: {
+			type: "integer",
+			format: "int64",
+		},
+		models: {
+			$ref: "#/components/schemas/SharedModelOverview",
+		},
+		refusedWorkspaces: {
+			type: "integer",
+			format: "int64",
+		},
+		release: {
+			$ref: "#/components/schemas/ReleaseStatus",
+		},
+		workspaceCount: {
+			type: "integer",
+			format: "int64",
+		},
+		workspacesWithoutBudget: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["checkedAt"],
+} as const;
+
 export const IntegrationCatalogEntrySchema = {
 	type: "object",
 	description: "Integration kind availability + connection status for this workspace",
@@ -10607,6 +10736,40 @@ export const OffsetPageDTOLlmModelPriceSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
+export const OffsetPageDTOOwnerCandidateSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OwnerCandidate",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
 export const OffsetPageDTOProfileReviewSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -11483,6 +11646,19 @@ export const OwnerSchema = {
 		},
 	},
 	required: ["connectionId", "workspaceSlug"],
+} as const;
+
+export const OwnerCandidateSchema = {
+	type: "object",
+	properties: {
+		account: {
+			$ref: "#/components/schemas/AccountRef",
+		},
+		role: {
+			$ref: "#/components/schemas/MembershipWorkspaceRole",
+		},
+	},
+	required: ["account", "role"],
 } as const;
 
 export const PackageRefSchema = {
@@ -22743,6 +22919,48 @@ export const SetTeamWorkRetentionRequestSchema = {
 export const SeveritySchema = {
 	type: "string",
 	enum: ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"],
+} as const;
+
+export const SharedAdminModelSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		name: {
+			type: "string",
+		},
+		refusedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["id", "name"],
+} as const;
+
+export const SharedModelOverviewSchema = {
+	type: "object",
+	properties: {
+		configured: {
+			type: "integer",
+			format: "int64",
+		},
+		confirmedCostUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		costUnavailable: {
+			type: "boolean",
+		},
+		refused: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SharedAdminModel",
+			},
+		},
+	},
+	required: ["configured", "refused"],
 } as const;
 
 export const SharedWorkflowTargetSchema = {

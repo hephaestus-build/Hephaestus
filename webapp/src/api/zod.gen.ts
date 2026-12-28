@@ -158,6 +158,11 @@ export const zAdminLlmUsageReportInstallationBudgetChoice = z.enum([
 	"ADMIN",
 ]);
 
+export const zAdminWorkspaceHealth = z.object({
+	refusedWorkspaceIds: z.array(z.int()),
+	unchosenBudgetWorkspaceIds: z.array(z.int()),
+});
+
 export const zAiChoice = z.enum(["NO_AI", "IN_HOUSE_ONLY", "CLOUD"]);
 
 /**
@@ -2333,6 +2338,13 @@ export const zIntegrationFamily = z.string();
  */
 export const zIntegrationKind = z.string();
 
+export const zAdminIntegrationHealth = z.object({
+	kind: zIntegrationKind,
+	problems: z.array(zConnectionProblemType),
+	refused: z.boolean(),
+	state: zConnectionState,
+});
+
 /**
  * A provider that a new workspace can start with
  */
@@ -4356,6 +4368,31 @@ export const zMcpClientGrant = z.object({
 	lastUsedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	passkeyBacked: z.boolean(),
 	scopes: z.array(z.string()),
+});
+
+export const zOwnerCandidate = z.object({
+	account: zAccountRef,
+	role: zMembershipWorkspaceRole,
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoOwnerCandidate = z.object({
+	content: z.array(zOwnerCandidate),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**
@@ -6949,6 +6986,35 @@ export const zReviewTraceResult = z.object({
 export const zReviewTraceResults = z.object({
 	shown: z.array(zReviewTraceResult),
 	total: z.int(),
+});
+
+export const zSharedAdminModel = z.object({
+	id: z.int(),
+	name: z.string(),
+	refusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+export const zSharedModelOverview = z.object({
+	configured: z.int(),
+	confirmedCostUsd: z.number().optional(),
+	costUnavailable: z.boolean().optional(),
+	refused: z.array(zSharedAdminModel),
+});
+
+export const zInstanceOverview = z.object({
+	activeWorkspaces: z.int().optional(),
+	catalogUpdates: z.int().optional(),
+	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	configuration: z.array(zConfigurationFact).optional(),
+	email: zEmailStatus.optional(),
+	feedbackToCleanUp: z.int().optional(),
+	feedbackToRetry: z.int().optional(),
+	installationsAwaitingApproval: z.int().optional(),
+	models: zSharedModelOverview.optional(),
+	refusedWorkspaces: z.int().optional(),
+	release: zReleaseStatus.optional(),
+	workspaceCount: z.int().optional(),
+	workspacesWithoutBudget: z.int().optional(),
 });
 
 /**
@@ -9850,6 +9916,14 @@ export const zAdminWorkspaceView = z.object({
 	providerType: zIdentityProviderType.optional(),
 	status: zWorkspaceStatus,
 	workspaceSlug: z.string(),
+});
+
+export const zAdminWorkspaceDetails = z.object({
+	integrations: z.array(zAdminIntegrationHealth),
+	month: z.string(),
+	sharedModels: z.array(zSharedAdminModel),
+	usage: zAdminWorkspaceLlmUsage,
+	workspace: zAdminWorkspaceView,
 });
 
 /**

@@ -11,12 +11,15 @@ import type {
 	AdminCreateLoginProviderResponse,
 	AdminDeliverPersonDataResponse,
 	AdminErasePersonDataResponse,
+	AdminGetInstanceOverviewResponse,
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
 	AdminGetPublicAddressResponse,
 	AdminGetReleaseResponse,
 	AdminGetRestoreBarrierResponse,
 	AdminGetSilentModeResponse,
+	AdminGetWorkspaceDetailsResponse,
+	AdminGetWorkspaceUsageResponse,
 	AdminHoldProviderChangesResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
@@ -572,6 +575,72 @@ export const adminUpdateLoginProviderResponseTransformer = async (
 	return data;
 };
 
+const sharedAdminModelSchemaResponseTransformer = (data: any) => {
+	if (data.refusedAt) {
+		data.refusedAt = new Date(data.refusedAt);
+	}
+	return data;
+};
+
+const sharedModelOverviewSchemaResponseTransformer = (data: any) => {
+	data.refused = data.refused.map((item: any) => sharedAdminModelSchemaResponseTransformer(item));
+	return data;
+};
+
+const releaseStartSchemaResponseTransformer = (data: any) => {
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+const latestReleaseSchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+const releaseStatusSchemaResponseTransformer = (data: any) => {
+	data.history = data.history.map((item: any) => releaseStartSchemaResponseTransformer(item));
+	if (data.lastAttempt) {
+		data.lastAttempt = new Date(data.lastAttempt);
+	}
+	if (data.lastSuccess) {
+		data.lastSuccess = new Date(data.lastSuccess);
+	}
+	if (data.latest) {
+		data.latest = latestReleaseSchemaResponseTransformer(data.latest);
+	}
+	if (data.nextCheck) {
+		data.nextCheck = new Date(data.nextCheck);
+	}
+	if (data.retryUntil) {
+		data.retryUntil = new Date(data.retryUntil);
+	}
+	if (data.runningSince) {
+		data.runningSince = new Date(data.runningSince);
+	}
+	return data;
+};
+
+const instanceOverviewSchemaResponseTransformer = (data: any) => {
+	data.checkedAt = new Date(data.checkedAt);
+	if (data.email) {
+		data.email = emailStatusSchemaResponseTransformer(data.email);
+	}
+	if (data.models) {
+		data.models = sharedModelOverviewSchemaResponseTransformer(data.models);
+	}
+	if (data.release) {
+		data.release = releaseStatusSchemaResponseTransformer(data.release);
+	}
+	return data;
+};
+
+export const adminGetInstanceOverviewResponseTransformer = async (
+	data: any,
+): Promise<AdminGetInstanceOverviewResponse> => {
+	data = instanceOverviewSchemaResponseTransformer(data);
+	return data;
+};
+
 const personDataRequestSchemaResponseTransformer = (data: any) => {
 	if (data.deliveredAt) {
 		data.deliveredAt = new Date(data.deliveredAt);
@@ -719,39 +788,6 @@ export const listInstanceProviderResourceCleanupsResponseTransformer = async (
 	return data;
 };
 
-const releaseStartSchemaResponseTransformer = (data: any) => {
-	data.startedAt = new Date(data.startedAt);
-	return data;
-};
-
-const latestReleaseSchemaResponseTransformer = (data: any) => {
-	data.publishedAt = new Date(data.publishedAt);
-	return data;
-};
-
-const releaseStatusSchemaResponseTransformer = (data: any) => {
-	data.history = data.history.map((item: any) => releaseStartSchemaResponseTransformer(item));
-	if (data.lastAttempt) {
-		data.lastAttempt = new Date(data.lastAttempt);
-	}
-	if (data.lastSuccess) {
-		data.lastSuccess = new Date(data.lastSuccess);
-	}
-	if (data.latest) {
-		data.latest = latestReleaseSchemaResponseTransformer(data.latest);
-	}
-	if (data.nextCheck) {
-		data.nextCheck = new Date(data.nextCheck);
-	}
-	if (data.retryUntil) {
-		data.retryUntil = new Date(data.retryUntil);
-	}
-	if (data.runningSince) {
-		data.runningSince = new Date(data.runningSince);
-	}
-	return data;
-};
-
 export const adminGetReleaseResponseTransformer = async (
 	data: any,
 ): Promise<AdminGetReleaseResponse> => {
@@ -890,6 +926,41 @@ export const adminListWorkspacesResponseTransformer = async (
 	data: any,
 ): Promise<AdminListWorkspacesResponse> => {
 	data = data.map((item: any) => adminWorkspaceViewSchemaResponseTransformer(item));
+	return data;
+};
+
+const adminWorkspaceDetailsSchemaResponseTransformer = (data: any) => {
+	data.sharedModels = data.sharedModels.map((item: any) =>
+		sharedAdminModelSchemaResponseTransformer(item),
+	);
+	data.workspace = adminWorkspaceViewSchemaResponseTransformer(data.workspace);
+	return data;
+};
+
+export const adminGetWorkspaceDetailsResponseTransformer = async (
+	data: any,
+): Promise<AdminGetWorkspaceDetailsResponse> => {
+	data = adminWorkspaceDetailsSchemaResponseTransformer(data);
+	return data;
+};
+
+const llmUsageByDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const workspaceLlmUsageReportSchemaResponseTransformer = (data: any) => {
+	data.byDay = data.byDay.map((item: any) => llmUsageByDaySchemaResponseTransformer(item));
+	if (data.fx) {
+		data.fx = fxRateInfoSchemaResponseTransformer(data.fx);
+	}
+	return data;
+};
+
+export const adminGetWorkspaceUsageResponseTransformer = async (
+	data: any,
+): Promise<AdminGetWorkspaceUsageResponse> => {
+	data = workspaceLlmUsageReportSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2399,19 +2470,6 @@ export const workspaceUpdateLlmModelResponseTransformer = async (
 	data: any,
 ): Promise<WorkspaceUpdateLlmModelResponse> => {
 	data = workspaceLlmModelSchemaResponseTransformer(data);
-	return data;
-};
-
-const llmUsageByDaySchemaResponseTransformer = (data: any) => {
-	data.day = new Date(data.day);
-	return data;
-};
-
-const workspaceLlmUsageReportSchemaResponseTransformer = (data: any) => {
-	data.byDay = data.byDay.map((item: any) => llmUsageByDaySchemaResponseTransformer(item));
-	if (data.fx) {
-		data.fx = fxRateInfoSchemaResponseTransformer(data.fx);
-	}
 	return data;
 };
 
