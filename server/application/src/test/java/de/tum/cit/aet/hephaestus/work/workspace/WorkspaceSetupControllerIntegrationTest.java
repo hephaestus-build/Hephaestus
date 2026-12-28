@@ -338,6 +338,17 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace, workspace.getAccountLogin() + "/example", workspace.getId());
         monitors.saveAndFlush(monitor);
         readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
+        monitor.setIssueRecentCursor("next");
+        monitor.setIssueRecentWindowStart(Instant.now());
+        monitor.setRecentSyncError("The next run continues.");
+        monitors.saveAndFlush(monitor);
+        readSetup(workspace).expectBody().jsonPath("$.sources[0].failed").isEqualTo(false);
+        monitor.setIssueRecentCursor(null);
+        monitor.setIssueRecentWindowStart(null);
+        monitor.setRecentSyncError("Sync failed");
+        monitors.saveAndFlush(monitor);
+        readSetup(workspace).expectBody().jsonPath("$.sources[0].failed").isEqualTo(true);
+        monitor.setRecentSyncError(null);
         monitor.setIssuesSyncedAt(Instant.now());
         monitor.setPullRequestsSyncedAt(Instant.now());
         monitors.saveAndFlush(monitor);

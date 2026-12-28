@@ -349,3 +349,21 @@ describe("the repositories fact from the server's sync status", () => {
 		expect(repositoriesFact(catalog, "GITHUB", undefined)).toStrictEqual({ status: "unknown" });
 	});
 });
+
+it("shows ready channels and collections without asking for a repository", () => {
+	const rows = workspaceSetupRows({
+		...ready,
+		sources: ["SLACK", "OUTLINE"].map((provider) => ({
+			provider,
+			active: true,
+			usable: true,
+			selected: true,
+			ready: true,
+			failed: false,
+		})),
+	});
+	expect(rows.filter((row) => row.status === "done").map((row) => row.title)).toStrictEqual(
+		expect.arrayContaining(["Slack channels", "Outline collections"]),
+	);
+	expect(rows.some((row) => row.title === "Repositories")).toBe(false);
+});

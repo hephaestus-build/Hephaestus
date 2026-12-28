@@ -98,7 +98,12 @@ public class WorkspaceWorkSources {
                         .filter(current -> current.fencingToken().equals(connection.fencingToken()))
                         .isPresent()
                 && (connection.authMode() == AuthMode.INSTALLATION_APP || readableToken(id, connection.kind()));
-        boolean failed = selected.stream().anyMatch(row -> row.getSyncErrorSummary() != null);
+        boolean failed = selected.stream()
+                .anyMatch(row -> row.getUnavailableSince() != null
+                        || row.getHistoricalBackfillSyncError() != null
+                        || (row.getRecentSyncError() != null
+                                && row.getIssueRecentCursor() == null
+                                && row.getPullRequestRecentCursor() == null));
         var read = selected.stream()
                 .filter(row -> row.getIssuesSyncedAt() != null && row.getPullRequestsSyncedAt() != null)
                 .toList();

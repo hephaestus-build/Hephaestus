@@ -379,3 +379,37 @@ export const RetryPending = meta.story({
 		);
 	},
 });
+
+export const DocumentsAndChannels = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				sources: [
+					{
+						provider: "OUTLINE",
+						active: true,
+						usable: true,
+						selected: true,
+						ready: true,
+						failed: false,
+					},
+					{
+						provider: "SLACK",
+						active: true,
+						usable: false,
+						selected: true,
+						ready: false,
+						failed: true,
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline is ready for reviews.")).toBeVisible();
+		await expect(canvas.getByText(/^Reconnect Slack/u)).toBeVisible();
+		await expect(canvas.queryByText("Repositories")).not.toBeInTheDocument();
+	},
+});

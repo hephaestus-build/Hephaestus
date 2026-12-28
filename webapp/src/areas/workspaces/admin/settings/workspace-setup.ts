@@ -1,8 +1,10 @@
 import type {
+	WorkSource,
 	ConnectionSyncStatus,
 	FeedbackModeRollup,
 	IntegrationCatalogEntry,
 } from "@/api/types.gen";
+import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import type { WorkspaceSetupStatus } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
@@ -76,6 +78,7 @@ export type FirstReviewFact = Unknown | { status: "none" } | { status: "done" };
 
 /** What decides whether members get value from the workspace, each fact read from the server. */
 export interface WorkspaceSetupFacts {
+	sources?: WorkSource[];
 	repositories: RepositoriesFact;
 	practiceReviews: PracticeReviewsFact;
 	practices: PracticesFact;
@@ -84,7 +87,7 @@ export interface WorkspaceSetupFacts {
 	firstReview: FirstReviewFact;
 }
 
-export type WorkspaceSetupRowId = keyof WorkspaceSetupFacts;
+export type WorkspaceSetupRowId = keyof WorkspaceSetupFacts | "channels" | "collections" | "boards";
 
 export interface WorkspaceSetupRow {
 	id: WorkspaceSetupRowId;
@@ -303,10 +306,46 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 	}
 }
 
+function sourceRows({ sources, repositories }: WorkspaceSetupFacts): WorkspaceSetupRow[] {
+	if (sources === undefined) {
+		return [repositoriesRow(repositories)];
+	}
+	if (sources.length === 0) {
+		return [{ id: "sources", title: "Work sources", ...workSourceSetup() }];
+	}
+	return sources.map((source): WorkspaceSetupRow => {
+		const state = workSourceSetup(source);
+		switch (source.provider) {
+			case "SLACK": {
+				return { id: "channels", title: "Slack channels", ...state };
+			}
+			case "OUTLINE": {
+				return { id: "collections", title: "Outline collections", ...state };
+			}
+			case "FIGMA": {
+				return { id: "boards", title: "FigJam boards", ...state };
+			}
+			case "GITHUB":
+			case "GITLAB": {
+				if (source.ready && !source.failed && repositories.status === "synced") {
+					return repositoriesRow(repositories);
+				}
+				if (state.status === "in-progress" && repositories.status === "syncing") {
+					return repositoriesRow(repositories);
+				}
+				return { id: "repositories", title: "Repositories", ...state };
+			}
+			default: {
+				return { id: "sources", title: "Work sources", ...state };
+			}
+		}
+	});
+}
+
 /** The task list, one row for each fact, in the order an admin sets them up. */
 export function workspaceSetupRows(facts: WorkspaceSetupFacts): WorkspaceSetupRow[] {
 	return [
-		repositoriesRow(facts.repositories),
+		...sourceRows(facts),
 		practiceReviewsRow(facts.practiceReviews),
 		practicesRow(facts.practices),
 		reviewModelRow(facts.reviewModel),

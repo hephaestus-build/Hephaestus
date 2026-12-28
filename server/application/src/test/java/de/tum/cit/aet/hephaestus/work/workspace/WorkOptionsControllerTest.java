@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
@@ -30,10 +31,37 @@ import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkEventDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class WorkOptionsControllerTest extends BaseUnitTest {
+    @Test
+    void shouldRequireRepositoryAccessAndPersonalPermissionForBoardSubmissions() {
+        var scm = mock(ActiveConnections.class);
+        var connection = mock(ActiveConnection.class);
+        when(connection.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(scm.findActive(31L)).thenReturn(Optional.of(connection));
+        var access = mock(RepositoryReadAccess.class);
+        when(access.confirmedFor(31L, 7L)).thenReturn(Set.of(42L));
+        var boards = mock(BoardSubmissions.class);
+        when(boards.permitted(31L)).thenReturn(List.of(IntegrationKind.FIGMA));
+        var choices = mock(PrivateReviewChoices.class);
+        when(choices.forReview(31L, 7L)).thenReturn(PrivateReviewChoices.Answer.NOT_PERMITTED);
+        when(choices.forReview(31L, 8L)).thenReturn(PrivateReviewChoices.Answer.PERMITTED);
+        var sources = new MemberWorkSources(
+                scm,
+                mock(ConnectedProvider.class),
+                boards,
+                choices,
+                access,
+                mock(AccountIdentityQuery.class),
+                mock(IdentityProviderLookup.class));
+
+        assertThat(sources.visible(31L, 7L)).containsExactly(IntegrationKind.GITLAB);
+        assertThat(sources.visible(31L, 8L)).containsExactly(IntegrationKind.FIGMA);
+    }
+
     @Test
     void shouldOnlyOfferTheMembersLinkedTeamAndServerInEachWorkspace() {
         var identities = mock(AccountIdentityQuery.class);

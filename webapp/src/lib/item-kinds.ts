@@ -60,7 +60,7 @@ const ITEM_KIND_NOUNS: Partial<Record<KnownItemKind, Noun>> = {
 	[ITEM_KIND.issue]: { one: "issue", many: "issues" },
 	[ITEM_KIND.repository]: { one: "repository", many: "repositories" },
 	[ITEM_KIND.file]: { one: "file", many: "files" },
-	[ITEM_KIND.thread]: { one: "conversation", many: "conversations" },
+	[ITEM_KIND.thread]: { one: "thread", many: "threads" },
 	[ITEM_KIND.board]: { one: "board", many: "boards" },
 	[ITEM_KIND.document]: { one: "document", many: "documents" },
 };
