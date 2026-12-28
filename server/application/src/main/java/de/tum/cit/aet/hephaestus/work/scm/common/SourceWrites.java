@@ -142,6 +142,10 @@ public class SourceWrites {
     /** Holds the active connection for a job write that has no provider read grant. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void checkWithConnection() {
+        checkActiveRun();
+    }
+
+    private void checkActiveRun() {
         var connection = fence.heldConnection();
         if (connection.isEmpty()) return;
         var held = connection.get();
@@ -155,7 +159,7 @@ public class SourceWrites {
     /** A write from stored data, without a provider answer. A sync must still own its job and connection. */
     public <T extends @Nullable Object> T writeLocal(Supplier<T> write) {
         return transactions.execute(status -> {
-            checkWithConnection();
+            checkActiveRun();
             return write.get();
         });
     }
