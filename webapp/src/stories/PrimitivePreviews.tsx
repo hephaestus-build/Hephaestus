@@ -1,6 +1,5 @@
 import {
 	LayersIcon,
-	UploadIcon,
 	AlignLeftIcon,
 	AlignCenterIcon,
 	AlignRightIcon,
@@ -15,7 +14,6 @@ import {
 	AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { FileInput, FileInputTrigger, FileInputDropzone } from "@/components/ui/file-input";
 import {
 	Popover,
 	PopoverTrigger,
@@ -23,14 +21,6 @@ import {
 	PopoverTitle,
 	PopoverDescription,
 } from "@/components/ui/popover";
-import { Rating } from "@/components/ui/rating";
-import {
-	Stepper,
-	StepperList,
-	StepperItem,
-	StepperTrigger,
-	StepperPanel,
-} from "@/components/ui/stepper";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "@/components/ui/toolbar";
 import { Tree, treeFromPaths } from "@/components/ui/tree";
@@ -40,34 +30,6 @@ import { controlPreviews } from "./ControlPreviews";
 import { dataPreviews } from "./DataPreviews";
 import { navigationPreviews } from "./NavigationPreviews";
 import { precisionPreviews } from "./PrecisionPreviews";
-import { searchPreviews } from "./SearchPreviews";
-import { visualPreviews } from "./VisualPreviews";
-
-function ChooseImage() {
-	const [error, setError] = useState(false);
-	return (
-		<FileInput
-			accept="image/*"
-			onReject={() => setError(true)}
-			onValueChange={() => setError(false)}
-		>
-			{({ value }) => (
-				<FileInputDropzone>
-					<FileInputTrigger>
-						<UploadIcon aria-hidden />
-						Choose image
-					</FileInputTrigger>
-					<span
-						aria-live="polite"
-						className="min-w-0 text-center wrap-anywhere text-muted-foreground"
-					>
-						{error ? "Choose an image file." : (value[0]?.name ?? "Or drop an image here")}
-					</span>
-				</FileInputDropzone>
-			)}
-		</FileInput>
-	);
-}
 
 function FormatText() {
 	const [alignment, setAlignment] = useState(["start"]);
@@ -134,37 +96,10 @@ export const previews = {
 		/>
 	),
 	Toolbar: <FormatText />,
-	Rating: (
-		<div className="text-center">
-			<p className="text-sm font-medium">Was this guide useful?</p>
-			<Rating aria-label="Guide usefulness" defaultValue={3} deselectable />
-		</div>
-	),
-	Stepper: (
-		<Stepper className="w-full" aria-label="Practice plan">
-			<StepperList>
-				<StepperItem value="goal">
-					<StepperTrigger>Goal</StepperTrigger>
-				</StepperItem>
-				<StepperItem value="example">
-					<StepperTrigger>Example</StepperTrigger>
-				</StepperItem>
-				<StepperItem value="review">
-					<StepperTrigger>Review</StepperTrigger>
-				</StepperItem>
-			</StepperList>
-			<StepperPanel value="goal">Name one skill to practice.</StepperPanel>
-			<StepperPanel value="example">Choose a change to try it on.</StepperPanel>
-			<StepperPanel value="review">Check the plan before you share it.</StepperPanel>
-		</Stepper>
-	),
-	...searchPreviews,
 	...controlPreviews,
 	...navigationPreviews,
 	...precisionPreviews,
-	...visualPreviews,
 	...dataPreviews,
-	"File Input": <ChooseImage />,
 	Tree: (
 		<Tree
 			aria-label="Draft files"

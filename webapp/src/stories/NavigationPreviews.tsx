@@ -106,7 +106,7 @@ function ShareDraft() {
 				{shared ? <Undo2Icon aria-hidden /> : <FolderIcon aria-hidden />}
 				{shared ? "Stop sharing" : "Share draft"}
 			</AlertDialogTrigger>
-			<AlertDialogContent size="sm">
+			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>
 						{shared ? "Stop sharing this draft?" : "Share this draft?"}

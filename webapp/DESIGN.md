@@ -211,7 +211,7 @@ Three rules keep the layers apart:
   Choose the behavior that matches the task.
 
   - Use `CurrentList` to mark the record in view or the current step. The links and buttons in each item keep their tab stops.
-    Use `RadioGroup` for a choice and `Stepper` to switch between steps.
+    Use `RadioGroup` for a choice and `Tabs` to switch between views.
   - Use `Collapsible` when a button shows or hides details. Use a form to submit on Enter.
   - Use `useShellShortcut` for app shortcuts and `useFocusedShortcut` for a shortcut that belongs to a panel or form.
   - Set `finalFocus` on a menu when an action moves its trigger. Use `keepFocus` when a later update can move the same control again.
