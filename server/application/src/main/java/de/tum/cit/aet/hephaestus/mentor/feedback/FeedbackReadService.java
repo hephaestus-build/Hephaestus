@@ -31,6 +31,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,6 +77,45 @@ public class FeedbackReadService {
                 SmallCounts.enough(counts.getSent()) ? counts.getSent() : null,
                 SmallCounts.enough(counts.getWithheld()) ? counts.getWithheld() : null,
                 failures);
+    }
+
+    private static String deliveryProblem(String reason) {
+        var parts = reason.split("/", 2);
+        String place = switch (parts[0]) {
+            case "GITHUB" -> " on GitHub";
+            case "GITLAB" -> " on GitLab";
+            default -> "";
+        };
+        return switch (parts[1]) {
+            case "UNCONFIRMED" -> "Delivery is unconfirmed" + place;
+            case "REMOVAL_FAILED" -> "Comment removal failed" + place;
+            default -> "Comment delivery failed" + place;
+        };
+    }
+
+    Page<MentoringComment> comments(long workspaceId, boolean failed, Pageable pageable) {
+        var content = teamContent.read(workspaceId);
+        var teams = content.teamsParameter();
+        var ended = content.endedReviewsParameter();
+        var page = PageableExecutionUtils.getPage(
+                queries.workComments(workspaceId, teams, ended, failed, pageable),
+                pageable,
+                () -> queries.countWorkComments(workspaceId, teams, ended, failed));
+        var items = references.items(
+                workspaceId,
+                page.getContent().stream()
+                        .map(FeedbackQueryRepository.WorkComment::getItemId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList());
+        return page.map(row -> new MentoringComment(
+                row.getCopyId(),
+                row.getFeedbackId(),
+                row.getReviewId(),
+                row.getItemId() == null ? null : items.get(row.getItemId()),
+                row.getState(),
+                row.getPostedAt(),
+                row.getAttemptedAt()));
     }
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {

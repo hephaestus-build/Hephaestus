@@ -1103,6 +1103,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback/comments",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback/delivery-summary",
 		"access": "internal"
 	},

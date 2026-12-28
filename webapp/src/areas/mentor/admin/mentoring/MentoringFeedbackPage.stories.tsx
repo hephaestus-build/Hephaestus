@@ -1,32 +1,21 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ReviewFeedback } from "@/api/types.gen";
+import type { MentoringComment } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
 import { daysBefore } from "@/stories/story-clock";
 
 import { MentoringFeedbackPage } from "./MentoringFeedbackPage";
 
-const comment: ReviewFeedback = {
+const comment: MentoringComment = {
 	id: "8448c76b-3ebd-46c1-8ea4-b5ebbe9709b1",
 	reviewId: "1193d09f-e7ea-4a05-a3e0-e3b91cfb6290",
 	item: { id: "219", label: "#219", kind: "scm.pull_request", title: "Page the dashboard query" },
-	bodyPreview: "Reviewers cannot see how to check your change",
-	bodyTruncated: false,
-	copyCounts: { planned: 0, writeStarted: 0, posted: 0, failed: 1, withheld: 0, retracted: 0 },
-	createdAt: daysBefore(8),
-	deliveredAt: null,
-	destination: "ON_WORK",
-	location: "GITHUB",
-	person: null,
-	replacesId: null,
-	resultCount: 1,
+	feedbackId: "a1bdeaea-1c43-4653-9eb3-10a37b0be456",
+	attemptedAt: daysBefore(8),
+	postedAt: null,
 	state: "FAILED",
-	stopReason: null,
-	textHidden: false,
-	unverifiedHistory: false,
-	withdrawn: false,
 };
 const ready = {
 	status: "ready" as const,
@@ -57,7 +46,7 @@ const meta = preview.meta({
 				openFailures: [],
 			},
 		},
-		comments: { ...ready, rows: [{ ...comment, state: "DELIVERED", deliveredAt: daysBefore(1) }] },
+		comments: { ...ready, rows: [{ ...comment, state: "POSTED", postedAt: daysBefore(1) }] },
 		failedOnly: false,
 		pending: false,
 		onSetSending: fn(),

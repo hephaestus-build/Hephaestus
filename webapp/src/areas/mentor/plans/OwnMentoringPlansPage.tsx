@@ -194,20 +194,23 @@ function PlanSection({
 	contact,
 	detail = false,
 	embedded = false,
+	step,
 	...actions
 }: PlanActions & {
 	own: OwnMentoringPlan;
 	contact: ReactNode;
 	detail?: boolean;
 	embedded?: boolean;
+	step?: string;
 }) {
 	const { name = PLAN_WITHOUT_NAME, goal, startsOn, endsOn } = own.plan;
 	const milestones = milestonesOf(own);
 	const next = nextMilestone(milestones);
+	const title = detail ? "About this plan" : name;
 	return (
-		<Section title={detail === true ? "About this plan" : name} size="lg">
-			<p className="max-w-2xl text-sm wrap-anywhere whitespace-pre-line">{goal}</p>
-			{hasText(startsOn) && hasText(endsOn) && (
+		<Section title={embedded ? "Only you" : title} size="lg">
+			{!embedded && <p className="max-w-2xl text-sm wrap-anywhere whitespace-pre-line">{goal}</p>}
+			{!embedded && hasText(startsOn) && hasText(endsOn) && (
 				<p className="text-sm text-muted-foreground">
 					{formatUtcDayRange(new Date(startsOn), new Date(endsOn))}
 				</p>

@@ -8,12 +8,11 @@ import {
 	getMentoringDeliverySummaryOptions,
 	getPracticeSettingsOptions,
 	listPracticesOptions,
-	listReviewFeedbackInfiniteOptions,
+	listMentoringCommentsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { Practice } from "@/api/types.gen";
 import { MentoringFeedbackPage } from "@/areas/mentor/admin/mentoring/MentoringFeedbackPage";
 import { useFeedbackSettingsMutation } from "@/areas/practices/hooks/use-feedback-settings";
-import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -26,6 +25,7 @@ import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { commentStatus } from "./-comment-status";
 
 import { CommentDetails } from "./-CommentDetails";
 
@@ -49,17 +49,9 @@ function FeedbackRoute() {
 	const practices = useQuery(listPracticesOptions({ path }));
 	const summaryOptions = getMentoringDeliverySummaryOptions({ path });
 	const summary = useQuery({ ...summaryOptions, enabled: readDelivery });
-	const commentsOptions = listReviewFeedbackInfiniteOptions({
+	const commentsOptions = listMentoringCommentsInfiniteOptions({
 		path,
-		query: {
-			destination: ["ON_WORK"],
-			state:
-				failed === true
-					? ["FAILED", "UNCONFIRMED"]
-					: ["DELIVERED", "FAILED", "UNCONFIRMED", "REPLACED"],
-			sort: "FAILURES_FIRST",
-			size: 25,
-		},
+		query: { failed: failed === true, size: 25 },
 	});
 	const comments = useInfiniteQuery({
 		...commentsOptions,
@@ -171,12 +163,12 @@ function FeedbackRoute() {
 				void setSearch(() => ({ failed: show ? true : undefined }));
 			}}
 			repairFor={(reason) =>
-				reason === "DELIVERY_UNCONFIRMED" ? (
+				reason.endsWith("/UNCONFIRMED") ? (
 					<span className="text-sm text-muted-foreground">
 						Check delivery on the comments below.
 					</span>
 				) : (
-					<InlineLink render={<Link to="/w/$workspaceSlug/admin/integrations" params={path} />}>
+					<InlineLink render={<Link to="/w/$workspaceSlug/admin/integrations/scm" params={path} />}>
 						Open integrations
 					</InlineLink>
 				)
@@ -194,7 +186,7 @@ function FeedbackRoute() {
 					{row.item?.title ?? row.item?.label ?? "Source unavailable"}
 				</InlineLink>
 			)}
-			rowStatus={(row) => <StatusBadge def={deliveryOutcome(row)} />}
+			rowStatus={(row) => <StatusBadge def={commentStatus(row.state)} />}
 			rowActions={(row) => <CommentDetails workspaceSlug={workspaceSlug} row={row} />}
 		/>
 	);

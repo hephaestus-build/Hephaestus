@@ -32,7 +32,7 @@ it("stops and starts new feedback while delivery counts stay available", async (
 		http.get(`${api}/practices/reviews/feedback/delivery-summary`, () =>
 			HttpResponse.json(summary),
 		),
-		http.get(`${api}/practices/reviews/feedback`, () =>
+		http.get(`${api}/practices/reviews/feedback/comments`, () =>
 			HttpResponse.json({
 				content: [],
 				page: 0,

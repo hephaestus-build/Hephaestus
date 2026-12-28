@@ -5,7 +5,7 @@ import type {
 	FeedbackSettings,
 	MentoringDeliverySummary,
 	PracticeSettings,
-	ReviewFeedback,
+	MentoringComment,
 } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -41,13 +41,13 @@ interface MentoringFeedbackPageProps {
 	pending: boolean;
 	onSetSending: (status: FeedbackSettings["deliveryStatus"]) => void;
 	summary: PanelState<{ summary: MentoringDeliverySummary }>;
-	comments: PagedListState<ReviewFeedback>;
+	comments: PagedListState<MentoringComment>;
 	failedOnly: boolean;
 	onChooseFailed: (failedOnly: boolean) => void;
 	repairFor: (reason: string) => ReactNode;
-	rowActions: (row: ReviewFeedback) => ReactNode;
-	rowTitle: (row: ReviewFeedback) => ReactNode;
-	rowStatus: (row: ReviewFeedback) => ReactNode;
+	rowActions: (row: MentoringComment) => ReactNode;
+	rowTitle: (row: MentoringComment) => ReactNode;
+	rowStatus: (row: MentoringComment) => ReactNode;
 }
 
 export function MentoringFeedbackPage({
@@ -146,7 +146,7 @@ export function MentoringFeedbackPage({
 					</SegmentedControlItem>
 				</SegmentedControl>
 				{comments.status === "loading" && (
-					<div aria-busy="true" aria-label="Loading comments" className="space-y-2">
+					<div role="region" aria-busy="true" aria-label="Loading comments" className="space-y-2">
 						<Skeleton className="h-14 w-full" />
 						<Skeleton className="h-14 w-full" />
 					</div>
@@ -175,8 +175,8 @@ export function MentoringFeedbackPage({
 										<ItemContent>
 											<ItemTitle>{rowTitle(row)}</ItemTitle>
 											<ItemDescription>
-												{row.deliveredAt === null ? "Recorded " : "Posted "}
-												<RelativeTime value={row.deliveredAt ?? row.createdAt} />
+												{row.postedAt === null ? "Recorded " : "Posted "}
+												<RelativeTime value={row.postedAt ?? row.attemptedAt} />
 											</ItemDescription>
 										</ItemContent>
 										<ItemActions>

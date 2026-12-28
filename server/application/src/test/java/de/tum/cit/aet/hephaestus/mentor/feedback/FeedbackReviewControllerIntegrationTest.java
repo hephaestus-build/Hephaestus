@@ -550,6 +550,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         var privatePiece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         var failed = piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
         var uncertain = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
+        summary(failed, FeedbackCopyState.FAILED);
+        summary(uncertain, FeedbackCopyState.WRITE_STARTED);
 
         client.get()
                 .uri(route() + "/" + privatePiece.getId())
@@ -572,15 +574,15 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .jsonPath("$.openFailures[*].count")
                 .value(counts -> assertThat(counts)
                         .asInstanceOf(InstanceOfAssertFactories.LIST)
-                        .containsExactly(2));
+                        .containsExactly(1, 1));
         client.get()
-                .uri(route() + "?sort=FAILURES_FIRST&size=10")
+                .uri(route() + "/comments?failed=true&size=10")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.content[*].id")
+                .jsonPath("$.content[*].feedbackId")
                 .value(ids -> assertThat(ids)
                         .asInstanceOf(InstanceOfAssertFactories.LIST)
                         .containsExactlyInAnyOrder(

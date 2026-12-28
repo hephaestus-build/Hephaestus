@@ -40,9 +40,9 @@ it("keeps a moved step's date after Done and Undo", async () => {
 	const user = userEvent.setup();
 	renderRouteAt(`/w/acme/plans/${OWN_PLAN.id}?step=first-demo`);
 	await user.click(
-		await screen.findByRole("button", { name: "Done: First demo" }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("button", { name: "Done (First demo)" }, ROUTE_RENDER_WAIT),
 	);
-	await user.click(await screen.findByRole("button", { name: "Undo" }));
+	await user.click(await screen.findByRole("button", { name: "Undo (First demo)" }));
 	await waitFor(() => expect(undoDate).toBe(stamped.toISOString()));
-	await screen.findByText("25 January 2027 · In the plan: 22 January 2027");
+	await screen.findByText("25 January 2027, 3 days later than the plan’s 22 January 2027");
 });

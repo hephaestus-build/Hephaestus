@@ -123,8 +123,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .update();
         shownPage = rows.feedback(shown.getReviewId(), shown, "PRACTICE_PAGE", "READY", null, false);
         teamPage = rows.feedback(ofTeam.getReviewId(), ofTeam, "PRACTICE_PAGE", "READY", null, false);
-        rows.feedback(shown.getReviewId(), shown, "PRACTICE_PAGE", "WITHHELD", "WORKSPACE_DELIVERY_PAUSED", false);
-        rows.feedback(ofTeam.getReviewId(), ofTeam, "PRACTICE_PAGE", "WITHHELD", "VOLUME_CAPPED", false);
+        rows.feedback(shown.getReviewId(), shown, "ON_WORK", "WITHHELD", "WORKSPACE_DELIVERY_PAUSED", false);
+        rows.feedback(ofTeam.getReviewId(), ofTeam, "ON_WORK", "WITHHELD", "VOLUME_CAPPED", false);
     }
 
     @Test
@@ -144,14 +144,14 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
         rows.join(ws, team, developer);
         assertThat(body("/practices/reviews/feedback?size=100"))
-                .contains(shownOnWork.toString(), teamOnWork.toString(), teamPage.toString())
-                .doesNotContain(restsOnTeam.toString());
+                .contains(shownOnWork.toString(), teamOnWork.toString())
+                .doesNotContain(shownPage.toString(), teamPage.toString(), restsOnTeam.toString());
         get("/practices/reviews/feedback?reviewId=" + ofTeam.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.totalElements")
-                .isEqualTo(3);
+                .isEqualTo(2);
         assertThat(body("/practices/reviews/feedback/reasons")).contains("WORKSPACE_DELIVERY_PAUSED", "VOLUME_CAPPED");
     }
 
@@ -159,8 +159,9 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     void shouldListAndCountNoFeedbackOfARemovedTeamsReviewOrOnItsResult() {
         removeTeam();
         assertThat(body("/practices/reviews/feedback?size=100"))
-                .contains(shownOnWork.toString(), shownPage.toString())
-                .doesNotContain(teamOnWork.toString(), teamPage.toString(), restsOnTeam.toString());
+                .contains(shownOnWork.toString())
+                .doesNotContain(
+                        shownPage.toString(), teamOnWork.toString(), teamPage.toString(), restsOnTeam.toString());
         get("/practices/reviews/feedback?reviewId=" + ofTeam.getReviewId())
                 .expectStatus()
                 .isOk()

@@ -79,7 +79,9 @@ export const MilestoneMoved = meta.story({
 		const [first] = within(canvas.getByRole("list", { name: /^Milestones of/u })).getAllByRole(
 			"listitem",
 		);
-		await expect(first).toHaveTextContent("11 February 2027 · In the plan: 22 January 2027");
+		await expect(first).toHaveTextContent(
+			"11 February 2027, 20 days later than the plan’s 22 January 2027",
+		);
 		// The move put another milestone in front of it.
 		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
 		await userEvent.click(canvas.getByRole("button", { name: "Use the plan’s date (First demo)" }));

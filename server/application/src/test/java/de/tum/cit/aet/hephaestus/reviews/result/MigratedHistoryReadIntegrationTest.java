@@ -964,33 +964,30 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                     .expectBody(Void.class);
             return;
         }
-        boolean privateDestination = destination != FeedbackDestination.ON_WORK;
-        list.jsonPath("$.content[0].id")
-                .isEqualTo(feedbackId.toString())
-                .jsonPath("$.content[0].textHidden")
-                .isEqualTo(privateDestination);
-        if (privateDestination) list.jsonPath("$.content[0].bodyPreview").isEmpty();
-        else list.jsonPath("$.content[0].bodyPreview").isEqualTo(body);
-        var detail = get(operator, "/practices/reviews/feedback/" + feedbackId)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.textHidden")
-                .isEqualTo(privateDestination);
-        if (privateDestination) {
-            detail.jsonPath("$.body")
-                    .isEmpty()
-                    .jsonPath("$.bodyPreview")
-                    .isEmpty()
-                    .jsonPath("$.copies[0].body")
-                    .isEmpty();
-        } else {
-            detail.jsonPath("$.body")
+        if (destination == FeedbackDestination.ON_WORK) {
+            list.jsonPath("$.content[0].id")
+                    .isEqualTo(feedbackId.toString())
+                    .jsonPath("$.content[0].textHidden")
+                    .isEqualTo(false)
+                    .jsonPath("$.content[0].bodyPreview")
+                    .isEqualTo(body);
+            get(operator, "/practices/reviews/feedback/" + feedbackId)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.textHidden")
+                    .isEqualTo(false)
+                    .jsonPath("$.body")
                     .isEqualTo(body)
                     .jsonPath("$.copies[0].body")
                     .isEqualTo(body);
         }
         if (destination == FeedbackDestination.PRACTICE_PAGE) {
+            list.jsonPath("$.totalElements").isEqualTo(0).jsonPath("$.content").isEmpty();
+            get(operator, "/practices/reviews/feedback/" + feedbackId)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
             get("/practices/feedback/practice-page")
                     .expectStatus()
                     .isOk()

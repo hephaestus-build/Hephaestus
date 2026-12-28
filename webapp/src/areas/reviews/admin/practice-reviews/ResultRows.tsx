@@ -29,7 +29,7 @@ import { ResultOriginNote, resultOutcomeDef } from "./ReviewBadges";
 import { ReviewPracticeName } from "./ReviewPracticeLink";
 import { useTracked } from "./use-tracked";
 
-/** See `FeedbackResultsState`: a filtered empty state has to carry the way out of itself. */
+/** A filtered empty state carries the way out of itself. */
 export type ResultRowsState =
 	| Exclude<RecordResultsStatus, { status: "ready" }>
 	| { status: "ready"; results: ReviewResult[] };

@@ -4,11 +4,11 @@ import { useId, useState } from "react";
 import {
 	getMentoringDeliverySummaryQueryKey,
 	getReviewFeedbackOptions,
-	listReviewFeedbackQueryKey,
+	listMentoringCommentsInfiniteQueryKey,
 	recheckFeedbackDeliveryMutation,
 	retryFeedbackMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReviewFeedback, ReviewFeedbackDetail } from "@/api/types.gen";
+import type { MentoringComment, ReviewFeedbackDetail } from "@/api/types.gen";
 import { FeedbackBody } from "@/areas/reviews/admin/practice-reviews/FeedbackBody";
 import { feedbackActions } from "@/areas/reviews/vocabulary/feedback-send-defs";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -27,11 +27,11 @@ export function CommentDetails({
 	row,
 }: {
 	workspaceSlug: string;
-	row: ReviewFeedback;
+	row: MentoringComment;
 }) {
 	const [open, setOpen] = useState(false);
 	const id = useId();
-	const path = { workspaceSlug, feedbackId: row.id };
+	const path = { workspaceSlug, feedbackId: row.feedbackId };
 	const options = getReviewFeedbackOptions({ path });
 	const query = useQuery({ ...options, enabled: open });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
@@ -43,7 +43,7 @@ export function CommentDetails({
 			queryKey: getMentoringDeliverySummaryQueryKey({ path: { workspaceSlug } }),
 		});
 		void queryClient.invalidateQueries({
-			queryKey: listReviewFeedbackQueryKey({ path: { workspaceSlug } }),
+			queryKey: listMentoringCommentsInfiniteQueryKey({ path: { workspaceSlug } }),
 		});
 		void query.refetch();
 	};
@@ -86,21 +86,23 @@ export function CommentDetails({
 							}}
 						/>
 					)}
-					{record?.copies.map((copy) => (
-						<div key={copy.id} className="max-w-prose space-y-1">
-							{copy.externalUrl !== null && (
-								<InlineLink href={copy.externalUrl} external>
-									Open comment on the work
-								</InlineLink>
-							)}
-							{copy.body !== null && <FeedbackBody feedback={{ ...record, body: copy.body }} />}
-							{copy.lastError !== null && (
-								<p className="wrap-anywhere">
-									{copy.lastError} <CopyButton value={copy.lastError} />
-								</p>
-							)}
-						</div>
-					))}
+					{record?.copies
+						.filter((copy) => copy.id === row.id)
+						.map((copy) => (
+							<div key={copy.id} className="max-w-prose space-y-1">
+								{copy.externalUrl !== null && (
+									<InlineLink href={copy.externalUrl} external>
+										Open comment on the work
+									</InlineLink>
+								)}
+								{copy.body !== null && <FeedbackBody feedback={{ ...record, body: copy.body }} />}
+								{copy.lastError !== null && (
+									<p className="wrap-anywhere">
+										{copy.lastError} <CopyButton value={copy.lastError} />
+									</p>
+								)}
+							</div>
+						))}
 					{record?.sends.map((send) => (
 						<p key={send.feedbackId} className="text-sm text-muted-foreground">
 							{send.lastError !== null && (

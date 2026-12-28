@@ -61,6 +61,16 @@ public class FeedbackReviewController {
         return OffsetPageDTO.from(reader.list(workspace.id(), filter.onWork(), PageRequest.of(page, size)));
     }
 
+    @GetMapping("/feedback/comments")
+    @Operation(operationId = "listMentoringComments")
+    OffsetPageDTO<MentoringComment> comments(
+            WorkspaceContext workspace,
+            @RequestParam(defaultValue = "false") boolean failed,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
+        return OffsetPageDTO.from(reader.comments(workspace.id(), failed, PageRequest.of(page, size)));
+    }
+
     @GetMapping("/feedback/delivery-summary")
     @Operation(operationId = "getMentoringDeliverySummary")
     MentoringDeliverySummary deliverySummary(WorkspaceContext workspace) {

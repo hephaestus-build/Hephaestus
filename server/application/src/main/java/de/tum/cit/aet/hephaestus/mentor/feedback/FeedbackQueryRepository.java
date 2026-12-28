@@ -134,8 +134,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
     @Query(value = FILTERED + """
         SELECT f.* FROM filtered f CROSS JOIN requested
-        ORDER BY CASE WHEN q->>'sort'='FAILURES_FIRST' AND f.state IN ('FAILED','UNCONFIRMED') THEN 0 ELSE 1 END,
-          CASE WHEN q->>'sort'='OLDEST' THEN f.created_at END ASC,
+        ORDER BY CASE WHEN q->>'sort'='OLDEST' THEN f.created_at END ASC,
           CASE WHEN q->>'sort'='OLDEST' THEN f.id END ASC,
           f.created_at DESC,f.id DESC
         """, nativeQuery = true)
@@ -191,11 +190,64 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         long getWithheld();
     }
 
-    @Query(value = LOCATED + """
-        SELECT count(*) AS count,
-               COALESCE(shown_stop_reason, 'DELIVERY_FAILED') AS reason
-        FROM located
-        WHERE destination = 'ON_WORK' AND state IN ('FAILED','UNCONFIRMED')
+    String WORK_COMMENTS = LOCATED + """
+        , comments AS (
+          SELECT c.id AS copy_id, f.id AS feedback_id, f.review_id, f.item_id, f.location,
+            CASE
+              WHEN cp.seen = 'GONE' AND cp.posted_at IS NOT NULL THEN 'REMOVED'
+              WHEN cp.state = 'RETRACTED' THEN 'REMOVED'
+              WHEN COALESCE(f.withdrawn, false) AND cp.wanted = 'GONE' AND cp.seen <> 'GONE'
+                AND (cp.last_error IS NOT NULL OR cp.stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT') THEN 'REMOVAL_FAILED'
+              WHEN f.state = 'UNCONFIRMED' AND cp.state IN ('WRITE_STARTED','FAILED') THEN 'UNCONFIRMED'
+              WHEN cp.state = 'FAILED' THEN 'FAILED'
+              WHEN cp.state = 'POSTED' AND cp.edited_ref IS NOT NULL THEN 'UPDATED'
+              WHEN cp.state = 'POSTED' THEN 'POSTED'
+              ELSE 'PENDING'
+            END AS comment_state,
+            cp.posted_at, COALESCE(cp.write_started_at, c.created_at) AS attempted_at
+          FROM located f JOIN feedback_copy c ON c.feedback_id = f.id AND c.workspace_id = f.workspace_id
+          JOIN LATERAL public.comment_receipts(c.workspace_id, ARRAY[c.id]) cp ON cp.owner_id = f.id
+          WHERE f.destination = 'ON_WORK' AND c.kind <> 'CHAT_TURN'
+            AND (f.shown_stop_reason IS NULL OR f.shown_stop_reason <> 'NOT_SENT_AGAIN')
+            AND NOT COALESCE(COALESCE(cp.stop_reason, c.stop_reason) IN (""" + StaffStopReasons.NOT_SENT_AGAIN_SQL + """
+            ), false)
+            AND cp.state IN ('POSTED','RETRACTED','FAILED','WRITE_STARTED')
+        )
+        """;
+
+    String OPEN_COMMENT_FAILURE = "comment_state IN ('FAILED','UNCONFIRMED','REMOVAL_FAILED')";
+
+    @Query(
+            value = WORK_COMMENTS + """
+        SELECT copy_id AS "copyId", feedback_id AS "feedbackId", review_id AS "reviewId", item_id AS "itemId",
+               comment_state AS state, posted_at AS "postedAt", attempted_at AS "attemptedAt"
+        FROM comments
+        WHERE NOT :failed OR\s""" + OPEN_COMMENT_FAILURE + "\n" + """
+        ORDER BY CASE WHEN\s""" + OPEN_COMMENT_FAILURE + "\n" + """
+          THEN 0 ELSE 1 END,
+          COALESCE(posted_at, attempted_at) DESC, copy_id DESC
+        """,
+            nativeQuery = true)
+    List<WorkComment> workComments(
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews,
+            @Param("failed") boolean failed,
+            Pageable pageable);
+
+    @Query(
+            value = WORK_COMMENTS + "SELECT count(*) FROM comments WHERE NOT :failed OR " + OPEN_COMMENT_FAILURE,
+            nativeQuery = true)
+    long countWorkComments(
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews,
+            @Param("failed") boolean failed);
+
+    @Query(value = WORK_COMMENTS + """
+        SELECT count(*) AS count, concat(location, '/', comment_state) AS reason
+        FROM comments
+        WHERE\s""" + OPEN_COMMENT_FAILURE + "\n" + """
         GROUP BY reason
         ORDER BY count DESC, reason
         """, nativeQuery = true)
@@ -203,6 +255,24 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews);
+
+    interface WorkComment {
+        UUID getCopyId();
+
+        UUID getFeedbackId();
+
+        UUID getReviewId();
+
+        @Nullable
+        Long getItemId();
+
+        MentoringComment.State getState();
+
+        @Nullable
+        Instant getPostedAt();
+
+        Instant getAttemptedAt();
+    }
 
     String RECEIPTS = """
         SELECT cp.external_ref AS externalRef,cp.external_url AS url

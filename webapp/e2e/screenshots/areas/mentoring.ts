@@ -8,7 +8,7 @@ import type {
 	MentoringPlanSummary,
 	ModelAssignment,
 	OwnMentoringPlan,
-	ReviewFeedback,
+	MentoringComment,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
@@ -65,30 +65,19 @@ const plans: Wire<MentoringPlanSummary>[] = [
 	},
 ];
 
-export const comment: Wire<ReviewFeedback> = {
+export const comment: Wire<MentoringComment> = {
 	id: "8448c76b-3ebd-46c1-8ea4-b5ebbe9709b1",
 	reviewId: "1193d09f-e7ea-4a05-a3e0-e3b91cfb6290",
 	item: story.work.paging,
-	bodyPreview: story.feedback.verify.headline,
-	bodyTruncated: false,
-	copyCounts: { planned: 0, writeStarted: 0, posted: 0, failed: 1, withheld: 0, retracted: 0 },
-	createdAt: daysAgo(8),
-	deliveredAt: null,
-	destination: "ON_WORK",
-	location: "GITHUB",
-	person: null,
-	replacesId: null,
-	resultCount: 1,
+	feedbackId: "a1bdeaea-1c43-4653-9eb3-10a37b0be456",
+	attemptedAt: daysAgo(8),
+	postedAt: null,
 	state: "FAILED",
-	stopReason: null,
-	textHidden: false,
-	unverifiedHistory: false,
-	withdrawn: false,
 };
 export const summary: Wire<MentoringDeliverySummary> = {
 	from: daysAgo(7),
 	to: NOW.toISOString(),
-	openFailures: [{ reason: "DELIVERY_FAILED", description: "Comment delivery failed", count: 1 }],
+	openFailures: [{ reason: "GITHUB/FAILED", description: "Comment delivery failed", count: 1 }],
 	sent: 7,
 	withheld: null,
 };
