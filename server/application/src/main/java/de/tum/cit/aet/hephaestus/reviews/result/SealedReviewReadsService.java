@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
@@ -41,7 +41,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final ProblemRepository problems;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final ReviewRepository reviews;
     private final BoardReviewAvailability availability;
 

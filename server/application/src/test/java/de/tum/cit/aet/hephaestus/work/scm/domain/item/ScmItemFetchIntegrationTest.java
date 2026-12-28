@@ -311,6 +311,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(tree.resolve(any(), eq("refs/heads/main"))).thenReturn(COMMIT);
         when(tree.inventory(any(), eq(COMMIT)))
                 .thenReturn(List.of(new ScmFileVersions.Entry("src/a.ts", "100644", "d".repeat(40))));
+        when(git.reviewBase(any(), anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         var built = pipeline(git);
         sources = built.sources();
         reader = built.reader();
