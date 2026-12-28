@@ -678,7 +678,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         verify(syncTargetProvider)
                 .recordRepositoryLoss(
-                        new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, Instant.EPOCH));
+                        new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, REPOSITORY_READ_AT));
         verify(syncTargetProvider, never()).recordRepositoryReaders(any(), any());
     }
 
