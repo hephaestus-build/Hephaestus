@@ -24,7 +24,12 @@ export function reviewRedactor(headers: RunContext["gateway"]["headers"]) {
 }
 
 const problem = z.object({ detail: z.string() });
-const begun = z.object({ id: z.string().min(1), answer: z.object({ value: z.json() }).optional() });
+const answered = z.object({
+	value: z.json(),
+	searched: z.array(z.string()).optional(),
+	tokens: z.int().nonnegative(),
+});
+const begun = z.object({ id: z.string().min(1), answer: answered.optional() });
 const evidence = z.array(
 	z.union([
 		z.object({
@@ -36,6 +41,7 @@ const evidence = z.array(
 				endLine: z.number().int().positive(),
 				label: z.string().optional(),
 				removed: z.literal(true).optional(),
+				changed: z.boolean(),
 			}),
 		}),
 		z.object({ refused: z.string() }),
@@ -108,6 +114,7 @@ export function reviewServer(
 		if (result.status === 422) {
 			throw new Error(result.detail ?? "The review server refused the value");
 		}
+		return result.data;
 	}
 
 	return {
@@ -115,8 +122,16 @@ export function reviewServer(
 			const response = await request("POST", "calls", call);
 			return begun.parse(response.data);
 		},
-		end: async (id, end) => write("PUT", `calls/${encodeURIComponent(id)}`, end),
-		log: async (id, lines) => write("PUT", `calls/${encodeURIComponent(id)}/log`, lines),
+		start: async (id) => {
+			await write("PUT", `calls/${encodeURIComponent(id)}/start`);
+		},
+		end: async (id, end) => {
+			const data = await write("PUT", `calls/${encodeURIComponent(id)}`, end);
+			return "answer" in end ? answered.parse(data) : undefined;
+		},
+		log: async (id, lines) => {
+			await write("PUT", `calls/${encodeURIComponent(id)}/log`, lines);
+		},
 		evidence: async (practice, values) => {
 			const response = await request("POST", "evidence", { practice, values });
 			const places = evidence.parse(response.data);
@@ -125,13 +140,17 @@ export function reviewServer(
 			}
 			return places;
 		},
-		check: async (practice, result, read) => {
-			const answer = await request("POST", "results/check", { practice, result, read });
+		check: async (practice, result, searched) => {
+			const answer = await request("POST", "results/check", { practice, result, searched });
 			return answer.status === 422
 				? (answer.detail ?? "The review server refused the result")
 				: undefined;
 		},
-		save: async (practice, end) => write("PUT", `results/${encodeURIComponent(practice)}`, end),
-		finish: async () => write("POST", "end"),
+		save: async (practice, end) => {
+			await write("PUT", `results/${encodeURIComponent(practice)}`, end);
+		},
+		finish: async () => {
+			await write("POST", "end");
+		},
 	};
 }

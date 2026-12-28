@@ -1,116 +1,144 @@
 import { z } from "zod";
 
-function object(value: unknown): Record<string, unknown> | undefined {
+export function object(value: unknown): Record<string, unknown> | undefined {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
 		? Object.fromEntries(Object.entries(value))
 		: undefined;
 }
 
-function decode(value: unknown, starts: string, ends: string): unknown {
-	if (typeof value !== "string" || !value.trim().startsWith(starts)) {
+function decode(value: unknown): unknown {
+	if (typeof value !== "string") {
 		return value;
 	}
-	const text = value.trim();
 	try {
-		const parsed: unknown = JSON.parse(text);
+		const parsed: unknown = JSON.parse(value);
 		return parsed;
 	} catch {
-		if (text.endsWith(ends.repeat(2))) {
-			try {
-				const parsed: unknown = JSON.parse(text.slice(0, -1));
-				return parsed;
-			} catch {
-				return value;
-			}
-		}
 		return value;
 	}
 }
 
-// Try the original value first. Only repair transports, containers, and numeric coordinates.
-function repair(
-	schema: unknown,
-	value: unknown,
-	root: Record<string, unknown>,
-	depth = 0,
-): unknown {
+function resolve(root: object, ref: string): unknown {
+	let target: unknown = root;
+	for (const key of ref.slice(2).split("/")) {
+		target = object(target)?.[key.replaceAll("~1", "/").replaceAll("~0", "~")];
+	}
+	return target;
+}
+
+function repair(schema: unknown, value: unknown, root: object, depth = 0): unknown {
 	const shape = object(schema);
 	if (shape === undefined || depth >= 64) {
 		return value;
 	}
-	const ref = shape.$ref;
-	if (typeof ref === "string" && ref.startsWith("#/")) {
-		let target: unknown = root;
-		for (const key of ref.slice(2).split("/")) {
-			target = object(target)?.[key.replaceAll("~1", "/").replaceAll("~0", "~")];
-		}
-		return repair(target, value, root, depth + 1);
+	if (typeof shape.$ref === "string" && shape.$ref.startsWith("#/")) {
+		return repair(resolve(root, shape.$ref), value, root, depth + 1);
 	}
 	const branches = shape.anyOf ?? shape.oneOf;
 	if (Array.isArray(branches)) {
-		const alternatives = branches.map((branch: unknown) => repair(branch, value, root, depth + 1));
-		// If variants give different meanings, let the caller request a new answer.
-		const changed = alternatives.filter((each) => JSON.stringify(each) !== JSON.stringify(value));
-		return changed.every((each) => JSON.stringify(each) === JSON.stringify(changed[0]))
-			? (changed[0] ?? value)
-			: value;
-	}
-	if (shape.type === "object") {
-		const fields = object(decode(value, "{", "}"));
-		const properties = object(shape.properties);
-		return fields === undefined
-			? value
-			: Object.fromEntries(
-					Object.entries(fields).map(([key, field]) => [
-						key,
-						repair(properties?.[key], field, root, depth + 1),
-					]),
-				);
-	}
-	if (shape.type === "array") {
-		const list = decode(value, "[", "]");
-		return Array.isArray(list)
-			? list.map((item: unknown) => repair(shape.items, item, root, depth + 1))
-			: value;
-	}
-	if ((shape.type === "integer" || shape.type === "number") && typeof value === "string") {
-		const match = /^(?:\[L(?<bracketed>\d+)\]|L?(?<digits>\d+))$/iu.exec(value.trim());
-		const number = Number(match?.groups?.bracketed ?? match?.groups?.digits);
-		if (Number.isSafeInteger(number)) {
-			return number;
+		const changes = branches
+			.map((branch: unknown) => repair(branch, value, root, depth + 1))
+			.filter((candidate) => JSON.stringify(candidate) !== JSON.stringify(value));
+		if (changes.every((candidate) => JSON.stringify(candidate) === JSON.stringify(changes[0]))) {
+			return changes[0] ?? value;
 		}
+		return value;
+	}
+	const decoded = Array.isArray(value) || object(value) !== undefined ? value : decode(value);
+	if (shape.type === "array" && Array.isArray(decoded)) {
+		return decoded.map((item: unknown) => repair(shape.items, item, root, depth + 1));
+	}
+	const fields = object(decoded);
+	if (shape.type === "object" && fields !== undefined) {
+		const properties = object(shape.properties);
+		const required: unknown[] = Array.isArray(shape.required) ? shape.required : [];
+		return Object.fromEntries(
+			Object.entries(fields).flatMap(([key, field]) =>
+				field === null && Object.hasOwn(properties ?? {}, key) && !required.includes(key)
+					? []
+					: [[key, repair(properties?.[key], field, root, depth + 1)]],
+			),
+		);
 	}
 	return value;
 }
 
+const namedSchemas = new Set([
+	"$defs",
+	"definitions",
+	"properties",
+	"patternProperties",
+	"dependentSchemas",
+]);
+const nestedSchemas = new Set([
+	"additionalProperties",
+	"allOf",
+	"anyOf",
+	"contains",
+	"else",
+	"if",
+	"items",
+	"not",
+	"oneOf",
+	"prefixItems",
+	"propertyNames",
+	"then",
+	"unevaluatedItems",
+	"unevaluatedProperties",
+]);
+
+function advertised(value: unknown): unknown {
+	const fields = object(value);
+	if (fields === undefined) {
+		return value;
+	}
+	return Object.fromEntries(
+		Object.entries(fields).map(([key, child]) => {
+			if (
+				key === "$ref" &&
+				typeof child === "string" &&
+				(child === "#" || child.startsWith("#/"))
+			) {
+				return [key, `#/properties/answer${child.slice(1)}`];
+			}
+			if (namedSchemas.has(key)) {
+				return [
+					key,
+					Object.fromEntries(
+						Object.entries(object(child) ?? {}).map(([name, schema]) => [name, advertised(schema)]),
+					),
+				];
+			}
+			if (nestedSchemas.has(key)) {
+				return [
+					key === "oneOf" ? "anyOf" : key,
+					Array.isArray(child) ? child.map(advertised) : advertised(child),
+				];
+			}
+			return [key, child];
+		}),
+	);
+}
+
 export function answerArguments(rawSchema: object) {
 	const schema = object(rawSchema) ?? {};
-	const validator = z.fromJSONSchema(schema);
-	return (value: unknown) => {
-		const original = validator.safeParse(value);
-		if (original.success) {
-			return z.json().parse(value);
-		}
-		const fields = object(decode(value, "{", "}"));
-		const key = fields === undefined ? undefined : Object.keys(fields)[0];
-		const unwrapped =
-			fields !== undefined &&
-			key !== undefined &&
-			Object.keys(fields).length === 1 &&
-			["args", "arguments", "input"].includes(key) &&
-			!Object.hasOwn(object(schema.properties) ?? {}, key)
-				? fields[key]
-				: value;
-		const repaired = repair(schema, unwrapped, schema);
-		const result = validator.safeParse(repaired);
-		if (!result.success) {
-			const issue = result.error.issues[0];
-			const location = issue?.path.map(String).join(".") ?? "";
-			const field = location === "" ? "arguments" : location;
-			throw new Error(
-				`${field}: ${issue?.message ?? "Invalid answer"}. Send the complete answer with the declared shape.`,
-			);
-		}
-		return z.json().parse(repaired);
+	if (Object.keys(object(schema.not) ?? { allowed: true }).length === 0) {
+		throw new Error("The answer schema accepts no value.");
+	}
+	z.fromJSONSchema(schema);
+	return {
+		parameters: {
+			type: "object",
+			properties: { answer: advertised(schema) },
+			required: ["answer"],
+			additionalProperties: false,
+		},
+		parse(value: unknown) {
+			const args = object(decode(value));
+			if (args === undefined || Object.keys(args).length !== 1 || !Object.hasOwn(args, "answer")) {
+				throw new Error("Provide one answer in the answer field.");
+			}
+			return z.json().parse(repair(schema, args.answer, schema));
+		},
 	};
 }
