@@ -684,6 +684,7 @@ export type ProblemDetail = {
 	limitBytes?: number;
 	maxAgeSeconds?: number;
 	minPeople?: number;
+	people?: number;
 	practiceSlug?: string;
 	/**
 	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
