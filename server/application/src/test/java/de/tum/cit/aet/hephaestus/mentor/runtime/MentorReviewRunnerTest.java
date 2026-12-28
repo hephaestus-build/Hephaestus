@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -54,7 +55,7 @@ class MentorReviewRunnerTest {
 
     @Test
     void shouldReturnAtOnceAndRunAtMostTheSlotsWhileACallStalls() throws Exception {
-        var stalled = new CountDownLatch(1);
+        var stalled = heldClaim();
         var started = new CountDownLatch(MentorReviewRunner.SLOTS);
         var teams = IntStream.range(0, MentorReviewRunner.SLOTS + 1)
                 .mapToObj(index -> new ReviewScope.Team(1L, UUID.randomUUID()))
@@ -62,8 +63,7 @@ class MentorReviewRunnerTest {
         when(teamAttempts.teams(any(), anyInt())).thenReturn(teams);
         when(teamAttempts.claim(any(), eq(WorkClass.BACKGROUND), eq(1), any())).thenAnswer(call -> {
             started.countDown();
-            stalled.await(10, TimeUnit.SECONDS);
-            return List.of();
+            return stalled.join();
         });
         try {
             long before = System.nanoTime();
@@ -76,7 +76,7 @@ class MentorReviewRunnerTest {
             }
             verify(teamAttempts, never()).claim(eq(teams.getLast()), any(), anyInt(), any());
         } finally {
-            stalled.countDown();
+            stalled.complete(List.of());
         }
     }
 
@@ -93,15 +93,15 @@ class MentorReviewRunnerTest {
                 .thenReturn(List.of(next));
 
         // Keep the first four empty claims in flight until the scheduler has filled all slots.
-        var release = new CountDownLatch(1);
+        var release = heldClaim();
         var workers = new ConcurrentLinkedQueue<Thread>();
         when(teamAttempts.claim(any(), eq(WorkClass.BACKGROUND), eq(1), any())).thenAnswer(call -> {
             workers.add(Thread.currentThread());
-            release.await(10, TimeUnit.SECONDS);
-            return call.getArgument(0).equals(next) ? List.of(review) : List.of();
+            var empty = release.join();
+            return call.getArgument(0).equals(next) ? List.of(review) : empty;
         });
         runner.tick();
-        release.countDown();
+        release.complete(List.of());
         await().atMost(Duration.ofSeconds(5)).until(() -> workers.size() == MentorReviewRunner.SLOTS);
         for (var worker : workers) {
             assertThat(worker.join(Duration.ofSeconds(5))).isTrue();
@@ -207,6 +207,14 @@ class MentorReviewRunnerTest {
         synchronized (appender) {
             return List.copyOf(appender.list);
         }
+    }
+
+    /**
+     * An empty claim that a test holds back, for 10 seconds at most. {@code join} ignores an interrupt: a worker can
+     * still run when {@link #stop()} interrupts it, and Awaitility would report its exception in the next test.
+     */
+    private static CompletableFuture<List<TeamAttemptLease>> heldClaim() {
+        return new CompletableFuture<List<TeamAttemptLease>>().completeOnTimeout(List.of(), 10, TimeUnit.SECONDS);
     }
 
     private static TeamAttemptLease teamLease(ReviewScope.Team team) {
