@@ -74,7 +74,7 @@ class WorkspaceOverviewService {
                 check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(id)),
                 check("practices", () -> !practices.inUse(id).isEmpty()),
                 WorkspaceElevationContext.isElevated(id)
-                        ? false
+                        ? Boolean.FALSE
                         : check("first_review", () -> reviewHealth.hasFinishedOwnReview(id, reader)),
                 check(
                         "practice_updates",
@@ -129,7 +129,7 @@ class WorkspaceOverviewService {
                 paused ? check("feedback_pause", () -> pause(workspaceId)) : null);
     }
 
-    private @Nullable WorkspaceOverviewDTO.OverviewFeedbackPause pause(long workspaceId) {
+    private WorkspaceOverviewDTO.@Nullable OverviewFeedbackPause pause(long workspaceId) {
         var filter = new ConfigAuditFilter(
                 List.of(ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS),
                 Long.toString(workspaceId),

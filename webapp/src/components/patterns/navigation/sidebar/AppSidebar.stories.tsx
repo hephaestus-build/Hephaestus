@@ -1,3 +1,4 @@
+import { HttpResponse, http } from "msw";
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
@@ -25,6 +26,7 @@ type Scope = StoryContext["canvas"];
 
 const MEMBER_ENTRIES = ["Ask Hephaestus", "Work", "Practices", "People"];
 const ADMIN_ENTRIES = [
+	"Overview",
 	"Reviews",
 	"Mentoring",
 	"Integrations",
@@ -135,6 +137,19 @@ export const WorkspaceAdmin = meta.story({
 	play: async ({ canvas }) => {
 		await expect(entriesOf(canvas, "Workspace")).toEqual(MEMBER_ENTRIES);
 		await expect(entriesOf(canvas, "Admin")).toEqual(ADMIN_ENTRIES);
+	},
+});
+
+export const OverviewNeedsAttention = meta.story({
+	args: { isAdmin: true },
+	parameters: {
+		msw: {
+			handlers: [http.get("*/workspaces/orbit/overview/attention", () => HttpResponse.json(true))],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByRole("link", { name: "Overview, needs an admin" }))
+			.toHaveAttribute("href", "/w/orbit/overview");
 	},
 });
 
