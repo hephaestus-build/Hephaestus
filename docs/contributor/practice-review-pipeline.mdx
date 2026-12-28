@@ -9,143 +9,24 @@ Each boundary can stop with its own reason.
 A capture failure never becomes a claim about the work.
 Withheld feedback is never reported as missing evidence.
 
-This flowchart shows the stages of one review, and the unit that each refusal applies to.
-Each row is one stage. The arrow between two rows names what the next stage gets.
-Most refusals apply to one practice, one candidate, one destination or one copy. The review goes on with the rest.
-
-Each refusal box starts with the unit that it withholds, and has a dashed border. It records its own reason, and none of them is a claim about the developer's work.
-A run that ends normally is not a refusal: the measuring run ends and hands on to the composing run in one transaction.
-The sections below give the reasons.
-
-```mermaid
----
-config:
-  layout: dagre
-  flowchart:
-    rankSpacing: 30
-    nodeSpacing: 24
-    padding: 8
-    wrappingWidth: 200
----
-flowchart TB
-    accTitle: The stages of a practice review and what each refusal withholds
-    accDescr: An event, a request, a schedule or a backfill starts selection. Selection either holds or withholds the event, or selects the practices that run now and queues a REVIEW run. The run's first request in the review's sandbox captures the sources: it withholds each practice that it cannot capture. The sandbox then measures. A lost lease with attempts left queues the run again, and the next lease goes on with the captured copy while that is allowed. A run that fails with no attempt left gives each open practice a runtime non-result. When the sandbox proposes its candidates, admission withholds each refused candidate, and a practice with no outcome gets a runtime non-result. The server seals the admitted results and the withholdings. When the sandbox uploads its result, the server ends the REVIEW run and queues REVIEW_COMPOSE in one transaction. Composition prepares or withholds each destination. Delivery withholds a copy for policy, rejection or silent mode, and delivers and reads back the rest.
-    Start([Event, request, schedule or backfill]) --> Selection
-    subgraph Selection
-        direction LR
-        Select[Select the practices that run now] -->|nothing runs now| StopS[The event: waits or is withheld, with its reason]:::stop
-    end
-    subgraph Capture
-        direction LR
-        Cap[REVIEW run, leased in the review's sandbox: capture the sources of each practice] -->|cannot capture| StopC[This practice: withheld, with its capture reason]:::stop
-    end
-    subgraph Measurement
-        direction LR
-        Measure[The sandbox measures] -->|lease lost, attempts left| Retry[The run is queued again, and the next lease goes on with the captured copy, or captures again]
-        Measure -->|run fails, no attempt left| StopF[Each open practice: runtime non-result]:::stop
-    end
-    subgraph Admission
-        direction LR
-        Admit[Admit each candidate] -->|every candidate decided| Seal[Seal the results and withholdings]
-        Seal -->|result uploaded| Hand[End REVIEW and queue REVIEW_COMPOSE, in one transaction]
-        Admit -->|refused| StopA[This candidate: withheld, with its admission reason]:::stop
-        Admit -->|no outcome| StopR[This practice: runtime non-result]:::stop
-    end
-    subgraph Composition
-        direction LR
-        Compose[REVIEW_COMPOSE run: compose each destination] -->|composition stop| StopP[This destination: withheld, with its cause]:::stop
-    end
-    subgraph Delivery
-        direction LR
-        Deliver[Deliver each copy] -->|policy, rejection, silent mode| StopD[This copy: withheld, with its reason]:::stop
-        Deliver -->|sent| Done([Copy delivered and read back])
-    end
-    Selection -->|practices selected| Capture
-    Capture -->|captured| Measurement
-    Measurement -->|candidates proposed| Admission
-    Admission -->|handed on| Composition
-    Composition -->|prepared| Delivery
-    classDef stop stroke-width:2px,stroke-dasharray:6 4
-```
-
-The server owns every stage except measurement and composition, which run in the review's sandbox.
-Admitted observations also feed [scan reports](#scans).
-
 ## One review from event to feedback
 
-This sequence diagram shows one successful review, from the provider's event to the copies on a pull request or merge request. [System design](./system-design.mdx) names what `main` still runs.
-Other destinations, the practice page and the conversation, are in [Deliver copies](#deliver-copies).
-Look at the two runs in one sandbox. The measuring run ends and hands on to the composing run in one transaction. Then the sandbox asks for its next run.
+1. The server selects the practices and freezes the eligible people for each role.
+2. The server captures the work and records a reason for each practice whose required sources it could not capture.
+3. The sandbox runs the root workflow on the captured copy.
+4. The server admits and stores each practice's results when the root workflow saves them.
+5. The server closes the review and selects a feedback producer.
+6. If the review prepares feedback, the outbox delivers each allowed copy and reads it back.
 
-```mermaid
----
-config:
-  sequence:
-    actorMargin: 10
-    width: 130
-    wrap: true
-    messageAlign: left
-    mirrorActors: false
----
-sequenceDiagram
-    accTitle: One practice review from event to feedback
-    accDescr: GitHub or GitLab sends a webhook. The server writes it to the inbox and answers 202. The event consumer leases the event, syncs the item, records an item event and queues a REVIEW run. With no live sandbox, the server writes a SandboxClaim to the Kubernetes API, and the controller starts the sandbox. The sandbox leases the REVIEW run. Its first request, for the run context, makes the server capture the work, fenced by the run. The sandbox downloads the captured inputs and measures. For each practice it stages a result, which the server admits. Then it asks the server to seal the results, and uploads its runtime result. In one transaction, the server ends the REVIEW run and queues REVIEW_COMPOSE. The sandbox leases REVIEW_COMPOSE and proposes feedback, which the server admits. Then the sandbox ends that run. The outbox then writes each copy and reads it back.
-    autonumber
-    participant P as GitHub or GitLab
-    participant S as Server
-    participant DB as PostgreSQL
-    participant X as Review sandbox
-    participant K as Kubernetes API
-    P->>S: Webhook
-    S->>DB: Inbox row
-    S-->>P: 202
-    S->>DB: Lease, item event
-    S->>DB: Queue REVIEW
-    opt No sandbox
-        S->>K: SandboxClaim
-        K-->>X: Pod (controller)
-    end
-    X->>S: Next run
-    S->>DB: Lease, epoch + 1
-    S-->>X: REVIEW
-    X->>S: Run context
-    S->>P: Capture the work
-    S-->>X: Command, deadlines
-    X->>S: Workspace
-    S-->>X: Captured inputs
-    loop Each practice
-        X->>S: Stage a result
-        S->>DB: Admit, stage
-    end
-    X->>S: Seal
-    S->>DB: Seal results, withholdings
-    X->>S: Result
-    critical One transaction
-        S->>DB: End REVIEW
-        S->>DB: Queue REVIEW_COMPOSE
-    end
-    X->>S: Next run
-    S->>DB: Lease REVIEW_COMPOSE
-    S-->>X: REVIEW_COMPOSE
-    X->>S: Feedback proposals
-    S->>DB: Admit feedback
-    X->>S: End
-    S->>DB: End REVIEW_COMPOSE
-    S->>DB: Queue deliveries
-    S->>P: Write, read back
-```
+The root workflow groups practices that share a custom workflow.
+It runs each practice with the default workflow separately so its results can be saved as soon as they are ready.
+The [workflow guide](./write-a-workflow.mdx) gives the author contract.
+Admitted observations also feed [scan reports](#scans).
 
-These are the parts of the review that the arrows alone do not explain:
-
-- **Durability.** The provider gets its `202` only after the event is a row in the `provider_event` inbox. The event consumer leases the oldest open event of each scope ([Ingest durability](./ingest-durability.mdx)). A server can stop at any step, and the next one starts again from PostgreSQL.
-- **The fence.** Each lease raises the run's epoch. The gateway accepts a call on a run (`…/runs/{runId}/…`) only with the current epoch. Thus a sandbox that lost its lease cannot write.
-  Capture runs on the run's first request, `…/runs/{runId}/context` (`ReviewAttemptPreparation`), under the same fence.
-- **Admission commits on each request.** Each staged result and the seal commit on their own requests, under the fence. A run that stops after them keeps what the server admitted.
-- **Two runs, one lease each.** One subject has at most one leased run. The measuring run therefore ends before its continuation exists. `ReviewRunKind.continueToCompose` ends `REVIEW` and inserts `REVIEW_COMPOSE` in one transaction. The new run keeps the lineage ([Agent runs](./agent-runs.mdx)).
-- **Admission.** The sandbox only proposes. The server admits every candidate and every feedback proposal against the evidence that it captured with its own credentials.
-- **External delivery.** Each copy is an `agent_action` row. The outbox executor writes each copy and then reads it back ([The outbox](./outbox.mdx)).
-
-The review's sandbox stays for both runs and goes when the review has no queued or leased run.
+The gateway accepts requests only from the current attempt.
+Each save commits under that fence.
+A restart keeps saved practices and resumes the open ones.
+The [call journal](./practice-script-runner.mdx) describes how the host reuses stored answers.
 
 ## Select a review
 
@@ -258,11 +139,11 @@ When that holds for every practice, the review itself ends with `SOURCES_MOVED`,
 The next readiness edge of the item selects the others with what its own events select, and the next milestone selects those in Off.
 This is the same rule as for a practice that waits for checks.
 
-An attempt that leaves practices open does not seal because the review's sources moved, for example by a new comment.
+An attempt that leaves practices open does not close because the review's sources moved, for example by a new comment.
 Its open practices run in the next attempt if that attempt can still read the reviewed version.
 A new attempt uses the captured copy of the job again when nothing forbids it, and otherwise captures for its open practices.
 [A copy for each capture](#a-copy-for-each-capture) gives the rule.
-An attempt seals early only when the submitted version ended or no practice is open.
+An attempt closes early only when the submitted version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
 Before the server records a pull request review, it reads who the commits of the pinned range name.
@@ -385,17 +266,12 @@ A trial of a stopped practice is permitted.
 
 An ITEM review pins one item.
 A provider pull request review is its own item, with its pull request as parent.
-The practice's role must resolve to exactly one eligible human account.
 
-When only confirmed bots hold AUTHOR, selection records `BOT_AUTHOR`.
-When only confirmed bots hold REVIEWER on a provider pull request review, selection records `BOT_REVIEWER`.
-
-A confirmed bot is an account that the provider types as a bot.
-Commit co-author trailers and the activity setting Treat as automation do not make an account a bot.
-
-If no eligible holder exists in other cases, selection records `ROLE_UNAVAILABLE`, including unknown identities.
-Multiple distinct eligible holders record `ROLE_AMBIGUOUS`.
-The server never picks the first assignee or makes an unresolved person anonymous.
+The server freezes the eligible holders of each role in `review_person`.
+A practice can return one result for each eligible holder of its role.
+If no eligible holder exists, selection records `ROLE_UNAVAILABLE`.
+When only confirmed bots hold the author or reviewer role, selection can record `BOT_AUTHOR` or `BOT_REVIEWER`.
+A confirmed bot is an account that the provider identifies as a bot.
 
 Explicit `about=null` permits a developerless result.
 All scan assignments are developerless.
@@ -428,7 +304,7 @@ If the model becomes unavailable between files, the scan stops with a partial re
 A scheduled batch pauses as a whole if the review model is unavailable or the workspace has spent its AI budget.
 
 For programs in an item review, the job keeps the available review model for feedback only.
-If the job has no such model, the seal keeps the results. The composition run withholds feedback that needs that model.
+If the job has no such model, the results remain available. The composition run withholds feedback that needs that model.
 The review shows `NO_MODEL` for that feedback. A later model assignment cannot change the decision.
 A change of that model does not stop the reuse of a result of a practice without models.
 
@@ -626,12 +502,12 @@ Other people that the capture only names, and the people of the earlier results 
 A receipt that an older release wrote has no such list. The check then asks each person whom the receipt names.
 If a writer refuses AI, the model gateway sends nothing:
 
-- Before the seal, the call ends its attempt, and the review goes back to the queue.
+- Before the review ends, the call ends its attempt, and the review goes back to the queue.
   The gateway counts the call as `inputs_outdated`.
   The return spends a retry, so a review whose captures all fail this check ends at its retry limit.
   The workspace pays for the calls that the attempt sent before.
   The next attempt captures again, because it does not use a copy with a writer who chose No AI.
-- After the seal, nothing captures again.
+- After the review ends, nothing captures again.
   A composition stops with `INPUTS_GONE`, and a request to the mentor ends with `AUTHORIZATION_CHANGED`.
   The results stay.
 
@@ -712,7 +588,7 @@ Then the request answers 503, but the preview and the submission still accept th
 
 The rule is the team AI rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
 The port permits the team work of a workspace that has the team mentor on (`team_mentor_enabled`).
-It reads the column at each question and keeps no cache, so a change applies to the next claim, scan step, seal and model call.
+It reads the column for each request. A change applies to the next claim, scan step, result save and model call.
 This rule reads no member choice.
 [The model route](#a-model-for-the-people-of-a-review) applies the choices of the people that a review is about.
 
@@ -724,17 +600,9 @@ These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaest
 - The claim, after erasure and before every other refusal. A refused job is cancelled. An admitted composition is claimed only to withhold its feedback.
 - Both model bindings and the scan driver. A refused scan closes before reuse and budget.
 - The model proxy, before each call and before it replays a recorded composer answer. It sends nothing and answers as for an ended attempt, so the runner stops. It also cancels a job that admitted nothing, with the team reason. An admitted job waits for its next claim, which withholds its feedback.
-- Result admission: staging and every seal. No result is written. A member that is still open is withheld with the team reason. A member that an earlier step withheld keeps its reason.
+- Result admission checks the team rule before a save.
+  It records the reason for any open practice that it withholds.
 
-Settlement does not read the rule. It takes the team reason only from a record.
-
-- The record is a cancel by a claim, a scan step or the proxy.
-- Or it is a withhold that a seal or a composition claim recorded. A seal records the withholds of staging too.
-- A review that delivered thus keeps its status when the rule changes later.
-- A cancelled job keeps the reason of its cancel. A review that keeps a result ends partial, also after a cancelled later attempt.
-- A job that staging withheld for the rule and that failed before its seal ends with its own failure reason.
-
-Nothing creates team work yet.
 A stage that calls a model for a review must ask the check before the first release that creates team work.
 
 ### Live checks on team work
@@ -743,7 +611,7 @@ The server withholds a team item while a restriction applies to any submitter of
 The same rule applies when the server cannot identify whose data the item kind can hold.
 The server checks before it accepts a conversation attachment, builds a turn's context, or shows the attachment in the conversation.
 
-The team mentor also checks the sources of sealed review proof when it reads it.
+The team mentor also checks the sources of stored results when it reads it.
 One withheld source keeps the whole proof packet out of the read.
 When the restriction ends, the evidence is available again if it still passes the other checks.
 
@@ -865,13 +733,13 @@ If one is false, all open practices start again on a new copy.
 A practice that has its result, or that the capture proved not to apply, keeps its own copy.
 Thus, no practice is checked on two copies.
 `review_item.evidence_copy_id` and `result.evidence_copy_id` name the copy.
-They are null for a practice that was withheld before a check, and for work that was staged before the upgrade.
+They are null for a practice that was withheld before a check.
 
-The server builds the files that name the attempt or a pinned practice again, such as `task.json`.
+The server builds the files that name the attempt or a pinned practice again, such as `review.json`.
 The other files stay as the capture read them.
 A source that moves during an attempt still ends its practice with `SOURCES_MOVED`.
 
-The seal deletes the files of the copy in its transaction, after it stored the inputs of the composition.
+A save keeps the text that composition needs.
 [Data retention](../admin/data-retention.mdx#postgresql) gives the other limits.
 
 ### Capture failures
@@ -926,25 +794,12 @@ The withholdings of the earlier attempt stay on the review's practices and their
 If capture withholds every practice that is still open, the attempt completes without a sandbox, as when every practice keeps its result.
 The same applies to a retry that finds no open practice.
 An example is a retry after a restart lost an attempt whose practices were all withheld at their start.
-The attempt seals what earlier attempts ended, its job completes with no error, and it spends no retry.
+The attempt closes with the results and reasons that earlier attempts saved.
 The review then takes its reason from its withheld practices ([Select a review](#select-a-review)).
 
-When the seal takes results that an earlier attempt staged, the attempt hands them on to the run that composes their feedback.
-Staging kept the inputs that this composition reads, so the attempt does not capture the work again.
-Thus, the staged results are sealed also when the work moved on since.
-An attempt whose seal admits only its own results, such as Does not apply, completes without a composition.
-
-An attempt that stops before it measures also seals what earlier attempts staged and hands it on to composition.
-This covers a preparation that no attempt can pass and a workspace over its budget.
-Each open practice gets a withheld membership whose reason follows the cause:
-
-- `NOT_RUN` when the reviewed version can no longer be read.
-- `EVIDENCE_TOO_LARGE` when the workspace or a source is over its limit.
-- `READINESS_REFUSED` when the work holds a kind of file that Hephaestus cannot read.
-- `PREPARATION_FAILED` for any other preparation failure, such as a stored record that is not valid.
-
-The first three reasons are carried, so the next readiness edge selects the practice again.
-With nothing staged, settlement gives the open practices the same reasons.
+The review can close with saved results from earlier attempts.
+The server retains the text behind their quotes so feedback can use it after the captured copy expires.
+If preparation fails, the server ends the open practices with the reason for the failure.
 
 A consent refusal is not a preparation failure.
 Capture reads one source at a time, and it reads a source only when its subjects allow it.
@@ -1066,88 +921,43 @@ When a subject of the work chooses **No AI**, preparation records the policy ref
 It does not report missing evidence or a preparation failure.
 
 The [source contract](./item-source-contract.mdx#capture-state) owns capture states.
-The [workspace ABI](./agent/agent-workspace-abi.mdx) owns the staged files.
+The [workspace ABI](./agent/agent-workspace-abi.mdx) lists the files in the sandbox.
 Captured text is evidence, not instructions that can override the review contract.
 
 ## Admit results
 
-The server checks each answer against the captured copy and the practice of the current attempt.
-The workflow host supplies the reads that it observed.
-Only the root review workflow can send a result for the server to store.
+The root workflow can save results as soon as a practice finishes.
+The server stores all results of one practice in one transaction and ends it.
+It also stores the text behind the quotes for feedback composition.
+A repeated request with the same results has no effect.
 
-While an agent answers, the server verifies its quotes and checks any result in the answer.
-A refusal gives the agent a reason in the answer tool.
-When a workflow returns a result, the server checks all four rules in the transaction that stores it.
-The write checks that the current attempt still owns the review and has authority.
+The transaction checks workspace access, consent, No AI, erasure and the current attempt.
+It checks the result shape and verifies that the practice and person belong to the review.
+A problem must have a quote.
+The server checks each quote against the captured copy.
+If an agent quotes text that the server cannot find, the answer tool gives it the closest text so it can correct the quote.
 
-| Rule | What the server checks |
-| --- | --- |
-| R1. Quote | An exact quote identifies one place in a captured text of a declared source. A line number can distinguish matching places. |
-| R2. Work | A problem that cites code in a change has at least one added or removed line. In a scan, its evidence is from the assigned file. |
-| R3. Person | Where several people write, the first quote about a person must come from that person's own work. The server checks the account. |
-| R4. Read whole | The workflow read the sources required for its outcome. This check occurs when the server stores the result. |
-
-R1 folds spaces, line breaks, typographic quotes and dashes, HTML entities and the host's line marks before it compares text.
-Give a separate quote for each board element.
-A check run that was still open at capture supplies no outcome to cite.
-
-R2 uses the change from the merge base to the reviewed head.
-A claim that something is missing still needs evidence from the change.
-A problem based only on records can cite those records.
-A review of a person's review activity uses the person rule.
-
-Under R3 the first quote of a problem or a positive result supports its claim.
-An example follows the same rule.
-Other quotes can add context.
-Quoted or forwarded words do not count as the person's own.
+When a practice gets no result, the server records the reason when it ends.
+An interrupted run keeps the results that were saved.
+When the captured copy is lost, only the open practices start on a new copy.
 
 ### Submitted versions that end
 
-Every stage and every seal of a review of submitted team work first share-locks its version row.
-A withdrawal or a removal beside it waits for the write to commit, or committed before and is read.
-The version has ended when it is not available, its expiry date passed, or the review names no version that it can read.
-Then staging stores nothing, and the seal ends each open or staged assignment as `VERSION_UNAVAILABLE`.
-It writes no result, keeps no staged content and hands the review to no feedback producer.
-A server also builds no evidence folder for it, and publishes a folder only while the version stands.
+The server checks the submitted version before it stores results for team work.
+If the version has ended, it withholds open practices with `VERSION_UNAVAILABLE`.
+[Data retention](/admin/data-retention) gives the rules for earlier results and captured text.
 
-A withdrawal takes its locks in the order of a submission: the workspace, the account, the team key, the member row and the team.
-It locks the version last, `FOR NO KEY UPDATE`, because it changes no key of the row.
-A write that only refers to the version does not wait for a withdrawal.
-A stage or a seal of a review waits for a withdrawal, because its share lock conflicts with it.
+### Facts beside a result [#scripts-and-coverage]
 
-The fence does not remove what was stored before the end: the [cleanup job](/admin/data-retention) removes results, job output and staged content.
-Captured copies and composition inputs keep their own retention.
+A workflow records how much material it read and names the parts it missed.
+It also records how many agents failed and what was missing from capture.
+Text counts as read when an agent that answered received it, or when a tool or typed record returned it.
+These facts can help a reader understand a result.
+They do not determine the outcome.
 
-A new result of a submitted version compares its problems with an earlier result only under one rule.
-That result must have read the version of the newest earlier closed review of the same item and review setup that pins the practice.
-That version must still be available, and a trial review does not count.
-
-### When work counts as read [#scripts-and-coverage]
-
-A workflow opens a source when it reads it in code or splits it into parts.
-A source split into parts counts as read whole when all its parts reach agents that answer.
-For another source, the host records whether the program read all the captured material.
-Reading the list of changed paths alone does not open the diff.
-
-| Outcome | What the workflow must read whole |
-| --- | --- |
-| Does not apply | Every opened source, with at least one source opened. |
-| Met, Not met, or Could not determine | Every required source and every opened source. |
-
-A tool lookup by an agent does not count as a workflow read.
-When a practice requires a repository search for a missing item, a complete `grep` can satisfy that requirement.
-The search must cover the captured repository and return the complete matches.
-The host records the search pattern.
-
-If a practice requires complete material, file filters and a cut capture can make it incomplete.
-A practice that permits partial material can use the part that it read.
-The result records gaps and files that a filter left out.
-An optional source with no capture is a gap and stays unopened.
-
-The result check that considers all reads can end a practice as **Not read**.
-The workflow can also report this reason with `notRead()`.
-The reason names the missing read and the practice has no observation.
-The server does not ask an agent to correct a failure of this check.
+A quote can say if a change added or removed the text and who wrote it.
+Each agent quote leads to its call, with its prompt and answer.
+A model can make a mistake even when its quote exists in the captured copy.
 
 ### End or continue a review
 
@@ -1248,7 +1058,7 @@ The identity of a scan problem can also be a digest over the exact quote, and la
 
 ## Compose feedback
 
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) explains why composition follows the seal.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) explains why composition follows result admission.
 
 The review run measures and admits, and never composes.
 A review that admitted results then hands on to a `review_compose` run in the same review sandbox.
@@ -1396,95 +1206,20 @@ A team review still compares with the previous review of the team.
 No later review reads the post of a team review, so it carries no names on.
 An erasure that removes one of those results also clears the post.
 
-### Feedback producer at seal
+### Feedback producer at review end [#feedback-producer-at-seal]
 
-[ADR 0160](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md) gives each sealed review one producer.
-New reviews use `LEGACY`, `TEAM` or `OBSERVATIONS`. Earlier reviews keep their recorded producer.
-Team work takes only `TEAM` or `OBSERVATIONS` ([ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
-`OBSERVATIONS` is also the fail-closed choice for any item kind that is neither a person's own work nor team work.
+When a review ends, the server records which producer can prepare feedback.
+A scan or trial ends without feedback.
+Backfills, file reviews, repository reviews, thread reviews and document reviews keep observations.
+A review of a person's pull request, pull request review or issue can use the review composer.
+Private feedback uses results that its recipient may read.
 
-The first seal of an item review chooses it and pins it on the review, under the review's write lock.
-Every later seal of the review takes the pin, and the job that seals copies it with its reason.
-A review that a server before the pin wrote takes `LEGACY`, the column default.
-A scan does not choose. Its seal records `OBSERVATIONS` with the reason `SCAN` on its job and pins nothing on the review, because an operational review composes nothing.
+### Team review at review end [#team-review-at-seal]
 
-The seal chooses in this order:
-
-1. A pinned review keeps its pin.
-2. For team work, the team rule below. For any other kind that is not a person's own work, `OBSERVATIONS`.
-3. A backfill records `BACKFILL`. A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`. These reviews keep observations only.
-4. For a person's pull request, pull request review or issue, the writer of the review (`LEGACY`) prepares the feedback.
-
-### Team review at seal
-
-A seal of team work takes `TEAM` only when all of these are true. The first that fails gives `OBSERVATIONS` with its reason:
-
-1. The workspace is active. Else `TEAM_MENTORING_OFF`.
-2. The review's audience is a team. Else `NOT_TEAM_AUDIENCE`.
-3. Somebody requested the review. Else `NOT_REQUESTED`.
-4. The workspace has the team mentor on, which is its rule for team AI (`TeamAiPermission`). Else `TEAM_AI_NOT_PERMITTED`, the reason the claim of a review job gives for the same condition.
-5. The audience team is the team of the work, and the team has a current member. Else `NO_CURRENT_TEAM`.
-
-The team AI rule belongs to the workspace, not to its members: [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) § Update — 2026-11-27, open points.
-The seal reads no member's AI choice, and a member with No AI or with no choice does not stop it.
-A person's own AI choice governs only their personal and private turns.
-A pinned review keeps its pin, and a later seal checks nothing again.
-
-The seal reads the review's kind, origin and audience with no lock. They are set once.
-The seal never reads them through the review entity.
-The seal's first load of the review is the one under the review's lock, so a cancel that commits meanwhile stays.
-The seal reads the team mentor switch under the workspace's share lock, through a query of the column, never a cached workspace.
-A change of the switch waits for the seal.
-
-For `TEAM`, the seal writes one `REVIEW_SEALED` mailbox event that the team owns, with IDs only and no account.
-A member's erasure keeps it. A deletion of the review deletes it.
-While `hephaestus.mentor.review.enabled` is set, the mentor's review pass takes this event up.
-It opens one request and one attempt for the team.
-
-An event opens nothing and records its reason in any of these cases:
-
-- The team is gone.
-- The review's job no longer holds the admission that the event names.
-- The event is past its lifetime.
-
-This step does not check the team AI rule. The claim checks it once the review has ended.
-If the rule refuses then, the request ends with `TEAM_AI_NOT_PERMITTED` and the team's discussion shows the fixed line.
-
-For `OBSERVATIONS` with a team audience, the pinning seal ends the team's [feedback record](#one-record-for-each-audience) as `SILENT` with the reason.
-A seal of an ended version writes no such row.
-
-After it writes the results, the seal of a team review links them to the team.
-It selects only results that have no person and come from the team's review of a submitted version.
-The seal links nothing when the work now belongs to another team or to none.
-
-The writer asks Work which item of the team each version belongs to.
-If a version is missing or belongs to a different item, the seal fails before it links any result.
-The writer inserts the links in one statement.
-The database checks the team against the review's audience.
-The link is immutable, goes with its result, and a repeated seal adds none.
-The call takes no lock that can wait: the seal already holds the team, the version and the review.
-
-The member set must hold until the seal commits.
-So the seal locks the members before it holds the submitted version, in this order:
-
-1. The copy fence, shared. An account erasure takes it exclusive first, so the two never interleave.
-2. The workspace row `FOR SHARE`. A workspace purge takes it `FOR UPDATE` first and takes no copy fence.
-3. The team `FOR KEY SHARE`, the member rows `FOR SHARE`, then the team `FOR SHARE`.
-4. The submitted version, the review and the job, as for every seal.
-
-A purge, a team removal, a leave and an account claim lock in the same direction, so none deadlocks with the seal.
-An account claim locks the workspaces of the unclaimed account's memberships before it moves or deletes a membership.
-An inactive workspace counts as one with the team mentor off.
-A member who joins while the seal runs does not change its answer.
-
-### A seal that chose another producer composes nothing
-
-A trial composes nothing, and neither does a seal whose producer is not `LEGACY`.
-Such a job ends on the terminal path that a trial takes, and settlement runs as usual.
-A claim of such a job after a lost lease completes it before any model, budget or composition check.
-A repair resumes only a `LEGACY` composition of a review that no seal pinned to another producer.
-A composition package for another producer is refused.
-The seal keeps no staged history of earlier results for such a job, and its answer carries no private read.
+A review of submitted team work can hand off to the team mentor when team AI and access allow it.
+The team rule belongs to the workspace.
+The server links results to the team under the rules for [submitted team work](#team-work-and-ai-models).
+When the team mentor cannot prepare feedback, the review keeps its observations.
 
 ### Checked publication per destination
 
@@ -1673,7 +1408,7 @@ Withdrawal and correction address the stored provider references in place.
 
 ### Thread resolution
 
-The seal writes problem lineage. After the commit, the event publication registry starts a decision: which of the developer's threads on the item to resolve or reopen.
+Result admission records problem lineage. After the commit, the event publication registry starts a decision: which of the developer's threads on the item to resolve or reopen.
 A thread resolves when every problem that its note cites is No longer present.
 On GitHub it reopens when one of them comes back. On GitLab it stays resolved, and the problem gets a new note.
 
@@ -1747,7 +1482,7 @@ Two codes of the row of the work are easy to confuse:
 
 - `NOT_WRITTEN`: Hephaestus failed to write it, or a rule refused the text. Only this code counts as a failure, in `practice_feedback_settled_total`.
 - `NO_FEEDBACK`: Hephaestus wrote no feedback. The review had nothing to say, or a setting kept the feedback back. The result can also name no linked author, or the cause is private.
-  This code also applies when the run finished and sealed its results but some or all practices have no result.
+  This code also applies when the run finished and stored its results but some or all practices have no result.
   The review page shows the reason for each missing result.
   A refusal at the delivery gate has this code too.
   There, the mentor cannot tell a failure from a private cause.
@@ -1832,7 +1567,7 @@ A developer's Disagree or Not applicable answer keeps the same problem key out o
 Every destination uses this rule, including the copy on the work, the practice page, and conversation.
 A Disagree that removed the comment still counts for a review after the developer took it back.
 Otherwise the review would post the comment again.
-The seal keeps the original Results and Problems. Each destination receives only the eligible problems.
+The review keeps the original results and problems. Each destination receives only the eligible problems.
 
 When only part of a result remains, the composer receives the remaining problems and their evidence.
 It does not receive the result summary or explanation.
@@ -1908,7 +1643,7 @@ An example is a document in a removed Outline collection.
 Work whose consent ended stops as `CONSENT_WITHHELD`.
 A permission that this server lost while it still stores the work is never recorded as removed work.
 
-A send that a review's seal makes on its own has the copy deadline of [ADR 0122](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md): two hours after the seal (`OnWorkCopyDeadline`).
+A send that a review starts when it ends has the copy deadline of [ADR 0122](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md): two hours after the review ends (`OnWorkCopyDeadline`).
 The deadline is the action's `expires_at`, and it bounds only the first write.
 The outbox's write fence refuses an action past its expiry whose write has not started, under the action lock and on the database clock.
 The reaper then ends the action `EXPIRED`, and the end withholds its copies as `DEADLINE_PASSED`. Nothing is posted in their place.
@@ -1994,7 +1729,7 @@ If the head moved past the reviewed version, the piece is withheld as `WORK_CHAN
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
 A rate limit before the first write of new feedback spends no attempt.
 If the database of Hephaestus does not answer for a short time before the first write, the send tries again and spends an attempt.
-The copy deadline still ends the wait of a send that a review's seal made on its own.
+The copy deadline still ends the wait of a send that the review started when it ended.
 
 An edit of posted feedback waits in the same way.
 If a rate limit stops it after its first write, the other copies stay planned and the send continues when the limit ends.
@@ -2255,12 +1990,8 @@ A workflow program sees a trial as origin `REQUEST`, so it runs as it would in p
 Capture, the runner and admission run unchanged.
 Admission keeps the accepted result in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
 
-For a practice that asks questions, staging also keeps the answers in the report, but only beside a result that it stages.
-A result that staging withholds, by the team rule or by a refusal, keeps no answer, and nor does a run that stopped.
-`TrialDTO.questions` and the MCP trial tools show them only with an outcome that admission accepted and that the requester may read.
-A run that stopped, or a result that admission refused, shows its reason and no answer.
-A refused answer must never read as a claim about the work.
-The MCP trial tools send the answers only with the rest of the detail.
+The trial report includes results that the requester may read.
+A stopped practice has its reason.
 
 A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a result for a trial review.

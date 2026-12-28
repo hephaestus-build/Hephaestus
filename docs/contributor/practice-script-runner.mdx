@@ -1,6 +1,6 @@
 ---
 title: Review call journal
-description: How the review host records workflow and agent calls, reuses answers, and protects their contents.
+description: How the review host records calls, reuses answers, and protects their contents.
 page_type: reference
 ---
 
@@ -8,54 +8,41 @@ The journal records each call of a workflow or agent.
 The [workflow guide](./write-a-workflow.mdx) gives the TypeScript API.
 The [workspace ABI](./agent/agent-workspace-abi.mdx) gives the files and sandbox boundaries.
 
-To check what workflow code decides, use the [workflow decision tests](./write-a-workflow.mdx#test-workflow-decisions).
-
 ## Call records
 
-Each row names its parent call, practice, phase and branch when these apply.
-The phase is a title from the workflow's `meta`.
+A workflow call records its practices, people and arguments.
+An agent call records its prompt, data and parts of the work.
+The parent call links the agent to its workflow.
+A phase is a title from the workflow's `meta`.
+
 The asked, started and ended times show when the call entered the queue, began and ended.
-A queued call has no start time.
-A model usage row names the agent call that used it.
-
-A branch records the position of a call inside `parallel` or `pipeline`.
-For example, `2.3` names item 3 of group 2.
-Use the branch to read the order of the program. Calls in parallel branches can run at different times.
-
-The detail can include the request, parts, tool calls, answer, refusals and log.
-A tool call records its time, its input target and its result.
-A refused answer records the value, its time and the reason.
+A tool call records its time, tool and target, with a marker if it failed.
+A refused answer records the value, time and reason.
 A failed call can give the file, line and column of the error.
 
-The answer can carry the origin of a quote.
-The host puts the agent call ID in `from` and keeps it with the quote in the result.
-A quote from workflow code can have no call origin.
-The host keeps call origins out of model requests.
+Each quote from an agent leads to its call through the `call` field.
+The reader can inspect the prompt and answer where the quote appeared.
+A quote from workflow code can have no agent call.
 
 ## Call identity and replay
 
-The input digest covers the request to the model and the practice.
-It includes the prompt, tools, schema, model and effort.
-The call key also uses the caller, branch and count of earlier equal inputs in that branch.
-This keeps two branches with the same request separate.
+A call key uses the parent key, the request and the count of earlier equal requests from that parent.
+For an agent, the request includes the prompt, tools, schema, model and effort.
+The count keeps equal requests in parallel distinct.
 
-When a review resumes, the host starts open workflows from the beginning.
-An agent can reuse a stored answer for the same call on the same captured copy.
-The host checks the answer again against the schema, evidence and workflow check.
-When a check refuses it, the call can run again.
+When a review resumes, the host runs open workflows from the beginning.
+On the same captured copy, a call with a stored answer returns that answer.
+Replay does not ask the model again or check those quotes again.
 A live call returns the value that the server stored.
-
 A new trial starts its own journal.
-The [review runtime](./practice-review-runtime.mdx#recovery) gives the rules for the next attempt.
 
 ## Access and retention
 
 The server checks access to the review and the call on every read.
-A staff read does not show the calls of someone else's personal review.
-The owner can see only the calls that the page permits for that person.
+A shared journal can contain the words of several people, so access must protect all of them.
 The [review pipeline](./practice-review-pipeline.mdx#what-staff-read-of-a-private-reason) gives the privacy rules.
 
 The database table is `review_step`.
-The content column holds request and response text and other call details that can contain a person's words.
+Its content can include personal data in prompts and answers.
 Erasure and retention can clear that content without leaving an answer to reuse.
 See the [personal data map](/admin/dsms/personal-data-map) and [data retention](/admin/data-retention).
