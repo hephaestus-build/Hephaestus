@@ -3629,7 +3629,6 @@ export const zPracticeDefinitionField = z.enum([
 	"SCAN",
 	"LINE_NOTES",
 	"GUIDANCE",
-	"QUESTIONS",
 ]);
 
 export const zCatalogOrigin = z.object({
@@ -3828,19 +3827,6 @@ export const zPracticePageCard = z.discriminatedUnion("kind", [
 	zPracticePageFeedback.extend({ kind: z.literal("REPLACED") }),
 	zPracticePageCopyOnly.extend({ kind: z.literal("COPY_ONLY") }),
 ]);
-
-/**
- * One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the
- * first question that the work does not answer yes, by its key, and quotes its text as the criterion.
- */
-export const zPracticeQuestion = z.object({
-	key: z.string(),
-	text: z.string(),
-});
-
-export const zPracticeQuestionAnswer = z.enum(["YES", "NO", "OPEN", "INAPPLICABLE"]);
-
-export const zPracticeQuestionCheck = z.enum(["FORMAT", "EVIDENCE"]);
 
 export const zPracticeReleaseChoice = z.enum(["CURRENT", "OFFERED"]);
 
@@ -6630,7 +6616,6 @@ export const zPracticeDefinition = z.object({
 	guidance: zPracticeGuidance,
 	lineNotes: z.boolean(),
 	name: z.string(),
-	questions: z.array(zPracticeQuestion).nullish(),
 	reads: zPracticeReads,
 	reviewOn: zReviewOn,
 	reviewedBy: zReviewedBy,
@@ -6645,7 +6630,6 @@ export const zPracticeDefinitionInput = z.object({
 	guidance: zPracticeGuidance,
 	lineNotes: z.boolean(),
 	name: z.string().min(1),
-	questions: z.array(zPracticeQuestion).nullish(),
 	reads: zPracticeReads,
 	reviewOn: zReviewOn,
 	reviewedBy: zReviewedByInput,
@@ -7890,22 +7874,6 @@ export const zPracticeStanding = z.object({
 });
 
 /**
- * The lines that an answer to a practice question cites, by path. An answer keeps no quoted text.
- */
-export const zTrialAnswerCitation = z.object({
-	endLine: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	path: z.string(),
-	side: zCitationSide.optional(),
-	startLine: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
  * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.
  */
 export const zTrialCitation = z.object({
@@ -7942,27 +7910,12 @@ export const zTrialOutcome = z.object({
 	summary: z.string(),
 });
 
-/**
- * How a trial's practice answered one of its questions, in order. The trial's outcome derives from these answers.
- */
-export const zTrialQuestionAnswer = z.object({
-	answer: zPracticeQuestionAnswer.optional(),
-	citations: z.array(zTrialAnswerCitation),
-	corrected: z.boolean(),
-	key: z.string(),
-	nextStep: z.string().optional(),
-	question: z.string().optional(),
-	refused: zPracticeQuestionCheck.optional(),
-	summary: z.string().optional(),
-});
-
 export const zComparisonTest = z.object({
 	cost: z.number().optional(),
 	elapsedSeconds: z.int().optional(),
 	model: z.string().optional(),
 	outcome: zTrialOutcome.optional(),
 	practiceVersionId: z.string(),
-	questions: z.array(zTrialQuestionAnswer),
 	reason: z.string().optional(),
 	reviewId: z.uuid(),
 	state: z.string(),
@@ -8002,7 +7955,6 @@ export const zTrial = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	questions: z.array(zTrialQuestionAnswer),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.optional(),
 	withheldReason: z.string().optional(),
