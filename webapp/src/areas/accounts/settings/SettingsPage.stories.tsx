@@ -129,6 +129,7 @@ const defaultSlackPreferencesProps = {
 	canConnectSlack: true,
 	onConnectSlack: fn(),
 	onToggleChannelMessages: fn(),
+	onRevokePersonalContext: fn(),
 };
 
 const timeZoneProps = {

@@ -92,6 +92,7 @@ function mockIntegrationPage(entry = SLACK) {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([entry])),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () => HttpResponse.json([])),
@@ -117,6 +118,31 @@ function mockIntegrationPage(entry = SLACK) {
 		),
 	);
 }
+
+it("keeps the latest closed notice visible when the catalog fails", async () => {
+	mockIntegrationPage();
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
+			HttpResponse.json(null, { status: 503 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/notices", () =>
+			HttpResponse.json([
+				{
+					tool: "SLACK",
+					cause: "CREDENTIAL_REFUSED",
+					action: "RECONNECT",
+					openedAt: "2026-12-26T14:00:00Z",
+					closedAt: "2026-12-27T14:00:00Z",
+				},
+			]),
+		),
+	);
+	renderRouteAtWithRouter("/w/intro-course/integrations#connection-notices");
+	expect(
+		await screen.findByText("Slack refused access", undefined, ROUTE_RENDER_WAIT),
+	).toBeVisible();
+	expect(screen.getByText(/Opened.*Closed/u)).toBeVisible();
+});
 
 describe("integration connection outcome", () => {
 	afterEach(() => {

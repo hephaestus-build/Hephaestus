@@ -3,6 +3,7 @@ import {
 	Type,
 	CircleAlert,
 	ClipboardList,
+	Blocks,
 	Globe,
 	LifeBuoy,
 	UserRoundX,
@@ -14,6 +15,7 @@ import {
 	type SettingsSection,
 } from "@/components/patterns/page/SettingsSections";
 import { rendersContent } from "@/lib/react-node";
+import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
 	WorkspaceDangerZoneSettings,
 	type WorkspaceDangerZoneSettingsProps,
@@ -36,6 +38,7 @@ export interface WorkspaceSettingsPageProps {
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	workspaceSlug: string;
+	practicesEnabled: boolean;
 	name?: ReactNode;
 	firstVisit?: ReactNode;
 	suspend?: ReactNode;
@@ -48,6 +51,7 @@ export function WorkspaceSettingsPage({
 	showSetup,
 	supportResources,
 	workspaceSlug,
+	practicesEnabled,
 	name,
 	firstVisit,
 	suspend,
@@ -79,6 +83,17 @@ export function WorkspaceSettingsPage({
 			label: "Public activity page",
 			icon: <Globe aria-hidden />,
 			content: <WorkspacePublicActivitySettings {...publicActivity} />,
+		},
+		{
+			id: "capabilities",
+			label: "Capabilities",
+			icon: <Blocks aria-hidden />,
+			content: (
+				<WorkspaceCapabilitiesSettings
+					workspaceSlug={workspaceSlug}
+					practicesEnabled={practicesEnabled}
+				/>
+			),
 		},
 		{
 			id: "hidden-people",

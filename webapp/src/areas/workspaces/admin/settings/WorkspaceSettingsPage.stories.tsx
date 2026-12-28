@@ -55,6 +55,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		workspaceSlug: "ase",
+		practicesEnabled: true,
 		publicActivity,
 		name: <WorkspaceNameSettings displayName="AET" pending={false} onSave={fn()} />,
 		suspend: <WorkspaceSuspendSettings workspaceName="AET" pending={false} onSuspend={fn()} />,

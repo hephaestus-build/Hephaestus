@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { WorkspaceOnboardingSettingsPage } from "@/areas/workspaces/admin/onboarding/WorkspaceOnboardingSettingsPage";
@@ -36,6 +36,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
@@ -227,16 +228,40 @@ function ActiveSettings() {
 					/>
 				}
 				showSetup={
-					onboarding.data?.getStartedHidden === true && (
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={show}
-							data-agent-confirm="Shows Get started again in this workspace."
+					<div className="flex flex-wrap items-center gap-3">
+						<InlineLink
+							render={
+								<Link
+									to="/w/$workspaceSlug/overview"
+									params={{ workspaceSlug }}
+									hash="setup-summary"
+								/>
+							}
 						>
-							Show Get started again
-						</Button>
-					)
+							Open setup summary
+						</InlineLink>
+						<InlineLink
+							render={
+								<Link
+									to="/w/$workspaceSlug/integrations"
+									params={{ workspaceSlug }}
+									hash="connection-notices"
+								/>
+							}
+						>
+							Open connection notices
+						</InlineLink>
+						{onboarding.data?.getStartedHidden === true && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={show}
+								data-agent-confirm="Shows Get started again in this workspace."
+							>
+								Show Get started again
+							</Button>
+						)}
+					</div>
 				}
 				supportResources={
 					supportResources === undefined ? undefined : (
@@ -244,6 +269,7 @@ function ActiveSettings() {
 					)
 				}
 				workspaceSlug={workspaceSlug}
+				practicesEnabled={workspace.practicesEnabled}
 				suspend={
 					<WorkspaceSuspendSettings
 						workspaceName={workspace.displayName}

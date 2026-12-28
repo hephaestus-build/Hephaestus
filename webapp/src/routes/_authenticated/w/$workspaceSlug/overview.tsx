@@ -9,7 +9,9 @@ import {
 	WorkspaceOverviewPage,
 	type WorkspaceOverviewState,
 } from "@/areas/workspaces/admin/overview/WorkspaceOverviewPage";
+import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/overview/WorkspaceSetupSummary";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
+import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
@@ -35,13 +37,16 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/overview"
 
 function OverviewRoute() {
 	const { workspaceSlug } = Route.useParams();
-	const { overviewMember } = Route.useRouteContext();
+	const { overviewMember, workspace, administrationWorkspace } = Route.useRouteContext();
 	const path = { workspaceSlug };
 	const options = getWorkspaceOverviewOptions({ path });
 	const query = useQuery({ ...options, refetchInterval: BACKGROUND_POLL_MS });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const onboarding = useQuery({ ...getMemberOnboardingOptions({ path }), enabled: overviewMember });
 	const { hide } = useGetStartedHidden(workspaceSlug);
+	const setup = useWorkspaceSetup(workspaceSlug);
+	const kind = workspace?.providerType ?? administrationWorkspace?.kind;
+	const sourceControl = kind === "GITHUB" || kind === "GITLAB" ? kind : undefined;
 
 	let state: WorkspaceOverviewState = { status: "loading" };
 	if (query.data !== undefined && (!query.isError || problemIsRetryable(query.error))) {
@@ -61,6 +66,13 @@ function OverviewRoute() {
 			retrying={query.isRefetching}
 			setupHidden={onboarding.data?.getStartedHidden}
 			onHideSetup={overviewMember ? hide : undefined}
+			setupSummary={
+				<WorkspaceSetupSummary
+					workspaceSlug={workspaceSlug}
+					sourceControl={sourceControl}
+					state={setup}
+				/>
+			}
 		/>
 	);
 }

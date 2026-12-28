@@ -7,7 +7,6 @@ import {
 } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 import { ServiceFailedEvents } from "./-ServiceFailedEvents";
 
-import { useState } from "react";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSlackChannelsSettings } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
@@ -39,7 +38,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrati
 });
 
 function SlackIntegrationPage() {
-	const [showSyncDetails, setShowSyncDetails] = useState(false);
 	const { workspaceSlug: slug } = Route.useParams();
 	const search = Route.useSearch();
 	const { cleanupConnection } = search;
@@ -92,14 +90,7 @@ function SlackIntegrationPage() {
 			)}
 
 			{hasConnection && (
-				<Section
-					title="Channel sync state"
-					fold={
-						manageable && slack.connectionSettingsProps.state !== "not-enabled"
-							? { open: showSyncDetails, onOpenChange: setShowSyncDetails }
-							: undefined
-					}
-				>
+				<Section title="Channel sync state">
 					<WorkspaceSyncResourcesTable {...slack.syncResourcesProps} />
 				</Section>
 			)}

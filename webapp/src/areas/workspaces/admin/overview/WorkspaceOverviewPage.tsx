@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CircleHelp, ClipboardCheck, PauseCircle, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { WorkspaceOverview } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -49,6 +50,7 @@ interface WorkspaceOverviewPageProps {
 	member?: boolean;
 	setupHidden?: boolean;
 	onHideSetup?: () => void;
+	setupSummary?: ReactNode;
 }
 
 interface Fault {
@@ -324,6 +326,7 @@ export function WorkspaceOverviewPage({
 	member = true,
 	setupHidden,
 	onHideSetup,
+	setupSummary,
 }: WorkspaceOverviewPageProps) {
 	const entries = [
 		...workspaceAdminEntries({ workspaceSlug, isOwner: false }),
@@ -532,6 +535,7 @@ export function WorkspaceOverviewPage({
 					/>
 				</>
 			)}
+			{setupSummary}
 		</PageLayout>
 	);
 }

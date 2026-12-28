@@ -94,7 +94,6 @@ export function ScmIntegrationPage({
 }) {
 	const { repository, cleanupConnection } = search;
 	const setSearch = useSearchState();
-	const [showSyncDetails, setShowSyncDetails] = useState(false);
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useScmIntegration(slug, {
 		confirmsConnect: search.status === "success",
@@ -218,30 +217,12 @@ export function ScmIntegrationPage({
 
 			{scm.followsGitLabGroup && <WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />}
 			{hasConnection && (
-				<Section
-					title="Repository sync state"
-					fold={
-						canManageRepositories
-							? {
-									open: showSyncDetails || repository !== undefined,
-									onOpenChange: (open) => {
-										setShowSyncDetails(open);
-										if (!open && repository !== undefined) {
-											void setSearch((previous) => ({ ...previous, repository: undefined }), {
-												replace: true,
-											});
-										}
-									},
-								}
-							: undefined
-					}
-				>
+				<Section title="Repository sync state">
 					<WorkspaceSyncResourcesTable
 						{...scm.syncResourcesProps}
 						search={{
 							query: repository ?? "",
 							onChange: (query) => {
-								setShowSyncDetails(true);
 								void setSearch((previous) => ({ ...previous, repository: query || undefined }), {
 									replace: true,
 								});

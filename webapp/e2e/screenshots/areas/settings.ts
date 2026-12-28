@@ -1,5 +1,5 @@
 import { HttpResponse, http, type JsonBodyType } from "msw";
-import { WORKSPACE, daysAgo, story } from "#screenshot-story";
+import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
 
 import type {
 	AccountAiChoice,
@@ -10,29 +10,43 @@ import type {
 	CursorPageDtoConfigAuditEntryView,
 	IdentityProviderView,
 	IntegrationCatalogEntry,
+	FailedEvent,
 	NotificationPreferences,
 	OffsetPageDtoSyncJob,
 	OperatorStatement,
 	PasskeyStatus,
+	PersonalAiReadiness,
 	ProductFeedbackSharing,
 	PublicActivityChoice,
 	PublicActivityPolicy,
 	PublicActivityWorkspaceSettings,
 	SlackScopes,
+	SlackMonitoredChannel,
 	SlackUserPreferences,
 	SupportResources,
+	SyncJob,
 	SyncResourceState,
+	SyncResourceCount,
 	UserSettings,
 	WorkspaceLlmSettings,
 	WorkspaceLlmUsageReport,
 	WorkspaceMembership,
+	WorkspaceNotice,
 	WorkspaceOnboardingSettings,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
 } from "@/api/types.gen";
+import {
+	dayOfMonth,
+	eurRate,
+	usageReport,
+	withMonthTotals,
+} from "@/areas/ai-models/admin/usage/fixtures";
+import { mockAvailableModels } from "@/areas/ai-models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
 
 const ws = `*/workspaces/${WORKSPACE}`;
+const githubSyncedAt = minutesAgo(4).toISOString();
 
 const integrations: Wire<IntegrationCatalogEntry>[] = [
 	{
@@ -63,17 +77,6 @@ const integrations: Wire<IntegrationCatalogEntry>[] = [
 	},
 ];
 
-const slackSync: Wire<ConnectionSyncStatus> = {
-	connectionId: 2,
-	connectionState: "ACTIVE",
-	kind: "SLACK",
-	health: "DEGRADED",
-	resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
-	backfillSupported: false,
-	freshness: "STALE",
-	lastSuccessfulSyncAt: daysAgo(1),
-};
-
 const githubConnection: Wire<ConnectionDetail> = {
 	id: 1,
 	kind: "GITHUB",
@@ -98,16 +101,110 @@ const connections: Wire<ConnectionSummary>[] = [
 	},
 ];
 
-const resources: Wire<SyncResourceState>[] = story.repositories.map((name, offset) => ({
-	id: offset + 1,
-	externalId: name,
-	type: "REPOSITORY",
-	name,
-	state: "SYNCED",
+const repositoryColumns = [
+	{ key: "issues", label: "Issues", count: 36 },
+	{ key: "pullRequests", label: "Pull requests", count: 73 },
+	{ key: "issueComments", label: "Issue comments", count: 95 },
+	{ key: "reviews", label: "Reviews", count: 89 },
+	{ key: "reviewComments", label: "Review comments", count: 154 },
+	{ key: "commits", label: "Commits", count: 281 },
+] satisfies Pick<SyncResourceCount, "key" | "label" | "count">[];
+
+const resources: Wire<SyncResourceState>[] = story.repositories.map((name, offset) => {
+	const counts = repositoryColumns.map((column) => {
+		const stale = offset === 1 && column.key === "reviewComments";
+		return {
+			...column,
+			count: Math.floor(column.count / (offset + 1)),
+			lastSyncedAt: stale ? daysAgo(2) : githubSyncedAt,
+			freshness: stale ? "STALE" : "FRESH",
+		} satisfies Wire<SyncResourceCount>;
+	});
+	return {
+		id: offset + 1,
+		externalId: name,
+		type: "REPOSITORY",
+		name,
+		state: "SYNCED",
+		freshness: "FRESH",
+		lastSyncedAt: githubSyncedAt,
+		itemCount: counts.reduce((total, column) => total + column.count, 0),
+		counts,
+	};
+});
+
+const githubSync: Wire<ConnectionSyncStatus> = {
+	connectionId: 1,
+	connectionState: "ACTIVE",
+	kind: "GITHUB",
+	health: "HEALTHY",
+	resourceCounts: { total: resources.length, errored: 0, pending: 0, stale: 0 },
+	backfillSupported: true,
 	freshness: "FRESH",
-	lastSyncedAt: daysAgo(0),
+	lastSuccessfulSyncAt: githubSyncedAt,
+	lastEventProcessedAt: minutesAgo(1).toISOString(),
+};
+
+const channels: Wire<SlackMonitoredChannel>[] = ["engineering", "help-with-reviews"].map(
+	(channelName, index) => ({
+		id: `channel-${index + 1}`,
+		channelName,
+		slackChannelId: `C1ORBIT${index + 1}`,
+		slackTeamId: "T1ORBIT",
+		consentState: "ACTIVE",
+		createdAt: daysAgo(28),
+		consentAnnouncedAt: daysAgo(28),
+	}),
+);
+
+const channelResources: Wire<SyncResourceState>[] = channels.map((channel, index) => ({
+	id: index + 1,
+	externalId: channel.slackChannelId,
+	type: "CHANNEL",
+	name: `#${channel.channelName}`,
+	state: "ACTIVE",
+	freshness: "STALE",
+	lastSyncedAt: daysAgo(1),
+	itemCount: [214, 87][index],
 	counts: [],
 }));
+
+const slackSync: Wire<ConnectionSyncStatus> = {
+	connectionId: 2,
+	connectionState: "ACTIVE",
+	kind: "SLACK",
+	health: "DEGRADED",
+	resourceCounts: { total: channels.length, errored: 0, pending: 0, stale: channels.length },
+	backfillSupported: false,
+	freshness: "STALE",
+	lastSuccessfulSyncAt: daysAgo(1),
+};
+
+const notices: Wire<WorkspaceNotice>[] = [
+	{
+		tool: "SLACK",
+		cause: "CREDENTIAL_REFUSED",
+		action: "RECONNECT",
+		openedAt: story.slackRefusedSince,
+	},
+	{
+		tool: "GITHUB",
+		cause: "WEBHOOK_UNAVAILABLE",
+		action: "GRANT_WEBHOOK_ACCESS",
+		openedAt: daysAgo(5),
+		closedAt: daysAgo(4),
+	},
+];
+
+const failedEvents: Wire<FailedEvent>[] = [
+	{
+		id: 31,
+		provider: "SLACK",
+		errorClass: "java.lang.IllegalStateException",
+		receivedAt: daysAgo(1),
+		failedAt: daysAgo(1),
+	},
+];
 
 const emptyJobs: OffsetPageDtoSyncJob = {
 	content: [],
@@ -116,6 +213,21 @@ const emptyJobs: OffsetPageDtoSyncJob = {
 	totalElements: 0,
 	totalPages: 0,
 };
+
+const recentJobs: Wire<SyncJob>[] = [
+	{
+		id: 41,
+		type: "RECONCILIATION",
+		status: "SUCCEEDED",
+		trigger: "SCHEDULED",
+		createdAt: minutesAgo(7).toISOString(),
+		startedAt: minutesAgo(7).toISOString(),
+		finishedAt: githubSyncedAt,
+		cancelRequested: false,
+		itemsProcessed: resources.length,
+		itemsTotal: resources.length,
+	},
+];
 
 const accountSettings = [
 	http.get("*/identity-providers", () =>
@@ -142,6 +254,9 @@ const accountSettings = [
 			choice: "IN_HOUSE_ONLY",
 			updatedAt: daysAgo(2),
 		} satisfies Wire<AccountAiChoice>),
+	),
+	http.get("*/user/personal-ai", () =>
+		HttpResponse.json({ readiness: "CONFIRM_SCOPE" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () =>
 		HttpResponse.json({
@@ -177,7 +292,22 @@ const accountSettings = [
 	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/user/sessions", () => HttpResponse.json([])),
 	http.get("*/user/slack/preferences", () =>
-		HttpResponse.json({ workspaces: [] } satisfies SlackUserPreferences),
+		HttpResponse.json({
+			workspaces: [
+				{
+					workspaceSlug: WORKSPACE,
+					workspaceName: story.workspaces.orbit.name,
+					slackTeamId: "T1ORBIT",
+					slackTeamName: story.workspaces.orbit.name,
+					slackAccountConnected: true,
+					removed: false,
+					channelMessagesAllowed: true,
+					activeMonitoredChannelCount: channels.length,
+					bindingRevision: "1",
+					personalContext: { granted: true, termsVersion: 1 },
+				},
+			],
+		} satisfies SlackUserPreferences),
 	),
 	http.get("*/workspaces/providers", () =>
 		HttpResponse.json({
@@ -201,26 +331,18 @@ const auditEntry: Wire<ConfigAuditEntryView> = {
 	elevatedViaInstanceAdmin: false,
 };
 
-const unmeasured = { calls: 0, upperBoundUsd: 0 };
+const currentMonth = NOW.toISOString().slice(0, 7);
+const availableModels = mockAvailableModels
+	.filter((model) => model.scope === "SHARED")
+	.map((model) => ({ ...model, id: model.dataHandlingTier === "IN_HOUSE" ? 1 : 2 }));
 
-function usage(month: string): Wire<WorkspaceLlmUsageReport> {
-	return {
-		month,
-		byDay: [],
-		byJobType: [],
-		instanceBudgetChoice: "NOT_CHOSEN",
-		instanceBudgetVerdict: "WITHIN",
-		instanceTotalCostUsd: 0,
-		instancePaused: false,
-		instanceUnmeasured: unmeasured,
-		ownProviderBudgetChoice: "NOT_CHOSEN",
-		ownProviderBudgetVerdict: "WITHIN",
-		ownProviderTotalCostUsd: 0,
-		ownProviderInUse: false,
-		ownProviderPaused: false,
-		ownProviderUnmeasured: unmeasured,
-		unpricedEventCount: 0,
+function usage(month: string): WorkspaceLlmUsageReport {
+	const report = {
+		...usageReport(month),
+		instanceMonthlyBudgetUsd: 16,
+		fx: { ...eurRate, rateDate: dayOfMonth(month, 6) },
 	};
+	return month === currentMonth ? report : withMonthTotals(report, { instanceTotalCostUsd: 10.36 });
 }
 
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
@@ -237,14 +359,31 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/connections/catalog`, () => reply(integrations)),
 		http.get(`${ws}/connections`, () => reply(connections)),
 		http.get(`${ws}/connections/1`, () => reply(githubConnection)),
+		http.get(`${ws}/connections/1/sync`, () => reply(githubSync)),
 		http.get(`${ws}/connections/2/sync`, () => reply(slackSync)),
 		http.get(`${ws}/connections/1/sync/resources`, () => reply(resources)),
-		http.get(`${ws}/connections/2/sync/resources`, () => reply([])),
+		http.get(`${ws}/connections/2/sync/resources`, () => reply(channelResources)),
+		http.get(`${ws}/connections/1/sync/jobs`, () =>
+			reply({ ...emptyJobs, content: recentJobs, totalElements: recentJobs.length, totalPages: 1 }),
+		),
 		http.get(`${ws}/connections/:id/sync/jobs`, () => reply(emptyJobs)),
 		http.get(`${ws}/connections/2/provider-resource-cleanup`, () => reply(emptyJobs)),
+		http.get(`${ws}/notices`, () => reply(notices)),
+		http.get(`${ws}/failed-events`, ({ request }) => {
+			const provider = new URL(request.url).searchParams.get("provider");
+			const content = failedEvents.filter(
+				(event) => provider === null || event.provider === provider,
+			);
+			return reply({
+				...emptyJobs,
+				content,
+				totalElements: content.length,
+				totalPages: content.length,
+			});
+		}),
 		http.get(`${ws}/repositories`, () => reply([...story.repositories])),
 		http.get(`${ws}/slack/scopes`, () => reply({ missingScopes: [] } satisfies SlackScopes)),
-		http.get(`${ws}/slack/channels`, () => reply([])),
+		http.get(`${ws}/slack/channels`, () => reply(channels)),
 		http.get(`${ws}/slack/channels/candidates`, () => reply([])),
 		http.get(`${ws}/outline/collections`, () => reply([])),
 		http.get(`${ws}/connections/outline/api-key`, () => HttpResponse.json(null, { status: 404 })),
@@ -260,10 +399,10 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/llm/settings`, () =>
 			reply({ ownProviderAllowed: false } satisfies WorkspaceLlmSettings),
 		),
-		http.get(`${ws}/llm/available-models`, () => reply([])),
+		http.get(`${ws}/llm/available-models`, () => reply(availableModels)),
 		http.get(`${ws}/llm/connections`, () => reply([])),
 		http.get(`${ws}/llm/usage`, ({ request }) =>
-			reply(usage(new URL(request.url).searchParams.get("month") ?? "2026-10")),
+			reply(usage(new URL(request.url).searchParams.get("month") ?? currentMonth)),
 		),
 		http.get(`${ws}/config-audit`, () =>
 			reply({ content: [auditEntry] } satisfies Wire<CursorPageDtoConfigAuditEntryView>),

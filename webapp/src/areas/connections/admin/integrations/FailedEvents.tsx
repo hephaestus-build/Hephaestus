@@ -63,7 +63,7 @@ export interface FailedEventsProps {
 	/** The events whose replay request has no answer yet. */
 	replaying: ReadonlySet<number>;
 	onReplay: (event: FailedEvent) => void;
-	/** Instance operators can use the internal error class to find the full log entry. */
+	/** Shows just the error type in the instance console. */
 	showErrorClass?: boolean;
 }
 
@@ -186,7 +186,8 @@ function FailedEventRow({
 				</span>
 			</TableCell>
 			<TableCell className="text-sm">
-				{showErrorClass ? errorTypeOf(event.errorClass) : problemOf(event.errorClass)}
+				{!showErrorClass && <p>{problemOf(event.errorClass)}</p>}
+				<code className="text-xs break-all">{errorTypeOf(event.errorClass)}</code>
 			</TableCell>
 			<TableCell className="whitespace-nowrap">
 				<RelativeTime value={event.receivedAt} />

@@ -53,6 +53,7 @@ const meta = preview.meta({
 /** Enter on the focused button starts the sync. */
 export const Connected = meta.story({
 	play: async ({ args, canvas, userEvent: user }) => {
+		await expect(canvas.getByText("12 repositories")).toBeVisible();
 		canvas.getByRole("button", { name: /^1 minute ago/iu }).focus();
 		await user.tab();
 		await expect(canvas.getByRole("button", { name: "Sync now" })).toHaveFocus();
@@ -78,7 +79,7 @@ export const WithErroredResources = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("3 errored");
-		canvas.getByText(/of 12 resources/iu);
+		canvas.getByText("12 repositories");
 	},
 });
 
