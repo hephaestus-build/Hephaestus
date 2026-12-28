@@ -9,6 +9,7 @@ import {
 	reviewOverviewScope,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 
+import { activityPeriod } from "./overview-activity-fixtures";
 import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 const meta = preview.meta({
@@ -54,5 +55,26 @@ export const GitLab = meta.story({
 			"href",
 			expect.stringContaining("itemKind=scm.pull_request"),
 		);
+	},
+});
+
+const period = activityPeriod("busy", "30d");
+/** Each bar opens its UTC day. The period heading keeps its own link. */
+export const DailyBreakdown = meta.story({
+	args: { state: readyReviewOverview(period.overview), scope: period.scope },
+	play: async ({ canvas, userEvent }) => {
+		const dated = canvas.getAllByRole<HTMLAnchorElement>("link", {
+			name: /^Reviews · .*completed.*requests?/u,
+		});
+		const day = dated[0];
+		if (!day) {
+			throw new Error("Missing completed review");
+		}
+		await userEvent.hover(day);
+		await expect(canvas.getByText(/^Reviews · /u)).toBeVisible();
+		const params = new URL(day.href).searchParams;
+		await expect(params.get("from")).toBe(params.get("to"));
+		await expect(params.get("utcDates")).toBe("true");
+		await userEvent.unhover(day);
 	},
 });

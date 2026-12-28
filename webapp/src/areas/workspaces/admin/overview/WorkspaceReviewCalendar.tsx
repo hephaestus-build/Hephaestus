@@ -7,7 +7,12 @@ import {
 	ArrowRightIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { MentoringActivity, ReviewOverview, WorkspaceRunDay } from "@/api/types.gen";
+import type {
+	MentoringActivity,
+	ReviewBucket,
+	ReviewOverview,
+	WorkspaceRunDay,
+} from "@/api/types.gen";
 import {
 	markedIncorrectSlot,
 	reviewSlots,
@@ -22,10 +27,13 @@ import {
 	REVIEW_STAGES,
 	type ReviewPipelineProps,
 } from "@/areas/reviews/admin/practice-reviews/ReviewPipeline";
+import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
+import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	OWN_REVIEW_STATUS_DEFS as statuses,
 	reviewStopReasonSentence,
@@ -34,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Popover, PopoverTrigger, PopoverTitle, PopoverContent } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toUtcDayParam } from "@/lib/date-range-search";
 import { durationText } from "@/lib/dates";
 import { isKnownItemKind, itemKindNoun, itemKindIcon } from "@/lib/item-kinds";
 import { exactCount, sumText } from "@/lib/small-counts";
@@ -49,6 +58,61 @@ type CalendarProps = Pick<ReviewPipelineProps, "previous" | "previousName" | "sc
 		timeline?: Timeline;
 		state: WorkspaceReviewActivityProps["overview"];
 	};
+
+const registries = { reviews: statuses, results: OUTCOME_DEFS, feedback: DELIVERY_STATE_DEFS };
+function dayDetails(
+	bucket: ReviewBucket,
+	key: keyof typeof registries,
+	provider: CalendarProps["provider"],
+) {
+	const counts = bucket.breakdown?.[key];
+	if (!counts) {
+		return {};
+	}
+	const outcomes = Object.entries(counts)
+		.filter(([, n]) => n > 0)
+		.map(([state, count]) => {
+			const def = definitionFor(registries[key], state);
+			return { key: state, label: def.label.toLowerCase(), def, count };
+		});
+	const kinds =
+		key === "reviews"
+			? Object.entries(bucket.breakdown?.workKinds ?? {}).filter(([, count]) => count > 0)
+			: [];
+	const work = kinds.map(([kind, count]) => ({
+		kind,
+		Icon: itemKindIcon(kind),
+		label: `${count} ${itemKindNoun(kind, count, provider)}`,
+	}));
+	return {
+		summary: [
+			...outcomes.map((row) => `${row.count} ${row.label}`),
+			...work.map((row) => row.label),
+		].join(", "),
+		detail: (
+			<div className="space-y-1">
+				<div className="flex flex-wrap gap-x-3 gap-y-1">
+					{outcomes.map(({ key: state, count, label, def }) => (
+						<span key={state} className="inline-flex items-center gap-1">
+							<def.icon aria-hidden className={cn("size-3.5", statusToneClass(def.badgeVariant))} />
+							{count} {label}
+						</span>
+					))}
+				</div>
+				{work.length > 0 && (
+					<div className="flex flex-wrap gap-x-3 gap-y-1">
+						{work.map(({ kind, Icon, label }) => (
+							<span key={kind} className="inline-flex items-center gap-1">
+								<Icon aria-hidden className="size-3.5" />
+								{label}
+							</span>
+						))}
+					</div>
+				)}
+			</div>
+		),
+	};
+}
 
 function Outcomes({
 	slots,
@@ -440,7 +504,23 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 				}
 				value={sumText(total)}
 				timeline={overview}
-				rows={overview.buckets.map((b) => ({ start: b.start.getTime(), count: def.perBucket(b) }))}
+				rows={overview.buckets.map((b) => ({
+					start: b.start.getTime(),
+					count: def.perBucket(b),
+					...dayDetails(b, key, props.provider),
+				}))}
+				linkFor={(time) => {
+					const { from, to } = utcBucketWindow(new Date(time), overview.bucket, overview);
+					const search = {
+						...scopeSearch(scope),
+						from: toUtcDayParam(from),
+						to: toUtcDayParam(new Date(to.getTime() - 1)),
+						utcDates: true as const,
+					};
+					return (
+						<ReviewListLink workspaceSlug={workspaceSlug} destination={{ list: key, search }} />
+					);
+				}}
 				previous={
 					before !== undefined && before > 0 && total?.missing === 0
 						? `${before} in ${previousName}`

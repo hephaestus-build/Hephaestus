@@ -58,9 +58,17 @@ export const InspectActivity = meta.story({
 		const href = results.getAttribute("href");
 		await expect(href).toMatch(/utcDates=true/u);
 		await expect(href).toMatch(/liveOnly=true/u);
-		const chart = canvas.getByRole("slider", { name: "Date for practice results" });
-		chart.focus();
-		await userEvent.keyboard("{Home}");
+		const dates = canvas.getAllByRole<HTMLAnchorElement>("link", { name: /^Practice results ·/u });
+		dates[0]?.focus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(dates[1]).toHaveFocus();
+		const target = dates[1];
+		if (!target) {
+			throw new Error("Missing date link");
+		}
+		const day = new URL(target.href).searchParams;
+		await expect(day.get("from")).toBe(day.get("to"));
+		await expect(day.get("liveOnly")).toBe("true");
 		await expect(results).toHaveAttribute("href", href);
 		await userEvent.tab();
 		const practices = canvas.getByRole("button", { name: /^\d+ practices$/u });

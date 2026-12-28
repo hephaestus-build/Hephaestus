@@ -2,7 +2,7 @@ import { millisecondsInDay } from "date-fns/constants";
 import { ChevronRightIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode, ReactElement } from "react";
 import type { ReviewOverview, MentoringActivity, PeriodUsage } from "@/api/types.gen";
-import { BucketBars } from "@/components/patterns/metrics/BucketBars";
+import { BucketBars, type BucketBarsProps } from "@/components/patterns/metrics/BucketBars";
 import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 import { InlineLink } from "@/components/ui/inline-link";
 
@@ -74,7 +74,8 @@ interface ActivityRowProps {
 	link?: ReactElement;
 	previous?: string;
 	timeline?: Timeline;
-	rows?: { start: number; count: number | null }[];
+	rows?: BucketBarsProps["rows"];
+	linkFor?: BucketBarsProps["linkFor"];
 	formatValue?: (n: number) => string;
 	children: ReactNode;
 }
@@ -88,6 +89,7 @@ export function ActivityRow({
 	previous,
 	timeline,
 	rows,
+	linkFor,
 	formatValue,
 	children,
 }: ActivityRowProps) {
@@ -120,6 +122,7 @@ export function ActivityRow({
 						bucket={timeline.bucket}
 						span={timeline}
 						rows={rows}
+						linkFor={linkFor}
 						fill="var(--color-muted-foreground)"
 						withheldLabel="Unavailable"
 						inspectable
