@@ -1496,7 +1496,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                 new ReviewFilterParams(
                                         null, null, null, null, null, null, null, null, ReviewListSort.NEWEST, null),
                                 null,
-                                developerId,
                                 PageRequest.of(0, 20))
                         .getContent()));
         return output;

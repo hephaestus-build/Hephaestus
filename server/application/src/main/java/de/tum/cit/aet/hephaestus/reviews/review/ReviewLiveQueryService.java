@@ -42,6 +42,7 @@ public class ReviewLiveQueryService {
     private final ReviewItemRepository items;
     private final ReviewContentStates contentStates;
     private final ContentAudienceGuard guard;
+    private final WorkReadAccess access;
     private final Practices practices;
     private final FeedbackModeQuery feedbackModes;
 
@@ -89,6 +90,16 @@ public class ReviewLiveQueryService {
                         new EntityNotFoundException("Review", reader.reviewId().toString()));
     }
 
+    /**
+     * Whether the reader may read the review's coverage: a private review never, a team review only through the guard,
+     * and a trial with access to the repository of its work.
+     */
+    public boolean permitsCoverage(Review review, long readerAccountId) {
+        if (!access.permitsInHistory(review, readerAccountId) || PrivateReviews.is(review)) return false;
+        return review.getAudience() != ReviewAudience.TEAM
+                || guard.mayReadReview(review.getWorkspaceId(), review.getId(), readerAccountId);
+    }
+
     private Optional<Review> find(Reader reader) {
         return reviews.findByIdAndWorkspaceId(reader.reviewId(), reader.workspaceId());
     }
@@ -102,7 +113,7 @@ public class ReviewLiveQueryService {
     }
 
     private Optional<Grant> staff(Reader reader, Review review) {
-        if (review.hiddenFromReviewHistory(reader.accountId())) return Optional.empty();
+        if (!access.permitsInHistory(review, reader.accountId())) return Optional.empty();
         var team = review.getAudienceTeamId();
         var teams = team != null && guard.mayReadReview(reader.workspaceId(), review.getId(), reader.accountId())
                 ? Set.of(team)

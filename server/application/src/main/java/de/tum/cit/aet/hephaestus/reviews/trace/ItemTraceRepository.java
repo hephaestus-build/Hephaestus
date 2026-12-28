@@ -30,7 +30,7 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
           AND NOT (q.audience = 'PERSONAL' AND q.version_kind = 'SUBMITTED_VERSION')
           AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " ORDER BY q.ordered_at DESC,q.id::text DESC LIMIT 100",
             nativeQuery = true)
-    List<Review> reviewsForItem(long ws, long item, long reader);
+    List<Review> reviewsForItem(long ws, long item);
 
     interface EventRow {
         UUID getId();

@@ -28,6 +28,11 @@ public record ItemKind(String value) {
         return value.startsWith(TEAM_WORK_PREFIX);
     }
 
+    /** Whether a repository on a Git provider holds work of the kind. */
+    public boolean isRepositoryWork() {
+        return value.startsWith("scm.");
+    }
+
     /** A board that one member captured for a private review. It belongs to that person, and no team has it. */
     public static final String CAPTURED_BOARD = "design.board";
 

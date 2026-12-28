@@ -536,6 +536,7 @@ const teamReview = {
 
 const teamReviewDetail = {
 	...teamReview,
+	requestedBy: null,
 	generatedPaths: null,
 	linkedIssueNotes: [],
 	runtime: null,

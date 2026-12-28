@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReaders;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
@@ -44,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewLineageService {
     private static final int LIMIT = 100;
     private final ReviewRepository reviews;
+    private final WorkReadAccess access;
     private final ResultRepository results;
     private final ProblemRepository problems;
     private final ReviewLineageRepository lineage;
@@ -54,7 +56,7 @@ public class ReviewLineageService {
     private final EvidenceAuthorization authorization;
     private final TeamContentReader teamContent;
 
-    /** The lineage that {@code readerAccountId} may read. A trial that the reader did not start reads as unknown. */
+    /** The lineage that {@code readerAccountId} may read. A trial that the reader may not read reads as unknown. */
     public ReviewLineageDTO graph(long ws, ReviewLineageFilterParams filter, long readerAccountId) {
         var kind = filter.kind();
         var itemId = filter.itemId();
@@ -216,10 +218,10 @@ public class ReviewLineageService {
     }
 
     /** Team membership and the submitted version's end still apply through TeamReaders. */
-    private static boolean staffLineage(Review review, long readerAccountId) {
+    private boolean staffLineage(Review review, long readerAccountId) {
         return switch (review.getAudience()) {
             case PERSONAL -> false;
-            case OPERATIONAL, TEAM -> !review.hiddenFromReviewHistory(readerAccountId);
+            case OPERATIONAL, TEAM -> access.permitsInHistory(review, readerAccountId);
         };
     }
 

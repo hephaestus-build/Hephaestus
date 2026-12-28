@@ -102,10 +102,11 @@ class PracticeTrialServiceTest {
         when(practices.bySlug(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
         when(items.require(WORKSPACE, ITEM))
                 .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("team.board"), 9L, null, null));
+        when(trials.mayRead(eq(WORKSPACE), any(), eq(REQUESTER))).thenReturn(true);
     }
 
     @Test
-    void shouldHideTheTrialWhenAnotherAccountRequestsIt() {
+    void shouldHideTheTrialFromAnotherAdminWithoutAccessToTheRepository() {
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(individualWorkTrial()));
 
         assertThatThrownBy(() -> service.get(WORKSPACE, TRIAL, REQUESTER + 1))
@@ -113,6 +114,15 @@ class PracticeTrialServiceTest {
         assertThat(service.mayReadDetail(WORKSPACE, TRIAL, REQUESTER + 1)).isFalse();
         verify(trials, never()).practices(WORKSPACE, TRIAL);
         verify(trials, never()).items(WORKSPACE, TRIAL);
+    }
+
+    @Test
+    void shouldShowTheTrialToAnotherAdminWhoMayReadTheRepository() {
+        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(individualWorkTrial()));
+        givenPracticeVersion();
+        when(trials.mayRead(eq(WORKSPACE), any(), eq(REQUESTER + 1))).thenReturn(true);
+
+        assertThat(service.get(WORKSPACE, TRIAL, REQUESTER + 1).id()).isEqualTo(TRIAL);
     }
 
     @Test

@@ -281,7 +281,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "repositoryCommitSchedule": {
@@ -574,7 +575,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "submittedVersionRequest": {
@@ -797,7 +799,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "submittedVersionSchedule": {
@@ -1028,7 +1031,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "itemRevisionOlder": {
@@ -1212,7 +1216,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "submittedVersionHidden": {
@@ -1361,7 +1366,8 @@
           "stopping": false,
           "practices": []
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "submittedVersionUnavailable": {
@@ -1488,7 +1494,8 @@
           "stopping": false,
           "practices": []
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "submittedVersionNextRequest": {
@@ -1719,7 +1726,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "submittedVersionRefused": {
@@ -1944,7 +1952,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     }
   },

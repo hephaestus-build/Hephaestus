@@ -61,6 +61,7 @@ public class ReviewSummaryQueryService {
     private final ReviewRepository reviews;
     private final RunModelNames modelNames;
     private final SavedTrialInputs saved;
+    private final WorkReadAccess access;
     private final ReviewPracticeSummaries practiceSummaries;
     private final ReviewRuntimeQuery runtime;
     private final JsonMapper json;
@@ -84,11 +85,16 @@ public class ReviewSummaryQueryService {
         return review;
     }
 
-    /** A trial is private to its requester. A saved trial also needs continuing access to its case. */
+    /**
+     * A trial quotes the work it read, so another admin reads it only with access to that repository. A saved trial
+     * stays with the owner of its case, while the case is available.
+     */
     public Review requireForTrialReader(long ws, UUID id, long accountId) {
         var review = require(ws, id);
-        if (review.isTrialOfAnother(accountId) || (review.isSavedTrial() && !saved.available(ws, id)))
-            throw new EntityNotFoundException("Review", id.toString());
+        boolean readable = review.isSavedTrial()
+                ? !review.isTrialOfAnother(accountId) && saved.available(ws, id)
+                : access.permitsInHistory(review, accountId);
+        if (!readable) throw new EntityNotFoundException("Review", id.toString());
         return review;
     }
 
@@ -96,22 +102,21 @@ public class ReviewSummaryQueryService {
      * The reviews that {@code filter} selects, newest first unless it sorts otherwise.
      *
      * @param setupId the review setup whose history to list (ADR 0167 decision 4), or null for every review
-     * @param trialRequesterId the reader, whose own trials alone the page lists
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewSummaryDTO> list(
-            long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, Pageable page) {
+            long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
         // The readable teams decide which rows sort and filter by their UTC day, and what a practice
         // filter reads.
         var content = pageReferences.teamContent(workspaceId);
-        var found = reviews.search(workspaceId, filter, setupId, trialRequesterId, content, page);
+        var found = reviews.search(workspaceId, filter, setupId, content, page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public long count(long workspaceId, ReviewFilterParams filter, long accountId) {
-        return reviews.countMatching(workspaceId, filter, accountId, pageReferences.teamContent(workspaceId));
+    public long count(long workspaceId, ReviewFilterParams filter) {
+        return reviews.countMatching(workspaceId, filter, pageReferences.teamContent(workspaceId));
     }
 
     /** The caller admitted the review on the reader's own practice page. */

@@ -109,11 +109,10 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     void shouldKeepCountsAndCursorTiesWhenFilteringOnePractice() {
         data.repositoryPractice(scenario, scan, true);
         var filter = new ReviewFilterParams(null, null, null, null, slug, null, null, null, null, null);
-        assertThat(scans.search(ws, filter, null, account, TeamContent.NONE, PAGE)
-                        .getContent())
+        assertThat(scans.search(ws, filter, null, TeamContent.NONE, PAGE).getContent())
                 .extracting(Review::getId)
                 .containsExactly(scan.getId());
-        assertThat(scans.countMatching(ws, filter, account, TeamContent.NONE)).isOne();
+        assertThat(scans.countMatching(ws, filter, TeamContent.NONE)).isOne();
         assertThat(scans.items(scan, null, 1, new ItemFilter(slug, null, null, null, null)))
                 .singleElement()
                 .satisfies(item -> assertThat(item.resultId()).isEqualTo(file.getId()));
@@ -137,7 +136,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         reviews.mark(file, ResultMarkKind.INCORRECT, account);
         // The mark does not change which reviews a practice finds, as it would show staff a personal observation's
         // mark.
-        assertThat(scans.countMatching(ws, filter, account, TeamContent.NONE)).isOne();
+        assertThat(scans.countMatching(ws, filter, TeamContent.NONE)).isOne();
         assertThat(results.countProblems(ws, current(slug), OPEN)).isZero();
         assertThat(scans.problems(scan, null, 20, open(slug))).isEmpty();
         assertThat(scans.proofIds(ws, ids, null, 20, file.getPracticeId(), true))
@@ -289,7 +288,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
 
     private void checkSlugPages(@Nullable String practice) {
         var filter = new ReviewFilterParams(null, null, null, null, practice, null, null, null, null, null);
-        var reviewsPage = statements.measure(() -> scans.search(ws, filter, null, account, TeamContent.NONE, PAGE));
+        var reviewsPage = statements.measure(() -> scans.search(ws, filter, null, TeamContent.NONE, PAGE));
         var items =
                 statements.measure(() -> scans.items(scan, null, 20, new ItemFilter(practice, null, null, null, null)));
         String lookup = "SELECT p.id FROM practice p";

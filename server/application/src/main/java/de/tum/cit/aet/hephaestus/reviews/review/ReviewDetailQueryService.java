@@ -100,6 +100,7 @@ public class ReviewDetailQueryService {
                 s.completedAt(),
                 s.sealedAt(),
                 s.startedBy(),
+                member ? null : references.requester(review),
                 s.batchId(),
                 s.orderedAt(),
                 s.stopReason(),

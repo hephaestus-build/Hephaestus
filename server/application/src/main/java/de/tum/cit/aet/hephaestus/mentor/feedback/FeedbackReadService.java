@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackSendDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
@@ -86,7 +85,7 @@ public class FeedbackReadService {
                 content);
         var selected = basisRead.read(workspaceId, id, content);
         var bound = basisRead.bound(workspaceId, selected);
-        boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
+        boolean readable = FeedbackListReadQuery.staffRead(row) && selected.readable();
         var comments = markedComments.read(row);
         var stored = comments.copies();
         var actualCopies = stored.stream()

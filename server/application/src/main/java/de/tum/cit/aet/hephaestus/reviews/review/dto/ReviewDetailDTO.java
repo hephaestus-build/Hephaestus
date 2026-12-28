@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -39,6 +40,13 @@ public record ReviewDetailDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ItemEventDTO startedBy,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Who requested the review. Null for a review that no person requested, after the erasure"
+                        + " of the person, and on the team's member routes")
+        @Nullable
+        AccountRefDTO requestedBy,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         UUID batchId,

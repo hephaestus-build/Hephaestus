@@ -99,7 +99,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepPrivateAndPartlyPermittedTextHiddenAndCountCopies() {
+    void shouldKeepConversationAndPartlyPermittedTextHiddenAndCountCopies() {
         var scenario = data.scenario();
         authenticate(scenario);
         var permitted = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
@@ -108,7 +108,6 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         var hiddenId = feedback(denied, FeedbackDestination.ON_WORK, "Hidden feedback");
         var copyOnlyId = feedback(denied, FeedbackDestination.ON_WORK, null);
         copy(copyOnlyId, scenario.workspace().getId(), FeedbackCopyState.PLANNED, 0, "Kept copy");
-        var pageId = feedback(permitted, FeedbackDestination.PRACTICE_PAGE, "Private page text");
         var conversationId = feedback(permitted, FeedbackDestination.CONVERSATION, "Private conversation text");
         var mixedId = feedback(permitted, FeedbackDestination.ON_WORK, "Mixed evidence");
         basis(mixedId, denied, 1);
@@ -148,7 +147,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(visible.textHidden()).isFalse();
         assertThat(visible.copyCounts()).isEqualTo(new FeedbackCopyCountsDTO(1, 2, 3, 4, 5, 6));
         assertThat(byId).doesNotContainKey(conversationId);
-        for (var id : List.of(hiddenId, copyOnlyId, mixedId, pageId)) {
+        for (var id : List.of(hiddenId, copyOnlyId, mixedId)) {
             var hidden = Objects.requireNonNull(byId.get(id));
             assertThat(hidden.bodyPreview()).isNull();
             assertThat(hidden.textHidden()).isTrue();
@@ -162,15 +161,14 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(plans.fullScans(measured.sql())).isEmpty();
     }
 
-    /** ADR 0125: only feedback on the work names its developer, as the work itself does. */
     @Test
-    void shouldNameTheDeveloperOnlyOnFeedbackOnTheWork() {
+    void shouldShowFeedbackOnAPracticePageWithItsDeveloperAndNoConversation() {
         var scenario = data.scenario();
         authenticate(scenario);
         long ws = scenario.workspace().getId();
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         var onWork = feedback(result, FeedbackDestination.ON_WORK, "Feedback on the work");
-        var page = feedback(result, FeedbackDestination.PRACTICE_PAGE, "Private page text");
+        var page = feedback(result, FeedbackDestination.PRACTICE_PAGE, "Text on the practice page");
         var conversation = feedback(result, FeedbackDestination.CONVERSATION, "Private conversation text");
         var policy = mock(ResultVisibilityPolicy.class);
         when(policy.permitsHistory(eq(ws), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
@@ -179,10 +177,12 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         var byId = query(policy).list(ws, ALL, PageRequest.of(0, 32), TeamContent.NONE).getContent().stream()
                 .collect(Collectors.toMap(row -> row.id(), row -> row));
 
-        assertThat(Objects.requireNonNull(byId.get(onWork)).person())
-                .as("approving feedback on the work authorizes a comment to that person")
-                .isNotNull();
-        assertThat(Objects.requireNonNull(byId.get(page)).person()).isNull();
+        assertThat(Objects.requireNonNull(byId.get(onWork)).person()).isNotNull();
+        var onPage = Objects.requireNonNull(byId.get(page));
+        assertThat(onPage.person())
+                .isEqualTo(Objects.requireNonNull(byId.get(onWork)).person());
+        assertThat(onPage.bodyPreview()).isEqualTo("Text on the practice page");
+        assertThat(onPage.textHidden()).isFalse();
         assertThat(byId).doesNotContainKey(conversation);
     }
 

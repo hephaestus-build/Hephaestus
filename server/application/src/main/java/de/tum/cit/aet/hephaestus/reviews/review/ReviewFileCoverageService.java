@@ -80,7 +80,7 @@ public class ReviewFileCoverageService {
 
     private ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId, boolean member) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(found -> readable(found, readerAccountId))
+                .filter(found -> live.permitsCoverage(found, readerAccountId))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (member && !review.getStatus().isTerminal())
             throw new EntityNotFoundException("Review", reviewId.toString());
@@ -180,16 +180,6 @@ public class ReviewFileCoverageService {
         if (!teamId.equals(review.getAudienceTeamId()))
             throw new EntityNotFoundException("Review", reviewId.toString());
         return coverage(workspaceId, reviewId, readerAccountId, true);
-    }
-
-    /**
-     * Whether the reader may read the review's coverage: a private review never, a team review only through the guard,
-     * and a trial only for the admin who started it.
-     */
-    private boolean readable(Review review, long readerAccountId) {
-        if (review.hiddenFromReviewHistory(readerAccountId) || PrivateReviews.is(review)) return false;
-        return review.getAudience() != ReviewAudience.TEAM
-                || audience.mayReadReview(review.getWorkspaceId(), review.getId(), readerAccountId);
     }
 
     private static ReviewPairDTO pair(

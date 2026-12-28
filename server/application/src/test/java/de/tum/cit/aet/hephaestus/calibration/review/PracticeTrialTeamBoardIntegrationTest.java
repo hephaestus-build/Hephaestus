@@ -987,9 +987,9 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         long version =
                 Objects.requireNonNull(course.practice().getCurrentVersion().getId());
         var tried = Objects.requireNonNull(
-                practiceTrials.tried(workspace(), Set.of(version), requester()).get(version));
+                practiceTrials.tried(workspace(), Set.of(version)).get(version));
         assertThat(tried.state()).isEqualTo(PracticeTrialState.ANSWERED);
-        assertThat(tried.ownTrialId()).isNull();
+        assertThat(tried.trialId()).isNull();
     }
 
     private void assertTrialHidden(UUID trial, long account, TrialToolCalls calls) {
@@ -1553,7 +1553,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListATrialOnlyForTheAdminWhoStartedIt() {
+    void shouldListATrialForAnotherAdminWithoutWhatItFound() {
         var version = submit(student, team, null);
         UUID trial = completed(started(trialOf(board(version), null)));
         String reviews = "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews";
@@ -1575,10 +1575,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.content")
+                .jsonPath("$.content[0].contentState")
+                .isEqualTo("HIDDEN")
+                .jsonPath("$.content[0].practices")
                 .isEmpty()
-                .jsonPath("$.totalElements")
-                .isEqualTo(0);
+                .jsonPath("$.content[0].results")
+                .isEmpty();
         http.get()
                 .uri(reviews + "/tab-counts?reviewId=" + trial)
                 .headers(h -> h.setBearerAuth(otherAdmin))
@@ -1587,7 +1589,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.reviews")
-                .isEqualTo(0);
+                .isEqualTo(1);
         http.get()
                 .uri(reviews + "/" + trial)
                 .headers(h -> h.setBearerAuth(otherAdmin))
@@ -1724,9 +1726,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private PracticeTrialState practiceTrialState() {
         long version =
                 Objects.requireNonNull(course.practice().getCurrentVersion().getId());
-        return Objects.requireNonNull(practiceTrials
-                        .tried(workspace(), Set.of(version), requester())
-                        .get(version))
+        return Objects.requireNonNull(
+                        practiceTrials.tried(workspace(), Set.of(version)).get(version))
                 .state();
     }
 

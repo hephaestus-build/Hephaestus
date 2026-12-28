@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -43,6 +44,15 @@ class ReviewReferences {
     /** The reviewed work of {@code itemIds}, in one query. */
     Map<Long, ItemRefDTO> items(long ws, List<Long> itemIds) {
         return references.items(ws, itemIds);
+    }
+
+    /** Who requested {@code review}; null when no person did, or after their erasure. */
+    @Nullable
+    AccountRefDTO requester(Review review) {
+        var id = review.getRequestedById();
+        return id == null
+                ? null
+                : references.accounts(review.getWorkspaceId(), List.of(id)).get(id);
     }
 
     /** Loads the event facts and their decisions in batches for the whole page. */

@@ -34,13 +34,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     @Override
     public Page<Review> search(
-            long ws,
-            ReviewFilterParams filter,
-            @Nullable UUID setupId,
-            long trialRequesterId,
-            TeamContent content,
-            Pageable page) {
-        var selection = selection(ws, filter, setupId, trialRequesterId, content);
+            long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content, Pageable page) {
+        var selection = selection(ws, filter, setupId, content);
         long total = count(selection);
         var rows = selection
                 .query(
@@ -62,8 +57,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter, long trialRequesterId, TeamContent content) {
-        return count(selection(ws, filter, null, trialRequesterId, content));
+    public long countMatching(long ws, ReviewFilterParams filter, TeamContent content) {
+        return count(selection(ws, filter, null, content));
     }
 
     private long count(Selection selection) {
@@ -76,12 +71,10 @@ public class ReviewQueriesImpl implements ReviewQueries {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private Selection selection(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, TeamContent content) {
+    private Selection selection(long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws AND " + ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        params.put("reader", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
         add(where, params, "q.setup_id=:setup", "setup", setupId);

@@ -545,6 +545,7 @@ class ReviewsContractTest {
                 summary.completedAt(),
                 summary.sealedAt(),
                 summary.startedBy(),
+                null,
                 summary.batchId(),
                 summary.orderedAt(),
                 summary.stopReason(),

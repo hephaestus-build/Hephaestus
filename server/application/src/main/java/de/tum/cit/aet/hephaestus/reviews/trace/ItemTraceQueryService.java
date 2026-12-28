@@ -52,9 +52,9 @@ public class ItemTraceQueryService {
     private final JsonMapper json;
     private final ItemTraceRepository ledger;
 
-    public ItemTraceDTO trace(long ws, long itemId, long readerAccountId) {
+    public ItemTraceDTO trace(long ws, long itemId) {
         var item = requireItem(ws, itemId);
-        var history = reviewsForItem(ws, itemId, readerAccountId);
+        var history = reviewsForItem(ws, itemId);
         // The trace leaves team reviews out, so it reads no team's results.
         var resultRows = results.findOfItemForStaff(
                 ws, itemId, TeamContent.NONE.teamsParameter(), TeamContent.NONE.endedReviewsParameter());
@@ -148,8 +148,8 @@ public class ItemTraceQueryService {
         return item;
     }
 
-    public List<Review> reviewsForItem(long workspaceId, long itemId, long readerAccountId) {
-        return ledger.reviewsForItem(workspaceId, itemId, readerAccountId);
+    public List<Review> reviewsForItem(long workspaceId, long itemId) {
+        return ledger.reviewsForItem(workspaceId, itemId);
     }
 
     public Page<ItemEventDTO> events(long workspaceId, long itemId, Pageable page) {

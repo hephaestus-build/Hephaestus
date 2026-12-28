@@ -103,6 +103,7 @@ function summary(
 function detail(review: Wire<ReviewSummary>): Wire<ReviewDetail> {
 	return {
 		...review,
+		requestedBy: null,
 		live: { status: review.status, stopping: false, practices: [] },
 		generatedPaths: null,
 		linkedIssueNotes: [],
