@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.PracticeCatalogInstallationManager;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.BindPracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeGroupDTO;
@@ -112,18 +111,6 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 0,
                 null));
         deleteGroup(uri, empty, 412);
-        String inherited = groupTag(uri);
-        groupService.setFeedbackMode(ctx, "focus", FeedbackMode.AUTOMATIC, true);
-        deleteGroup(uri, inherited, 412);
-        String automatic = groupTag(uri);
-        groupService.setFeedbackMode(ctx, "focus", FeedbackMode.AUTOMATIC, false);
-        deleteGroup(uri, automatic, 412);
-        String privateCopy = groupTag(uri);
-        PracticeSettingsFixtures.workCopyOff(ctx.id());
-        deleteGroup(uri, privateCopy, 412);
-        String noCopy = groupTag(uri);
-        PracticeSettingsFixtures.defaultMode(ctx.id(), "OFF");
-        deleteGroup(uri, noCopy, 412);
         String current = groupTag(uri);
         deleteGroup(uri, current, 204);
         deleteGroup(uri, current, 404);
@@ -231,7 +218,6 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         groupService.updateGroup(
                 ctx, source.slug(), new GroupAttributes("Edited group", "Local description", 7, null, null), false);
-        groupService.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF, null);
         String uri = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-groups/" + source.slug();
         String tag = Objects.requireNonNull(client.get()
                 .uri(uri)
@@ -263,9 +249,7 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .jsonPath("$.position")
                 .isEqualTo(7)
                 .jsonPath("$.shownToPeople")
-                .isEqualTo(false)
-                .jsonPath("$.feedbackMode.override")
-                .isEqualTo("OFF");
+                .isEqualTo(false);
         var stored = groups.findByWorkspaceIdAndSlug(workspace.getId(), source.slug())
                 .orElseThrow();
         assertThat(stored.getName()).isEqualTo(source.effective().name());

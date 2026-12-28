@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798452600000-1" author="hephaestus">
-        <comment>Keep the current delivery rules when feedback moves from group to practice. Rollback restores empty group overrides. The practices keep the copied rules.</comment>
+        <comment>Keep the current delivery rules when feedback moves from group to practice. Rollback restores empty group overrides and preserves the copied rules. Undecided practices stay off after rollback.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 LOCK TABLE public.practice_group, public.practice, public.practice_settings IN SHARE ROW EXCLUSIVE MODE;
@@ -54,6 +54,8 @@ ALTER TABLE public.practice_group
     ADD COLUMN feedback_mode varchar(16)
         CONSTRAINT ck_practice_group_feedback_mode CHECK (feedback_mode IN ('OFF', 'ON_REQUEST', 'AUTOMATIC')),
     ADD COLUMN work_copy_enabled boolean NOT NULL DEFAULT true;
+UPDATE public.practice SET feedback_mode = 'OFF' WHERE NOT sending_decided;
+SET CONSTRAINTS public.practice_current_definition_complete IMMEDIATE;
 ALTER TABLE public.practice DROP COLUMN sending_decided;
             </sql>
         </rollback>

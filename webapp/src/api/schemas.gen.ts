@@ -6030,7 +6030,7 @@ export const FeedbackModeRollupSchema = {
 
 export const FeedbackModeSourceSchema = {
 	type: "string",
-	enum: ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"],
+	enum: ["PRACTICE", "WORKSPACE", "INSTANCE"],
 } as const;
 
 export const FeedbackOfResultsCopyStateSchema = {
@@ -9777,6 +9777,59 @@ export const McpTokenResponseSchema = {
 	required: ["expires_in", "scope"],
 } as const;
 
+export const MemberPracticeSchema = {
+	type: "object",
+	properties: {
+		description: {
+			type: ["string", "null"],
+		},
+		group: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/GroupRef",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		id: {
+			type: "string",
+			pattern: "^[1-9][0-9]*$",
+		},
+		kind: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		reviewedBy: {
+			$ref: "#/components/schemas/ReviewedByKind",
+		},
+		sendsFeedback: {
+			type: "boolean",
+		},
+		slug: {
+			type: "string",
+		},
+		version: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: [
+		"description",
+		"group",
+		"id",
+		"kind",
+		"name",
+		"reviewedBy",
+		"sendsFeedback",
+		"slug",
+		"version",
+	],
+} as const;
+
 export const MemberReviewReadinessSchema = {
 	type: "object",
 	description:
@@ -11502,6 +11555,19 @@ export const PackageRefSchema = {
 	required: ["key", "practiceKey", "version"],
 } as const;
 
+export const PageSchema = {
+	type: "object",
+	properties: {
+		guidance: {
+			$ref: "#/components/schemas/PracticeGuidance",
+		},
+		practice: {
+			$ref: "#/components/schemas/MemberPractice",
+		},
+	},
+	required: ["guidance", "practice"],
+} as const;
+
 export const PasskeyCredentialSchema = {
 	type: "object",
 	properties: {
@@ -12052,6 +12118,9 @@ export const PracticeSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		sendingDecided: {
+			type: "boolean",
+		},
 		slug: {
 			type: "string",
 		},
@@ -12077,6 +12146,7 @@ export const PracticeSchema = {
 		"kind",
 		"portable",
 		"position",
+		"sendingDecided",
 		"slug",
 		"state",
 		"updatedAt",
@@ -12555,9 +12625,6 @@ export const PracticeGroupSchema = {
 			type: "string",
 			description: "Strong entity tag to send in If-Match for deletion",
 		},
-		feedbackMode: {
-			$ref: "#/components/schemas/FeedbackModeAssignment",
-		},
 		icon: {
 			type: ["string", "null"],
 		},
@@ -12589,7 +12656,6 @@ export const PracticeGroupSchema = {
 		"createdAt",
 		"description",
 		"etag",
-		"feedbackMode",
 		"icon",
 		"id",
 		"name",
@@ -13847,6 +13913,45 @@ export const PracticeTargetSchema = {
 export const PracticeTestStateSchema = {
 	type: "string",
 	enum: ["NOT_NEEDED", "NOT_TESTED", "TESTED"],
+} as const;
+
+export const PracticeTestSummarySchema = {
+	type: "object",
+	properties: {
+		costUsd: {
+			type: "string",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		ownTrialId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+		version: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+} as const;
+
+export const PracticeTestsSchema = {
+	type: "object",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeTestSummary",
+			},
+		},
+		hasNext: {
+			type: "boolean",
+		},
+	},
 } as const;
 
 export const PracticeTraceEntrySchema = {

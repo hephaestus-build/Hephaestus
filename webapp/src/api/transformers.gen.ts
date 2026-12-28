@@ -71,6 +71,7 @@ import type {
 	GetActivityPersonWorkResponse,
 	GetActivityWorkListResponse,
 	GetActivityWorkResponse,
+	GetAdminPracticePageResponse,
 	GetAllTeamsResponse,
 	GetConnectionSyncStatusResponse,
 	GetConversationResponse,
@@ -143,6 +144,7 @@ import type {
 	JoinTeamProjectResponse,
 	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
+	ListAdminPracticePagesResponse,
 	ListConnectionProviderResourceCleanupsResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
@@ -171,6 +173,7 @@ import type {
 	ListPracticeCasesResponse,
 	ListPracticeGroupsResponse,
 	ListPracticesResponse,
+	ListPracticeTestsResponse,
 	ListPracticeVersionsResponse,
 	ListProductFeedbackNeedsActionResponse,
 	ListResearchReservedDaysResponse,
@@ -231,7 +234,6 @@ import type {
 	SavePracticeCaseResponse,
 	ScheduleErasureResponse,
 	SetConversationVoteResponse,
-	SetGroupFeedbackModeResponse,
 	SetMemberHiddenResponse,
 	SetMentoringPlanAudienceResponse,
 	SetMentoringPlanContactResponse,
@@ -2714,13 +2716,6 @@ export const resetGroupToCatalogResponseTransformer = async (
 	return data;
 };
 
-export const setGroupFeedbackModeResponseTransformer = async (
-	data: any,
-): Promise<SetGroupFeedbackModeResponse> => {
-	data = practiceGroupSchemaResponseTransformer(data);
-	return data;
-};
-
 const ownFeedbackCopyRefSchemaResponseTransformer = (data: any) => {
 	if (data.kindLabel) {
 		data.kindLabel = labelSchemaResponseTransformer(data.kindLabel);
@@ -2763,6 +2758,20 @@ export const listOwnGroupReviewsResponseTransformer = async (
 	data: any,
 ): Promise<ListOwnGroupReviewsResponse> => {
 	data = offsetPageDtoProfileReviewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const listAdminPracticePagesResponseTransformer = async (
+	data: any,
+): Promise<ListAdminPracticePagesResponse> => {
+	data = data.map((item: any) => practiceSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getAdminPracticePageResponseTransformer = async (
+	data: any,
+): Promise<GetAdminPracticePageResponse> => {
+	data = practiceSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2828,6 +2837,29 @@ const profileReviewDetailSchemaResponseTransformer = (data: any) => {
 
 export const getOwnReviewResponseTransformer = async (data: any): Promise<GetOwnReviewResponse> => {
 	data = profileReviewDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const practiceTestSummarySchemaResponseTransformer = (data: any) => {
+	if (data.createdAt) {
+		data.createdAt = new Date(data.createdAt);
+	}
+	return data;
+};
+
+const practiceTestsSchemaResponseTransformer = (data: any) => {
+	if (data.content) {
+		data.content = data.content.map((item: any) =>
+			practiceTestSummarySchemaResponseTransformer(item),
+		);
+	}
+	return data;
+};
+
+export const listPracticeTestsResponseTransformer = async (
+	data: any,
+): Promise<ListPracticeTestsResponse> => {
+	data = practiceTestsSchemaResponseTransformer(data);
 	return data;
 };
 

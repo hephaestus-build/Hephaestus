@@ -94,7 +94,8 @@ class PracticeTrialServiceTest {
                 removals,
                 sources,
                 JsonMapper.builder().build(),
-                mock(SavedCases.class));
+                mock(SavedCases.class),
+                mock(de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery.class));
     }
 
     @BeforeEach
