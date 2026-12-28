@@ -690,6 +690,7 @@ function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyTy
 		),
 		http.get(`${seminarAddress}/connections/21/sync/resources`, () => reply(seminarResources)),
 		http.get(`${seminarAddress}/connections/21/sync/jobs`, () => reply(emptyJobs)),
+		http.get(`${seminarAddress}/connections/21/provider-resource-cleanup`, () => reply(emptyJobs)),
 		http.get(`${seminarAddress}/outline/collections`, () => reply(seminarCollections)),
 		http.get(`${seminarAddress}/outline/collections/candidates`, () => reply([])),
 		http.get(`${seminarAddress}/connections/outline/api-key`, () =>
@@ -840,7 +841,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			reply({ ...emptyJobs, content: recentJobs, totalElements: recentJobs.length, totalPages: 1 }),
 		),
 		http.get(`${ws}/connections/:id/sync/jobs`, () => reply(emptyJobs)),
-		http.get(`${ws}/connections/2/provider-resource-cleanup`, () => reply(emptyJobs)),
+		http.get(`${ws}/connections/:id/provider-resource-cleanup`, () => reply(emptyJobs)),
 		http.get(`${ws}/notices`, () => reply(notices)),
 		http.get(`${ws}/failed-events`, ({ request }) => {
 			const provider = new URL(request.url).searchParams.get("provider");
