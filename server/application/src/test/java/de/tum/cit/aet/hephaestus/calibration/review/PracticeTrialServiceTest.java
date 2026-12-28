@@ -63,6 +63,7 @@ class PracticeTrialServiceTest {
     private static final long ITEM = 42;
     private static final UUID TRIAL = UUID.randomUUID();
     private static final long REQUESTER = 3;
+    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null);
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
@@ -87,7 +88,7 @@ class PracticeTrialServiceTest {
     void setUp() {
         when(practices.bySlug(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
         when(items.require(WORKSPACE, ITEM))
-                .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null));
+                .thenReturn(WORK);
     }
 
     @Test
@@ -142,7 +143,7 @@ class PracticeTrialServiceTest {
                         .toList());
         when(items.findAlsoRemoved(WORKSPACE, ITEM))
                 .thenReturn(
-                        Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null)));
+                        Optional.of(WORK));
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isTrue();
@@ -177,8 +178,7 @@ class PracticeTrialServiceTest {
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(loaded.outcomeRemoved()).isFalse();
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
-        var item = items.require(WORKSPACE, ITEM);
-        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(item));
+        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
         var fresh = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(fresh.mayReadDetail()).isTrue();
         assertThat(fresh.trial().outcomeRemoved()).isTrue();
