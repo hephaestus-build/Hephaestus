@@ -11,6 +11,9 @@ import type {
 	SourcesRead,
 } from "./contract.ts";
 
+const MISSING_PART =
+	"Only a part of this was captured, so nothing can be called missing. If it decides, answer COULD_NOT_DETERMINE and ask for it.";
+
 /** The measurement checks captured quotes and read coverage. Production admission stays in the server. */
 export async function localServer(input: ReviewInput, folder: string) {
 	const capture = await openCapture(folder);
@@ -91,7 +94,24 @@ export async function localServer(input: ReviewInput, folder: string) {
 				}),
 			);
 		},
-		check: async () => undefined,
+		check: async (key, value) => {
+			if (value.outcome !== "NOT_MET") {
+				return;
+			}
+			const missingEvidence = value.problems.flatMap(({ missing, evidence }) =>
+				missing === undefined ? [] : evidence,
+			);
+			const places =
+				missingEvidence.length === 0 ? [] : await server.evidence(key, missingEvidence);
+			return places.some(
+				(item) =>
+					"place" in item &&
+					item.place.source !== "scm.linked-work-items" &&
+					capture.capturedPart(item.place.source),
+			)
+				? MISSING_PART
+				: undefined;
+		},
 		save: async (key, value) => {
 			if ("failure" in value) {
 				results.set(key, value);
@@ -107,7 +127,9 @@ export async function localServer(input: ReviewInput, folder: string) {
 						];
 			const checked = await server.evidence(key, evidence);
 			const refused = checked.flatMap((item) => ("refused" in item ? [item.refused] : []));
-			const unread = notRead(key, outcome, value.read);
+			const unread =
+				(await server.check(key, outcome, value.read["scm.repository.tree"]?.searched ?? [])) ??
+				notRead(key, outcome, value.read);
 			if (refused.length > 0) {
 				results.set(key, { failure: { reason: "NOT_CAPTURED", message: refused.join("\n") } });
 			} else if (unread === undefined) {

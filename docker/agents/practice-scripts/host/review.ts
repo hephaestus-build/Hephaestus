@@ -23,6 +23,7 @@ import {
 } from "./contract.ts";
 import { askedFor, bytesOf, logRecord, refusedRecord, toolRecord } from "./journal-size.ts";
 import { contextSize } from "./parts.ts";
+import { needsPlaceNames, placeNameFault } from "./place-names.ts";
 import { endsAttempt, PROGRAM_MEMORY, runProgram, type ProgramRequest } from "./program.ts";
 import { agentQueue } from "./queue.ts";
 
@@ -140,6 +141,7 @@ export const runReview: RunReview = async (input, outside) => {
 				? (modelSpec.efforts.at(-1) ?? null)
 				: nearestEffort(request.effort, modelSpec.efforts);
 		const parts = scope.resolveParts(request.parts);
+		const placeNames = needsPlaceNames(input.kind);
 		const trace = {
 			...promptFor(
 				request.prompt,
@@ -150,6 +152,7 @@ export const runReview: RunReview = async (input, outside) => {
 				await scope.gaps(),
 				contextSize(modelSpec.contextTokens).prompt -
 					(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema))),
+				placeNames,
 			),
 			schema: request.schema,
 		};
@@ -194,10 +197,11 @@ export const runReview: RunReview = async (input, outside) => {
 		const did = toolRecord();
 		let accepted: { value: Json } | undefined;
 		let answering = false;
+		let triedPlaceNames = false;
 		const refuse: AgentTask["refuse"] = (value) => {
 			refused.push({ ...value, at: Date.now() });
 		};
-		const validate = async (value: Json) => {
+		const validate = async (value: Json, replay = false) => {
 			message.signal.throwIfAborted();
 			if (answering) {
 				return { refused: "Finish checking the previous answer first." };
@@ -220,6 +224,15 @@ export const runReview: RunReview = async (input, outside) => {
 					refuse({ answer: value, reason });
 					return { refused: reason };
 				}
+				if (!replay && placeNames && !triedPlaceNames && request.schema !== undefined) {
+					const fault = await placeNameFault(request.schema, checked.accepted, scope);
+					message.signal.throwIfAborted();
+					if (fault !== null) {
+						triedPlaceNames = true;
+						refuse({ answer: value, reason: fault });
+						return { refused: fault };
+					}
+				}
 				accepted = { value: checked.accepted };
 				return checked;
 			} catch (error) {
@@ -234,7 +247,7 @@ export const runReview: RunReview = async (input, outside) => {
 		try {
 			if (journal.answer !== undefined) {
 				searched = new Set(journal.answer.searched);
-				const checked = await validate(journal.answer.value);
+				const checked = await validate(journal.answer.value, true);
 				if ("accepted" in checked) {
 					scope.observeParts(parts, [...searched]);
 					acceptedIds.add(journal.id);

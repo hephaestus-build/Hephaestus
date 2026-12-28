@@ -591,8 +591,21 @@ export async function openCapture(folder: string) {
 			return matches;
 		}
 
+		let words: Promise<string[]> | undefined;
+
 		return {
 			sources,
+			references: () => {
+				const paths = allowed.flatMap((entry) => [entry.path, entry.stagedPath]);
+				return paths.flatMap((path) => {
+					const file = path.split("#")[0] ?? path;
+					return [path, file, contextName(file), nodePath.posix.basename(file)];
+				});
+			},
+			rawText: async () => {
+				words ??= Promise.all(canonical.map(read));
+				return words;
+			},
 			/** What `work.parts()` gives without a choice. The repository is what the change lives in, not the reviewed work. */
 			reviewed:
 				assigned === undefined ? sources.filter((source) => source !== TREE_SOURCE) : sources,
@@ -871,20 +884,23 @@ export async function openCapture(folder: string) {
 			},
 		};
 	}
+	function entriesCutOff(source: string) {
+		const state = availability.get(source);
+		return (
+			state?.completeness === "PARTIAL" &&
+			(state.limitations.length === 0 ||
+				state.limitations.some(
+					(code) =>
+						!/(?:PICTURE|IMAGE|DRAWING)/u.test(code) && code !== "DECISION_HISTORY_INCOMPLETE",
+				))
+		);
+	}
 	return {
 		scope,
 		checkEvidence,
-		entriesCutOff(source: Source) {
-			const state = availability.get(source);
-			return (
-				state?.completeness === "PARTIAL" &&
-				(state.limitations.length === 0 ||
-					state.limitations.some(
-						(code) =>
-							!/(?:PICTURE|IMAGE|DRAWING)/u.test(code) && code !== "DECISION_HISTORY_INCOMPLETE",
-					))
-			);
-		},
+		entriesCutOff,
+		capturedPart: (source: string) =>
+			entriesCutOff(source) || availability.get(source)?.extent === "PART_OF_PAGE",
 	};
 }
 export type Capture = Awaited<ReturnType<typeof openCapture>>;

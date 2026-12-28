@@ -34,25 +34,29 @@ export const SEVERITIES = ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const;
 const SUBJECT =
 	"The first quote is what the sentence is about, the others are context. In a conversation, the first one is by the person of the review";
 
-export const problem = z.strictObject({
-	evidence: z.array(evidence).min(1).describe(SUBJECT),
-	what: words.describe("What is seen, in one sentence"),
-	why: words
-		.optional()
-		.describe(
-			"Only an effect that the work itself shows. Leave it out otherwise: the practice says why it matters",
-		),
-	severity: z
-		.enum(SEVERITIES)
-		.describe(
-			"CRITICAL: people or data come to harm. MAJOR: the work fails its purpose. MINOR: it costs others time. TRIVIAL: a detail",
-		),
-	missing: words
-		.optional()
-		.describe(
-			"What is not there, if the problem is that something is missing. Always name it here then",
-		),
-});
+export const PROBLEM_DESCRIPTION = "A problem in the reviewed work.";
+
+export const problem = z
+	.strictObject({
+		evidence: z.array(evidence).min(1).describe(SUBJECT),
+		what: words.describe("What is seen, in one sentence"),
+		why: words
+			.optional()
+			.describe(
+				"Only an effect that the work itself shows. Leave it out otherwise: the practice says why it matters",
+			),
+		severity: z
+			.enum(SEVERITIES)
+			.describe(
+				"CRITICAL: people or data come to harm. MAJOR: the work fails its purpose. MINOR: it costs others time. TRIVIAL: a detail",
+			),
+		missing: words
+			.optional()
+			.describe(
+				"What is not there, if the problem is that something is missing. Always name it here then",
+			),
+	})
+	.describe(PROBLEM_DESCRIPTION);
 export type Problem = z.infer<typeof problem>;
 
 const reason = words.describe("Why this outcome, in one or two sentences");

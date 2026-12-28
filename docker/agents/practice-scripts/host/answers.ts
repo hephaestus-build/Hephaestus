@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.ts";
 import { errorWith } from "../lib/core/workflow-failure.ts";
-import { quote, result, type EvidenceQuote } from "../lib/result.ts";
+import { quote, result, type EvidenceQuote, RESULT_DESCRIPTION } from "../lib/result.ts";
 import type { Json, Practice } from "../lib/workflow.ts";
 import { answerShape } from "./answer-shape.ts";
 import type { Server } from "./contract.ts";
@@ -64,6 +64,7 @@ export function promptFor(
 	schema: boolean,
 	gaps: readonly string[],
 	maxBytes: number,
+	namePlaces = false,
 ) {
 	const person = about === null ? "" : `Person of the review (${about.role}): ${about.name}`;
 	const material = parts.map(({ pieces }) => pieces.map(({ text }) => text).join("\n")).join("\n");
@@ -98,9 +99,12 @@ For a change, cite the source file and its line from the hunk.
 If the change removes a quoted line, set removed to true.
 When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
+	const wording = namePlaces
+		? "\nIn your own sentences, name a place by a few of its own words. Paths and line numbers belong only in evidence."
+		: "";
 	const finish = schema ? "Finish by calling the answer tool." : "Finish with your answer in text.";
 	return {
-		system: `${system}\n${finish}`,
+		system: `${system}${wording}\n${finish}`,
 		prompt: [workBlock, markedData, prompt].filter(Boolean).join("\n\n"),
 	};
 }
@@ -238,7 +242,7 @@ export async function answerTo(options: {
 	const reasons = reason === undefined ? [] : [reason];
 	for (const nested of schema === undefined
 		? []
-		: answerShape(schema, checked.accepted).results()) {
+		: answerShape(schema, checked.accepted).described(RESULT_DESCRIPTION)) {
 		const parsed = result.safeParse(nested);
 		if (parsed.success) {
 			const refused = await server.check(practice, parsed.data, searched);

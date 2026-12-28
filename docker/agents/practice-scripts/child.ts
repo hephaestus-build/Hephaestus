@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 
 import { agentQueue } from "./host/queue.ts";
+import { answerErrors } from "./lib/core/answer-errors.ts";
 import {
 	json,
 	MAX_IPC_MESSAGE_BYTES,
@@ -470,10 +471,7 @@ try {
 					const parsed = shape.safeParse(value);
 					if (!parsed.success) {
 						return {
-							malformed: parsed.error.issues
-								.map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-								.join("\n")
-								.slice(0, 8000),
+							malformed: answerErrors(parsed.error.issues).slice(0, 8000),
 						};
 					}
 					if (!normalized || check === undefined) {

@@ -1,10 +1,10 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
-import { RESULT_DESCRIPTION } from "../lib/result.ts";
 import type { Json } from "../lib/workflow.ts";
 
 /** Follow the author’s schema for optional fields and nested practice results. */
 export function answerShape(schema: Json, value: Json) {
-	const results: Json[] = [];
+	const matches: Json[] = [];
+	let wanted: string | undefined;
 	function visit(
 		shape: Json | undefined,
 		item: Json,
@@ -23,9 +23,9 @@ export function answerShape(schema: Json, value: Json) {
 			}
 			return visit(target, item, collect, new Set([...refs, shape.$ref]));
 		}
-		const isResult = shape.description === RESULT_DESCRIPTION;
+		const isResult = wanted !== undefined && shape.description === wanted;
 		if (collect && isResult) {
-			results.push(item);
+			matches.push(item);
 		}
 		const readChildren = collect && !isResult;
 		const alternatives = shape.anyOf ?? shape.oneOf;
@@ -86,10 +86,11 @@ export function answerShape(schema: Json, value: Json) {
 	const normalized = visit(schema, value, false);
 	return {
 		normalized,
-		results: () => {
-			results.length = 0;
+		described(description: string) {
+			matches.length = 0;
+			wanted = description;
 			visit(schema, value, true);
-			return results;
+			return [...matches];
 		},
 	};
 }

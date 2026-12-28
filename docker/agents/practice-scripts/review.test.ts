@@ -107,8 +107,13 @@ async function setup(
 	text = captured,
 	configure?: (input: ReviewInput) => void,
 	items?: Item[],
+	captureState?: Record<string, unknown>,
 ) {
-	const root = await folder(t, items ?? [{ source: SOURCE, path: CAPTURED_PATH, text }]);
+	const root = await folder(
+		t,
+		items ?? [{ source: SOURCE, path: CAPTURED_PATH, text }],
+		captureState,
+	);
 	const input: ReviewInput = {
 		kind: "docs.document",
 		name: "Checklist",
@@ -1581,4 +1586,227 @@ void test("a file rule measures all selected pieces and records what was left ou
 	const empty = capture.scope(practice, "scm.pull_request", {}, 200_000);
 	assert.deepEqual(await empty.parts(undefined, []), []);
 	assert.deepEqual(empty.snapshot()[source], { state: "PART", leftOut: "2 of 2 files", gaps: [] });
+});
+
+void test("a reader-facing result can retry a reference to a capture line once", async (t) => {
+	const source = "design.work.elements";
+	const file = "context/snapshot/main.txt";
+	const quote = "Map the route for tram L3.";
+	const board = "\n".repeat(62) + quote;
+	const place = { path: file, line: 63, quote };
+	const initial = { outcome: "MET", reason: "The route is shown (L63).", evidence: [place] };
+	const repaired = { ...initial, reason: "The board maps the route for tram L3." };
+	for (const [label, first, final] of [
+		["corrected words", initial, repaired],
+		["the same words twice", initial, initial],
+		["a name in the work", repaired, repaired],
+	] as const) {
+		await t.test(label, async (caseTest) => {
+			const scenario = await setup(
+				caseTest,
+				workflowCode(
+					'return agent("Check the route.", { work: await work.parts(), schema: result });',
+				),
+				"",
+				(input) => {
+					input.kind = "design.board";
+					input.practices = input.practices.map((practice) => ({
+						...practice,
+						sources: [{ kind: source, required: true }],
+					}));
+				},
+				[{ source, path: file, text: board }],
+			);
+			await scenario.run(async (task) => {
+				assert.match(task.system, /Paths and line numbers belong only in evidence\./u);
+				if (first === initial) {
+					const attempted = await task.answer(first);
+					assert.ok("refused" in attempted);
+					assert.match(
+						attempted.refused,
+						/In .reason., name the place by its own words instead of L63\./u,
+					);
+				}
+				return accept(task, final);
+			});
+			const answerRow = [...scenario.local.calls.values()].find((row) => row.tokens === 10);
+			assert.ok(answerRow && "answer" in answerRow);
+			assert.equal(answerRow.refused?.length, first === initial ? 1 : 0);
+			const admitted = scenario.local.results.get("P");
+			assert.ok(admitted && "result" in admitted);
+			assert.equal(admitted.result.reason, final.reason);
+		});
+	}
+});
+
+void test("a change can name a line and file in its own sentences", async (t) => {
+	const source = "scm.pull-request.diff";
+	const diffPath = "context/change.json#/diff";
+	const title = "diff --git a/main.txt b/main.txt";
+	const scenario = await setup(
+		t,
+		workflowCode('return agent("Check", { work: await work.parts(), schema: result });'),
+		"",
+		(input) => {
+			input.kind = "scm.pull_request";
+			input.practices = input.practices.map((practice) => ({
+				...practice,
+				sources: [{ kind: source, required: true }],
+			}));
+		},
+		[
+			{
+				source,
+				path: diffPath,
+				stagedPath: "context/patch.txt",
+				text: [title, "@@ -1 +1 @@", "-Old", "+New"].join("\n"),
+			},
+		],
+	);
+	await scenario.run(async (task) => {
+		assert.doesNotMatch(task.system, /Paths and line numbers belong only in evidence\./u);
+		return accept(task, {
+			outcome: "MET",
+			reason: "The change at main.txt:63 addresses L63.",
+			evidence: [{ path: diffPath, line: 1, quote: title }],
+		});
+	});
+	assert.ok("result" in (scenario.local.results.get("P") ?? {}));
+});
+
+void test("a reader-facing wording fault uses whole words and cited line numbers", async () => {
+	const { placeNameFault } = await import("./host/place-names.ts");
+	const { problem, result } = await import("./lib/result.ts");
+	const record = {
+		outcome: "NOT_MET",
+		reason: "The status is unclear.",
+		problems: [
+			{
+				what: "Review main.txt:63.",
+				evidence: [
+					{
+						path: "context/snapshot/main.txt",
+						line: 63,
+						endLine: 64,
+						quote: "A status without a date.",
+					},
+				],
+				severity: "MINOR",
+			},
+		],
+	};
+	const schema = json.parse(z.toJSONSchema(result, { io: "input" }));
+	const material = {
+		references: () => ["context/snapshot/main.txt", "main.txt"],
+		rawText: async () => ["A status without a date. Tram L3 is in service."],
+	};
+	for (const reference of ["main.txt:63", "context/snapshot/main.txt", "line 63", "Zeile 64"]) {
+		const value = {
+			...record,
+			problems: record.problems.map((issue) => ({
+				...issue,
+				what: ["Review ", reference, "."].join(""),
+			})),
+		};
+		const refused = await placeNameFault(schema, value, material);
+		assert.ok(refused?.endsWith(["instead of ", reference, "."].join("")) === true);
+	}
+	for (const reference of ["line 13", "FL63", "tram L3", "domain.txt", "main.txt.backup"]) {
+		const value = {
+			...record,
+			reason: ["The status of ", reference, " is unclear."].join(""),
+			problems: record.problems.map((issue) => ({ ...issue, what: "Add the date." })),
+		};
+		assert.equal(await placeNameFault(schema, value, material), null);
+	}
+	const item = record.problems[0];
+	assert.ok(item);
+	const customSchema = json.parse(z.toJSONSchema(z.object({ what: z.string() })));
+	assert.equal(await placeNameFault(customSchema, item, material), null);
+	const standalone = json.parse(z.toJSONSchema(problem, { io: "input" }));
+	assert.match(String(await placeNameFault(standalone, item, material)), /main\.txt:63/u);
+});
+
+void test("a partial board cannot support a claim that something is missing", async (t) => {
+	const source = "design.work.elements";
+	const file = "context/snapshot/main.txt";
+	const quote = "The monitoring panel shows request rates.";
+	const finding = {
+		outcome: "NOT_MET",
+		reason: "The monitoring panel is hard to use.",
+		problems: [
+			{
+				what: "The monitoring panel gives a rate without a time unit.",
+				evidence: [{ path: file, line: 1, quote }],
+				severity: "MINOR",
+			},
+		],
+	} as const;
+	const absent = {
+		...finding,
+		problems: finding.problems.map((issue) => ({ ...issue, missing: "The alert thresholds" })),
+	};
+	for (const state of [
+		{ completeness: "PARTIAL", limitations: ["ELEMENTS_CUT_OFF"] },
+		{ completeness: "COMPLETE", extent: "PART_OF_PAGE" },
+	]) {
+		const scenario = await setup(
+			t,
+			workflowCode(
+				'return agent("Check the panel.", { work: await work.parts(), schema: result });',
+			),
+			"",
+			(input) => {
+				input.kind = "design.board";
+				input.practices = input.practices.map((practice) => ({
+					...practice,
+					sources: [{ kind: source, required: true }],
+				}));
+			},
+			[{ source, path: file, text: quote }],
+			state,
+		);
+		let refusal = "";
+		await scenario.run(async (task) => {
+			const denied = await task.answer(absent);
+			assert.ok("refused" in denied);
+			refusal = denied.refused;
+			assert.equal(
+				refusal,
+				"Only a part of this was captured, so nothing can be called missing. If it decides, answer COULD_NOT_DETERMINE and ask for it.",
+			);
+			return accept(task, finding);
+		});
+		const admitted = scenario.local.results.get("P");
+		assert.ok(admitted && "result" in admitted);
+		assert.equal(admitted.result.reason, finding.reason);
+		const { result } = await import("./lib/result.ts");
+		await scenario.local.server.save("P", { result: result.parse(absent), read: admitted.read });
+		const refused = scenario.local.results.get("P");
+		assert.ok(refused && "failure" in refused);
+		assert.equal(refused.failure.message, refusal);
+	}
+});
+
+void test("a malformed answer reports the fault in the chosen outcome branch", async (t) => {
+	const scenario = await setup(
+		t,
+		workflowCode(
+			"const schema = z.union([",
+			'  z.strictObject({ outcome: z.literal("MET"), note: z.union([z.number(), z.string()]) }),',
+			'  z.strictObject({ outcome: z.literal("NOT_MET"), problems: z.array(z.string()) }),',
+			"]);",
+			'await agent("Check", { work: await work.parts(), schema });',
+			'return { outcome: "DOES_NOT_APPLY", reason: "Read the work." };',
+		),
+	);
+	await scenario.run(async (task) => {
+		const response = await task.answer({ outcome: "MET", note: [] });
+		assert.ok("refused" in response);
+		assert.match(response.refused, /note: expected number/u);
+		assert.match(response.refused, /note: expected string/u);
+		assert.doesNotMatch(response.refused, /problems|Invalid input/u);
+		return accept(task, { outcome: "MET", note: "The note is text." });
+	});
+	assert.ok("result" in (scenario.local.results.get("P") ?? {}));
 });
