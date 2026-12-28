@@ -237,7 +237,7 @@ export function useOpenWork({
 	workspaceSlug: string;
 	login: string | undefined;
 }): OpenWorkState {
-	const options = getOpenWorkOptions({ path: { workspaceSlug, login: login ?? "" } });
+	const options = getOpenWorkOptions({ path: { workspaceSlug } });
 	const query = useQuery({
 		...options,
 		queryFn: login === undefined ? skipToken : options.queryFn,

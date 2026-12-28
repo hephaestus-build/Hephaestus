@@ -40,17 +40,17 @@ class ActivityScopeResolver {
     }
 
     /**
-     * The workspace's teams {@code member} is in, hidden or not: hiding a team shapes workspace activity, not what
+     * The workspace's teams the member is in, hidden or not: hiding a team shapes workspace activity, not what
      * the member is asked to do. On GitHub a sub-team's members are its parent's members too: {@code Team.members}
      * defaults to {@code membership: ALL}, and the team sync stores what it lists.
      *
      * @see <a href="https://docs.github.com/en/graphql/reference/objects#team">GitHub Team.members</a>
      */
     @Transactional(readOnly = true)
-    public List<Team> memberTeams(long workspaceId, User member) {
+    public List<Team> memberTeams(long workspaceId, long userId) {
         Set<Long> workspaceTeamIds =
                 workspaceTeams(workspaceId).stream().map(Team::getId).collect(Collectors.toSet());
-        return member.getTeamMemberships().stream()
+        return scm.userReference(userId).getTeamMemberships().stream()
                 .map(membership -> membership.getTeam())
                 .filter(team -> team != null && workspaceTeamIds.contains(team.getId()))
                 .toList();

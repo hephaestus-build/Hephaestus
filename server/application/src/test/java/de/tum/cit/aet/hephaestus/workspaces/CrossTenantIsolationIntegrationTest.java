@@ -614,12 +614,23 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
 
         @Test
-        @WithMentorUser
-        void shouldReturnNotFoundWhenOpenWorkMemberOnlyBelongsToAnotherWorkspace() {
-            expectDetailStatus("/activity/members/{key}/open-work", "mentor")
+        void shouldReadOpenWorkOnlyInTheCallersWorkspace() {
+            connectActivitySource(workspaceB, ensureGitHubProvider());
+            String token = "mock-jwt-member-" + accountId(bobOnlyB);
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/activity/me/open-work", workspaceB.getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
                     .isOk()
                     .expectBody(Void.class);
-            expectDetailStatus("/activity/members/{key}/open-work", bobOnlyB.getLogin())
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/activity/me/open-work", workspaceA.getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
         }
