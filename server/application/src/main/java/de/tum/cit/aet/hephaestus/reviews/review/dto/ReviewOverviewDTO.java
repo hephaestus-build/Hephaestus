@@ -10,9 +10,8 @@ import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(
-        description = "Counts for one window. 0 is shown when its group is shown."
-                + " Every count in a withheld group is null, including 0. Queued and running counts are exact."
-                + " Results leave out personal reviews.")
+        description = "Exact review and result counts for one window. Results leave out personal reviews."
+                + " The small-count floor applies to feedback.")
 public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,
@@ -32,7 +31,7 @@ public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewBucketDTO> buckets,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeCountsDTO> practices,
 
-        @Schema(description = "Review requests by kind of work. Empty if any part is withheld.")
+        @Schema(description = "Review requests by kind of work, as listed in All reviews.")
         Map<String, Integer> workKinds) {
     public ReviewOverviewDTO {
         buckets = List.copyOf(buckets);

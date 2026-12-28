@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -93,20 +92,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
                 "kind",
                 filter.kind() == null ? null : filter.kind().name());
         params.put("readableTeams", content.teamsParameter());
-        // A window matches a hidden review by its UTC day only, as the list sorts it. The plain bounds on created_at
-        // follow from the day bounds, so they drop no hidden review.
-        var from = filter.from();
-        var to = filter.to();
-        add(where, params, "q.created_at>=:from AND " + TeamAudience.REVIEW_LISTED_AT + ">=:from", "from", from);
-        if (to != null) {
-            add(
-                    where,
-                    params,
-                    "q.created_at<:toDayEnd",
-                    "toDayEnd",
-                    ReviewContentStates.day(to).plus(1, ChronoUnit.DAYS));
-            add(where, params, TeamAudience.REVIEW_LISTED_AT + "<:to", "to", to);
-        }
+        add(where, params, TeamAudience.REVIEW_LISTED_FROM, "from", filter.from());
+        add(where, params, TeamAudience.REVIEW_LISTED_BEFORE, "to", filter.to());
         if (filter.status() != null && !filter.status().isEmpty()) {
             add(
                     where,

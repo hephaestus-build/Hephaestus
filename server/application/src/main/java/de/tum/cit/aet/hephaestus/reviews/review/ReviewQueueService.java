@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Clock;
@@ -14,6 +15,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -29,6 +31,7 @@ public class ReviewQueueService {
     private final ReviewRepository reviews;
     private final ReviewContentStates contentStates;
     private final TeamReaders readers;
+    private final ReviewSummaryQueryService summaries;
 
     @Transactional(readOnly = true)
     public ReviewQueueTotals totals(long workspaceId, long readerAccountId) {
@@ -38,9 +41,9 @@ public class ReviewQueueService {
         return new ReviewQueueTotals(all, readable.oldestWaitingSince());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReviewQueueDTO queue(long workspaceId, long readerAccountId) {
-        // The totals measure all jobs. The head and oldest wait use only reviews the reader can see.
+        // The list can name a hidden review on its UTC day. The head and oldest wait carry exact times.
         var readable = readableActiveIds(workspaceId, readerAccountId);
         var snapshot = runtime.queue(workspaceId, clock.instant(), HEAD_SIZE, readable);
         var items = references.items(
@@ -76,14 +79,19 @@ public class ReviewQueueService {
                 .toList();
         return new ReviewQueueDTO(
                 snapshot.asOf(),
-                snapshot.running(),
-                snapshot.waiting(),
+                count(workspaceId, readerAccountId, ReviewQueueState.RUNNING),
+                count(workspaceId, readerAccountId, ReviewQueueState.WAITING),
                 snapshot.oldestWaitingSince(),
-                snapshot.heldForBudget(),
+                count(workspaceId, readerAccountId, ReviewQueueState.HELD),
                 head,
                 snapshot.finishedLastHour(),
                 snapshot.finishedLastDay(),
                 snapshot.finishedLastDay() / 24.0);
+    }
+
+    private long count(long workspaceId, long reader, ReviewQueueState queueState) {
+        var filter = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, queueState, null);
+        return summaries.count(workspaceId, filter, reader);
     }
 
     private Set<UUID> readableActiveIds(long workspaceId, long readerAccountId) {

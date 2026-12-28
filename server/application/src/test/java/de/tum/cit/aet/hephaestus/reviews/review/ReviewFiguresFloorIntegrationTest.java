@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -18,7 +17,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.IntStream;
-import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,8 +25,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The overview and timing figures count whole UTC days, and a figure read from fewer than five reviews is null (ADR 0125
- * decision 14). Both routes run against real rows.
+ * The admin figures count whole UTC days. Feedback and timing figures keep the floor in ADR 0125 decision 14.
  */
 class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     private static final Instant DAY = Instant.parse("2026-03-10T00:00:00Z");
@@ -55,38 +52,30 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithholdZeroCountsAlongWithOtherCountsInAWithheldGroup() {
+    void shouldShowOneReadableReviewAndResultAndWithholdSmallFeedback() {
         reviewWithFeedback(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
 
         var overview = body("/overview" + ONE_DAY);
 
-        for (var figure : List.of(
-                "/reviews/complete",
-                "/reviews/failed",
-                "/results",
-                "/resultsMarkedIncorrect",
-                "/feedback",
-                "/buckets/0/reviews",
-                "/buckets/0/results",
-                "/buckets/0/feedback",
-                "/practices/0/results",
-                "/practices/0/resultsMarkedIncorrect",
-                "/practices/0/feedback")) {
+        assertThat(overview.at("/reviews/complete").asInt()).isOne();
+        assertThat(overview.at("/reviews/failed").asInt()).isZero();
+        assertThat(overview.at("/workKinds/scm.pull_request").asInt()).isOne();
+        assertThat(overview.at("/buckets/0/reviews").asInt()).isOne();
+        assertThat(overview.at("/buckets/0/results").asInt()).isOne();
+        assertThat(overview.at("/practices/0/results/met").asInt()).isOne();
+        assertThat(overview.at("/results/met").asInt()).isOne();
+        assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isZero();
+        for (var figure : List.of("/feedback", "/buckets/0/feedback", "/practices/0/feedback"))
             assertThat(overview.at(figure).isNull()).as(figure).isTrue();
-        }
-        assertThat(overview.at("/reviews/queued").isInt()).isTrue();
-        assertThat(overview.at("/reviews/queued").asInt()).isZero();
-        assertThat(overview.at("/reviews/running").isInt()).isTrue();
-        assertThat(overview.at("/reviews/running").asInt()).isZero();
     }
 
     @Test
-    void shouldWithholdZeroBucketCountsWhenTheBucketGroupIsWithheld() {
+    void shouldWithholdFeedbackInABucketContainingOneReview() {
         timed(scenario, DAY.plusSeconds(3600));
 
         var overview = body("/overview" + ONE_DAY);
 
-        assertThat(overview.at("/buckets/0/reviews").isNull()).isTrue();
+        assertThat(overview.at("/buckets/0/reviews").asInt()).isOne();
         assertThat(overview.at("/buckets/0/feedback").isNull()).isTrue();
         assertThat(overview.at("/feedback/withheld").isInt()).isTrue();
         assertThat(overview.at("/feedback/withheld").asInt()).isZero();
@@ -143,53 +132,32 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(after.at("/buckets/0/feedback").asInt()).isEqualTo(10);
     }
 
-    /** A zero in a row of four reviews tells what none of them found, so personal reviews must not lift the row. */
     @Test
-    void shouldNotLetPersonalReviewsLiftAPracticeRowOverItsFloor() {
-        IntStream.range(0, 4)
-                .forEach(i -> review(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
-        var at = DAY.plusSeconds(7200);
-        IntStream.range(0, 5)
-                .forEach(i -> createdAt(data.result(data.onOtherWork(scenario), ResultOutcome.MET, at), at));
-        var busy = otherPractice("busy-practice");
-        IntStream.range(0, 5)
-                .forEach(i -> review(data.onOtherWork(busy), ResultOutcome.MET, DAY.plusSeconds(3700L + i)));
+    void shouldCountTheSameReviewsAsTheListWhilePersonalResultsStayPrivate() {
+        review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
+        var privateResult = createdAt(
+                data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(7200)),
+                DAY.plusSeconds(7200));
+        data.mark(
+                privateResult,
+                ResultMarkKind.INCORRECT,
+                Objects.requireNonNull(scenario.account().getId()));
 
         var overview = body("/overview" + ONE_DAY);
+        var list = body(ONE_DAY + "&itemKind=scm.pull_request&status=COMPLETE");
 
-        var practices = overview.get("practices");
-        assertSoftly(softly -> {
-            // The total minus the shown five would give the four away, so the total is withheld with the row.
-            softly.assertThat(overview.at("/results/met").isNull())
-                    .as("total withheld")
-                    .isTrue();
-            softly.assertThat(slugs(practices))
-                    .as("withheld row last")
-                    .containsExactly(
-                            busy.practice().getSlug(), scenario.practice().getSlug());
-            softly.assertThat(row(practices, busy).at("/results/met").asInt())
-                    .as("busy row")
-                    .isEqualTo(5);
-            softly.assertThat(row(practices, scenario).path("results").isNull())
-                    .as("small row withheld")
-                    .isTrue();
-        });
-    }
-
-    @Test
-    void shouldWithholdASingleCellReadFromFewerThanFiveReviewsInsideAShownGroup() {
-        IntStream.range(0, 5)
-                .forEach(i -> review(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
-        review(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(7200));
-
-        var overview = body("/overview" + ONE_DAY);
-
-        assertThat(overview.at("/results/met").asInt()).isEqualTo(5);
-        assertThat(overview.at("/results/notMet").isNull()).isTrue();
-        assertThat(overview.at("/results/doesNotApply").asInt()).isZero();
-        assertThat(overview.at("/buckets/0/results").isNull()).isTrue();
-        assertThat(overview.at("/practices/0/results/met").asInt()).isEqualTo(5);
-        assertThat(overview.at("/practices/0/results/notMet").isNull()).isTrue();
+        assertThat(list.path("totalElements").asInt()).isEqualTo(2);
+        assertThat(list.at("/content/0/contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(list.at("/content/0/createdAt").asString()).isEqualTo(DAY.toString());
+        assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(2);
+        assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(2);
+        assertThat(overview.at("/workKinds/scm.pull_request").asInt()).isEqualTo(2);
+        assertThat(overview.at("/buckets/0/results").asInt()).isOne();
+        assertThat(overview.at("/results/met").asInt()).isOne();
+        assertThat(overview.at("/results/notMet").asInt()).isZero();
+        assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isZero();
+        assertThat(overview.at("/practices/0/results/notMet").asInt()).isZero();
+        assertThat(overview.at("/practices/0/resultsMarkedIncorrect").asInt()).isZero();
     }
 
     @Test
@@ -206,47 +174,17 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldSortWithheldPracticeRowsAfterTheShownRowsAsOneGroup() {
-        // The scenario's own practice is created first and has one review, so its row would lead.
-        review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
-        var busy = otherPractice("zz-busy-practice");
-        IntStream.range(0, 5)
-                .forEach(i -> review(data.onOtherWork(busy), ResultOutcome.MET, DAY.plusSeconds(3700L + i)));
-
-        var practices = body("/overview" + ONE_DAY).get("practices");
-
-        assertThat(slugs(practices))
-                .containsExactly(busy.practice().getSlug(), scenario.practice().getSlug());
-        assertThat(practices.get(1).get("results").isNull()).isTrue();
-    }
-
-    @Test
-    void shouldWithholdOnlyThePracticeWithASmallUnmarkedRemainderAndItsContainingTotals() {
+    void shouldShowTheCountOfMarkedResultsWithOneUnmarkedResult() {
         long developer = Objects.requireNonNull(scenario.account().getId());
-        IntStream.range(0, 5).forEach(i -> {
-            var result = review(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(3600L + i));
-            data.mark(result, ResultMarkKind.INCORRECT, developer);
-        });
-        review(scenario, ResultOutcome.NOT_MET, DAY.plusSeconds(3700));
-        var other = otherPractice("independent-practice");
-        IntStream.range(0, 20)
-                .forEach(i -> review(data.onOtherWork(other), ResultOutcome.MET, DAY.plusSeconds(3800L + i)));
+        var result = review(scenario, ResultOutcome.NOT_MET, DAY.plusSeconds(3600));
+        data.mark(result, ResultMarkKind.INCORRECT, developer);
+        review(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(3700));
 
         var overview = body("/overview" + ONE_DAY);
 
-        assertThat(overview.get("results").isNull()).isTrue();
-        assertThat(overview.at("/buckets/0/results").isNull()).isTrue();
-        for (var practice : overview.get("practices")) {
-            if (practice.path("practiceSlug").asString().equals(other.practice().getSlug())) {
-                assertThat(practice.at("/results/met").asInt()).isEqualTo(20);
-            } else {
-                assertThat(practice.path("results").isNull()).isTrue();
-                assertThat(practice.path("resultsMarkedIncorrect").asInt()).isEqualTo(5);
-            }
-        }
-        assertThat(slugs(overview.get("practices")))
-                .containsExactlyInAnyOrder(
-                        scenario.practice().getSlug(), other.practice().getSlug());
+        assertThat(overview.at("/results/notMet").asInt()).isEqualTo(2);
+        assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isOne();
+        assertThat(overview.at("/practices/0/resultsMarkedIncorrect").asInt()).isOne();
     }
 
     @Test
@@ -416,16 +354,6 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                 0,
                 Objects.requireNonNull(scenario.account().getId())));
         return new Scenario(scenario.workspace(), scenario.account(), practice, scenario.item());
-    }
-
-    private static List<String> slugs(JsonNode practices) {
-        return StreamSupport.stream(practices.spliterator(), false)
-                .map(row -> row.get("practiceSlug").asString())
-                .toList();
-    }
-
-    private static JsonNode row(JsonNode practices, Scenario of) {
-        return practices.get(slugs(practices).indexOf(of.practice().getSlug()));
     }
 
     private JsonNode body(String path) {
