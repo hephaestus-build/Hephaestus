@@ -24,6 +24,7 @@ export default async function review({ practice }: { practice: Practice }): Prom
 			evidence: [pr.evidence("state")],
 		};
 	}
+	// The core source counts as read only after the commit record is also read.
 	await pr.commits();
 	const merge = Date.parse(mergedAt ?? "");
 	const { threads, decisions } =

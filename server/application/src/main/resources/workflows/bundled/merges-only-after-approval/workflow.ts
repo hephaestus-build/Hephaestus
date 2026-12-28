@@ -82,6 +82,7 @@ export default async function review(): Promise<Result> {
 			evidence: [pr.evidence("state")],
 		};
 	}
+	// The core source counts as read only after the commit record is also read.
 	await pr.commits();
 	const mergeTime = Date.parse(mergedAt ?? "");
 	const reviews = await pr

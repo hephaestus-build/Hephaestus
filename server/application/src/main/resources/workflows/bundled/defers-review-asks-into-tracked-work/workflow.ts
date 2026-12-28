@@ -60,6 +60,7 @@ export default async function review({ practice }: { practice: Practice }): Prom
 	}
 
 	const files = pr.change.files() ?? notRead("The change is unavailable.");
+	// The core source counts as read only after the commit record is also read.
 	await pr.commits();
 	const notes = [
 		...inline.map((note) => ({ ...note, kind: "inline" as const })),
