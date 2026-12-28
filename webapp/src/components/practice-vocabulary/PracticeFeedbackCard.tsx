@@ -57,7 +57,6 @@ import {
 	type FeedbackUsefulness,
 } from "./feedback-usefulness-defs";
 import { type WorkSeenIn, workKey, workSeenIn } from "./feedback-work-kind";
-import { FeedbackPoint, type FeedbackPointData } from "./FeedbackPoint";
 import { FeedbackText } from "./FeedbackText";
 import { FeedbackWorkTimeline } from "./FeedbackWorkTimeline";
 import type { Outcome } from "./outcome-defs";
@@ -322,7 +321,8 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
-	point?: FeedbackPointData;
+	/** A `FeedbackPoint` in place of the explanation and the next step, for feedback stored as points. */
+	point?: ReactNode;
 	why?: ReactNode;
 	discuss?: ReactNode;
 	reviewAgain?: ReactNode;
@@ -676,7 +676,10 @@ function WordedCard({
 				{head}
 				<h3
 					id={headingId}
-					className={cn("max-w-3xl text-lg leading-snug font-semibold", point && "sr-only")}
+					className={cn(
+						"max-w-3xl text-lg leading-snug font-semibold",
+						point !== undefined && "sr-only",
+					)}
 				>
 					{headline}
 				</h3>
@@ -883,7 +886,7 @@ function CardExplanation({
 	body,
 	knownWork,
 }: {
-	point?: FeedbackPointData;
+	point?: ReactNode;
 	body: string;
 	knownWork: ItemRef[];
 }) {
@@ -901,7 +904,7 @@ function CardExplanation({
 					</div>
 				</>
 			) : (
-				<FeedbackPoint point={point} showHeadline={false} />
+				point
 			)}
 			<WrittenByHephaestusNote />
 		</div>

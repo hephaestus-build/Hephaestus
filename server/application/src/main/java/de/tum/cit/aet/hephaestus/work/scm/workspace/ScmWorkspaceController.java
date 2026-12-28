@@ -18,9 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -53,20 +50,6 @@ public class ScmWorkspaceController {
     private final WorkspaceTeamLabelService workspaceTeamLabelService;
     private final GitLabRepositorySelectionService gitLabRepositorySelectionService;
     private final GitLabStoppedProjectService gitLabStoppedProjectService;
-
-    @GetMapping("/repositories")
-    @RequireAtLeastWorkspaceAdmin
-    @Operation(summary = "List repositories monitored by a workspace")
-    @ApiResponse(
-            responseCode = "200",
-            description = "Repository list",
-            content = @Content(array = @ArraySchema(schema = @Schema(implementation = String.class))))
-    public ResponseEntity<List<String>> getRepositoriesToMonitor(WorkspaceContext workspaceContext) {
-        var repositories = workspaceRepositoryMonitorService.getMonitoredRepositories(workspaceContext).stream()
-                .sorted()
-                .toList();
-        return ResponseEntity.ok(repositories);
-    }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/repositories")
