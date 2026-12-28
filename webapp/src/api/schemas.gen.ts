@@ -155,21 +155,37 @@ export const ActiveComparisonSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		tests: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ComparisonRun",
+			},
+		},
 	},
-	required: ["comparisonId", "running", "startedAt"],
+	required: ["comparisonId", "running", "startedAt", "tests"],
 } as const;
 
 export const ActiveMentoringSchema = {
 	type: "object",
 	properties: {
-		count: {
+		attempt: {
 			type: "integer",
-			format: "int64",
+			format: "int32",
+		},
+		cost: {
+			type: "number",
+			format: "decimal",
 		},
 		hold: {
 			type: "string",
 		},
+		models: {
+			type: "string",
+		},
 		operation: {
+			type: "string",
+		},
+		participant: {
 			type: "string",
 		},
 		since: {
@@ -179,8 +195,12 @@ export const ActiveMentoringSchema = {
 		state: {
 			type: "string",
 		},
+		tokens: {
+			type: "integer",
+			format: "int64",
+		},
 	},
-	required: ["count", "operation", "since", "state"],
+	required: ["attempt", "operation", "since", "state"],
 } as const;
 
 export const ActivityActionSchema = {
@@ -2390,6 +2410,38 @@ export const ComparisonRequestSchema = {
 		},
 	},
 	required: ["caseRef", "practiceVersionIds"],
+} as const;
+
+export const ComparisonRunSchema = {
+	type: "object",
+	properties: {
+		attempt: {
+			type: "integer",
+			format: "int32",
+		},
+		completedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		hold: {
+			type: "string",
+		},
+		models: {
+			type: "string",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		state: {
+			type: "string",
+		},
+		tokens: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["startedAt", "state"],
 } as const;
 
 export const ComparisonStartedSchema = {
@@ -9889,12 +9941,22 @@ export const MentoringActivitySchema = {
 			type: "string",
 			format: "date-time",
 		},
+		days: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceRunDay",
+			},
+		},
+		turnLimit: {
+			type: "integer",
+			format: "int32",
+		},
 		turns: {
 			type: "integer",
 			format: "int64",
 		},
 	},
-	required: ["active", "asOf", "turns"],
+	required: ["active", "asOf", "days", "turns"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -11837,6 +11899,10 @@ export const PeriodModelUsageSchema = {
 			type: "number",
 			format: "decimal",
 		},
+		day: {
+			type: "string",
+			format: "date-time",
+		},
 		funding: {
 			type: "string",
 		},
@@ -11845,6 +11911,9 @@ export const PeriodModelUsageSchema = {
 			format: "int64",
 		},
 		model: {
+			type: "string",
+		},
+		operation: {
 			type: "string",
 		},
 		outputTokens: {
@@ -11856,7 +11925,15 @@ export const PeriodModelUsageSchema = {
 			format: "int64",
 		},
 	},
-	required: ["confirmedUsd", "funding", "inputTokens", "outputTokens", "unmeasured"],
+	required: [
+		"confirmedUsd",
+		"day",
+		"funding",
+		"inputTokens",
+		"operation",
+		"outputTokens",
+		"unmeasured",
+	],
 } as const;
 
 export const PeriodUsageSchema = {
@@ -19476,7 +19553,7 @@ export const ReviewOriginSchema = {
 
 export const ReviewOverviewSchema = {
 	type: "object",
-	description: "Counts for one window. Results leave out personal reviews.",
+	description: "Counts for one window, including all live results.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -19485,6 +19562,20 @@ export const ReviewOverviewSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ReviewBucket",
+			},
+		},
+		failedFeedback: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		failedReviews: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
 			},
 		},
 		feedback: {
@@ -19528,6 +19619,13 @@ export const ReviewOverviewSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		withheldFeedback: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
 		workKinds: {
 			type: "object",
 			additionalProperties: {
@@ -19540,6 +19638,8 @@ export const ReviewOverviewSchema = {
 	required: [
 		"bucket",
 		"buckets",
+		"failedFeedback",
+		"failedReviews",
 		"feedback",
 		"from",
 		"practices",
@@ -19547,6 +19647,7 @@ export const ReviewOverviewSchema = {
 		"resultsMarkedIncorrect",
 		"reviews",
 		"to",
+		"withheldFeedback",
 		"workKinds",
 	],
 } as const;
@@ -20165,6 +20266,10 @@ export const ReviewQueueSchema = {
 export const ReviewQueueItemSchema = {
 	type: "object",
 	properties: {
+		attempt: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
 		delayReason: {
 			type: ["string", "null"],
 		},
@@ -20177,6 +20282,9 @@ export const ReviewQueueItemSchema = {
 		jobId: {
 			type: "string",
 			format: "uuid",
+		},
+		models: {
+			type: ["string", "null"],
 		},
 		operation: {
 			anyOf: [
@@ -20217,18 +20325,25 @@ export const ReviewQueueItemSchema = {
 		status: {
 			$ref: "#/components/schemas/ReviewJobStatus",
 		},
+		tokens: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
 	},
 	required: [
+		"attempt",
 		"delayReason",
 		"heldForBudget",
 		"item",
 		"jobId",
+		"models",
 		"operation",
 		"people",
 		"progress",
 		"reviewId",
 		"since",
 		"status",
+		"tokens",
 	],
 } as const;
 
@@ -27376,6 +27491,43 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceRunDaySchema = {
+	type: "object",
+	properties: {
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		day: {
+			type: "string",
+			format: "date-time",
+		},
+		elapsed: {
+			type: "number",
+			format: "double",
+		},
+		operation: {
+			type: "string",
+		},
+		outcome: {
+			type: "string",
+		},
+		response: {
+			type: "number",
+			format: "double",
+		},
+		retried: {
+			type: "integer",
+			format: "int64",
+		},
+		waiting: {
+			type: "number",
+			format: "double",
+		},
+	},
+	required: ["amount", "day", "operation", "retried"],
 } as const;
 
 export const WorkspaceRunOperationSchema = {

@@ -111,6 +111,8 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(100)
                 .jsonPath("$.models[0].outputTokens")
                 .isEqualTo(20)
+                .jsonPath("$.models[0].day").isEqualTo(PREVIOUS.atDay(3)+"T00:00:00Z")
+                .jsonPath("$.models[0].operation").exists()
                 .jsonPath("$.models[0].funding")
                 .isEqualTo("INSTANCE");
         webTestClient

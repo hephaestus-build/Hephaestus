@@ -26,7 +26,7 @@ public record ReviewQueueItemDTO(
         Operation operation,
 
         @Nullable List<ReviewPersonDTO> people,
-        @Nullable String delayReason) {
+        @Nullable String delayReason, @Nullable Integer attempt, @Nullable String models,@Nullable Long tokens) {
     @Schema(name = "WorkspaceRunOperation")
     public enum Operation {
         REVIEW,

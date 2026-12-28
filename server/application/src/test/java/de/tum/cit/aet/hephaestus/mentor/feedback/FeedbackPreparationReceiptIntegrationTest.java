@@ -623,7 +623,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @ParameterizedTest
     @EnumSource(FeedbackDestination.class)
-    void shouldReadNothingNewExactlyLikeTheComposersWithholdingOnTheSameFirstResult(FeedbackDestination destination) {
+    void shouldDistinguishNothingNewFromTheComposersWithholding(FeedbackDestination destination) {
         when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
         permitStaffBasis();
         doReturn(AT.plusSeconds(60)).when(clock).instant();
@@ -632,11 +632,16 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
         assertThat(nothingNew.id()).isEqualTo(quiet.id());
         assertThat(nothingNew.basis()).containsExactlyElementsOf(quiet.basis());
-        assertSameBytes(firstStaffRead(nothingNew), firstStaffRead(quiet));
+        if(destination==FeedbackDestination.CONVERSATION) {
+            assertSameBytes(firstStaffRead(nothingNew),firstStaffRead(quiet));
+            return;
+        }
+        assertThat(new String(firstStaffRead(nothingNew),StandardCharsets.UTF_8)).contains("NOTHING_NEW");
+        assertThat(new String(firstStaffRead(quiet),StandardCharsets.UTF_8)).contains("COMPOSER_WITHHELD");
     }
 
     @Test
-    void shouldReadAClosedPracticeLikeAQuietPieceInTheSamePrivateBatch() {
+    void shouldShowTheRecordedReasonOnThePracticePageAndKeepConversationPiecesClosed() {
         when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
         var sibling = negativeResult();
         var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
@@ -651,7 +656,14 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             var quiet = compositionDrafts(
                     FeedbackPackageFixtures.mixedPrivateBatch(destination, result, other, false), snapshots);
             var at = AT.plusSeconds(60);
-            assertThat(readBatch(answered, at)).containsExactlyElementsOf(readBatch(quiet, at));
+            var closedRows = readBatch(answered, at);
+            var quietRows = readBatch(quiet, at);
+            if (destination == FeedbackDestination.CONVERSATION) {
+                assertThat(closedRows).containsExactlyElementsOf(quietRows);
+            } else {
+                assertThat(closedRows).anyMatch(row -> row.contains("NOTHING_NEW"));
+                assertThat(quietRows).noneMatch(row -> row.contains("NOTHING_NEW"));
+            }
         }
     }
 
@@ -1695,7 +1707,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldShowStaffNoCopyOfHistoricallyWithheldFeedback() {
+    void shouldReportTheRecordedDisagreementWithoutTheWithheldText() {
         permitStaffBasis();
         var awaiting = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
         store.prepareAll(workspace.getId(), reviewId, List.of(awaiting));
@@ -1710,7 +1722,11 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     null);
         });
         var legacy = staffReads.detail(workspace.getId(), awaiting.id());
-        assertThat(legacy.copies()).isEmpty();
+        assertThat(legacy.stopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        assertThat(legacy.copies()).isNotEmpty().allSatisfy(copy -> {
+            assertThat(copy.body()).isNull();
+            assertThat(copy.stopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        });
     }
 
     private byte[] firstStaffRead(FeedbackDraft draft) {

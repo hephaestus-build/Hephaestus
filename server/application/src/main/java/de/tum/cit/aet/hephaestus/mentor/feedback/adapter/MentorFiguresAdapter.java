@@ -125,7 +125,7 @@ class MentorFiguresAdapter implements MentorFigures {
         return Arrays.stream(FeedbackStopReason.values())
                 .filter(reason -> reason.name().equals(stored))
                 .findFirst()
-                .map(reason -> reason.withoutPrivateCause().name())
+                .map(reason -> reason.forResearch().name())
                 .orElse(null);
     }
 }

@@ -113,8 +113,6 @@ public class FeedbackReadService {
         var comments = markedComments.read(row);
         var stored = comments.copies();
         var actualCopies = stored.stream()
-                .filter(copy ->
-                        !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
                 .map(copy -> staffCopy(copy, readable, summary.withdrawn(), comments.marked()))
                 .toList();
         // A send that a removal queued would say that the developer answered, and when. Without a withdrawal, staff
@@ -127,10 +125,7 @@ public class FeedbackReadService {
                 .min(Comparator.naturalOrder());
         var withdrawnAt = Optional.ofNullable(
                 visibility.withdrawnAt(workspaceId, List.of(id)).get(id));
-        // A send that ended for a reason that staff do not read would say so in its attempts and its error.
-        var activeSend = StaffStopReasons.folded(row.getStopReason())
-                ? List.<FeedbackSendDTO>of()
-                : (withdrawnAt.isPresent()
+        var activeSend = (withdrawnAt.isPresent()
                                 ? sends.current(workspaceId, id)
                                 : sends.currentWithoutRetraction(workspaceId, id, removalAsked.orElse(null)))
                                 .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
@@ -161,7 +156,7 @@ public class FeedbackReadService {
                 summary.copyCounts(),
                 summary.withdrawn(),
                 summary.withdrawn() ? null : comments.state(),
-                readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
+                readable ? row.getBody() : null,
                 bound,
                 actualCopies,
                 activeSend,
@@ -208,16 +203,10 @@ public class FeedbackReadService {
                 .toList();
     }
 
-    /**
-     * The checks as staff read them. Only some of the reasons that staff read as one come from a check, so a check that
-     * failed for one of them, or the checks of feedback that such a reason stopped, would tell those reasons apart.
-     */
     private static List<FeedbackCheckDTO> checks(Feedback row) {
-        if (StaffStopReasons.folded(row.getStopReason())) return List.of();
         return row.getChecks().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .flatMap(entry -> entry.getValue().checks().stream())
-                .filter(check -> !StaffStopReasons.folded(check.reason()))
                 .map(check -> new FeedbackCheckDTO(
                         check.stage(),
                         check.allowed(),
@@ -248,7 +237,6 @@ public class FeedbackReadService {
         boolean removing = !withdrawn
                 && (marked.contains(copy.getId()) || copy.getRemovalAskedAt() != null)
                 && (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED);
-        boolean hidden = removing || StaffStopReasons.folded(copy.getStopReason());
         return new FeedbackCopyDTO(
                 copy.getId(),
                 copy.getKind(),
@@ -263,8 +251,8 @@ public class FeedbackReadService {
                 copy.getExternalUrl(),
                 copy.getExternalRef(),
                 copy.getPostedAt(),
-                removing ? null : StaffStopReasons.shown(copy.getStopReason()),
-                hidden ? null : copy.getLastError(),
-                hidden ? null : copy.getReadback());
+                removing ? null : copy.getStopReason(),
+                removing ? null : copy.getLastError(),
+                removing ? null : copy.getReadback());
     }
 }

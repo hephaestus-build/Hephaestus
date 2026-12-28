@@ -88,12 +88,16 @@ public class ReviewQueueService {
                 .map(job -> job.reviewId())
                 .collect(Collectors.toSet());
         var people = people(workspaceId, visible);
+        var usage = snapshot.head().isEmpty() ? Map.<UUID,ReviewRepository.JobUsage>of() :
+             reviews.jobUsage(workspaceId,snapshot.head().stream().map(job->job.jobId()).toList()).stream()
+                .collect(Collectors.toMap(ReviewRepository.JobUsage::getJobId, row->row));
         var head = snapshot.head().stream()
                 .filter(job -> !scm.contains(job.itemId()) || visible.contains(job.reviewId()))
                 .map(job -> {
                     // A job whose review row is gone names no work.
                     var state = states.getOrDefault(job.reviewId(), ReviewContentState.HIDDEN);
                     var item = Objects.requireNonNull(items.get(job.itemId()));
+                    var details=usage.get(job.jobId());
                     return new ReviewQueueItemDTO(
                             job.jobId(),
                             job.reviewId(),
@@ -108,7 +112,7 @@ public class ReviewQueueService {
                                             ? Operation.CALIBRATION
                                             : job.composing() ? Operation.MENTORING : Operation.REVIEW,
                             people.get(job.reviewId()),
-                            job.delayReason());
+                            job.delayReason(),details==null?null:details.getAttempt(),details==null?null:details.getModels(),details==null?null:details.getTokens());
                 })
                 .toList();
         return new ReviewQueueDTO(

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -27,34 +28,71 @@ import org.springframework.data.repository.query.Param;
  */
 interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
-    /** Aggregate only. A workspace read never selects a conversation, a participant or the run key. */
+    /** Only the participant and operational data. No message, conversation key or tool input. */
     @Query(value = """
-        SELECT CASE WHEN kind='FEEDBACK' THEN 'FEEDBACK' ELSE 'TURN' END AS operation,
-               state, hold_reason AS hold, COUNT(*) AS amount,
-               MIN(CASE WHEN state='LEASED' THEN COALESCE(started_at,created_at) ELSE created_at END) AS since
-        FROM agent_run WHERE workspace_id=:ws AND kind IN ('TURN','ANSWER','FEEDBACK') AND state IN ('QUEUED','LEASED')
-        GROUP BY 1,state,hold_reason ORDER BY 1,state,hold_reason
+        SELECT a.kind AS operation, a.state, a.hold_reason AS hold,
+               CASE WHEN a.state='LEASED' THEN COALESCE(a.started_at,a.created_at) ELSE a.created_at END AS since,
+               CASE WHEN a.state='LEASED' THEN a.lease_epoch ELSE a.lease_epoch+1 END AS attempt,
+               usage.models, usage.tokens, usage.cost, person.display_name AS participant
+        FROM agent_run a
+        LEFT JOIN conversation_turn t ON t.workspace_id=a.workspace_id AND t.run_id=a.id
+        LEFT JOIN account person ON person.id=t.account_id
+        LEFT JOIN LATERAL (
+          SELECT string_agg(DISTINCT e.model, ', ' ORDER BY e.model) AS models,
+                 SUM(e.input_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens,
+                 SUM(e.cost_usd) FILTER (WHERE e.call_state='ENDED' AND e.pricing_state<>'UNPRICED') AS cost
+          FROM llm_usage_event e WHERE e.workspace_id=a.workspace_id AND e.run_id=a.id
+        ) usage ON true
+        WHERE a.workspace_id=:ws AND a.kind IN ('TURN','ANSWER','FEEDBACK') AND a.state IN ('QUEUED','LEASED')
+        ORDER BY a.created_at,a.id
         """, nativeQuery = true)
     List<ActiveMentoring> activeMentoring(long ws);
 
     interface ActiveMentoring {
         String getOperation();
-
         String getState();
-
-        long getAmount();
-
         Instant getSince();
-
-        @Nullable
-        String getHold();
+        @Nullable String getHold();
+        int getAttempt();
+        @Nullable String getModels();
+        @Nullable Long getTokens();
+        @Nullable String getParticipant();
+        @Nullable BigDecimal getCost();
     }
 
+    /** One row per UTC day, operation and outcome. Time between claims is not measured separately. */
     @Query(value = """
-        SELECT COUNT(*) FROM agent_run WHERE workspace_id=:ws AND kind IN ('TURN','ANSWER')
-        AND created_at>=:start AND created_at<:end
+        SELECT date_trunc('day',a.created_at,'UTC') AS day,
+          CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION'
+               WHEN a.kind IN ('TURN','ANSWER') THEN 'TURN'
+               WHEN a.kind IN ('REVIEW_COMPOSE','FEEDBACK') THEN 'FEEDBACK'
+               WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation,
+          a.stop_reason AS outcome, COUNT(*) AS amount,
+          COUNT(*) FILTER (WHERE a.lease_epoch>1) AS retried,
+          SUM(EXTRACT(EPOCH FROM a.started_at-a.created_at)) AS waiting,
+          SUM(EXTRACT(EPOCH FROM a.ended_at-a.started_at)) AS elapsed,
+          SUM(EXTRACT(EPOCH FROM a.ended_at-a.created_at)) FILTER (WHERE a.stop_reason='COMPLETED') AS response
+        FROM agent_run a
+        LEFT JOIN review_job j ON j.workspace_id=a.workspace_id AND j.run_id=a.id
+        LEFT JOIN review q ON q.workspace_id=a.workspace_id AND q.id=coalesce(j.review_id,
+            CASE WHEN a.kind='REVIEW' THEN (SELECT e.review_id FROM llm_usage_event e
+                WHERE e.workspace_id=a.workspace_id AND e.run_id=a.id AND e.review_id IS NOT NULL LIMIT 1) END)
+        WHERE a.workspace_id=:ws AND a.kind IN ('REVIEW','REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK')
+          AND a.created_at>=:start AND a.created_at<:end
+        GROUP BY 1,2,3 ORDER BY 1,2,3
         """, nativeQuery = true)
-    long countTurns(long ws, Instant start, Instant end);
+    List<RunDay> runDays(long ws, Instant start, Instant end);
+
+    interface RunDay {
+        Instant getDay();
+        String getOperation();
+        @Nullable String getOutcome();
+        long getAmount();
+        long getRetried();
+        @Nullable Double getWaiting();
+        @Nullable Double getElapsed();
+        @Nullable Double getResponse();
+    }
 
     /** How the end of a claim settles a call it left open. */
     String SETTLE = """

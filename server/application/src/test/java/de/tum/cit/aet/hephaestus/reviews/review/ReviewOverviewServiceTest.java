@@ -146,7 +146,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private void outcomes(OutcomeCount... rows) {
-        when(repository.outcomes(anyLong(), any(), any(), anyString(), anyString()))
+        when(repository.outcomes(anyLong(), any(), any()))
                 .thenReturn(List.of(rows));
     }
 

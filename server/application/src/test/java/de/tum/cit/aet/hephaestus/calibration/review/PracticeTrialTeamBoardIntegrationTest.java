@@ -843,12 +843,11 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         join(team, other);
         compare(body, key, other).expectStatus().isNotFound().expectBody(Void.class);
         report(id, other).expectStatus().isNotFound().expectBody(Void.class);
-        activeComparisons(other)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.length()")
-                .isEqualTo(0);
+        activeComparisons(other).expectStatus().isOk().expectBody()
+                .jsonPath("$[0].comparisonId").isEqualTo(id.toString())
+                .jsonPath("$[0].tests[0].state").isEqualTo("QUEUED")
+                .jsonPath("$[0].tests[0].reviewId").doesNotExist()
+                .jsonPath("$[0].caseId").doesNotExist();
         var another = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
         memberships.createMembership(another.workspace(), requester(), WorkspaceRole.ADMIN);
         http.get()

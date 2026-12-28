@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,18 +33,29 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @Test
-    void countsOneTurnWithoutItsSubjectAndExcludesOtherWorkspaces() {
+    void listsParticipantsWithoutConversationKeysAndExcludesOtherWorkspaces() {
         var owner = persistUser("turn-owner");
         var target = createWorkspace("turn-target", "Target", "turn-target", AccountType.ORG, owner);
         var other = createWorkspace("turn-other", "Other", "turn-other", AccountType.ORG, owner);
         transactions.executeWithoutResult(status -> {
-            runs.enqueue(
+            var conversation=UUID.randomUUID();
+            var run = runs.enqueue(
                     target.getId(),
                     AgentRunKind.TURN,
                     AgentRunBand.INTERACTIVE,
-                    "conversation:first",
+                    "conversation:"+conversation,
                     Duration.ofMinutes(3));
+            jdbc.update("INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,now(),now())",conversation,target.getId(),accountId(owner));
+            jdbc.update("""
+                INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,run_id,created_at)
+                VALUES (?,?,?,?,'request-1','QUEUED','APP',?,now())
+                """,UUID.randomUUID(),target.getId(),conversation,accountId(owner),run.id());
+            runs.enqueue(target.getId(), AgentRunKind.TURN, AgentRunBand.INTERACTIVE,
+                    "conversation:third",Duration.ofMinutes(3));
             runs.enqueue(
                     other.getId(),
                     AgentRunKind.TURN,
@@ -50,6 +63,7 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     "conversation:second",
                     Duration.ofMinutes(3));
         });
+        var name=jdbc.queryForObject("SELECT display_name FROM account WHERE id=?",String.class,accountId(owner));
         client.get()
                 .uri("/workspaces/turn-target/overview/mentoring?allTime=true")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
@@ -57,18 +71,15 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.turns")
-                .isEqualTo(1)
-                .jsonPath("$.active.length()")
-                .isEqualTo(1)
-                .jsonPath("$.active[0].operation")
-                .isEqualTo("TURN")
-                .jsonPath("$.active[0].count")
-                .isEqualTo(1)
-                .jsonPath("$.active[0].state")
-                .isEqualTo("QUEUED")
-                .jsonPath("$.active[0].length()")
-                .isEqualTo(4);
+                .jsonPath("$.turns").isEqualTo(2)
+                .jsonPath("$.days[0].amount").isEqualTo(2)
+                .jsonPath("$.active.length()").isEqualTo(2)
+                .jsonPath("$.active[0].operation").isEqualTo("TURN")
+                .jsonPath("$.active[0].attempt").isEqualTo(1)
+                .jsonPath("$.active[0].state").isEqualTo("QUEUED")
+                .jsonPath("$.active[*].participant").isEqualTo(java.util.List.of(java.util.Objects.requireNonNull(name)))
+                .jsonPath("$.active[*].conversationId").isEmpty()
+                .jsonPath("$.active[*].subject").isEmpty();
     }
 
     @Test

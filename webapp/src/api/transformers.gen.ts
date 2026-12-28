@@ -2417,8 +2417,14 @@ export const getLlmUsageReportResponseTransformer = async (
 	return data;
 };
 
+const periodModelUsageSchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
 const periodUsageSchemaResponseTransformer = (data: any) => {
 	data.from = new Date(data.from);
+	data.models = data.models.map((item: any) => periodModelUsageSchemaResponseTransformer(item));
 	data.to = new Date(data.to);
 	return data;
 };
@@ -2654,9 +2660,15 @@ const activeMentoringSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const workspaceRunDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
 const mentoringActivitySchemaResponseTransformer = (data: any) => {
 	data.active = data.active.map((item: any) => activeMentoringSchemaResponseTransformer(item));
 	data.asOf = new Date(data.asOf);
+	data.days = data.days.map((item: any) => workspaceRunDaySchemaResponseTransformer(item));
 	return data;
 };
 
@@ -2951,8 +2963,17 @@ export const editPracticeCaseNoteResponseTransformer = async (
 	return data;
 };
 
+const comparisonRunSchemaResponseTransformer = (data: any) => {
+	if (data.completedAt) {
+		data.completedAt = new Date(data.completedAt);
+	}
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
 const activeComparisonSchemaResponseTransformer = (data: any) => {
 	data.startedAt = new Date(data.startedAt);
+	data.tests = data.tests.map((item: any) => comparisonRunSchemaResponseTransformer(item));
 	return data;
 };
 

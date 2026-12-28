@@ -121,7 +121,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         rows = new TeamReviewRows(jdbc);
         rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
-        // Yesterday at noon: the overview hides a UTC day with few reviews, so one setup must stay on one day.
+        // Keep both reviews on the same UTC day.
         at = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(12, ChronoUnit.HOURS);
         shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
         ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
@@ -365,31 +365,20 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     /** A hidden review's job takes no place in the queue's head (ADR 0125 decision 14); a member sees its work. */
     @Test
-    void shouldKeepAHiddenJobOutOfTheQueueHeadAndNameTheWorkForMembers() {
+    void teamMembershipDoesNotGrantAccessToAnUnconfirmedRepository() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.readBy(queued.getId(), team);
         var twin = data.queuedReviewOfOnePerson(scm, developer);
-        assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
-                .doesNotContain(queued.getId().toString());
-
+        assertThat(reviewsOf(body("/practices/reviews/queue").get("head"))).doesNotContain(queued.getId().toString());
         joinTeam();
-        assertThat(byReview(body("/practices/reviews/queue").get("head"), queued.getId())
-                        .get("item")
-                        .get("label")
-                        .asString())
-                .isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
-
+        assertThat(reviewsOf(body("/practices/reviews/queue").get("head"))).doesNotContain(queued.getId().toString(),twin.getId().toString());
         removeTeam();
-        var head = body("/practices/reviews/queue").get("head");
-
-        assertThat(reviewsOf(head)).doesNotContain(queued.getId().toString());
-        assertThat(byReview(head, twin.getId()).get("item").get("label").asString())
-                .isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        assertThat(reviewsOf(body("/practices/reviews/queue").get("head"))).doesNotContain(queued.getId().toString());
     }
 
-    /** The overview counts a team's results and feedback for a reader of the team, and leaves them out otherwise. */
+    /** Result counts include all teams. The feedback counts match the feedback list. */
     @Test
-    void shouldCountTeamResultsAndFeedbackInTheOverviewOnlyForAReaderOfTheTeam() {
+    void countsAllResultsAndReadableFeedback() {
         fixtures.feedback(shown, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Shown feedback");
         fixtures.feedback(ofTeam, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Team feedback");
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
@@ -399,36 +388,35 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         for (var reader : List.of(Map.entry(TeamReaders.parameter(Set.of(team)), 2), Map.entry("{}", 1))) {
             String teams = reader.getKey();
             int expected = reader.getValue();
-            assertThat(overview.outcomes(ws, from, to, teams, "{}"))
+            assertThat(overview.outcomes(ws, from, to))
                     .as(teams)
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
-                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
+                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(2));
             assertThat(overview.feedback(ws, from, to, teams, "{}"))
                     .as(teams)
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
             // The empty grouping set always gives one total row, also when it counts no mark.
-            assertThat(overview.incorrect(ws, from, to, teams, "{}"))
+            assertThat(overview.incorrect(ws, from, to))
                     .as(teams)
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
-                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected - 1));
+                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(1));
             assertThat(overview.buckets(ws, developer, from, to, new Long[] {from.getEpochSecond()}, teams, "{}"))
                     .as(teams)
                     .singleElement()
                     .satisfies(bucket -> {
                         assertThat(bucket.getReviews()).isEqualTo(2);
-                        assertThat(bucket.getResults()).isEqualTo(expected);
+                        assertThat(bucket.getResults()).isEqualTo(2);
                         assertThat(bucket.getFeedback()).isEqualTo(expected);
                     });
         }
     }
 
     @Test
-    void shouldCountTeamRunsInTheOverviewAndLimitTheirOutcomesToMembers() {
-        // Five reviews of each audience, so that each figure is shown.
+    void countsTeamRunsAndTheirResultsForAdmins() {
         var teamResults = new ArrayList<>(List.of(ofTeam));
         for (int i = 0; i < 4; i++) {
             shownResult();
@@ -443,8 +431,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var path = "/practices/reviews/overview?from=" + overviewFrom + "&to=" + at.plusSeconds(120);
         var outside = body(path);
         assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(10);
-        assertThat(outside.path("resultsMarkedIncorrect").asInt()).isZero();
-        assertThat(outside.path("results").path("notMet").asInt()).isEqualTo(5);
+        assertThat(outside.path("resultsMarkedIncorrect").asInt()).isEqualTo(5);
+        assertThat(outside.path("results").path("notMet").asInt()).isEqualTo(10);
         assertThat(outside.path("feedback").path("withheld").asInt()).isZero();
 
         joinTeam();
@@ -453,6 +441,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(inside.path("resultsMarkedIncorrect").asInt()).isEqualTo(5);
         assertThat(inside.path("results").path("notMet").asInt()).isEqualTo(10);
         assertThat(inside.path("feedback").path("withheld").asInt()).isEqualTo(5);
+        assertThat(inside.at("/withheldFeedback/ITEM_MERGED").asInt()).isEqualTo(5);
     }
 
     @Test
@@ -1263,13 +1252,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         return StreamSupport.stream(head.spliterator(), false)
                 .map(job -> job.get("reviewId").asString())
                 .toList();
-    }
-
-    private static JsonNode byReview(JsonNode head, UUID reviewId) {
-        return StreamSupport.stream(head.spliterator(), false)
-                .filter(job -> job.get("reviewId").asString().equals(reviewId.toString()))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("no job of review " + reviewId));
     }
 
     private static List<String> ids(JsonNode page) {

@@ -108,7 +108,7 @@ public class FeedbackListReadQuery {
 
     private Facts facts(long workspaceId, List<Feedback> feedback, TeamContent content) {
         var ids = feedback.stream().map(Feedback::getId).toList();
-        var copyFacts = copies.copyCounts(workspaceId, ids, StaffStopReasons.NOT_SENT_AGAIN).stream()
+        var copyFacts = copies.copyCounts(workspaceId, ids).stream()
                 .collect(Collectors.groupingBy(
                         FeedbackCopyRepository.CopyCount::feedbackId,
                         Collectors.collectingAndThen(Collectors.toList(), FeedbackListReadQuery::copyFacts)));
@@ -159,8 +159,7 @@ public class FeedbackListReadQuery {
         var copies = facts.copies().getOrDefault(id, NO_COPIES);
         boolean privateDestination = row.getDestination() != FeedbackDestination.ON_WORK;
         boolean allowed = !privateDestination && selected.readable();
-        boolean folded = StaffStopReasons.folded(row.getStopReason());
-        String body = allowed && !folded ? row.getBody() : null;
+        String body = allowed ? row.getBody() : null;
         return new ReviewFeedbackDTO(
                 id,
                 row.getReviewId(),
@@ -168,14 +167,14 @@ public class FeedbackListReadQuery {
                 named(row) ? facts.developers().get(row.getDeveloperId()) : null,
                 row.getDestination(),
                 row.getState(),
-                StaffStopReasons.shown(row.getStopReason()),
+                row.getStopReason(),
                 location,
                 row.getReplacesId(),
                 row.getCreatedAt(),
                 row.getDeliveredAt(),
                 body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
                 body != null && body.length() > PREVIEW_LENGTH,
-                privateDestination || (!allowed && !folded && (row.getBody() != null || copies.bodyPresent())),
+                privateDestination || (!allowed && (row.getBody() != null || copies.bodyPresent())),
                 selected.results().stream().anyMatch(ResultFacts::migratedHistory),
                 (int) selected.edges().stream()
                         .map(FeedbackBasisRepository.ReadRow::resultId)

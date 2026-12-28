@@ -18297,7 +18297,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Read your running and queued comparisons
+      summary: Read the workspace’s running and queued comparison tests
       tags:
       - Practice reviews
   /workspaces/{workspaceSlug}/practice-trials/comparisons/plan:
@@ -20946,7 +20946,7 @@ paths:
         \ were created, a team review that the reader cannot read by the UTC day of\
         \ it, results by when they were recorded and feedback by when it was created.\
         \ The range is split into UTC days, weeks or months, by its length. Review\
-        \ and result counts are exact. Results leave out personal reviews. Feedback\
+        \ and result counts are exact. Results include every live review. Feedback\
         \ counts include only readable pieces. The range is widened to whole UTC days:\
         \ from rounds down and to rounds up to a UTC midnight, and the response's\
         \ from and to give the range counted."
@@ -25496,27 +25496,42 @@ components:
         startedAt:
           type: string
           format: date-time
+        tests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonRun"
       required:
       - comparisonId
       - running
       - startedAt
+      - tests
     ActiveMentoring:
       type: object
       properties:
-        count:
+        attempt:
           type: integer
-          format: int64
+          format: int32
+        cost:
+          type: number
+          format: decimal
         hold:
           type: string
+        models:
+          type: string
         operation:
+          type: string
+        participant:
           type: string
         since:
           type: string
           format: date-time
         state:
           type: string
+        tokens:
+          type: integer
+          format: int64
       required:
-      - count
+      - attempt
       - operation
       - since
       - state
@@ -27311,6 +27326,30 @@ components:
       required:
       - caseRef
       - practiceVersionIds
+    ComparisonRun:
+      type: object
+      properties:
+        attempt:
+          type: integer
+          format: int32
+        completedAt:
+          type: string
+          format: date-time
+        hold:
+          type: string
+        models:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+        tokens:
+          type: integer
+          format: int64
+      required:
+      - startedAt
+      - state
     ComparisonStarted:
       type: object
       description: "The tests of a comparison, in the order of the requested versions."
@@ -33729,12 +33768,20 @@ components:
         asOf:
           type: string
           format: date-time
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceRunDay"
+        turnLimit:
+          type: integer
+          format: int32
         turns:
           type: integer
           format: int64
       required:
       - active
       - asOf
+      - days
       - turns
     MentoringPlan:
       type: object
@@ -35348,12 +35395,17 @@ components:
         confirmedUsd:
           type: number
           format: decimal
+        day:
+          type: string
+          format: date-time
         funding:
           type: string
         inputTokens:
           type: integer
           format: int64
         model:
+          type: string
+        operation:
           type: string
         outputTokens:
           type: integer
@@ -35363,8 +35415,10 @@ components:
           format: int64
       required:
       - confirmedUsd
+      - day
       - funding
       - inputTokens
+      - operation
       - outputTokens
       - unmeasured
     PeriodUsage:
@@ -41529,7 +41583,7 @@ components:
       - TRIAL
     ReviewOverview:
       type: object
-      description: Counts for one window. Results leave out personal reviews.
+      description: "Counts for one window, including all live results."
       properties:
         bucket:
           $ref: "#/components/schemas/TimeBucketSize"
@@ -41537,6 +41591,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewBucket"
+        failedFeedback:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        failedReviews:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
         feedback:
           anyOf:
           - $ref: "#/components/schemas/ReviewOverviewFeedbackCounts"
@@ -41562,6 +41626,11 @@ components:
         to:
           type: string
           format: date-time
+        withheldFeedback:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
         workKinds:
           type: object
           additionalProperties:
@@ -41571,6 +41640,8 @@ components:
       required:
       - bucket
       - buckets
+      - failedFeedback
+      - failedReviews
       - feedback
       - from
       - practices
@@ -41578,6 +41649,7 @@ components:
       - resultsMarkedIncorrect
       - reviews
       - to
+      - withheldFeedback
       - workKinds
     ReviewOverviewFeedbackCounts:
       type: object
@@ -42135,6 +42207,11 @@ components:
     ReviewQueueItem:
       type: object
       properties:
+        attempt:
+          type:
+          - "null"
+          - integer
+          format: int32
         delayReason:
           type:
           - string
@@ -42146,6 +42223,10 @@ components:
         jobId:
           type: string
           format: uuid
+        models:
+          type:
+          - string
+          - "null"
         operation:
           anyOf:
           - $ref: "#/components/schemas/WorkspaceRunOperation"
@@ -42172,17 +42253,25 @@ components:
           format: date-time
         status:
           $ref: "#/components/schemas/ReviewJobStatus"
+        tokens:
+          type:
+          - "null"
+          - integer
+          format: int64
       required:
+      - attempt
       - delayReason
       - heldForBudget
       - item
       - jobId
+      - models
       - operation
       - people
       - progress
       - reviewId
       - since
       - status
+      - tokens
     ReviewQueueState:
       type: string
       enum:
@@ -48186,6 +48275,36 @@ components:
       - people
       - repositories
       - selectedRepositories
+    WorkspaceRunDay:
+      type: object
+      properties:
+        amount:
+          type: integer
+          format: int64
+        day:
+          type: string
+          format: date-time
+        elapsed:
+          type: number
+          format: double
+        operation:
+          type: string
+        outcome:
+          type: string
+        response:
+          type: number
+          format: double
+        retried:
+          type: integer
+          format: int64
+        waiting:
+          type: number
+          format: double
+      required:
+      - amount
+      - day
+      - operation
+      - retried
     WorkspaceRunOperation:
       type: string
       enum:

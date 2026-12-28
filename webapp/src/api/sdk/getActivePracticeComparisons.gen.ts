@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Read your running and queued comparisons
+ * Read the workspace’s running and queued comparison tests
  */
 export const getActivePracticeComparisons = <ThrowOnError extends boolean = false>(
 	options: Options<GetActivePracticeComparisonsData, ThrowOnError>,

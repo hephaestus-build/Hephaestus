@@ -25,7 +25,7 @@ public record PeriodUsageDTO(
             @NonNull Long unmeasured) {}
 
     @Schema(name = "PeriodModelUsageDTO")
-    public record Model(
+    public record Model(@NonNull Instant day,@NonNull String operation,
             @NonNull String funding,
             @Nullable String model,
             @NonNull BigDecimal confirmedUsd,

@@ -68,9 +68,9 @@ public class PracticeComparisonController {
     }
 
     @GetMapping("/active")
-    @Operation(operationId = "getActivePracticeComparisons", summary = "Read your running and queued comparisons")
+    @Operation(operationId = "getActivePracticeComparisons", summary = "Read the workspace’s running and queued comparison tests")
     public List<ActiveComparisonDTO> active(WorkspaceContext workspace) {
-        return comparisons.active(PersonAct.fromPrincipal(), workspace.id());
+        return comparisons.active(workspace.id());
     }
 
     @GetMapping("/{comparisonId}")

@@ -59,7 +59,7 @@ public class ReviewOverviewController {
             description = "In total, over time and by practice. Reviews count by when they were created, a team"
                     + " review that the reader cannot read by the UTC day of it, results by when they were recorded"
                     + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
-                    + " its length. Review and result counts are exact. Results leave out personal reviews."
+                    + " its length. Review and result counts are exact. Results include every live review."
                     + " Feedback counts include only readable pieces."
                     + WHOLE_DAYS,
             operationId = "getReviewOverview")

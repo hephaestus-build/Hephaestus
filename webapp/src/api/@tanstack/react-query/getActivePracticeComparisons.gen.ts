@@ -16,7 +16,7 @@ export const getActivePracticeComparisonsQueryKey = (
 ) => createQueryKey("getActivePracticeComparisons", options, false, ["Practice reviews"]);
 
 /**
- * Read your running and queued comparisons
+ * Read the workspace’s running and queued comparison tests
  */
 export const getActivePracticeComparisonsOptions = (
 	options: Options<GetActivePracticeComparisonsData>,

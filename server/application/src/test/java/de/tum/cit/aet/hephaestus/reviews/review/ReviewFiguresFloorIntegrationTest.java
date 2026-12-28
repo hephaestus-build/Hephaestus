@@ -107,14 +107,11 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.at("/practices/0/feedback/delivered").asInt()).isEqualTo(5);
     }
 
-    /** Two windows that differ by one review give its outcome away, so each counted observation is one staff can open. */
     @Test
-    void shouldKeepAPersonalObservationOutOfEveryFigureThatCouldGiveItsOutcomeAway() {
+    void countsEveryRecordedResultAndItsCorrection() {
         IntStream.range(0, 5)
                 .forEach(i ->
                         reviewWithFeedback(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
-        var before = body("/overview" + ONE_DAY);
-
         var at = DAY.plusSeconds(7200);
         IntStream.range(0, 5).forEach(i -> {
             var practice = i == 0 ? otherPractice("personal-only") : scenario;
@@ -128,8 +125,9 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         });
         var after = body("/overview" + ONE_DAY);
 
-        for (var figure : List.of("/results", "/resultsMarkedIncorrect", "/practices", "/buckets/0/results"))
-            assertThat(after.at(figure)).as(figure).isEqualTo(before.at(figure));
+        assertThat(after.at("/results/notMet").asInt()).isEqualTo(5);
+        assertThat(after.at("/resultsMarkedIncorrect").asInt()).isEqualTo(5);
+        assertThat(after.at("/buckets/0/results").asInt()).isEqualTo(10);
         assertThat(after.at("/results/met").asInt()).isEqualTo(5);
         assertThat(after.at("/reviews/complete").asInt()).isEqualTo(10);
         assertThat(after.at("/feedback/delivered").asInt()).isEqualTo(10);
@@ -137,7 +135,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountTheSameReviewsAsTheListWhilePersonalResultsStayPrivate() {
+    void countsAllLiveResultsInTheListWindow() {
         review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
         var privateResult = createdAt(
                 data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(7200)),
@@ -150,7 +148,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var overview = body("/overview" + ONE_DAY + "&liveOnly=true");
         var list = body(ONE_DAY + "&itemKind=scm.pull_request&status=COMPLETE&liveOnly=true");
 
-        // An item revision is listed at its creation time. Its personal result stays private.
+        // An item revision is listed at its creation time.
         assertThat(list.path("totalElements").asInt()).isEqualTo(2);
         assertThat(list.at("/content/0/id").asString())
                 .isEqualTo(privateResult.getReviewId().toString());
@@ -159,12 +157,12 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(2);
         assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(2);
         assertThat(overview.at("/workKinds/scm.pull_request").asInt()).isEqualTo(2);
-        assertThat(overview.at("/buckets/0/results").asInt()).isOne();
+        assertThat(overview.at("/buckets/0/results").asInt()).isEqualTo(2);
         assertThat(overview.at("/results/met").asInt()).isOne();
-        assertThat(overview.at("/results/notMet").asInt()).isZero();
-        assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isZero();
-        assertThat(overview.at("/practices/0/results/notMet").asInt()).isZero();
-        assertThat(overview.at("/practices/0/resultsMarkedIncorrect").asInt()).isZero();
+        assertThat(overview.at("/results/notMet").asInt()).isOne();
+        assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isOne();
+        assertThat(overview.at("/practices/0/results/notMet").asInt()).isOne();
+        assertThat(overview.at("/practices/0/resultsMarkedIncorrect").asInt()).isOne();
     }
 
     @Test

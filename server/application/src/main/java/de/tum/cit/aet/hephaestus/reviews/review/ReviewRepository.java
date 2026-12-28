@@ -530,25 +530,52 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    /** Operational fields only. Access to a saved case and the test report remains with the requester. */
     @Query(value = """
-        SELECT CAST(q.checks->>'comparisonId' AS uuid) AS comparisonId, q.saved_case_id AS caseId,
-               MIN(q.created_at) AS startedAt, BOOL_OR(q.status='RUNNING') AS running
-          FROM review q
-         WHERE q.workspace_id=:ws AND q.requested_by_id=:owner AND q.kind='TRIAL'
-           AND q.saved_case_id IS NOT NULL AND q.checks->>'savedTrial'='true'
-           AND q.checks->>'comparisonId' IS NOT NULL AND q.status IN ('QUEUED','RUNNING')
-         GROUP BY q.checks->>'comparisonId', q.saved_case_id ORDER BY MIN(q.created_at), comparisonId
+        SELECT CAST(q.checks->>'comparisonId' AS uuid) AS comparisonId,
+               q.created_at AS startedAt, q.status AS state, a.hold_reason AS hold,
+               a.lease_epoch + CASE WHEN a.state='QUEUED' THEN 1 ELSE 0 END AS attempt,
+               usage.models, usage.tokens, q.completed_at AS completedAt
+        FROM review q
+        LEFT JOIN LATERAL (SELECT r.hold_reason,r.lease_epoch,r.state FROM review_job j
+             JOIN agent_run r ON r.workspace_id=j.workspace_id AND r.id=j.run_id
+             WHERE j.workspace_id=q.workspace_id AND j.review_id=q.id ORDER BY r.created_at DESC LIMIT 1) a ON true
+        LEFT JOIN LATERAL (SELECT string_agg(DISTINCT e.model, ', ' ORDER BY e.model) AS models,
+             SUM(e.input_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens
+             FROM llm_usage_event e WHERE e.workspace_id=q.workspace_id AND e.review_id=q.id) usage ON true
+        WHERE q.workspace_id=:ws AND q.kind='TRIAL' AND q.checks->>'savedTrial'='true'
+          AND q.checks->>'comparisonId' IN (
+            SELECT x.checks->>'comparisonId' FROM review x WHERE x.workspace_id=:ws AND x.kind='TRIAL'
+             AND x.status IN ('QUEUED','RUNNING') AND x.checks->>'savedTrial'='true')
+        ORDER BY q.created_at,q.id
         """, nativeQuery = true)
-    List<ActiveComparison> activeComparisons(long ws, long owner);
+    List<ActiveComparison> activeComparisons(long ws);
 
     interface ActiveComparison {
         UUID getComparisonId();
-
-        UUID getCaseId();
-
         Instant getStartedAt();
+        String getState();
+        @Nullable Instant getCompletedAt();
+        @Nullable String getHold();
+        @Nullable Integer getAttempt();
+        @Nullable String getModels();
+        @Nullable Long getTokens();
+    }
 
-        boolean getRunning();
+    @Query(value = """
+        SELECT j.id AS jobId, a.lease_epoch + CASE WHEN a.state='QUEUED' THEN 1 ELSE 0 END AS attempt,
+          string_agg(DISTINCT e.model, ', ' ORDER BY e.model) AS models,
+          SUM(e.input_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens
+        FROM review_job j JOIN agent_run a ON a.workspace_id=j.workspace_id AND a.id=j.run_id
+        LEFT JOIN llm_usage_event e ON e.workspace_id=a.workspace_id AND e.run_id=a.id
+        WHERE j.workspace_id=:ws AND j.id IN :ids GROUP BY j.id,a.lease_epoch,a.state
+        """,nativeQuery=true)
+    List<JobUsage> jobUsage(long ws,Collection<UUID> ids);
+    interface JobUsage {
+        UUID getJobId();
+        int getAttempt();
+        @Nullable String getModels();
+        @Nullable Long getTokens();
     }
 
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */

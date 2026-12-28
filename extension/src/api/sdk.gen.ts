@@ -10620,7 +10620,7 @@ export const startPracticeComparison = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read your running and queued comparisons
+ * Read the workspace’s running and queued comparison tests
  */
 export const getActivePracticeComparisons = <ThrowOnError extends boolean = false>(
 	options: Options<GetActivePracticeComparisonsData, ThrowOnError>,
@@ -11666,7 +11666,7 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 /**
  * Count practice reviews, results and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, a team review that the reader cannot read by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. Review and result counts are exact. Results leave out personal reviews. Feedback counts include only readable pieces. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * In total, over time and by practice. Reviews count by when they were created, a team review that the reader cannot read by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. Review and result counts are exact. Results include every live review. Feedback counts include only readable pieces. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverview = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewOverviewData, ThrowOnError>,

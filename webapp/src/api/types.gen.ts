@@ -69,14 +69,19 @@ export type ActiveComparison = {
 	comparisonId: string;
 	running: boolean;
 	startedAt: Date;
+	tests: Array<ComparisonRun>;
 };
 
 export type ActiveMentoring = {
-	count: number;
+	attempt: number;
+	cost?: number;
 	hold?: string;
+	models?: string;
 	operation: string;
+	participant?: string;
 	since: Date;
 	state: string;
+	tokens?: number;
 };
 
 /**
@@ -1053,6 +1058,16 @@ export type ComparisonPlanVersion = {
 export type ComparisonRequest = {
 	caseRef: string;
 	practiceVersionIds: Array<string>;
+};
+
+export type ComparisonRun = {
+	attempt?: number;
+	completedAt?: Date;
+	hold?: string;
+	models?: string;
+	startedAt: Date;
+	state: string;
+	tokens?: number;
 };
 
 /**
@@ -5160,6 +5175,8 @@ export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 export type MentoringActivity = {
 	active: Array<ActiveMentoring>;
 	asOf: Date;
+	days: Array<WorkspaceRunDay>;
+	turnLimit?: number;
 	turns: number;
 };
 
@@ -6199,9 +6216,11 @@ export type PeriodFundingTotal = {
 
 export type PeriodModelUsage = {
 	confirmedUsd: number;
+	day: Date;
 	funding: string;
 	inputTokens: number;
 	model?: string;
+	operation: string;
 	outputTokens: number;
 	unmeasured: number;
 };
@@ -9182,11 +9201,17 @@ export type ReviewOn = {
 export type ReviewOrigin = string;
 
 /**
- * Counts for one window. Results leave out personal reviews.
+ * Counts for one window, including all live results.
  */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
 	buckets: Array<ReviewBucket>;
+	failedFeedback: {
+		[key: string]: number;
+	};
+	failedReviews: {
+		[key: string]: number;
+	};
 	feedback: ReviewOverviewFeedbackCounts | null;
 	from: Date;
 	practices: Array<ReviewPracticeCounts>;
@@ -9194,6 +9219,9 @@ export type ReviewOverview = {
 	resultsMarkedIncorrect: null | number;
 	reviews: ReviewStatusCounts;
 	to: Date;
+	withheldFeedback: {
+		[key: string]: number;
+	};
 	/**
 	 * Review requests by kind of work, as listed in All reviews.
 	 */
@@ -9408,10 +9436,12 @@ export type ReviewQueue = {
 };
 
 export type ReviewQueueItem = {
+	attempt: null | number;
 	delayReason: string | null;
 	heldForBudget: boolean;
 	item: ItemRef;
 	jobId: string;
+	models: string | null;
 	/**
 	 * The operation for this visible work. No private conversation is included.
 	 */
@@ -9421,6 +9451,7 @@ export type ReviewQueueItem = {
 	reviewId: string;
 	since: Date;
 	status: ReviewJobStatus;
+	tokens: null | number;
 };
 
 export type ReviewQueueState = "WAITING" | "HELD" | "RUNNING";
@@ -13053,6 +13084,17 @@ export type WorkspaceReviewScope = {
 	people: ReviewScopeMode;
 	repositories: ReviewScopeMode;
 	selectedRepositories: Array<ReviewScopeRepository>;
+};
+
+export type WorkspaceRunDay = {
+	amount: number;
+	day: Date;
+	elapsed?: number;
+	operation: string;
+	outcome?: string;
+	response?: number;
+	retried: number;
+	waiting?: number;
 };
 
 export type WorkspaceRunOperation = "REVIEW" | "MENTORING" | "CALIBRATION";

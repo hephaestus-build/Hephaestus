@@ -19,21 +19,19 @@ export const zAccountStatus = z.string();
  */
 export const zActionKind = z.string();
 
-/**
- * A saved comparison stays active until its last test ends.
- */
-export const zActiveComparison = z.object({
-	comparisonId: z.uuid(),
-	running: z.boolean(),
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
 export const zActiveMentoring = z.object({
-	count: z.int(),
+	attempt: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	cost: z.number().optional(),
 	hold: z.string().optional(),
+	models: z.string().optional(),
 	operation: z.string(),
+	participant: z.string().optional(),
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	state: z.string(),
+	tokens: z.int().optional(),
 });
 
 export const zActivityBreakdown = z.object({
@@ -556,6 +554,30 @@ export const zComparisonRequest = z.object({
 		.array(z.string().regex(/[1-9][0-9]{0,18}/))
 		.min(1)
 		.max(2),
+});
+
+export const zComparisonRun = z.object({
+	attempt: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	hold: z.string().optional(),
+	models: z.string().optional(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: z.string(),
+	tokens: z.int().optional(),
+});
+
+/**
+ * A saved comparison stays active until its last test ends.
+ */
+export const zActiveComparison = z.object({
+	comparisonId: z.uuid(),
+	running: z.boolean(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tests: z.array(zComparisonRun),
 });
 
 /**
@@ -3083,12 +3105,6 @@ export const zAssignRoleRequest = z.object({
 	role: zMembershipWorkspaceRole,
 });
 
-export const zMentoringActivity = z.object({
-	active: z.array(zActiveMentoring),
-	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	turns: z.int(),
-});
-
 export const zMentoringPlanPerson = z.object({
 	accountId: z.string(),
 	name: z.string(),
@@ -3511,9 +3527,11 @@ export const zPeriodFundingTotal = z.object({
 
 export const zPeriodModelUsage = z.object({
 	confirmedUsd: z.number(),
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	funding: z.string(),
 	inputTokens: z.int(),
 	model: z.string().optional(),
+	operation: z.string(),
 	outputTokens: z.int(),
 	unmeasured: z.int(),
 });
@@ -7798,11 +7816,25 @@ export const zSetTeamWorkRetentionRequest = z.object({
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
 /**
- * Counts for one window. Results leave out personal reviews.
+ * Counts for one window, including all live results.
  */
 export const zReviewOverview = z.object({
 	bucket: zTimeBucketSize,
 	buckets: z.array(zReviewBucket),
+	failedFeedback: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
+	failedReviews: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
 	feedback: zReviewOverviewFeedbackCounts.nullable(),
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	practices: z.array(zReviewPracticeCounts),
@@ -7814,6 +7846,13 @@ export const zReviewOverview = z.object({
 		.nullable(),
 	reviews: zReviewStatusCounts,
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	withheldFeedback: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
 	workKinds: z.record(
 		z.string(),
 		z
@@ -9848,19 +9887,49 @@ export const zUpdateReviewSettingsRequest = z.object({
 	reviewScope: zWorkspaceReviewScope.optional(),
 });
 
+export const zWorkspaceRunDay = z.object({
+	amount: z.int(),
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	elapsed: z.number().optional(),
+	operation: z.string(),
+	outcome: z.string().optional(),
+	response: z.number().optional(),
+	retried: z.int(),
+	waiting: z.number().optional(),
+});
+
+export const zMentoringActivity = z.object({
+	active: z.array(zActiveMentoring),
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	days: z.array(zWorkspaceRunDay),
+	turnLimit: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	turns: z.int(),
+});
+
 export const zWorkspaceRunOperation = z.enum(["REVIEW", "MENTORING", "CALIBRATION"]);
 
 export const zReviewQueueItem = z.object({
+	attempt: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	delayReason: z.string().nullable(),
 	heldForBudget: z.boolean(),
 	item: zItemRef,
 	jobId: z.uuid(),
+	models: z.string().nullable(),
 	operation: zWorkspaceRunOperation.nullable(),
 	people: z.array(zReviewPerson).nullable(),
 	progress: zReviewProgress.nullable(),
 	reviewId: z.uuid(),
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	status: zReviewJobStatus,
+	tokens: z.int().nullable(),
 });
 
 export const zReviewQueue = z.object({
