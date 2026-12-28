@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { stalePagePaths } from "./check-docs-page-paths.ts";
+import { stalePagePaths } from "./check-docs-addresses.ts";
 
 const pages = new Set([
 	"docs/admin/renamed-page.mdx",
