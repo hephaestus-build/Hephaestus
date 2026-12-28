@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createFileRoute,
-	Link,
 	retainSearchParams,
 	useLocation,
 	useNavigate,
@@ -28,7 +27,6 @@ import type { Route as RootRoute } from "@/routes/__root";
 
 import {
 	getAccountAiChoiceOptions,
-	getMemberOnboardingOptions,
 	getPersonalAiReadinessQueryKey,
 	getAccountAiChoiceQueryKey,
 	getConsentStatusOptions,
@@ -80,12 +78,8 @@ import { SettingsPage } from "@/areas/accounts/settings/SettingsPage";
 import type { SlackPreferencesSectionProps } from "@/areas/accounts/settings/SlackPreferencesSection";
 import type { TimeZoneSectionProps } from "@/areas/accounts/settings/TimeZoneSection";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
-import { useShowGetStarted } from "@/areas/workspaces/hooks/use-show-get-started";
 import { announcePublicActivityChoice } from "@/areas/workspaces/lib/public-activity-choice";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
@@ -163,8 +157,6 @@ export const Route = createFileRoute("/_authenticated/settings")({
 });
 
 function RouteComponent() {
-	const { chromeWorkspace } = useActiveWorkspaceSlug();
-	const activeWorkspace = chromeWorkspace?.status === "ACTIVE" ? chromeWorkspace : undefined;
 	const passkeys = usePasskeySettings();
 	const dangerZoneProps = useAccountDangerZone({ onAccountDeleted: openSignInAfterDeletion });
 	const operatorStatementProps = useOperatorStatement();
@@ -768,18 +760,7 @@ function RouteComponent() {
 				showSlackPreferencesSection={slackAvailable}
 				slackPreferencesProps={slackPreferencesProps}
 				sessionsProps={{ state: sessionsState }}
-				leaveWorkspaceProps={{
-					...leaveWorkspaceProps,
-					activeWorkspaceActions: activeWorkspace && {
-						slug: activeWorkspace.workspaceSlug,
-						content: (
-							<WorkspaceIntroduction
-								workspaceSlug={activeWorkspace.workspaceSlug}
-								hasExample={activeWorkspace.practicesEnabled}
-							/>
-						),
-					},
-				}}
+				leaveWorkspaceProps={leaveWorkspaceProps}
 				operatorStatementProps={operatorStatementProps}
 				dangerZoneProps={dangerZoneProps}
 			/>
@@ -796,35 +777,6 @@ function RouteComponent() {
 				onClose={personalAiScope.closeChallenge}
 			/>
 		</>
-	);
-}
-
-function WorkspaceIntroduction({
-	workspaceSlug,
-	hasExample,
-}: {
-	workspaceSlug: string;
-	hasExample: boolean;
-}) {
-	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
-	const { show, showing } = useShowGetStarted(workspaceSlug);
-	const hidden = onboarding.data?.getStartedHidden === true;
-	if (!hasExample && !hidden) {
-		return null;
-	}
-	return (
-		<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-			{hasExample && (
-				<InlineLink render={<Link to="/w/$workspaceSlug/example" params={{ workspaceSlug }} />}>
-					See an example
-				</InlineLink>
-			)}
-			{hidden && (
-				<Button variant="outline" size="sm" pending={showing} onClick={show}>
-					Show Get started
-				</Button>
-			)}
-		</div>
 	);
 }
 

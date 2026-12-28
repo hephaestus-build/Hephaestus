@@ -6,4 +6,4 @@ Workspace admins can open integrations, AI models, usage, and review rules from 
 
 Integrations and AI models have shorter addresses. Earlier links redirect to the new pages. Each service shows its failed events.
 
-Your settings groups account, feedback, privacy, and data controls on one page.
+Usage and budget shows which models, practices, and kinds of work account for AI spend. Admins can compare token counts, including cache reads, cache writes, and reasoning tokens within output.
