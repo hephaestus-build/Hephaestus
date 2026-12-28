@@ -9,6 +9,7 @@ import { z } from "../../../../../../docker/agents/practice-scripts/lib/core/pra
 import {
 	capturedLines,
 	field,
+	preparingProgram,
 	readJsonFile,
 	runRunner,
 	type SessionScript,
@@ -55,12 +56,9 @@ const cwd = newWorkspace("pi-citation-");
 const citing: StagedPractice[] = [];
 
 /** Its input is generated preparation, which a citation must not name as evidence. */
-const PREPARING_PROGRAM = `import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({
-    meta: {},
-    async run(ctx) { return ctx.review({ facts: { commitSubject: "Add authentication" } }); },
-});
-`;
+const PREPARING_PROGRAM = preparingProgram(
+	'return { facts: { commitSubject: "Add authentication" } };',
+);
 
 /** Adds a practice whose session submits one problem with this one citation, and gives its slug. */
 function cites(citation: Record<string, unknown>, program?: string): string {

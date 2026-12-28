@@ -3,8 +3,18 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -23,16 +33,28 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +65,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -70,6 +93,143 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
     @Autowired
     private ReviewBatchDriver batches;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private ItemIndexService itemWriter;
+
+    @Autowired
+    private PullRequestRepository pulls;
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    private SavedCaseDTO keepCheckout(Upstream upstream) throws Exception {
+        var ws = upstream.workspace().getId();
+        var account = accountRepository.findById(accountId(upstream.admin())).orElseThrow();
+        account.claim();
+        accountRepository.saveAndFlush(account);
+        var repository = repositories
+                .findById(Objects.requireNonNull(upstream.repository().sourceId()))
+                .orElseThrow();
+        var author = member(upstream, "maker");
+        String head = push(upstream, Map.of(MAIN, "class Main { int n; }"));
+        jdbc.update("""
+            INSERT INTO git_commit(sha,message,authored_at,committed_at,additions,deletions,changed_files,repository_id,
+                 author_id,committer_id,author_email,committer_email)
+            VALUES (?,'Work',now(),now(),0,0,0,?,?,?,'test@example.com','test@example.com')
+            """, head, repository.getId(), author.getId(), author.getId());
+        var pull = new PullRequest();
+        pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        pull.setProviderId(repository.getProviderId());
+        pull.setRepository(repository);
+        pull.setNumber(32);
+        pull.setTitle("A change");
+        pull.setBody("Add a counter.");
+        pull.setState(Issue.State.OPEN);
+        pull.setAuthor(author);
+        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/32");
+        pull.setCreatedAt(Instant.now());
+        pull.setUpdatedAt(Instant.now());
+        pull.setHeadRefOid(head);
+        pull.setBaseRefOid(upstream.commit());
+        pull.setHeadRefName("topic");
+        pull.setBaseRefName("main");
+        var item = itemWriter.upsert(new ItemRegistration(
+                ws,
+                ScmItemEvents.PULL_REQUEST,
+                pulls.saveAndFlush(pull).getId(),
+                upstream.repository().itemId(),
+                null));
+        var base = DefinitionTestFixtures.definition(item.kind(), "Describe changes", "Explain what changed.", null);
+        var reads = new PracticeReads(
+                ClasspathSourceCatalogRegistry.CURRENT_VERSION.value(),
+                List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
+                        new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.REQUIRED)));
+        var definition = new PracticeDefinition(
+                base.name(),
+                base.reviewOn(),
+                null,
+                base.about(),
+                reads,
+                base.reviewedBy(),
+                base.criteria(),
+                base.script(),
+                base.scan(),
+                base.lineNotes(),
+                base.guidance(),
+                null);
+        versions.create(new PracticeVersionService.NewPractice(ws, "tree", item.kind(), definition, null, 0, null));
+        return Objects.requireNonNull(http.post()
+                .uri(
+                        "/workspaces/{slug}/practice-trials/cases",
+                        upstream.workspace().getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth(token(upstream.admin())))
+                .bodyValue(Map.of("trial", Map.of("practiceSlug", "tree", "itemId", Long.toString(item.itemId()))))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(SavedCaseDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private List<@Nullable UUID> caseIds(Upstream upstream) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT id FROM calibration_capture WHERE workspace_id=?",
+                        UUID.class,
+                        upstream.workspace().getId());
+    }
+
+    @Test
+    void shouldEraseOnlyTheCaseWhoseCheckoutIncludesTheContributor(
+            @Autowired TransactionTemplate transactions,
+            @Autowired EvidenceFolderPersonDataCatalog copies,
+            @Autowired OwnerScope owners)
+            throws Exception {
+        var first = repository();
+        var second = repository();
+        var kept = keepCheckout(first);
+        var other = keepCheckout(second);
+        long owner = accountId(first.admin());
+        long repository = Objects.requireNonNull(first.repository().sourceId());
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                """
+            SELECT dependencies->'repositories' @> jsonb_build_array(CAST(? AS bigint))
+              FROM calibration_capture WHERE workspace_id=? AND account_id=?
+            """,
+                                Boolean.class,
+                                repository,
+                                first.workspace().getId(),
+                                owner))
+                .isTrue();
+        // This person contributed to the repository but has no role or words in the reviewed change.
+        var contributor = member(first, "contributor");
+        jdbc.update("""
+            INSERT INTO git_commit(sha,message,authored_at,committed_at,additions,deletions,changed_files,repository_id,author_id,committer_id)
+            VALUES (?,'Original version',now(),now(),0,0,0,?,?,?)
+            """, first.commit(), repository, contributor.getId(), contributor.getId());
+        assertThat(caseIds(first)).containsExactly(kept.caseRef());
+        var scope = new PersonScope(null, List.of(), List.of(contributor.getId()));
+        var store = copies.contributors().stream()
+                .filter(c -> c.store().equals("calibration_capture"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            var selection = store.select(scope);
+            assertThat(selection.rows()).hasSize(1);
+            assertThat(store.erase(selection, scope)).isOne();
+        });
+        assertThat(caseIds(first)).isEmpty();
+        assertThat(caseIds(second)).containsExactly(other.caseRef());
+    }
 
     @Test
     void shouldRejectInvalidRequestsAndReplayOnlyTheSameBodyWhenAnAdminRequestsARepositoryReview() throws Exception {
@@ -268,6 +428,12 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         rows.teamMentoring(workspace, true);
         var team = rows.team(workspace, accountId(member));
         rows.audience(reviewed.id(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
+        String teamReviews = "/team-projects/" + team + "/reviews";
+        assertThat(read(member, upstream, teamReviews + "/" + reviewed.id() + "/coverage", ReviewFileCoverageDTO.class)
+                        .files())
+                .as("a practice whose feedback is off shows the team nothing")
+                .isEmpty();
+        jdbc.update("UPDATE practice SET feedback_mode = 'AUTOMATIC' WHERE workspace_id = ?", workspace);
 
         var outside = read(upstream.admin(), upstream, review(reviewed), ReviewDetailDTO.class);
         assertThat(outside.contentState()).isEqualTo(ReviewContentState.HIDDEN);
@@ -285,7 +451,6 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 });
         for (String content : contentOf(reviewed)) refused(upstream.admin(), upstream, content, HttpStatus.NOT_FOUND);
 
-        String teamReviews = "/team-projects/" + team + "/reviews";
         var own = read(member, upstream, "/reviews/" + reviewed.id(), ReviewDetailDTO.class);
         assertThat(own.contentState()).isEqualTo(ReviewContentState.SHOWN);
         assertThat(own.itemVersion()).isEqualTo(upstream.commit());

@@ -1,27 +1,56 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.calibration.mcp.McpTrialFixtures;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.StoredScripts;
+import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseRetention;
+import de.tum.cit.aet.hephaestus.reviews.review.ComparisonPlanDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ComparisonStartedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
@@ -30,14 +59,19 @@ import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -48,19 +82,27 @@ import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -170,8 +212,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private long student;
     private int documents;
 
+    private final LlmModelPrice price = new LlmModelPrice();
+
     @BeforeEach
-    void setUp() {
+    void setUp(@Autowired LlmModelPriceRepository prices) {
         databaseTestUtils.cleanDatabase();
         course = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
         // The dogfood loop tries a practice that reviews nothing yet.
@@ -180,10 +224,1146 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 course.practice().getId());
         // A review plans only with a model bound to practice reviews; no run calls it.
         AdmittedReviewJobFixtures.snapshot(course.workspace(), connections, models, bindings, resolver, mapper);
+        var binding = bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
+                        workspace(), ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED)
+                .orElseThrow();
+        price.setModel(Objects.requireNonNull(binding.getInstanceModel()));
+        price.setPricingMode(PricingMode.NO_CHARGE);
+        price.setNote("No charge for the test model.");
+        price.setEffectiveFrom(Instant.now());
+        prices.saveAndFlush(price);
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace());
         team = team();
         student = member(team);
         join(team, requester());
+    }
+
+    @Autowired
+    private CaseRetention caseRetention;
+
+    @Autowired
+    private OwnerScope ownerScope;
+
+    @Autowired
+    private EvidenceFolderPersonDataCatalog copies;
+
+    @Test
+    void shouldEraseTheCopyOfANamedPersonWithoutShowingItInTheirExport(
+            @Autowired PracticesPersonDataCatalog practices) {
+        var version = submit(student, team, null);
+        var saved = saved(version);
+        var unrelated = saved(version);
+        var comparison = compared(comparing(saved), UUID.randomUUID());
+        var trial = completed(read(firstReview(comparison)));
+        owner.update("""
+            UPDATE review_item SET detail=jsonb_build_object('developerId', CAST(? AS bigint))
+            WHERE workspace_id=? AND review_id=?
+            """, student, workspace(), trial);
+        var identity = new PersonIdentity(888999, "named-person", null);
+        var captured = saved.caseRef();
+        assertThatThrownBy(() -> owner.update(
+                        "UPDATE calibration_capture SET dependencies=dependencies-'identities' WHERE workspace_id=? AND id=?",
+                        workspace(),
+                        captured))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // The submitted board has no provider people of its own. Plant one role from a provider capture.
+        owner.update("""
+                UPDATE calibration_capture SET dependencies=dependencies || jsonb_build_object('roles', CAST(? AS jsonb),
+                  'repositories',jsonb_build_array('not-a-number')) WHERE workspace_id=? AND id=?
+                """, mapper.writeValueAsString(List.of(identity)), workspace(), captured);
+        var scope = new PersonScope(student, List.of(identity), List.of());
+        var store = copies.contributors().stream()
+                .filter(c -> c.store().equals("calibration_capture"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ownerScope.ofJob(requester());
+            var mine = new PersonScope(requester(), List.of(), List.of());
+            assertThat(store.export(store.select(mine), mine)).hasSize(2);
+            assertThat(store.select(scope).rows()).hasSize(1);
+        });
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ownerScope.ofJob(student);
+            var selection = store.select(scope);
+            assertThat(selection.rows())
+                    .anyMatch(row -> captured.toString().equals(row.columns().get("id")));
+            assertThat(store.export(selection, scope)).isEmpty();
+            var trials = practices.contributors().stream()
+                    .filter(c -> c.store().equals("trial"))
+                    .map(PersonDataCatalog.Store.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(trials.export(trials.select(scope), scope))
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(row.path("id").asString()).isEqualTo(trial.toString());
+                        assertThat(row.propertyNames())
+                                .containsExactlyInAnyOrder(
+                                        "id", "workspace_id", "status", "created_at", "completed_at");
+                    });
+            assertThat(jdbc.queryForList(
+                            "SELECT id FROM calibration_capture WHERE workspace_id=? AND id=?",
+                            UUID.class,
+                            workspace(),
+                            saved.caseRef()))
+                    .isEmpty();
+        });
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ownerScope.ofJob(requester());
+            assertThat(store.erase(store.select(scope), scope)).isOne();
+        });
+        assertNoCase(saved.caseRef());
+        assertDetached(comparison);
+        assertThat(listed(requester()).toString()).contains(unrelated.caseRef().toString());
+        assertThat(owner.queryForList(
+                        "SELECT id FROM calibration_file WHERE workspace_id=? AND capture_id=?",
+                        UUID.class,
+                        workspace(),
+                        captured))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldKeepACaseOutOfAnotherWorkspaceOfItsOwner() {
+        var saved = saved(submit(student, team, null));
+        var other = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
+        memberships.createMembership(other.workspace(), requester(), WorkspaceRole.ADMIN);
+        var path = "/workspaces/" + other.workspace().getWorkspaceSlug() + "/practice-trials/cases";
+        http.get()
+                .uri(path)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content")
+                .isEmpty();
+        http.delete()
+                .uri(path + "/" + saved.caseRef())
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(listed(requester()).size()).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldExpireAtTheEarlierOfTheStoredDeadlineAndTheCurrentPolicy(boolean stored) {
+        var first = saved(submit(student, team, null));
+        var comparison = compared(comparing(first), UUID.randomUUID());
+        owner.update(stored ? """
+            UPDATE calibration_capture SET captured_at=now()-interval '2 hours',expires_at=now()-interval '1 minute'
+            WHERE workspace_id=? AND account_id=?
+            """ : """
+            UPDATE calibration_capture SET captured_at=now()-interval '31 days',expires_at=now()+interval '1 day'
+            WHERE workspace_id=? AND account_id=?
+            """, workspace(), requester());
+        assertThat(listed(requester()).size()).isZero();
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertNoCase(first.caseRef());
+        assertDetached(comparison);
+    }
+
+    @Test
+    void shouldContinueToExpiredCasesAfterAnUnreadableCase() {
+        saved(submit(student, team, null));
+        saved(submit(student, team, null));
+        saved(submit(student, team, null));
+        var ids = owner.queryForList(
+                "SELECT id FROM calibration_capture WHERE workspace_id=? AND account_id=? ORDER BY id",
+                UUID.class,
+                workspace(),
+                requester());
+        assertThat(ids).hasSize(3);
+        owner.update("""
+            UPDATE calibration_capture SET dependencies=jsonb_set(dependencies,'{repositories}','["broken"]')
+            WHERE workspace_id=? AND id IN (?,?)
+            """, workspace(), ids.getFirst(), ids.get(1));
+        owner.update("""
+            UPDATE calibration_capture SET captured_at=now()-interval '40 days' WHERE workspace_id=? AND id=?
+            """, workspace(), ids.get(1));
+        assertThat(listed(requester()).size()).isOne();
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(owner.queryForList(
+                        "SELECT id FROM calibration_capture WHERE workspace_id=? AND account_id=?",
+                        UUID.class,
+                        workspace(),
+                        requester()))
+                .containsExactlyInAnyOrder(ids.getFirst(), ids.getLast());
+    }
+
+    @Test
+    void shouldRemoveTheCaseWhenTheOwnerLosesTheAdminRole() {
+        var first = saved(submit(student, team, null));
+        assertThat(jdbc.update(
+                        "UPDATE membership SET role='MEMBER' WHERE workspace_id=? AND account_id=?",
+                        workspace(),
+                        requester()))
+                .isOne();
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertNoCase(first.caseRef());
+    }
+
+    @Test
+    void shouldStillDeleteAnUnreadableCaseButRefuseItsNote() {
+        var kept = saved(submit(student, team, null));
+        assertThat(owner.update("""
+            UPDATE calibration_capture SET dependencies=jsonb_set(dependencies,'{repositories}','["broken"]')
+            WHERE workspace_id=? AND account_id=?
+            """, workspace(), requester())).isOne();
+        String path = "/" + kept.caseRef();
+        note(kept.caseRef(), "another note", requester())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        http.delete()
+                .uri(cases() + path)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertNoCase(kept.caseRef());
+        assertThat(owner.queryForList(
+                        "SELECT id FROM calibration_capture WHERE workspace_id=? AND account_id=?",
+                        UUID.class,
+                        workspace(),
+                        requester()))
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "UPDATE calibration_capture SET digest=repeat('0',64) WHERE workspace_id=? AND id=?",
+                "UPDATE calibration_file SET content=content WHERE workspace_id=? AND capture_id=?",
+            })
+    void shouldForbidTheApplicationToChangeTheSavedWork(String change) {
+        var first = saved(submit(student, team, null));
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    ownerScope.ofJob(requester());
+                    jdbc.update(change, workspace(), first.caseRef());
+                }))
+                .hasRootCauseInstanceOf(SQLException.class)
+                .hasStackTraceContaining("permission denied");
+    }
+
+    @Test
+    void shouldContinueAfterDeletingTheLastCaseOfTheFirstPage() {
+        var older = saved(submit(student, team, null));
+        var newer = saved(submit(student, team, null));
+        var token = ReviewIntegrationData.memberToken(course);
+        var page = Objects.requireNonNull(http.get()
+                .uri(cases() + "?size=1")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(page.path("content").toString()).contains(newer.caseRef().toString());
+        http.delete()
+                .uri(cases() + "/" + newer.caseRef())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        http.get()
+                .uri(
+                        cases() + "?size=1&cursor={cursor}",
+                        page.path("nextCursor").asString())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].caseRef")
+                .isEqualTo(older.caseRef().toString());
+    }
+
+    private String comparisons() {
+        return "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practice-trials/comparisons";
+    }
+
+    private WebTestClient.ResponseSpec quote(UUID ref, List<String> versions, long account) {
+        return http.post()
+                .uri(comparisons() + "/plan")
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("caseRef", ref, "practiceVersionIds", versions))
+                .exchange();
+    }
+
+    @Test
+    void shouldRefuseAComparisonWithAnUnpricedModel(@Autowired LlmModelPriceRepository prices) {
+        var saved = saved(submit(student, team, null));
+        prices.delete(price);
+        quote(saved.caseRef(), List.of(current()), requester())
+                .expectStatus()
+                .isEqualTo(503)
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldEstimateOnlyTheCapturedPracticeForItsOwnerWithoutStartingWork() {
+        var saved = saved(submit(student, team, null));
+        var version = current();
+        var result = Objects.requireNonNull(quote(saved.caseRef(), List.of(version), requester())
+                .expectStatus()
+                .isOk()
+                .expectBody(ComparisonPlanDTO.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(result.versions()).singleElement().satisfies(planned -> {
+            assertThat(planned.practiceVersionId()).isEqualTo(version);
+            assertThat(planned.model()).isEqualTo("test-model");
+        });
+        assertThat(result.estimatedCost()).isNull();
+        assertThat(result.toString()).doesNotContain("private-note");
+        var other = admin();
+        join(team, other);
+        quote(saved.caseRef(), List.of(version), other)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        quote(saved.caseRef(), List.of(Long.toString(versionOfAnotherPractice())), requester())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace()))
+                .isZero();
+    }
+
+    @Test
+    void shouldRefusePlanningAndStartingInAnotherWorkspaceOfTheSameOwner() {
+        var saved = saved(submit(student, team, null));
+        var body = comparing(saved);
+        var other = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
+        memberships.createMembership(other.workspace(), requester(), WorkspaceRole.ADMIN);
+        var path = "/workspaces/" + other.workspace().getWorkspaceSlug() + "/practice-trials/comparisons";
+        var token = ReviewIntegrationData.memberToken(course);
+        var localVersion = Objects.requireNonNull(
+                        other.practice().getCurrentVersion().getId())
+                .toString();
+        http.post()
+                .uri(path + "/plan")
+                .headers(h -> h.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(comparing(saved, List.of(localVersion)))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        var key = UUID.randomUUID();
+        http.post()
+                .uri(path)
+                .header("Idempotency-Key", key.toString())
+                .headers(h -> h.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(compared(body, key).reviewIds()).hasSize(1);
+    }
+
+    @Test
+    void shouldRefuseAnInvalidChoiceOfVersions() {
+        var ref = UUID.randomUUID();
+        for (var chosen : List.of(
+                List.<String>of(),
+                List.of("bad"),
+                List.of("9999999999999999999"),
+                List.of("1", "1"),
+                List.of("1", "2", "3"))) {
+            quote(ref, chosen, requester()).expectStatus().isBadRequest().expectBody(Void.class);
+        }
+    }
+
+    @Autowired
+    private SavedTrialInputs inputs;
+
+    @Autowired
+    private PersonDataCopyRecorder recorder;
+
+    private String current() {
+        return Objects.requireNonNull(course.practice().getCurrentVersion().getId())
+                .toString();
+    }
+
+    private String another() {
+        return Objects.requireNonNull(versions.append(
+                                course.practice(),
+                                DefinitionTestFixtures.withCriteria(
+                                        DefinitionTestFixtures.teamBoard(), "Show each step."),
+                                requester())
+                        .getId())
+                .toString();
+    }
+
+    private Map<String, Object> comparing(SavedCaseDTO saved) {
+        return comparing(saved, List.of(current()));
+    }
+
+    private static Map<String, Object> comparing(SavedCaseDTO saved, List<String> versions) {
+        return Map.of("caseRef", saved.caseRef(), "practiceVersionIds", versions);
+    }
+
+    private WebTestClient.ResponseSpec compare(Map<String, Object> body, UUID key, long account) {
+        return http.post()
+                .uri(comparisons())
+                .header("Idempotency-Key", key.toString())
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private ComparisonStartedDTO compared(Map<String, Object> body, UUID key) {
+        return Objects.requireNonNull(compare(body, key, requester())
+                .expectStatus()
+                .isAccepted()
+                .expectBody(ComparisonStartedDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private WebTestClient.ResponseSpec report(UUID id, long reader) {
+        return http.get()
+                .uri(comparisons() + "/" + id)
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + reader))
+                .exchange();
+    }
+
+    private static UUID firstReview(ComparisonStartedDTO comparison) {
+        return comparison.reviewIds().getFirst();
+    }
+
+    @Test
+    void shouldQueueOneTestForEachVersionOnTheSameBytesAndKeepTheNoteOutOfEveryRun() {
+        var submitted = submit(student, team, null);
+        var saved = saved(submitted);
+        var chosen = List.of(current(), another());
+        var body = comparing(saved, chosen);
+        var key = UUID.randomUUID();
+        var started = compared(body, key);
+        assertThat(started.reviewIds()).hasSize(2).doesNotHaveDuplicates();
+        assertThat(compared(body, key)).isEqualTo(started);
+        compare(comparing(saved), key, requester())
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody(String.class)
+                .value(refusal -> assertThat(refusal).contains("trial.refused.request-conflict"));
+        compare(comparing(saved, chosen.reversed()), key, requester())
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody(String.class)
+                .value(refusal -> assertThat(refusal).contains("trial.refused.request-conflict"));
+        note(saved.caseRef(), "later-note", requester()).expectStatus().isOk().expectBody(Void.class);
+        submit(student, team, submitted.itemId());
+        var expectedFiles = new HashMap<String, String>();
+        for (int i = 0; i < 2; i++) {
+            var review = started.reviewIds().get(i);
+            var trial = read(review);
+            assertThat(trial.status()).isEqualTo(ReviewStatus.QUEUED);
+            assertThat(trial.itemVersion()).isEqualTo(submitted.versionId().toString());
+            assertThat(trial.practiceVersionId()).isEqualTo(chosen.get(i));
+            try (var copied = recorder.begin()) {
+                var prepared = inputs.prepare(workspace(), review);
+                assertThat(copied.copiedJobIds()).isEmpty();
+                assertThat(prepared.record().toString()).doesNotContain("private-note", "later-note");
+                try (var evidence = prepared.evidence()) {
+                    var files = new HashMap<String, String>();
+                    evidence.files()
+                            .forEach((path, bytes) -> files.put(path, new String(bytes, StandardCharsets.UTF_8)));
+                    assertThat(files.toString()).contains(QUOTE).doesNotContain("private-note", "later-note");
+                    if (i == 0) expectedFiles.putAll(files);
+                    else assertThat(files).isEqualTo(expectedFiles);
+                }
+            }
+        }
+        completed(read(started.reviewIds().getLast()));
+        report(started.comparisonId(), requester())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.saved.note")
+                .isEqualTo("later-note")
+                .jsonPath("$.tests.length()")
+                .isEqualTo(2)
+                .jsonPath("$.tests[0].practiceVersionId")
+                .isEqualTo(chosen.getFirst())
+                .jsonPath("$.tests[0].state")
+                .isEqualTo("queued")
+                .jsonPath("$.tests[1].practiceVersionId")
+                .isEqualTo(chosen.getLast())
+                .jsonPath("$.tests[1].outcome.outcome")
+                .isEqualTo("NOT_MET");
+        completed(read(firstReview(started)));
+        assertThat(owner.queryForObject("""
+            SELECT count(*) FROM review r WHERE r.workspace_id=? AND r.saved_case_id=? AND r.kind='TRIAL'
+              AND r.origin='TRIAL' AND r.checks->>'savedTrial'='true' AND r.status='COMPLETE'
+              AND NOT EXISTS (SELECT 1 FROM result WHERE review_id=r.id)
+              AND NOT EXISTS (SELECT 1 FROM feedback WHERE review_id=r.id)
+              AND NOT EXISTS (SELECT 1 FROM review_feedback WHERE review_id=r.id)
+              AND NOT EXISTS (SELECT 1 FROM mentor_event WHERE review_id=r.id)
+            """, Long.class, workspace(), saved.caseRef()))
+                .isEqualTo(2L);
+    }
+
+    @Test
+    void shouldStartNoTestWhenOneVersionIsRefused() {
+        var saved = saved(submit(student, team, null));
+        var body = comparing(saved, List.of(current(), Long.toString(versionOfAnotherPractice())));
+        compare(body, UUID.randomUUID(), requester())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace()))
+                .isZero();
+    }
+
+    private WebTestClient.ResponseSpec cancelComparisonTrial(UUID id, long account) {
+        return http.post()
+                .uri("/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews/" + id + "/cancel")
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
+                .exchange();
+    }
+
+    @Test
+    void shouldCancelOnlyTheTestThatItsOwnerNames() {
+        var saved = saved(submit(student, team, null));
+        var started = compared(comparing(saved, List.of(current(), another())), UUID.randomUUID());
+        var first = firstReview(started);
+        var second = started.reviewIds().getLast();
+        long other = admin();
+        join(team, other);
+        cancelComparisonTrial(first, other).expectStatus().isNotFound().expectBody(Void.class);
+        assertThat(cancelRequested(first)).isFalse();
+        cancelComparisonTrial(first, requester())
+                .expectStatus()
+                .isNoContent()
+                .expectBody()
+                .isEmpty();
+        assertThat(cancelRequested(first)).isTrue();
+        assertThat(cancelRequested(second)).isFalse();
+        completed(read(second));
+        cancelComparisonTrial(second, requester())
+                .expectStatus()
+                .isNoContent()
+                .expectBody()
+                .isEmpty();
+        assertThat(cancelRequested(second)).isFalse();
+        report(started.comparisonId(), requester())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.tests[1].outcome.outcome")
+                .isEqualTo("NOT_MET");
+    }
+
+    private boolean cancelRequested(UUID review) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT cancel_requested FROM review WHERE workspace_id=? AND id=?",
+                Boolean.class,
+                workspace(),
+                review));
+    }
+
+    @Test
+    void shouldNotFindTheComparisonWhenTheDraftAndItsTrialsAreDeleted() {
+        var saved = saved(submit(student, team, null));
+        var comparison = withOneEndedAndOneOpenTrial(saved);
+        var drafts = "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practice-drafts/";
+        var token = ReviewIntegrationData.memberToken(course);
+        var proposals = Objects.requireNonNull(http.get()
+                .uri(drafts + "proposals")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(PracticeProposalDTO.class)
+                .returnResult()
+                .getResponseBody());
+        var tag = proposals.stream()
+                .filter(proposal -> proposal.slug().equals(course.practice().getSlug()))
+                .findFirst()
+                .orElseThrow()
+                .etag();
+        http.delete()
+                .uri(drafts + course.practice().getSlug())
+                .headers(h -> h.setBearerAuth(token))
+                .header("If-Match", tag)
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        report(comparison.comparisonId(), requester())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(listed(requester()).size()).isOne();
+    }
+
+    @Test
+    void shouldRefuseAnotherAdminOrWorkspaceAndStopWhenAccessEnds() {
+        var saved = saved(submit(student, team, null));
+        var body = comparing(saved);
+        var key = UUID.randomUUID();
+        var started = compared(body, key);
+        var id = started.comparisonId();
+        long other = admin();
+        join(team, other);
+        compare(body, key, other).expectStatus().isNotFound().expectBody(Void.class);
+        report(id, other).expectStatus().isNotFound().expectBody(Void.class);
+        var another = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
+        memberships.createMembership(another.workspace(), requester(), WorkspaceRole.ADMIN);
+        http.get()
+                .uri("/workspaces/" + another.workspace().getWorkspaceSlug() + "/practice-trials/comparisons/" + id)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        for (long[] pair : List.of(
+                new long[] {workspace(), other}, new long[] {another.workspace().getId(), requester()})) {
+            assertThatThrownBy(() -> owner.update(
+                            "UPDATE review SET workspace_id=?,requested_by_id=? WHERE workspace_id=? AND id=?",
+                            pair[0],
+                            pair[1],
+                            workspace(),
+                            firstReview(started)))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        UUID trial = completed(read(firstReview(started)));
+        leave();
+        report(id, requester()).expectStatus().isNotFound().expectBody(Void.class);
+        assertThat(compared(body, key)).isEqualTo(started);
+        compare(body, UUID.randomUUID(), requester())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        readTrial(trial, ReviewIntegrationData.memberToken(course))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(inputs.available(workspace(), trial)).isFalse();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM review WHERE workspace_id=? AND saved_case_id=?",
+                        Long.class,
+                        workspace(),
+                        saved.caseRef()))
+                .isOne();
+    }
+
+    private ComparisonStartedDTO withOneEndedAndOneOpenTrial(SavedCaseDTO saved) {
+        var started = compared(comparing(saved, List.of(current(), another())), UUID.randomUUID());
+        completed(read(firstReview(started)));
+        return started;
+    }
+
+    @Test
+    void shouldClearTheLinksOfOpenAndEndedTrialsWhenTheRequesterDeletesTheCase() {
+        var saved = saved(submit(student, team, null));
+        var started = withOneEndedAndOneOpenTrial(saved);
+        http.delete()
+                .uri(cases() + "/" + saved.caseRef())
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertBothDetachedWithReport(started);
+    }
+
+    private void assertBothDetachedWithReport(ComparisonStartedDTO started) {
+        assertDetached(started);
+        assertThat(owner.queryForList(
+                        """
+                SELECT report IS NOT NULL FROM review WHERE workspace_id=? AND id IN (?,?)
+                AND saved_case_id IS NULL ORDER BY (id=?) DESC
+                """,
+                        Boolean.class,
+                        workspace(),
+                        firstReview(started),
+                        started.reviewIds().getLast(),
+                        firstReview(started)))
+                .containsExactly(true, false);
+    }
+
+    private void assertDetached(ComparisonStartedDTO started) {
+        report(started.comparisonId(), requester()).expectStatus().isNotFound().expectBody(Void.class);
+        var trial = firstReview(started);
+        assertThat(owner.queryForMap(
+                        "SELECT saved_case_id, checks->>'savedTrial' AS saved FROM review WHERE workspace_id=? AND id=?",
+                        workspace(),
+                        trial))
+                .containsEntry("saved_case_id", null)
+                .containsEntry("saved", "true");
+        assertThat(inputs.saved(workspace(), trial)).isTrue();
+        assertThat(inputs.available(workspace(), trial)).isFalse();
+        assertThatThrownBy(() -> inputs.check(workspace(), trial))
+                .as("a later attempt gets no copy")
+                .isInstanceOf(JobPreparationException.class)
+                .isNotInstanceOf(ReviewSourceNotReadyException.class);
+    }
+
+    @Test
+    void shouldShowSavedTrialStepsOnlyToTheOwnerWhileTheCaseIsAvailable(@Autowired List<McpTool> tools) {
+        var saved = saved(submit(student, team, null));
+        var comparison = compared(comparing(saved), UUID.randomUUID());
+        var trial = firstReview(comparison);
+        var job = data.job(
+                workspace(),
+                new ReviewAssignmentId(
+                        trial,
+                        course.practice().getId(),
+                        Long.parseLong(read(trial).itemId())));
+        var step = ReviewStepFixtures.store(workspace(), job, "read", ReviewStepStatus.SUCCEEDED, null);
+        long other = admin();
+        join(team, other);
+        var calls = new TrialToolCalls(tools, mapper);
+        assertStepAccess(calls, trial, step, requester(), true);
+        assertStepAccess(calls, trial, step, other, false);
+        owner.update(
+                "UPDATE calibration_capture SET captured_at=now()-interval '2 hours',expires_at=now()-interval '1 minute' WHERE workspace_id=? AND account_id=?",
+                workspace(),
+                requester());
+        assertStepAccess(calls, trial, step, requester(), false);
+    }
+
+    private void assertStepAccess(TrialToolCalls calls, UUID trial, UUID step, long account, boolean allowed) {
+        String list = "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews/" + trial + "/steps";
+        for (String path : List.of(list, list + "/" + step)) {
+            var response = http.get()
+                    .uri(path)
+                    .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
+                    .exchange();
+            if (allowed)
+                response.expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath(path.equals(list) ? "$.steps[0].id" : "$.step.id")
+                        .isEqualTo(step.toString());
+            else response.expectStatus().isNotFound().expectBody(Void.class);
+        }
+        try {
+            TrialToolCalls.asAdmin(course, account);
+            Map<String, Object> all = Map.of("reviewId", trial.toString());
+            Map<String, Object> one = Map.of("reviewId", trial.toString(), "stepId", step.toString());
+            if (allowed) {
+                assertThat(calls.call("list_review_steps", all)
+                                .path("steps")
+                                .path(0)
+                                .path("id")
+                                .asString())
+                        .isEqualTo(step.toString());
+                assertThat(calls.call("get_review_step", one)
+                                .path("step")
+                                .path("id")
+                                .asString())
+                        .isEqualTo(step.toString());
+            } else {
+                assertThatThrownBy(() -> calls.call("list_review_steps", all))
+                        .isInstanceOf(EntityNotFoundException.class);
+                assertThatThrownBy(() -> calls.call("get_review_step", one))
+                        .isInstanceOf(EntityNotFoundException.class);
+            }
+        } finally {
+            TrialToolCalls.clear();
+        }
+    }
+
+    @Test
+    void shouldKeepSavedTrialsOutOfReviewHistoryEvenAfterDetachment(
+            @Autowired List<McpTool> tools, @Autowired ReviewRepository reviews) {
+        var saved = saved(submit(student, team, null));
+        var comparison = compared(comparing(saved), UUID.randomUUID());
+        var trial = firstReview(comparison);
+        assertThat(reviews.findActiveIds(workspace())).contains(trial);
+        assertThat(reviews.findReadableActiveIds(workspace(), TeamReaders.parameter(Set.of(team)), requester()))
+                .doesNotContain(trial);
+        completed(read(trial));
+        var calls = new TrialToolCalls(tools, mapper);
+        long other = admin();
+        join(team, other);
+        assertTrialHidden(trial, other, calls);
+        readTrial(trial, ReviewIntegrationData.memberToken(course))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        owner.update("""
+            UPDATE calibration_capture SET captured_at=now()-interval '2 hours',expires_at=now()-interval '1 minute'
+            WHERE workspace_id=? AND account_id=?
+            """, workspace(), requester());
+        assertTrialHidden(trial, requester(), calls);
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertDetached(comparison);
+        assertTrialHidden(trial, requester(), calls);
+        long version =
+                Objects.requireNonNull(course.practice().getCurrentVersion().getId());
+        var tried = Objects.requireNonNull(
+                practiceTrials.tried(workspace(), Set.of(version), requester()).get(version));
+        assertThat(tried.state()).isEqualTo(PracticeTrialState.ANSWERED);
+        assertThat(tried.ownTrialId()).isNull();
+    }
+
+    private void assertTrialHidden(UUID trial, long account, TrialToolCalls calls) {
+        var token = "mock-jwt-member-" + account;
+        readTrial(trial, token).expectStatus().isNotFound().expectBody(Void.class);
+        try {
+            TrialToolCalls.asAdmin(course, account);
+            assertThat(calls.listed(Map.of("kind", "TRIAL"))).doesNotContain(trial.toString());
+            assertThatThrownBy(() -> calls.call("get_review", Map.of("reviewId", trial.toString())))
+                    .isInstanceOf(EntityNotFoundException.class);
+        } finally {
+            TrialToolCalls.clear();
+        }
+        String reviews = "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews";
+        http.get()
+                .uri(reviews + "?reviewId=" + trial)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content")
+                .isEmpty()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
+        for (String path : List.of(
+                "/" + trial,
+                "/" + trial + "/coverage",
+                "/" + trial + "/feedback-checks",
+                "/" + trial + "/trace",
+                "/lineage?kind=REVIEW&reviewId=" + trial)) {
+            http.get()
+                    .uri(reviews + path)
+                    .headers(h -> h.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+    }
+
+    @Test
+    void shouldPurgeComparisonsWithTheWorkspace(@Autowired PracticesWorkspacePurgeAdapter purge) {
+        var saved = saved(submit(student, team, null));
+        compared(comparing(saved), UUID.randomUUID());
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace()));
+        assertNoCase(saved.caseRef());
+        assertThat(owner.queryForList("SELECT id FROM review WHERE workspace_id=?", UUID.class, workspace()))
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDetachTrialsEvenIfErasureClearsTheRequesterFirst(
+            boolean clearFirst, @Autowired PracticesPersonDataCatalog practices) {
+        var saved = saved(submit(student, team, null));
+        var started = withOneEndedAndOneOpenTrial(saved);
+        var scope = new PersonScope(requester(), List.of(), List.of());
+        var captures = copies.contributors().stream()
+                .filter(c -> c.store().equals("calibration_capture"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        var reviews = practices.contributors().stream()
+                .filter(c -> c.store().equals("review"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ownerScope.ofJob(requester());
+            var trialRows = reviews.select(scope);
+            var caseRows = captures.select(scope);
+            if (clearFirst) reviews.erase(trialRows, scope);
+            assertThat(captures.erase(caseRows, scope)).isOne();
+            if (!clearFirst) reviews.erase(trialRows, scope);
+            assertThat(jdbc.queryForObject(
+                            """
+                    SELECT count(*) FROM review WHERE workspace_id=? AND id IN (?,?)
+                      AND saved_case_id IS NULL AND requested_by_id IS NULL
+                    """,
+                            Long.class,
+                            workspace(),
+                            firstReview(started),
+                            started.reviewIds().getLast()))
+                    .isEqualTo(2L);
+        });
+        assertBothDetachedWithReport(started);
+    }
+
+    @Test
+    void shouldTakeTheTrialLockBeforeDeletingItsCaptureWhileTheTrialEnds(@Autowired SavedCases cases) throws Exception {
+        var saved = saved(submit(student, team, null));
+        var comparison = compared(comparing(saved), UUID.randomUUID());
+        var trial = read(firstReview(comparison));
+        var ending = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, () -> completed(trial));
+        var deleting = CompletableFuture.runAsync(
+                () -> cases.delete(PersonActFixture.self(requester()), workspace(), saved.caseRef()),
+                Thread::startVirtualThread);
+        ending.commitAfter(
+                deleting,
+                () -> assertThat(ending.blockedStatements()).anyMatch(sql -> sql.contains("FOR UPDATE OF r")));
+        deleting.get(30, TimeUnit.SECONDS);
+        assertDetached(comparison);
+        assertThat(owner.queryForObject(
+                        "SELECT report IS NOT NULL FROM review WHERE workspace_id=? AND id=?",
+                        Boolean.class,
+                        workspace(),
+                        trial.id()))
+                .isTrue();
+    }
+
+    @Test
+    void shouldSkipRetentionWhileAccountErasureHoldsTheCopyFence(@Autowired PersonDataCopyFence fence)
+            throws Exception {
+        var saved = saved(submit(student, team, null));
+        var comparison = compared(comparing(saved), UUID.randomUUID());
+        owner.update("""
+            UPDATE calibration_capture SET captured_at=now()-interval '2 hours',expires_at=now()-interval '1 minute'
+            WHERE workspace_id=? AND account_id=?
+            """, workspace(), requester());
+        var captures = copies.contributors().stream()
+                .filter(c -> c.store().equals("calibration_capture"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        var scope = new PersonScope(requester(), List.of(), List.of());
+        var erasing =
+                HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, fence::holdForErasure, () -> {
+                    ownerScope.ofJob(requester());
+                    assertThat(captures.erase(captures.select(scope), scope)).isOne();
+                });
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        var sweep = CompletableFuture.runAsync(caseRetention::purge, Thread::startVirtualThread);
+        erasing.commitAfter(sweep, () -> assertThat(sweep).isDone());
+        sweep.get(30, TimeUnit.SECONDS);
+        assertDetached(comparison);
+    }
+
+    @Test
+    void shouldSerializeOwnerDeletionWithWorkspacePurge(
+            @Autowired SavedCases cases, @Autowired PracticesWorkspacePurgeAdapter purge) throws Exception {
+        var saved = saved(submit(student, team, null));
+        compared(comparing(saved), UUID.randomUUID());
+        var tx = new TransactionTemplate(transactionManager);
+        var deleting = HeldTransaction.holdIn(
+                tx, jdbc, () -> cases.delete(PersonActFixture.self(requester()), workspace(), saved.caseRef()));
+        var purging = CompletableFuture.runAsync(
+                () -> tx.executeWithoutResult(status -> {
+                    jdbc.queryForObject("SELECT id FROM workspace WHERE id=? FOR UPDATE", Long.class, workspace());
+                    purge.deleteWorkspaceData(workspace());
+                }),
+                Thread::startVirtualThread);
+        deleting.commitAfter(purging, () -> assertThat(purging).isNotDone());
+        purging.get(30, TimeUnit.SECONDS);
+        assertNoCase(saved.caseRef());
+        assertThat(owner.queryForList("SELECT id FROM review WHERE workspace_id=?", UUID.class, workspace()))
+                .isEmpty();
+    }
+
+    private String cases() {
+        return "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practice-trials/cases";
+    }
+
+    private WebTestClient.ResponseSpec casePost(String path, Object body, long adminId) {
+        return http.post()
+                .uri(cases() + path)
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private WebTestClient.ResponseSpec note(UUID caseRef, String text, long account) {
+        return http.put()
+                .uri(cases() + "/" + caseRef + "/note")
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("note", text))
+                .exchange();
+    }
+
+    private SavedCaseDTO saved(Submitted version) {
+        return Objects.requireNonNull(casePost(
+                        "",
+                        Map.of("trial", trialOf(board(version), version.versionId()), "note", "private-note"),
+                        requester())
+                .expectStatus()
+                .isCreated()
+                .expectBody(SavedCaseDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private JsonNode listed(long reader) {
+        return Objects.requireNonNull(http.get()
+                        .uri(cases())
+                        .headers(h -> h.setBearerAuth("mock-jwt-member-" + reader))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody())
+                .path("content");
+    }
+
+    private void assertNoCase(UUID id) {
+        assertThat(owner.queryForList(
+                        "SELECT id FROM calibration_capture WHERE workspace_id=? AND id=?",
+                        UUID.class,
+                        workspace(),
+                        id))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseInvalidNotesAndRemoveOne() {
+        var version = submit(student, team, null);
+        var trial = trialOf(board(version), version.versionId());
+        casePost("", Map.of("note", "missing work"), requester())
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        for (var text : List.of("x".repeat(4001), "bad\0text"))
+            casePost("", Map.of("trial", trial, "note", text), requester())
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        assertThat(listed(requester()).size()).isZero();
+        var original = saved(version);
+        assertThat(original.noteEditedAt()).isNotNull();
+        for (var text : List.of("x".repeat(4001), "bad\0text"))
+            note(original.caseRef(), text, requester())
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        var cleared = Objects.requireNonNull(note(original.caseRef(), "", requester())
+                .expectStatus()
+                .isOk()
+                .expectBody(SavedCaseDTO.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(cleared.note()).isNull();
+        assertThat(cleared.caseRef()).isEqualTo(original.caseRef());
+        assertThat(listed(requester()).toString()).doesNotContain("private-note");
+    }
+
+    @Test
+    void shouldLetOnlyTheOwnerReadEditAndDeleteTheCaseAndStartNoReview() {
+        var version = submit(student, team, null);
+        var first = saved(version);
+        var other = admin();
+        join(team, other);
+        assertThat(listed(other).size()).isZero();
+        note(first.caseRef(), "guess", other).expectStatus().isNotFound().expectBody(Void.class);
+        var edited = Objects.requireNonNull(note(first.caseRef(), "another-note", requester())
+                .expectStatus()
+                .isOk()
+                .expectBody(SavedCaseDTO.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(edited.caseRef()).isEqualTo(first.caseRef());
+        assertThat(edited.expiresAt()).isEqualTo(first.expiresAt());
+        assertThat(edited.noteEditedAt()).isAfter(first.noteEditedAt());
+        assertThat(listed(requester()).toString()).contains("another-note").doesNotContain("private-note");
+        assertThat(owner.queryForObject(
+                        "SELECT CAST(dependencies->>'practiceId' AS bigint) FROM calibration_capture WHERE workspace_id=? AND id=?",
+                        Long.class,
+                        workspace(),
+                        first.caseRef()))
+                .isEqualTo(course.practice().getId());
+        var files = owner.queryForList(
+                "SELECT convert_from(content,'UTF8') FROM calibration_file WHERE workspace_id=? AND capture_id=?",
+                String.class,
+                workspace(),
+                first.caseRef());
+        assertThat(files.toString()).contains(QUOTE).doesNotContain("private-note", "another-note");
+        assertThat(jdbc.queryForList("SELECT id FROM review WHERE workspace_id=?", UUID.class, workspace()))
+                .isEmpty();
+        http.delete()
+                .uri(cases() + "/" + first.caseRef())
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + other))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        http.delete()
+                .uri(cases() + "/" + first.caseRef())
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertNoCase(first.caseRef());
+        assertThat(owner.queryForList(
+                        "SELECT id FROM calibration_file WHERE workspace_id=? AND capture_id=?",
+                        UUID.class,
+                        workspace(),
+                        first.caseRef()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAWithdrawnVersionBeforeTheSweepAndThenEraseItsCase() {
+        var version = submit(student, team, null);
+        var first = saved(version);
+        var other = saved(submit(student, team, version.itemId()));
+        var comparison = compared(comparing(first), UUID.randomUUID());
+        withdraw(version);
+        assertThat(listed(requester()).toString())
+                .doesNotContain(first.caseRef().toString())
+                .contains(other.caseRef().toString());
+        note(first.caseRef(), "gone", requester()).expectStatus().isNotFound().expectBody(Void.class);
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertNoCase(first.caseRef());
+        assertDetached(comparison);
+        assertThat(listed(requester()).size()).isOne();
+    }
+
+    @Test
+    void shouldRefuseToSaveWhenTeamAccessEndsDuringCapture() throws Exception {
+        var version = submit(student, team, null);
+        var body = Map.of("trial", trialOf(board(version), version.versionId()));
+        var losing = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, () -> {
+            jdbc.queryForObject("SELECT id FROM workspace WHERE id=? FOR UPDATE", Long.class, workspace());
+            leave();
+        });
+        var pending = CompletableFuture.supplyAsync(() -> casePost("", body, requester()), Thread::startVirtualThread);
+        losing.commitAfter(pending, () -> assertThat(pending).isNotDone());
+        pending.get(30, TimeUnit.SECONDS).expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertThat(owner.queryForList(
+                        "SELECT id FROM calibration_capture WHERE workspace_id=? AND account_id=?",
+                        UUID.class,
+                        workspace(),
+                        requester()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldLoseTheSavedCaseWithTeamAccess() {
+        var first = saved(submit(student, team, null));
+        leave();
+        assertThat(listed(requester()).size()).isZero();
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertNoCase(first.caseRef());
     }
 
     @Test
@@ -1038,6 +2218,19 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         redefine("{reads,sources}", "[{\"source\":\"outline.documents\",\"need\":\"REQUIRED\"}]");
 
         refused(trialOf(board(first), null), "trial.refused.uncapturable-reads");
+    }
+
+    @Test
+    void shouldRefuseATrialOfAVersionWithAScript() {
+        var first = submit(student, team, null);
+        StoredScripts.store(
+                jdbc,
+                new TransactionTemplate(transactionManager),
+                workspace(),
+                Objects.requireNonNull(course.practice().getCurrentVersion().getId()),
+                "export default {};");
+
+        refused(trialOf(board(first), null), "trial.refused.cannot-run");
     }
 
     /** The label code names the cause; the detail is its catalog text, with the next step. No review starts. */

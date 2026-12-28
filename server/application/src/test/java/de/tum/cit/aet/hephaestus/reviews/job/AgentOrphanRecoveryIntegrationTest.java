@@ -17,11 +17,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
@@ -93,7 +96,7 @@ import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -170,6 +173,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -275,15 +279,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewService reviews;
-
-    @Autowired
-    private PiResultParser scriptReports;
-
-    @Autowired
-    private ScriptRunRepository scriptRuns;
-
-    @Autowired
-    private ReviewJobAssignments assignments;
 
     @Autowired
     private ReviewMethodVerifier methods;
@@ -1665,8 +1660,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         jobRepository,
                         terminal,
                         reviewRuns,
-                        new PracticeScriptRunRecorder(
-                                scriptReports, scriptRuns, meterRegistry, objectMapper, assignments),
                         transactionTemplate,
                         objectMapper,
                         meterRegistry,
@@ -1724,6 +1717,186 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(claimed.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
         assertThat(claimed.getAttempt()).isEqualTo(3);
         assertThat(RuntimeJobTestData.spent(jdbc, claimed)).isEqualTo(2);
+    }
+
+    @Autowired
+    private ReviewEngines engines;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndTheLostReviewOfAnotherEngineAtItsNextClaimAndKeepSealedResults(boolean sealed) throws Exception {
+        UUID id = runningJobOwnedBy("dead", Instant.now(), 0);
+        var job = jobRepository.findById(id).orElseThrow();
+        jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", job.getReviewId());
+        var result = sealed ? admitWithResult(id) : null;
+        if (sealed) jdbc.update("UPDATE review SET sealed_at=now() WHERE id=?", job.getReviewId());
+        spentBeforeItWasLost(id, 2);
+        markForSwitch();
+        assertThat(engineOf(id)).isEqualTo("before-steps");
+        expireLeasesOf("dead");
+        reaper.reap();
+        fastForwardAvailableAt(id);
+        offerToDifferentEngine(id);
+        assertEngineStop(id);
+        settle();
+        assertThat(usageCalls(id))
+                .as("each call of the lost attempt counts once")
+                .containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
+        if (result != null)
+            assertThat(practiceResultRepository.findById(result.getId())).isPresent();
+        assertThat(jdbc.queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM feedback WHERE workspace_id=? AND review_id=?)",
+                        Boolean.class,
+                        workspace.getId(),
+                        job.getReviewId()))
+                .isFalse();
+    }
+
+    @Test
+    void shouldEndAHeldReviewOfAnotherEngineAtItsFirstClaimAndSpendNoAttempt() throws Exception {
+        UUID id = queued();
+        RuntimeJobTestData.hold(jdbc, jobRepository.findById(id).orElseThrow(), AgentRunHold.BUDGET);
+        markForSwitch();
+        assertThat(jobRepository.findById(id).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        transactionTemplate.executeWithoutResult(
+                tx -> assertThat(agentRuns.releaseHolds(workspace.getId(), AgentRunHold.BUDGET))
+                        .isOne());
+        offerToDifferentEngine(id);
+        assertEngineStop(id);
+        assertThat(RuntimeJobTestData.spent(jdbc, jobRepository.findById(id).orElseThrow()))
+                .isZero();
+    }
+
+    @Test
+    void shouldNeverEndAReviewUnderAnotherWorkspacesBinding() throws Exception {
+        UUID id = queued();
+        UUID review = jobRepository.findById(id).orElseThrow().getReviewId();
+        markForSwitch();
+        var other = WorkspaceTestFixtures.saveWithSettings(
+                workspaceRepository, jdbc, TestEntities.activeWorkspace("other-engine"));
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(tx -> {
+                    context.getBean(OwnerScope.class).ofWorkspaceJob(other.getId());
+                    engines.check(workspace.getId(), review);
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Workspace owner scope");
+        assertThat(jobRepository.findById(id).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+    }
+
+    @Test
+    void shouldEndOnlyTheOpenFeedbackOfAResumedComposition() throws Exception {
+        UUID id = queued();
+        UUID review = jobRepository.findById(id).orElseThrow().getReviewId();
+        jdbc.update("UPDATE review SET status='COMPLETE', completed_at=now() WHERE id=?", review);
+        jdbc.queryForMap(
+                "SELECT * FROM public.record_review_feedback(?,?,'WORK',NULL,'OPEN',NULL,true)",
+                workspace.getId(),
+                review);
+        markForSwitch();
+        offerToDifferentEngine(id);
+        assertThat(jobRepository.findById(id).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        transactionTemplate.executeWithoutResult(tx -> {
+            context.getBean(OwnerScope.class).ofWorkspaceJob(workspace.getId());
+            assertThat(jdbc.queryForObject("""
+                SELECT r.status || '/' || f.state || '/' || f.reason FROM review r
+                JOIN review_feedback f ON f.workspace_id=r.workspace_id AND f.review_id=r.id
+                WHERE r.workspace_id=? AND r.id=? AND f.audience='WORK'
+                """, String.class, workspace.getId(), review))
+                    .isEqualTo("COMPLETE/SILENT/NOT_WRITTEN");
+        });
+    }
+
+    @Test
+    void shouldPinEveryPracticeOnTheFirstClaimAndGoOnAfterARequeue() {
+        UUID id = queued();
+        assertThat(engineOf(id)).isNull();
+        claimForReal(id);
+        String build = ReviewEngineBuild.CURRENT.digest();
+        assertThat(engineOf(id)).isEqualTo(build);
+        assertThat(jdbc.queryForList("""
+                SELECT p.method->>'engineBuild' FROM review_practice p JOIN review_job j
+                    ON j.workspace_id=p.workspace_id AND j.review_id=p.review_id
+                WHERE j.id=? AND j.workspace_id=?
+                """, String.class, id, workspace.getId())).containsExactly(build);
+        assertThat(drain(id)).isTrue();
+        claimForReal(id);
+        assertThat(engineOf(id)).isEqualTo(build);
+    }
+
+    @Test
+    void shouldDeferTheClaimOfAnotherEnginesReviewWhileAnErasureHoldsTheCopyFence() throws Exception {
+        UUID id = queued();
+        markForSwitch();
+        try (var pool = Executors.newSingleThreadExecutor();
+                var erasure = context.getBean(PersonDataCopyFence.class).erase()) {
+            assertThat(erasure.jdbc()).isNotNull();
+            pool.submit(() -> offerToDifferentEngine(id)).get(5, TimeUnit.SECONDS);
+            assertThat(jdbc.queryForObject("""
+                SELECT state='QUEUED' AND deferred_until < clock_timestamp()+interval '10 seconds'
+                FROM agent_run WHERE id=?
+                """, Boolean.class, runOf(id))).isTrue();
+        }
+    }
+
+    private UUID queued() {
+        return jobWithRun("queued", null, 0, null, ReviewJobStatus.QUEUED, ReviewOrigin.REQUEST);
+    }
+
+    private void offerToDifferentEngine(UUID id) {
+        String subject = requireNonNull(
+                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, runOf(id)));
+        var claims = reviewClaims();
+        transactionTemplate.executeWithoutResult(tx -> {
+            var lease = agentRuns
+                    .claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW))
+                    .orElseThrow();
+            assertThat(claims.claimLeased(lease.fence())).isEmpty();
+        });
+    }
+
+    @Test
+    void shouldCancelOnlyTheWaitingJobWhenAReviewAlreadyFinishedOneJob() throws Exception {
+        UUID waiting = queued();
+        var job = jobRepository.findById(waiting).orElseThrow();
+        UUID run = RuntimeJobTestData.insertRun(
+                JdbcClient.create(jdbc), workspace.getId(), job.getReviewId(), "COMPLETED", 0);
+        UUID done = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, status, processing_status,
+                    trace_id, input, config_snapshot, submitted_at, completed_at)
+                SELECT ?, review_id, workspace_id, ?, 0, 'COMPLETED', 'DONE', ?, input, config_snapshot, now(), now()
+                FROM review_job WHERE id=?
+                """, done, run, done.toString().replace("-", ""), waiting);
+        markForSwitch();
+        offerToDifferentEngine(waiting);
+        assertEngineStop(waiting);
+        assertThat(jobRepository.findById(done).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+    }
+
+    private void markForSwitch() throws Exception {
+        String mark = PracticeMigrationFixture.statement("-feat-review-engine-build.xml", 2)
+                .strip();
+        jdbc.update(mark.substring(0, mark.length() - 1) + " AND r.workspace_id=?", workspace.getId());
+    }
+
+    private @Nullable String engineOf(UUID job) {
+        return jdbc.queryForObject(
+                "SELECT engine_build FROM review WHERE id=? AND workspace_id=?",
+                String.class,
+                jobRepository.findById(job).orElseThrow().getReviewId(),
+                workspace.getId());
+    }
+
+    private void assertEngineStop(UUID id) {
+        var job = jobRepository.findById(id).orElseThrow();
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(RuntimeJobTestData.runState(jdbc, job)).isEqualTo("ENDED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT status || '/' || stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace.getId(),
+                        job.getReviewId()))
+                .isEqualTo("CANCELLED/ENGINE_CHANGED");
     }
 
     /** The job is as the previous release leaves it when its servers stop: that release writes no number on it. */

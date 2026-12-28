@@ -308,7 +308,6 @@ public final class ScriptedGitHub {
                     }
                     ObjectNode copy = json.valueToTree(review.fields());
                     copy.put("__typename", "PullRequestReview");
-                    copy.put("bodyHTML", "<p>" + review.body() + "</p>");
                     copy.putNull("editor");
                     copy.putObject("pullRequest").put("id", review.parent());
                     nodes.add(copy);

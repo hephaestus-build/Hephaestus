@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "Link the change to the issue it implements",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-change",
+			"kind": "READ",
+			"label": "Reading the change"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"links-the-change-to-its-issue": {
+			"itemKind": "scm.pull_request",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

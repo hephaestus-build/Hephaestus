@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { PracticeChange } from "./PracticeChange";
 
-import type { PracticeProposal, PracticeVersion, Trial } from "@/api/types.gen";
+import type {
+	PracticeDefinitionOptions,
+	PracticeProposal,
+	PracticeVersion,
+	Trial,
+} from "@/api/types.gen";
 import {
 	FIELD_ORDER,
 	definitionDifferences,
@@ -35,6 +40,7 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
+import { WorkspacePracticeWorkflow, type WorkflowSetup } from "./WorkspacePracticeWorkflow";
 
 type TrialState = PanelState<{
 	trial: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
@@ -42,18 +48,18 @@ type TrialState = PanelState<{
 
 export interface WorkspacePracticeProposalsProps {
 	state: PanelState<{ proposals: PracticeProposal[] }>;
+	definitionOptions?: PracticeDefinitionOptions;
 	selected?: PracticeProposal;
 	versions: Readonly<Record<string, Pick<PracticeVersion, "definition" | "number"> | undefined>>;
 	/** Your own trial that gave an answer. Without one, another admin ran the trial. */
 	result?: TrialState;
-	/** A proposal is being put in use. */
-	pending: boolean;
+	workflow: PanelState<WorkflowSetup>;
 	/** A proposal is being dismissed. */
 	dismissing: boolean;
 	/** A draft is being deleted. */
 	deleting: boolean;
 	onSelect: (proposal: PracticeProposal | undefined) => void;
-	onPublish: (proposal: PracticeProposal) => void;
+
 	/** Takes a proposal for a practice in use out of the list. */
 	onDismiss: (proposal: PracticeProposal) => void;
 	/** Deletes a draft for good, with its trials. The admin confirmed it. */
@@ -81,7 +87,13 @@ function publication(draft: boolean, older: boolean) {
 	};
 }
 
-function TrialResult({ result }: { result?: TrialState }) {
+export function TrialResult({
+	result,
+	title = "Your latest trial",
+}: {
+	result?: TrialState;
+	title?: string;
+}) {
 	if (!result) {
 		return <p>Trial complete. Another admin ran it, so you cannot see the outcome.</p>;
 	}
@@ -110,7 +122,7 @@ function TrialResult({ result }: { result?: TrialState }) {
 	return (
 		<div data-agent-hidden="">
 			<p className="font-medium">
-				Your latest trial · {outcomeLabel(outcome.outcome, outcome.problems.length)}
+				{title} · {outcomeLabel(outcome.outcome, outcome.problems.length)}
 			</p>
 			<p className="whitespace-pre-wrap">{outcome.summary}</p>
 			<NotReadNote notRead={outcome.notRead ?? null} />
@@ -120,20 +132,22 @@ function TrialResult({ result }: { result?: TrialState }) {
 
 /** Compare a saved practice with the active version. A trial result belongs to the admin who ran it. */
 export function WorkspacePracticeProposals({
+	definitionOptions,
 	state,
 	selected,
 	versions,
 	result,
-	pending,
+	workflow,
 	dismissing,
 	deleting,
 	onSelect,
-	onPublish,
+
 	onDismiss,
 	onDelete,
 	deletedFocusId,
 }: WorkspacePracticeProposalsProps) {
 	const [confirming, setConfirming] = useState<PracticeProposal | null>(null);
+	const pending = workflow.status === "ready" && workflow.pending;
 	const keepFocusOnPage = useFocusOnLeave(deletedFocusId);
 	if (state.status === "loading") {
 		return <Skeleton className="h-16 w-full" />;
@@ -160,13 +174,16 @@ export function WorkspacePracticeProposals({
 	}
 	const row = (proposal: PracticeProposal, older: boolean) => {
 		const current = versions[proposal.expectedVersionId]?.definition;
+		const itemType = definitionOptions?.itemTypes.find((option) => option.kind === proposal.kind);
 		const open = proposal.versionId === selected?.versionId;
 		const draft = proposal.state === "DRAFT";
 		const { label, warning } = publication(draft, older);
 		const trialState = definitionFor(PRACTICE_TRIAL_STATE_DEFS, proposal.trialState);
 		const number = formatNumber(proposal.versionNumber);
 		const fields =
-			open && current ? definitionDifferences(current, proposal.definition) : FIELD_ORDER;
+			open && current
+				? definitionDifferences(current, proposal.definition)
+				: FIELD_ORDER.filter((field) => field !== "SCRIPT" || proposal.definition.script !== null);
 		return (
 			<Collapsible
 				key={proposal.versionId}
@@ -199,6 +216,7 @@ export function WorkspacePracticeProposals({
 									{fields.map((field) => {
 										const saved = (
 											<PracticeDefinitionFieldValue
+												itemType={itemType}
 												field={field}
 												definition={proposal.definition}
 											/>
@@ -212,7 +230,11 @@ export function WorkspacePracticeProposals({
 													{
 														label: "Current",
 														value: (
-															<PracticeDefinitionFieldValue field={field} definition={current} />
+															<PracticeDefinitionFieldValue
+																itemType={itemType}
+																field={field}
+																definition={current}
+															/>
 														),
 													},
 													{ label: "Saved", value: saved },
@@ -240,15 +262,18 @@ export function WorkspacePracticeProposals({
 										? warning
 										: "Reload Practice setup to compare this version with the current one."}
 								</p>
+								{(draft || current) && (
+									<WorkspacePracticeWorkflow
+										reviewOnly
+										key={proposal.versionId}
+										state={
+											workflow.status === "ready"
+												? { ...workflow, pending: pending || dismissing || deleting }
+												: workflow
+										}
+									/>
+								)}
 								<div className="flex flex-wrap gap-2">
-									<Button
-										pending={pending}
-										disabled={dismissing || deleting || (!draft && !current)}
-										data-agent-confirm={`Put version ${number} of ${proposal.slug} in use`}
-										onClick={() => onPublish(proposal)}
-									>
-										{pending ? "Saving…" : "Put in use"}
-									</Button>
 									{draft ? (
 										<Button
 											ref={keepFocusOnPage}

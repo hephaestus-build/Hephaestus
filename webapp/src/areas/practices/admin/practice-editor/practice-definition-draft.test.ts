@@ -17,7 +17,7 @@ import {
 	type PracticeDefinitionDraft,
 } from "./practice-definition-draft";
 
-const reveals = { revealTechnical: vi.fn(), revealGuide: vi.fn(), revealScript: vi.fn() };
+const reveals = { revealTechnical: vi.fn(), revealGuide: vi.fn() };
 
 function draft(overrides: Partial<PracticeDefinitionDraft> = {}): PracticeDefinitionDraft {
 	return { ...draftOf(practiceValueOf()), ...overrides };
@@ -44,7 +44,6 @@ describe("definitionOfDraft", () => {
 				humanReason: null,
 				limits: [{ code: "RUNTIME_NOT_OBSERVED", description: "Runtime not observed.\n" }],
 			},
-			script: "export default 1;\n",
 			criteria: "Each change states its purpose.\n",
 			guidance: {
 				...practiceValueOf().definition.guidance,
@@ -56,17 +55,9 @@ describe("definitionOfDraft", () => {
 		).toStrictEqual({ ...loaded.definition, lineNotes: !loaded.definition.lineNotes });
 	});
 
-	it("saves a blank script as the built-in review", () => {
-		expect(saved(draft({ script: "  \n" })).definition.script).toBeNull();
-		expect(saved(draft({ script: "export default 1;" })).definition.script).toBe(
-			"export default 1;",
-		);
-	});
-
-	it("keeps the reads, script, scan and limits when people review the practice", () => {
+	it("keeps the reads, scan and limits when people review the practice", () => {
 		const value = saved(
 			draft({
-				script: "export default 1;",
 				scan: mockScan,
 				reviewedBy: {
 					by: "PEOPLE",
@@ -79,7 +70,6 @@ describe("definitionOfDraft", () => {
 		).definition;
 
 		expect(value.reads.sources).not.toStrictEqual([]);
-		expect(value.script).toBe("export default 1;");
 		expect(value.scan).toStrictEqual(mockScan);
 		expect(value.reviewedBy).toStrictEqual({
 			by: "PEOPLE",
@@ -153,17 +143,16 @@ describe("questions", () => {
 
 describe("keptUnused", () => {
 	it("names nothing while Hephaestus reviews the practice", () => {
-		expect(keptUnused(draft({ script: "export default 1;" }))).toStrictEqual([]);
+		expect(keptUnused(draft({}))).toStrictEqual([]);
 	});
 
 	it("names what the practice keeps, unused, while Nobody reviews it", () => {
 		const value = draft({
-			script: "export default 1;",
 			scan: mockScan,
 		});
 		expect(
 			keptUnused({ ...value, reviewedBy: { ...value.reviewedBy, by: "NOBODY" } }),
-		).toStrictEqual(["the read sources", "the practice script", "the repository review settings"]);
+		).toStrictEqual(["the read sources", "the repository review settings"]);
 	});
 });
 

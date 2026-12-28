@@ -14,9 +14,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { REVIEW_PRACTICE_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
 import type { TeamAnchor, TeamMentorMessageData, TeamCitation } from "./team-place-entries";
-import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
+import {
+	EVIDENCE_GONE,
+	type SelectedTeamReview,
+	type TeamThreadData,
+	threadTitle,
+} from "./team-threads";
 import { TeamCitations } from "./TeamCitations";
 import { TeamMentorMessage } from "./TeamMentorMessage";
 import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
@@ -49,7 +57,7 @@ export type ProjectObservationsState =
 export type ProjectDiscussionState = PanelState<{ entries: readonly TeamMentorMessageData[] }>;
 
 export type ProjectReviewState = PanelState<{
-	review: TeamThreadData;
+	review: SelectedTeamReview;
 	observations: ProjectObservationsState;
 	discussion: ProjectDiscussionState;
 	/** Opens which parts of the work this review covered. */
@@ -65,11 +73,13 @@ export const problemAnchorId = (problemId: string) => `problem-${problemId}`;
 
 export interface ProjectReviewPageProps {
 	state: ProjectReviewState;
+	/** The last read of the review or of the list failed, so the page shows an earlier one. */
+	stale?: boolean;
 	/** Opens one cited place in the version that the review read, such as a router `Link`. */
 	anchorLink: (anchor: TeamAnchor) => ReactElement;
 	/** Withdraws the reviewed version. Shown only while the version's content is. */
 	withdraw?: ReactElement;
-	/** The team project's sealed reviews. */
+	/** The team project's reviews. */
 	reviews: TeamThreadListState;
 	/** Opens one review, such as a router `Link`. */
 	reviewLink: (thread: TeamThreadData) => ReactElement;
@@ -77,9 +87,10 @@ export interface ProjectReviewPageProps {
 	teamLink: ReactElement;
 }
 
-/** One sealed review of a team's work and its observations, with the team's other reviews beside it. */
+/** One review of a team's work and its observations, with the team's other reviews beside it. */
 export function ProjectReviewPage({
 	state,
+	stale = false,
 	withdraw,
 	reviews,
 	reviewLink,
@@ -95,7 +106,9 @@ export function ProjectReviewPage({
 				title={ready ? threadTitle(state.review) : "Project review"}
 				headingId={REVIEW_HEADING_ID}
 				description={
-					ready && (
+					ready &&
+					state.review.contentState !== "OPEN" &&
+					state.review.contentState !== "ENDED" && (
 						<span className="flex flex-wrap gap-x-4 gap-y-1">
 							<span>
 								Reviewed <RelativeTime value={state.review.sealedAt} />
@@ -110,6 +123,7 @@ export function ProjectReviewPage({
 			/>
 			<div className="grid grid-cols-1 items-start gap-6 @4xl/review:grid-cols-[minmax(0,1fr)_16rem] @4xl/review:gap-8">
 				<div className="flex min-w-0 flex-col gap-6">
+					{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}
 					<ReviewBody state={state} {...body} />
 				</div>
 				<nav aria-label="Project reviews" className="min-w-0 space-y-3">
@@ -145,7 +159,30 @@ function ReviewBody({ state, anchorLink }: Pick<ProjectReviewPageProps, "state" 
 			/>
 		);
 	}
-	if (state.review.contentState !== "SHOWN") {
+	const { review } = state;
+	if (review.contentState === "ENDED") {
+		return <p role="status">The review ended. There are no observations to show.</p>;
+	}
+	if (review.contentState === "OPEN") {
+		const progress =
+			review.status === "QUEUED" ? "The review is waiting to start." : "The review is running.";
+		return (
+			<>
+				<p role="status">
+					{review.live?.stopping === true ? "Hephaestus is stopping the review." : progress}
+				</p>
+				<ul className="divide-y">
+					{review.live?.practices.map((practice) => (
+						<li key={practice.slug} className="flex flex-wrap items-center gap-2 py-3">
+							<h2 className="font-medium">{practice.name}</h2>
+							<StatusBadge def={definitionFor(REVIEW_PRACTICE_STATUS_DEFS, practice.status)} />
+						</li>
+					))}
+				</ul>
+			</>
+		);
+	}
+	if (review.contentState !== "SHOWN") {
 		return (
 			<Alert>
 				<AlertDescription>
@@ -243,9 +280,7 @@ function Observations({
 		}
 		case "ready": {
 			if (state.observations.length === 0) {
-				return (
-					<p className="text-sm text-muted-foreground">This review recorded no observations.</p>
-				);
+				return <p className="text-sm text-muted-foreground">There are no observations to show.</p>;
 			}
 			return (
 				<ul className="flex flex-col gap-4">

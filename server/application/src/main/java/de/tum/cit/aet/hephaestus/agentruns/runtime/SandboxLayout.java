@@ -76,6 +76,15 @@ public final class SandboxLayout {
     public static final String PRACTICES_PREFIX = INPUTS_PREFIX + "practices/";
 
     /**
+     * Workspace-relative prefix of the runs of workflow packages. {@code <n>/} holds the files of one package and
+     * {@link #WORKFLOW_RUN_FILENAME}; {@code <n>} is the place of the run in the list that the review stored.
+     */
+    public static final String WORKFLOWS_PREFIX = INPUTS_PREFIX + "workflows/";
+
+    /** What the host needs to start a run. No package can hold a file of this name. */
+    public static final String WORKFLOW_RUN_FILENAME = "run.json";
+
+    /**
      * Workspace-relative prefix for the writable scratch region (ADR 0020). Everything the agent +
      * practice script write during a run lives here; the sandbox makes this subtree writable by the
      * container uid while {@link #INPUTS_PREFIX} stays read-only. Never collected back into SQL.
@@ -86,15 +95,9 @@ public final class SandboxLayout {
 
     /**
      * Workspace-relative prefix of the per-practice inputs: for every assigned practice {@code <slug>.inputs.json}, its
-     * frozen scope and standard; {@code <slug>.ts} only for a practice that holds its own script. {@code lib/contract.ts}
-     * owns their shape.
+     * frozen scope and standard. {@code lib/contract.ts} owns their shape.
      */
     public static final String PRACTICE_SCRIPT_PRACTICES_PREFIX = PRACTICE_SCRIPT_PREFIX + "practices/";
-
-    /** Whether a staged path is a practice's program. A built-in practice stages its inputs and no program. */
-    public static boolean isPracticeProgram(String path) {
-        return path.startsWith(PRACTICE_SCRIPT_PRACTICES_PREFIX) && path.endsWith(".ts");
-    }
 
     public static final String PRACTICE_SCRIPT_LIBRARY_LINK = PRACTICE_SCRIPT_PREFIX + "lib";
 
@@ -180,7 +183,8 @@ public final class SandboxLayout {
     /**
      * Exit code emitted by the Pi runner when it reached no practice and every model call it made went
      * unanswered. Nothing about the reviewed work was measured, so there is nothing to record and
-     * nothing a second attempt would repeat — the work is requeued, like an unreachable server.
+     * nothing a second attempt would repeat — the work is requeued, like an unreachable server. The runner also emits it
+     * when the gateway refused a step and no practice has a result, also after answered calls.
      */
     public static final int EXIT_PROVIDER_UNREACHABLE = 76;
 

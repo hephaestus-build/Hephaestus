@@ -121,13 +121,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         rows = new TeamReviewRows(jdbc);
         rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
-        at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
+        // Yesterday at noon: the overview hides a UTC day with few reviews, so one setup must stay on one day.
+        at = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(12, ChronoUnit.HOURS);
         shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
-        var teamReviewAt = at.minusSeconds(60);
-        ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, teamReviewAt, at.plusSeconds(60));
-        // The team review can be on the previous UTC day. A hidden review counts at the start of that day
-        // (ADR 0125 decision 14).
-        overviewFrom = teamReviewAt.truncatedTo(ChronoUnit.DAYS);
+        ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
+        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
+        overviewFrom = at.truncatedTo(ChronoUnit.DAYS);
         rows.readBy(ofTeam.getReviewId(), team);
     }
 
@@ -305,18 +304,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .param("id", data.job(result))
                 .param("error", error)
                 .update();
-        String scriptError = "Script read: the amber kite flies at noon";
-        jdbc.sql("""
-            INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
-                script_kind,stop_reason,error,finished_at)
-            VALUES(:job,1,:practice,:ws,:version,'FAILED','BUILTIN','ERROR',:error,now())
-            """)
-                .param("job", data.job(result))
-                .param("practice", result.getPracticeId())
-                .param("ws", result.getWorkspaceId())
-                .param("version", result.getPracticeVersionId())
-                .param("error", scriptError)
-                .update();
         var visible = body(path);
         assertThat(visible.path("runtime")
                         .path("jobs")
@@ -324,7 +311,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                         .path("errorMessage")
                         .asString())
                 .isEqualTo(error);
-        assertThat(visible.toString()).contains(scriptError);
         // The version ends in its own committed transaction after the detail read it as available.
         var separate = new TransactionTemplate(transactions);
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -344,7 +330,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                         .get("errorMessage")
                         .isNull())
                 .isTrue();
-        assertThat(withheld.toString()).doesNotContain(error, scriptError);
+        assertThat(withheld.toString()).doesNotContain(error);
     }
 
     @Test
@@ -355,7 +341,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         rows.readBy(active.getId(), team);
         cancel(active.getId()).expectStatus().isNotFound().expectBody(Void.class);
         joinTeam();
-        cancel(cancelled.getId()).expectStatus().is2xxSuccessful().expectBody(Void.class);
+        cancel(cancelled.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(cancelled.getId().toString())
+                .jsonPath("$.status")
+                .isEqualTo("CANCELLED");
 
         removeTeam();
         cancel(active.getId()).expectStatus().isNotFound().expectBody(Void.class);

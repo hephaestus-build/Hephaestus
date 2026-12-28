@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 public enum OmissionReason {
     SELECTION("selection"),
     TRUNCATED("truncated"),
+    NO_ACCESS("no-access"),
     UNAVAILABLE("unavailable"),
     BUDGET("budget"),
     DEADLINE("deadline"),

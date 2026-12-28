@@ -269,13 +269,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         if (!request.writeMarker().equals(provider.markers.get(ref)))
                             return CopyReadback.refused(request.copyId(), CopyReadback.Status.NOT_OWNED);
                         return new CopyReadback(
-                                request.copyId(),
-                                CopyReadback.Status.FOUND,
-                                body,
-                                body,
-                                request.anchor(),
-                                false,
-                                false);
+                                request.copyId(), CopyReadback.Status.FOUND, body, request.anchor(), false, false);
                     })
                     .toList();
         });

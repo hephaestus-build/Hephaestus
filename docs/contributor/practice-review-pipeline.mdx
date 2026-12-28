@@ -313,7 +313,7 @@ A version with no event review, or a review of another item kind, also waits for
 
 A review whose run ended without a reason of its own takes its reason from its withheld practices.
 When Hephaestus withheld each of them on purpose, the review was not ready.
-On purpose means a selection reason (role, bot or scope), a readiness reason, a capture fit reason, `REPLACED`, `SOURCES_MOVED`, or an admission policy reason (`WORKSPACE_INACTIVE` or `OUTSIDE_REVIEW_SCOPE`).
+On purpose means a selection reason (role, bot, scope or model purpose), a readiness reason, a capture fit reason, `REPLACED`, `SOURCES_MOVED`, or an admission policy reason (`WORKSPACE_INACTIVE` or `OUTSIDE_REVIEW_SCOPE`).
 `NOT_RUN` is not on purpose: the review's execution did not finish.
 `ReviewWithholdings` holds that set.
 
@@ -327,6 +327,7 @@ The event is withheld with `BOT_REVIEWER`, `BOT_AUTHOR` or `OUT_OF_REVIEW_SCOPE`
 A later event selects again. It does not carry these practices.
 
 A practice that the run left open, or one that a run or admission withheld for a fault, gives `EXECUTION_INCOMPLETE`, which points to the runtime.
+When the deadline alone stopped the practices of the run, the review ends with `DEADLINE` instead.
 Measured practices do not change the reason.
 
 A person's request selects every practice, with no such removal.
@@ -399,6 +400,43 @@ Explicit `about=null` permits a developerless result.
 All scan assignments are developerless.
 Backfills record evidence without delivering feedback.
 The [review glossary](./practice-review-glossary.mdx#origins) owns origin names.
+
+### Model purposes
+
+A practice names the purposes for which it needs a model, zero or more.
+`PracticeModelPurpose` lists the names that the server knows. Today that is `review-agent`, the model of the agent that reviews the work.
+The manifest of a workflow package lists the purposes of each of its practices.
+For a practice without a package, the server uses `review-agent`.
+
+Item reviews, scans and trials use the package that the practice version names.
+The runner opens no session for a practice whose package does not list `review-agent`.
+
+The frozen method of a practice holds only the models that its purposes need.
+A practice that names no purpose has a method without models.
+If all assigned practices name no purpose, the measurement uses no model and takes no place in a model pool.
+A spent AI budget prevents an item review only if at least one selected practice needs a model.
+The composition run checks the budget before it uses a model.
+A trial checks the model and budget requirements of the version that it tries, even for a draft.
+
+A repository scan of programs that name no model purpose needs no model or monthly AI budget.
+The request still specifies a cost limit. The scan reserves nothing against it.
+If any selected practice needs a model, the scan requires a ready model and a monthly budget.
+The estimate and call limit for each file count only the practices that need a model.
+If the model becomes unavailable between files, the scan stops with a partial report.
+
+A scheduled batch pauses as a whole if the review model is unavailable or the workspace has spent its AI budget.
+
+For programs in an item review, the job keeps the available review model for feedback only.
+If the job has no such model, the seal keeps the results. The composition run withholds feedback that needs that model.
+The review shows `NO_MODEL` for that feedback. A later model assignment cannot change the decision.
+A change of that model does not stop the reuse of a result of a practice without models.
+
+The gateway refuses a model call that names a practice without models.
+For a measurement that uses no model, the gateway also refuses calls that name no practice.
+
+A name that the server does not know withholds only that practice, with `MODEL_PURPOSE_UNKNOWN`.
+In a scan, each file of that practice is withheld with the same reason. If the practice has files, the scan ends as `PARTIAL`.
+If this reason withholds every selected practice, no review starts. The request is refused, and an event is withheld with `NO_ACTIVE_PRACTICE`.
 
 ### Scheduled reviews and backfills
 
@@ -504,7 +542,7 @@ The [operations guide](/admin/practice-review-operations) owns queue timing and 
 
 ### A model for the people of a review
 
-Admission freezes one review model for the people that the review is about.
+When a review uses a model, admission freezes one review model for the people that the review is about.
 The workspace kind decides what limits that model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 
 - In a team workspace, a review is the institution's work.
@@ -526,11 +564,11 @@ Admission tells two stops apart.
 
 The workspace has no ready review model:
 
-- Admission refuses with `MODEL_UNAVAILABLE` before the pin of the item, for each origin.
-  The pin of a document or a thread already reads the AI choice of the people who wrote it.
-  Thus, the refusal also comes before the limits and the budget.
-- A request answers 503, a batch pauses, and an event waits.
-  The answer is thus the same for each AI choice.
+- If every practice in use needs a model, admission refuses the item review before the pin with `MODEL_UNAVAILABLE`.
+- Otherwise, the planner selects the practices for the item review.
+  If one can run without a model, the planner withholds only those that need the missing model.
+- For a repository scan, the planner refuses the request if any selected practice needs the missing model.
+- If all eligible practices need a model, a request answers 503, a batch pauses, and an event waits.
 - A retry can pass when an admin fixes the binding.
 
 The AI choice of a person keeps every ready review model from the work.
@@ -572,8 +610,8 @@ Capture usually stops such work first, with `CONSENT_WITHHELD`.
 A person under erasure who still reaches the planner gives `MODEL_UNAVAILABLE`.
 The claim then cancels the job with the erasure reason.
 
-Each attempt checks the choice of the person who wrote the work again, before it captures the work.
-It asks about the model of the attempt.
+Before capture, each attempt checks the writer’s current choice for the model of the attempt.
+If the job has no feedback model, the attempt checks the writer’s current choice against the workspace’s review model assignments.
 If the choice refuses that model, each open practice is withheld with `CONSENT_WITHHELD`.
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
@@ -610,8 +648,8 @@ A staff read replaces it with a reason that also has other causes:
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
 | A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage, item traces and `get_review` in AI clients |
-| The script error of a personal review | No error | Reviews and review detail |
-| The start and finish times of a script run in a personal review | Neither time | Reviews and review detail |
+| The usage and the jobs of a personal review: its calls, tokens, attempts, their times, exit codes and errors | No usage and no jobs. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
+| The steps of a personal review | None of them. Which steps ran can show that the review found something | The steps of a review, over HTTP and MCP (`ReviewRunDetails`) |
 | `MEMBER_AI_DECLINED` of an event from an earlier release | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
 | `ITEM_NOT_VISIBLE` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
@@ -620,7 +658,19 @@ A staff read replaces it with a reason that also has other causes:
 
 The facts of a document or a Slack thread come from the stored work. They do not change with a person's AI choice.
 
-A trial is no personal review. The admin who started it reads each refusal and each script error.
+A trial is no personal review. The admin who started it reads each refusal.
+
+The person whose work a personal review reads can follow its steps on My reviews (`ReviewStepsService.ofOwnReview`).
+The answer has only the steps of practices that this page shows the person.
+A practice in feedback mode Off or a withheld practice has no steps there.
+When the review ended, a practice that is done has no steps if its result is not shown to the person.
+A failed practice keeps its steps, because the page shows the practice with its cause.
+
+A step outside the rounds of the practices is there only if every practice of its run has its steps there.
+Its status, reason or time can come from any of these practices.
+
+A step that serves several practices names none of them. The person cannot open the contents of a step.
+An admin who is also the person reads these steps only there. The route for staff still gives none.
 
 A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
@@ -816,6 +866,7 @@ A new attempt uses the current copy again only when each of these is true (`Kept
 - The sources of every practice that the capture decided on are current. The check syncs them first.
   This includes a practice that already ended, because the copy holds its sources too.
   A scan compares no source: it checks its item as the capture read it.
+  A trial on a saved case compares no source, because the case can be older than the work. Each attempt first checks that the trial may still read the case (`SavedTrialInputs`).
 
 If one is false, all open practices start again on a new copy.
 A practice that has its result, or that the capture proved not to apply, keeps its own copy.
@@ -1200,7 +1251,7 @@ A practice that a partial capture cannot support declares that source `COMPLETE`
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
 Its `criterionQuote` names the words of the criteria that the problem rests on.
 Admission does not compare it with the criteria.
-A practice that asks questions names the question that was not answered yes this way ([Practice script runner](./practice-script-runner.mdx#ask-a-practices-questions)).
+A practice that asks questions names the question that was not answered yes this way ([Workflow runner](./practice-script-runner.mdx#ask-a-practices-questions)).
 
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
@@ -1298,7 +1349,7 @@ A missing domain verifier cannot authorize a version-dependent claim.
 This keeps provider and diff meaning outside core admission.
 
 The [product outcome contract](./practice-feedback-language.mdx#observation-outcomes) owns outcome meanings.
-The [script runner](./practice-script-runner.mdx) owns strict candidate fields and limits.
+The [workflow runner](./practice-script-runner.mdx) owns strict candidate fields and limits.
 The [data model](./practice-feedback-schema.mdx) owns current-result identity and ordering.
 
 ### Read a stored result
@@ -1373,7 +1424,6 @@ A secret without a known form stays visible, for example a plain password in a q
 `ReviewOutputService` first checks the quotes of a candidate against the work.
 Then it masks the words that it keeps, and the message of a refusal that it stores.
 Staging masks the answers that a trial keeps, and `CompositionToolTrace` masks the arguments and the outcome of a tool call.
-`PracticeScriptRunRecorder` masks the error of a failed practice script.
 Words that an earlier release stored stay as they are.
 
 The stored quote stays exact, because it is compared with the work, and the composer reads it.
@@ -1622,7 +1672,6 @@ A member who joins while the seal runs does not change its answer.
 A trial composes nothing, and neither does a seal whose producer is not `LEGACY`.
 Such a job ends on the terminal path that a trial takes, and settlement runs as usual.
 A claim of such a job after a lost lease completes it before any model, budget or composition check.
-A repair resumes only a `LEGACY` composition of a review that no seal pinned to another producer.
 A composition package for another producer is refused.
 The seal keeps no staged history of earlier results for such a job, and its answer carries no private read.
 
@@ -1873,6 +1922,8 @@ Two codes of the row of the work are easy to confuse:
 
 - `NOT_WRITTEN`: Hephaestus failed to write it, or a rule refused the text. Only this code counts as a failure, in `practice_feedback_settled_total`.
 - `NO_FEEDBACK`: Hephaestus wrote no feedback. The review had nothing to say, or a setting kept the feedback back. The result can also name no linked author, or the cause is private.
+  This code also applies when the run finished and sealed its results but some or all practices have no result.
+  The review page shows the reason for each missing result.
   A refusal at the delivery gate has this code too.
   There, the mentor cannot tell a failure from a private cause.
 
@@ -1975,7 +2026,6 @@ A continuation after a lost lease uses the same cutoff. A charged retry takes a 
 A response transaction can start before the cutoff and commit after the plan's first read.
 If the database wrote the response before the cutoff, a later read can see it. This window is normally milliseconds.
 If the developer answers during composition, that plan can send the point once more, within the copy deadline on the work.
-A later repair or recomposition uses a new cutoff.
 
 The review receipt retains every quiet decision and its prior-advice witnesses, including reviews that also raise feedback.
 A practice-page card addresses one practice and retains its title, body and next step until the canonical renderer runs.
@@ -2041,7 +2091,7 @@ The first write clears `expires_at` in the transaction that starts it.
 After that, the send settles as before, however long it takes.
 A refusal of the provider clears the action's write fence but sets no new deadline.
 So readback still settles a write that may have landed, and a package that started still sends its other writes.
-A send that a person starts has no deadline: a repair, a retry, a restore or a recheck.
+A send that a person starts has no deadline: a retry, a restore or a recheck.
 
 The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
 The copies' write fence runs inside the action's write fence.
@@ -2186,7 +2236,7 @@ If composition withheld it, the card reads that row, which has its own ID.
 Of several such rows, the newest with a reason in `FeedbackStopReason.SHOWN_TO_PERSON` comes first.
 A `REPLACED` row is not the card's row when it has no posted copy:
 
-- A repair that edited a posted copy replaces it, so the card reads the newest edit.
+- An edit by an earlier release replaces the posted copy, so the card reads the newest edit.
   A correction of the same review replaces the copy only when each comment shows the new words.
   Until then, the card reads the copy that it corrects: `POSTED`, with the links to all its comments.
 - A newer send of the same work and person replaces a copy before its first write.
@@ -2247,7 +2297,6 @@ The card then says `NONE`.
 One copy on the work states the feedback of every practice of the review.
 
 A `STAGED` card shows the deadline that its send stored, and only until the first write.
-The send of a repair has no deadline.
 A copy whose notes say everything has no summary in its words.
 
 The card takes no command.
@@ -2354,7 +2403,7 @@ Without a filter it can keep the plan of a query, but not of a query with a list
 Of the native reads, it exempts only those in the classes that it names.
 They read practices only through results or scan memberships, or delete a purged workspace's practices.
 
-A version that `PracticeVersionService.propose` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It never becomes current. The version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.
+A version that `PracticeVersionService.propose` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It becomes current only through `PracticeChanges.use`, after its publication. Until then, the version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.
 Activation starts a draft in feedback mode Off. Deleting a draft deletes its trials first: they are all that refer to it.
 
 ### Trial runs
@@ -2368,10 +2417,13 @@ It passes the checks of a requested review, except the checks for delivery.
 A trial whose practice the plan would withhold is refused with that reason, and nothing is recorded.
 A trial can try a draft practice, or a proposed version of a practice in use. `ReviewGate.trial` loads that one practice by its id and checks the version's definition.
 
-At most `hephaestus.practices.trials.max-active` trials of one workspace are queued or running.
+At most `hephaestus.practices.trials.max-active` trials of one workspace run at once. The others wait in the queue, and the claim decides (`TrialStarts`).
+A trial that must wait keeps no sandbox, so it blocks no model pool.
+While access to its saved case is paused, a queued trial waits. It ends when access is still paused 15 minutes after its request (`SavedTrialInputs`).
+
 A trial keeps one run subject for each review, because the subject also keys the sandbox: two trials never share a sandbox.
 A trial holds nothing of the work's own reviews. An event or a request on the same work runs beside it, and the next event review ignores the trial's memberships.
-A practice script sees a trial as origin `REQUEST`, so the script runs as it would in production.
+A workflow program sees a trial as origin `REQUEST`, so it runs as it would in production.
 
 Capture, the runner and admission run unchanged.
 Admission keeps an accepted candidate in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
@@ -2412,7 +2464,7 @@ A tick advances at most 20 scans. A scan whose tool the provider paused does not
 A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
 A scan that fails later in the tick does not stop the other scans either.
 
-For the same practice, reuse requires the same review digest and model method.
+For the same practice, reuse requires the same review digest, workflow package and model method.
 Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key). It does not require the same model method.
 After a change of the method, a scan still matches its problems, but it reports no problem as **Absent**.
 It matches them only when the listing of the earlier review was complete and has not expired.
@@ -2422,7 +2474,7 @@ If you change only the delivery settings, the digest and the key stay the same.
 Hephaestus can reuse the result and keep the problem history.
 The result keeps its original practice version.
 
-The practices module gives the keys (`PracticeMeanings`) and the versions with the same digest (`ReviewDigests`).
+The practices module gives the keys (`PracticeMeanings`) and the versions with the same digest and workflow package (`ReviewDigests`).
 The reviews module compares them and does not read `practice_version`.
 
 Reuse requires the same composed file version, which includes the assigned blob and declared context inventory.

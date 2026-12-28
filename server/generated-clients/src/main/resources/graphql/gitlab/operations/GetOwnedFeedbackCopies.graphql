@@ -13,7 +13,7 @@ query GetOwnedFeedbackCopies($fullPath: ID!, $iid: String!, $last: Int!, $before
 fragment OwnedFeedbackNotes on NoteConnection {
     pageInfo { hasPreviousPage startCursor }
     nodes {
-        id body bodyHtml updatedAt
+        id body updatedAt
         system internal
         author { id }
         lastEditedBy { id }

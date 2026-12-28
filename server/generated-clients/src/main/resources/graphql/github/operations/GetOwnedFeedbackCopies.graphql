@@ -4,12 +4,12 @@ query GetOwnedFeedbackCopies($ids: [ID!]!) {
         __typename
         id
         ... on IssueComment {
-            body bodyHTML viewerDidAuthor editor { login }
+            body viewerDidAuthor editor { login }
             issue { id }
             commentPullRequest: pullRequest { id }
         }
         ... on PullRequestReview {
-            body bodyHTML viewerDidAuthor editor { login }
+            body viewerDidAuthor editor { login }
             state
             pullRequest { id }
         }
@@ -18,7 +18,7 @@ query GetOwnedFeedbackCopies($ids: [ID!]!) {
             isResolved isOutdated subjectType
             path line startLine originalLine originalStartLine diffSide startDiffSide
             comments(first: 2) { totalCount nodes {
-                id body bodyHTML viewerDidAuthor editor { login }
+                id body viewerDidAuthor editor { login }
             } }
         }
     }

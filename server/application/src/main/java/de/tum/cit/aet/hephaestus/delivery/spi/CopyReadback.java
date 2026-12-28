@@ -9,7 +9,6 @@ public record CopyReadback(
         UUID copyId,
         Status status,
         @Nullable String body,
-        @Nullable String renderedBody,
         @Nullable CommentAnchor anchor,
         boolean resolved,
         boolean outdated) {
@@ -32,11 +31,11 @@ public record CopyReadback(
     public CopyReadback {
         Objects.requireNonNull(copyId);
         Objects.requireNonNull(status);
-        if (status.confirmed() && (body == null || renderedBody == null))
-            throw new IllegalArgumentException("A readback needs the provider's text and rendering");
+        if (status.confirmed() && body == null)
+            throw new IllegalArgumentException("A readback needs the provider's text");
         if (status == Status.MOVED_BY_PROVIDER && (anchor == null || !anchor.ranged()))
             throw new IllegalArgumentException("A moved note needs its posted range");
-        if (!status.confirmed() && (body != null || renderedBody != null || anchor != null))
+        if (!status.confirmed() && (body != null || anchor != null))
             throw new IllegalArgumentException("An unverified copy supplies no content");
     }
 
@@ -45,6 +44,6 @@ public record CopyReadback(
     }
 
     public static CopyReadback refused(UUID copyId, Status status) {
-        return new CopyReadback(copyId, status, null, null, null, false, false);
+        return new CopyReadback(copyId, status, null, null, false, false);
     }
 }

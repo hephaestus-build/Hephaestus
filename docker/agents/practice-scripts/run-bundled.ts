@@ -1,6 +1,9 @@
-import { globSync } from "node:fs";
-// This harness validates pinned evidence and script input without making model calls.
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+// This harness validates pinned evidence and the input of a review without making model calls.
+import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -9,43 +12,48 @@ import {
 	parseCandidate,
 	parseReviewOptions,
 	practiceInputsSchema,
+	REASONS,
 	type Candidate,
 	type ReviewOptions,
 } from "./lib/core/contract.ts";
 import { EvidenceReader, noReceipts, type EvidenceSources } from "./lib/core/evidence-reader.ts";
+import type { ProgramJob, ReadRequest } from "./lib/core/ipc.ts";
 import { isJsonObject } from "./lib/core/json.ts";
 import { resolveLeads } from "./lib/core/leads.ts";
-import {
-	isPracticeScriptDefinition,
-	type PracticeScriptDefinition,
-} from "./lib/core/practice-script.ts";
-import { programContext } from "./lib/core/program-context.ts";
-import { guardScriptImports } from "./lib/core/script-imports.ts";
-import { stagePracticeScripts } from "./stage.ts";
+import { UnratedError, z } from "./lib/core/practice-script.ts";
+import type { ProgramPort } from "./lib/core/program-context.ts";
+import { publicEntries } from "./lib/core/script-imports.ts";
+import { forkedProgram } from "./lib/core/script-run.ts";
+import { runWorkflow } from "./lib/core/workflow-host.ts";
 
-guardScriptImports();
-const practiceRoot = path.resolve(
+/** What the host does for a package of this harness. */
+interface HarnessPort extends ProgramPort {
+	review: (options: ReviewOptions) => Promise<Candidate>;
+}
+
+const entries = publicEntries();
+registerHooks({
+	resolve: (specifier, context, nextResolve) =>
+		nextResolve(entries.get(specifier) ?? specifier, context),
+});
+const packages = path.resolve(
 	import.meta.dirname,
-	"../../../server/application/src/main/resources/practices",
+	"../../../server/application/src/main/resources/workflows/bundled",
 );
-const scripts = new Map(
-	globSync(["*/*/script.ts", "scripts/*.ts"], { cwd: practiceRoot }).map(
-		(file) =>
-			[
-				path.basename(file) === "script.ts"
-					? path.basename(path.dirname(file))
-					: path.basename(file, ".ts"),
-				path.join(practiceRoot, file),
-			] as const,
-	),
-);
-export const scriptSlugs = [...scripts.keys()].toSorted();
-export function scriptPath(slug: string) {
-	const file = scripts.get(slug);
-	if (file === undefined) {
-		throw new Error(`Missing practice script: ${slug}`);
-	}
-	return file;
+export const packageSlugs = readdirSync(packages).toSorted();
+
+const manifestSchema = z.object({
+	steps: z.array(z.object({ name: z.string(), kind: z.string() })),
+	practices: z.record(z.string(), z.object({ itemKind: z.string() })),
+});
+
+export async function packageFile(slug: string, name: "workflow.ts" | "workflow.json") {
+	return readFile(path.join(packages, slug, name), "utf8");
+}
+
+export async function itemKindOf(slug: string): Promise<string | undefined> {
+	const manifest = manifestSchema.parse(JSON.parse(await packageFile(slug, "workflow.json")));
+	return manifest.practices[slug]?.itemKind;
 }
 
 const ADMITTED_AT = "2026-01-01T00:00:00Z";
@@ -170,8 +178,6 @@ export const REVIEWED: Candidate = {
 export type Files = Record<string, unknown>;
 
 export interface RunInputs {
-	/** A stored practice script; absent selects the bundled resource. */
-	script?: string;
 	/**
 	 * The record of the work, which the program reads as `ctx.item`. For a pull request or an issue,
 	 * these fields go over a record that holds every required field.
@@ -190,6 +196,7 @@ export interface RunInputs {
 }
 
 export interface BundledRun {
+	reads: ReadRequest[];
 	reviews: ReviewOptions[];
 	outcome: { candidate: Candidate } | { error: unknown };
 }
@@ -224,59 +231,19 @@ function recordOf(kind: unknown, item: Record<string, unknown> | undefined): unk
 	return kind === "scm.pull_request" ? pullRequestRecord(item) : item;
 }
 
-async function load(
-	slug: string,
-	script?: string,
-): Promise<{
-	definition: PracticeScriptDefinition;
-	labels: Record<string, string>;
-	root: string;
-}> {
-	const { root, practices } = await stagePracticeScripts(
-		{ [slug]: script ?? (await readFile(scriptPath(slug), "utf8")) },
-		{},
-	);
-	const mod: unknown = await import(path.join(practices, `${slug}.ts`));
-	const exported: unknown = isJsonObject(mod) ? mod.default : undefined;
-	if (!isPracticeScriptDefinition(exported)) {
-		throw new Error(`${slug} does not export a definePracticeScript definition`);
-	}
-	const labels: unknown = isJsonObject(mod) ? mod.LABELS : undefined;
-	return {
-		definition: exported,
-		labels: isJsonObject(labels)
-			? Object.fromEntries(
-					Object.entries(labels).flatMap(([key, label]) =>
-						typeof label === "string" ? [[key, label]] : [],
-					),
-				)
-			: {},
-		root,
-	};
-}
-
-/** What a bundled program's file exports, for a test of a helper that it holds. */
+/** What the code of a bundled package exports, for a test of a helper that it holds. */
 export async function bundledExports<T>(slug: string): Promise<T> {
-	const { root, practices } = await stagePracticeScripts(
-		{ [slug]: await readFile(scriptPath(slug), "utf8") },
-		{},
-	);
-	try {
-		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The test names what a program's file exports; the test fails if it is not there.
-		return (await import(path.join(practices, `${slug}.ts`))) as T;
-	} finally {
-		await rm(root, { recursive: true, force: true });
-	}
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The test names what the code exports; the test fails if it is not there.
+	return (await import(path.join(packages, slug, "workflow.ts"))) as T;
 }
 
 /**
- * The key that a bundled program's `LABELS` export gives each lead label, so that a test names a
- * lead by its key rather than by its sentence. A label the program does not export fails the test.
+ * The key that a bundled package's `LABELS` export gives each lead label, so that a test names a
+ * lead by its key rather than by its sentence. A label the package does not export fails the test.
  */
 export async function leadKeys(slug: string): Promise<(label: string) => string> {
-	const { labels, root } = await load(slug);
-	await rm(root, { recursive: true, force: true });
-	const byLabel = new Map(Object.entries(labels).map(([key, label]) => [label, key]));
+	const { LABELS } = await bundledExports<{ LABELS: Record<string, string> }>(slug);
+	const byLabel = new Map(Object.entries(LABELS).map(([key, label]) => [label, key]));
 	return (label) => {
 		const key = byLabel.get(label);
 		if (key === undefined) {
@@ -302,11 +269,74 @@ function fixtureSource(change: DiffFile): string {
 }
 
 /**
- * Run the bundled program `slug` on validated inputs with the fake review, and return each review it
- * asked for and what it returned or threw.
+ * Run the bundled package `slug` in its own process on validated inputs with the fake review, and return each review
+ * it asked for and what it returned or threw.
  */
 export async function runBundledProgram(slug: string, inputs: RunInputs = {}): Promise<BundledRun> {
-	const { definition, root } = await load(slug, inputs.script);
+	const code = await packageFile(slug, "workflow.ts");
+	const { steps } = manifestSchema.parse(JSON.parse(await packageFile(slug, "workflow.json")));
+	const kinds = new Map(steps.map(({ name, kind }) => [name, kind]));
+	return runFixture(slug, inputs, async (job, port) => {
+		const assignment = { key: "fixture", practice: slug };
+		const { scope } = job.inputs;
+		const result = await runWorkflow(
+			{
+				code: { "workflow.ts": code },
+				assignments: [assignment],
+				kind: job.inputs.kind,
+				scope:
+					scope.kind === "SCAN"
+						? {
+								kind: "SCAN",
+								version: scope.version,
+								item: { path: scope.item.path },
+								commit: job.files?.head.commit,
+							}
+						: { kind: "ITEM", version: scope.version, baseVersion: scope.baseVersion },
+				origin: job.inputs.review.origin,
+				event: job.inputs.review.event,
+				item: job.inputs.item,
+				files: job.files,
+				deadline: job.deadline,
+			},
+			{
+				start: forkedProgram,
+				signal: new AbortController().signal,
+				log: () => undefined,
+				read: async (step, work) => {
+					assert.equal(kinds.get(step.name), "READ");
+					await work({ answer: port.read });
+				},
+				review: async (step, options) => {
+					assert.equal(kinds.get(step.name), "AGENT");
+					assert.equal(step.assignment.key, assignment.key);
+					assert.equal(step.prompt, undefined);
+					return port.review(options);
+				},
+				workflow: async () => assert.fail("Unexpected nested workflow"),
+				decide: async () => assert.fail("Unexpected code decision"),
+			},
+		);
+		const outcome = result.outcomes.get(assignment.key);
+		if (outcome?.status === "failed") {
+			const { stopReason, error } = outcome.failure;
+			const reason = REASONS.find((known) => known === stopReason);
+			throw reason === undefined
+				? new Error(`${stopReason}: ${error}`)
+				: new UnratedError(reason, error);
+		}
+		assert.equal(result.failure, undefined);
+		assert.ok(outcome?.status === "answered");
+		return outcome.candidate;
+	});
+}
+
+async function runFixture(
+	slug: string,
+	inputs: RunInputs,
+	run: (job: ProgramJob, port: HarnessPort) => Promise<unknown>,
+): Promise<BundledRun> {
+	const root = await mkdtemp(path.join(tmpdir(), "practice-workflow-"));
 	try {
 		const staged = inputs.inputs ?? requested();
 		if (!isJsonObject(staged)) {
@@ -337,49 +367,47 @@ export async function runBundledProgram(slug: string, inputs: RunInputs = {}): P
 		};
 		const reader = new EvidenceReader(sources, noReceipts());
 		const reviews: ReviewOptions[] = [];
+		const reads: ReadRequest[] = [];
 		const reviewed = inputs.reviewed ?? REVIEWED;
-		const ctx = programContext(
-			{
-				slug,
-				inputs: parsed,
-				files:
-					parsed.kind === "scm.pull_request" || parsed.kind === "scm.file"
-						? {
-								head: { commit: COMMIT },
-								change:
-									change === null
-										? null
-										: { base: "b".repeat(40), head: COMMIT, files: new Map(change) },
-							}
-						: null,
-				now: ADMITTED_AT,
-				deadline: Date.now() + 60_000,
+		const job: ProgramJob = {
+			inputs: parsed,
+			files:
+				parsed.kind === "scm.pull_request" || parsed.kind === "scm.file"
+					? {
+							head: { commit: COMMIT },
+							change:
+								change === null
+									? null
+									: { base: "b".repeat(40), head: COMMIT, files: new Map(change) },
+						}
+					: null,
+			deadline: Date.now() + 60_000,
+		};
+		const port: HarnessPort = {
+			read: async (request) => {
+				reads.push(request);
+				return reader.answer(request);
 			},
-			{
-				read: async (request) => reader.answer(request),
-				review: async (options) => {
-					const checked = parseReviewOptions(options);
-					if ("error" in checked) {
-						throw new Error(checked.error);
-					}
-					await resolveLeads(checked.options.leads ?? [], sources);
-					reviews.push(checked.options);
-					return reviewed;
-				},
-				log: () => undefined,
-				abortSignal: new AbortController().signal,
+			review: async (options) => {
+				const checked = parseReviewOptions(options);
+				if ("error" in checked) {
+					throw new Error(checked.error);
+				}
+				await resolveLeads(checked.options.leads ?? [], sources);
+				reviews.push(checked.options);
+				return reviewed;
 			},
-		);
+		};
 		try {
-			const returned = parseCandidate(await definition.run(ctx));
+			const returned = parseCandidate(await run(job, port));
 			if (!returned.ok) {
 				throw new Error(
 					`${slug} returned no candidate: ${returned.reasonCode}: ${returned.message}`,
 				);
 			}
-			return { reviews, outcome: { candidate: returned.candidate } };
+			return { reads, reviews, outcome: { candidate: returned.candidate } };
 		} catch (error) {
-			return { reviews, outcome: { error } };
+			return { reads, reviews, outcome: { error } };
 		}
 	} finally {
 		await rm(root, { recursive: true, force: true });
@@ -387,8 +415,8 @@ export async function runBundledProgram(slug: string, inputs: RunInputs = {}): P
 }
 
 /**
- * Run the bundled program `slug` and return the input of the one review it asks for. It fails unless
- * the program asks exactly one review and returns that review's result unchanged.
+ * Run the bundled package `slug` and return the input of the one review it asks for. It fails unless
+ * the package asks exactly one review and returns that review's result unchanged.
  */
 export async function runBundled(slug: string, inputs: RunInputs = {}): Promise<ReviewOptions> {
 	const { review } = await runBundledReview(slug, inputs);
@@ -405,7 +433,7 @@ export async function runBundledReview(
 	}
 	const [review, ...more] = reviews;
 	if (review === undefined || more.length > 0) {
-		throw new Error(`${slug} asked ${reviews.length} reviews; a bundled program asks exactly one`);
+		throw new Error(`${slug} asked ${reviews.length} reviews; a bundled package asks exactly one`);
 	}
 	if (!isDeepStrictEqual(outcome.candidate, inputs.reviewed ?? REVIEWED)) {
 		throw new Error(`${slug} did not return its review's result unchanged`);

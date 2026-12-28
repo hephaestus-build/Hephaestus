@@ -51,10 +51,11 @@ export const REVIEW_READINESS_DEFS: StatusDefs<ReviewReadinessTone> = {
 		description: "Practice reviews are on, but we could not check whether a review model is ready.",
 	},
 	blocked: {
-		label: "Reviews cannot start",
+		label: "No review model is ready",
 		icon: TriangleAlertIcon,
 		badgeVariant: "warning",
-		description: "Practice reviews are on, but no review model is ready, so none can start.",
+		description:
+			"Practice reviews are on, but no review model is ready. Only practices that need no model can run.",
 	},
 	off: {
 		label: "Reviews are off",
@@ -82,7 +83,7 @@ export function reviewReadinessTone({ enabled, model }: ReviewReadinessState): R
 
 /**
  * The registry sentence, except that a running review model is named by its declared data handling:
- * one model runs every review, so the banner says which tier is in force and whose work it leaves out.
+ * the banner says which tier is in force when a practice needs a model.
  */
 export function reviewReadinessDescription(readiness: ReviewReadinessState): string {
 	const tone = reviewReadinessTone(readiness);

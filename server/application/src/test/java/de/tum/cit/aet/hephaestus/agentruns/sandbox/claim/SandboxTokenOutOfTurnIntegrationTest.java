@@ -9,12 +9,14 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentNextWaitsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
@@ -45,6 +47,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -148,6 +151,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private final CompositionClosing compositionClosing = mock(CompositionClosing.class);
     private final ComposerTranscript composerTranscript = mock(ComposerTranscript.class);
     private final ReviewSandboxRuns reviewRuns = mock(ReviewSandboxRuns.class);
+    private final Object reviewSteps = ReviewStepFixtures.steps();
     private final ConversationTurnContexts turnContexts = mock(ConversationTurnContexts.class);
     private final ConversationTurnCompletion turnCompletion = mock(ConversationTurnCompletion.class);
     private final ConversationTurns turns = mock(ConversationTurns.class);
@@ -179,8 +183,13 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 GatewayApplication.class,
                 Class.forName("de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxySecurityConfig"),
                 Class.forName("de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrors"));
+        var drain = AgentReviewDrainFixtures.started(beans);
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();
+            factory.registerSingleton(
+                    "agentNextController",
+                    new AgentNextController(
+                            sandboxes, List.of(review), drain, AgentNextWaitsFixtures.immediate(beans)));
             factory.registerSingleton("agentRunController", controller);
             factory.registerSingleton(
                     "compositionController",
@@ -188,6 +197,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                             composeKind, compositionSessions, compositionClosing, composerTranscript));
             factory.registerSingleton(
                     "reviewSandboxController", new ReviewSandboxController(reviewRuns, runs, authority));
+            factory.registerSingleton("reviewStepController", ReviewStepFixtures.controller(reviewSteps));
             factory.registerSingleton(
                     "conversationTurnController",
                     new ConversationTurnController(turnContexts, turnCompletion, turns, usage));
@@ -212,7 +222,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             factory.registerSingleton("proxyAccounting", mock(ProxyAccounting.class));
             // The server's shared buckets, which the gateway's rate limit draws from.
             factory.registerSingleton("bucketResolver", buckets);
-            factory.registerSingleton("agentReviewDrain", AgentReviewDrainFixtures.started(beans));
+            factory.registerSingleton("agentReviewDrain", drain);
             factory.registerSingleton("globalControllerAdvice", new GlobalControllerAdvice());
         });
         gateway = application.run(
@@ -349,6 +359,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
     }
 
+    private static final UUID STEP = UUID.randomUUID();
+
     /** Every run endpoint of the gateway: the method, the route below the run and its content type. */
     private static final List<String[]> RUN_ROUTES = List.of(
             new String[] {"GET", "context", "application/json"},
@@ -360,6 +372,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"GET", "runtime", "application/json"},
             new String[] {"GET", "runtime/workspace", "application/json"},
             new String[] {"POST", "runtime/result", "application/x-tar"},
+            new String[] {"POST", "steps/begin", "application/json"},
+            new String[] {"POST", "steps/" + STEP + "/finish", "application/json"},
             new String[] {"POST", "turn/link-result", "application/json"},
             new String[] {"POST", "turn/link-problem", "application/json"},
             new String[] {"POST", "turn/show-feedback", "application/json"},
@@ -399,6 +413,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 compositionClosing,
                 composerTranscript,
                 reviewRuns,
+                reviewSteps,
                 turnContexts,
                 turnCompletion,
                 turns,
@@ -444,7 +459,9 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             }
         }
 
-        assertThat(RUN_ROUTES.stream().map(route -> route[0] + " " + route[1].replace("tools/read", "tools/{name}")))
+        assertThat(RUN_ROUTES.stream()
+                        .map(route -> route[0] + " "
+                                + route[1].replace("tools/read", "tools/{name}").replace(STEP.toString(), "{stepId}")))
                 .containsExactlyInAnyOrderElementsOf(mapped);
     }
 
@@ -466,6 +483,29 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         assertThat(call("GET", sandbox, lease.runId(), lease.epoch(), "context", ""))
                 .isEqualTo(409);
         assertThat(state(lease)).isEqualTo(AgentRunState.ENDED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "old-image", "0000000000000000000000000000000000000000000000000000000000000000"})
+    void shouldRejectAnOldImageBeforeItCanLeaseOrSpendARetry(String engine) throws Exception {
+        var sandbox = sandbox();
+        var run = Objects.requireNonNull(transactions.execute(status -> runs.enqueue(
+                workspace,
+                AgentRunKind.REVIEW,
+                AgentRunBand.BATCH,
+                sandbox.live().subjectKey(),
+                null)));
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + gatewayPort + "/internal/agent/next"))
+                .header("Authorization", "Bearer " + sandbox.token())
+                .POST(HttpRequest.BodyPublishers.noBody());
+        if (!engine.isEmpty()) request.header("X-Review-Engine", engine);
+        assertThat(http.send(request.build(), HttpResponse.BodyHandlers.discarding())
+                        .statusCode())
+                .isEqualTo(410);
+        var facts = runs.facts(run).orElseThrow();
+        assertThat(facts.state()).isEqualTo(AgentRunState.QUEUED);
+        assertThat(facts.leaseEpoch()).isZero();
+        assertThat(facts.spentAttempts()).isZero();
     }
 
     @Test

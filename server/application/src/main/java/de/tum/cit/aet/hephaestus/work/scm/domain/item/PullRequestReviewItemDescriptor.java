@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
@@ -67,6 +68,7 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
                 "contracts/items/scm/pull_request_review.schema.json",
                 PullRequestContentSource.CORE,
                 ScmDiscussionSource.PULL_REQUEST,
+                Set.of(LinkedWorkItemContentSource.KIND),
                 PullRequestItemDescriptor.ORDINARY_GAPS);
     }
 

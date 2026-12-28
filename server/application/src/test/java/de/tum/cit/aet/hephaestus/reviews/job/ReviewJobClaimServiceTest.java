@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** What the claim of a queued review does with each answer to whether the review may start. */
 class ReviewJobClaimServiceTest extends BaseUnitTest {
@@ -124,6 +126,33 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         assertThat(claims.claimLeased(fence)).isEmpty();
 
         assertWaits();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldStartProgramsWithoutAPoolEvenWhenAModelIsNowAssigned(boolean feedbackModel) {
+        var frozen = feedbackModel ? job.getConfigSnapshot() : null;
+        job.setConfigSnapshot(ReviewJob.programConfig(frozen));
+        when(assignments.load(job))
+                .thenReturn(List.of(
+                        RuntimeReviewTestData.assignment(null, null, new ReviewMethod(1, "b".repeat(64), List.of()))));
+        assertThat(claims.claimLeased(fence)).isPresent();
+        verifyNoInteractions(pools, models);
+        verify(policy, never()).route(eq(job), any());
+        verifyNoInteractions(budgets);
+        assertThat(job.getConfigSnapshot().path("timeoutSeconds").asInt()).isEqualTo(10800);
+        assertThat(job.getConfigSnapshot().path("reviewSessionLimit").asInt(-1)).isZero();
+        verify(permission).askHeld(job.run());
+        assertThat(ReviewJob.withoutModel(job.getConfigSnapshot())).isTrue();
+        assertThat(ReviewJob.feedbackConfig(job.getConfigSnapshot())).isEqualTo(frozen);
+    }
+
+    @Test
+    void shouldWaitWhenTheReviewNeedsAModelAndThePoolIsFull() {
+        when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, 0));
+        assertThat(claims.claimLeased(fence)).isEmpty();
+        verify(runs).deferReviewForPool(fence);
+        verify(starts, never()).start(anyLong(), any());
     }
 
     @Test

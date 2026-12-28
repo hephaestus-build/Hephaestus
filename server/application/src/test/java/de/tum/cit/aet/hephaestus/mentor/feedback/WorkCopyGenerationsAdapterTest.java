@@ -491,8 +491,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
             assertThat(request.externalRef()).isEqualTo(nativeRef.toString());
             assertThat(request.writeMarker()).isEqualTo(provider.markers.get(nativeRef));
             String body = provider.physical.get(nativeRef);
-            return List.of(
-                    new CopyReadback(request.copyId(), CopyReadback.Status.FOUND, body, body, null, false, false));
+            return List.of(new CopyReadback(request.copyId(), CopyReadback.Status.FOUND, body, null, false, false));
         });
         var editor = new FeedbackOwnCopyEditor(
                 copies,
@@ -607,8 +606,8 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         var reader = mock(CommentCopyReader.class);
         when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
         when(reader.read(target, List.of(new CopyReadRequest(copyId, found.nativeRef(), null, oldMarker, null))))
-                .thenReturn(List.of(new CopyReadback(
-                        copyId, CopyReadback.Status.FOUND, "Lost content", "Lost content", null, false, false)));
+                .thenReturn(List.of(
+                        new CopyReadback(copyId, CopyReadback.Status.FOUND, "Lost content", null, false, false)));
         var writer = mock(SummaryCommentWriter.class);
         when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
         var handle = new SummaryReceipt(found.nativeRef(), null);
@@ -761,13 +760,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         var oldRead = new CopyReadRequest(note.getId(), nativeRef, threadRef, oldMarker, anchor);
         when(reader.read(target, List.of(oldRead)))
                 .thenReturn(List.of(new CopyReadback(
-                        note.getId(),
-                        CopyReadback.Status.FOUND,
-                        "Lost content",
-                        "Lost content",
-                        anchor,
-                        false,
-                        false)));
+                        note.getId(), CopyReadback.Status.FOUND, "Lost content", anchor, false, false)));
 
         var writer = mock(InlineCommentWriter.class);
         when(writer.kind()).thenReturn(kind);
@@ -799,7 +792,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                 note.getId(), nativeRef, threadRef, Objects.requireNonNull(updated.getWriteMarker()), anchor);
         when(reader.read(target, List.of(newRead)))
                 .thenReturn(List.of(new CopyReadback(
-                        note.getId(), CopyReadback.Status.FOUND, "New content", "New content", anchor, false, false)));
+                        note.getId(), CopyReadback.Status.FOUND, "New content", anchor, false, false)));
         due();
         sender.send(workspaceId, feedbackId);
         verify(writer).editOwn(eq(target), anyList());

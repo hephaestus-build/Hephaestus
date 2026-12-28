@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import org.jspecify.annotations.Nullable;
 
 public record CatalogAdoptionPlan(
         String slug,
         CatalogPracticeDocument document,
+        @Nullable WorkflowPackageDTO workflowPackage,
         CatalogAdoptionAvailability availability,
         CatalogGroupDisposition groupDisposition,
         @Nullable String groupSlug,
@@ -24,6 +26,7 @@ public record CatalogAdoptionPlan(
     static CatalogAdoptionPlan create(
             String slug,
             CatalogPracticeDocument document,
+            @Nullable WorkflowPackageDTO workflowPackage,
             CatalogAdoptionAvailability availability,
             CatalogGroupDisposition disposition,
             @Nullable String groupSlug,
@@ -51,6 +54,7 @@ public record CatalogAdoptionPlan(
         return new CatalogAdoptionPlan(
                 slug,
                 document,
+                workflowPackage,
                 availability,
                 disposition,
                 groupSlug,
@@ -68,6 +72,7 @@ public record CatalogAdoptionPlan(
                 slug,
                 document.kind().value(),
                 document.definition(),
+                workflowPackage,
                 availability,
                 new CatalogAdoptionGroupDTO(groupDisposition, groupSlug, groupDefinition),
                 inheritedFeedbackMode,

@@ -18,23 +18,23 @@ class RequestRoutesTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldFindTheMethodThatAnswersAndLeaveTheRequestAsItWas(String method) {
-        var request = new MockHttpServletRequest(method, "/api/workspaces/demo/sync/events");
+        var request = new MockHttpServletRequest(method, "/api/workspaces/demo/failed-events");
         request.setAttribute("kept", "value");
 
         var route = Objects.requireNonNull(ROUTES.find(request));
 
-        assertThat(route.getMethod().getName()).isEqualTo("events");
+        assertThat(route.getMethod().getName()).isEqualTo("list");
         assertThat(Collections.list(request.getAttributeNames())).containsExactly("kept");
     }
 
     @Test
     void shouldListTheMethodsOfAPathThatNoneOfThemTakes() {
-        var request = new MockHttpServletRequest("DELETE", "/api/workspaces/demo/sync/events");
+        var request = new MockHttpServletRequest("DELETE", "/api/workspaces/demo/failed-events");
 
         assertThat(ROUTES.find(request)).isNull();
         assertThat(ROUTES.onPath(request))
                 .singleElement()
-                .satisfies(route -> assertThat(route.getMethod().getName()).isEqualTo("events"));
+                .satisfies(route -> assertThat(route.getMethod().getName()).isEqualTo("list"));
     }
 
     @Test

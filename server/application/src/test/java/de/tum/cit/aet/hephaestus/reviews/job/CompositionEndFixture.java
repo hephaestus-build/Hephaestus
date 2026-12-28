@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -58,14 +60,15 @@ public final class CompositionEndFixture {
         var mapper = new JsonMapper();
         var receipts = mock(AttemptCopyReceipts.class);
         var meters = new SimpleMeterRegistry();
+        lenient().when(runs.capacity()).thenReturn(capacity);
         var reviewRuns = new ReviewRunKind(
                 jobs,
                 runs,
-                capacity,
                 properties,
                 mock(ReviewJobAssignments.class),
                 receipts,
                 reviewStart,
+                mock(ReviewEngines.class),
                 meters,
                 events,
                 mock(ReviewJobLifecycleService.class),

@@ -800,6 +800,23 @@ class CompositionClosedDestinationTest {
         }
     }
 
+    @Test
+    void shouldRetryARefusedWriteForFeedbackWithoutAModel() throws Exception {
+        var destination = FeedbackDestination.PRACTICE_PAGE;
+        var ids = List.of(UUID.randomUUID());
+        var first = FeedbackPackageFixtures.privateServer(destination, ids, Set.of(), false);
+        refuse(first, CloseRefusal.RETRYABLE);
+        assertThat(first.closing().withholdOpen(first.job, identity(first), CompositionStop.NO_MODEL))
+                .isEqualTo(CompositionStop.UNEXPECTED);
+        verify(first.compositionAdmissions, never()).markCompositionUnrecorded(any());
+
+        var next = FeedbackPackageFixtures.privateServer(destination, ids, Set.of(), false);
+        next.spent(1);
+        assertThat(next.closing().withholdOpen(next.job, identity(next), CompositionStop.NO_MODEL))
+                .isNull();
+        assertWithheld(next, Set.of(destination), FeedbackStopReason.NOT_COMPOSED);
+    }
+
     private static void refuse(ComposerReplay.Server server, CloseRefusal refusal) {
         if (refusal == CloseRefusal.LAST_ATTEMPT) server.spent(server.capacity.reviewRetries());
         var bound = refusal == CloseRefusal.CHECKS_FULL

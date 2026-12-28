@@ -187,6 +187,19 @@ export const ReviewsFailed = meta.story({
 	},
 });
 
+/** The reviews loaded once and the last read failed: each version keeps its state, with a note. */
+export const NotUpdating = meta.story({
+	args: {
+		state: { status: "ready", versions: [version(2, { kind: "NONE" }), FINISHED] },
+		stale: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Reviews are not updating/u)).toBeVisible();
+		await expect(canvas.getByText("No review requested")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /^Request review/u })).toBeVisible();
+	},
+});
+
 /** A server that is newer than this build can send a review status that this build has no words for. */
 export const UnknownReviewStatus = meta.story({
 	args: {

@@ -115,6 +115,9 @@ public class ReviewJobClaimService {
     /** The run's model pool takes no other measuring review now, so the run waits for its next pull. */
     record PoolWait(UUID runId, long poolId) implements ClaimAttempt {}
 
+    /** The trial must wait. Its hold gives the sandbox back, so it keeps no place in its model pool meanwhile. */
+    record TrialWait(AgentRunHold reason) implements ClaimAttempt {}
+
     /** The workspace or a person of the review ended it for good. The cause is what every reader may learn, or null. */
     record NotServed(ServingAnswer.@Nullable EndReason cause) implements ClaimAttempt {}
 
@@ -141,11 +144,11 @@ public class ReviewJobClaimService {
     public record ClaimResult(
             ReviewJob job,
             AgentRunFence fence,
-            FrozenRunModel model,
+            @Nullable FrozenRunModel model,
             String itemKind,
             @Nullable CompositionStop withholdOnly)
             implements ClaimAttempt {
-        ClaimResult(ReviewJob job, AgentRunFence fence, FrozenRunModel model, String itemKind) {
+        ClaimResult(ReviewJob job, AgentRunFence fence, @Nullable FrozenRunModel model, String itemKind) {
             this(job, fence, model, itemKind, null);
         }
     }
@@ -178,6 +181,7 @@ public class ReviewJobClaimService {
             return Optional.empty();
         }
         ReviewJob job = locked.get();
+        if (reviewRuns.rejectOtherEngine(job, fence)) return Optional.empty();
         var logScope = new ReviewJobLogScope(job, fence);
         try {
             ClaimAttempt claimed;
@@ -204,6 +208,10 @@ public class ReviewJobClaimService {
                     runs.deferReviewForPool(fence);
                     yield Optional.empty();
                 }
+                case TrialWait(var reason) -> {
+                    runs.requeue(fence, AgentRuns.Charge.FREE, ReviewSourceHold.TRIAL_INTERVAL, reason);
+                    yield Optional.empty();
+                }
                 case ClaimOutcome held -> {
                     switch (held) {
                         case WAITS -> runs.defer(fence, AgentRuns.Deferral.LOCKED);
@@ -211,6 +219,7 @@ public class ReviewJobClaimService {
                             runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
                         case SOURCE_HELD -> {
                             jobRepository.deleteCapturedWork(job.getWorkspaceId(), job.getId());
+                            jobRepository.clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
                             runs.requeue(fence, AgentRuns.Charge.FREE, ReviewSourceHold.INTERVAL, AgentRunHold.SOURCE);
                         }
                         case SOURCE_PAUSED ->
@@ -309,7 +318,10 @@ public class ReviewJobClaimService {
         }
 
         // The workspace is paused or closing: the review waits, and no claim takes it before the workspace is back.
-        if (may instanceof Later) return ClaimOutcome.WAITS;
+        if (may instanceof Later)
+            return ReviewSourceHold.casePaused(job, assignments)
+                    ? new TrialWait(AgentRunHold.SOURCE_PAUSED)
+                    : ClaimOutcome.WAITS;
         if (may instanceof Never never && why != Why.HIDDEN) return new NotServed(never.cause());
 
         // Before retries, budget, model and pool: a review that a newer update replaced, or that is provably obsolete,
@@ -328,7 +340,7 @@ public class ReviewJobClaimService {
 
         // Before retries, budget and model: an attempt could read no source, and a composition would withhold its
         // feedback for a refusal that passes.
-        AgentRunHold sourceHold = ReviewSourceHold.reason(job, reviewStart);
+        AgentRunHold sourceHold = ReviewSourceHold.reason(job, reviewStart, assignments);
         if (sourceHold != null)
             return sourceHold == AgentRunHold.SOURCE_PAUSED ? ClaimOutcome.SOURCE_PAUSED : ClaimOutcome.SOURCE_HELD;
 
@@ -347,12 +359,23 @@ public class ReviewJobClaimService {
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
+        // A restart between the seal and hand-off also comes here. The next claim must never pick up a
+        // model assigned since submission, even when the workspace now has one.
+        if (composing
+                && ReviewJob.withoutModel(job.getConfigSnapshot())
+                && ReviewJob.feedbackConfig(job.getConfigSnapshot()) == null)
+            return claimToWithhold(job, fence, assigned, CompositionStop.NO_MODEL);
+
         // Past the retry limit, a composition and a review with staged results withhold what is open, without a model.
         if (runs.requireFacts(job.run()).spentAttempts() > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
-        ModelRoute budgetRoute = memberAiPolicy.route(job, assigned).orElse(null);
-        LlmBudgetBlockReason blockReason = budgets.verdict(job.getWorkspaceId(), budgetRoute);
+        boolean programsOnly = !composing && ReviewJob.withoutModel(job.getConfigSnapshot());
+        if (programsOnly && !ReviewMethodVerifier.programsOnly(assigned)) return refuseUnavailableModel(job);
+        ModelRoute budgetRoute =
+                programsOnly ? null : memberAiPolicy.route(job, assigned).orElse(null);
+        LlmBudgetBlockReason blockReason =
+                programsOnly ? LlmBudgetBlockReason.NONE : budgets.verdict(job.getWorkspaceId(), budgetRoute);
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (composing || assignments.readyToSeal(job, assigned))
                 return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);
@@ -362,17 +385,18 @@ public class ReviewJobClaimService {
         // A source can become restricted during the budget check. Recheck it against the same assignments.
         // Before the job starts, refresh availability and grants. Refuse a changed binding so the queued job keeps the
         // model, behavior and price it froze at submission.
-        ModelRoute route = memberAiPolicy.route(job, assigned).orElse(null);
+        ModelRoute route =
+                programsOnly ? null : memberAiPolicy.route(job, assigned).orElse(null);
         FrozenRunModel model = route == null ? null : admitModels(job, route, assigned);
-        if (model == null)
+        if (!programsOnly && model == null)
             return composing || retained
                     ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         String itemKind = assigned.getFirst().item().kind().value();
-        JsonNode config = model.json();
+        JsonNode config = model == null ? job.getConfigSnapshot() : model.json();
         ReviewPoolAdmission.Claim pool = null;
         // An attempt without an open practice only seals, so it waits for no place in the pool.
-        if (!composing && !assignments.nothingOpen(job, assigned)) {
+        if (model != null && !composing && !assignments.nothingOpen(job, assigned)) {
             // The dispatch already held this review until its pool had room (ReviewPoolAdmission); the pool's lock
             // makes the check exact when two servers dispatched reviews of one pool at once.
             pool = poolAdmission.claim(model.target(), job, fence);
@@ -382,10 +406,10 @@ public class ReviewJobClaimService {
         // Asked again, and held until the start commits. Whatever changed since the first answer, the run goes back
         // without a spent retry, and its next claim finds and records the reason.
         if (!(permission.askHeld(job.run()) instanceof May)) return ClaimOutcome.WAITS;
+        // Two servers can dispatch trials of one workspace at once. Only here is their number exact.
+        if (assignments.trialWaits(job)) return new TrialWait(AgentRunHold.MODEL_POOL);
 
-        if (!(ResultAdmissionService.isContinuation(job)
-                ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
-                : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
+        if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
         if (pool != null) {
             admitToPool(job, pool.poolId());
             config = models.withSessionLimit(config, pool.sessionLimit());
@@ -393,7 +417,7 @@ public class ReviewJobClaimService {
             // An earlier attempt can have held a place. Preparation measures nothing without a reserved session, also
             // if a practice opens after this claim.
             job.setCallPoolId(null);
-            config = models.withSessionLimit(config, 0);
+            if (!programsOnly) config = models.withSessionLimit(config, 0);
         }
         job.start(Instant.now());
         job.setConfigSnapshot(config);
@@ -439,17 +463,16 @@ public class ReviewJobClaimService {
     private ClaimAttempt claimToWithhold(
             ReviewJob job, AgentRunFence fence, List<ReviewAssignmentSnapshot> assigned, CompositionStop cause) {
         String itemKind = assigned.getFirst().item().kind().value();
-        if (!(ResultAdmissionService.isContinuation(job)
-                ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
-                : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
+        if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
         job.start(Instant.now());
         // It holds no place in its pool. A review that still has an open practice prepares it, with a session for each.
         job.setCallPoolId(null);
-        if (!ResultAdmissionService.isContinuation(job))
+        boolean programsOnly = ReviewJob.withoutModel(job.getConfigSnapshot());
+        if (!programsOnly && !ResultAdmissionService.isContinuation(job))
             job.setConfigSnapshot(models.withSessionLimit(
                     job.getConfigSnapshot(), assignments.nothingOpen(job, assigned) ? 0 : assigned.size()));
         jobRepository.save(job);
-        return new ClaimResult(job, fence, models.read(job.getConfigSnapshot()), itemKind, cause);
+        return new ClaimResult(job, fence, programsOnly ? null : models.read(job.getConfigSnapshot()), itemKind, cause);
     }
 
     // Readmission refuses a changed tier slot, an unavailable model and one that no longer resolves to the frozen model
@@ -457,9 +480,11 @@ public class ReviewJobClaimService {
     private @Nullable FrozenRunModel admitModels(
             ReviewJob job, ModelRoute route, List<ReviewAssignmentSnapshot> assigned) {
         try {
-            var admitted = models.readmit(route, job.getConfigSnapshot()).orElse(null);
+            var frozen = ReviewJob.feedbackConfig(job.getConfigSnapshot());
+            if (frozen == null) return null;
+            var admitted = models.readmit(route, frozen).orElse(null);
             if (admitted == null) return null;
-            methods.require(assigned.getFirst().practice().method(), "review", route);
+            methods.requireReviewModel(assigned, route);
             return admitted;
         } catch (LlmModelUnavailableException | ReviewJobStateConflictException failure) {
             return null;

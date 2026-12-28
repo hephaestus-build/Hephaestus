@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ProviderOutages;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobClaimService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobTerminal;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.time.Duration;
@@ -126,7 +126,7 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
                         fence.runId(),
                         runs.facts(ref)
                                 .map(AgentRunFacts::deadline)
-                                .map(ReviewRunKind::compositionWorkDeadline)
+                                .map(PracticeReviewProperties::compositionWorkDeadline)
                                 .orElse(null)));
     }
 

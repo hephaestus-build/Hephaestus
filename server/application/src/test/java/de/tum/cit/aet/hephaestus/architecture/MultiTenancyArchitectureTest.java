@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
 import de.tum.cit.aet.hephaestus.work.project.HostCaptureDeletionController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
@@ -335,6 +336,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             AgentRunController.class,
             CompositionController.class,
             ReviewSandboxController.class,
+            ReviewStepController.class,
             ConversationTurnController.class,
             TurnContextController.class,
             // The editor host session (ADR 0175): the account's own team projects across workspaces, so the host can
@@ -678,7 +680,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // (published from ConnectionLifecycle; consumed by vendor adapters).
                                         "Activated",
                                         "Deactivated",
-                                        "SyncStateChangedEvent", // Carries workspaceId directly
                                         "RepositoryAboutToBeDeletedEvent", // Carries repositoryId → workspace via FK
                                         "ScmMirrorErasedEvent", // Carries workspaceId directly (SCM disconnect/purge
                                         // erase; derived-row listeners in practices + activity)

@@ -8,8 +8,8 @@ import java.util.Set;
  */
 public interface ReviewDigests {
     /**
-     * The versions of the practice that have the review digest of this version, itself included. Drafts and proposed
-     * versions are included. Empty for a version that the workspace lacks.
+     * The versions of the practice that have the review digest and the workflow package of this version, itself included.
+     * Drafts and proposed versions are included. Empty for a version that the workspace lacks.
      */
     Set<Long> withSameDigest(long workspaceId, long versionId);
 }

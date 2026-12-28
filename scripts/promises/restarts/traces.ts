@@ -8,7 +8,7 @@ import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, openMergeRequest, places, savedCheckIn } from "../state.ts";
+import { accountOf, listedReaders, openMergeRequest, places, savedCheckIn } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -119,6 +119,8 @@ export async function twoPeople(
 		const { text } = await owner.request("GET", `${place}/practices/items`);
 		return text.includes(titles.second) ? true : undefined;
 	});
+	// The new token ended the list of who can read the project. The stand-in answers no complete sync, which lists them again.
+	await listedReaders(workspace);
 	for (const { userId } of [base.mergeRequest, mergeRequest]) {
 		const automation = `${place}/activity/people/${userId}/automation`;
 		await owner.json("PATCH", `${automation}?treatAsAutomation=true`);

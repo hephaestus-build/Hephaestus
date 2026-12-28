@@ -103,34 +103,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "reviews.job.ReviewJobCompletionService.tick",
                             true)),
             Map.entry(
-                    "work.sync.push.SyncPushService.onSyncStateChanged",
-                    new Repair(
-                            RepairKind.POLL,
-                            "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",
-                            "work.sync.api.SyncController.getConnectionSyncStatus",
-                            false)),
-            Map.entry(
-                    "work.sync.push.SyncPushService.onStoppedRepositoriesChanged",
-                    new Repair(
-                            RepairKind.POLL,
-                            "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",
-                            "work.sync.api.SyncController.getConnectionSyncStatus",
-                            false)),
-            Map.entry(
-                    "work.sync.push.SyncPushService.onConnectionActivated",
-                    new Repair(
-                            RepairKind.POLL,
-                            "useConnectionSync refetches the committed connection status and ledgers; push only invalidates those reads.",
-                            "work.sync.api.SyncController.getConnectionSyncStatus",
-                            false)),
-            Map.entry(
-                    "work.sync.push.SyncPushService.onConnectionDeactivated",
-                    new Repair(
-                            RepairKind.POLL,
-                            "useConnectionSync refetches the committed connection status and ledgers; push only invalidates those reads.",
-                            "work.sync.api.SyncController.getConnectionSyncStatus",
-                            false)),
-            Map.entry(
                     "work.sync.activity.ConnectionActivityRecorder.onActivated",
                     new Repair(
                             RepairKind.RECONCILE,

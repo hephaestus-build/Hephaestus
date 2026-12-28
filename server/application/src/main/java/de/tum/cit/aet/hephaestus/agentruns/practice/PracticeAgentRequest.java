@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.practice;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -13,8 +12,8 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "sandbox", propagate = false)
 public record PracticeAgentRequest(
-        String apiProtocol,
-        String upstreamModelId,
+        @Nullable String apiProtocol,
+        @Nullable String upstreamModelId,
         @Nullable Integer contextWindow,
         @Nullable Integer maxOutputTokens,
         @Nullable ReasoningEffort reasoningEffort,
@@ -23,16 +22,16 @@ public record PracticeAgentRequest(
         boolean forcedToolChoice,
         int sessionLimit) {
     public PracticeAgentRequest {
-        Objects.requireNonNull(apiProtocol, "apiProtocol must not be null");
-        Objects.requireNonNull(upstreamModelId, "upstreamModelId must not be null");
+        if ((apiProtocol == null) != (upstreamModelId == null))
+            throw new IllegalArgumentException("The protocol and model must be supplied together");
         if (timeoutSeconds <= 0) {
             throw new IllegalArgumentException("timeoutSeconds must be positive, got: " + timeoutSeconds);
         }
-        if (sessionLimit <= 0) {
-            throw new IllegalArgumentException("sessionLimit must be positive, got: " + sessionLimit);
+        if (apiProtocol == null ? sessionLimit != 0 : sessionLimit <= 0) {
+            throw new IllegalArgumentException("Invalid sessionLimit for the review model: " + sessionLimit);
         }
         if (jobToken == null || jobToken.isBlank()) {
-            throw new IllegalArgumentException("jobToken is required — every sandbox talks to the LLM proxy");
+            throw new IllegalArgumentException("The sandbox needs a job token");
         }
     }
 

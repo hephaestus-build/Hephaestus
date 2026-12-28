@@ -3,12 +3,15 @@ package de.tum.cit.aet.hephaestus.practices.catalog.adoption;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 public record CatalogPracticePreviewDTO(
         String slug,
         String kind,
         PracticeDefinition definition,
+        @Nullable WorkflowPackageDTO workflowPackage,
         CatalogAdoptionAvailability availability,
         CatalogAdoptionGroupDTO group,
 

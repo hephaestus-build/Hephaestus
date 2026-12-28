@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.catalog.dto.AcceptPracticeReleaseRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.AcceptCatalogPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupUpdateDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeDTO;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.MovePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.ReorderRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
@@ -33,6 +34,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -61,6 +63,70 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     CatalogEntryRepository entries;
+
+    @Test
+    @WithAdminUser
+    void shouldBindAnInstancePreviewToThePackageAndLeaveWorkspaceDetailsOut() {
+        persistUser("admin");
+        var offer = catalog.effectiveCatalog().installablePractices().stream()
+                .filter(row -> row.effective().workflow() == null
+                        && row.effective().definition().scan() == null)
+                .findFirst()
+                .orElseThrow();
+        var document = offer.effective();
+        var files = DefinitionTestFixtures.workflowFiles(
+                "Private check.", document.kind().value());
+        var request = new CatalogPracticeUpdateDTO(
+                document.kind().value(),
+                document.groupSlug(),
+                DefinitionTestFixtures.authoring(document.definition()),
+                offer.position(),
+                new FolderWorkflow("review", "names-issue", files),
+                false);
+        var url = "/admin/practice-catalog/practices/" + offer.slug();
+        var preview = client.post()
+                .uri(url + "/preview")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.eligibleWorkspaceCount")
+                .isNumber()
+                .jsonPath("$.packageChanges.after.key")
+                .isEqualTo("review")
+                .jsonPath("$.workflow.files")
+                .doesNotExist()
+                .jsonPath("$.workspaces")
+                .doesNotExist()
+                .returnResult();
+        assertThat(catalog.practice(offer.slug()).effective().workflow()).isNull();
+        client.put()
+                .uri(url)
+                .headers(TestAuthUtils.withCurrentUser())
+                .header("If-Match", EntityTagPrecondition.format(offer.etag()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+        client.put()
+                .uri(url)
+                .headers(TestAuthUtils.withCurrentUser())
+                .header(
+                        "If-Match",
+                        Objects.requireNonNull(preview.getResponseHeaders().getETag()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(catalog.practice(offer.slug()).effective().workflow()).isEqualTo(request.workflow());
+    }
 
     @Test
     @WithAdminUser
@@ -272,6 +338,19 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRefuseInstanceCatalogWritesForAMember() {
         persistUser("mentor");
         client.post()
+                .uri("/admin/practice-catalog/practices/any/preview")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CatalogPracticeUpdateDTO(
+                        "scm.pull_request",
+                        null,
+                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
+                        null))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        client.post()
                 .uri("/admin/practice-catalog/practices")
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -303,6 +382,14 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                         "bad--slug",
                         new CatalogPracticeUpdateDTO(
                                 "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), null)),
+                new CatalogPracticeInputDTO(
+                        "with-a-script",
+                        new CatalogPracticeUpdateDTO(
+                                "scm.pull_request",
+                                null,
+                                DefinitionTestFixtures.authoring(
+                                        DefinitionTestFixtures.withScript(definition, "export default {};")),
+                                null)),
                 new CatalogPracticeInputDTO(
                         "invalid-position",
                         new CatalogPracticeUpdateDTO(
@@ -343,6 +430,59 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .expectBody(Void.class);
     }
 
+    /** The proposed package replaces the script, whichever value of the script field the admin keeps. */
+    @ParameterizedTest
+    @EnumSource(PracticeReleaseChoice.class)
+    @WithAdminUser
+    void shouldRequireThePackageChoiceWhenTheCatalogReplacesAScript(PracticeReleaseChoice script) {
+        persistUser("admin");
+        var source = catalog.effectiveCatalog().practices().stream()
+                .filter(entry -> entry.shipped() != null && entry.shipped().workflow() != null)
+                .findFirst()
+                .orElseThrow();
+        var shipped = Objects.requireNonNull(source.shipped());
+        var folder = Objects.requireNonNull(shipped.workflow());
+        var old = new CatalogPracticeDocument(
+                shipped.kind(),
+                shipped.groupSlug(),
+                DefinitionTestFixtures.withScript(shipped.definition(), "export default () => null;"));
+        var row = new CatalogEntry(CatalogEntryType.PRACTICE, source.slug());
+        row.setKind(shipped.kind());
+        row.setDefinition(mapper.valueToTree(old.content()));
+        row.setBase(mapper.valueToTree(old));
+        entries.saveAndFlush(row);
+        var current = catalog.practiceView(catalog.practice(source.slug()));
+        assertThat(current.workflowPackage()).isNull();
+        assertThat(Objects.requireNonNull(current.shippedWorkflowPackage()).key())
+                .isEqualTo(folder.key());
+        var url = "/admin/practice-catalog/practices/" + source.slug() + "/release";
+        var tag = EntityTagPrecondition.format(current.etag());
+        var choices = Map.of(PracticeDefinitionField.SCRIPT, script);
+        client.put()
+                .uri(url)
+                .headers(TestAuthUtils.withCurrentUser())
+                .header("If-Match", tag)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("choices", choices))
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+        assertThat(catalog.practice(source.slug()).effective()).isEqualTo(old);
+        client.put()
+                .uri(url)
+                .headers(TestAuthUtils.withCurrentUser())
+                .header("If-Match", tag)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new AcceptCatalogPracticeReleaseRequestDTO(choices, PracticeReleaseChoice.OFFERED))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workflowPackage.key")
+                .isEqualTo(folder.key());
+        assertThat(catalog.practice(source.slug()).effective()).isEqualTo(shipped);
+    }
+
     @Test
     @WithAdminUser
     void shouldRejectUnknownReleaseFieldsAndAcceptOneExplicitChoice() {
@@ -378,7 +518,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .headers(TestAuthUtils.withCurrentUser())
                 .header("If-Match", EntityTagPrecondition.format(current.etag()))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("choices", Map.of("UNKNOWN", "OFFERED")))
+                .bodyValue(Map.of("choices", Map.of("UNKNOWN", "OFFERED"), "workflowChoice", "OFFERED"))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
@@ -389,8 +529,9 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .headers(TestAuthUtils.withCurrentUser())
                 .header("If-Match", EntityTagPrecondition.format(current.etag()))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AcceptPracticeReleaseRequestDTO(
-                        Map.of(PracticeDefinitionField.CRITERIA, PracticeReleaseChoice.OFFERED)))
+                .bodyValue(new AcceptCatalogPracticeReleaseRequestDTO(
+                        Map.of(PracticeDefinitionField.CRITERIA, PracticeReleaseChoice.OFFERED),
+                        PracticeReleaseChoice.OFFERED))
                 .exchange()
                 .expectStatus()
                 .isOk()

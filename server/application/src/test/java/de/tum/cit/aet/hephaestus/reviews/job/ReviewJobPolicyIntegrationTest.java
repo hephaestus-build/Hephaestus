@@ -107,6 +107,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -264,10 +265,15 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext context;
 
-    @Test
-    void shouldWithholdWithoutAModelWhenACompositionRunIsClaimedPastTheRetryLimit() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldWithholdWithoutAModelWhenACompositionRunIsClaimedPastTheRetryLimit(boolean hadModel) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var started = claimLeased(job).orElseThrow();
+        if (!hadModel) {
+            started.job().setConfigSnapshot(ReviewJob.programConfig(null));
+            jobs.saveAndFlush(started.job());
+        }
         jdbc.update(
                 "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
                 "a".repeat(64),
@@ -279,7 +285,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow()).orElseThrow();
 
-        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.RETRIES_EXHAUSTED);
+        assertThat(claimed.job().isHeldBy(claimed.fence())).isTrue();
+        assertThat(claimed.withholdOnly())
+                .isEqualTo(hadModel ? CompositionStop.RETRIES_EXHAUSTED : CompositionStop.NO_MODEL);
     }
 
     /**
@@ -417,6 +425,28 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var ended = jobs.findById(job.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         assertThat(ended.getCancellationReason()).isNull();
+    }
+
+    @Test
+    void shouldRecognizeAProgramWithoutAFeedbackModelAfterTheTimeLimitChanges() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var reviews = List.of(job.getReviewId());
+        jdbc.update("""
+            UPDATE review_job SET feedback_producer='LEGACY',
+                config_snapshot=jsonb_build_object('programsOnly', true, 'timeoutSeconds', 600, 'feedback', config_snapshot)
+            WHERE id=? AND workspace_id=?
+            """, job.getId(), job.getWorkspaceId());
+        assertThat(jobs.reviewsWithoutFeedbackModel(job.getWorkspaceId(), reviews))
+                .isEmpty();
+
+        jdbc.update(
+                "UPDATE review_job SET config_snapshot=config_snapshot - 'feedback' WHERE id=? AND workspace_id=?",
+                job.getId(),
+                job.getWorkspaceId());
+        assertThat(jobs.reviewsWithoutFeedbackModel(job.getWorkspaceId(), reviews))
+                .containsExactly(job.getReviewId());
+        assertThat(jobs.reviewsWithoutFeedbackModel(job.getWorkspaceId() + 1, reviews))
+                .isEmpty();
     }
 
     @Test
@@ -1647,15 +1677,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 terminal,
                 runKind,
                 outages(metrics, latestFailure),
-                new ReviewAttemptOutputs(
-                        jobs,
-                        terminal,
-                        reviewRuns,
-                        mock(PracticeScriptRunRecorder.class),
-                        transactions,
-                        mapper,
-                        metrics,
-                        modelUsage),
+                new ReviewAttemptOutputs(jobs, terminal, reviewRuns, transactions, mapper, metrics, modelUsage),
                 transactions,
                 mapper,
                 metrics,
@@ -1663,7 +1685,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJobClaimService claimService(ReviewJobRepository repository) {
-        return claimService(repository, (workspaceId, route) -> LlmBudgetBlockReason.NONE);
+        return claimService(repository, blockedBudgets(LlmBudgetBlockReason.NONE));
     }
 
     private ReviewJobClaimService claimService(ReviewJobRepository repository, RunModelBudgets budgets) {
@@ -2556,6 +2578,42 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
+    /** @param paused whether access to the trial's case paused, or another trial of its workspace started first */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldGiveThePoolToAnotherWorkspaceWhileATrialMustWait(boolean paused) {
+        var assignments = mock(ReviewJobAssignments.class);
+        when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        var pool = poolScenario(assignments);
+        var trial = queued(pool.selected());
+        if (paused)
+            when(assignments.caseState(trial.getWorkspaceId(), trial.getReviewId()))
+                    .thenReturn(SavedTrialInputs.State.PAUSED);
+        else when(assignments.trialWaits(any())).thenReturn(true);
+        var otherWorkspace = workspaces.saveAndFlush(TestEntities.activeWorkspace("other-pool-" + UUID.randomUUID()));
+        var other = new ReviewJob();
+        RuntimeJobTestData.initialize(other, otherWorkspace.getId());
+        other.setConfigSnapshot(trial.getConfigSnapshot());
+        jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, other));
+        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
+        var reviews = EnumSet.of(AgentRunKind.REVIEW);
+        startSandbox(trial);
+        assertThat(admission.pass(reviews).admits(due(other)))
+                .as("the trial's sandbox has the place until its claim")
+                .isFalse();
+
+        assertThat(claimLeased(trial, pool.claims())).isEmpty();
+
+        assertThat(admission.pass(reviews).admits(due(other))).isTrue();
+        var waiting = jobs.findById(trial.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(RuntimeJobTestData.hold(jdbc, waiting)).isEqualTo(paused ? "SOURCE_PAUSED" : "MODEL_POOL");
+        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
+        assertThat(agentRuns.isHeld(new AgentRunRef(waiting.getRunId(), waiting.getWorkspaceId())))
+                .as("the wait gives the sandbox back")
+                .isTrue();
+    }
+
     @Test
     void shouldOpenThePoolAgainOnceTheReaperTakesBackTheSandboxOfAFinishedClaim() {
         var pool = poolScenario();
@@ -2788,6 +2846,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var held = jobs.findById(job.getId()).orElseThrow();
         assertThat(held.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.hold(jdbc, held)).isEqualTo(AgentRunHold.BUDGET.name());
+        assertThat(jdbc.queryForObject(
+                        "SELECT engine_build FROM review WHERE id=? AND workspace_id=?",
+                        String.class,
+                        held.getReviewId(),
+                        held.getWorkspaceId()))
+                .isNull();
         assertThat(RuntimeJobTestData.spent(jdbc, held)).isZero();
 
         submitted(job, "8 days", "1 second");
@@ -2797,6 +2861,43 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.BUDGET_EXHAUSTED);
         assertThat(cancelled.getErrorMessage())
                 .isEqualTo("Cancelled. This job is more than 7 days old. " + explanation);
+    }
+
+    /** Anything that can hold the review would keep it open after its engine is gone. */
+    @Test
+    void shouldEndTheReviewOfAnotherEngineBeforeTheClaimAsksForItsPlanSourceBudgetOrPool() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        jdbc.update(
+                "UPDATE review SET engine_build='another-build' WHERE id=? AND workspace_id=?",
+                job.getReviewId(),
+                job.getWorkspaceId());
+        var budgets = mock(RunModelBudgets.class);
+        var snapshots = mock(ReviewJobAssignments.class);
+        var starts = mock(ReviewStart.class);
+        var pools = mock(LlmCallPools.class);
+        var modelAdmission = mock(RunModelAdmission.class);
+        var claims = new ReviewJobClaimService(
+                jobs,
+                policy,
+                SandboxReviewClaims.permission(context, policy, snapshots),
+                methods,
+                snapshots,
+                starts,
+                budgets,
+                modelAdmission,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                SandboxReviewClaims.poolAdmission(context, pools),
+                agentRuns,
+                reviewRuns);
+        assertThat(claimLeased(job, claims)).isEmpty();
+        assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT stop_reason FROM review WHERE id=? AND workspace_id=?",
+                        String.class,
+                        job.getReviewId(),
+                        job.getWorkspaceId()))
+                .isEqualTo("ENGINE_CHANGED");
+        verifyNoInteractions(snapshots, starts, budgets, pools, modelAdmission);
     }
 
     @Test
@@ -3112,7 +3213,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         doThrow(new ReviewJobStateConflictException(
                         "The configured model or judgment options changed after the review was pinned"))
                 .when(methods)
-                .require(any(), eq("review"), any());
+                .requireReviewModel(any(), any());
 
         assertThat(claimLeased(job)).isEmpty();
 
@@ -3126,7 +3227,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheJobQueuedWhenModelAdmissionFailsUnexpectedly() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var failure = new IllegalStateException("Unexpected programming error");
-        doThrow(failure).when(methods).require(any(), any(), any());
+        doThrow(failure).when(methods).requireReviewModel(any(), any());
         // The lease's transaction rolls back with the failure, so the run and its job wait for the next pull.
         assertThatThrownBy(() -> claimLeased(job)).isSameAs(failure);
         assertThat(jobs.findById(job.getId()))
@@ -3135,9 +3236,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(ReviewJobStatus.QUEUED, null);
     }
 
-    @Test
-    void shouldHandAnAdmittedReviewOnToItsCompositionWhenItsSandboxClaimsItsReviewRun() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldHandAnAdmittedReviewOnToItsCompositionWhenItsSandboxClaimsItsReviewRun(boolean hadModel) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        if (!hadModel) {
+            job.setConfigSnapshot(ReviewJob.programConfig(null));
+            jobs.saveAndFlush(job);
+        }
         // Attempt 0 admitted the results and lost its run before it handed them on.
         RuntimeJobTestData.passAttempt(jdbc, job);
         jdbc.update(
@@ -3158,7 +3264,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .as("a hand-on spends no attempt")
                 .isEqualTo(spent);
 
-        assertThat(claimLeased(handedOn)).isPresent();
+        var claim = claimLeased(handedOn).orElseThrow();
+        assertThat(claim.job().isHeldBy(claim.fence())).isTrue();
+        if (hadModel) assertThat(claim.withholdOnly()).isNull();
+        else {
+            assertThat(claim.withholdOnly()).isEqualTo(CompositionStop.NO_MODEL);
+            assertThat(claim.model()).isNull();
+        }
         assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
     }
 
@@ -3437,7 +3549,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var cloud = binding(DataHandlingTier.CLOUD);
         var job = queued(cloud);
         var authored = authoredBy(authorId);
-        var realPolicy = authored.policy();
 
         boolean claimed = claimLeased(job, authored.claims()).isPresent();
 
@@ -3454,8 +3565,27 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var model = ConfigSnapshot.fromJson(stored.getConfigSnapshot(), mapper).model();
         assertThat(model.modelId())
                 .isEqualTo(Objects.requireNonNull(cloud.getInstanceModel()).getId());
-        // The result admission asks about the person again, and gets the same answer.
-        assertThat(realPolicy.allowsPerson(stored, authorId)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCheckTheWritersNewInHouseChoiceEvenWithoutAFeedbackModel(boolean cloudReady) {
+        var author = new Account("Author");
+        long authorId = Objects.requireNonNull(accounts.saveAndFlush(author).getId());
+        var cloud = binding(DataHandlingTier.CLOUD);
+        var job = queued(cloud);
+        job.setConfigSnapshot(ReviewJob.programConfig(null));
+        jobs.saveAndFlush(job);
+        cloud.setEnabled(cloudReady);
+        bindings.saveAndFlush(cloud);
+        var policy = authoredBy(authorId).policy();
+        assertThat(policy.choiceExcludesModel(job, authorId)).isFalse();
+
+        author.setAiChoice(AiChoice.IN_HOUSE_ONLY);
+        author.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(author);
+
+        assertThat(policy.choiceExcludesModel(job, authorId)).isTrue();
     }
 
     /** The workspace replaces its In-house model by a cloud one while the review waits. */

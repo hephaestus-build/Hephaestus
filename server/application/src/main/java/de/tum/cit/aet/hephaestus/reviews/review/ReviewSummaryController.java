@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
@@ -53,6 +54,7 @@ public class ReviewSummaryController {
     private final ReviewService reviews;
     private final ReviewResultQueryService results;
     private final ReviewFeedbackTabCount feedback;
+    private final TrialComparisons comparisons;
 
     @RateLimitExempt(reason = "stops a review and starts none")
     @PostMapping("/{reviewId}/cancel")
@@ -60,10 +62,15 @@ public class ReviewSummaryController {
     @AuditExempt(reason = "This operation changes execution state recorded on the review, not configuration or access")
     @ApiResponse(responseCode = "200", description = "Completed")
     @ApiResponse(responseCode = "202", description = "Accepted")
+    @ApiResponse(responseCode = "204", description = "Saved trial cancellation handled", content = @Content)
     public ResponseEntity<ReviewDTO> cancelReview(WorkspaceContext context, @PathVariable UUID reviewId) {
         // A team review that the guard does not let the reader read reads as an unknown review (ADR 0167 decision 3).
-        queryService.requireShown(
+        var shown = queryService.requireShown(
                 context.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
+        if (shown.isSavedTrial()) {
+            comparisons.cancelTrial(PersonAct.fromPrincipal(), context.id(), reviewId);
+            return ResponseEntity.noContent().build();
+        }
         reviews.cancel(context.id(), reviewId);
         var review = queryService.view(context.id(), reviewId);
         return ResponseEntity.status(

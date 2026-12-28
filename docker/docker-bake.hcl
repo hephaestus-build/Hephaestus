@@ -48,7 +48,12 @@ target "image" {
   }
 }
 
+variable "REVIEW_ENGINE" {
+  default = "development"
+}
+
 target "agent" {
+  args = { REVIEW_ENGINE = REVIEW_ENGINE }
   inherits   = ["image"]
   labels = {
     "org.opencontainers.image.title" = "Hephaestus Agent - Pi"

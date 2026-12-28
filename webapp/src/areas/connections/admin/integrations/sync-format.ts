@@ -24,29 +24,6 @@ import type { FreshnessTone } from "@/components/patterns/content/RelativeTime";
 import { asDate } from "@/lib/dates";
 
 /**
- * Poll cadence for sync status/resources/jobs queries. SSE hint invalidation is the primary live
- * channel, so polling is not a co-equal partner — it is either a slow backstop or the degraded
- * substitute for a stream that is down:
- *
- * - **Healthy stream, job running →** 30s backstop. Hint delivery is at-most-once, so a dropped
- *   terminal hint would otherwise strand a "Running" job on screen forever. 30s bounds that
- *   staleness without competing with the sub-second freshness the hints already provide.
- * - **Healthy stream, idle →** no per-query interval. `useSyncEvents` refreshes the section every
- *   60s while visible, including catalogs that a connection change updates. That backstop also
- *   repairs a hint missed while the browser stream stays healthy.
- * - **`livePushUnavailable` →** polling *is* the freshness channel, so pay the full 5s/60s.
- */
-export function syncPollInterval(
-	hasActiveJob: boolean,
-	livePushUnavailable: boolean,
-): number | false {
-	if (livePushUnavailable) {
-		return hasActiveJob ? 5000 : 60_000;
-	}
-	return hasActiveJob ? 30_000 : false;
-}
-
-/**
  * Human "5 minutes ago" phrasing for a timestamp against the caller's `now`. A missing/invalid value
  * renders the {@link fallback} dash — never "now" — so an absent timestamp can't masquerade as a
  * fresh one.

@@ -8,7 +8,7 @@ export const docsLlms = llms(source, {
 	renderPage: async (page) => {
 		// The processed text keeps the `#` heading of an included file, which `dropIncludedTitle` drops from the page.
 		const text = await page.data.getText("processed");
-		return `# ${page.data.title ?? page.url}
+		return `# ${page.data.title}
 
 ${page.data.description ?? ""}
 

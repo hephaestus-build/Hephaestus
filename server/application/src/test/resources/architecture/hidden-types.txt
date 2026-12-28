@@ -244,8 +244,6 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.he
 # Reviews has no interface with reviews.agent.job.ReviewJobRepository$CompositionClaim yet.
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository$CompositionClaim x2
 
-# Reviews has no interface with reviews.agent.job.ReviewJobRepository$Resumable yet.
-
 # Reviews has no interface with reviews.practices.review.model.Review yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x17
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1

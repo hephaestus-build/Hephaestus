@@ -7,6 +7,7 @@ import {
 	gatewayConnectionFailure,
 	GatewayUnavailableError,
 	GATEWAY_RECONNECT_MS,
+	PROXY_REFUSAL_HEADER,
 	MAX_GATEWAY_RESPONSE_REPLAYS,
 	untilGatewayDecides,
 	untilGatewayTakes,
@@ -20,7 +21,12 @@ type Stream = AgentSession["agent"]["streamFunction"];
 export function waitForGateway(
 	stream: Stream,
 	workDeadline: number,
-	observer: { waiting?: () => void; unavailable?: () => void } = {},
+	observer: {
+		waiting?: () => void;
+		unavailable?: () => void;
+		/** Gets the rule by which the proxy refused the call. Answers whether that rule ends the review of the call. */
+		refused?: (rule: string) => boolean;
+	} = {},
 ): Stream {
 	return async (model, context, options) => {
 		const deadline = AbortSignal.timeout(Math.max(0, workDeadline - Date.now()));
@@ -77,6 +83,15 @@ export function waitForGateway(
 					options?.signal?.aborted !== true &&
 					(refusals > 0 || gatewayConnectionFailure(error) === "connection");
 				throw error;
+			}
+			const rule = response.status === 403 ? response.headers.get(PROXY_REFUSAL_HEADER) : null;
+			if (rule !== null && observer.refused?.(rule) === true) {
+				await response.body?.cancel();
+				// The SDK reads the text of a failure to decide on a retry, so this one says nothing that it retries.
+				return Response.json(
+					{ error: { message: "The gateway refused this call." } },
+					{ status: 403 },
+				);
 			}
 			if (response.body === null) {
 				return response;

@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
+import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -57,6 +60,21 @@ public class WorkspaceTeamSettingsService {
     @Transactional(readOnly = true)
     public Set<Long> getHiddenTeamIds(Long workspaceId) {
         return teamSettingsRepository.findHiddenTeamIdsByWorkspace(workspaceId);
+    }
+
+    /** A descendant can carry its parent's name in its provider path. */
+    @Transactional(readOnly = true)
+    public Set<Long> getExcludedTeamIds(long workspaceId, long organizationId, boolean excludeSecret) {
+        var secretTeamProviders = Arrays.stream(IdentityProviderType.values())
+                .filter(IdentityProviderType::keepsSecretTeamsFromMembers)
+                .map(Enum::name)
+                .toList();
+        return teamSettingsRepository.findExcludedTeamIds(
+                workspaceId,
+                organizationId,
+                excludeSecret,
+                secretTeamProviders,
+                CurrentScmIdentityHolder.getUserId().orElse(null));
     }
 
     /** Returns empty when the team does not exist in the workspace. */

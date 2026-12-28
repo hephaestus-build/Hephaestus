@@ -210,8 +210,7 @@ public class GitLabFeedbackCopyReader implements CommentCopyReader {
         if (!editor.isNull() && !author.equals(text(editor, "id")))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.HUMAN_EDITED);
         String body = text(note, "body");
-        String rendered = text(note, "bodyHtml");
-        if (body == null || rendered == null || body.length() > 128_000 || rendered.length() > 128_000)
+        if (body == null || body.length() > 128_000)
             throw new UnreadableCopyException("The note has no body, or one that is too long");
         if (!ScmCommentFormatter.carries(body, copy.writeMarker()))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
@@ -261,7 +260,7 @@ public class GitLabFeedbackCopyReader implements CommentCopyReader {
             anchor = anchor(position(positioned, note), cited, moved);
             if (moved) status = CopyReadback.Status.MOVED_BY_PROVIDER;
         }
-        return new CopyReadback(copy.copyId(), status, body, rendered, anchor, resolved, outdated);
+        return new CopyReadback(copy.copyId(), status, body, anchor, resolved, outdated);
     }
 
     /**

@@ -370,6 +370,17 @@ const withFeedback = (feedbackAfterReview: FeedbackAfterReview) => ({
 	}),
 });
 
+export const NoFeedbackModel = meta.story({
+	args: withFeedback({ work: "NO_MODEL", personal: "NO_MODEL" }),
+	play: async () => {
+		const panel = await settledReviewPanel();
+		await expect(panel).toHaveTextContent(
+			"Hephaestus did not write feedback because this review had no model.",
+		);
+		await expectNoPanelOverflow(panel);
+	},
+});
+
 export const PersonalFeedbackNotWritten = meta.story({
 	args: withFeedback({ work: "FEEDBACK", personal: "NOT_WRITTEN" }),
 	play: async () => {

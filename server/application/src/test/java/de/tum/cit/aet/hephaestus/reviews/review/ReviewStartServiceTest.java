@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -155,8 +157,11 @@ class ReviewStartServiceTest extends BaseUnitTest {
     }
 
     private ReviewStartService starts() {
+        var engines = mock(ReviewEngines.class);
+        lenient().when(engines.pin(any())).thenReturn(true);
         return new ReviewStartService(
                 reviews,
+                engines,
                 items,
                 mock(ItemDescriptorRegistry.class),
                 mock(ReviewOccasions.class),
@@ -164,7 +169,6 @@ class ReviewStartServiceTest extends BaseUnitTest {
                 mock(ReviewFreshness.class),
                 mock(ReviewClosure.class),
                 mock(ReviewItemRepository.class),
-                mock(ReviewPracticeRepository.class),
                 mock(WorkspaceQueries.class),
                 mock(PracticeReviewCoverageService.class));
     }

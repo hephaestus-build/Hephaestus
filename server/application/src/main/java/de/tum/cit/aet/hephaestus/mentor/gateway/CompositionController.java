@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.gateway;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -189,7 +189,7 @@ public class CompositionController {
 
     /** The deadline that this composition run's first claim set. */
     private static Instant notAfter(ResultAdmissionService.Composing composing) {
-        return ReviewRunKind.compositionWorkDeadline(
+        return PracticeReviewProperties.compositionWorkDeadline(
                 Objects.requireNonNull(composing.deadline(), "A composition run has a deadline"));
     }
 

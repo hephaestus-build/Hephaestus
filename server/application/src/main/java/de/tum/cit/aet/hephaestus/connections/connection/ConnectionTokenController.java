@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -34,7 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @Tag(name = "Connections", description = "Workspace integration connection management")
 @ApiResponse(
         responseCode = "403",
-        description = "The account is not an admin of this workspace",
+        description = "The account is not an admin of this workspace or needs a recent sign-in",
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class ConnectionTokenController {
 
@@ -42,6 +43,7 @@ public class ConnectionTokenController {
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PutMapping("/{connectionId}/token")
+    @RequiresRecentSignIn(refusal = "WORKSPACE_TOKEN_REPLACEMENT")
     @Operation(
             operationId = "replaceConnectionToken",
             summary = "Replace the token of a connection",

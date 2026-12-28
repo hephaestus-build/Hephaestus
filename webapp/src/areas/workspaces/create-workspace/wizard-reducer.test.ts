@@ -321,6 +321,39 @@ describe("wizardReducer", () => {
 			expect(newToken.selectedProjectIds).toStrictEqual([]);
 		});
 
+		it("selects a project chosen before a new sign-in once, when the new token lists it", () => {
+			const restored = wizardReducer(
+				{ ...stateAt(2), selectedGroup: sampleGroup },
+				{
+					type: "ADVANCE_TO_CONFIGURE",
+					draft: {
+						displayName: "Team",
+						workspaceSlug: "team",
+						slugManuallyEdited: true,
+						projectScope: "SELECTED",
+						selectedProjectIds: [11, 13],
+					},
+				},
+			);
+			expect(hasProjectChoice(restored)).toBe(false);
+			expect(restored.unlistedProjectIds).toStrictEqual([11, 13]);
+
+			const listed = wizardReducer(restored, { type: "PROJECTS_LISTED", projectIds: [11, 12] });
+			expect(listed.selectedProjectIds).toStrictEqual([11]);
+			expect(listed.unlistedProjectIds).toStrictEqual([13]);
+
+			// The reader removes it, and the same page comes back.
+			const removed = wizardReducer(listed, {
+				type: "SET_PROJECT_SELECTED",
+				projectId: 11,
+				selected: false,
+			});
+			expect(wizardReducer(removed, { type: "PROJECTS_LISTED", projectIds: [11, 12] })).toBe(
+				removed,
+			);
+			expect(wizardReducer(listed, { type: "GO_BACK" }).unlistedProjectIds).toStrictEqual([]);
+		});
+
 		it("takes a project list only for the current token and group", () => {
 			const state = stateAt(3, { accessToken: "glpat-now" });
 			const current = {

@@ -1333,7 +1333,6 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
                                 copy.copyId(),
                                 moved ? CopyReadback.Status.MOVED_BY_PROVIDER : CopyReadback.Status.FOUND,
                                 body + "\n" + provider.markers.get(external),
-                                "<p>Provider rendered: " + body + "</p>",
                                 copy.anchor() == null || movedTo == null ? copy.anchor() : movedTo,
                                 false,
                                 moved);

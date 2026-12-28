@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
@@ -25,18 +23,14 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.FrozenScanReport;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeScriptRunDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScriptQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -63,12 +57,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional(readOnly = true)
 public class ReviewSummaryQueryService {
     private final ReviewRepository reviews;
-    private final ReviewPracticeRepository assignments;
-    private final PracticeVersions labels;
-    private final ReviewPracticeQueries practices;
+    private final SavedTrialInputs saved;
+    private final ReviewPracticeSummaries practiceSummaries;
     private final ReviewRuntimeQuery runtime;
-    private final ReviewScriptQuery scripts;
-    private final ReviewItemRepository members;
     private final JsonMapper json;
     private final ReviewProgressService progressService;
     private final ReviewReferences pageReferences;
@@ -85,8 +76,15 @@ public class ReviewSummaryQueryService {
      * unknown, as one of another workspace.
      */
     public Review requireShown(long ws, UUID id, long accountId) {
+        var review = requireForTrialReader(ws, id, accountId);
+        if (!pageReferences.shows(ws, review)) throw new EntityNotFoundException("Review", id.toString());
+        return review;
+    }
+
+    /** A trial is private to its requester. A saved trial also needs continuing access to its case. */
+    public Review requireForTrialReader(long ws, UUID id, long accountId) {
         var review = require(ws, id);
-        if (review.isTrialOfAnother(accountId) || !pageReferences.shows(ws, review))
+        if (review.isTrialOfAnother(accountId) || (review.isSavedTrial() && !saved.available(ws, id)))
             throw new EntityNotFoundException("Review", id.toString());
         return review;
     }
@@ -189,18 +187,23 @@ public class ReviewSummaryQueryService {
         Map<UUID, ReviewSummaryDTO> summaries = new LinkedHashMap<>();
         for (var review : page) {
             var jobs = reads.jobCounts.getOrDefault(review.getId(), Map.of());
-            var rows = reads.assignmentsByReview.getOrDefault(review.getId(), List.of());
+            var assigned = reads.practices.assigned(review);
+            var rows = reads.practices.visible(review);
+            boolean progressOnly = member && !review.getStatus().isTerminal();
+            boolean totals = !progressOnly && rows.size() == assigned.size();
             var model = rows.stream()
                     .map(ReviewPractice::getMethod)
                     .filter(Objects::nonNull)
                     .flatMap(m -> m.models().stream())
-                    .filter(m -> m.slot().equals("review") && m.model() != null)
+                    .filter(m -> m.slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()) && m.model() != null)
                     .map(m -> Objects.requireNonNull(m.model()).modelId())
                     .findFirst()
                     .orElse(null);
             var eventId = review.getEventId();
             var event = eventId == null ? null : reads.refs.events().get(eventId);
-            var practices = practices(review, rows, reads);
+            var practices = progressOnly
+                    ? List.<ReviewPracticeDTO>of()
+                    : reads.practices.summaries(review, practiceId -> reads.resultCounts(review, practiceId));
             var view = reads.member;
             // On the member routes, the first check reads the versions and their titles.
             // The page references read the versions again after the counts: a version that ended in between, and whose
@@ -215,7 +218,7 @@ public class ReviewSummaryQueryService {
             boolean hidden = state == ReviewContentState.HIDDEN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             if (view != null) item = view.titled(review.getId(), item);
-            var feedback = shown
+            var feedback = shown && totals
                     ? reads.feedback.getOrDefault(review.getId(), ReviewFeedbackCountsDTO.NONE)
                     : ReviewFeedbackCountsDTO.NONE;
             summaries.put(
@@ -234,20 +237,26 @@ public class ReviewSummaryQueryService {
                             shown ? event : null,
                             hidden ? null : review.getBatchId(),
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
-                            review.getStopReason(),
+                            totals ? review.getStopReason() : null,
                             shown ? practices : List.of(),
-                            shown ? reads.resultCounts(review, null) : null,
+                            shown && totals ? reads.resultCounts(review, null) : null,
                             feedback,
                             shown ? reads.outcomes.get(review.getId()) : null,
-                            Math.toIntExact(jobs.values().stream()
-                                    .mapToLong(Long::longValue)
-                                    .sum()),
-                            Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.QUEUED, 0L)
-                                    + jobs.getOrDefault(ReviewJobStatus.RUNNING, 0L)),
+                            totals
+                                    ? Math.toIntExact(jobs.values().stream()
+                                            .mapToLong(Long::longValue)
+                                            .sum())
+                                    : 0,
+                            totals
+                                    ? Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.QUEUED, 0L)
+                                            + jobs.getOrDefault(ReviewJobStatus.RUNNING, 0L))
+                                    : 0,
                             model,
                             // How far the run got counts the review's practices: no count of content that is not
                             // available.
-                            state == ReviewContentState.UNAVAILABLE ? null : reads.progress.get(review.getId()),
+                            !totals || state == ReviewContentState.UNAVAILABLE
+                                    ? null
+                                    : reads.progress.get(review.getId()),
                             Optional.ofNullable(review.getSetupId())
                                     .map(reads.setups::get)
                                     .orElse(null),
@@ -260,7 +269,7 @@ public class ReviewSummaryQueryService {
                             // Planned and processed pairs describe the run. The rows go when the version ends.
                             state == ReviewContentState.UNAVAILABLE ? List.of() : coverage(practices),
                             // How a review differs from its baseline is a comparison of content.
-                            shown ? reads.changes.get(review.getId()) : null));
+                            shown && totals ? reads.changes.get(review.getId()) : null));
         }
         return summaries;
     }
@@ -283,14 +292,7 @@ public class ReviewSummaryQueryService {
     /** Everything a page of summaries reads, each kind of fact in one query for all of its reviews. */
     private final class SummaryReads {
         final Map<UUID, Map<ReviewJobStatus, Long>> jobCounts;
-        final Map<UUID, List<ReviewPractice>> assignmentsByReview;
-        final Map<Long, String> slugs;
-        final Map<Long, PracticeVersionFacts> versionById;
-        final Map<UUID, List<PracticeScriptRunDTO>> scriptsByReview;
-        final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> memberCounts = new HashMap<>();
-        /** The reason of each done practice whose run produced only refused candidates. */
-        final Map<UUID, Map<Long, String>> candidateRefusals;
-
+        final ReviewPracticeSummaries.Reads practices;
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
         final Map<UUID, ReviewFeedbackCountsDTO> feedback;
         final Map<UUID, FeedbackAfterReviewDTO> outcomes;
@@ -309,26 +311,7 @@ public class ReviewSummaryQueryService {
             jobCounts = runtime.jobCounts(ws, ids);
             progress = progressService.progress(
                     ws, page.stream().collect(Collectors.toMap(Review::getId, Review::getStatus)));
-            assignmentsByReview =
-                    assignments.findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(ws, ids).stream()
-                            .collect(Collectors.groupingBy(ReviewPractice::getReviewId));
-            var practiceIds = assignmentsByReview.values().stream()
-                    .flatMap(List::stream)
-                    .map(ReviewPractice::getPracticeId)
-                    .collect(Collectors.toSet());
-            slugs = labels.slugs(ws, practiceIds);
-            var versionIds = assignmentsByReview.values().stream()
-                    .flatMap(List::stream)
-                    .map(ReviewPractice::getPracticeVersionId)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-            versionById = practices.versions(ws, versionIds);
-            scriptsByReview = scripts.forReviews(ws, ids);
-            candidateRefusals = members.candidateRefusals(ws, ids, null);
-            members.practiceCounts(ws, ids)
-                    .forEach(row -> memberCounts
-                            .computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
-                            .put(row.getPracticeId(), row));
+            practices = practiceSummaries.read(ws, ids, onMemberRoutes);
             var scans = page.stream()
                     .filter(review -> review.getKind() == ReviewKind.SCAN)
                     .map(Review::getId)
@@ -436,57 +419,6 @@ public class ReviewSummaryQueryService {
                             .mapToLong(ReviewRepository.ResultCounts::getCouldNotDetermine)
                             .sum()));
         }
-    }
-
-    private static List<ReviewPracticeDTO> practices(Review review, List<ReviewPractice> rows, SummaryReads reads) {
-        var counts = reads.memberCounts.getOrDefault(review.getId(), Map.of());
-        var scriptRows = reads.scriptsByReview.getOrDefault(review.getId(), List.of());
-        var refusals = reads.candidateRefusals.getOrDefault(review.getId(), Map.of());
-        return rows.stream()
-                .map(a -> {
-                    var slug = Objects.requireNonNull(reads.slugs.get(a.getPracticeId()));
-                    var v = PracticeVersionFacts.pinned(reads.versionById, a.getPracticeId(), a.getPracticeVersionId());
-                    var itemCounts = itemCounts(review, counts.get(a.getPracticeId()));
-                    return new ReviewPracticeDTO(
-                            slug,
-                            practiceName(v),
-                            a.getPracticeVersionId() == null
-                                    ? null
-                                    : a.getPracticeVersionId().toString(),
-                            v == null ? null : v.number(),
-                            a.getStatus(),
-                            ReviewWithholdings.shownToStaff(
-                                    review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
-                            itemCounts,
-                            reads.resultCounts(review, a.getPracticeId()),
-                            scriptRows.stream()
-                                    .filter(run -> run.practiceId().equals(Long.toString(a.getPracticeId())))
-                                    .max(Comparator.comparingInt(PracticeScriptRunDTO::attempt))
-                                    // The runner writes into the error why it refused an observation.
-                                    .map(run -> review.getAudience() == ReviewAudience.PERSONAL
-                                            ? run.ofPersonalReview()
-                                            : run)
-                                    .orElse(null),
-                            a.getLevel());
-                })
-                .toList();
-    }
-
-    /** One practice's planned pairs by what became of them: a pending pair is not reviewed once the review closed. */
-    static ReviewItemCountsDTO itemCounts(Review review, ReviewItemRepository.@Nullable PracticeCounts stored) {
-        return stored == null
-                ? new ReviewItemCountsDTO(0, 0, 0, 0, 0)
-                : new ReviewItemCountsDTO(
-                        Math.toIntExact(stored.getListed()),
-                        Math.toIntExact(stored.getReviewed()),
-                        Math.toIntExact(stored.getReused()),
-                        Math.toIntExact(stored.getWithheld()),
-                        review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
-    }
-
-    /** The name of the practice version that a review pinned. */
-    static String practiceName(@Nullable PracticeVersionFacts version) {
-        return version == null || version.name() == null ? "Unknown practice version" : version.name();
     }
 
     public ItemRefDTO item(Review r) {

@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  *     a trial is operational, and any other review is personal.
  * @param audienceTeamId the team project of a {@code TEAM} audience, and of no other
  */
-@Builder
+@Builder(toBuilder = true)
 public record ReviewRequest(
         long workspaceId,
         long itemId,

@@ -10,9 +10,9 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Save a practice folder to try
+ * Save a draft of a practice
  *
- * A slug that the workspace lacks becomes a draft practice. A draft takes the folder as its next version. A practice in use keeps its current version, and the folder becomes a version beside it to try. Nobody is reviewed, and no model is called.
+ * Takes the files of a practice folder, or an edit of a version. A slug that the workspace lacks becomes a draft practice. A draft practice gets the draft as its next version. A practice in use keeps its current version, and the draft becomes a version beside it. Practices in shared get a draft with the same workflow package. Either all drafts are saved, or none. Nobody is reviewed, and no model is called. The answer has this practice first, then the shared ones in the order of the request.
  */
 export const savePracticeDraft = <ThrowOnError extends boolean = false>(
 	options: Options<SavePracticeDraftData, ThrowOnError>,

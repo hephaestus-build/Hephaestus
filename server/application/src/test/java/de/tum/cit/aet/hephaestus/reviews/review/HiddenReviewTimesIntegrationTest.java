@@ -146,11 +146,19 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(shown.get("batchId").asString()).isEqualTo(batch.toString());
     }
 
-    /** R5 and R6: the detail of a hidden review, and the times of its jobs, carry UTC days. */
+    /**
+     * R5 and R6: the detail of a hidden review, and the times of its jobs, carry UTC days. The job is on its second
+     * attempt, so it no longer has the first start, and the review still names it.
+     */
     @Test
     void shouldShowAHiddenReviewsDetailAndJobTimesAsUtcDays() {
         var job = data.job(ofTeam, HIDDEN_AT);
-        jdbc.sql("UPDATE review_job SET started_at = :started, completed_at = :completed WHERE id = :id")
+        jdbc.sql("UPDATE review SET checks = checks || jsonb_build_object('startedAt', CAST(:started AS text))"
+                        + " WHERE id = :id")
+                .param("started", HIDDEN_AT.plusSeconds(30).toString())
+                .param("id", ofTeam.getReviewId())
+                .update();
+        jdbc.sql("UPDATE review_job SET attempt = 1, started_at = :started, completed_at = :completed WHERE id = :id")
                 .param("started", Timestamp.from(HIDDEN_AT.plusSeconds(90)))
                 .param("completed", Timestamp.from(HIDDEN_AT.plusSeconds(900)))
                 .param("id", job)
@@ -164,6 +172,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var hiddenJob = hidden.path("runtime").path("jobs").get(0);
         for (var field : List.of("availableAt", "startedAt", "completedAt"))
             assertThat(time(hiddenJob, field)).as(field).isEqualTo(DAY);
+        assertThat(time(hidden.path("runtime"), "firstStartedAt")).isEqualTo(DAY);
 
         joinTeam();
         var shown = body(path);
@@ -171,6 +180,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var shownJob = shown.path("runtime").path("jobs").get(0);
         assertThat(time(shownJob, "availableAt")).isEqualTo(HIDDEN_AT);
         assertThat(time(shownJob, "startedAt")).isEqualTo(HIDDEN_AT.plusSeconds(90));
+        assertThat(time(shown.path("runtime"), "firstStartedAt")).isEqualTo(HIDDEN_AT.plusSeconds(30));
         assertThat(time(shownJob, "completedAt")).isEqualTo(HIDDEN_AT.plusSeconds(900));
     }
 
@@ -250,6 +260,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                             "stopReason",
                             "item",
                             "practices",
+                            "linkedIssueNotes",
                             "jobCount",
                             "activeJobCount");
             assertThat(answer.path("status")).isEqualTo(page.path("status"));
