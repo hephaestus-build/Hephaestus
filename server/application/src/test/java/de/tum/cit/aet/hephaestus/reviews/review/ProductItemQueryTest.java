@@ -130,7 +130,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldSayThatTheWorkIsGoneWhenASubmittedVersionEndsBetweenItsPinAndItsCapture() {
-        var item = new ItemRef(1, 2, new ItemKind("team.board"), 3L, null, null);
+        var item = new ItemRef(1, 2, new ItemKind("design.board"), 3L, null, null);
         var version = new ItemVersion(UUID.randomUUID().toString(), null);
         var pinned = new ItemSnapshot(
                 item,
@@ -138,13 +138,13 @@ class ProductItemQueryTest extends BaseUnitTest {
                 null,
                 Map.of(),
                 List.of(),
-                new ItemLabel(2, "Team board", "Team board", "board", null, null, null, null));
+                new ItemLabel(2, "Captured board", "Captured board", "board", null, null, null, null));
         when(source.supports(item)).thenReturn(true);
         when(source.pin(item, version)).thenReturn(pinned);
         when(source.capture(eq(pinned), any()))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Ended"));
 
-        assertThat(query.read(item, Set.of(new SourceKind("team.work.elements")), null, version))
+        assertThat(query.read(item, Set.of(new SourceKind("design.work.elements")), null, version))
                 .isEqualTo(new ProductItemQuery.FingerprintRead(Map.of(), "NO_CURRENT_WORK"));
     }
 

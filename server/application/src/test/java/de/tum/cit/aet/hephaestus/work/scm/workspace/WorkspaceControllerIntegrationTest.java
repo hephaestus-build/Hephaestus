@@ -826,7 +826,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "practicesEnabled",
                         "practiceReviewEventEnabled",
                         "practiceReviewRequestEnabled",
-                        "teamMentorEnabled");
+                        "boardReviewsEnabled");
     }
 
     @Test
@@ -1524,7 +1524,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(dto.practicesEnabled()).isFalse();
         assertThat(dto.practiceReviewEventEnabled()).isTrue();
         assertThat(dto.practiceReviewRequestEnabled()).isTrue();
-        assertThat(dto.teamMentorEnabled()).isFalse();
+        assertThat(dto.boardReviewsEnabled()).isFalse();
     }
 
     @Test
@@ -1551,7 +1551,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(patchResponse.practicesEnabled()).isTrue();
         assertThat(patchResponse.practiceReviewEventEnabled()).isFalse();
         assertThat(patchResponse.practiceReviewRequestEnabled()).isFalse();
-        assertThat(patchResponse.teamMentorEnabled()).isTrue();
+        assertThat(patchResponse.boardReviewsEnabled()).isTrue();
 
         WorkspaceDTO getResponse = webTestClient
                 .get()
@@ -1568,7 +1568,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(getResponse.practicesEnabled()).isTrue();
         assertThat(getResponse.practiceReviewEventEnabled()).isFalse();
         assertThat(getResponse.practiceReviewRequestEnabled()).isFalse();
-        assertThat(getResponse.teamMentorEnabled()).isTrue();
+        assertThat(getResponse.boardReviewsEnabled()).isTrue();
     }
 
     @Test
@@ -1614,7 +1614,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(afterSecond.practicesEnabled()).isTrue();
         assertThat(afterSecond.practiceReviewEventEnabled()).isFalse();
         assertThat(afterSecond.practiceReviewRequestEnabled()).isTrue();
-        assertThat(afterSecond.teamMentorEnabled()).isTrue();
+        assertThat(afterSecond.boardReviewsEnabled()).isTrue();
     }
 
     @Test

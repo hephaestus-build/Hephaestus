@@ -263,14 +263,9 @@ function RequestStep({
 			<div className="space-y-2 text-sm">
 				<h3 className="font-medium">Editor access</h3>
 				<ul className="list-disc space-y-1.5 ps-5">
-					<li>
-						See your workspaces and read your feedback, including feedback for all your teams.
-					</li>
-					<li>
-						Submit work you choose and request reviews. Only current team members can see work you
-						submit for a team.
-					</li>
-					<li>Change only work submitted through an editor.</li>
+					<li>See your workspaces and read the feedback on your boards.</li>
+					<li>Send boards you choose and ask for reviews of them.</li>
+					<li>Delete only what you sent from an editor.</li>
 				</ul>
 				<p className="text-muted-foreground">
 					To disconnect the editor, sign it out in User settings under Active sessions.

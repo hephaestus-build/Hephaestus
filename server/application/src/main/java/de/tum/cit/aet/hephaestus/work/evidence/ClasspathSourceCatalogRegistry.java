@@ -27,18 +27,17 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public final class ClasspathSourceCatalogRegistry {
-    public static final String CURRENT_VERSION_VALUE = "3.2.0";
+    public static final String CURRENT_VERSION_VALUE = "3.3.0";
     public static final SourceContractVersion CURRENT_VERSION = new SourceContractVersion(CURRENT_VERSION_VALUE);
     static final String CATALOG_RESOURCE = "contracts/source-use/" + CURRENT_VERSION_VALUE + "/catalog.json";
     static final String USE_DECISIONS_RESOURCE =
             "contracts/source-use/" + CURRENT_VERSION_VALUE + "/source-use-decisions.json";
 
     /**
-     * The earlier contracts whose pins the current one still accepts, oldest first: a minor version adds sources and
-     * changes none it keeps. A pin to one is accepted for a source whose catalog entry and use decisions are identical
-     * in both, and a changed source ends the acceptance (item-source-contract.mdx, Compatible earlier versions).
+     * The earlier contracts whose pins the current one still accepts, oldest first. A pin to one is accepted for a source whose catalog entry and use decisions are identical
+     * in both, and a changed or removed source ends the acceptance (item-source-contract.mdx, Compatible earlier versions).
      */
-    public static final List<String> EARLIER_VERSIONS = List.of("3.0.0", "3.1.0");
+    public static final List<String> EARLIER_VERSIONS = List.of("3.0.0", "3.1.0", "3.2.0");
 
     private final SourceCatalog catalog;
     private final String catalogDigest;

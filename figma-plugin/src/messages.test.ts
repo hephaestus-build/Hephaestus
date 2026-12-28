@@ -33,22 +33,21 @@ await test("panel size is bounded for both drag requests and stored sizes", () =
 	assert.equal(parseUiMessage({ ...resize, team: "extra" }), undefined);
 });
 
-await test("parseUiMessage: accepts exactly a reviewed report with its node and source key, and no team or item", () => {
-	const reviewed = {
-		type: "reviewed",
-		node: "1:2",
-		source: "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88",
-	};
+await test("parseUiMessage: accepts exactly the node of a review, and exactly a board key", () => {
+	const reviewed = { type: "reviewed", node: "1:2" };
+	const board = { type: "board", key: "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88" };
 	assert.deepStrictEqual(parseUiMessage(reviewed), reviewed);
+	assert.deepStrictEqual(parseUiMessage(board), board);
 	for (const bad of [
-		{ ...reviewed, source: undefined },
-		{ ...reviewed, source: "not-a-key" },
-		{ type: "reviewed", node: "1:2" },
 		{ ...reviewed, node: "" },
 		{ ...reviewed, node: "x".repeat(129) },
 		{ ...reviewed, node: 12 },
-		{ ...reviewed, workspaceSlug: "demo", teamId: "t1", itemId: 7 },
+		{ ...reviewed, workspace: "demo" },
 		{ type: "reviewed" },
+		{ ...board, key: "not-a-key" },
+		{ ...board, key: undefined },
+		{ ...board, page: "0:1" },
+		{ type: "board" },
 	]) {
 		assert.equal(parseUiMessage(bad), undefined);
 	}
@@ -96,7 +95,7 @@ await test("parseUiMessage: ignores anything else, including an extra field", ()
 			excluded: [],
 			headers: [{ table: "1:2", row: true, column: false, extra: 1 }],
 		},
-		{ type: "preview", excluded: [], headers: [], teamId: "t1" },
+		{ type: "preview", excluded: [], headers: [], extra: 1 },
 	]) {
 		assert.equal(parseUiMessage(value), undefined);
 	}

@@ -1,5 +1,6 @@
 -- Each known outcome and each measurement's end moved into its columns, and the rest of the output stayed. An output with
 -- nothing left is NULL. An unreadable outcome is none, and a measurement without a readable status failed.
+-- The change set that removes the team projects renames outcome 19, and team-projects.expect.sql checks that.
 DO $$
 BEGIN
     IF EXISTS (
@@ -26,7 +27,7 @@ BEGIN
                    (18, 'PRACTICES_DISABLED', NULL, NULL, NULL),
                    (19, 'TEAM_AI_NOT_PERMITTED', NULL, NULL, NULL)),
         actual AS (
-            SELECT right(id::text, 2)::int, outcome::text, measured_status::text, measured_error, output
+            SELECT right(id::text, 2)::int, replace(outcome, 'BOARD_REVIEWS_OFF', 'TEAM_AI_NOT_PERMITTED'), measured_status::text, measured_error, output
             FROM review_job
             WHERE workspace_id = 975001)
         (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)

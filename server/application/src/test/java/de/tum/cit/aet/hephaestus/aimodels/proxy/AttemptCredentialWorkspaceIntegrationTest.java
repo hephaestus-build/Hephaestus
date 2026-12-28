@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.mentor.composer.ComposerConversations;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
+import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;

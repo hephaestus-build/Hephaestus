@@ -633,7 +633,7 @@ groups:
         annotations:
           summary: At least three feedback deliveries to one destination failed in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # Only a failure has this reason. not_composed also says that the workspace's team AI rule allowed no text.
+      # Only a failure has this reason. not_composed also says that the rules of the workspace allowed no text.
       - alert: HephaestusFeedbackNotWritten
         expr: sum by (destination) (increase(practice_feedback_settled_total{job="hephaestus",state="withheld",reason="not_written"}[1h])) >= 3
         labels:
@@ -697,12 +697,12 @@ groups:
         annotations:
           summary: The mentor refused to post an answer. Missing answer text indicates a defect.
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusMentorTeamPostsSilent
-        expr: sum(increase(mentor_review_team_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
+      - alert: HephaestusMentorBoardFeedbackSilent
+        expr: sum(increase(mentor_review_board_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
         labels:
           severity: warning
         annotations:
-          summary: The mentor's check refused every reply of at least two team posts in one hour
+          summary: The mentor's check refused every reply of at least two boards in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewSandboxFailing
         expr: sum(increase(agent_job_infra_retry_requeued_total{job="hephaestus",cause="sandbox"}[1h])) >= 3
@@ -1223,7 +1223,7 @@ groups:
       # These sweeps run at least each hour, and an empty backlog also counts as a run.
       - alert: HephaestusPrivacyJobNotRunning
         expr: >-
-          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|board_result_cleanup|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|support_share_retention"}[4h])) == 0
         for: 90m
         labels:
           severity: warning
@@ -1495,16 +1495,16 @@ groups:
       - alert: HephaestusReviewsIncomplete
         expr: >-
           sum(
-            increase(practice_review_ended_total{job="hephaestus",kind="item",status=~"partial|failed",reason!~"readiness_refused|evidence_too_large|budget|replaced|stale_rollout_revision|team_ai_not_permitted"}[6h])
+            increase(practice_review_ended_total{job="hephaestus",kind="item",status=~"partial|failed",reason!~"readiness_refused|evidence_too_large|budget|replaced|stale_rollout_revision|board_reviews_off"}[6h])
             or increase(practice_review_ended_total{job="hephaestus",kind="item",status="cancelled",reason="no_sandbox_room"}[6h])
           )
           / sum(
-            increase(practice_review_ended_total{job="hephaestus",kind="item",status=~"partial|failed",reason!~"readiness_refused|evidence_too_large|budget|replaced|stale_rollout_revision|team_ai_not_permitted"}[6h])
+            increase(practice_review_ended_total{job="hephaestus",kind="item",status=~"partial|failed",reason!~"readiness_refused|evidence_too_large|budget|replaced|stale_rollout_revision|board_reviews_off"}[6h])
             or increase(practice_review_ended_total{job="hephaestus",kind="item",status="cancelled",reason="no_sandbox_room"}[6h])
             or increase(practice_review_ended_total{job="hephaestus",kind="item",status="complete"}[6h])
           ) > 0.25
           and sum(
-            increase(practice_review_ended_total{job="hephaestus",kind="item",status=~"partial|failed",reason!~"readiness_refused|evidence_too_large|budget|replaced|stale_rollout_revision|team_ai_not_permitted"}[6h])
+            increase(practice_review_ended_total{job="hephaestus",kind="item",status=~"partial|failed",reason!~"readiness_refused|evidence_too_large|budget|replaced|stale_rollout_revision|board_reviews_off"}[6h])
             or increase(practice_review_ended_total{job="hephaestus",kind="item",status="cancelled",reason="no_sandbox_room"}[6h])
             or increase(practice_review_ended_total{job="hephaestus",kind="item",status="complete"}[6h])
           ) >= 4

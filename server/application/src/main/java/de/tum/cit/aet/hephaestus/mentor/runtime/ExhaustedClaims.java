@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Why the control pass ended a request, in the same way for a person, a work place and a team. The pass knows only that
+ * Why the control pass ended a request, in the same way for a person, a work place and a board. The pass knows only that
  * no claim or no time is left; the ledger knows whether the AI provider failed the last call.
  */
 @Component

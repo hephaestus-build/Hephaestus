@@ -55,8 +55,8 @@ public sealed interface ServingAnswer {
         WORKSPACE_GONE,
         /** The workspace has practices off for a review. */
         SWITCHED_OFF,
-        /** The team mentor is off, so no model may read a submitted version of a team. */
-        TEAM_AI_OFF,
+        /** Board reviews are off in the workspace, so no model may read a board. */
+        BOARD_REVIEWS_OFF,
         /** The person's account is being removed, or is removed. */
         PERSON_GONE,
         /** The person's account is blocked, or nobody has signed in to it and the work needs somebody who did. */

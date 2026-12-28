@@ -14,17 +14,17 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardResult;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -38,11 +38,10 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 7L;
     private static final long ACCOUNT = 11L;
     private static final long ITEM = 13L;
-    private static final long TEAM_ITEM = 17L;
+    private static final long BOARD = 17L;
     private static final long PRACTICE_VERSION = 19L;
 
     private final UUID review = UUID.randomUUID();
-    private final UUID team = UUID.randomUUID();
     private final UUID row = UUID.randomUUID();
     private final UUID version = UUID.randomUUID();
     private final ResultRepository results = mock(ResultRepository.class);
@@ -53,15 +52,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
     private final PracticeVersions practices = mock(PracticeVersions.class);
     private final SealedReviewReadsService reads = new SealedReviewReadsService(
-            results,
-            proof,
-            items,
-            versions,
-            mock(SubmittedSnapshots.class),
-            removals,
-            sources,
-            mock(ProblemRepository.class),
-            practices);
+            results, proof, items, versions, removals, sources, mock(ProblemRepository.class), practices);
 
     @BeforeEach
     void everyOtherCheckPasses() {
@@ -71,16 +62,18 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         lenient().when(result.getItemVersion()).thenReturn(version.toString());
         lenient().when(result.isAdmissibleProof()).thenReturn(true);
         lenient().when(results.findOfOwnerReview(WORKSPACE, review, ACCOUNT)).thenReturn(List.of(result));
-        lenient().when(results.findOfTeamReview(WORKSPACE, team, review)).thenReturn(List.of(result));
+        lenient().when(results.findOfBoardReview(WORKSPACE, ITEM, review)).thenReturn(List.of(result));
         lenient().when(removals.held(eq(Removals.Held.RESULT), any())).thenReturn(Set.of());
-        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind("team.board"), TEAM_ITEM, null, null);
-        lenient().when(items.findAll(WORKSPACE, List.of(ITEM))).thenReturn(Map.of(ITEM, item));
+        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), BOARD, null, null);
+        lenient()
+                .when(items.findSource(WORKSPACE, ItemKind.CAPTURED_BOARD, BOARD))
+                .thenReturn(Optional.of(item));
         lenient()
                 .when(items.findAllIndexed(WORKSPACE, List.of(ITEM)))
                 .thenReturn(Map.of(ITEM, new ItemIndexService.IndexedItem(item, false)));
         lenient()
                 .when(versions.states(eq(WORKSPACE), any()))
-                .thenReturn(Map.of(new SubmittedVersions.Ref(TEAM_ITEM, version), SubmittedVersions.State.AVAILABLE));
+                .thenReturn(Map.of(new SubmittedVersions.Ref(BOARD, version), SubmittedVersions.State.AVAILABLE));
         lenient().when(result.getRecordedAt()).thenReturn(Instant.EPOCH);
         var candidate = mock(ResultCandidate.class);
         lenient().when(candidate.practiceVersionId()).thenReturn(PRACTICE_VERSION);
@@ -97,7 +90,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         assertThat(reads.forOwner(WORKSPACE, review, ACCOUNT))
                 .extracting(AdmittedResultSnapshot::id)
                 .containsExactly(row);
-        assertThat(reads.forTeam(WORKSPACE, team, review))
+        assertThat(reads.forBoard(WORKSPACE, BOARD, review))
                 .extracting(found -> found.result().id())
                 .containsExactly(row);
     }
@@ -122,17 +115,18 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                                 null,
                                 Map.of())));
 
-        assertThat(reads.forTeam(WORKSPACE, team, review))
-                .extracting(SealedTeamResult::practiceName)
+        assertThat(reads.forBoard(WORKSPACE, BOARD, review))
+                .extracting(SealedBoardResult::practiceName)
                 .containsExactly(expected);
     }
 
     @Test
-    void shouldReturnNothingToTheTeamWhileTheSourceOfItsWorkIsSuppressed() {
+    void shouldReturnNothingOfTheBoardWhileItsSourceIsSuppressed() {
         lenient().when(results.findStoredIds(WORKSPACE, List.of(row))).thenReturn(List.of(row));
-        when(sources.suppressed(WORKSPACE, "team.board", Set.of(TEAM_ITEM))).thenReturn(Set.of(TEAM_ITEM));
+        when(sources.suppressed(WORKSPACE, ItemKind.CAPTURED_BOARD, Set.of(BOARD)))
+                .thenReturn(Set.of(BOARD));
 
-        assertThat(reads.forTeam(WORKSPACE, team, review)).isEmpty();
+        assertThat(reads.forBoard(WORKSPACE, BOARD, review)).isEmpty();
     }
 
     @Test
@@ -140,6 +134,6 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         lenient().when(results.findStoredIds(WORKSPACE, List.of(row))).thenReturn(List.of());
 
         assertThat(reads.forOwner(WORKSPACE, review, ACCOUNT)).isEmpty();
-        assertThat(reads.forTeam(WORKSPACE, team, review)).isEmpty();
+        assertThat(reads.forBoard(WORKSPACE, BOARD, review)).isEmpty();
     }
 }

@@ -21,8 +21,8 @@ A blank entry is an empty cell.
 
 A table with 1 row and 1 column, on the canvas, not in a section.
 
-| | Column 0 |
-|---|---|
+|       | Column 0    |
+| ----- | ----------- |
 | Row 0 | `Only cell` |
 
 Select the table.
@@ -32,11 +32,11 @@ Select the table.
 A table with 3 rows and 3 columns, on the canvas, not in a section.
 Its first row and its first column hold short labels, so the capture reads them as headers.
 
-| | Column 0 | Column 1 | Column 2 |
-|---|---|---|---|
-| Row 0 | `Stage` | `Plan` | `Build` |
-| Row 1 | `Goal` | `Agree on the scope` | `Ship the first slice` |
-| Row 2 | `Risk` | `No clear owner` | `Late feedback` |
+|       | Column 0 | Column 1             | Column 2               |
+| ----- | -------- | -------------------- | ---------------------- |
+| Row 0 | `Stage`  | `Plan`               | `Build`                |
+| Row 1 | `Goal`   | `Agree on the scope` | `Ship the first slice` |
+| Row 2 | `Risk`   | `No clear owner`     | `Late feedback`        |
 
 Select the table.
 
@@ -45,11 +45,11 @@ Select the table.
 A table with 3 rows and 3 columns, on the canvas, not in a section.
 Some cells are empty, and one cell holds two lines.
 
-| | Column 0 | Column 1 | Column 2 |
-|---|---|---|---|
-| Row 0 | `Alpha` | | `Gamma` |
-| Row 1 | `Delta` | `First line⏎Second line` | |
-| Row 2 | | `Theta` | `Iota` |
+|       | Column 0 | Column 1                 | Column 2 |
+| ----- | -------- | ------------------------ | -------- |
+| Row 0 | `Alpha`  |                          | `Gamma`  |
+| Row 1 | `Delta`  | `First line⏎Second line` |          |
+| Row 2 |          | `Theta`                  | `Iota`   |
 
 Select the table.
 
@@ -89,10 +89,10 @@ Select the section.
 
 A table with 2 rows and 3 columns, on the canvas, not in a section.
 
-| | Column 0 | Column 1 | Column 2 |
-|---|---|---|---|
-| Row 0 | `One` | `Two` | `Three` |
-| Row 1 | `Four` | `Five` | `Six` |
+|       | Column 0 | Column 1 | Column 2 |
+| ----- | -------- | -------- | -------- |
+| Row 0 | `One`    | `Two`    | `Three`  |
+| Row 1 | `Four`   | `Five`   | `Six`    |
 
 Select only the cell at row 1, column 2 (`Six`): click the cell once, so that FigJam selects the cell and does not edit its text.
 Figma gives this selection as one node of type `TABLE_CELL`, and its parent is the table.

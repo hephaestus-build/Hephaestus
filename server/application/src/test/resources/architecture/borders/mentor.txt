@@ -25,5 +25,3 @@ Work slack_monitored_channel writes x1
 Work slack_participant_consent writes x1
 Work slack_thread reads x2
 Work slack_thread writes x2
-Work team_item database-reads x4
-Work team_item_version database-reads x4

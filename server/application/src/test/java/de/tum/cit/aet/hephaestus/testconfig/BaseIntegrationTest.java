@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import java.time.Instant;
@@ -56,7 +56,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
     ScanReportTestData.class,
-    TeamStorageData.class,
+    BoardStorageData.class,
     ConversationTurnClaims.class,
     PracticeModelTestFixtures.class,
     DisconnectErasureCheck.class,

@@ -86,16 +86,16 @@ class ReviewRequestAdmission {
         if (request.kind().checksOneItem()) requireReadyModel(workspace, request.origin());
         if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
             long requester = Objects.requireNonNull(request.requestedById());
-            boolean captured = items.find(request.workspaceId(), request.itemId())
+            boolean board = items.find(request.workspaceId(), request.itemId())
                     .filter(item -> item.kind().isCapturedWork())
                     .isPresent();
-            // Captured work belongs to one member, so a request for any other audience is answered as for unknown work.
-            // Only PrivateReviewRequestService makes a personal request for it, after it checked whose work it is.
-            if (captured && request.audience() != ReviewAudience.PERSONAL)
+            // Only BoardReviewRequestService asks for a board review, after it checked the member and the version. Any
+            // other request for a board is answered as for unknown work.
+            if (board && request.audience() != ReviewAudience.BOARD)
                 throw new EntityNotFoundException("Item", Long.toString(request.itemId()));
-            // One review of each version and set of practices replaces the cooldown and the duplicate check, as for a
-            // team. The plan refuses what the requester's own AI choice does not allow, with a reason they can read.
-            if (request.audience() == ReviewAudience.TEAM || captured) {
+            // One review of each version and set of practices replaces the cooldown and the duplicate check. The
+            // plan refuses what the requester's own AI choice does not allow, with a reason they can read.
+            if (board) {
                 if (policy.quotaExhausted(request.workspaceId(), requester))
                     throw new ReviewRequestRejected(
                             ReviewRequestRejected.Reason.REQUESTER_QUOTA_EXHAUSTED,

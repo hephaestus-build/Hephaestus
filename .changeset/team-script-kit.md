@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-Practice scripts can read a submitted FigJam board as typed records with the new `team` kit. A script gets the elements, a table by row and column with the notes in each cell, the connectors and what the capture left out. A citation names the lines of an element in the board's text. The Figma plugin now also tells a connector end that is attached to nothing from one that leads outside the selection.
+A practice script for a board can read it as typed records, with the kit `@hephaestus/practice-scripts/board`: `board(ctx)`. It gives the elements, the tree of the elements, a table by row and column, the connectors, and what the capture left out.

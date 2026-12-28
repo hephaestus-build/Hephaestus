@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -26,8 +26,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * What the database keeps of a review's audience, kind of version and first seal (ADR 0167 decisions 2 and 3), and
- * what the read model makes of it. The recorder checks the team. SQL writes test the constraints on the stored audience.
+ * What the database keeps of a review's audience, kind of version and first seal. SQL writes test the constraints on
+ * the stored values.
  */
 class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
@@ -42,28 +42,28 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
     private Workspace course;
     private Workspace otherCourse;
-    private UUID team;
     private long repository;
+    private long boardItem;
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
         course = workspace("course");
         otherCourse = workspace("other-course");
-        team = team(course);
         repository = item(course, "scm.repository");
+        boardItem = boardItem(course);
     }
 
     @Test
-    void shouldKeepATeamAudienceForAStandingTeamOfTheWorkspace() {
-        UUID teamReview = review(course, repository, "SCAN", "REPOSITORY_COMMIT", "TEAM", team);
+    void shouldKeepABoardAudienceForAReviewOfASubmittedVersion() {
+        UUID boardReview = review(course, boardItem, "ITEM", "SUBMITTED_VERSION", "BOARD");
 
-        assertThat(audienceOf(teamReview)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.TEAM, team));
-        assertThat(load(teamReview).getVersionKind()).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
+        assertThat(load(boardReview).getAudience()).isEqualTo(ReviewAudience.BOARD);
+        assertThat(load(boardReview).getVersionKind()).isEqualTo(ReviewVersionKind.SUBMITTED_VERSION);
     }
 
     @Test
-    void shouldRefuseAnAudienceThatDoesNotPairWithItsTeamOrItsKindOfVersion() {
+    void shouldRefuseAnAudienceThatDoesNotPairWithItsKindOfVersion() {
         long pullRequest = item(course, "scm.pull_request");
         record Row(
                 String why,
@@ -71,75 +71,59 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                 long item,
                 String kind,
                 @Nullable String versionKind,
-                @Nullable String audience,
-                @Nullable UUID teamId) {}
+                @Nullable String audience) {}
         for (var row : List.of(
                 new Row(
-                        "a team audience without its team",
-                        "ck_review_audience_team",
-                        repository,
-                        "SCAN",
-                        "REPOSITORY_COMMIT",
-                        "TEAM",
-                        null),
+                        "a board audience for another kind of version",
+                        "ck_review_audience_board",
+                        boardItem,
+                        "ITEM",
+                        "ITEM_REVISION",
+                        "BOARD"),
                 new Row(
-                        "a team for another audience",
-                        "ck_review_audience_team",
-                        repository,
-                        "SCAN",
-                        "REPOSITORY_COMMIT",
-                        "OPERATIONAL",
-                        team),
+                        "a submitted version for another audience",
+                        "ck_review_audience_board",
+                        boardItem,
+                        "ITEM",
+                        "SUBMITTED_VERSION",
+                        "PERSONAL"),
                 new Row(
-                        "a team without an audience",
+                        "a version without an audience",
                         "ck_review_audience_required",
-                        repository,
-                        "SCAN",
-                        "REPOSITORY_COMMIT",
-                        null,
-                        team),
+                        pullRequest,
+                        "ITEM",
+                        "ITEM_REVISION",
+                        null),
                 new Row(
                         "an audience without a kind of version",
                         "ck_review_audience_required",
                         repository,
                         "SCAN",
                         null,
-                        "OPERATIONAL",
-                        null),
+                        "OPERATIONAL"),
                 new Row(
                         "a scan of something else",
                         "ck_review_version_kind_scan",
                         repository,
                         "SCAN",
                         "SUBMITTED_VERSION",
-                        "TEAM",
-                        team),
+                        "BOARD"),
                 new Row(
                         "a repository commit outside a scan",
                         "ck_review_version_kind_scan",
                         pullRequest,
                         "ITEM",
                         "REPOSITORY_COMMIT",
-                        "PERSONAL",
-                        null),
-                new Row(
-                        "an unknown audience",
-                        "ck_review_audience",
-                        pullRequest,
-                        "ITEM",
-                        "ITEM_REVISION",
-                        "STAFF",
-                        null),
+                        "PERSONAL"),
+                new Row("an unknown audience", "ck_review_audience", pullRequest, "ITEM", "ITEM_REVISION", "STAFF"),
                 new Row(
                         "an unknown kind of version",
                         "ck_review_version_kind",
                         pullRequest,
                         "ITEM",
                         "DRAFT",
-                        "PERSONAL",
-                        null))) {
-            assertThatThrownBy(() ->
-                            review(course, row.item(), row.kind(), row.versionKind(), row.audience(), row.teamId()))
+                        "PERSONAL"))) {
+            assertThatThrownBy(() -> review(course, row.item(), row.kind(), row.versionKind(), row.audience()))
                     .as(row.why())
                     .isInstanceOf(DataIntegrityViolationException.class)
                     .hasMessageContaining(row.constraint());
@@ -148,105 +132,38 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheAudienceAndTheKindOfVersionThatAReviewWasCreatedWith() {
-        UUID teamReview = review(course, repository, "SCAN", "REPOSITORY_COMMIT", "TEAM", team);
-        UUID secondTeam = team(course);
-
-        UUID personal = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
+        UUID boardReview = review(course, boardItem, "ITEM", "SUBMITTED_VERSION", "BOARD");
+        UUID personal = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL");
         record Change(UUID review, String change, String refusal) {}
         for (var row : List.of(
                 new Change(
-                        teamReview, "audience = 'OPERATIONAL', audience_team_id = NULL", "a review keeps the audience"),
+                        boardReview,
+                        "audience = 'OPERATIONAL', version_kind = 'ITEM_REVISION'",
+                        "a review keeps the audience"),
                 // The foreign key of the review's progress refuses this before the guard does.
                 new Change(
-                        teamReview,
-                        "workspace_id = " + id(otherCourse) + ", item_id = " + item(otherCourse, "scm.repository"),
+                        boardReview,
+                        "workspace_id = " + id(otherCourse) + ", item_id = " + boardItem(otherCourse),
                         "sfk_review_progress_review"),
-                new Change(teamReview, "audience_team_id = '" + secondTeam + "'", "a review keeps the audience"),
-                new Change(
-                        teamReview,
-                        "audience = NULL, version_kind = NULL, audience_team_id = NULL",
-                        "ck_review_audience_required"),
-                // No review is without an audience, so none gets one later: a person's review never becomes a team's.
+                new Change(boardReview, "audience = NULL, version_kind = NULL", "ck_review_audience_required"),
+                // No review is without an audience, so none gets one later: a person's review never becomes a board's.
                 new Change(
                         personal,
-                        "audience = 'TEAM', audience_team_id = '" + team + "'",
+                        "audience = 'BOARD', version_kind = 'SUBMITTED_VERSION'",
                         "a review keeps the audience"),
-                new Change(personal, "version_kind = 'SUBMITTED_VERSION'", "a review keeps the audience"),
-                // The guard that this change replaces also keeps the lineage of #5705.
-                new Change(personal, "lineage_setup_id = '" + setup(course) + "'", "its lineage"))) {
+                new Change(personal, "audience = 'OPERATIONAL'", "a review keeps the audience"))) {
             assertThatThrownBy(() -> jdbc.update("UPDATE review SET " + row.change() + " WHERE id = ?", row.review()))
                     .as(row.change())
                     .isInstanceOf(DataIntegrityViolationException.class)
                     .hasMessageContaining(row.refusal());
         }
-        assertThat(audienceOf(teamReview)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.TEAM, team));
-        assertThat(audienceOf(personal)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.PERSONAL, null));
-    }
-
-    @Test
-    void shouldPointAtASetupOfItsOwnWorkspaceAndLeaveItWhenTheSetupGoes() {
-        UUID setup = setup(course);
-        UUID started = review(course, repository, "SCAN", "REPOSITORY_COMMIT", "OPERATIONAL", null, setup);
-
-        // An item review: a workspace has one open scan at a time.
-        long pullRequest = item(course, "scm.pull_request");
-        assertThatThrownBy(() ->
-                        review(course, pullRequest, "ITEM", "ITEM_REVISION", "PERSONAL", null, setup(otherCourse)))
-                .as("a setup of another workspace")
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("sfk_review_setup");
-        assertThatThrownBy(() -> jdbc.update("UPDATE review SET setup_id = ? WHERE id = ?", setup(course), started))
-                .as("another setup")
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("a review keeps the audience");
-
-        jdbc.update("DELETE FROM review_setup WHERE id = ?", setup);
-        assertThat(load(started).getSetupId()).isNull();
-        assertThat(audienceOf(started)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, null));
-    }
-
-    @Test
-    void shouldAllowCancellationOfAnExistingReviewAfterItsTeamIsRemoved() {
-        UUID teamReview = review(course, repository, "SCAN", "REPOSITORY_COMMIT", "TEAM", team);
-        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team);
-
-        var existing = load(teamReview);
-        assertThat(existing.requestCancel()).isTrue();
-        reviews.saveAndFlush(existing);
-
-        assertThat(audienceOf(teamReview)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.TEAM, team));
-    }
-
-    @Test
-    void shouldKeepAClearedSetupClearedWhenAReviewLoadedBeforeTheDeleteIsSaved() {
-        UUID setup = setup(course);
-        UUID started = review(course, repository, "SCAN", "REPOSITORY_COMMIT", "OPERATIONAL", null, setup);
-        var loaded = load(started);
-
-        jdbc.update("DELETE FROM review_setup WHERE id = ?", setup);
-        assertThat(loaded.requestCancel()).isTrue();
-        reviews.saveAndFlush(loaded);
-
-        assertThat(load(started).getSetupId()).isNull();
-    }
-
-    @Test
-    void shouldRefuseRebindingAReviewAfterItsSetupIsDeleted() {
-        UUID original = setup(course);
-        UUID replacement = setup(course);
-        UUID started = review(course, repository, "SCAN", "REPOSITORY_COMMIT", "OPERATIONAL", null, original);
-
-        jdbc.update("DELETE FROM review_setup WHERE id = ?", original);
-        assertThat(load(started).getSetupId()).isNull();
-
-        assertThatThrownBy(() -> jdbc.update("UPDATE review SET setup_id = ? WHERE id = ?", replacement, started))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("a review keeps the audience");
+        assertThat(load(boardReview).getAudience()).isEqualTo(ReviewAudience.BOARD);
+        assertThat(load(personal).getAudience()).isEqualTo(ReviewAudience.PERSONAL);
     }
 
     @Test
     void shouldKeepTheFirstSealOnceSetAlsoThroughASaveOfAReviewLoadedBeforeIt() {
-        UUID sealed = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
+        UUID sealed = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL");
         var loaded = load(sealed);
         Instant seal = Instant.parse("2026-11-01T10:00:00Z");
         jdbc.update("UPDATE review SET sealed_at = ? WHERE id = ?", Timestamp.from(seal), sealed);
@@ -263,10 +180,6 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         assertThat(load(sealed).getSealedAt()).isEqualTo(seal);
     }
 
-    private ReviewAudienceDTO audienceOf(UUID review) {
-        return ReviewSummaryQueryService.audience(load(review));
-    }
-
     private Review load(UUID review) {
         return reviews.findById(review).orElseThrow();
     }
@@ -274,15 +187,6 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
     private Workspace workspace(String name) {
         return workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 name + "-" + UUID.randomUUID().toString().substring(0, 8)));
-    }
-
-    private UUID team(Workspace workspace) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
-                id,
-                id(workspace));
-        return id;
     }
 
     private long item(Workspace workspace, String kind) {
@@ -294,29 +198,21 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
     }
 
-    private UUID review(
-            Workspace workspace,
-            long item,
-            String kind,
-            @Nullable String versionKind,
-            @Nullable String audience,
-            @Nullable UUID teamId) {
-        return review(workspace, item, kind, versionKind, audience, teamId, null);
+    private long boardItem(Workspace workspace) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'design.board', ?) RETURNING id",
+                Long.class,
+                id(workspace),
+                BoardRows.board(id(workspace))));
     }
 
     private UUID review(
-            Workspace workspace,
-            long item,
-            String kind,
-            @Nullable String versionKind,
-            @Nullable String audience,
-            @Nullable UUID teamId,
-            @Nullable UUID setupId) {
+            Workspace workspace, long item, String kind, @Nullable String versionKind, @Nullable String audience) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
-                        + " audience, audience_team_id, setup_id, budget_usd)"
-                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?, ?, ?, ?)",
+                        + " audience, budget_usd)"
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?, ?)",
                 id,
                 id(workspace),
                 item,
@@ -325,20 +221,8 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                 kind,
                 versionKind,
                 audience,
-                teamId,
-                setupId,
                 // The database requires a budget of every scan.
                 "SCAN".equals(kind) ? BigDecimal.TEN : null);
-        return id;
-    }
-
-    private UUID setup(Workspace workspace) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO review_setup(id, workspace_id, name, item_kind, audience, evidence_slots, enabled,"
-                        + " created_at) VALUES (?, ?, 'Weekly scan', 'scm.repository', 'OPERATIONAL', '[]'::jsonb, true, now())",
-                id,
-                id(workspace));
         return id;
     }
 

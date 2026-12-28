@@ -75,8 +75,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     Optional<Long> findAuthorityGeneration(@Param("workspaceId") long workspaceId);
 
     /** Whether the workspace has the team mentor on, as committed now, never as a cached entity holds it. */
-    @Query(value = "SELECT team_mentor_enabled FROM workspace WHERE id = :workspaceId", nativeQuery = true)
-    Optional<Boolean> findTeamMentorEnabled(@Param("workspaceId") long workspaceId);
+    @Query(value = "SELECT board_reviews_enabled FROM workspace WHERE id = :workspaceId", nativeQuery = true)
+    Optional<Boolean> findBoardReviewsEnabled(@Param("workspaceId") long workspaceId);
 
     /**
      * The generation of an active workspace, share-locked without waiting: a row that a writer holds is skipped, with
@@ -276,11 +276,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             Workspace.WorkspaceStatus status,
             @Nullable Instant closingAt,
             Boolean practicesOn,
-            Boolean teamMentorOn) {}
+            Boolean boardReviewsOn) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$ServingFacts(
-            w.kind, w.status, w.closingAt, w.features.practicesEnabled, w.features.teamMentorEnabled)
+            w.kind, w.status, w.closingAt, w.features.practicesEnabled, w.features.boardReviewsEnabled)
         FROM Workspace w WHERE w.id = :id
         """)
     Optional<ServingFacts> findServingFacts(@Param("id") long id);

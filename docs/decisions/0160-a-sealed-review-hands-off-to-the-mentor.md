@@ -576,7 +576,7 @@ Item 5 of the amendment of 2026-12-14 ended the mentor's request two hours after
 
 - `MentorReviewJourneyIntegrationTest`: a review that the mentor takes up three hours after its seal writes the practice page and no comment on the work.
 - `MentorReviewIntakeIntegrationTest`: a person's request ends 24 hours after the seal, and a later reference is recorded as `EXPIRED`.
-- `MentorReviewCommitIntegrationTest` and `TeamSealCommitIntegrationTest`: a work place's and a team's reference expire after two hours.
+- `MentorReviewCommitIntegrationTest` and `BoardFeedbackCommitIntegrationTest`: a work place's and a team's reference expire after two hours.
 
 ## Amendment of 2026-12-23: the unused store of personal advice is removed
 

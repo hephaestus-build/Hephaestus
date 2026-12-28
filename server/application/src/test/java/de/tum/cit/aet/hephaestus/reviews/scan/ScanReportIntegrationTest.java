@@ -52,8 +52,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
@@ -337,75 +335,11 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(counts.problems()).isEqualTo(2);
     }
 
-    /** Reading a team scan's report requires current team membership, also for a workspace administrator. */
+    /** The scan routes are for admins: a member who is not staff is refused. */
     @Test
-    void shouldShowATeamScansReportToAnAdministratorOnlyAsATeamMember() {
-        var baseline = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(180));
-        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
-        long ws = scan.getWorkspaceId();
-        var rows = new TeamReviewRows(jdbc);
-        rows.teamMentoring(ws, true);
-        var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
-        for (var ofTeam : List.of(baseline.getId(), scan.getId(), running.getId()))
-            rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
-        data.result(scenario, scan);
-        var adapter = new ReviewRuntimeQueryAdapter(
-                jobs, runtimeRows, agentRuns, modelUsage, mock(ReviewTimingFactsQuery.class));
-        when(runtime.usage(anyLong(), any()))
-                .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/";
-
-        for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
-            ownerGet(root + scan.getId() + path).expectStatus().isNotFound().expectBody(Void.class);
-        rows.join(ws, team, scenarioAccountId);
-
-        var report = scanJson(root + scan.getId() + "/report");
-        assertThat(report.path("status").asString()).isEqualTo("COMPLETE");
-        assertThat(report.path("ref").asString()).isEqualTo("main");
-        assertThat(report.get("requestedBy").isNull()).isFalse();
-        assertThat(report.path("baselineScanId").asString())
-                .isEqualTo(baseline.getId().toString());
-        assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
-                .as("the team scan's items")
-                .isNotEmpty();
-        ownerGet(root + scan.getId() + "/report/problems").expectStatus().isOk().expectBody(Void.class);
-        // The export passes the guard first; this fixture's repository has no source, so it then answers 409, not 404.
-        ownerGet(root + scan.getId() + "/report/sarif")
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo("The repository source is unavailable for export.");
-
-        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
-                .param("team", team)
-                .update();
-        for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
-            for (var id : List.of(scan.getId(), UUID.randomUUID()))
-                ownerGet(root + id + path).expectStatus().isNotFound().expectBody(Void.class);
-        http.post()
-                .uri(root + running.getId() + "/cancel")
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario.owner())))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        assertThat(jdbc.sql("SELECT cancel_requested FROM review WHERE id = :id")
-                        .param("id", running.getId())
-                        .query(Boolean.class)
-                        .single())
-                .isFalse();
-    }
-
-    /** The scan routes are for admins: a member who is neither staff nor in the team is refused, as before. */
-    @Test
-    void shouldRefuseAMemberWhoIsNotStaffOnATeamScanAsBefore() {
+    void shouldRefuseAMemberWhoIsNotStaffOnAScan() {
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         long ws = scan.getWorkspaceId();
-        var rows = new TeamReviewRows(jdbc);
-        rows.teamMentoring(ws, true);
-        rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, rows.team(ws, scenarioAccountId));
         String token = "mock-jwt-member-" + members.member(ws).getId();
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/";
         for (var path : List.of("", "/report", "/report/sarif"))
@@ -417,24 +351,13 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .isForbidden();
     }
 
-    /**
-     * The team's administrators can export a scan while they are current members.
-     */
     @Test
-    void shouldExportATeamScanAsSarifToAdministratorsOnlyAsTeamMembers() {
+    void shouldExportAScanAsSarifWithItsProblemsAndLocations() {
         scenario = data.scenarioWithSource("course-org/scanned");
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
-        long ws = scan.getWorkspaceId();
-        var rows = new TeamReviewRows(jdbc);
-        rows.teamMentoring(ws, true);
-        var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
-        rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                 + scan.getId() + "/report/sarif";
-
-        ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
-        rows.join(ws, team, Objects.requireNonNull(scenario.owner().account().getId()));
 
         var run = scanJson(sarif).path("runs").path(0);
         var provenance = run.path("versionControlProvenance").path(0);
@@ -455,11 +378,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(run.path("properties").path("hephaestus").path("counts").has("excludedItemLevelProblems"))
                 .as("a scan of files only exports the counts it did before")
                 .isFalse();
-
-        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
-                .param("team", team)
-                .update();
-        ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
     }
 
     enum NotPublic {
@@ -1533,10 +1451,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         var summary = summaries.summary(reports.require(current.getWorkspaceId(), current.getId()));
 
-        assertThat(summary.audience()).isEqualTo(new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, null));
+        assertThat(summary.audience()).isEqualTo(ReviewAudience.OPERATIONAL);
         assertThat(summary.versionKind()).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
-        assertThat(summary.setup()).isNull();
-        assertThat(summary.reviewedVersion()).isNull();
         // The same practice of the same commit as the scan it compares with.
         assertThat(summary.change())
                 .isEqualTo(new ReviewChangeDTO(original.getId(), ReviewDifference.SAME, ReviewDifference.SAME));

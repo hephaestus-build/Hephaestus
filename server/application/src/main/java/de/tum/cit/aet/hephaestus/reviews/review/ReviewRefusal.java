@@ -14,9 +14,6 @@ import org.springframework.modulith.NamedInterface;
 public enum ReviewRefusal {
     ADDRESS_UNKNOWN,
     TRIAL_KIND_UNREADABLE,
-    VERSION_NOT_NAMEABLE,
-    NO_READABLE_VERSION,
-    VERSION_ENDED,
     VERSION_NOT_AVAILABLE,
     WORKSPACE_INACTIVE,
     PRACTICES_DISABLED,
@@ -31,25 +28,18 @@ public enum ReviewRefusal {
     COMMITS_UNREADABLE,
     CANNOT_TRY,
     OWN_AI_CHOICE,
-    /** For a private review: the person who asks has not chosen yet which AI may work with them. */
+    /** The workspace takes no board reviews. */
+    BOARD_REVIEWS_OFF,
+    /** For a board review: the person who asks has not chosen yet which AI may work with them. */
     NO_AI_CHOICE,
-    /** For a private review: the person who asks allows AI, and every ready review model is outside their choice. */
+    /** For a board review: the person who asks allows AI, and every ready review model is outside their choice. */
     NO_ALLOWED_AI,
     OUT_OF_REVIEW_SCOPE,
     BOT_WORK,
-    TEAM_AI_NOT_PERMITTED,
     REPOSITORY_OUT_OF_SCOPE,
     SCAN_NEEDS_REPOSITORY,
     SCAN_NEEDS_FILE_PRACTICE,
-    DEFAULT_BRANCH_ONLY,
-    SETUP_SELECTS_NO_PRACTICE,
-    SETUP_PRACTICES_STOPPED,
-    SETUP_NOT_TEAM,
-    SETUP_OTHER_KIND,
-    SETUP_NOT_REPOSITORY,
-    TEAM_REPOSITORY_REVIEW_UNAVAILABLE,
-    PERSONAL_REPOSITORY_REVIEW,
-    SETUP_WITHOUT_BUDGET;
+    DEFAULT_BRANCH_ONLY;
 
     public LabelDTO label() {
         return MentoringCopy.label(MentoringCopy.code("review.refused.", this));

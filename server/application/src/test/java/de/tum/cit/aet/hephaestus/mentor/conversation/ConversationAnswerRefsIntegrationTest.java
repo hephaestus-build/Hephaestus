@@ -240,8 +240,8 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
     private void edge(UUID attempt, long account, int ordinal, String kind, String refId) {
         owner.update("""
                 INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, kind, ref_id,
-                    ref_revision, ref_at, bounded)
-                VALUES (?, ?, ?, 'PERSONAL', ?, ?, '1', now(), false)
+                    ref_revision, ref_at)
+                VALUES (?, ?, ?, 'PERSONAL', ?, ?, '1', now())
                 """, attempt, ordinal, account, kind, refId);
     }
 }

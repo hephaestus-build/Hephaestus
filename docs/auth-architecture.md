@@ -91,7 +91,7 @@ author must agree with any remaining account binding for that DM.
 - **Database-backed revocation.** Every issued JWT has a `jti` row in `issued_jwt`. Logout /
   refresh / sign-out-everywhere / account-delete set `revoked_at`; `RevocationAwareJwtDecoder`
   re-checks `issued_jwt(jti)` on every request, so revocation takes effect on every pod within
-  DB visibility lag. The cache is a *negative* cache (REVOKED verdicts only) that merely sheds
+  DB visibility lag. The cache is a _negative_ cache (REVOKED verdicts only) that merely sheds
   replay load; no cross-pod cache invalidation is needed.
 - **Account lookup is `(provider, subject)`, never email.** This is the structural defence
   against the nOAuth (Descope 2023) account-takeover class. `IdentityRepository` has no
@@ -115,7 +115,7 @@ author must agree with any remaining account binding for that DM.
 
 ## Installed clients
 
-An *installed client* — the Chrome extension, later a mobile app — cannot hold the web app's cookie,
+An _installed client_ — the Chrome extension, later a mobile app — cannot hold the web app's cookie,
 so it signs in to a session of its own. [ADR 0048](decisions/0048-installed-clients-sign-in-with-a-pkce-handoff.md)
 records the decision and the options it rejected; `accounts.auth.clientsession` implements it.
 
@@ -188,21 +188,15 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
   kind must grant it. The REST decoder refuses a host token by its `scope` claim.
 - **No admin rights.** The host principal is an `AccountPrincipal`: it names the account for membership
   checks. It is not the app session's JWT, so it never counts as an instance admin.
-- **Team in the path.** `/api/workspaces/{workspaceSlug}/host/teams/{teamId}/…`. Each call checks the
-  session, the account, that the workspace is active, and the current membership of the team and its
-  workspace (`HostSessionAuthenticator`). A failed check or an old slug answers 404, an ended session 401.
-  `GET /api/host/teams` lists the account's team projects across workspaces.
-  `GET /api/workspaces/{slug}/host/teams/{teamId}/latest-review?source=…` reads the latest review of the item that a
-  submission with that source key went to, in that team only, under its review read. It answers no review, not 404,
-  for an unknown key, a key of another team or workspace, and a review the account may not read.
-- **Workspace without a team.** `/api/workspaces/{workspaceSlug}/host/…` with `practices`, `previews`, `submissions`,
-  `reviews`, `reviews/{reviewId}` and `latest-review` serves a private review of the caller's own captured work. Each call
-  checks the session, the account, that the workspace is active, and the current membership. A failed check answers 404.
-  `GET /api/host/workspaces` lists the account's workspaces. Only the member who asked for a review reads it, so another
-  member's review and an unknown one get the same answer.
+- **Workspace in the path.** `/api/workspaces/{workspaceSlug}/host/…` serves the board reviews of a team workspace,
+  with `practices`, `previews`, `submissions`, `reviews`, `boards/{boardKey}/reviews` and
+  `boards/{boardKey}/reviews/{reviewId}`. Each call checks the session, the account, that the workspace is active,
+  and the current membership (`HostSessionAuthenticator`). A failed check or an old slug answers 404, an ended
+  session 401. `GET /api/host/workspaces` lists the account's workspaces. Each current member who gives the key of a
+  board reads its reviews, also the reviews that another member asked for.
 - **Delete of captured work.** `DELETE /api/host/captures/{sourceKey}` names no workspace, so it also works after the
   member left. It checks the session and the account, and needs the submission scope. It answers 204 for the caller's
-  own work, for an unknown key and for another member's key.
+  copies, for an unknown key and for a key with only other members' copies.
 - **Grace of 60 seconds.** The secret that the last refresh replaced answers `200` with an access token
   only: no new refresh secret, no rotation. That token's `issued_jwt` row has no refresh hash, and the
   next rotation revokes it. `auth.client_session.rotation_grace` counts each such answer. After the grace,
@@ -214,7 +208,7 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 
 ## MCP clients
 
-An *MCP client*, such as Claude Code, is a third-party program that calls the workspace MCP endpoint for a
+An _MCP client_, such as Claude Code, is a third-party program that calls the workspace MCP endpoint for a
 workspace admin. [ADR 0110](decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md)
 records the decision; `accounts.auth.mcp` implements the authorization server, and `accounts.mcp` the endpoint.
 

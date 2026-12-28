@@ -33,9 +33,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The source of the work that one member captured, as this server stores it (ADR 0165). It reads stored rows only, and
+ * The source of the boards that members sent, as this server stores them (ADR 0165). It reads stored rows only, and
  * never the tool that the work came from. A review pins one captured version by its id, and every refusal of a version
- * is {@link ItemCaptureCode#ITEM_REMOVED}, as for a team's work.
+ * is {@link ItemCaptureCode#ITEM_REMOVED}.
  */
 @Component
 @ConditionalOnServerRole
@@ -43,6 +43,15 @@ import tools.jackson.databind.ObjectMapper;
 public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
     /** The captured version, as the server's projection of its elements. */
     public static final SourceKind ELEMENTS = new SourceKind("design.work.elements");
+
+    /** Where the board's text is staged; the path without {@code inputs/} is the one that a citation names. */
+    static final String SNAPSHOT_PREFIX = "inputs/context/snapshot/";
+
+    /**
+     * The board as typed records, derived for practice scripts: a script reads it, a review session is not required to,
+     * and a citation names the board's text instead. Each element names its lines in that text.
+     */
+    public static final String BOARD_PATH = "inputs/context/board.json";
 
     /** The name of the one text and of its key in a citation. */
     static final String SNAPSHOT_KEY = "main";
@@ -62,8 +71,8 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
     }
 
     /**
-     * Whether the work has this use and still stands. The reader's check decides which person may read it: only its
-     * owner.
+     * Whether the board has this use and still stands. The reader's check decides which person may read it: a member who
+     * presents its key.
      */
     @Override
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
@@ -80,7 +89,7 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
         return kinds().contains(item.kind()) && item.sourceId() != null && item.parentId() == null;
     }
 
-    /** A fixed label: a title is the member's own content, and a label can be read by others. */
+    /** A fixed label: a title is content, and a label can be read by staff. */
     @Override
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
         var labels = new LinkedHashMap<Long, ItemLabel>();
@@ -92,8 +101,8 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
 
     @Override
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested) {
-        if (requested == null) throw TeamItemSource.removed();
-        var version = available(item, TeamItemSource.versionId(requested));
+        if (requested == null) throw removed();
+        var version = available(item, versionId(requested));
         return new ItemSnapshot(
                 item,
                 new ItemVersion(version.versionId().toString(), null),
@@ -114,8 +123,8 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured work source does not match the pinned item");
         if (!request.sources().contains(ELEMENTS)) return CaptureContribution.empty();
-        var version = available(item, TeamItemSource.versionId(pinned.version()));
-        var content = contents.read(item.workspaceId(), version).orElseThrow(TeamItemSource::removed);
+        var version = available(item, versionId(pinned.version()));
+        var content = contents.read(item.workspaceId(), version).orElseThrow(CapturedWorkSource::removed);
         var main = new Snapshot(
                 SNAPSHOT_KEY,
                 content.limitations().stream()
@@ -126,11 +135,11 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
                                 numbered.element().id(), numbered.text(), numbered.firstLine(), numbered.lastLine()))
                         .toList());
         var capture = new SnapshotStaging.Capture(version.versionId().toString(), clock);
-        capture.add(ELEMENTS, TeamItemSource.SNAPSHOT_PREFIX, List.of(main));
+        capture.add(ELEMENTS, SNAPSHOT_PREFIX, List.of(main));
         capture.extent(ELEMENTS, SourceExtent.of(content.extent()));
         content.board()
                 .map(board -> SnapshotStaging.boardJson(mapper, board, main))
-                .ifPresent(board -> capture.addDerived(TeamItemSource.BOARD_PATH, mapper.writeValueAsBytes(board)));
+                .ifPresent(board -> capture.addDerived(BOARD_PATH, mapper.writeValueAsBytes(board)));
         return capture.contribution();
     }
 
@@ -143,22 +152,44 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
         if (!supports(item) || sourceId == null || pinned.integration() != null || sequence == null)
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured work does not match the pinned item");
-        return TeamItemSource.versionRecord(
-                mapper, item, sourceId, TeamItemSource.versionId(pinned.version()), sequence);
+        var record = mapper.createObjectNode();
+        record.put("id", Long.toString(item.itemId()));
+        record.put("sourceId", Long.toString(sourceId));
+        record.put("kind", item.kind().value());
+        record.put("versionId", versionId(pinned.version()).toString());
+        record.put("sequence", Integer.parseInt(sequence));
+        return record;
     }
 
     private CapturedVersionFacts.Fact available(ItemRef item, UUID versionId) {
         Long sourceId = item.sourceId();
-        if (!supports(item) || sourceId == null) throw TeamItemSource.removed();
+        if (!supports(item) || sourceId == null) throw removed();
         return facts.ofVersions(item.workspaceId(), List.of(versionId), CapturedVersionFacts.Lock.NONE).stream()
                 .filter(fact -> fact.available()
                         && fact.workId() == sourceId
                         && fact.kind().equals(item.kind().value()))
                 .findFirst()
-                .orElseThrow(TeamItemSource::removed);
+                .orElseThrow(CapturedWorkSource::removed);
     }
 
     private static ItemLabel label(ItemRef item) {
-        return new ItemLabel(item.itemId(), "Captured board", "Captured board", "board", null, null, null, null);
+        return new ItemLabel(item.itemId(), "Board", "Board", "board", null, null, null, null);
+    }
+
+    /** A version names its row by the canonical text of its id; any other text names no version. */
+    private static UUID versionId(ItemVersion version) {
+        UUID id;
+        try {
+            id = UUID.fromString(version.value());
+        } catch (IllegalArgumentException malformed) {
+            throw new ItemCaptureException(
+                    ItemCaptureCode.ITEM_REMOVED, "The submitted version is not available", malformed);
+        }
+        if (!id.toString().equals(version.value()) || version.baseVersion() != null) throw removed();
+        return id;
+    }
+
+    private static ItemCaptureException removed() {
+        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The submitted version is not available");
     }
 }

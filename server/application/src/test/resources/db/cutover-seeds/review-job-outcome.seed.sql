@@ -34,7 +34,11 @@ BEGIN
     IF EXISTS (SELECT FROM information_schema.columns
                WHERE table_schema = 'public' AND table_name = 'review_job' AND column_name = 'measured_status') THEN
         -- A release that already has the columns wrote them itself.
-        UPDATE review_job j SET output = stored.output::jsonb, outcome = stored.outcome,
+        UPDATE review_job j SET output = stored.output::jsonb,
+                                outcome = CASE WHEN EXISTS (SELECT FROM information_schema.columns
+                                        WHERE table_schema = 'public' AND table_name = 'review'
+                                          AND column_name = 'audience_team_id')
+                                    THEN stored.outcome ELSE replace(stored.outcome, 'TEAM_AI_NOT_PERMITTED', 'BOARD_REVIEWS_OFF') END,
                                 measured_status = stored.status, measured_error = stored.error
         FROM (VALUES
             (1, '{"reasonCode": "WORKSPACE_BUDGET_EXCEEDED", "details": {"limit": 1024}}', 'WORKSPACE_REFUSED', NULL, NULL),

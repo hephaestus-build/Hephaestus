@@ -14,28 +14,23 @@ import org.jspecify.annotations.Nullable;
 public interface SealedReviewReads {
 
     /**
-     * The admitted results and their problems that a team review recorded for {@code teamId}, or none. Only a review
-     * that the team mentor produces counts: never a scan, a trial or a person's review. Every result is linked to the
-     * team, names no person, and reads a version that is still available on an item that is not removed. A review
-     * with any result frozen by an active erasure or based on a suppressed source returns none. A team result names no
-     * person, so the database keeps one result of a practice per review.
+     * The admitted results and their problems of a board review whose feedback the mentor writes, or none. Every result
+     * reads a version that is still available, and names no person. A review with any result frozen by an active erasure
+     * or based on a suppressed source returns none.
      */
-    List<SealedTeamResult> forTeam(long workspaceId, UUID teamId, UUID reviewId);
+    List<SealedBoardResult> forBoard(long workspaceId, long boardId, UUID reviewId);
 
     /**
-     * The latest team review of the same item that sealed before {@code reviewId}, with its rows as {@link #forTeam}
-     * reads them. Empty when {@link #forTeam} returns none for it: an older review is never read in its place.
+     * The latest review of the same board that sealed before {@code reviewId}, with its rows as {@link #forBoard} reads
+     * them. Empty when {@link #forBoard} returns none for it: an older review is never read in its place.
      */
-    Optional<PreviousTeamReview> previousForTeam(long workspaceId, UUID teamId, UUID reviewId);
+    Optional<PreviousBoardReview> previousForBoard(long workspaceId, long boardId, UUID reviewId);
 
-    /** When the team mentor's review {@code reviewId} of {@code teamId} sealed; empty for any other review. */
-    Optional<Instant> sealedAt(long workspaceId, UUID teamId, UUID reviewId);
+    /** When {@code reviewId} of the board sealed, if the mentor writes its feedback; empty for any other review. */
+    Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId);
 
-    /**
-     * Those of {@code versionIds}, versions of the team item {@code teamItemId}, that are no longer available: ended, or
-     * not a version of that item.
-     */
-    Set<UUID> endedVersions(long workspaceId, long teamItemId, Collection<UUID> versionIds);
+    /** Those of {@code versionIds} that are no available version of the board. */
+    Set<UUID> endedVersions(long workspaceId, long boardId, Collection<UUID> versionIds);
 
     /**
      * The admitted results and their problems that a person's review recorded for {@code accountId}, or none. Only a
@@ -56,25 +51,19 @@ public interface SealedReviewReads {
     /**
      * @param practiceName the name that the practice had in the version that made the result; a version from before each
      *     version needed a name gives the practice's slug. Null when the version is unknown.
-     * @param teamItemId the team item whose version the result read
-     * @param versionId the submitted version that the result read
+     * @param versionId the version of the board that the result read
      * @param recordedAt when the review recorded the result
      * @param problemIdentities each problem's identity within its practice and item, for the problems that have one.
      *     It matches a problem to a decision and to an earlier choice, and never leaves the server.
-     * @param places the elements of the version that the result and then its problems cite, each once. An element that
-     *     the version does not store is left out: nothing could open it.
      */
-    record SealedTeamResult(
+    record SealedBoardResult(
             AdmittedResultSnapshot result,
             @Nullable String practiceName,
-            long teamItemId,
             UUID versionId,
             Instant recordedAt,
-            Map<UUID, String> problemIdentities,
-            List<Place> places) {
-        public SealedTeamResult {
+            Map<UUID, String> problemIdentities) {
+        public SealedBoardResult {
             problemIdentities = Map.copyOf(problemIdentities);
-            places = List.copyOf(places);
         }
 
         /** The places in the work that the result itself cites. Its problems cite their own. */
@@ -83,11 +72,8 @@ public interface SealedReviewReads {
         }
     }
 
-    /** One element of one stored snapshot of the work. */
-    record Place(UUID snapshotId, String elementId) {}
-
-    record PreviousTeamReview(UUID reviewId, Instant sealedAt, List<SealedTeamResult> results) {
-        public PreviousTeamReview {
+    record PreviousBoardReview(UUID reviewId, Instant sealedAt, List<SealedBoardResult> results) {
+        public PreviousBoardReview {
             results = List.copyOf(results);
         }
     }

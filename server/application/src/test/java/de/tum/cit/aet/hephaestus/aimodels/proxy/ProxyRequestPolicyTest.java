@@ -47,7 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
@@ -88,7 +88,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     private ProductFeedbackDraftCalls drafts;
 
     @Mock
-    private TeamAiReviewCheck teamAi;
+    private SharedWorkAiCheck sharedWorkAi;
 
     @Mock
     private ReviewJobLifecycleService lifecycle;
@@ -131,7 +131,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                                 mock(MentorDispatchFence.class),
                                 routing,
                                 models,
-                                teamAi,
+                                sharedWorkAi,
                                 mock(ReviewSnapshotQuery.class),
                                 mock(RunModelUsage.class),
                                 admissions)));
@@ -178,7 +178,9 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldNameEachAnswerThatKeepsACallOfAReviewFromItsModel() {
         var job = reviewJob();
         var answers = new LinkedHashMap<ReviewPermission.Decision, @Nullable ProxyRefusal>();
-        answers.put(new ReviewPermission.Never(Why.TEAM_AI, EndReason.TEAM_AI_OFF), ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        answers.put(
+                new ReviewPermission.Never(Why.BOARD_REVIEWS_OFF, EndReason.BOARD_REVIEWS_OFF),
+                ProxyRefusal.BOARD_REVIEWS_OFF);
         answers.put(new ReviewPermission.Never(Why.ERASED, null), ProxyRefusal.AI_CHOICE);
         answers.put(new ReviewPermission.Never(Why.AI_CHOICE, null), ProxyRefusal.AI_CHOICE);
         answers.put(new ReviewPermission.Never(Why.NOT_SERVED, EndReason.SWITCHED_OFF), null);
@@ -207,7 +209,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldThrowWhenTheTeamAiRuleCannotBeRead() {
+    void shouldThrowWhenTheBoardRuleCannotBeRead() {
         var job = reviewJob();
         when(permission.ask(run(job))).thenThrow(new IllegalStateException("read failed"));
         assertThatThrownBy(() -> policy.refusal(request(UsageSourceType.REVIEW_JOB)))
@@ -215,23 +217,23 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     }
 
     /**
-     * #5772: a call that the team AI rule refused ends its job with the rule's reason, so settlement never reads the
+     * #5772: a call that the board switch refused ends its job with the rule's reason, so settlement never reads the
      * setting again. An admitted job is left to its next claim, which withholds its destinations; a job that already
      * ended keeps its ending.
      */
     @Test
-    void shouldEndTheUnadmittedJobOfACallThatTheTeamAiRuleRefused() {
+    void shouldEndTheUnadmittedJobOfACallThatTheBoardRuleRefused() {
         var job = reviewJob();
-        policy.teamWorkRefused(request(UsageSourceType.REVIEW_JOB));
-        verify(lifecycle).cancel(1L, job.id(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+        policy.sharedWorkRefused(request(UsageSourceType.REVIEW_JOB));
+        verify(lifecycle).cancel(1L, job.id(), ReviewJobCancellationReason.BOARD_REVIEWS_OFF);
 
-        when(lifecycle.cancel(1L, job.id(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
+        when(lifecycle.cancel(1L, job.id(), ReviewJobCancellationReason.BOARD_REVIEWS_OFF))
                 .thenThrow(new ReviewJobStateConflictException("finished"));
-        policy.teamWorkRefused(request(UsageSourceType.REVIEW_JOB));
+        policy.sharedWorkRefused(request(UsageSourceType.REVIEW_JOB));
     }
 
     @Test
-    void shouldLeaveAnAdmittedJobToItsClaimWhenTheTeamAiRuleRefusesItsCall() {
+    void shouldLeaveAnAdmittedJobToItsClaimWhenTheBoardRuleRefusesItsCall() {
         var entity = new ReviewJob();
         entity.setId(id);
         RuntimeJobTestData.initialize(entity, 1L);
@@ -239,8 +241,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         entity.setAdmissionDigest("admitted");
         when(jobs.findCall(id, 1L)).thenReturn(Optional.of(RuntimeJobTestData.call(entity)));
 
-        policy.teamWorkRefused(request(UsageSourceType.REVIEW_JOB));
-        policy.teamWorkRefused(request(UsageSourceType.CONVERSATION_TURN));
+        policy.sharedWorkRefused(request(UsageSourceType.REVIEW_JOB));
+        policy.sharedWorkRefused(request(UsageSourceType.CONVERSATION_TURN));
 
         verifyNoInteractions(lifecycle);
     }
@@ -284,47 +286,43 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldRefuseAMentorCallWhenAWriterOfItsSealedReviewRefusesAi() {
         UUID review = UUID.randomUUID();
         var route = new ModelRoute(1L, 3L, UsageFundingSource.INSTANCE, DataHandlingTier.IN_HOUSE, model);
-        when(teamAi.permits(1L, review)).thenReturn(true);
+        when(sharedWorkAi.permits(1L, review)).thenReturn(true);
         when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(route));
-        when(routing.isTeamModel(1L, model)).thenReturn(true);
+        when(routing.isSharedWorkModel(1L, model)).thenReturn(true);
         when(models.pinIfAvailable(route)).thenReturn(Optional.of(mock(ModelPin.class)));
 
-        when(mentorCalls.source(id, 0))
-                .thenReturn(Optional.of(new MentorCallSources.Source(1L, UUID.randomUUID(), review)));
+        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source(1L, 70L, review)));
         when(admissions.writerRefusesAi(1L, review)).thenReturn(false, true);
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.INPUTS_GONE);
     }
 
     /**
-     * A mentor attempt's call of team work that no team AI rule permits is refused as a review's is, before it reads
+     * A mentor attempt's call of board work that the board switch refuses is refused as a review's is, before it reads
      * any member's choice (#5411 A7 stage 2).
      */
     @Test
-    void shouldRefuseAMentorCallOfTeamWorkThatNoTeamAiRulePermits() {
+    void shouldRefuseAMentorCallThatTheSharedWorkRuleRefuses() {
         UUID review = UUID.randomUUID();
-        when(mentorCalls.source(id, 0))
-                .thenReturn(Optional.of(new MentorCallSources.Source(1L, UUID.randomUUID(), review)));
-        when(teamAi.permits(1L, review)).thenReturn(false);
+        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source(1L, 70L, review)));
+        when(sharedWorkAi.permits(1L, review)).thenReturn(false);
 
-        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
-                .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.BOARD_REVIEWS_OFF);
         verifyNoInteractions(permission, routing, turns, models);
     }
 
     /**
-     * A team's call is sent only on the model that its review routes to, read again for each call. No member's AI choice
+     * A board review's call is sent only on the model that its review routes to, read again for each call. No member's AI choice
      * is read for it.
      */
     @Test
-    void shouldSendATeamsReviewCallOnlyOnTheModelThatItsReviewRoutesTo() {
+    void shouldSendABoardReviewCallOnlyOnTheModelThatItsReviewRoutesTo() {
         UUID review = UUID.randomUUID();
-        UUID team = UUID.randomUUID();
-        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source(1L, team, review)));
-        when(teamAi.permits(1L, review)).thenReturn(true);
+        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source(1L, 70L, review)));
+        when(sharedWorkAi.permits(1L, review)).thenReturn(true);
         var route = new ModelRoute(1L, 3L, UsageFundingSource.INSTANCE, DataHandlingTier.IN_HOUSE, model);
         when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(route));
-        when(routing.isTeamModel(1L, model)).thenReturn(true, false);
+        when(routing.isSharedWorkModel(1L, model)).thenReturn(true, false);
         when(models.pinIfAvailable(route)).thenReturn(Optional.of(mock(ModelPin.class)));
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
@@ -337,7 +335,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldRefuseEveryOtherMentorCall() {
         UUID review = UUID.randomUUID();
         when(mentorCalls.source(id, 0))
-                .thenReturn(Optional.of(new MentorCallSources.Source(2L, UUID.randomUUID(), review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source(2L, 70L, review)))
                 .thenReturn(Optional.empty());
 
         for (int call = 0; call < 2; call++)
@@ -417,7 +415,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         when(routing.allows(1L, 20L, model)).thenReturn(false);
         assertThat(policy.refusal(request(UsageSourceType.CONVERSATION_TURN))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verify(routing).allows(1L, 20L, model);
-        verifyNoInteractions(jobs, teamAi);
+        verifyNoInteractions(jobs, sharedWorkAi);
     }
 
     @Test

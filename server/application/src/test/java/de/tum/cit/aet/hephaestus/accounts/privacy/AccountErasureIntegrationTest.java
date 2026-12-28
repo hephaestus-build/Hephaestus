@@ -3204,8 +3204,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and the
         // copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
         // of its review item or feedback already removed it. The mentor request step's cascade already removed the
-        // reply coverage. The team keeps the captured work of a submitted version. The decision about an event names no
-        // person: the stores of Work erase the links from the event to its actor and requester.
+        // reply coverage. The decision about an event names no person: the stores of Work erase the links from the
+        // event
+        // to its actor and requester.
         for (String store : List.of(
                 "review_occasion",
                 "review_item_copied_identity",
@@ -3217,8 +3218,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "feedback_decision_actor",
                 "product_feedback_resolver",
                 "review_attempt_input",
-                "team_element",
-                "team_snapshot",
                 "reply_coverage")) {
             expectedReceipts.put(store, 0L);
         }

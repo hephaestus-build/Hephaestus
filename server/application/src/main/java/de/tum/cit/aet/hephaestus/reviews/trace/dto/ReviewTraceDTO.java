@@ -21,8 +21,7 @@ public record ReviewTraceDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "HIDDEN: a personal review, or a team review whose team the reader may not read."
-                        + " UNAVAILABLE: the submitted version that the review read is no longer available.")
+                description = "HIDDEN: a personal review or a board review.")
         ReviewContentState contentState,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Null unless contentState is SHOWN")

@@ -264,9 +264,9 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
 
     @Query(
             value = "SELECT id FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR kind=:kind)"
-                    + " AND kind NOT LIKE 'team.%' AND kind <> 'design.board' ORDER BY id DESC",
+                    + " AND kind <> 'design.board' ORDER BY id DESC",
             countQuery = "SELECT count(*) FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR"
-                    + " kind=:kind) AND kind NOT LIKE 'team.%' AND kind <> 'design.board'",
+                    + " kind=:kind) AND kind <> 'design.board'",
             nativeQuery = true)
     Page<Long> directory(long ws, @Nullable String kind, Pageable page);
 

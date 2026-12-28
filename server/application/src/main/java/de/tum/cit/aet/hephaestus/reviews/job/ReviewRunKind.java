@@ -67,8 +67,7 @@ public class ReviewRunKind implements RunOwner {
 
     static final String PRACTICES_DISABLED = "Practice reviews were turned off while the review ran, so it stopped.";
 
-    static final String TEAM_AI_NOT_PERMITTED =
-            "AI review of team work was turned off while the review ran, so it stopped.";
+    static final String BOARD_REVIEWS_OFF = "Board reviews were turned off while the review ran, so it stopped.";
 
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
 
@@ -238,8 +237,8 @@ public class ReviewRunKind implements RunOwner {
                 || (job.getStatus() != ReviewJobStatus.RUNNING && job.getStatus() != ReviewJobStatus.QUEUED)) return;
         var outcome = cause == ServingAnswer.EndReason.SWITCHED_OFF
                 ? RefusalOutcome.PRACTICES_DISABLED
-                : cause == ServingAnswer.EndReason.TEAM_AI_OFF
-                        ? RefusalOutcome.TEAM_AI_NOT_PERMITTED
+                : cause == ServingAnswer.EndReason.BOARD_REVIEWS_OFF
+                        ? RefusalOutcome.BOARD_REVIEWS_OFF
                         : RefusalOutcome.AUTHORITY_CHANGED;
         // Settlement reads the outcome: the review stops for it, and its admitted results stay.
         jobs.failForAuthority(
@@ -249,7 +248,7 @@ public class ReviewRunKind implements RunOwner {
                 Instant.now(),
                 switch (outcome) {
                     case PRACTICES_DISABLED -> PRACTICES_DISABLED;
-                    case TEAM_AI_NOT_PERMITTED -> TEAM_AI_NOT_PERMITTED;
+                    case BOARD_REVIEWS_OFF -> BOARD_REVIEWS_OFF;
                     default -> AUTHORITY_CHANGED;
                 },
                 outcome);

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
@@ -42,7 +42,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -123,7 +122,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(0)
                 .jsonPath("$.basis")
                 .isEmpty();
-        new TeamReviewRows(jdbcClient).audience(reviewId, ReviewAudience.OPERATIONAL, null);
+        new BoardReviewRows(jdbcClient).audience(reviewId, ReviewAudience.OPERATIONAL);
         var order = List.of(
                 repeated.getId().toString(),
                 other.getId().toString(),
@@ -150,19 +149,14 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(problem.toString());
     }
 
-    /**
-     * The checks of a review outside the reader's teams read as those of a review that does not exist (404). When the
-     * reader joins the team, the checks of a review whose submitted version is not available read as gone (410).
-     */
+    /** A board review is read on the editor host only, so the app answers as for a review that does not exist. */
     @Test
     @WithAdminUser
-    void shouldReadTheChecksOfAnUnreadableReviewAsUnknownAndOfAnEndedVersionAsGone() {
+    void shouldReadTheChecksOfABoardReviewAsUnknown() {
         result();
-        var rows = new TeamReviewRows(jdbcClient);
-        rows.teamMentoring(workspace.getId(), true);
-        var team = rows.team(workspace.getId(), anotherMember("team-member"));
-        // The reviewed item is no team work, so the review names no available submitted version.
-        rows.audience(reviewId, "SUBMITTED_VERSION", ReviewAudience.TEAM, team);
+        var rows = new BoardReviewRows(jdbcClient);
+        rows.takesBoardReviews(workspace.getId(), true);
+        rows.asBoardReview(reviewId);
 
         var unknown = checksNotFound(UUID.randomUUID());
         assertThat(checksNotFound(reviewId))
@@ -170,17 +164,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 // The instance is the request path, which holds the review id; each request has its own id.
                 .ignoringFields("instance", "properties.requestId")
                 .isEqualTo(unknown);
-
-        rows.join(workspace.getId(), team, developerId);
-        client.get()
-                .uri(checks(reviewId))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isEqualTo(HttpStatus.GONE)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo("Evidence no longer available");
     }
 
     /** The upgrade marks feedback that an admin approved with an entry that has no check, because no check ran. */

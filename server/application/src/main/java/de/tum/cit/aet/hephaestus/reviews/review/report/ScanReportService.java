@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVer
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOrder;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -72,7 +72,6 @@ public class ScanReportService implements ScanReferenceErasure {
     private final JsonMapper json;
     private final FeedbackRetentionProperties retention;
     private final Clock clock;
-    private final ReviewContentStates contentStates;
 
     @PersistenceContext
     private @Nullable EntityManager entities;
@@ -99,13 +98,11 @@ public class ScanReportService implements ScanReferenceErasure {
     }
 
     /**
-     * The scan, if the reader reads its content. A team scan that the guard does not let the reader read has a report,
-     * items, problems and SARIF that read as an unknown scan (ADR 0167 decision 3); the review itself still shows its
-     * metadata.
+     * The scan, if the shared pages show its content (ADR 0167 decision 3).
      */
     public Review requireShown(long workspaceId, UUID reviewId) {
         var review = require(workspaceId, reviewId);
-        if (!contentStates.shows(workspaceId, review))
+        if (!BoardAudience.shown(review))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The review does not exist.");
         return review;
     }
@@ -355,13 +352,11 @@ public class ScanReportService implements ScanReferenceErasure {
     }
 
     /**
-     * The newest earlier closed scan of the same item and branch, with the same review setup and the same team (ADR 0167
-     * decisions 3 and 6). A scan that no setup started compares only with scans that no setup started, as before setups
-     * existed.
+     * The newest earlier closed scan of the same item and branch (ADR 0167 decision 6).
      */
     private @Nullable Review baseline(Review current) {
-        var candidates = reviews.findScansOfSetupAndTeam(
-                current.getWorkspaceId(), current.getItemId(), current.getSetupId(), current.getAudienceTeamId());
+        var candidates = reviews.findByWorkspaceIdAndItemIdAndKindOrderByOrderedAtDesc(
+                current.getWorkspaceId(), current.getItemId(), ReviewKind.SCAN);
         return candidates.stream()
                 .filter(r -> r.getStatus().isTerminal()
                         && !r.getId().equals(current.getId())

@@ -39,8 +39,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -147,7 +147,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            new Door(TeamFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
+            new Door(BoardFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
             new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
             new Door(
@@ -769,7 +769,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class PassesAMethodReference {
-        BiConsumer<Long, UUID> deliverLater(TeamFeedbackPort port) {
+        BiConsumer<Long, UUID> deliverLater(BoardFeedbackPort port) {
             return port::delivered;
         }
     }

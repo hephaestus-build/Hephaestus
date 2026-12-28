@@ -76,7 +76,6 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"review-settings": ScanEye,
 	members: BookUser,
 	"team-setup": Network,
-	"team-projects": Users,
 	"mentoring-plans": Milestone,
 	"member-onboarding": Handshake,
 	integrations: PlugZapIcon,

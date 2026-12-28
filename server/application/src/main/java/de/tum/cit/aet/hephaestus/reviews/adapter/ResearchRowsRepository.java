@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -10,13 +10,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * The review rows of one research export. A result is read only if no team review holds it, and a problem only
+ * The review rows of one research export. A result is read only if no board review holds it, and a problem only
  * through such a result (ADR 0167 decision 3). Results are not filtered by {@code evidence_version}.
  */
 interface ResearchRowsRepository extends Repository<Result, UUID> {
     String RESULTS =
             "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(CAST(:accounts AS bigint[])) AND r.recorded_at >= :from AND r.recorded_at < :to AND "
-                    + TeamAudience.RESULT;
+                    + BoardAudience.RESULT;
 
     @Query(value = "SELECT count(*) FROM (" + RESULTS + ") x", nativeQuery = true)
     long countResults(long workspaceId, Long[] accounts, Instant from, Instant to);

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import java.time.Instant;
 import java.util.List;
@@ -14,7 +14,7 @@ import org.springframework.data.repository.Repository;
 public interface ProfileOverviewRepository extends Repository<Result, UUID> {
     @Query(value = """
         SELECT r.practice_id AS "practiceId",min(r.recorded_at) AS "recordedAt" FROM result r
-        WHERE r.workspace_id=:ws AND r.person_account_id=:account AND\s""" + TeamAudience.RESULT + """
+        WHERE r.workspace_id=:ws AND r.person_account_id=:account AND\s""" + BoardAudience.RESULT + """
         GROUP BY r.practice_id
         """, nativeQuery = true)
     List<FirstOpportunity> firstOpportunities(long ws, long account);
@@ -31,7 +31,7 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
         """;
 
     String WITHOUT_RESULT = """
-        WHERE q.workspace_id=:ws AND q.kind='ITEM' AND\s""" + TeamAudience.REVIEW_Q + """
+        WHERE q.workspace_id=:ws AND q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q + """
           AND NOT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
             AND r.person_account_id=:account)
         """;

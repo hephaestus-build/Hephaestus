@@ -27,10 +27,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.mentor.AssessmentReadFixture;
-import de.tum.cit.aet.hephaestus.mentor.SealedRowsOutsideTeamFixture;
+import de.tum.cit.aet.hephaestus.mentor.SealedRowsOutsideBoardFixture;
 import de.tum.cit.aet.hephaestus.mentor.conversation.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.mentor.review.team.HistoryRowsFixture;
-import de.tum.cit.aet.hephaestus.mentor.review.team.SealedRowsFixture;
+import de.tum.cit.aet.hephaestus.mentor.review.board.HistoryRowsFixture;
+import de.tum.cit.aet.hephaestus.mentor.review.board.SealedRowsFixture;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -91,37 +91,36 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                                             || type.getAllMethods().stream()
                                                     .anyMatch(method -> readsRawQuery(method, type))
                                             || callsRawQuery(type))))));
-    // SealedReviewReads exists for the team seal alone. It returns only the rows of a team review, which name no
-    // person. The team seal hands no row on: its commit check returns ids and outcomes to its one caller.
-    private static final DescribedPredicate<JavaClass> TEAM_SEAL_COMMIT = named(".mentor.runtime.TeamSealCommit");
-    private static final DescribedPredicate<JavaClass> TEAM_SEAL_CALLER = named(".mentor.runtime.ReviewKindRules");
-    private static final DescribedPredicate<JavaClass> TEAM_SEAL =
-            resideInAnyPackage("..mentor.review.team..").or(TEAM_SEAL_COMMIT);
-    private static final DescribedPredicate<JavaClass> SEALED_TEAM_ROWS = equivalentTo(SealedReviewReads.class)
-            .or(equivalentTo(SealedReviewReads.SealedTeamResult.class))
-            .or(equivalentTo(SealedReviewReads.PreviousTeamReview.class))
-            .or(equivalentTo(SealedReviewReads.Place.class))
+    // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
+    // person. The board seal hands no row on: its commit check returns ids and outcomes to its one caller.
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL_COMMIT = named(".mentor.runtime.BoardFeedbackCommit");
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER = named(".mentor.runtime.ReviewKindRules");
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL =
+            resideInAnyPackage("..mentor.review.board..").or(BOARD_SEAL_COMMIT);
+    private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
+            .or(equivalentTo(SealedReviewReads.SealedBoardResult.class))
+            .or(equivalentTo(SealedReviewReads.PreviousBoardReview.class))
             .or(equivalentTo(AdmittedResultSnapshot.class))
             .or(equivalentTo(AdmittedProblemSnapshot.class))
             .or(equivalentTo(ResultCandidate.class));
     private static final ArchRule ASSESSMENT_BOUNDARY = noClasses()
-            .that(CONSUMER.and(not(TEAM_SEAL)).and(not(TEAM_SEAL_CALLER)))
+            .that(CONSUMER.and(not(BOARD_SEAL)).and(not(BOARD_SEAL_CALLER)))
             .should()
             .dependOnClassesThat(RAW_ACCESS)
             .because("the assessment port checks the readers of each observation");
-    private static final ArchRule TEAM_SEAL_CALLER_BOUNDARY = noClasses()
-            .that(TEAM_SEAL_CALLER)
+    private static final ArchRule BOARD_SEAL_CALLER_BOUNDARY = noClasses()
+            .that(BOARD_SEAL_CALLER)
             .should()
-            .dependOnClassesThat(RAW_ACCESS.and(not(TEAM_SEAL_COMMIT)))
+            .dependOnClassesThat(RAW_ACCESS.and(not(BOARD_SEAL_COMMIT)))
             .because("the assessment port checks the readers of each observation");
-    private static final ArchRule TEAM_SEAL_BOUNDARY = noClasses()
-            .that(TEAM_SEAL)
+    private static final ArchRule BOARD_SEAL_BOUNDARY = noClasses()
+            .that(BOARD_SEAL)
             .should()
-            .dependOnClassesThat(RAW_ACCESS.and(not(TEAM_SEAL)).and(not(SEALED_TEAM_ROWS)))
-            .because("the team seal reads only the sealed rows of its own team review");
-    private static final ArchRule TEAM_SEAL_COMMIT_SURFACE = methods()
+            .dependOnClassesThat(RAW_ACCESS.and(not(BOARD_SEAL)).and(not(SEALED_BOARD_ROWS)))
+            .because("the board seal reads only the sealed rows of its own board review");
+    private static final ArchRule BOARD_SEAL_COMMIT_SURFACE = methods()
             .that()
-            .areDeclaredInClassesThat(TEAM_SEAL_COMMIT)
+            .areDeclaredInClassesThat(BOARD_SEAL_COMMIT)
             .and()
             .areNotPrivate()
             .should(new ArchCondition<JavaMethod>("return no raw row") {
@@ -161,35 +160,56 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                 }
             });
 
+    /**
+     * Everybody who opens a board reads its feedback, so neither the model call that writes it nor its commit can read
+     * anything about the person who asked for the review.
+     */
+    private static final ArchRule BOARD_FEEDBACK_NAMES_NO_PERSON = noClasses()
+            .that(BOARD_SEAL)
+            .should()
+            .dependOnClassesThat(resideInAnyPackage(
+                    BASE_PACKAGE + ".accounts..",
+                    BASE_PACKAGE + ".work..",
+                    BASE_PACKAGE + ".mentor.conversation..",
+                    BASE_PACKAGE + ".mentor.memory..",
+                    BASE_PACKAGE + ".mentor.plan..",
+                    BASE_PACKAGE + ".mentor.relationship..",
+                    BASE_PACKAGE + ".mentor.slack.."));
+
+    @Test
+    void shouldGiveBoardFeedbackNothingAboutItsRequester() {
+        BOARD_FEEDBACK_NAMES_NO_PERSON.check(classes);
+    }
+
     @Test
     void shouldReadObservationsThroughTheAssessmentPort() {
         ASSESSMENT_BOUNDARY.check(classes);
-        TEAM_SEAL_CALLER_BOUNDARY.check(classes);
-        TEAM_SEAL_BOUNDARY.check(classes);
-        TEAM_SEAL_COMMIT_SURFACE.check(classes);
+        BOARD_SEAL_CALLER_BOUNDARY.check(classes);
+        BOARD_SEAL_BOUNDARY.check(classes);
+        BOARD_SEAL_COMMIT_SURFACE.check(classes);
         DECLARED_SQL.check(classes);
         RAW_METHODS.check(classes);
     }
 
     @Test
-    void shouldLetOnlyTheTeamSealReadItsSealedRows() {
+    void shouldLetOnlyTheBoardSealReadItsSealedRows() {
         var fixture = new ClassFileImporter()
                 .importClasses(
                         SealedRowsFixture.class,
                         HistoryRowsFixture.class,
-                        SealedRowsOutsideTeamFixture.class,
+                        SealedRowsOutsideBoardFixture.class,
                         SealedReviewReads.class,
-                        SealedReviewReads.SealedTeamResult.class,
+                        SealedReviewReads.SealedBoardResult.class,
                         AdmittedResultSnapshot.class,
                         ResultCandidate.class,
                         ResultHistoryEntry.class);
-        assertThat(TEAM_SEAL_BOUNDARY.evaluate(fixture).getFailureReport().getDetails())
+        assertThat(BOARD_SEAL_BOUNDARY.evaluate(fixture).getFailureReport().getDetails())
                 .isNotEmpty()
                 .allSatisfy(failure -> assertThat(failure).contains(HistoryRowsFixture.class.getName()))
                 .anySatisfy(failure -> assertThat(failure).contains("<" + ResultHistoryEntry.class.getName()));
         assertReader(
                 ASSESSMENT_BOUNDARY.evaluate(fixture).getFailureReport().getDetails(),
-                SealedRowsOutsideTeamFixture.class,
+                SealedRowsOutsideBoardFixture.class,
                 SealedReviewReads.class);
     }
 

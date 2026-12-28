@@ -132,7 +132,7 @@ class MaySpeakTest {
                 Arguments.of(new ServingAnswer.Wait(WaitReason.BUSY), null),
                 Arguments.of(new ServingAnswer.Ended(EndReason.WORKSPACE_GONE), FeedbackStopReason.WORKSPACE_DISABLED),
                 Arguments.of(new ServingAnswer.Ended(EndReason.SWITCHED_OFF), FeedbackStopReason.WORKSPACE_DISABLED),
-                Arguments.of(new ServingAnswer.Ended(EndReason.TEAM_AI_OFF), FeedbackStopReason.NO_AI),
+                Arguments.of(new ServingAnswer.Ended(EndReason.BOARD_REVIEWS_OFF), FeedbackStopReason.NO_AI),
                 Arguments.of(new ServingAnswer.Ended(EndReason.PERSON_GONE), FeedbackStopReason.RECIPIENT_UNAVAILABLE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.NOT_ACTIVE), FeedbackStopReason.RECIPIENT_UNAVAILABLE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.NOT_A_MEMBER), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),

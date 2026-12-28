@@ -122,7 +122,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.persistRun(jdbc, later);
         jobs.saveAndFlush(later);
         // Queued again, with the outcome of its earlier attempt.
-        var queued = refused(workspace.getId(), review, "TEAM_AI_NOT_PERMITTED");
+        var queued = refused(workspace.getId(), review, "BOARD_REVIEWS_OFF");
         queued.setInput(earlier.getInput());
         RuntimeJobTestData.persistRun(jdbc, queued);
         jobs.saveAndFlush(queued);
@@ -311,7 +311,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"AUTHORITY_CHANGED", "PRACTICES_DISABLED", "TEAM_AI_NOT_PERMITTED"})
+    @ValueSource(strings = {"AUTHORITY_CHANGED", "PRACTICES_DISABLED", "BOARD_REVIEWS_OFF"})
     void shouldEndAScanWithTheReasonOfItsRefusedFileInsteadOfQueueingItsNextOne(String reason) {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "scan-refused-" + reason.toLowerCase(Locale.ROOT).replace('_', '-')));

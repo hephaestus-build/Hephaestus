@@ -73,8 +73,8 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     private JwtSigningKeyService signingKeys;
 
-    /** Stands for each path variable of an editor-host route until the team is known. */
-    private static final String TEAM_ID = "{teamId}";
+    /** Stands for each path variable of an editor-host route until the test fills it. */
+    private static final String ID = "{id}";
 
     private long ownerId;
     private long adminId;
@@ -125,18 +125,19 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldAnswerTheSameOnEveryEditorHostRouteWithoutAnEditorSignInWhateverTheSlugNames() {
         Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-next-door"));
-        UUID teamId = projectTeamOf(team, adminId);
+        join(team, adminId);
+        UUID id = UUID.randomUUID();
 
         for (var route : editorHostRoutes()) {
             for (String token : new String[] {null, "mock-jwt-admin-" + adminId, "not-an-editor-token"}) {
-                Answer unknown = hostAnswer(route, "no-such-workspace", teamId, token);
+                Answer unknown = hostAnswer(route, "no-such-workspace", id, token);
                 assertThat(unknown.status())
                         .as("%s with token %s", route, token)
                         .isEqualTo(401);
-                assertThat(hostAnswer(route, slug, teamId, token))
+                assertThat(hostAnswer(route, slug, id, token))
                         .as("%s of a personal space with token %s", route, token)
                         .isEqualTo(unknown);
-                assertThat(hostAnswer(route, team.getWorkspaceSlug(), teamId, token))
+                assertThat(hostAnswer(route, team.getWorkspaceSlug(), id, token))
                         .as("%s of a team workspace with token %s", route, token)
                         .isEqualTo(unknown);
             }
@@ -144,11 +145,12 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         assertNoElevation();
     }
 
-    /** The admin's own team makes the sign-in and the team id valid, so only the personal space's slug is refused. */
+    /** The admin's own workspace makes the sign-in valid, so only the personal space's slug is refused. */
     @Test
     void shouldAnswerLikeAnUnknownWorkspaceToAnInstanceAdminsEditorOnEveryEditorHostRouteOfAPersonalSpace() {
         Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-next-door"));
-        UUID teamId = projectTeamOf(team, adminId);
+        join(team, adminId);
+        UUID id = UUID.randomUUID();
         // The database is cleaned before each test, and an editor session is signed with a key of this instance.
         signingKeys.ensureActiveKey();
         String token = hostSessions
@@ -157,17 +159,17 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
                 .accessToken();
 
         assertThat(hostAnswer(
-                                new Route(HttpMethod.GET, "/workspaces/{workspaceSlug}/host/teams/" + TEAM_ID),
+                                new Route(HttpMethod.GET, "/workspaces/{workspaceSlug}/host/practices"),
                                 team.getWorkspaceSlug(),
-                                teamId,
+                                id,
                                 token)
                         .status())
-                .as("the admin's editor reads the admin's own team")
+                .as("the admin's editor reads the admin's own workspace")
                 .isEqualTo(200);
         for (var route : editorHostRoutes()) {
-            Answer unknown = hostAnswer(route, "no-such-workspace", teamId, token);
+            Answer unknown = hostAnswer(route, "no-such-workspace", id, token);
             assertThat(unknown.status()).as("%s", route).isEqualTo(404);
-            assertThat(hostAnswer(route, slug, teamId, token))
+            assertThat(hostAnswer(route, slug, id, token))
                     .as("%s of a personal space", route)
                     .isEqualTo(unknown);
         }
@@ -237,31 +239,17 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
                 .noneMatch(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_ELEVATION);
     }
 
-    /** A standing team of the workspace, which has team mentoring on, with the account as its member. */
-    private UUID projectTeamOf(Workspace workspace, long accountId) {
+    private void join(Workspace workspace, long accountId) {
         workspaceMembershipService.createMembership(workspace, accountId, Membership.WorkspaceRole.MEMBER);
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace.getId());
-        UUID teamId = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Refill', now())",
-                teamId,
-                workspace.getId());
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                workspace.getId(),
-                teamId,
-                accountId);
-        return teamId;
     }
 
     /** All that a host can see of an answer, without the members that name the one request. */
     private record Answer(int status, Map<String, List<String>> headers, Map<String, Object> body) {}
 
-    private Answer hostAnswer(Route route, String workspaceSlug, UUID teamId, @Nullable String token) {
+    private Answer hostAnswer(Route route, String workspaceSlug, UUID id, @Nullable String token) {
         var request = webTestClient
                 .method(route.method())
-                .uri(route.path().replace("{workspaceSlug}", workspaceSlug).replace(TEAM_ID, teamId.toString()))
+                .uri(route.path().replace("{workspaceSlug}", workspaceSlug).replace(ID, id.toString()))
                 .headers(headers -> {
                     if (token != null) {
                         headers.setBearerAuth(token);
@@ -297,7 +285,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     private List<Route> editorHostRoutes() {
         var routes = workspaceRoutes().stream()
                 .filter(this::ofEditorHost)
-                .map(route -> new Route(route.method(), route.path().replaceAll("/1(?=/|$)", "/{teamId}")))
+                .map(route -> new Route(route.method(), route.path().replaceAll("/1(?=/|$)", "/" + ID)))
                 .toList();
         assertThat(routes).as("editor-host routes of a workspace").isNotEmpty();
         return routes;

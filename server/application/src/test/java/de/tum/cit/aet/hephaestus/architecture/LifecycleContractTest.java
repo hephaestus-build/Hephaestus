@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageStatus;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
@@ -26,9 +25,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.submission.TeamVersionState;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.project.HostPairing;
+import de.tum.cit.aet.hephaestus.workspaces.host.HostPairing;
 import java.util.ArrayDeque;
 import java.util.EnumSet;
 import java.util.List;
@@ -44,10 +42,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ReviewFeedbackState.class,
                         Set.of(ReviewFeedbackState.OPEN),
                         Set.of(ReviewFeedbackState.FEEDBACK)),
-                new Contract<>(
-                        TeamMessageStatus.class,
-                        Set.of(TeamMessageStatus.COMPOSED, TeamMessageStatus.NOT_COMPOSED),
-                        Set.of(TeamMessageStatus.COMPOSED, TeamMessageStatus.NOT_COMPOSED)),
                 new Contract<>(AgentRunState.class, Set.of(AgentRunState.QUEUED), Set.of(AgentRunState.ENDED)),
                 new Contract<>(
                         LlmCallPermitState.class,
@@ -118,8 +112,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(PracticeState.class, Set.of(PracticeState.DRAFT, PracticeState.ACTIVE), Set.of()),
                 new Contract<>(
                         GrowthPointState.class, Set.of(GrowthPointState.ACTIVE), Set.of(GrowthPointState.DELETED)),
-                new Contract<>(
-                        TeamVersionState.class, Set.of(TeamVersionState.AVAILABLE), Set.of(TeamVersionState.ERASED)),
                 new Contract<>(
                         PersonDataRequest.State.class,
                         Set.of(PersonDataRequest.State.PREVIEW),

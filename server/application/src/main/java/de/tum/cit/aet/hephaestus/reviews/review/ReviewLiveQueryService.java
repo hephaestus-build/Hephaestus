@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -16,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.List;
@@ -47,8 +45,6 @@ public class ReviewLiveQueryService {
     private final ReviewItemRepository items;
     private final ReviewProgressRepository progress;
     private final ResultRepository results;
-    private final ReviewContentStates contentStates;
-    private final ContentAudienceGuard guard;
     private final StandingWorkspaceAccess access;
     private final PracticeVersions practices;
     private final FeedbackModeQuery feedbackModes;
@@ -58,8 +54,6 @@ public class ReviewLiveQueryService {
     public enum Route {
         /** An administrator's read of a review. */
         STAFF,
-        /** A current team member's read of a review of the team's work. */
-        TEAM,
         /** A person's read of the review of an item, about their own work. */
         OWN
     }
@@ -145,35 +139,18 @@ public class ReviewLiveQueryService {
     private Optional<Grant> admit(Reader reader, Review review) {
         return switch (reader.route()) {
             case STAFF -> staff(reader, review);
-            case TEAM -> team(reader, review);
             case OWN -> own(reader, review);
         };
     }
 
     private Optional<Grant> staff(Reader reader, Review review) {
         if (review.isTrialOfAnother(reader.accountId())) return Optional.empty();
-        var team = review.getAudienceTeamId();
-        var teams = team != null && guard.mayReadReview(reader.workspaceId(), review.getId(), reader.accountId())
-                ? Set.of(team)
-                : Set.<UUID>of();
-        var state = contentStates
-                .forReader(reader.workspaceId(), List.of(review), new TeamContent(teams, Set.of()))
-                .get(review.getId());
-        if (state != ReviewContentState.SHOWN) return grant(Scope.STATUS);
+        if (!BoardAudience.shown(review)) return grant(Scope.STATUS);
         return grant(review.getAudience() == ReviewAudience.PERSONAL ? Scope.PRACTICES : Scope.PRACTICES_AND_COUNTS);
     }
 
-    private Optional<Grant> team(Reader reader, Review review) {
-        if (!guard.mayReadReview(reader.workspaceId(), review.getId(), reader.accountId())) return Optional.empty();
-        var page = List.of(review);
-        var state = contentStates
-                .onMemberRoutes(reader.workspaceId(), page, contentStates.reviewedVersions(reader.workspaceId(), page))
-                .get(review.getId());
-        return grant(state == ReviewContentState.SHOWN ? Scope.PRACTICES_AND_COUNTS : Scope.STATUS);
-    }
-
     private Optional<Grant> own(Reader reader, Review review) {
-        if (!TeamAudience.shown(review)) return Optional.empty();
+        if (!BoardAudience.shown(review)) return Optional.empty();
         long item = Objects.requireNonNull(reader.itemId());
         var named = review.getKind() == ReviewKind.ITEM ? named(reader, item) : Set.<Long>of();
         if (!named.isEmpty()

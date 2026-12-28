@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -11,20 +11,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
+import de.tum.cit.aet.hephaestus.work.spi.Boards;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.NamedInterface;
@@ -33,13 +27,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * A review of a person's work uses the review's own writer. Backfills, files, repositories, documents,
- * chat threads and private reviews of captured boards keep observations only.
+ * A review of a person's work uses the review's own writer. Backfills, files, repositories, documents and chat threads
+ * keep observations only.
  *
- * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for
- * the work's own team, in a workspace with the team mentor on whose course rule permits team work to reach a model (ADR
- * 0165 § Update — 2026-11-27, open points). It reads no member's AI choice. Every other review of team work gets only
- * its observations. A review for a team that gets only its observations records why, once, for the team.
+ * <p>The mentor writes the one feedback of a requested board review, in a workspace whose rule permits shared work to
+ * reach a model (ADR 0165). It reads no member's AI choice. A board review that gets only its results records why, once.
  */
 @RequiredArgsConstructor
 @Component
@@ -51,101 +43,76 @@ public class FeedbackProducerSelection {
 
     public record Choice(FeedbackProducer producer, FeedbackProducerReason reason) {}
 
-    /** What a seal holds for a team before it holds the submitted version (RV1-DESIGN.md, the team seal lock order). */
-    public sealed interface TeamHold {
-        /** No team rule applies: the review is pinned, it is no item review, or its work is no team work. */
-        TeamHold NONE = new None();
+    /** What a seal holds for a board before it holds the submitted version. */
+    public sealed interface BoardHold {
+        /** The seal needs no board: the review is pinned, it is no item review, or its work is no board. */
+        BoardHold NONE = new None();
 
-        record None() implements TeamHold {}
+        record None() implements BoardHold {}
 
-        /** Team work that the team mentor does not take, before any lock; {@code forTeam} when a team reads it. */
-        record Refused(FeedbackProducerReason reason, boolean forTeam) implements TeamHold {}
+        /** A board review that gets only its results. */
+        record Refused(FeedbackProducerReason reason) implements BoardHold {}
 
-        /** The team that reads the review, with its current members locked until the seal commits. */
-        record Locked(UUID teamId, List<Long> members) implements TeamHold {}
+        /** The board, share-locked until the seal commits. */
+        record Locked(long boardId) implements BoardHold {}
     }
 
     private final ReviewProducerPin pins;
     private final ApplicationEventPublisher events;
     private final ReviewSnapshotQuery reviews;
     private final WorkspaceLocks workspaceLocks;
-    private final TeamItems teamItems;
-    private final SealedTeamReviewHandoff teams;
-    private final TeamFeedbackPort teamFeedback;
-    private final TeamAiPermission teamAi;
-    private final TeamResults teamResults;
+    private final Boards boards;
+    private final SealedBoardReviewHandoff handoff;
+    private final BoardFeedbackPort boardFeedback;
+    private final SharedWorkAiPermission sharedWorkAi;
 
     /**
-     * The first step of a seal after its copy fence, before the submitted version, the review and the job. For a first
-     * seal of a requested review of team work for a team, in a workspace with the team mentor on whose rule permits
-     * team work, it locks the team's members. The review, its audience and its origin are read with no lock: each is
-     * set once, when the review is written, and a pin, once set, never changes. The workspace's switch and its rule for
-     * team AI are read under the workspace's share lock, so a change of either waits for the seal.
+     * The first step of a seal after its copy fence, before the submitted version, the review and the job. The review
+     * and its origin are read with no lock: each is set once, when the review is written, and a pin, once set, never
+     * changes. The workspace's rule for shared work is read under the workspace's share lock, so a change of it waits
+     * for the seal.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public TeamHold holdTeam(long workspaceId, UUID reviewId) {
-        if (pins.pinned(workspaceId, reviewId).isPresent()) return TeamHold.NONE;
+    public BoardHold holdBoard(long workspaceId, UUID reviewId) {
+        if (pins.pinned(workspaceId, reviewId).isPresent()) return BoardHold.NONE;
         // A projection, never the entity: the seal's first load of the review must be the one under its lock.
         var review = reviews.audienceFacts(workspaceId, reviewId).orElse(null);
         if (review == null
                 || review.kind() != ReviewKind.ITEM
-                || PERSON_WORK_KINDS.contains(review.item().kind())) return TeamHold.NONE;
-        var team = Optional.ofNullable(review.audienceTeamId());
-        // The workspace's share lock first: a change of its team mentor switch, which is its rule for team AI, then
-        // waits for this seal, and the rule below reads the committed switch.
+                || !review.item().kind().isCapturedWork()) return BoardHold.NONE;
         if (!workspaceLocks.holdActive(workspaceId))
-            return new TeamHold.Refused(FeedbackProducerReason.TEAM_MENTORING_OFF, team.isPresent());
-        if (team.isEmpty()) return new TeamHold.Refused(FeedbackProducerReason.NOT_TEAM_AUDIENCE, false);
-        if (review.origin() != ReviewOrigin.REQUEST)
-            return new TeamHold.Refused(FeedbackProducerReason.NOT_REQUESTED, true);
-        if (!teamAi.permitsTeamWork(workspaceId))
-            return new TeamHold.Refused(FeedbackProducerReason.TEAM_AI_NOT_PERMITTED, true);
-        return new TeamHold.Locked(team.get(), teams.lockMembers(workspaceId, team.get()));
+            return new BoardHold.Refused(FeedbackProducerReason.WORKSPACE_INACTIVE);
+        if (review.origin() != ReviewOrigin.REQUEST) return new BoardHold.Refused(FeedbackProducerReason.NOT_REQUESTED);
+        if (!sharedWorkAi.permitsSharedWork(workspaceId))
+            return new BoardHold.Refused(FeedbackProducerReason.BOARD_REVIEWS_OFF);
+        var boardId = review.item().sourceId();
+        return boardId != null && boards.hold(workspaceId, boardId)
+                ? new BoardHold.Locked(boardId)
+                : new BoardHold.Refused(FeedbackProducerReason.NO_CURRENT_BOARD);
     }
 
     /**
-     * Links what the seal wrote to the team that reads the review, when that team is also the team of the work. The
-     * audience is read under the seal's review lock and never changes after it is written; a seal that holds a team
-     * holds this one. A review whose work now belongs to another team, or to none, links nothing.
-     * The writer would refuse the row, and that state is legal ({@link TeamHold.Locked} answers it with {@code NO_CURRENT_TEAM}).
+     * In the seal's transaction, which holds the review's write lock, has the admission's digest and took {@code board}
+     * from {@link #holdBoard} first.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void linkTeamResults(ReviewJob job, AdmissionReceipt receipt, TeamHold team) {
-        var audience = reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId());
-        if (team instanceof TeamHold.Locked locked
-                && !audience.map(locked.teamId()::equals).orElse(false))
-            throw new IllegalStateException("The seal holds another team than the review's audience");
-        if (audience.isEmpty()) return;
-        var sourceId = reviews.find(job.getWorkspaceId(), job.getReviewId())
-                .map(review -> review.item().sourceId())
-                .orElse(null);
-        if (sourceId == null
-                || !teamItems.teamOf(job.getWorkspaceId(), sourceId).equals(audience)) return;
-        teamResults.link(job.getWorkspaceId(), audience.get(), receipt.resultIds());
-    }
-
-    /**
-     * In the seal's transaction, which holds the review's write lock, has the admission's digest and took {@code team}
-     * from {@link #holdTeam} first.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Choice choose(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
+    public Choice choose(ReviewJob job, ReviewSnapshot review, String admissionDigest, BoardHold board) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
         if (pinned.isPresent()) return chosen(job, new Choice(pinned.get(), FeedbackProducerReason.INHERITED));
-        var choice = route(job, review, admissionDigest, team);
+        var choice = route(job, review, admissionDigest, board);
         pins.pin(job.getWorkspaceId(), job.getReviewId(), choice.producer());
-        // The record's database rule reads the pin, so it follows it. The mentor records a TEAM review's outcome.
-        if (choice.producer() == FeedbackProducer.OBSERVATIONS && forTeam(team))
-            teamFeedback.withheld(job.getWorkspaceId(), job.getReviewId(), choice.reason());
+        // The record's database rule reads the pin, so it follows it. The mentor records the end of a BOARD review.
+        if (choice.producer() == FeedbackProducer.OBSERVATIONS && !(board instanceof BoardHold.None))
+            boardFeedback.withheld(job.getWorkspaceId(), job.getReviewId(), choice.reason());
         return chosen(job, choice);
     }
 
     /**
      * The producer of a seal that stores nothing because its submitted version ended: the review's pin, or {@code
-     * OBSERVATIONS}, which composes no feedback. It records nothing for the team: the version is gone.
+     * OBSERVATIONS}, which composes no feedback. It records nothing for the board: the version is gone.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Choice observationsOnly(ReviewJob job, TeamHold team) {
+    public Choice observationsOnly(ReviewJob job, BoardHold board) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
         if (pinned.isPresent()) return chosen(job, new Choice(pinned.get(), FeedbackProducerReason.INHERITED));
         pins.pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
@@ -153,10 +120,10 @@ public class FeedbackProducerSelection {
                 job,
                 new Choice(
                         FeedbackProducer.OBSERVATIONS,
-                        switch (team) {
-                            case TeamHold.Refused refused -> refused.reason();
-                            case TeamHold.Locked ignored -> FeedbackProducerReason.NO_CURRENT_TEAM;
-                            case TeamHold.None ignored -> FeedbackProducerReason.TEAM_MENTORING_OFF;
+                        switch (board) {
+                            case BoardHold.Refused refused -> refused.reason();
+                            case BoardHold.Locked _ -> FeedbackProducerReason.NO_CURRENT_BOARD;
+                            case BoardHold.None _ -> FeedbackProducerReason.WORKSPACE_INACTIVE;
                         }));
     }
 
@@ -183,61 +150,30 @@ public class FeedbackProducerSelection {
      * reviewed only as operational work, and a chat thread or a document has no feedback route (ADR 0160, route
      * table). A scan never comes here: its seal sets {@code SCAN} on its job.
      */
-    private Choice route(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
-        var kind = review.item().kind();
-        if (!PERSON_WORK_KINDS.contains(kind)) return decideTeam(job, review, admissionDigest, team);
+    private Choice route(ReviewJob job, ReviewSnapshot review, String admissionDigest, BoardHold board) {
+        if (review.item().kind().isCapturedWork()) return routeBoard(job, admissionDigest, board);
         if (review.origin() == ReviewOrigin.BACKFILL) return observations(FeedbackProducerReason.BACKFILL);
-        if (OBSERVATIONS_KINDS.contains(kind)) return observations(FeedbackProducerReason.NO_FEEDBACK_ROUTE);
-        return new Choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED);
+        return FEEDBACK_KINDS.contains(review.item().kind())
+                ? new Choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED)
+                : observations(FeedbackProducerReason.NO_FEEDBACK_ROUTE);
     }
 
-    /** The kinds of a person's own work that take no feedback: each review of one gets only its observations. */
-    private static final Set<ItemKind> OBSERVATIONS_KINDS = Set.of(
-            new ItemKind("scm.file"),
-            new ItemKind("scm.repository"),
-            new ItemKind("docs.document"),
-            new ItemKind("chat.thread"),
-            // A private review of a captured board shows its observations to the member who asked, and nothing more.
-            new ItemKind(ItemKind.CAPTURED_BOARD));
-
-    /**
-     * The item kinds of a person's own work, which skip the team rule. Any other kind, such as a team's submitted
-     * version (ADR 0165), fails closed: it gets only its sealed observations until the team's mentor can produce for it.
-     */
-    private static final Set<ItemKind> PERSON_WORK_KINDS =
-            Stream.concat(FEEDBACK_KINDS.stream(), OBSERVATIONS_KINDS.stream()).collect(Collectors.toUnmodifiableSet());
-
-    private Choice decideTeam(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
-        return switch (team) {
-            // A kind that no producer composes for, and a team rule that refused before any lock.
-            case TeamHold.None ignored -> observations(FeedbackProducerReason.TEAM_MENTORING_OFF);
-            case TeamHold.Refused refused -> observations(refused.reason());
-            case TeamHold.Locked locked -> {
-                // A removed, foreign or unknown team has no locked member.
-                var sourceId = review.item().sourceId();
-                Optional<UUID> itemTeam =
-                        sourceId == null ? Optional.empty() : teamItems.teamOf(job.getWorkspaceId(), sourceId);
-                if (locked.members().isEmpty() || !itemTeam.equals(Optional.of(locked.teamId())))
-                    yield observations(FeedbackProducerReason.NO_CURRENT_TEAM);
-                var outcome = teams.admitTeam(new SealedTeamReviewHandoff.SealedTeamReview(
+    private Choice routeBoard(ReviewJob job, String admissionDigest, BoardHold board) {
+        return switch (board) {
+            case BoardHold.None _ -> observations(FeedbackProducerReason.WORKSPACE_INACTIVE);
+            case BoardHold.Refused refused -> observations(refused.reason());
+            case BoardHold.Locked locked -> {
+                var outcome = handoff.admitBoard(new SealedBoardReviewHandoff.SealedBoardReview(
                         job.getWorkspaceId(),
                         job.getReviewId(),
                         job.getId(),
-                        locked.teamId(),
+                        locked.boardId(),
                         admissionDigest,
                         Instant.now()));
-                yield outcome instanceof SealedTeamReviewHandoff.TeamAdmission.Admitted
-                        ? new Choice(FeedbackProducer.TEAM, FeedbackProducerReason.TEAM_BOUND)
+                yield outcome instanceof SealedBoardReviewHandoff.BoardAdmission.Admitted
+                        ? new Choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND)
                         : observations(FeedbackProducerReason.EVENT_MISMATCH);
             }
-        };
-    }
-
-    private static boolean forTeam(TeamHold team) {
-        return switch (team) {
-            case TeamHold.None ignored -> false;
-            case TeamHold.Refused refused -> refused.forTeam();
-            case TeamHold.Locked ignored -> true;
         };
     }
 

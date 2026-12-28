@@ -4,7 +4,7 @@
     "inputs/context/conversation_thread.json" : "{\"messageCount\":1,\"truncated\":false,\"messages\":[{\"text\":\"Which checks should I run?\"}]}"
   },
   "manifest" : {
-    "contractVersion" : "3.2.0",
+    "contractVersion" : "3.3.0",
     "catalogDigest" : "f49d1d68eaf664ef2f96e35c8338d2b0a966ea0d885524f1c37c0abc4c1fa653",
     "itemKind" : "chat.thread",
     "capturedAt" : "2026-10-14T00:00:00Z",

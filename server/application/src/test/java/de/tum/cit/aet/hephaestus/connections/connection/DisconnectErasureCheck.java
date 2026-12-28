@@ -70,7 +70,6 @@ public class DisconnectErasureCheck {
                         "problem",
                         "problem_lineage",
                         "result_mark",
-                        "team_result",
                         "review_item",
                         "review_item_copied_identity"));
         tables.put(

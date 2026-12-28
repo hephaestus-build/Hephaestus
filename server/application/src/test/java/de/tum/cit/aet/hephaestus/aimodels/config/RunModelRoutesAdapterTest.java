@@ -101,12 +101,12 @@ class RunModelRoutesAdapterTest extends BaseUnitTest {
     @Test
     void shouldCheckTheSameModelThatTheTargetNames() {
         when(routing.allowsInReview(WORKSPACE_ID, 21L, TEAM_MODEL)).thenReturn(true);
-        when(routing.isTeamModel(WORKSPACE_ID, LlmModelResolver.ConnectionRef.NONE))
+        when(routing.isSharedWorkModel(WORKSPACE_ID, LlmModelResolver.ConnectionRef.NONE))
                 .thenReturn(false);
 
         var target = RunModelRoutesAdapter.target(TEAM_MODEL);
         assertThat(routes.allowsInReview(WORKSPACE_ID, 21L, target)).isTrue();
-        assertThat(routes.isTeamModel(WORKSPACE_ID, ModelTarget.NONE)).isFalse();
+        assertThat(routes.isSharedWorkModel(WORKSPACE_ID, ModelTarget.NONE)).isFalse();
     }
 
     @Test

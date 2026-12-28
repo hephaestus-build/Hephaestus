@@ -16,13 +16,11 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -34,7 +32,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewLineageIntegrationTest extends BaseIntegrationTest {
@@ -179,19 +176,14 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime(@Autowired JdbcClient jdbc) {
+    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime() {
         var orderedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        UUID firstSetup = data.setup(scenario), secondSetup = data.setup(scenario);
         // A personal review interleaved with three operational reviews must not affect their order.
         data.result(scenario, ResultOutcome.NOT_MET, orderedAt);
-        var reviewIds = Stream.of(
-                        data.resultWithoutPerson(scenario, ResultOutcome.NOT_MET, orderedAt),
-                        data.resultInSetup(scenario, ResultOutcome.NOT_MET, orderedAt, version(), firstSetup, true),
-                        data.resultInSetup(scenario, ResultOutcome.NOT_MET, orderedAt, version(), secondSetup, true))
+        var reviewIds = Stream.generate(() -> data.operationalResult(scenario, ResultOutcome.NOT_MET, orderedAt))
+                .limit(3)
                 .map(Result::getReviewId)
                 .toList();
-        var rows = new TeamReviewRows(jdbc);
-        reviewIds.forEach(id -> rows.audience(id, ReviewAudience.OPERATIONAL, null));
         // PostgreSQL orders uuids byte by byte, as their lowercase strings compare.
         var newestIdFirst = reviewIds.stream()
                 .sorted(Comparator.comparing(UUID::toString).reversed())
@@ -206,10 +198,6 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                     .filteredOn(node -> node.kind() == LineageKind.REVIEW)
                     .extracting(node -> node.id())
                     .containsExactlyElementsOf(newestIdFirst);
-    }
-
-    private static String version() {
-        return "version-" + UUID.randomUUID();
     }
 
     private UUID feedbackFrom(Result result, @Nullable UUID problemId) {

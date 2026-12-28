@@ -2827,7 +2827,7 @@ components:
         - CAPACITY
         - ROUTING_UNAVAILABLE
         - UNEXPECTED
-        - TEAM_AI_NOT_PERMITTED
+        - BOARD_REVIEWS_OFF
     ConversationDecision:
       type: string
       enum:
@@ -3528,7 +3528,7 @@ components:
         - WORK_TIME
         - ATTEMPT_ENDED
         - AUTHORITY_CHANGED
-        - TEAM_AI_NOT_PERMITTED
+        - BOARD_REVIEWS_OFF
         - INPUTS_OUTDATED
         - INPUTS_GONE
         - CAPACITY
@@ -3792,7 +3792,7 @@ components:
         - NOT_RUN
         - AUTHORITY_CHANGED
         - PRACTICES_DISABLED
-        - TEAM_AI_NOT_PERMITTED
+        - BOARD_REVIEWS_OFF
         - PERSON_ATTRIBUTION_UNKNOWN
     RuntimeNonResultDTO:
       type: object

@@ -27,8 +27,8 @@ void test("signed out means out", async () => {
 		assert.equal(await statusOf(session), 200);
 	}
 	// The editor has an API of its own.
-	const teams = await editor.request("GET", "/host/teams");
-	assert.equal(teams.status, 200);
+	const workspaces = await editor.request("GET", "/host/workspaces");
+	assert.equal(workspaces.status, 200);
 
 	await person.json("DELETE", "/user/sessions");
 
@@ -45,8 +45,8 @@ void test("signed out means out", async () => {
 		assert.deepEqual(await open(session), toEverybody);
 	}
 	assert.ok(toEverybody.length < 20, `${toEverybody.length} reads need no sign-in`);
-	const teamsAfter = await editor.request("GET", "/host/teams");
-	assert.equal(teamsAfter.status, 401);
+	const workspacesAfter = await editor.request("GET", "/host/workspaces");
+	assert.equal(workspacesAfter.status, 401);
 	const renewal = await colleague.request("POST", "/auth/client/refresh", {
 		refreshToken: extension.refreshToken,
 	});

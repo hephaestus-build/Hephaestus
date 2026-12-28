@@ -60,9 +60,7 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         var onWork = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         save(onWork, workspace.getId(), developerId, itemId, reviewId, FeedbackDestination.ON_WORK);
 
-        // The person's own practice feedback of a team review, and in a state that the practice page does not show
-        // (F7).
-        var team = page(workspace.getId(), developerId, teamReview());
+        // The person's own practice feedback in a state that the practice page does not show (F7).
         var replaced = save(
                 UUID.randomUUID(),
                 workspace.getId(),
@@ -75,7 +73,7 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         // Each ID gets the same answer.
         var requests = new ArrayList<WebTestClient.RequestHeadersSpec<?>>();
         for (UUID id :
-                List.of(UUID.randomUUID(), anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced)) {
+                List.of(UUID.randomUUID(), anotherPersons, anotherWorkspaces, slack, outline, onWork, replaced)) {
             requests.add(request(id));
         }
         var bodies = requests.stream().map(this::notFound).toList();
@@ -84,7 +82,7 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
 
         // The practice page's summary knows the same one card and no other. The person's practice page of the other
         // workspace knows only that workspace's card.
-        var asked = List.of(own, anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced);
+        var asked = List.of(own, anotherPersons, anotherWorkspaces, slack, outline, onWork, replaced);
         assertThat(cards.copies(workspace.getId(), developerId, asked, false).summaries())
                 .containsOnlyKeys(own);
         assertThat(cards.copies(otherWorkspace.getId(), developerId, asked, false)
@@ -143,28 +141,6 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
                 workspaceId,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
-        return id;
-    }
-
-    private UUID teamReview() {
-        UUID team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id,workspace_id,name,created_at) VALUES (?,?,'Cups',now())",
-                team,
-                workspace.getId());
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
-                        + "version_kind,audience,audience_team_id)"
-                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'SUBMITTED_VERSION','TEAM',?)",
-                id,
-                workspace.getId(),
-                itemId,
-                itemId,
-                workspace.getId(),
-                Timestamp.from(AT),
-                Timestamp.from(AT),
-                team);
         return id;
     }
 

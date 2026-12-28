@@ -80,9 +80,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "SELECT id FROM result WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceResults(long ws);
 
-    @Query(value = "SELECT EXISTS(SELECT 1 FROM review WHERE workspace_id=:ws AND audience='TEAM')", nativeQuery = true)
-    boolean hasTeamReview(long ws);
-
     @Modifying
     @Query(value = "DELETE FROM growth_point WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceGrowthPoints(long ws);
@@ -107,11 +104,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "DELETE FROM review_schedule WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceSchedules(long ws);
 
-    /** Their practice and team choices go with them. */
-    @Modifying
-    @Query(value = "DELETE FROM review_setup WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceSetups(long ws);
-
     @WorkspaceAgnostic("Locks attribution parents for two globally locked, verified accounts during absorption")
     @Query(
             value = "SELECT id FROM review WHERE id IN(SELECT review_id FROM result WHERE person_account_id IN"
@@ -126,12 +118,11 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
             nativeQuery = true)
     List<UUID> lockAccountResults(long claimed, long unclaimed);
 
-    // Each lineage keeps its own current claim, so only claims of one lineage overlap.
     @WorkspaceAgnostic("Resolves overlapping current claims before verified account attribution is combined")
     @Modifying
     @Query(value = """
         WITH ranked AS (
-         SELECT r.id,ROW_NUMBER() OVER(PARTITION BY r.workspace_id,r.practice_id,r.item_id,r.lineage_setup_id ORDER BY v.ordered_at DESC,r.recorded_at DESC,v.id::text DESC) AS ordinal
+         SELECT r.id,ROW_NUMBER() OVER(PARTITION BY r.workspace_id,r.practice_id,r.item_id ORDER BY v.ordered_at DESC,r.recorded_at DESC,v.id::text DESC) AS ordinal
          FROM result r JOIN review v ON v.id=r.review_id AND v.workspace_id=r.workspace_id
          WHERE r.person_account_id IN (:claimed,:unclaimed) AND r.ended_at IS NULL
         ) UPDATE result r SET ended_at=GREATEST(:at,r.recorded_at),end_reason='OUTRANKED'

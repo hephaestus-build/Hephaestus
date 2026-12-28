@@ -151,7 +151,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
@@ -270,7 +269,6 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.BootstrapUtils;
@@ -1989,8 +1987,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             later.setReviewId(review.reviewId());
             later.setWorkspaceId(review.workspaceId());
 
-            FeedbackProducerSelection.Choice inherited = transactions.execute(status ->
-                    producerSelection.choose(later, snapshot, "b".repeat(64), FeedbackProducerSelection.TeamHold.NONE));
+            FeedbackProducerSelection.Choice inherited = transactions.execute(status -> producerSelection.choose(
+                    later, snapshot, "b".repeat(64), FeedbackProducerSelection.BoardHold.NONE));
             assertThat(inherited)
                     .isEqualTo(new FeedbackProducerSelection.Choice(
                             FeedbackProducer.LEGACY, FeedbackProducerReason.INHERITED));
@@ -2001,7 +1999,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 review.identity().jobId()))
                         .isOne();
                 assertThat(producerSelection.choose(
-                                later, snapshot, "b".repeat(64), FeedbackProducerSelection.TeamHold.NONE))
+                                later, snapshot, "b".repeat(64), FeedbackProducerSelection.BoardHold.NONE))
                         .as("the first job was pruned")
                         .isEqualTo(new FeedbackProducerSelection.Choice(
                                 FeedbackProducer.LEGACY, FeedbackProducerReason.INHERITED));
@@ -2909,7 +2907,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.appliesWhen(),
                 d.about(),
                 new PracticeReads(
-                        "3.2.0",
+                        "3.3.0",
                         List.of(new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
@@ -5567,33 +5565,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** What keeps every model from a review, although its results are admitted. */
-    private enum NoModel {
-        /** The person of the review chose No AI. */
-        NO_AI,
-        /** A project team reads the review, and the workspace lets no model read team work. */
-        TEAM_AI_OFF
-    }
-
-    /** Each step of the claim asks the real rule again, which still refuses every model. */
-    @ParameterizedTest
-    @EnumSource(NoModel.class)
-    void shouldRecordTheCauseOfAClaimThatOnlyWithholdsWhileItsRefusalLasts(NoModel why) throws Exception {
+    /** Each step of the claim asks the real rule again, which still refuses every model: the person chose No AI. */
+    @Test
+    void shouldRecordTheCauseOfAClaimThatOnlyWithholdsWhileItsRefusalLasts() throws Exception {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             admitStaged(review.identity(), request(review));
             review.inputs().close();
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             UUID composeRun = composeRun(job);
-            var team = new TeamReviewRows(JdbcClient.create(jdbc));
-            team.teamMentoring(review.workspaceId(), false);
-            switch (why) {
-                case NO_AI ->
-                    jdbc.update(
-                            "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
-                            review.developerId());
-                case TEAM_AI_OFF ->
-                    team.readBy(review.reviewId(), team.team(review.workspaceId(), review.developerId()));
-            }
+            jdbc.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", review.developerId());
 
             String driven;
             try (var gateway = new ComposeRunGateway(
@@ -5626,9 +5606,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isNotEmpty()
                     .allSatisfy(row -> assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD))
                     .extracting(Feedback::getDestination, Feedback::getStopReason)
-                    .contains(tuple(
-                            FeedbackDestination.ON_WORK,
-                            why == NoModel.NO_AI ? FeedbackStopReason.NO_AI : FeedbackStopReason.NOT_COMPOSED));
+                    .contains(tuple(FeedbackDestination.ON_WORK, FeedbackStopReason.NO_AI));
         }
     }
 

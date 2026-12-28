@@ -32,6 +32,6 @@ class MentorCallSourceReads implements MentorCallSources {
     @Transactional(readOnly = true)
     public Optional<Source> source(UUID attemptId, long leaseEpoch) {
         return rows.source(attemptId, leaseEpoch)
-                .map(row -> new Source(row.getWorkspaceId(), row.getTeamId(), row.getReviewId()));
+                .map(row -> new Source(row.getWorkspaceId(), row.getBoardId(), row.getReviewId()));
     }
 }

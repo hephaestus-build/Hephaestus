@@ -75,7 +75,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "conversation_turn",
                         "conversation_turn",
                         "t.conversation_id IN (" + OWN_CONVERSATIONS + ")",
-                        "id,conversation_id,surface,status,attempt,page_context,anchors,with_file,created_at,started_at,"
+                        "id,conversation_id,surface,status,attempt,page_context,with_file,created_at,started_at,"
                                 + "finished_at",
                         "id",
                         "",

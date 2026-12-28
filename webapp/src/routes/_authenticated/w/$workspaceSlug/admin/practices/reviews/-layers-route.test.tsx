@@ -89,7 +89,7 @@ const itemReviewLevels = itemTraceOf(itemReview).reviews.map((review) => `review
 const [fixtureResult] = reviewResults;
 const [fixtureFeedback] = reviewFeedback;
 
-/** The answer of the item routes for a team's work, and for work that does not exist. */
+/** The answer of the item routes for a board, and for work that does not exist. */
 function unknownItem() {
 	return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
 }

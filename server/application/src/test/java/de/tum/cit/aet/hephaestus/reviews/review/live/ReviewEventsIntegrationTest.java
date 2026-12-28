@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Reader;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Route;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -202,34 +202,17 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveATeamReviewsPracticesToTheTeamAndOnlyItsStatusToOtherStaff() {
-        var rows = new TeamReviewRows(client);
-        rows.teamMentoring(ws, true);
-        var team = rows.team(ws, first);
-        rows.readBy(review.getId(), team);
+    void shouldGiveTheStaffOnlyTheStatusOfABoardReview() {
+        new BoardReviewRows(client).asBoardReview(review.getId());
 
-        var member = readLive(teamPath(), first);
-        assertThat(slugs(member)).hasSize(2);
-        assertThat(member.path("practices").get(0).path("listed").asInt()).isOne();
-        assertThat(member.path("practices").get(0).path("finished").asInt()).isZero();
         assertThat(readLive(staffPath(), admin).path("practices")).isEmpty();
-        refused(teamPath(), second, HttpStatus.NOT_FOUND);
-        refused(events(teamPath()), second, HttpStatus.NOT_FOUND);
-        refused(events(teamPath()), admin, HttpStatus.NOT_FOUND);
-
-        var teamStream = open(teamPath(), first);
         var staffStream = open(staffPath(), admin);
         change(practiceOfSecond, "RUNNING");
-        await().atMost(WAIT)
-                .untilAsserted(() -> assertThat(teamStream.changed()).hasSize(1));
-        jdbc.update("DELETE FROM project_team_member WHERE team_id=? AND account_id=?", team, first);
+        // Comes after the change of the practice, so an event about that would have arrived before it.
         jdbc.update("UPDATE review SET cancel_requested=true WHERE id=?", review.getId());
 
-        await().atMost(WAIT).untilAsserted(() -> {
-            assertThat(teamStream.ended()).isTrue();
-            assertThat(staffStream.changed()).hasSize(1);
-        });
-        assertThat(teamStream.changed()).as("no event after the access ended").hasSize(1);
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(staffStream.changed()).containsExactly(cursor(staffPath(), admin)));
         assertThat(readLive(staffPath(), admin).path("stopping").asBoolean()).isTrue();
     }
 
@@ -453,10 +436,6 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
 
     private String staffPath() {
         return root() + "/practices/reviews/" + review.getId();
-    }
-
-    private String teamPath() {
-        return root() + "/reviews/" + review.getId();
     }
 
     private String ownPath() {

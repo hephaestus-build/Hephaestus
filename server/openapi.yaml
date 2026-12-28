@@ -120,13 +120,6 @@ tags:
   name: Slack connection
 - description: Integration sync observability and manual controls
   name: Sync
-- description: "The discussion of a team review, as its readers see it"
-  name: Team discussion
-- description: "A team project's reviews, as its current members read them"
-  name: Team reviews
-- description: "The work that a team project submitted, as its current members act\
-    \ on it"
-  name: Team work
 - description: Team management within workspace
   name: Teams
 - description: Page load and interaction timings from the browser
@@ -203,44 +196,6 @@ tags:
 - name: review-batch
 - name: review-request
 - name: review-schedule
-- description: |-
-    A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. While
-     team mentoring is off in the workspace, an admin can still read the teams, remove people and teams, and read and
-     revoke a join link. Nobody can join through the link then, and every other route answers 404.
-  name: team-project
-- description: |-
-    A signed-in person sees where a team project's join link leads and joins through it.
-
-     <p>The routes are outside the workspace filter, because the filter admits only current members and a join link also
-     admits a person who is not one yet. The workspace comes from the link's token: the service finds the token only in
-     the team workspace that the path's slug names, under that workspace's row lock, and answers every other case with the
-     same 404. So the slug selects nothing that the token does not already prove. An instance admin's elevation plays no
-     part here: an instance admin joins as any person does. Leaving stays workspace-scoped
-     ({@link TeamProjectLeaveController TeamProjectLeaveController}).
-  name: team-project-join
-- description: |-
-    A workspace member leaves a team project by their own act, also while team mentoring is off in the
-     workspace. Joining is {@link TeamProjectJoinController TeamProjectJoinController}'s.
-  name: team-project-leave
-- description: |-
-    A team project as its readers see it, and the reader's own team projects. Only a current member of the team reads
-     it (ADR 0167). Instance-admin elevation gives no access. For one team project the content audience guard decides, as on
-     the team's reviews, so it answers 404 while team mentoring is off in the workspace. The reader's own list stays then,
-     so that they can leave a team.
-  name: team-project-read
-- description: |-
-    A workspace admin's end of one team project's work, inside the workspace's default project end, which stays the ceiling (ADR
-     0165, policy P4). Every route answers 404 while team mentoring is off in the workspace, and for a team project that
-     is removed or belongs to another workspace, as for one that does not exist.
-  name: team-project-work-end
-- description: |-
-    A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
-     team mentoring is off in the workspace.
-  name: team-review-setup
-- description: |-
-    A workspace admin's default project end, which ends the time the workspace's project teams' submitted work is kept
-     (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace.
-  name: team-work-retention
 - name: workspace
 - name: workspace-onboarding
 - name: workspace-passkey-policy
@@ -5064,10 +5019,10 @@ paths:
       - Host
   /host/pairings/{pairingId}/session:
     post:
-      description: "Redeems the request once. The session covers every team of the\
-        \ member who approved it. With the right verifier, a pending approval answers\
-        \ 202 with status PENDING: ask again after 5 seconds. The same applies when\
-        \ the account is changing (409)."
+      description: "Redeems the request once. The session covers every workspace of\
+        \ the member who approved it. With the right verifier, a pending approval\
+        \ answers 202 with status PENDING: ask again after 5 seconds. The same applies\
+        \ when the account is changing (409)."
       operationId: redeemHostPairing
       parameters:
       - in: path
@@ -5216,38 +5171,6 @@ paths:
           description: A problem. Its type names the kind.
       security: []
       summary: Rotate the host session's access token and refresh secret
-      tags:
-      - Host
-  /host/teams:
-    get:
-      description: "The teams of the session's account that are not removed, in active\
-        \ workspaces with the team mentor on where the account is still a member,\
-        \ in name order: each team that the team's own read answers."
-      operationId: listHostTeams
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/HostTeam"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: List the team projects this session may act for
       tags:
       - Host
   /host/workspaces:
@@ -6243,105 +6166,6 @@ paths:
       summary: Read a person's published work timeline
       tags:
       - public-activity
-  /team-project-joins/{workspaceSlug}:
-    post:
-      description: "The caller becomes a member of the team now, and a member of its\
-        \ workspace when they are not one yet. Joining again changes nothing and answers\
-        \ the same team membership."
-      operationId: joinTeamProject
-      parameters:
-      - in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TeamProjectJoinRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectJoin"
-          description: The caller is a member of the team project
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The link leads to no team project that the caller can join,\
-            \ or the body holds no well-formed token"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Join a team project through its join link
-      tags:
-      - team-project-join
-  /team-project-joins/{workspaceSlug}/preview:
-    post:
-      description: "Answers the team's name, its workspace and what joining it means\
-        \ for the caller. It joins nothing and changes nothing."
-      operationId: previewTeamProjectJoin
-      parameters:
-      - in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TeamProjectJoinRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectJoinPreview"
-          description: Where the link leads
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The link leads to no team project that the caller can join,\
-            \ or the body holds no well-formed token"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: See the team project that a join link leads to
-      tags:
-      - team-project-join
   /user:
     delete:
       operationId: deleteCurrentUser
@@ -10435,920 +10259,6 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - Review Settings
-  /workspaces/{workspaceSlug}/admin/team-projects:
-    get:
-      operationId: listTeamProjects
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: page
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 0
-          minimum: 0
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OffsetPageDTOTeamProject"
-          description: One page of team projects
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the workspace's team projects by name
-      tags:
-      - team-project
-    post:
-      operationId: createTeamProject
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateTeamProjectRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProject"
-          description: "The team project, new or created earlier with the same request\
-            \ key and name"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Team mentoring is off in the workspace
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The request key created a team with another name or a removed\
-            \ team, or another change got in the way (problem type concurrent-modification)"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Create a team project
-      tags:
-      - team-project
-  /workspaces/{workspaceSlug}/admin/team-projects/{teamId}:
-    delete:
-      description: "Its members lose access, and every version the team submitted\
-        \ is withdrawn. A removed team cannot be restored."
-      operationId: removeTeamProject
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: "The team project is removed, now or earlier"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no such team project
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The team is removed and its recovery record is pending (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a team project
-      tags:
-      - team-project
-  /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link:
-    delete:
-      description: The link stops working at once. People who joined through it stay
-        members.
-      operationId: revokeTeamProjectJoinLink
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: "The team project has no join link, now or earlier"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no such team project
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Revoke a team project's join link
-      tags:
-      - team-project
-    get:
-      operationId: getTeamProjectJoinLink
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectJoinLink"
-          description: The team's join link
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The team project has no join link, its link expired, or it\
-            \ does not exist"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a team project's join link
-      tags:
-      - team-project
-    post:
-      description: "A signed-in person who has the link can join the team, and becomes\
-        \ a member of the workspace if they are not one. Where the workspace's members\
-        \ come from a provider roster sync, only current members can join. A team\
-        \ has one link, which stops working 30 days after it was made. A repeated\
-        \ call answers a working link unchanged and replaces an expired one. To end\
-        \ a link sooner, revoke it."
-      operationId: createTeamProjectJoinLink
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectJoinLink"
-          description: "The team's working join link, made earlier"
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectJoinLink"
-          description: The new join link
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Make a team project's join link
-      tags:
-      - team-project
-  /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}:
-    delete:
-      description: The person loses access at once. Adding them again restores nothing.
-      operationId: removeTeamProjectMember
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "204":
-          description: The account is not a member of the team project
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no such team project
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The member is removed and the recovery record is pending (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a member from a team project
-      tags:
-      - team-project
-    put:
-      description: The membership begins now. Adding a member again changes nothing.
-      operationId: addTeamProjectMember
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "204":
-          description: The account is a member of the team project
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project or no current member\
-            \ with an active account for this id, or team mentoring is off"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Add a workspace member to a team project
-      tags:
-      - team-project
-  /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup:
-    delete:
-      description: The team has no setup until the next offer. A review that already
-        started keeps its setup.
-      operationId: withdrawTeamReviewSetup
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The team project has no review setup
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Withdraw a team project's review setup
-      tags:
-      - team-review-setup
-    post:
-      description: Offer a set of practices that review the same kind of team work.
-        Each new offer replaces the team's last setup. A review that already started
-        keeps its setup.
-      operationId: offerTeamReviewSetup
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/OfferTeamReviewSetupRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamReviewSetup"
-          description: "The setup, new or offered earlier with the same request key,\
-            \ team and set of practices"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Choose 1 to 20 distinct positive practice IDs and supply a
-            request key
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project or no such practice\
-            \ in use, or team mentoring is off"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The request key offered another setup or one that has changed\
-            \ since, or another change got in the way (problem type concurrent-modification)"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The practices do not all review the same kind of team work
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Offer a team project a set of practices as its review setup
-      tags:
-      - team-review-setup
-  /workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end:
-    delete:
-      description: "A version submitted from now on ends at the default project end's\
-        \ keep-until or 365 days after its submission, whichever is earlier. Without\
-        \ a default project end, it ends 365 days after its submission. Stored ends\
-        \ stay as they are."
-      operationId: clearTeamProjectWorkEnd
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The team project has no end of its own
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The project's end is cleared and its recovery record is pending
-            (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Clear the end of a team project's work
-      tags:
-      - team-project-work-end
-    get:
-      operationId: getTeamProjectWorkEnd
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectWorkEnd"
-          description: The project's end and when its work ends
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read how long a team project's work is kept
-      tags:
-      - team-project-work-end
-    put:
-      description: "A version submitted from now on ends at the earlier of the keep-untils\
-        \ of this end and of the workspace's default project end, or 365 days after\
-        \ its submission if that is earlier. A stored version of the project that\
-        \ ends after this end's keep-until moves to it. A stored end never moves later.\
-        \ After the keep period was shortened, this can shorten a stored version although\
-        \ the end date moved later. Other team projects keep their stored ends."
-      operationId: setTeamProjectWorkEnd
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetTeamProjectWorkEndRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectWorkEnd"
-          description: The project's end is set
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The change would end submitted work earlier than planned,\
-            \ and confirm is absent or differs from the current values, which the\
-            \ answer carries (problem type retention-shortens), or another change\
-            \ got in the way (concurrent-modification)"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The project's end is set and its recovery record is pending
-            (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Set the end of a team project's work
-      tags:
-      - team-project-work-end
-  /workspaces/{workspaceSlug}/admin/team-work/retention:
-    delete:
-      description: Later submissions end 365 days after they are submitted. Stored
-        ends stay as they are.
-      operationId: clearTeamWorkRetention
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "204":
-          description: The workspace has no default project end
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Team mentoring is off in the workspace
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The default project end is cleared and its recovery record
-            is pending (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Clear the default project end
-      tags:
-      - team-work-retention
-    get:
-      operationId: getTeamWorkRetention
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamWorkRetention"
-          description: The default project end and when the team work it covers ends
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Team mentoring is off in the workspace
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read how long team work is kept
-      tags:
-      - team-work-retention
-    put:
-      description: "Each submitted version ends at the start of the day after the\
-        \ default project end plus the keep period, or 365 days after its submission\
-        \ if that is earlier. A stored end only moves earlier: a later default project\
-        \ end applies to later submissions only."
-      operationId: setTeamWorkRetention
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetTeamWorkRetentionRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamWorkRetention"
-          description: The default project end is set
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Team mentoring is off in the workspace
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The change would end submitted work earlier than planned,\
-            \ and confirm is absent or differs from the current values, which the\
-            \ answer carries (problem type retention-shortens), or another change\
-            \ got in the way (concurrent-modification)"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The default project end is set and its recovery record is pending
-            (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Set the default project end
-      tags:
-      - team-work-retention
   /workspaces/{workspaceSlug}/config-audit:
     get:
       operationId: listWorkspaceConfigAuditEvents
@@ -12488,8 +11398,7 @@ paths:
         \ summary that read them, and every answer that Hephaestus derived from them.\
         \ A question Hephaestus has not answered yet is not answered. The developer's\
         \ messages stay in Slack. An answer that Hephaestus posted there less than\
-        \ 24 hours ago is deleted. A team discussion is not part of the conversation.\
-        \ Deleting an empty conversation changes nothing."
+        \ 24 hours ago is deleted. Deleting an empty conversation changes nothing."
       operationId: deleteConversation
       parameters:
       - description: Workspace slug
@@ -13233,12 +12142,13 @@ paths:
       summary: Pause or resume the sending of feedback in the workspace
       tags:
       - Feedback Settings
-  /workspaces/{workspaceSlug}/host/latest-review:
+  /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews:
     get:
-      description: "The editor made the key and keeps it on the captured node. The\
-        \ answer has no review for a board without one, for an unknown key and for\
-        \ another member's key, and is the same for each."
-      operationId: getHostLatestPrivateReview
+      description: "The newest reviews of the board, the newest first, whoever asked\
+        \ for them. The editor made the key and keeps it on the board, so a member\
+        \ who has it opened the board. The list is empty for a board without a review\
+        \ and for an unknown key."
+      operationId: listHostBoardReviews
       parameters:
       - description: Workspace slug
         in: path
@@ -13249,9 +12159,9 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: The key that the submission carried
-        in: query
-        name: source
+      - description: The random key that the editor keeps on the board
+        in: path
+        name: boardKey
         required: true
         schema:
           type: string
@@ -13261,8 +12171,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HostLatestPrivateReview"
-          description: "The latest review, if any"
+                type: array
+                items:
+                  $ref: "#/components/schemas/HostBoardReviewSummary"
+          description: The reviews
         "401":
           content:
             application/problem+json:
@@ -13296,7 +12208,79 @@ paths:
           description: A problem. Its type names the kind.
       security:
       - hostSession: []
-      summary: Find your latest private review of a board
+      summary: List the reviews of a board
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}:
+    get:
+      description: The review with its feedback and its observations. A review of
+        another board is unknown here.
+      operationId: getHostBoardReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: The random key that the editor keeps on the board
+        in: path
+        name: boardKey
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostBoardReview"
+          description: The review
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No such workspace for this session (unknown-workspace), or\
+            \ no such review of the board"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account read its reviews too often. Retry-After says when
+            to read again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Read a review of a board
       tags:
       - Host
   /workspaces/{workspaceSlug}/host/practices:
@@ -13356,7 +12340,7 @@ paths:
           description: A problem. Its type names the kind.
       security:
       - hostSession: []
-      summary: List the practices for a private review of a board
+      summary: List the practices for a review of a board
       tags:
       - Host
   /workspaces/{workspaceSlug}/host/previews:
@@ -13410,11 +12394,11 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "Nothing would be stored: the workspace lets no AI read shared\
-            \ work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off),\
-            \ the account has not chosen yet which AI may work with it (no-ai-choice),\
-            \ its own AI choice allows no review here (own-ai-choice), or the account's\
-            \ stored boards reached the limit, and deleting one makes room (capture-storage-full)"
+          description: "Nothing would be stored: the workspace takes no board reviews\
+            \ (board-reviews-off), the account has not chosen yet which AI may work\
+            \ with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice),\
+            \ or the account's stored boards reached the limit, and deleting one makes\
+            \ room (capture-storage-full)"
         "422":
           content:
             application/problem+json:
@@ -13444,7 +12428,7 @@ paths:
           description: A problem. Its type names the kind.
       security:
       - hostSession: []
-      summary: Preview a board captured for a private review
+      summary: Preview a board captured for a review
       tags:
       - Host
   /workspaces/{workspaceSlug}/host/reviews:
@@ -13453,7 +12437,7 @@ paths:
         \ with the practices that the member chose. Each version has one review for\
         \ each set of practice versions: a repeat returns that review, and a review\
         \ that failed, stopped partway or was cancelled can be asked for again."
-      operationId: requestHostPrivateReview
+      operationId: requestHostBoardReview
       parameters:
       - description: Workspace slug
         in: path
@@ -13468,14 +12452,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/HostPrivateReviewRequest"
+              $ref: "#/components/schemas/HostBoardReviewRequest"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HostPrivateReviewStarted"
+                $ref: "#/components/schemas/HostBoardReviewStarted"
           description: The review of the version
         "401":
           content:
@@ -13505,10 +12489,9 @@ paths:
             \ and the label code name the cause: review.refused.no-ai-choice when\
             \ the member has not chosen yet which AI may work with them, review.refused.no-allowed-ai\
             \ when their choice allows none of the review models that are ready, review.refused.own-ai-choice\
-            \ when they chose no AI, review.refused.team-ai-not-permitted when the\
-            \ workspace lets no AI read shared work, review.refused.version-not-available,\
-            \ review.refused.practices-not-eligible, or another. Accept codes that\
-            \ the client does not know"
+            \ when they chose no AI, review.refused.board-reviews-off when the workspace\
+            \ takes no board reviews, review.refused.version-not-available, review.refused.practices-not-eligible,\
+            \ or another. Accept codes that the client does not know"
         "429":
           content:
             application/problem+json:
@@ -13537,80 +12520,14 @@ paths:
           description: A problem. Its type names the kind.
       security:
       - hostSession: []
-      summary: Ask for a private review of a board you captured
-      tags:
-      - Host
-  /workspaces/{workspaceSlug}/host/reviews/{reviewId}:
-    get:
-      description: "The review and its observations. Only the member who asked for\
-        \ the review reads it. For everyone else, an administrator too, it is an unknown\
-        \ review."
-      operationId: getHostPrivateReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostPrivateReview"
-          description: The review and its observations
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The session is not valid (grant-invalid)
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No such workspace for this session (unknown-workspace), or\
-            \ no private review of this account"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This account read its reviews too often. Retry-After says when
-            to read again.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: Read your private review of a board
+      summary: Ask for a review of a board you sent
       tags:
       - Host
   /workspaces/{workspaceSlug}/host/submissions:
     post:
-      description: "Stores the draft as a version that only this member reads. It\
-        \ asks for no review. The same requestKey with the same draft answers the\
-        \ version it stored, with created false, and so does the document that the\
+      description: "Stores the draft as a version of the board with this key. It asks\
+        \ for no review. The same requestKey with the same draft answers the version\
+        \ it stored, with created false, and so does the document that this member's\
         \ newest version already holds, with the same extent. The same requestKey\
         \ with another draft or extent is refused (request-key-reused)."
       operationId: submitHostCapture
@@ -13668,9 +12585,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Nothing was stored: the requestKey stored other work (request-key-reused),\
-            \ another change is in progress (submission-busy), or the workspace lets\
-            \ no AI read shared work (shared-work-ai-off), the workspace takes no\
-            \ private reviews (private-reviews-off), the account has not chosen yet\
+            \ another change is in progress (submission-busy), or the workspace takes\
+            \ no board reviews (board-reviews-off), the account has not chosen yet\
             \ which AI may work with it (no-ai-choice), its own AI choice allows no\
             \ review here (own-ai-choice), or the account's stored boards reached\
             \ the limit, and deleting one makes room (capture-storage-full)"
@@ -13703,501 +12619,7 @@ paths:
           description: A problem. Its type names the kind.
       security:
       - hostSession: []
-      summary: Submit a board captured for a private review
-      tags:
-      - Host
-  /workspaces/{workspaceSlug}/host/teams/{teamId}:
-    get:
-      description: "Each item has its newest version and its latest review that the\
-        \ member may read. Answers like an unknown team when the session's account\
-        \ is not a current member of the team and of its workspace, the team is removed,\
-        \ or the path names another slug than the current one of the team's workspace."
-      operationId: getHostTeam
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostTeamDetail"
-          description: The team project and its items
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The session is not valid (grant-invalid)
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No such team for this account (unknown-team)
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This account read its teams and reviews too often. Retry-After
-            says when to read again.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: "Read one team project of this session, with its items"
-      tags:
-      - Host
-  /workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review:
-    get:
-      description: "The editor made the key for one submission and keeps it on the\
-        \ captured node. Of this team's item with an available version that carried\
-        \ the key, the latest review that the team read names. The answer has no review\
-        \ for an unknown key, a key of another team or workspace, and a review that\
-        \ the account may not read. A plugin asks its teams in turn."
-      operationId: getHostSourceReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - description: The key that the submission carried
-        in: query
-        name: source
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostSourceReview"
-          description: "The latest review, if any"
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The session is not valid (grant-invalid)
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No such team for this account (unknown-team)
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This account read its teams and reviews too often. Retry-After
-            says when to read again.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: Find the latest review of the item that a source key went to
-      tags:
-      - Host
-  /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews:
-    post:
-      description: Reads the draft as a submission would and stores nothing.
-      operationId: previewHostSubmission
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/HostSubmissionDraft"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostSubmissionPreview"
-          description: What a submission of the draft would store
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The editor sent an invalid submission (invalid-input) or a
-            Hephaestus session (session-refused)
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The session is not valid (grant-invalid)
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No such team project for this session (unknown-team), or no\
-            \ such item in the team project (unknown-item)"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The session's editor does not capture this item kind, or no\
-            \ indexer reads it (unsupported-kind), or the document was refused (document-refused)"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This account sent too many previews and submissions. Retry-After
-            says when to send again.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: Preview work captured in an editor
-      tags:
-      - Host
-  /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews:
-    post:
-      description: "Asks for the review of a version that the team project submitted,\
-        \ under the review setup that staff offered the team now. Each version has\
-        \ one review for each setup and set of practice versions: a repeat, or another\
-        \ member's request, returns that review. A refusal answers as it does on the\
-        \ team's review page."
-      operationId: requestHostReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/HostReviewRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostReviewStarted"
-          description: The review of the version
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The session is not valid (grant-invalid)
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No such team project for this session (unknown-team), or no\
-            \ version of it that the member can ask a review for, or no review setup\
-            \ for the team"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The team or the version changed while the request ran, so\
-            \ no review was started"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The version was withdrawn or has expired, or the workspace\
-            \ reviews no such work now. The problem type (review-refused or work-unreadable)\
-            \ and the label code name the cause, such as review.refused.version-ended\
-            \ or review.refused.team-ai-not-permitted. Accept codes that the client\
-            \ does not know"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The member's review requests or the workspace's AI budget\
-            \ are used up. Retry-After, where present, says when to ask again."
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Hephaestus could not read the version (work-unreadable). Another\
-            \ attempt can pass, and no time is known"
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: Ask for the review of your team project's version
-      tags:
-      - Host
-  /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}:
-    get:
-      description: "The review and its newest observations, under the same guard as\
-        \ the team's review page."
-      operationId: getHostReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostReview"
-          description: The review and its newest observations
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The session is not valid (grant-invalid)
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No such team project for this session (unknown-team), or no\
-            \ review of it that the member can read"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This account read its teams and reviews too often. Retry-After
-            says when to read again.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: Read a review of your team project
-      tags:
-      - Host
-  /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions:
-    post:
-      description: "Stores the draft as a version of the team project's item. The\
-        \ same requestKey with the same draft answers the version it stored, with\
-        \ created false. The same requestKey with another draft is refused (request-key-reused)."
-      operationId: submitHostVersion
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/HostSubmitRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostSubmittedVersion"
-          description: The existing version that holds this submission
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostSubmittedVersion"
-          description: The new version
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The editor sent an invalid submission (invalid-input) or a
-            Hephaestus session (session-refused)
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The session is not valid (grant-invalid)
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No such team project for this session (unknown-team), or no\
-            \ such item in the team project (unknown-item)"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The requestKey stored other work (request-key-reused), the\
-            \ workspace keeps no new team work (retention-ended), or another change\
-            \ holds the team (submission-busy)"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The session's editor does not capture this item kind, or no\
-            \ indexer reads it (unsupported-kind), or the document was refused (document-refused)"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This account sent too many previews and submissions. Retry-After
-            says when to send again.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: Submit a version of work captured in an editor
+      summary: Submit a board captured for a review
       tags:
       - Host
   /workspaces/{workspaceSlug}/llm/available-models:
@@ -20022,14 +18444,13 @@ paths:
   /workspaces/{workspaceSlug}/practices/reviews/overview:
     get:
       description: "In total, over time and by practice. Reviews count by when they\
-        \ were created, a team review that the reader cannot read by the UTC day of\
-        \ it, results by when they were recorded and feedback by when it was created.\
-        \ The range is split into UTC days, weeks or months, by its length. A count\
-        \ read from 1 to 4 reviews is null, as is a total that could reveal it. Queued\
-        \ and running counts are exact. Results and the counts by practice leave out\
-        \ personal reviews. The range is widened to whole UTC days: from rounds down\
-        \ and to rounds up to a UTC midnight, and the response's from and to give\
-        \ the range counted."
+        \ were created, a board review by the UTC day of it, results by when they\
+        \ were recorded and feedback by when it was created. The range is split into\
+        \ UTC days, weeks or months, by its length. A count read from 1 to 4 reviews\
+        \ is null, as is a total that could reveal it. Queued and running counts are\
+        \ exact. Results and the counts by practice leave out personal reviews. The\
+        \ range is widened to whole UTC days: from rounds down and to rounds up to\
+        \ a UTC midnight, and the response's from and to give the range counted."
       operationId: getReviewOverview
       parameters:
       - description: Workspace slug
@@ -20742,12 +19163,12 @@ paths:
   /workspaces/{workspaceSlug}/practices/reviews/timing:
     get:
       description: "The median and 90th percentile of each stage, over the reviews\
-        \ created in the range, and the reviews that need a look. A team review that\
-        \ the reader cannot read is left out, as its stage times are exact. A stage\
-        \ measured on 1 to 4 reviews is null. Queue waits and budget holds are counted\
-        \ as they stand now, whenever the review was requested. The range is widened\
-        \ to whole UTC days: from rounds down and to rounds up to a UTC midnight,\
-        \ and the response's from and to give the range counted."
+        \ created in the range, and the reviews that need a look. A board review is\
+        \ left out, as its stage times are exact. A stage measured on 1 to 4 reviews\
+        \ is null. Queue waits and budget holds are counted as they stand now, whenever\
+        \ the review was requested. The range is widened to whole UTC days: from rounds\
+        \ down and to rounds up to a UTC midnight, and the response's from and to\
+        \ give the range counted."
       operationId: getReviewTiming
       parameters:
       - description: Workspace slug
@@ -20904,9 +19325,8 @@ paths:
     get:
       description: "Each practice with its counts, and each file with what became\
         \ of each of its practices, sorted by path. Only the workspace's owner and\
-        \ admins read this route; any other reader gets 403. Coverage for a team review\
-        \ requires current team membership while team mentoring is on. Other administrators\
-        \ get a 404 for the coverage. Team members can use getTeamReviewFileCoverage."
+        \ admins read this route; any other reader gets 403. A board review reads\
+        \ as unknown here."
       operationId: getReviewFileCoverage
       parameters:
       - description: Workspace slug
@@ -20936,8 +19356,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: No review that the reader may read. A team review reads only
-            while team mentoring is on
+          description: No review that the reader may read.
         "4XX":
           content:
             application/problem+json:
@@ -22354,242 +20773,6 @@ paths:
       summary: Remove the synced work a workspace keeps from a stopped GitLab project
       tags:
       - workspace
-  /workspaces/{workspaceSlug}/reviews/{reviewId}:
-    get:
-      operationId: getTeamReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewDetail"
-          description: The review
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No review that the reader may read, or team mentoring is off\
-            \ in the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get a review of your team project
-      tags:
-      - Team reviews
-  /workspaces/{workspaceSlug}/reviews/{reviewId}/compare:
-    get:
-      description: "The server selects the baseline. FIRST_REVIEW means a closed review\
-        \ of an available submitted version has no earlier closed review of the same\
-        \ item, setup and team. NOT_COMPARABLE means the comparison is unavailable."
-      operationId: compareTeamReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewComparison"
-          description: The comparison state and any problem changes
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No review that the reader may read, or team mentoring is off\
-            \ in the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Compare a review of your team project with its baseline
-      tags:
-      - Team reviews
-  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion:
-    get:
-      description: "The feedback for the review, oldest first, from the first message\
-        \ that the cursor names. A review without a discussion has no thread id and\
-        \ no message. A message of Hephaestus that rests on something this reader\
-        \ may not read, or that is gone, is STALE and shows no content. Reading records\
-        \ nothing."
-      operationId: getTeamDiscussion
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamDiscussion"
-          description: A page of the discussion
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No review that the reader may read, or team mentoring is off\
-            \ in the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read the discussion of a team review
-      tags:
-      - Team discussion
-  /workspaces/{workspaceSlug}/reviews/{reviewId}/results:
-    get:
-      description: Newest first.
-      operationId: listTeamReviewResults
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 25
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOReviewResult"
-          description: A page of the review's observations
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No review that the reader may read, or team mentoring is off\
-            \ in the workspace"
-        "410":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Evidence no longer available: the work that the review read\
-            \ ended or is withheld"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the observations of a review of your team project
-      tags:
-      - Team reviews
   /workspaces/{workspaceSlug}/setup:
     get:
       operationId: getWorkspaceSetup
@@ -23407,546 +21590,6 @@ paths:
       summary: Whether a sync is running in this workspace
       tags:
       - Sync
-  /workspaces/{workspaceSlug}/team-projects/mine:
-    get:
-      description: "The team projects that you are a current member of, by name. A\
-        \ workspace admin also gets only their own. While the team mentor is off,\
-        \ you can leave a team but not open it."
-      operationId: listMyTeamProjects
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TeamProjectRef"
-          description: Your team projects
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List your team projects
-      tags:
-      - team-project-read
-  /workspaces/{workspaceSlug}/team-projects/{teamId}:
-    get:
-      description: Its name and the names of its current members. Reading it changes
-        nothing.
-      operationId: getTeamProject
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectView"
-          description: The team project
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No team project that the reader may read, or team mentoring\
-            \ is off in the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get a team project
-      tags:
-      - team-project-read
-  /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me:
-    delete:
-      description: The caller loses access to the team at once. Joining again is a
-        new act and restores nothing.
-      operationId: leaveTeamProject
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The caller is not a member of the team project
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no such team project
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller left and the recovery record is pending (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Leave a team project
-      tags:
-      - team-project-leave
-  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews:
-    get:
-      description: "Open reviews come first, then the others by when they sealed,\
-        \ else closed, newest first. Current team members can read every review of\
-        \ the team."
-      operationId: listTeamReviews
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 25
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOReviewSummary"
-          description: A page of the team's reviews
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No team project that the reader may read, or team mentoring\
-            \ is off in the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List a team project's reviews
-      tags:
-      - Team reviews
-    post:
-      description: "A current member of the team asks for the review of a version\
-        \ that the team submitted, under the review setup that staff offered the team.\
-        \ Each version gets one review for each setup and set of practice versions:\
-        \ a repeat, or another member's request, returns that review. A review that\
-        \ failed or stopped partway can be asked for again."
-      operationId: requestTeamReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TeamReviewRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewRequested"
-          description: The review of the version
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No version of a team project that the caller can ask a review\
-            \ for, no such review setup, or no review setup for the team"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The team or the version changed while the request ran, so\
-            \ no review was started"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The version was withdrawn or has expired, or the workspace\
-            \ reviews no such work now. The problem type (review-refused or work-unreadable)\
-            \ and the label code name the cause, such as review.refused.version-ended\
-            \ or review.refused.team-ai-not-permitted. Accept codes that the client\
-            \ does not know"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller's hourly requests or the workspace's AI budget are
-            used up
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Hephaestus could not read the version (work-unreadable). Another\
-            \ attempt can pass, and no time is known"
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Ask for a review of your team's version
-      tags:
-      - Team reviews
-  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage:
-    get:
-      description: "Each practice with its counts, and each file with what became\
-        \ of each of its practices, sorted by path. Coverage requires current membership\
-        \ in the team of the review."
-      operationId: getTeamReviewFileCoverage
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewFileCoverage"
-          description: The review's coverage by file
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No review of this team project that the reader may read, or\
-            \ team mentoring is off"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get which files a review of your team project covered
-      tags:
-      - Team reviews
-  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions:
-    get:
-      description: "Every version that the team submitted, newest first. A version\
-        \ that has ended stays in the list without its title."
-      operationId: listTeamVersions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 25
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOTeamVersion"
-          description: A page of the team's versions
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "You cannot read the team project's versions: its workspace\
-            \ is not active, the team mentor is off, your account is not active, you\
-            \ are not a current member of the team project, or it does not exist"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the versions of your team's work
-      tags:
-      - Team work
-  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}:
-    delete:
-      description: "Deletes the content of the version at once. A cleanup that runs\
-        \ every hour deletes its review results and the feedback that rests on them.\
-        \ This cannot be undone: submit the work again. A version that has already\
-        \ ended stays as it is. It works while the team mentor is off too."
-      operationId: withdrawTeamVersion
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: versionId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The version is withdrawn or had already ended
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "You cannot withdraw this version: its workspace is not active,\
-            \ your account is not active, you are not a current member of the team\
-            \ project, or the team project has no such version"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change is in progress. Try again
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Withdraw a version of your team's work
-      tags:
-      - Team work
-    get:
-      description: "The submitted document and its elements. A version that is no\
-        \ longer available has neither, and no title."
-      operationId: getTeamVersion
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: versionId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamVersionContent"
-          description: The version
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "You cannot read this version: its workspace is not active,\
-            \ the team mentor is off, your account is not active, you are not a current\
-            \ member of the team project, or the team project has no such version"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a version of your team's work as it was captured
-      tags:
-      - Team work
   /workspaces/{workspaceSlug}/teams:
     get:
       description: Returns all teams in the workspace organization
@@ -25907,12 +23550,10 @@ components:
       enum:
       - COMPARABLE
       - FIRST_SCAN
-      - FIRST_REVIEW
       - METHOD_CHANGED
       - STANDARD_CHANGED
       - INCOMPLETE
       - MIXED
-      - NOT_COMPARABLE
     CompleteLlmModelPriceRequest:
       type: object
       description: Supply at least one missing cache rate in USD per million tokens.
@@ -26503,34 +24144,6 @@ components:
       - latestSeq
       - scopeEpoch
       - threads
-    ConversationAnchorKind:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - WORK_ITEM
-      - ELEMENT
-      - OBSERVATION
-    ConversationAnchorUse:
-      type: object
-      description: "Team evidence attached to a question, as the person may read it\
-        \ now"
-      properties:
-        available:
-          type: boolean
-          description: "False when the person cannot read it now: the version ended,\
-            \ the work or the team was removed, or the person is no longer in the\
-            \ team. The app then shows no part of it."
-        kind:
-          $ref: "#/components/schemas/ConversationAnchorKind"
-        label:
-          type: string
-          description: "The version's title, the element's label or the observation's\
-            \ practice; absent when it is not available, or for a version without\
-            \ a title"
-      required:
-      - available
-      - kind
     ConversationAnswerRef:
       type: object
       description: "One source that Hephaestus read for an answer, and whether the\
@@ -26561,13 +24174,6 @@ components:
       type: object
       description: "What Hephaestus opened for one answer, and what it could not open"
       properties:
-        anchors:
-          type: array
-          description: "The team evidence the person attached to the question, in\
-            \ their order, each as the person may read it now. The answer read each\
-            \ one that was available when it ran. Empty when the person attached nothing."
-          items:
-            $ref: "#/components/schemas/ConversationAnchorUse"
         askedFromPage:
           type: boolean
           description: "Whether the person asked from a page of the app, which the\
@@ -26598,7 +24204,6 @@ components:
           items:
             $ref: "#/components/schemas/ConversationAnswerRef"
       required:
-      - anchors
       - askedFromPage
       - cited
       - couldNotCheck
@@ -26939,32 +24544,6 @@ components:
       - scopeEpoch
       - status
       - surface
-    ConversationTurnAnchor:
-      type: object
-      description: "Team evidence that the developer attaches to a question, by reference"
-      properties:
-        id:
-          type: string
-          description: "WORK_ITEM: the team item's id. ELEMENT: the element's id in\
-            \ the version's snapshot. OBSERVATION: the observation's id."
-          maxLength: 128
-          minLength: 0
-        kind:
-          $ref: "#/components/schemas/ConversationAnchorKind"
-        revision:
-          type: string
-          description: "WORK_ITEM and ELEMENT: the submitted version's id. OBSERVATION:\
-            \ the observation's id again."
-          maxLength: 64
-          minLength: 0
-        teamId:
-          type: string
-          format: uuid
-          description: "The team of the work, in this workspace"
-      required:
-      - id
-      - kind
-      - revision
     ConversationTurnFailureReason:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -27016,16 +24595,6 @@ components:
       type: object
       description: A question to Hephaestus from the app
       properties:
-        anchors:
-          type: array
-          description: "Team evidence to answer from, in order: the team's work at\
-            \ one version first, then at most eight elements of that version, then\
-            \ at most three observations of that version. Any one that the developer\
-            \ cannot read now, or an element id that the version does not hold, refuses\
-            \ the whole question (conversation-rejected), and nothing is stored."
-          items:
-            $ref: "#/components/schemas/ConversationTurnAnchor"
-          maxItems: 12
         pageContext:
           type: string
           description: "The page the developer asks from, for example \"Pull request\
@@ -27041,9 +24610,8 @@ components:
           type: string
           format: uuid
           description: "Chosen by the app for each message. Sending the same id again\
-            \ with the same text and attachments returns the first submission, so\
-            \ a retried request never asks twice. The same id with other text or attachments\
-            \ is refused (conversation-rejected)."
+            \ with the same text returns the first submission, so a retried request\
+            \ never asks twice. The same id with other text is refused (conversation-rejected)."
         text:
           type: string
           description: "The developer's words. Text with a character that cannot be\
@@ -27478,21 +25046,6 @@ components:
           pattern: "^[1-9][0-9]*$"
       required:
       - itemId
-    CreateTeamProjectRequest:
-      type: object
-      properties:
-        name:
-          type: string
-          description: "A label for the team, at most 100 characters. Spaces around\
-            \ it are removed. Do not put personal data in it."
-        requestKey:
-          type: string
-          format: uuid
-          description: A new id for each team to create. The same id and name again
-            answers with the same team.
-      required:
-      - name
-      - requestKey
     CreateWorkspaceLlmConnectionRequest:
       type: object
       description: Connect your own AI provider
@@ -27842,32 +25395,6 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTOReviewResult:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewResult"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTOReviewSummary:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewSummary"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOScanReportItem:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -27889,32 +25416,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ScanReportProblem"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTOTeamEntry:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamEntry"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTOTeamVersion:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamVersion"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -29743,10 +27244,174 @@ components:
           description: "The liftedAt string as read, or null while held"
       required:
       - heldSince
+    HostBoardCitation:
+      type: object
+      description: An element of the board that the observation cites. A host names
+        it by <code>label</code>.
+      properties:
+        elementId:
+          type: string
+        label:
+          type: string
+          description: The element as the reviewed board named it.
+      required:
+      - elementId
+    HostBoardFeedback:
+      type: object
+      description: One piece of feedback for everybody who opens the board.
+      properties:
+        feedbackId:
+          type: string
+          format: uuid
+        observationIds:
+          type: array
+          description: "The observations of the review that the feedback rests on,\
+            \ in its order."
+          items:
+            type: string
+            format: uuid
+        text:
+          type: string
+        writtenAt:
+          type: string
+          format: date-time
+      required:
+      - feedbackId
+      - observationIds
+      - text
+      - writtenAt
+    HostBoardObservation:
+      type: object
+      description: "The summary is absent where its sources may not be used for feedback,\
+        \ and so are its citations."
+      properties:
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostBoardCitation"
+        observationId:
+          type: string
+          format: uuid
+        outcome:
+          $ref: "#/components/schemas/HostObservationOutcome"
+        outcomeText:
+          type: string
+        practiceName:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostBoardProblem"
+        recordedAt:
+          type: string
+          format: date-time
+        summary:
+          type: string
+      required:
+      - citations
+      - observationId
+      - outcome
+      - outcomeText
+      - practiceName
+      - problems
+      - recordedAt
+    HostBoardProblem:
+      type: object
+      properties:
+        problemId:
+          type: string
+          format: uuid
+        severity:
+          $ref: "#/components/schemas/HostProblemSeverity"
+        severityText:
+          type: string
+        summary:
+          type: string
+      required:
+      - problemId
+      - severity
+      - severityText
+    HostBoardReview:
+      type: object
+      description: |-
+        A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and
+         severity codes to style the server's text. It shows the text even when it does not recognize a code.
+      properties:
+        observations:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostBoardObservation"
+        observationsText:
+          type: string
+          description: "What a host shows in place of the observations: why the review\
+            \ has none now. It never says that the work was checked and nothing was\
+            \ found. Absent when it shows observations."
+        review:
+          $ref: "#/components/schemas/HostBoardReviewSummary"
+      required:
+      - observations
+      - review
+    HostBoardReviewRequest:
+      type: object
+      description: |-
+        An editor host asks for the review of a version that its member sent, with the practices that the member
+         chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+         the same review.
+      properties:
+        practiceIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 50
+          minItems: 0
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - practiceIds
+      - versionId
+    HostBoardReviewStarted:
+      type: object
+      description: "The review of the version: the one this request started, or the\
+        \ one the version already had."
+      properties:
+        reviewId:
+          type: string
+          format: uuid
+      required:
+      - reviewId
+    HostBoardReviewSummary:
+      type: object
+      description: "One review of a board, with the feedback that the Mentor wrote\
+        \ from it."
+      properties:
+        closed:
+          type: boolean
+          description: "True once nothing more comes: the review has closed and the\
+            \ Mentor writes no feedback from it any more. A host then stops reading\
+            \ it again."
+        createdAt:
+          type: string
+          format: date-time
+        feedback:
+          $ref: "#/components/schemas/HostBoardFeedback"
+          description: Absent while there is none. A closed review without it has
+            only its observations.
+        reviewId:
+          type: string
+          format: uuid
+        statusText:
+          type: string
+      required:
+      - closed
+      - createdAt
+      - reviewId
+      - statusText
     HostCaptureDraft:
       type: object
-      description: "Work that an editor host captured for a member's private review.\
-        \ The path names the workspace, and no team has it."
+      description: Work that an editor host captured for a review. The path names
+        the workspace.
       properties:
         document:
           type: string
@@ -29765,10 +27430,10 @@ components:
         sourceKey:
           type: string
           format: uuid
-          description: A random key that the editor makes for the captured node and
-            keeps on it. The next capture of the node with the same key is the next
-            version of the same work. It names no person and no content. Another member's
-            work with the same key is separate.
+          description: "A random key that the editor makes for the captured node and\
+            \ keeps on it. A capture with the same key is the next version of the\
+            \ same board, whoever sends it. A member of the workspace who presents\
+            \ the key reads the reviews of that board. It names no person and no content."
         title:
           type: string
           maxLength: 400
@@ -29779,6 +27444,37 @@ components:
       - kind
       - normalizer
       - sourceKey
+    HostCaptureElement:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        label:
+          type: string
+        parentId:
+          type: string
+        text:
+          type: array
+          items:
+            type: string
+      required:
+      - id
+      - kind
+      - label
+      - text
+    HostCaptureLimitation:
+      type: object
+      properties:
+        code:
+          type: string
+        count:
+          type: integer
+          format: int32
+      required:
+      - code
+      - count
     HostCapturePreview:
       type: object
       description: "What a submission of the draft would store, read by the same indexer;\
@@ -29787,23 +27483,16 @@ components:
         elements:
           type: array
           items:
-            $ref: "#/components/schemas/HostSubmissionElement"
+            $ref: "#/components/schemas/HostCaptureElement"
         limitations:
           type: array
           items:
-            $ref: "#/components/schemas/HostSubmissionLimitation"
-        otherPeopleText:
-          type: string
-          description: "What a host shows before the member sends the board: it can\
-            \ contain other people's notes, and they also go to the AI model of the\
-            \ workspace. A capture names no author, so the text is the same for every\
-            \ board."
+            $ref: "#/components/schemas/HostCaptureLimitation"
         title:
           type: string
       required:
       - elements
       - limitations
-      - otherPeopleText
     HostCaptureRequest:
       type: object
       description: |-
@@ -29829,10 +27518,10 @@ components:
         sourceKey:
           type: string
           format: uuid
-          description: A random key that the editor makes for the captured node and
-            keeps on it. The next capture of the node with the same key is the next
-            version of the same work. It names no person and no content. Another member's
-            work with the same key is separate.
+          description: "A random key that the editor makes for the captured node and\
+            \ keeps on it. A capture with the same key is the next version of the\
+            \ same board, whoever sends it. A member of the workspace who presents\
+            \ the key reads the reviews of that board. It names no person and no content."
         title:
           type: string
           maxLength: 400
@@ -29891,54 +27580,15 @@ components:
           truncatedReads:
             type: integer
             format: int32
-    HostLatestPrivateReview:
-      type: object
-      description: The member's latest private review of the board that carries a
-        source key.
-      properties:
-        latest:
-          $ref: "#/components/schemas/HostPrivateReviewSummary"
-          description: "Absent for a board without a review, an unknown key and another\
-            \ member's key: one answer."
-    HostLatestReview:
-      type: object
-      description: "The review, with the item of the team that a host opens it under."
-      properties:
-        itemId:
-          type: integer
-          format: int64
-        requestedAt:
-          type: string
-          format: date-time
-        reviewId:
-          type: string
-          format: uuid
-      required:
-      - itemId
-      - requestedAt
-      - reviewId
-    HostObservationCitation:
-      type: object
-      description: |-
-        An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
-         by the node that the editor holds now, which may have changed or gone.
-      properties:
-        elementId:
-          type: string
-        label:
-          type: string
-          description: The element as the reviewed version's index named it; absent
-            when the version has ended or its index holds no such element.
-        snapshotId:
-          type: string
-          format: uuid
-          description: Absent once the version's snapshot is gone.
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - elementId
-      - versionId
+    HostObservationOutcome:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - MET
+      - NOT_MET
+      - DOES_NOT_APPLY
+      - COULD_NOT_DETERMINE
     HostPairing:
       type: object
       description: A new pairing request. The host shows the code; a member types
@@ -30032,7 +27682,7 @@ components:
       - pairingId
     HostPracticeChoice:
       type: object
-      description: A practice that a member can choose for a private review of a board.
+      description: A practice that a member can choose for a review of a board.
       properties:
         name:
           type: string
@@ -30042,277 +27692,7 @@ components:
       required:
       - name
       - practiceId
-    HostPrivateCitation:
-      type: object
-      description: An element of the captured board that the observation cites. A
-        host names it by <code>label</code>.
-      properties:
-        elementId:
-          type: string
-        label:
-          type: string
-          description: The element as the captured board named it.
-      required:
-      - elementId
-    HostPrivateObservation:
-      type: object
-      description: "The summary is absent where its sources may not be used for feedback,\
-        \ and so are its citations."
-      properties:
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostPrivateCitation"
-        notReadText:
-          type: string
-          description: "What the review did not read, as a host shows it. Absent when\
-            \ Hephaestus knows of nothing that it left out, or when the summary is\
-            \ absent."
-        observationId:
-          type: string
-          format: uuid
-        outcome:
-          $ref: "#/components/schemas/HostReviewOutcome"
-        outcomeText:
-          type: string
-        practiceName:
-          type: string
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostReviewProblem"
-        recordedAt:
-          type: string
-          format: date-time
-        summary:
-          type: string
-      required:
-      - citations
-      - observationId
-      - outcome
-      - outcomeText
-      - practiceName
-      - problems
-      - recordedAt
-    HostPrivateReview:
-      type: object
-      description: A private review as an editor host shows it to the member who asked
-        for it.
-      properties:
-        audienceText:
-          type: string
-        capturedAt:
-          type: string
-          format: date-time
-          description: "When the member sent the board. A host says that the review\
-            \ read the board as the member captured it then, and never names a version\
-            \ of the editor's file. Absent once the captured board is gone."
-        closed:
-          type: boolean
-          description: "True once the review has closed. A closed review does not\
-            \ reopen, so a host stops reading it again."
-        evidenceAvailable:
-          type: boolean
-          description: "False once the captured board is gone: the review shows no\
-            \ observation."
-        observations:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostPrivateObservation"
-        observationsText:
-          type: string
-          description: "What a host shows in place of the observations: why the review\
-            \ has none now. It never says that the work was checked and nothing was\
-            \ found. Absent when it shows observations."
-        reviewId:
-          type: string
-          format: uuid
-        statusText:
-          type: string
-      required:
-      - audienceText
-      - closed
-      - evidenceAvailable
-      - observations
-      - reviewId
-      - statusText
-    HostPrivateReviewRequest:
-      type: object
-      description: |-
-        An editor host asks for the private review of a version that its member captured, with the practices that the member
-         chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
-         the same review.
-      properties:
-        practiceIds:
-          type: array
-          items:
-            type: integer
-            format: int64
-          maxItems: 50
-          minItems: 0
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - practiceIds
-      - versionId
-    HostPrivateReviewStarted:
-      type: object
-      description: "The member's private review of the version: the one this request\
-        \ started, or the one the version already had."
-      properties:
-        reviewId:
-          type: string
-          format: uuid
-      required:
-      - reviewId
-    HostPrivateReviewSummary:
-      type: object
-      properties:
-        requestedAt:
-          type: string
-          format: date-time
-        reviewId:
-          type: string
-          format: uuid
-      required:
-      - requestedAt
-      - reviewId
-    HostReview:
-      type: object
-      description: |-
-        A team review as an editor host shows it. A host can use the outcome and severity codes to style the
-         server's text. It shows the text even when it does not recognize a code.
-      properties:
-        audienceText:
-          type: string
-        closed:
-          type: boolean
-          description: "True once the review has closed. A closed review does not\
-            \ reopen, so a host stops reading it again."
-        evidenceAvailable:
-          type: boolean
-          description: "False once the reviewed version has ended: the review shows\
-            \ no observation."
-        evidenceText:
-          type: string
-          description: What a host shows in place of the observations once the reviewed
-            version has ended; absent while the evidence is available.
-        itemId:
-          type: integer
-          format: int64
-          description: The team item of the reviewed version
-        observations:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostReviewObservation"
-        observationsText:
-          type: string
-          description: "What a host shows in place of the observations when the review\
-            \ shows none while its evidence is available: why it has none, by its\
-            \ status. It never says that the work was checked and nothing was found.\
-            \ Absent when the review shows observations, or when evidenceText applies."
-        reviewId:
-          type: string
-          format: uuid
-        sequence:
-          type: integer
-          format: int32
-          description: The number of the reviewed version in its item
-        statusText:
-          type: string
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - audienceText
-      - closed
-      - evidenceAvailable
-      - itemId
-      - observations
-      - reviewId
-      - sequence
-      - statusText
-      - versionId
-    HostReviewObservation:
-      type: object
-      description: |-
-        One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are
-         its citations.
-      properties:
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostObservationCitation"
-        notReadText:
-          type: string
-          description: "What the review did not read, as a host shows it. Absent when\
-            \ Hephaestus knows of nothing that it left out, or when the summary is\
-            \ absent."
-        observationId:
-          type: string
-          format: uuid
-        outcome:
-          $ref: "#/components/schemas/HostReviewOutcome"
-        outcomeText:
-          type: string
-        practiceName:
-          type: string
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostReviewProblem"
-        recordedAt:
-          type: string
-          format: date-time
-        summary:
-          type: string
-      required:
-      - citations
-      - observationId
-      - outcome
-      - outcomeText
-      - practiceName
-      - problems
-      - recordedAt
-    HostReviewOutcome:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - MET
-      - NOT_MET
-      - DOES_NOT_APPLY
-      - COULD_NOT_DETERMINE
-    HostReviewProblem:
-      type: object
-      properties:
-        problemId:
-          type: string
-          format: uuid
-        severity:
-          $ref: "#/components/schemas/HostReviewSeverity"
-        severityText:
-          type: string
-        summary:
-          type: string
-      required:
-      - problemId
-      - severity
-      - severityText
-    HostReviewRequest:
-      type: object
-      description: |-
-        An editor host asks for the review of a version that its team project submitted, under the review setup that staff
-         offered the team now. It needs no request key: each version has one review for each setup and set of practice
-         versions, so a repeat returns the same review.
-      properties:
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - versionId
-    HostReviewSeverity:
+    HostProblemSeverity:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
         \ not name."
@@ -30321,47 +27701,6 @@ components:
       - MAJOR
       - MINOR
       - TRIVIAL
-    HostReviewStarted:
-      type: object
-      description: "The team's review of the version: the one this request started,\
-        \ or the one the version already had."
-      properties:
-        reviewId:
-          type: string
-          format: uuid
-      required:
-      - reviewId
-    HostReviewSummary:
-      type: object
-      description: A review as a host lists it. A host reads its observations with
-        the review read.
-      properties:
-        evidenceAvailable:
-          type: boolean
-          description: "False once the reviewed version has ended: the review read\
-            \ shows no observation."
-        requestedAt:
-          type: string
-          format: date-time
-        reviewId:
-          type: string
-          format: uuid
-        sequence:
-          type: integer
-          format: int32
-          description: The number of the reviewed version in its item
-        statusText:
-          type: string
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - evidenceAvailable
-      - requestedAt
-      - reviewId
-      - sequence
-      - statusText
-      - versionId
     HostSession:
       type: object
       description: The session of a paired editor host. The tokens travel only in
@@ -30406,303 +27745,22 @@ components:
       - accessToken
       - accessTokenExpiresAt
       - sessionExpiresAt
-    HostSourceReview:
-      type: object
-      description: The latest review that the session's account may read of the item
-        that a source key went to
-      properties:
-        latest:
-          $ref: "#/components/schemas/HostLatestReview"
-          description: "Absent for an unknown key, a key of another team or workspace,\
-            \ and a review that the account may not read: the answers are the same."
-    HostSubmissionDraft:
-      type: object
-      description: |-
-        Work that an editor host captured, as it sends it for a preview or a submission. The path names the team project;
-         <code>itemId</code> names an item of that team that this is the next version of, or is absent for new work.
-
-         <p>The title and the note are bounded in UTF-16 units, at twice their limit in code points, so no code point limit
-         that the port applies refuses less than this does.
-      properties:
-        document:
-          type: string
-          format: byte
-        extent:
-          $ref: "#/components/schemas/CapturedExtent"
-          description: "Optional. How much of the page the document holds: WHOLE_PAGE\
-            \ for everything on the page that the board is on, PART_OF_PAGE for less,\
-            \ such as a selection. WHOLE_PAGE says nothing about the other pages of\
-            \ the file. Without it, the review states that it is not known whether\
-            \ the whole page was sent."
-        itemId:
-          type: integer
-          format: int64
-        kind:
-          type: string
-        liveLink:
-          type: string
-          format: uri
-          description: "Optional. Where the team opens the work today: HTTPS on figma.com\
-            \ or www.figma.com for the Figma plugin."
-        normalizer:
-          type: string
-        note:
-          $ref: "#/components/schemas/HostSubmissionNote"
-        sourceKey:
-          type: string
-          format: uuid
-          description: "Optional. A random key that the editor makes for this submission\
-            \ and keeps on the captured node, so that the node finds this item's reviews\
-            \ again. It names no person, team or content."
-        title:
-          type: string
-          maxLength: 400
-          minLength: 0
-      required:
-      - document
-      - kind
-      - normalizer
-    HostSubmissionElement:
-      type: object
-      properties:
-        id:
-          type: string
-        kind:
-          type: string
-        label:
-          type: string
-        parentId:
-          type: string
-        text:
-          type: array
-          items:
-            type: string
-      required:
-      - id
-      - kind
-      - label
-      - text
-    HostSubmissionLimitation:
-      type: object
-      properties:
-        code:
-          type: string
-        count:
-          type: integer
-          format: int32
-      required:
-      - code
-      - count
-    HostSubmissionNote:
-      type: object
-      properties:
-        sharedWithReview:
-          type: boolean
-        text:
-          type: string
-          maxLength: 20000
-          minLength: 0
-      required:
-      - sharedWithReview
-      - text
-    HostSubmissionPreview:
-      type: object
-      description: "What a submission of the draft would store, read by the same indexer;\
-        \ a preview stores nothing."
-      properties:
-        elements:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostSubmissionElement"
-        limitations:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostSubmissionLimitation"
-        liveLink:
-          type: string
-          format: uri
-        note:
-          $ref: "#/components/schemas/HostSubmissionNote"
-        title:
-          type: string
-      required:
-      - elements
-      - limitations
-    HostSubmitRequest:
-      type: object
-      description: |-
-        A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
-         version that the first attempt stored; the same key with another draft is refused.
-      properties:
-        document:
-          type: string
-          format: byte
-        extent:
-          $ref: "#/components/schemas/CapturedExtent"
-          description: "Optional. How much of the page the document holds: WHOLE_PAGE\
-            \ for everything on the page that the board is on, PART_OF_PAGE for less,\
-            \ such as a selection. WHOLE_PAGE says nothing about the other pages of\
-            \ the file. Without it, the review states that it is not known whether\
-            \ the whole page was sent."
-        itemId:
-          type: integer
-          format: int64
-        kind:
-          type: string
-        liveLink:
-          type: string
-          format: uri
-          description: "Optional. Where the team opens the work today: HTTPS on figma.com\
-            \ or www.figma.com for the Figma plugin."
-        normalizer:
-          type: string
-        note:
-          $ref: "#/components/schemas/HostSubmissionNote"
-        requestKey:
-          type: string
-          format: uuid
-        sourceKey:
-          type: string
-          format: uuid
-          description: "Optional. A random key that the editor makes for this submission\
-            \ and keeps on the captured node, so that the node finds this item's reviews\
-            \ again. It names no person, team or content."
-        title:
-          type: string
-      required:
-      - document
-      - kind
-      - normalizer
-      - requestKey
-    HostSubmittedVersion:
-      type: object
-      description: "The version that holds a submission: the new one, or the one that\
-        \ already held the same draft."
-      properties:
-        created:
-          type: boolean
-        expiresAt:
-          type: string
-          format: date-time
-        itemId:
-          type: integer
-          format: int64
-        sequence:
-          type: integer
-          format: int32
-        sourceKey:
-          type: string
-          format: uuid
-          description: "The source key that the version's snapshot carries. Where\
-            \ an existing version already held the document, its own key, or none:\
-            \ the editor keeps this key on the node."
-        submittedAt:
-          type: string
-          format: date-time
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - created
-      - expiresAt
-      - itemId
-      - sequence
-      - submittedAt
-      - versionId
-    HostTeam:
-      type: object
-      description: "A team project that an editor host's session may act for, with\
-        \ the workspace that owns it"
-      properties:
-        teamId:
-          type: string
-          format: uuid
-        teamName:
-          type: string
-        workspaceName:
-          type: string
-        workspaceSlug:
-          type: string
-      required:
-      - teamId
-      - teamName
-      - workspaceName
-      - workspaceSlug
-    HostTeamDetail:
-      type: object
-      description: "A team project that an editor host's session acts for, with the\
-        \ team's items"
-      properties:
-        items:
-          type: array
-          description: "The team's items that have a version to read, the item with\
-            \ the newest submission first"
-          items:
-            $ref: "#/components/schemas/HostTeamItem"
-        teamId:
-          type: string
-          format: uuid
-        teamName:
-          type: string
-        workspaceName:
-          type: string
-        workspaceSlug:
-          type: string
-      required:
-      - items
-      - teamId
-      - teamName
-      - workspaceName
-      - workspaceSlug
-    HostTeamItem:
-      type: object
-      description: "A team item, with its newest version that can still be read."
-      properties:
-        itemId:
-          type: integer
-          format: int64
-        kind:
-          type: string
-        latestReview:
-          $ref: "#/components/schemas/HostReviewSummary"
-          description: "The review asked for last on the highest version of the item\
-            \ that has a review that the member may read. A later review of a lower\
-            \ version does not replace it. Absent while the item has no such review,\
-            \ and on each item after the first 50."
-        newestSequence:
-          type: integer
-          format: int32
-        newestSubmittedAt:
-          type: string
-          format: date-time
-        newestVersionId:
-          type: string
-          format: uuid
-        title:
-          type: string
-      required:
-      - itemId
-      - kind
-      - newestSequence
-      - newestSubmittedAt
-      - newestVersionId
     HostWorkspace:
       type: object
-      description: "A workspace whose member the session's account is, for a private\
-        \ review without a team project"
+      description: A workspace whose member the session's account is
       properties:
-        name:
-          type: string
-        privateReviews:
+        boardReviews:
           type: boolean
-          description: "Whether the workspace takes a board for a private review now:\
+          description: "Whether the workspace takes a board for a board review now:\
             \ it lets AI read shared work, and members can ask for reviews. A host\
             \ shows the workspace also when it does not."
+        name:
+          type: string
         slug:
           type: string
       required:
+      - boardReviews
       - name
-      - privateReviews
       - slug
     Identity:
       type: object
@@ -32678,28 +29736,6 @@ components:
       - productFeedback
       - productFeedbackUpdates
       - workspaceAlerts
-    OfferTeamReviewSetupRequest:
-      type: object
-      properties:
-        practiceIds:
-          type: array
-          description: Active practices in this workspace that review the same kind
-            of team work.
-          items:
-            type: integer
-            format: int64
-            minimum: 1
-          maxItems: 20
-          minItems: 1
-          uniqueItems: true
-        requestKey:
-          type: string
-          format: uuid
-          description: Use a new ID for each offer. Reuse it with the same team and
-            set of practices to get the same setup.
-      required:
-      - practiceIds
-      - requestKey
     OffsetPageDTOAdminAccountView:
       type: object
       description: One numbered page of a list
@@ -33068,36 +30104,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncJob"
-        page:
-          type: integer
-          format: int32
-          description: "This page's number, from 0"
-        size:
-          type: integer
-          format: int32
-          description: The most rows a page holds
-        totalElements:
-          type: integer
-          format: int64
-          description: Rows in the whole list
-        totalPages:
-          type: integer
-          format: int32
-          description: Pages in the whole list
-      required:
-      - content
-      - page
-      - size
-      - totalElements
-      - totalPages
-    OffsetPageDTOTeamProject:
-      type: object
-      description: One numbered page of a list
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamProject"
         page:
           type: integer
           format: int32
@@ -35689,12 +32695,6 @@ components:
           type: string
         type:
           $ref: "#/components/schemas/ProblemType"
-        versionsEndedNow:
-          type: integer
-          format: int64
-        versionsShortened:
-          type: integer
-          format: int64
         what:
           type: string
         withheldReason:
@@ -35765,15 +32765,12 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed
-      - https://docs.hephaestus.build/contributor/api-error-handling#private-reviews-off
+      - https://docs.hephaestus.build/contributor/api-error-handling#board-reviews-off
       - https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
       - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
       - https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap
-      - https://docs.hephaestus.build/contributor/api-error-handling#retention-ended
-      - https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens
       - https://docs.hephaestus.build/contributor/api-error-handling#session-refused
-      - https://docs.hephaestus.build/contributor/api-error-handling#shared-work-ai-off
       - https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#review-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict
@@ -35782,8 +32779,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported
       - https://docs.hephaestus.build/contributor/api-error-handling#trial-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection
-      - https://docs.hephaestus.build/contributor/api-error-handling#unknown-item
-      - https://docs.hephaestus.build/contributor/api-error-handling#unknown-team
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-workspace
       - https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind
       - https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable
@@ -36705,8 +33700,8 @@ components:
           - "null"
           format: double
           description: "How long the oldest waiting review has waited, among the reviews\
-            \ that the reader may read. Null when none of them waits. A waiting team\
-            \ review that the reader may not read counts in waiting, but not here."
+            \ that the reader may read. Null when none of them waits. A waiting board\
+            \ review counts in waiting, but not here."
         queueP90Seconds:
           type:
           - number
@@ -37159,23 +34154,6 @@ components:
           minLength: 1
       required:
       - token
-    RepositoryCommitVersion:
-      type: object
-      description: A repository at the commit that the review pinned on its monitored
-        default branch.
-      properties:
-        commit:
-          type: string
-        kind:
-          type: string
-          enum:
-          - REPOSITORY_COMMIT
-        ref:
-          type: string
-      required:
-      - commit
-      - kind
-      - ref
     RepositoryInfo:
       type: object
       description: Information about a git repository
@@ -37693,7 +34671,6 @@ components:
       - WORK_CHANGED
       - REPAIRED
       - REMOVED
-      - SETUP_REMOVED
     ResultEvidence:
       type: object
       properties:
@@ -38010,60 +34987,11 @@ components:
       - startedBy
       - status
       - stopReason
-    ReviewAnchor:
-      type: object
-      description: |-
-        An element of the submitted version that an observation cites. It stays in the list after the element is gone, so
-         the reader sees that a cited place is no longer available.
-      properties:
-        elementId:
-          type: string
-        label:
-          type:
-          - string
-          - "null"
-          description: "the element's stored label, or null whenever the element is\
-            \ not available: never a former label"
-        snapshotId:
-          type:
-          - string
-          - "null"
-          format: uuid
-          description: "the element's snapshot, or null once the snapshot is gone:\
-            \ an end deletes the version's snapshots"
-        versionId:
-          type: string
-          format: uuid
-        versionNumber:
-          type: integer
-          format: int32
-          description: "the version's number in its item, also after the version ended"
-      required:
-      - elementId
-      - label
-      - snapshotId
-      - versionId
-      - versionNumber
     ReviewAudience:
-      type: object
-      description: Who reads a review. A team review names its team project; no other
-        audience names one.
-      properties:
-        kind:
-          $ref: "#/components/schemas/ReviewAudienceKind"
-        teamProjectId:
-          type:
-          - string
-          - "null"
-          format: uuid
-      required:
-      - kind
-      - teamProjectId
-    ReviewAudienceKind:
       type: string
       enum:
       - OPERATIONAL
-      - TEAM
+      - BOARD
       - PERSONAL
     ReviewBatch:
       type: object
@@ -38362,46 +35290,17 @@ components:
       - baselineReviewId
       - setup
       - version
-    ReviewComparison:
-      type: object
-      description: |-
-        The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if
-         there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.
-         <code>MIXED</code> carries the problems of the practices that compare.
-      properties:
-        baselineReviewId:
-          type:
-          - string
-          - "null"
-          format: uuid
-        comparison:
-          $ref: "#/components/schemas/Comparison"
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewProblemChange"
-        reviewId:
-          type: string
-          format: uuid
-      required:
-      - baselineReviewId
-      - comparison
-      - problems
-      - reviewId
     ReviewContentState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name. What this read shows of the review's content. HIDDEN: an administrator\
-        \ sees a review of a team they are not in, or another member's private review,\
-        \ only by its setup, status, cost, and coverage by process state. Each of\
-        \ its times is the start of its UTC day, and a list sorts and filters it by\
-        \ that day. UNAVAILABLE: the submitted version that the review read is no\
-        \ longer available, so no evidence, outcome or count is shown. In both, practices\
-        \ is empty and results is null."
+        \ not name. What this read shows of the review's content. HIDDEN: the review\
+        \ is of a board, which only the members who open that board read. This read\
+        \ shows its status, cost, and coverage by process state. Each of its times\
+        \ is the start of its UTC day, and a list sorts and filters it by that day.\
+        \ Its practices is empty and its results is null."
       examples:
       - SHOWN
       - HIDDEN
-      - UNAVAILABLE
     ReviewContext:
       type: object
       properties:
@@ -38568,10 +35467,6 @@ components:
           - type: "null"
           description: "The review's outcome counts; null unless contentState is SHOWN,\
             \ and for a personal review, whose observations are private"
-        reviewedVersion:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewedVersion"
-          - type: "null"
         runtime:
           anyOf:
           - $ref: "#/components/schemas/ReviewRuntime"
@@ -38583,10 +35478,6 @@ components:
           format: date-time
           description: When the review recorded its first observation. Null while
             it has none.
-        setup:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewSetupRef"
-          - type: "null"
         startedBy:
           anyOf:
           - $ref: "#/components/schemas/ItemEvent"
@@ -38625,10 +35516,8 @@ components:
       - practices
       - progress
       - results
-      - reviewedVersion
       - runtime
       - sealedAt
-      - setup
       - startedBy
       - status
       - stopReason
@@ -38915,14 +35804,9 @@ components:
     ReviewFileCoverage:
       type: object
       description: |-
-        Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty
-         lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files
+        Which files a review covered, practice by practice. Files and excluded files
          each list at most 10,000 entries in path order.
       properties:
-        contentState:
-          $ref: "#/components/schemas/ReviewContentState"
-          description: Coverage is SHOWN or UNAVAILABLE. Team review coverage requires
-            current team membership.
         excluded:
           type:
           - "null"
@@ -38938,7 +35822,7 @@ components:
           - integer
           format: int32
           description: "How many files the inventory left out, before the cap. Null\
-            \ unless the content is SHOWN and the exclusions are known."
+            \ when the exclusions are not known."
         excludedTruncated:
           type:
           - boolean
@@ -38946,12 +35830,9 @@ components:
           description: Whether excluded stops at the cap. Null when the exclusions
             are not known.
         fileCount:
-          type:
-          - "null"
-          - integer
+          type: integer
           format: int32
-          description: "How many files have pairs, before the cap. Null unless the\
-            \ content is SHOWN."
+          description: "How many files have pairs, before the cap"
         files:
           type: array
           description: "The files with pairs, sorted by path"
@@ -38970,7 +35851,6 @@ components:
           type: boolean
           description: Whether files stops at the cap
       required:
-      - contentState
       - excluded
       - excludedCount
       - excludedTruncated
@@ -39479,8 +36359,8 @@ components:
           format: uuid
           description: "The observation of a judged pair, or the reused observation\
             \ of a reused pair. Null for every other status, and for an observation\
-            \ that the reader may not read: one of a personal review, or of a team\
-            \ that the reader is not in."
+            \ that the reader may not read: one of a personal review or of a board\
+            \ review."
         status:
           $ref: "#/components/schemas/ReviewPairStatus"
       required:
@@ -39715,25 +36595,6 @@ components:
       - startLine
       - summary
       - unverifiableReason
-    ReviewProblemChange:
-      type: object
-      description: |-
-        How one problem changed between a team review and its baseline. An absent problem is the baseline's problem; any
-         other is the newer review's problem, with the baseline's problem it matched, if any.
-      properties:
-        priorProblemId:
-          type:
-          - string
-          - "null"
-          format: uuid
-        problem:
-          $ref: "#/components/schemas/ReviewProblem"
-        state:
-          $ref: "#/components/schemas/ProblemBaselineState"
-      required:
-      - priorProblemId
-      - problem
-      - state
     ReviewProblemDetail:
       type: object
       properties:
@@ -39889,8 +36750,8 @@ components:
         head:
           type: array
           description: "The jobs that have waited longest, among the reviews that\
-            \ the reader may read. A job of a team review that the reader may not\
-            \ read counts in running, waiting and heldForBudget, but is not here."
+            \ the reader may read. A job of a board review counts in running, waiting\
+            \ and heldForBudget, but is not here."
           items:
             $ref: "#/components/schemas/ReviewQueueItem"
         heldForBudget:
@@ -39902,8 +36763,7 @@ components:
           - "null"
           format: date-time
           description: "When the job that has waited longest became available. A waiting\
-            \ job of a team review that the reader may not read counts in waiting,\
-            \ but not here."
+            \ job of a board review counts in waiting, but not here."
         running:
           type: integer
           format: int64
@@ -40086,10 +36946,6 @@ components:
           - string
           - "null"
           format: date-time
-        anchors:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewAnchor"
         capturedAt:
           type:
           - string
@@ -40163,7 +37019,6 @@ components:
                  <code>withheld == false</code> means the observation has no summary.
       required:
       - acceptedAt
-      - anchors
       - capturedAt
       - currentness
       - feedback
@@ -40487,19 +37342,6 @@ components:
       - generatedPaths
       - reviewScope
       - scopeSummary
-    ReviewSetupRef:
-      type: object
-      description: "The review setup that started a review, as the review keeps a\
-        \ copy of it (ADR 0165 decision 10)."
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-      required:
-      - id
-      - name
     ReviewStage:
       type: string
       description: "The one state a status display shows for an item review. It follows\
@@ -40603,7 +37445,7 @@ components:
       - NOT_RUN
       - AUTHORITY_CHANGED
       - PRACTICES_DISABLED
-      - TEAM_AI_NOT_PERMITTED
+      - BOARD_REVIEWS_OFF
       - PERSON_ATTRIBUTION_UNKNOWN
     ReviewSummary:
       type: object
@@ -40681,10 +37523,6 @@ components:
           - type: "null"
           description: "The review's outcome counts; null unless contentState is SHOWN,\
             \ and for a personal review, whose observations are private"
-        reviewedVersion:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewedVersion"
-          - type: "null"
         sealedAt:
           type:
           - string
@@ -40692,10 +37530,6 @@ components:
           format: date-time
           description: When the review recorded its first observation. Null while
             it has none.
-        setup:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewSetupRef"
-          - type: "null"
         startedBy:
           anyOf:
           - $ref: "#/components/schemas/ItemEvent"
@@ -40730,9 +37564,7 @@ components:
       - practices
       - progress
       - results
-      - reviewedVersion
       - sealedAt
-      - setup
       - startedBy
       - status
       - stopReason
@@ -40916,7 +37748,7 @@ components:
         \ work, as staff may read it."
       properties:
         audience:
-          $ref: "#/components/schemas/ReviewAudienceKind"
+          $ref: "#/components/schemas/ReviewAudience"
         content:
           anyOf:
           - $ref: "#/components/schemas/ReviewTraceContent"
@@ -40925,9 +37757,7 @@ components:
           description: Null unless contentState is SHOWN
         contentState:
           $ref: "#/components/schemas/ReviewContentState"
-          description: "HIDDEN: a personal review, or a team review whose team the\
-            \ reader may not read. UNAVAILABLE: the submitted version that the review\
-            \ read is no longer available."
+          description: "HIDDEN: a personal review or a board review."
         day:
           type: string
           format: date-time
@@ -41114,11 +37944,6 @@ components:
     ReviewTraceResult:
       type: object
       properties:
-        anchors:
-          type: array
-          description: The elements of a submitted version that the evidence names
-          items:
-            $ref: "#/components/schemas/ReviewAnchor"
         evidenceHidden:
           type: boolean
           description: "Whether the evidence may not be read any more. Then the result\
@@ -41157,7 +37982,6 @@ components:
           - string
           - "null"
       required:
-      - anchors
       - evidenceHidden
       - id
       - item
@@ -41341,20 +38165,6 @@ components:
       - slug
       - whatGoodLooksLike
       - whyItMatters
-    ReviewedVersion:
-      discriminator:
-        mapping:
-          REPOSITORY_COMMIT: "#/components/schemas/RepositoryCommitVersion"
-          SUBMITTED_VERSION: "#/components/schemas/SubmittedVersion"
-        propertyName: kind
-      oneOf:
-      - $ref: "#/components/schemas/RepositoryCommitVersion"
-      - $ref: "#/components/schemas/SubmittedVersion"
-      properties:
-        kind:
-          type: string
-      required:
-      - kind
     Reviewer:
       type: object
       description: "Someone reviewing a pull request, and where their review stands"
@@ -41975,41 +38785,6 @@ components:
       properties:
         enabled:
           type: boolean
-    SetTeamProjectWorkEndRequest:
-      type: object
-      properties:
-        confirm:
-          $ref: "#/components/schemas/TeamWorkShortening"
-          description: "Confirms a change that ends the project's submitted work earlier\
-            \ than planned, which cannot be undone. Omit it from the first request.\
-            \ To accept the change, send the three values from the 409 retention-shortens\
-            \ answer. If the change still ends work earlier and they differ from the\
-            \ current values, the request answers 409 again with the current ones.\
-            \ If the change ends no work earlier, a complete confirm is ignored."
-        endsOn:
-          type: string
-          format: date
-          description: The day the team project's work ends.
-      required:
-      - endsOn
-    SetTeamWorkRetentionRequest:
-      type: object
-      properties:
-        confirm:
-          $ref: "#/components/schemas/TeamWorkShortening"
-          description: "Confirms a change that ends submitted work earlier than planned,\
-            \ which cannot be undone. Omit it from the first request. To accept the\
-            \ change, send the three values from the 409 retention-shortens answer.\
-            \ If the change still ends work earlier and they differ from the current\
-            \ values, the request answers 409 again with the current ones. If the\
-            \ change ends no work earlier, a complete confirm is ignored."
-        defaultProjectEndsOn:
-          type: string
-          format: date
-          description: "The default project end: the last day of the workspace's project\
-            \ work."
-      required:
-      - defaultProjectEndsOn
     Severity:
       type: string
       enum:
@@ -42243,9 +39018,8 @@ components:
       - EARLIER_REVIEWS_CRITERIA_UNKNOWN
     StartTrialRequest:
       type: object
-      description: |-
-        A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
-         work can also name its version.
+      description: "A request to try one practice on one item: name the item by its\
+        \ id or by its address, not both."
       properties:
         itemId:
           type: string
@@ -42264,11 +39038,6 @@ components:
           description: "The version to try, current or not; without it the trial tries\
             \ the current version"
           pattern: "^[1-9][0-9]*$"
-        versionId:
-          type: string
-          format: uuid
-          description: "For a team's submitted work, the submitted version to try;\
-            \ without it the trial tries the newest version that can still be read"
       required:
       - practiceSlug
     StateBasis:
@@ -42318,25 +39087,6 @@ components:
       required:
       - practicesStopped
       - slugs
-    SubmittedVersion:
-      type: object
-      description: "The immutable version of a team item that the review pinned (ADR\
-        \ 0165), with its number in that item."
-      properties:
-        kind:
-          type: string
-          enum:
-          - SUBMITTED_VERSION
-        number:
-          type: integer
-          format: int32
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - kind
-      - number
-      - versionId
     SupportResources:
       type: object
       description: "The support resources that apply in one workspace: its own text,\
@@ -42584,118 +39334,6 @@ components:
       - REPOSITORY
       - CHANNEL
       - COLLECTION
-    TeamAnchor:
-      type: object
-      description: The element of a reviewed version that a citation opens.
-      properties:
-        elementId:
-          type: string
-        label:
-          type: string
-        snapshotId:
-          type: string
-          format: uuid
-        versionId:
-          type: string
-          format: uuid
-        versionSequence:
-          type: integer
-          format: int32
-      required:
-      - elementId
-      - label
-      - snapshotId
-      - versionId
-      - versionSequence
-    TeamAnswerUse:
-      type: object
-      description: The number of distinct observations behind the feedback.
-      properties:
-        observations:
-          type: integer
-          format: int32
-      required:
-      - observations
-    TeamCitation:
-      type: object
-      description: One place in the work that a message cites. Every citation of a
-        composed message is available.
-      properties:
-        anchor:
-          $ref: "#/components/schemas/TeamAnchor"
-        available:
-          type: boolean
-        observationId:
-          type: string
-          format: uuid
-      required:
-      - available
-      - observationId
-    TeamDiscussion:
-      type: object
-      description: |-
-        The discussion of one team review, as a reader reads it. It names no person, and it is read
-         only through the content audience guard (ADR 0167 decision 3).
-      properties:
-        entries:
-          $ref: "#/components/schemas/CursorPageDTOTeamEntry"
-        threadId:
-          type: string
-          format: uuid
-          description: The review's thread; absent while the review has no discussion
-      required:
-      - entries
-    TeamElement:
-      type: object
-      properties:
-        elementId:
-          type: string
-          description: Unique in its snapshot. It names nothing in another version.
-        kind:
-          type: string
-        label:
-          type: string
-        parentElementId:
-          type: string
-        text:
-          type: string
-      required:
-      - elementId
-      - kind
-      - label
-      - text
-    TeamEntry:
-      type: object
-      description: Feedback on a team review. The body and citations are absent when
-        the evidence is unavailable.
-      properties:
-        answerUse:
-          $ref: "#/components/schemas/TeamAnswerUse"
-        body:
-          type: string
-          description: Only when COMPOSED
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamCitation"
-        createdAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-        seq:
-          type: integer
-          format: int64
-        status:
-          $ref: "#/components/schemas/TeamMentorMessageStatus"
-      required:
-      - answerUse
-      - citations
-      - createdAt
-      - id
-      - seq
-      - status
     TeamInfo:
       type: object
       description: "Detailed information about a team including members, repositories,\
@@ -42764,270 +39402,11 @@ components:
       - repoPermissionCount
       - repositories
       - slug
-    TeamLeftOut:
-      type: object
-      properties:
-        code:
-          type: string
-          description: "The kind of content, such as IMAGE or HIDDEN. Later versions\
-            \ can name more."
-        count:
-          type: integer
-          format: int32
-      required:
-      - code
-      - count
-    TeamMentorMessageStatus:
-      type: string
-      enum:
-      - COMPOSED
-      - NOT_COMPOSED
-      - STALE
     TeamPrivacy:
       type: string
       enum:
       - SECRET
       - VISIBLE
-    TeamProject:
-      type: object
-      description: "A team project as a workspace admin sees it: that it exists and\
-        \ who is in it, never its work"
-      properties:
-        id:
-          type: string
-          format: uuid
-        members:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamProjectMember"
-        name:
-          type: string
-        reviewSetup:
-          $ref: "#/components/schemas/TeamProjectReviewSetup"
-          description: "The team's standing review setup, left out while it has none"
-      required:
-      - id
-      - members
-      - name
-    TeamProjectDisclosure:
-      type: string
-      description: A fact that the page states before and after a person joins a team
-        project
-      enum:
-      - JOINING_MAKES_YOU_A_WORKSPACE_MEMBER
-      - TEAM_HISTORY_IS_SHARED
-      - TEAM_AI_RULE
-      - PERSONAL_CONVERSATIONS_STAY_PRIVATE
-    TeamProjectJoin:
-      type: object
-      description: "The team project that the person is a member of now, and what\
-        \ that means"
-      properties:
-        disclosures:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamProjectDisclosure"
-        joinedAt:
-          type: string
-          format: date-time
-          description: When this membership began; the same on every repeat of the
-            join
-        name:
-          type: string
-        teamId:
-          type: string
-          format: uuid
-        workspace:
-          $ref: "#/components/schemas/TeamProjectJoinWorkspace"
-      required:
-      - disclosures
-      - joinedAt
-      - name
-      - teamId
-      - workspace
-    TeamProjectJoinLink:
-      type: object
-      description: "A team project's join link. A signed-in person who has it can\
-        \ join the team while team mentoring is on. While it is off, the link stays,\
-        \ and nobody can join through it"
-      properties:
-        createdAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type: string
-          format: date-time
-          description: The time after which the link no longer works
-        onlyCurrentMembersCanJoin:
-          type: boolean
-          description: "Whether only current members of the workspace can join through\
-            \ the link. True when the workspace's members come from a provider roster\
-            \ sync, which would remove a person who joined by the link at its next\
-            \ run"
-        token:
-          type: string
-          description: "The secret part of the link. Put it in the link's fragment,\
-            \ never in its path or query"
-      required:
-      - createdAt
-      - expiresAt
-      - onlyCurrentMembersCanJoin
-      - token
-    TeamProjectJoinPreview:
-      type: object
-      description: "The team project that a join link leads to, and what joining it\
-        \ means. Reading it joins nothing"
-      properties:
-        disclosures:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamProjectDisclosure"
-        name:
-          type: string
-        teamId:
-          type: string
-          format: uuid
-        workspace:
-          $ref: "#/components/schemas/TeamProjectJoinWorkspace"
-      required:
-      - disclosures
-      - name
-      - teamId
-      - workspace
-    TeamProjectJoinRequest:
-      type: object
-      description: The token of a team project's join link
-      properties:
-        token:
-          type: string
-          description: The secret part of the join link
-          pattern: "[A-Za-z0-9_-]{43}"
-      required:
-      - token
-    TeamProjectJoinWorkspace:
-      type: object
-      description: The workspace of the team project that a join link leads to
-      properties:
-        name:
-          type: string
-          description: "The workspace's name, as its members see it"
-        slug:
-          type: string
-          description: "The workspace's slug, for its links"
-      required:
-      - name
-      - slug
-    TeamProjectMember:
-      type: object
-      description: A current member of a team project
-      properties:
-        accountId:
-          type: integer
-          format: int64
-        avatarUrl:
-          type: string
-        displayName:
-          type: string
-        login:
-          type: string
-          description: A login at one of the workspace's providers
-      required:
-      - accountId
-      - displayName
-    TeamProjectRef:
-      type: object
-      description: A team project that the reader is a current member of
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-      required:
-      - id
-      - name
-    TeamProjectReviewSetup:
-      type: object
-      description: The review setup that a team project is offered
-      properties:
-        practiceSlugs:
-          type: array
-          description: "The slugs of the setup's practices that are in use, sorted.\
-            \ A practice that Hephaestus does not review stays named, and a review\
-            \ request of the team skips it."
-          items:
-            type: string
-        setupId:
-          type: string
-          format: uuid
-          description: The setup. A review of the team's work keeps it.
-      required:
-      - practiceSlugs
-      - setupId
-    TeamProjectView:
-      type: object
-      description: "A team project as its readers see it: its name and its current\
-        \ members' names. It never carries a role, a date or a former member"
-      properties:
-        id:
-          type: string
-          format: uuid
-        members:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamProjectViewMember"
-        name:
-          type: string
-      required:
-      - id
-      - members
-      - name
-    TeamProjectViewMember:
-      type: object
-      description: "A current member of a team project, by the name the workspace\
-        \ shows for them, the same name as on the admin team list. It can be a provider\
-        \ login or a placeholder."
-      properties:
-        displayName:
-          type: string
-      required:
-      - displayName
-    TeamProjectWorkEnd:
-      type: object
-      description: "How long one team project's submitted work is kept, inside the\
-        \ workspace's end."
-      properties:
-        earliestStoredEnd:
-          type: string
-          format: date-time
-          description: "The earliest end of a version of the project that its members\
-            \ can still read. It can differ from keepUntil both ways: a stored end\
-            \ never moves later, and a changed keep period reaches a stored version\
-            \ only when an end is set again. Absent when no such version exists."
-        endsOn:
-          type: string
-          format: date
-          description: "The team project's own end. Absent while none is set: a version\
-            \ submitted then ends at the default project end's keep-until or 365 days\
-            \ after its submission, whichever is earlier. Without a default project\
-            \ end, it ends 365 days after its submission."
-        keepAfterEnd:
-          type: string
-          description: "How long the instance keeps work after an end, as an ISO-8601\
-            \ period."
-        keepUntil:
-          type: string
-          format: date-time
-          description: "The cutoff for new submissions: the earlier of the keep-untils\
-            \ of the project's end and the workspace's end, under the keep period\
-            \ the instance has now. A keep-until is the start of the day after an\
-            \ end plus the keep period, in UTC. A version submitted now ends here\
-            \ or 365 days after it is submitted, whichever is earlier. Absent while\
-            \ neither end is set. A stored version keeps the end it was given, so\
-            \ after a change of the keep period it can end later than this. earliestStoredEnd\
-            \ shows the earliest stored end."
-      required:
-      - keepAfterEnd
     TeamRef:
       type: object
       description: "A team, by name"
@@ -43043,69 +39422,6 @@ components:
       required:
       - id
       - name
-    TeamReviewRequest:
-      type: object
-      description: |-
-        A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup
-         only if the request must be refused once staff replaced the setup that the member saw. It needs no request key: the
-         server keeps one review for each version, setup and set of practice versions, so a repeat, or another member's
-         request, returns the same review.
-      properties:
-        setupId:
-          type: string
-          format: uuid
-          description: "The review setup that the member saw. Without it, the team's\
-            \ current setup applies."
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - versionId
-    TeamReviewSetup:
-      type: object
-      description: The review setup that a team project is offered and the practices
-        it contains at the time of the offer.
-      properties:
-        id:
-          type: string
-          format: uuid
-          description: The setup. A member submits work for review with it.
-        practiceIds:
-          type: array
-          description: "The practices that review the team's work, in ascending ID\
-            \ order."
-          items:
-            type: integer
-            format: int64
-      required:
-      - id
-      - practiceIds
-    TeamSnapshot:
-      type: object
-      properties:
-        document:
-          type: string
-          description: "The submitted document, exactly as it was captured"
-        elements:
-          type: array
-          description: "What a review can cite in the document, in the order in which\
-            \ a review reads it"
-          items:
-            $ref: "#/components/schemas/TeamElement"
-        leftOut:
-          type: array
-          description: What the capture left out. Empty when the document holds the
-            whole selection.
-          items:
-            $ref: "#/components/schemas/TeamLeftOut"
-        snapshotId:
-          type: string
-          format: uuid
-      required:
-      - document
-      - elements
-      - leftOut
-      - snapshotId
     TeamSummary:
       type: object
       description: Lightweight summary of a team without member/repository details
@@ -43140,101 +39456,6 @@ components:
       - hidden
       - id
       - name
-    TeamVersion:
-      type: object
-      description: "One submitted version of a team's work, as the team's members\
-        \ list it. It names no submitter."
-      properties:
-        available:
-          type: boolean
-          description: Whether the content can still be read. A version that has ended
-            never becomes available again.
-        itemId:
-          type: integer
-          format: int64
-          description: The item that this is a version of
-        number:
-          type: integer
-          format: int32
-          description: The version's number in its item. A number is never used again.
-        submittedAt:
-          type: string
-          format: date-time
-        title:
-          type: string
-          description: What the team called the work. Absent when it has no title
-            or is no longer available.
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - available
-      - itemId
-      - number
-      - submittedAt
-      - versionId
-    TeamVersionContent:
-      type: object
-      description: "One submitted version as it was captured, for the team's members.\
-        \ A version that cannot be read has no snapshot."
-      properties:
-        snapshots:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamSnapshot"
-        version:
-          $ref: "#/components/schemas/TeamVersion"
-      required:
-      - snapshots
-      - version
-    TeamWorkRetention:
-      type: object
-      description: How long a workspace keeps its project teams' submitted work.
-      properties:
-        defaultProjectEndsOn:
-          type: string
-          format: date
-          description: "The default project end. Absent while none is set: each version\
-            \ then ends 365 days after it was submitted."
-        earliestStoredEnd:
-          type: string
-          format: date-time
-          description: "The earliest end of a version that members can still read.\
-            \ It can be earlier than keepUntil, because a stored end never moves later.\
-            \ Absent when no such version exists."
-        keepAfterProjectEnd:
-          type: string
-          description: "How long the instance keeps work after the default project\
-            \ end, as an ISO-8601 period."
-        keepUntil:
-          type: string
-          format: date-time
-          description: "When the work ends: the start of the day after the default\
-            \ project end plus the keep period, in UTC. Absent while no default project\
-            \ end is set. A version never ends later than 365 days after it was submitted."
-      required:
-      - keepAfterProjectEnd
-    TeamWorkShortening:
-      type: object
-      description: "The submitted work that the change ends earlier than planned,\
-        \ with the values from the retention-shortens answer."
-      properties:
-        keepUntil:
-          type: string
-          format: date-time
-          description: The new end of these versions.
-        versionsEndedNow:
-          type: integer
-          format: int64
-          description: How many of them end at once.
-        versionsShortened:
-          type: integer
-          format: int64
-          description: How many submitted versions end earlier than planned.
-      required:
-      - keepUntil
-      - versionsEndedNow
-      - versionsShortened
     TimeBucketSize:
       type: string
       enum:
@@ -44096,6 +40317,10 @@ components:
       description: Request to turn workspace features on or off. Null fields are left
         unchanged.
       properties:
+        boardReviewsEnabled:
+          type: boolean
+          description: "Enable reviews of boards. While they are on, an AI model can\
+            \ read the boards that members send."
         practiceReviewEventEnabled:
           type: boolean
           description: Enable automatic practice reviews triggered by PR events
@@ -44105,10 +40330,6 @@ components:
         practicesEnabled:
           type: boolean
           description: Enable the practice review feature
-        teamMentorEnabled:
-          type: boolean
-          description: "Enable team mentoring for the workspace's team projects. While\
-            \ it is on, an AI model can read the work that a team submits."
     UpdateWorkspaceLlmConnectionRequest:
       type: object
       description: Update your AI provider connection (all fields optional)
@@ -44721,6 +40942,10 @@ components:
         accountLogin:
           type: string
           description: Git provider account login associated with this workspace
+        boardReviewsEnabled:
+          type: boolean
+          description: "Whether reviews of boards are on. While they are on, an AI\
+            \ model can read the boards that members send."
         closingAt:
           type: string
           format: date-time
@@ -44779,10 +41004,6 @@ components:
         status:
           $ref: "#/components/schemas/WorkspaceStatus"
           description: Current lifecycle status of the workspace
-        teamMentorEnabled:
-          type: boolean
-          description: "Whether team mentoring is on. While it is on, an AI model\
-            \ can read the work that a team submits."
         updatedAt:
           type: string
           format: date-time
@@ -44797,6 +41018,7 @@ components:
           example: my-workspace
       required:
       - accountLogin
+      - boardReviewsEnabled
       - createdAt
       - displayName
       - id
@@ -44805,7 +41027,6 @@ components:
       - practicesEnabled
       - publicActivityEnabled
       - status
-      - teamMentorEnabled
       - updatedAt
       - workspaceAddress
       - workspaceSlug

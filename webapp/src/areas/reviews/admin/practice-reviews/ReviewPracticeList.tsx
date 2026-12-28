@@ -145,7 +145,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 
 /** Why a cell can be empty in this review, where a missing value is not simply not stored. */
 function emptyCells(review: ReviewDetail): string | undefined {
-	if (review.audience.kind === "PERSONAL") {
+	if (review.audience === "PERSONAL") {
 		return "An empty cell means that the practice has not run, that the value is not stored, or that Hephaestus does not show it for a personal review.";
 	}
 	if (review.practices.some((practice) => readsManyFiles(review, practice))) {
@@ -179,7 +179,7 @@ function PracticeDetail({
 					{script.error}
 				</code>
 			)}
-			{script?.status === "FAILED" && review.audience.kind === "PERSONAL" && (
+			{script?.status === "FAILED" && review.audience === "PERSONAL" && (
 				<span className="block text-xs text-pretty text-muted-foreground">
 					Hephaestus does not show script errors of a personal review. To read them, try the
 					practice.

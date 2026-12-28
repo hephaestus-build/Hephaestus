@@ -43,28 +43,25 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"account_id", "id"}),
             // One request per sealed review event.
             @UniqueConstraint(name = "uk_mentor_request_event", columnNames = "event_id"),
-            // A reference names its owner too: the account and owner kind, and a team row's team and workspace.
+            // A reference names its owner too: the account and owner kind, and a board row's board and workspace.
             @UniqueConstraint(
                     name = "uk_mentor_request_owner_kind",
                     columnNames = {"account_id", "owner_kind", "id"}),
             @UniqueConstraint(
-                    name = "uk_mentor_request_team",
-                    columnNames = {"team_id", "workspace_id", "id"}),
+                    name = "uk_mentor_request_board",
+                    columnNames = {"board_id", "workspace_id", "id"}),
             @UniqueConstraint(
                     name = "uk_mentor_request_work_place",
                     columnNames = {"work_place_id", "workspace_id", "id"})
         },
-        indexes = {
-            @Index(name = "idx_mentor_request_source", columnList = "account_id, source_id, owner_kind"),
-            @Index(name = "idx_mentor_request_team_source", columnList = "team_id, workspace_id, source_id")
-        })
+        indexes = @Index(name = "idx_mentor_request_source", columnList = "account_id, source_id, owner_kind"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorRequest {
     @Id
     private UUID id;
 
-    /** The requester: the person who asked, also in a team's thread, or a person's review. A team's review has none. */
+    /** The person who asked. A board's review has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
@@ -72,18 +69,18 @@ public class MentorRequest {
     @ColumnDefault("'PERSONAL'")
     private OwnerKind ownerKind;
 
-    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
-    private @Nullable UUID teamId;
+    /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
+    private @Nullable Long boardId;
 
     /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
     private @Nullable Long workPlaceId;
 
-    /** The team's workspace, which a team's row always names. */
+    /** The board's workspace, which a board's row always names. */
     private @Nullable Long workspaceId;
 
     /**
      * A message request names its source and route; a review request names its event and review instead. A question in
-     * a team's thread also names the review that the thread discusses, so only the kind tells the two apart.
+     * a board's thread also names the review that the thread discusses, so only the kind tells the two apart.
      */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -195,10 +192,10 @@ public class MentorRequest {
         return switch (ownerKind) {
             case PERSONAL ->
                 new ReviewScope.Personal(Objects.requireNonNull(accountId, "A personal request names its account"));
-            case TEAM ->
-                new ReviewScope.Team(
-                        Objects.requireNonNull(workspaceId, "A team request names its workspace"),
-                        Objects.requireNonNull(teamId, "A team request names its team"));
+            case BOARD ->
+                new ReviewScope.Board(
+                        Objects.requireNonNull(workspaceId, "A board request names its workspace"),
+                        Objects.requireNonNull(boardId, "A board request names its board"));
             case WORK_PLACE -> throw new IllegalStateException("A past review request cannot start a call");
         };
     }
@@ -260,7 +257,6 @@ public class MentorRequest {
         TEMPORARY,
         NOT_ADMITTED,
         OWNER_UNAVAILABLE,
-        TEAM_UNAVAILABLE,
         DIGEST_CONFLICT,
         REVIEWED,
         /** The workspace's budget or the call bound refused the model call. */
@@ -273,8 +269,8 @@ public class MentorRequest {
         ALREADY_ANSWERED,
         /** The sealed review failed or was cancelled, so there is nothing final to decide. */
         REVIEW_NOT_COMPLETED,
-        /** A team review whose workspace's team AI rule does not let a model read it. */
-        TEAM_AI_NOT_PERMITTED
+        /** Board reviews are off in the workspace. */
+        BOARD_REVIEWS_OFF
     }
 
     public enum State implements Lifecycle<State> {

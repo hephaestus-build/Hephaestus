@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 @Tag("unit")
 class ConversationIdsTest {
@@ -21,14 +20,7 @@ class ConversationIdsTest {
         for (int round = 0; round < 50; round++) {
             Conversation main = Conversation.main(7, 11, NOW);
             ConversationTurn turn = new ConversationTurn(
-                    main,
-                    "request-" + round,
-                    ConversationTurn.Surface.APP,
-                    null,
-                    JsonNodeFactory.instance.arrayNode(),
-                    false,
-                    UUID.randomUUID(),
-                    NOW);
+                    main, "request-" + round, ConversationTurn.Surface.APP, null, false, UUID.randomUUID(), NOW);
             ConversationEntry entry =
                     new ConversationEntry(main, round, ConversationLedgerFixtures.serverMessage("r"), NOW);
             Conversation thread = Conversation.thread(main, entry.getId(), NOW);

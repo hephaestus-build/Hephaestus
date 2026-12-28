@@ -165,14 +165,15 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                 .filter(run -> run.ids().stream().allMatch(id -> id.reviewId().equals(run.reviewId())))
                 .toList();
         if (readable.isEmpty()) return Map.of();
-        // A team review's run stays unattributed: this reader feeds a person's conversation, which reads no team review
+        // A board review's run stays unattributed: this reader feeds a person's conversation, which reads no board
+        // review
         // (ADR 0167 decision 3).
         var reviewById = reviews
                 .findByWorkspaceIdAndIdIn(
                         workspaceId,
                         readable.stream().map(RetainedRun::reviewId).distinct().toList())
                 .stream()
-                .filter(TeamAudience::shown)
+                .filter(BoardAudience::shown)
                 .collect(Collectors.toMap(Review::getId, Function.identity()));
         // Only each run's own rows: a scan's review holds every file it lists, and a run reviews one of them.
         var known = readable.stream()

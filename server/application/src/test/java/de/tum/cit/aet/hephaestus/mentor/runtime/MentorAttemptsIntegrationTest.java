@@ -422,7 +422,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepAPersonalQuestionOutOfTheTeamReviewProxy() {
+    void shouldKeepAPersonalQuestionOutOfTheBoardReviewProxy() {
         ask(message());
         var lease = claim(WorkClass.INTERACTIVE, 1).getFirst();
 

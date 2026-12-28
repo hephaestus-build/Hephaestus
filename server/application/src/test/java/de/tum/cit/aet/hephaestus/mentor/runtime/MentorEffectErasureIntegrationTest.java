@@ -10,9 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
-import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectProof;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -41,8 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * B40, the erasure part: before a person's store steps, the mentor removes each of their Slack posts. A post that was
- * or may have been sent gets one retract, idempotently; one that never left is withdrawn in place. A team question's
- * posts get theirs under the team. The effects store then deletes each post together with its retract.
+ * or may have been sent gets one retract, idempotently; one that never left is withdrawn in place. The effects store then deletes each post together with its retract.
  */
 class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -53,9 +50,6 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorEffects effects;
-
-    @Autowired
-    private MentorEffectProof proofs;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -89,8 +83,8 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWriteOneErasureRetractForADeliveredPostWithItsOriginalsRouteAndRequest() {
-        UUID request = request("PERSONAL", null);
-        UUID answer = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID answer = effect(request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         settle(answer, "DELIVERED", "1700000001.000200", null);
 
         var pairs = erasure.retractForErasure(member);
@@ -123,8 +117,8 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldWriteARetractWhileASettlementHoldsItsOriginal() throws Exception {
-        UUID request = request("PERSONAL", null);
-        UUID answer = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID answer = effect(request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         settle(answer, "UNCONFIRMED", null, null);
         // The table owner's own transaction, so the update holds its row lock until the test releases it.
         var settling = new TransactionTemplate(
@@ -155,8 +149,8 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnTheSamePairsAndInsertNothingWhenCalledAgain() {
-        UUID request = request("PERSONAL", null);
-        UUID answer = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID answer = effect(request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         settle(answer, "UNCONFIRMED", null, null);
 
         var first = erasure.retractForErasure(member);
@@ -172,8 +166,8 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     /** A deleted question keeps a reply that is too old, so it must not stand in for the person's erasure. */
     @Test
     void shouldStillRemoveAPostThatADeletedQuestionKept() {
-        UUID request = request("PERSONAL", null);
-        UUID answer = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID answer = effect(request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         settle(answer, "DELIVERED", "1700000001.000300", null);
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             owners.ofJob(member);
@@ -192,7 +186,7 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRetractANoticeWithNoRequest() {
-        UUID notice = effect("PERSONAL", null, null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
+        UUID notice = effect(null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
         settle(notice, "DELIVERED", "1700000001.000300", null);
 
         UUID retract = retractOf(erasure.retractForErasure(member), notice);
@@ -206,8 +200,8 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldLetARetractWrittenAfterALiftedRestoreBarrierRun() {
-        UUID request = request("PERSONAL", null);
-        UUID answer = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID answer = effect(request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         settle(answer, "DELIVERED", "1700000001.000800", null);
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -232,9 +226,9 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWithdrawAPostThatNeverLeftAndRetractOneWhoseActionRan() {
-        UUID request = request("PERSONAL", null);
-        UUID waiting = effect("PERSONAL", null, request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
-        UUID ran = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID waiting = effect(request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
+        UUID ran = effect(request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         action(waiting, "request:" + request + ":receipt", 0);
         action(ran, "request:" + request + ":terminal", 1);
 
@@ -251,7 +245,7 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRetractANoticeWhoseActionNeverRanInsteadOfWithdrawingIt() {
         String key = "notice:" + member + ":7";
-        UUID notice = effect("PERSONAL", null, null, "RETENTION_NOTICE", "SLACK", key);
+        UUID notice = effect(null, "RETENTION_NOTICE", "SLACK", key);
         action(notice, key, 0);
 
         var pairs = erasure.retractForErasure(member);
@@ -266,10 +260,10 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRetractANoticeThatWasRefusedOrExpired() {
         String refusedKey = "notice:" + member + ":8";
-        UUID refused = effect("PERSONAL", null, null, "RETENTION_NOTICE", "SLACK", refusedKey);
+        UUID refused = effect(null, "RETENTION_NOTICE", "SLACK", refusedKey);
         settle(refused, "REFUSED", null, "READERS_UNPROVEN");
         String expiredKey = "notice:" + member + ":9";
-        UUID expired = effect("PERSONAL", null, null, "RETENTION_NOTICE", "SLACK", expiredKey);
+        UUID expired = effect(null, "RETENTION_NOTICE", "SLACK", expiredKey);
         settle(expired, "EXPIRED", null, null);
 
         var pairs = erasure.retractForErasure(member);
@@ -284,11 +278,11 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveAppPostsAndPostsThatWereNeverWritten() {
-        UUID request = request("PERSONAL", null);
-        UUID app = effect("PERSONAL", null, request, "ANSWER", "APP", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID app = effect(request, "ANSWER", "APP", "request:" + request + ":terminal");
         settle(app, "DELIVERED", "app-ref", null);
-        UUID other = request("PERSONAL", null);
-        UUID refused = effect("PERSONAL", null, other, "ANSWER", "SLACK", "request:" + other + ":terminal");
+        UUID other = request();
+        UUID refused = effect(other, "ANSWER", "SLACK", "request:" + other + ":terminal");
         settle(refused, "REFUSED", null, "STOPPED");
 
         var pairs = erasure.retractForErasure(member);
@@ -299,47 +293,9 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRetractATeamQuestionsPostUnderTheTeam() {
-        UUID team = team();
-        UUID request = request("TEAM", team);
-        UUID answer = effect("TEAM", team, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
-        settle(answer, "DELIVERED", "1700000001.000400", null);
-
-        UUID retract = retractOf(erasure.retractForErasure(member), answer);
-
-        assertThat(row(retract))
-                .containsEntry("owner_kind", "TEAM")
-                .containsEntry("team_id", team)
-                .containsEntry("account_id", member);
-    }
-
-    /**
-     * The proof binds a team retract's owner to settle it, and writes no effect of its own. A person's erasure waits only
-     * for their own retracts, so a team retract, settled or not, never holds it.
-     */
-    @Test
-    void shouldSettleATeamRetractUnderTheTeamAndWriteNoEffect() {
-        UUID team = team();
-        UUID request = request("TEAM", team);
-        UUID answer = effect("TEAM", team, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
-        settle(answer, "DELIVERED", "1700000001.000600", null);
-        UUID retract = retractOf(erasure.retractForErasure(member), answer);
-        UUID action = (UUID) Objects.requireNonNull(row(retract).get("action_id"));
-        int effectsBefore = count("SELECT count(*) FROM mentor_effect");
-
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(
-                        status -> proofs.settleAction(action, new EffectOutcome.Delivered("1700000001.000600")));
-
-        assertThat(row(retract)).containsEntry("outcome", "DELIVERED");
-        assertThat(count("SELECT count(*) FROM mentor_effect")).isEqualTo(effectsBefore);
-        assertThat(erasure.personal(member)).isEmpty();
-    }
-
-    @Test
     void shouldEraseEachPostTogetherWithItsRetractAndRefuseToDeleteAnOriginalAlone() {
-        UUID request = request("PERSONAL", null);
-        UUID answer = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID answer = effect(request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         settle(answer, "DELIVERED", "1700000001.000500", null);
         UUID retract = retractOf(erasure.retractForErasure(member), answer);
 
@@ -362,9 +318,9 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseARetractWithoutItsOriginalAndAReasonOnAnyOtherKind() {
-        UUID request = request("PERSONAL", null);
-        UUID retract = effect("PERSONAL", null, request, "ANSWER", "SLACK", "retract:" + UUID.randomUUID());
-        UUID answer = effect("PERSONAL", null, request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
+        UUID request = request();
+        UUID retract = effect(request, "ANSWER", "SLACK", "retract:" + UUID.randomUUID());
+        UUID answer = effect(request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
 
         assertThatThrownBy(() -> owner.update("UPDATE mentor_effect SET kind = 'RETRACT' WHERE id = ?", retract))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -379,7 +335,7 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnEndedNoticeThatAnErasureRetractNamesUntilTheErasureDeletesBoth() {
         var binding = new Binding(workspace, 7, "T1");
         String key = MentorEffectKeys.noticeKey(member, binding, "D1");
-        UUID notice = effect("PERSONAL", null, null, "RETENTION_NOTICE", "SLACK", key);
+        UUID notice = effect(null, "RETENTION_NOTICE", "SLACK", key);
         settle(notice, "UNCONFIRMED", null, null);
         retractOf(erasure.retractForErasure(member), notice);
 
@@ -394,10 +350,10 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveEachOriginalItsLocatorByIdsOnly() {
-        UUID request = request("PERSONAL", null);
-        UUID posted = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID request = request();
+        UUID posted = effect(request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         settle(posted, "DELIVERED", "1700000001.000600", null);
-        UUID unknown = effect("PERSONAL", null, request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
+        UUID unknown = effect(request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
         settle(unknown, "UNCONFIRMED", null, null);
 
         Map<EffectRef, String> locators = erasure.slackLocators(List.of(new EffectRef(posted), new EffectRef(unknown)));
@@ -415,64 +371,40 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow(() -> new AssertionError("No retract of " + original + " in " + pairs));
     }
 
-    private UUID team() {
-        UUID team = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Team', now())",
-                team,
-                workspace);
-        return team;
-    }
-
-    /** A question of the member: their own in Slack, or asked of a team in the app. Its posts go to Slack. */
-    private UUID request(String ownerKind, @Nullable UUID team) {
-        String transport = team == null ? "SLACK" : "APP";
-        @Nullable UUID review = team == null ? null : MentorReviewFixture.reviewRow(owner, workspace);
+    /** A question of the member, asked in Slack. */
+    private UUID request() {
         UUID source = UUID.randomUUID();
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id, review_id)
-                VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?, ?)
-                """,
-                source,
-                member,
-                team == null ? 7L : null,
-                workspace,
-                UUID.randomUUID().toString(),
-                transport,
-                ownerKind,
-                team,
-                review);
+                    producer, revision, state, owner_kind)
+                VALUES (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', 'PERSONAL')
+                """, source, member, workspace, UUID.randomUUID().toString());
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, team_id, workspace_id, review_id)
-                VALUES (?, ?, ?, 1, 'OPEN', ?, 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'provider-event:1', 0, ?, ?, ?, ?)
-                """, request, member, source, transport, ownerKind, team, workspace, review);
+                    owner_kind, workspace_id)
+                VALUES (?, ?, ?, 1, 'OPEN', 'SLACK', 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
+                    '1700000000.000100', 'provider-event:1', 0, 'PERSONAL', ?)
+                """, request, member, source, workspace);
         return request;
     }
 
-    private UUID effect(
-            String ownerKind, @Nullable UUID team, @Nullable UUID request, String kind, String transport, String key) {
+    private UUID effect(@Nullable UUID request, String kind, String transport, String key) {
         UUID effect = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,
+                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id,
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
                     scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'D1', ?, 'T1', 'D1', '1700000000.000100', 7, ?, 'U1', ?, 1, 1,
+                VALUES (?, ?, 'PERSONAL', ?, ?, ?, ?, ?, ?, 'D1', ?, 'T1', 'D1', '1700000000.000100', 7, ?, 'U1', ?, 1, 1,
                     1, 'SLACK', now() + interval '1 hour', ?, now())
                 """,
                 effect,
                 member,
-                ownerKind,
-                team,
                 workspace,
                 request,
                 request == null ? null : 1,

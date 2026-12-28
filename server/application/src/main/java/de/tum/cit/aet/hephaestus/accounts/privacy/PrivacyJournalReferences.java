@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ResearchSubjectReference;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,13 +21,6 @@ final class PrivacyJournalReferences {
     private static final Pattern WORDING_VERSION = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    // The range of a default project end and the longest keep period, as TeamWorkRetentionService and its properties
-    // accept them.
-    private static final long EARLIEST_PROJECT_END_DAY =
-            LocalDate.of(2000, 1, 1).toEpochDay();
-    private static final long LATEST_PROJECT_END_DAY =
-            LocalDate.of(2100, 12, 31).toEpochDay();
-    private static final long LONGEST_KEEP_DAYS = 3660;
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",
             "beforeRevision",
@@ -181,7 +173,6 @@ final class PrivacyJournalReferences {
                 || (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED && !validResearchWindow(refs))
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
-                || (kind == PrivacyJournalKind.TEAM_WORK_END_CHANGED && !validWorkEndChange(refs))
                 || (kind == PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN
                         && refs.containsKey("slackUserIds") == refs.containsKey("slackUserId"))
                 || refs.entrySet().stream()
@@ -232,8 +223,7 @@ final class PrivacyJournalReferences {
     /**
      * Whether a fact about an account also names the person's identities. A backup can be older than the day on which
      * the person linked one, and it then holds that identity under another account or under none. The provider's next
-     * member list ends a membership again by itself, so an end that it caused names none. A place in a team project
-     * names none either: only an account that signed in can have one.
+     * member list ends a membership again by itself, so an end that it caused names none.
      */
     static boolean namesPerson(PrivacyJournalKind kind, Map<String, Object> refs) {
         return switch (kind) {
@@ -247,7 +237,7 @@ final class PrivacyJournalReferences {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
-            // A withdrawal names the team member. An edit names the author and the first revision to keep.
+            // A withdrawal names the member. An edit names the author and the first revision to keep.
             case ENTRY_DELETED -> Set.of("accountId", "beforeRevision");
             // An operator who writes the fact from the log events has no ids.
             case CONVERSATION_DELETED -> Set.of("entryIds");
@@ -257,7 +247,7 @@ final class PrivacyJournalReferences {
             // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
             // project that the restore names, on the server of its active connection.
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
-            // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
+            // A fact that an earlier release recorded has no endedBy; it has nothing to replay.
             case MEMBERSHIP_ENDED -> Set.of("endedBy", "identities");
             case ACCOUNT_SUSPENDED -> Set.of("identities");
             // A person who chose before Hephaestus recorded the wording has none.
@@ -287,26 +277,6 @@ final class PrivacyJournalReferences {
             return false;
         if (refs.containsKey("repositoryId")) return !refs.containsKey("monitorId");
         return refs.containsKey("monitorId") && !refs.containsKey("itemId");
-    }
-
-    /**
-     * A set carries both days and a clear neither: a fact that lost its days must not read as a clear. The end lies in
-     * the range that a change accepts. The keep-until follows it by at least a day and at most the longest keep period
-     * (3660 days) plus a day. So two swapped days, which would end the work months early, refuse the fact.
-     */
-    private static boolean validWorkEndChange(Map<String, Object> refs) {
-        // A team project's end names its team, and the workspace's end names none: nothing infers the scope.
-        if ("TEAM_PROJECT".equals(refs.get("endScope")) != refs.containsKey("teamId")) return false;
-        if (Boolean.TRUE.equals(refs.get("cleared")))
-            return !refs.containsKey("endsOnDay") && !refs.containsKey("keepUntilDay");
-        if (!(refs.get("endsOnDay") instanceof Number endsOn)
-                || !(refs.get("keepUntilDay") instanceof Number keepUntil)) return false;
-        long day = endsOn.longValue();
-        long until = keepUntil.longValue();
-        return day >= EARLIEST_PROJECT_END_DAY
-                && day <= LATEST_PROJECT_END_DAY
-                && until - day >= 1
-                && until - day <= LONGEST_KEEP_DAYS + 1;
     }
 
     private static boolean validRevocation(Map<String, Object> refs) {
@@ -377,7 +347,6 @@ final class PrivacyJournalReferences {
                 value instanceof String version
                         && WORDING_VERSION.matcher(version).matches();
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
-            // The workspace's end, or one team project's end inside it; validWorkEndChange ties the team to the scope.
             case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
             case "policy" -> "export".equals(value) || "inbound".equals(value);
             case "collectionId", "channelId", "rowKey", "value", "slackTeamId", "slackUserId" ->

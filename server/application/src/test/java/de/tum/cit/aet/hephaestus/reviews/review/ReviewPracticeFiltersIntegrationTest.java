@@ -93,7 +93,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
 
     /** The filter of the staff pages, which alone take a currentness filter. */
     private static ResultQueryFilter current(@Nullable String practice) {
-        return currentForPerson(practice).forStaff(TeamContent.NONE);
+        return currentForPerson(practice).forStaff();
     }
 
     private static ResultQueryFilter currentForPerson(@Nullable String practice) {
@@ -109,11 +109,10 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     void shouldKeepCountsAndCursorTiesWhenFilteringOnePractice() {
         data.repositoryPractice(scenario, scan, true);
         var filter = new ReviewFilterParams(null, null, null, null, slug, null, null, null, null, null);
-        assertThat(scans.search(ws, filter, null, account, TeamContent.NONE, PAGE)
-                        .getContent())
+        assertThat(scans.search(ws, filter, account, PAGE).getContent())
                 .extracting(Review::getId)
                 .containsExactly(scan.getId());
-        assertThat(scans.countMatching(ws, filter, account, TeamContent.NONE)).isOne();
+        assertThat(scans.countMatching(ws, filter, account)).isOne();
         assertThat(scans.items(scan, null, 1, new ItemFilter(slug, null, null, null, null)))
                 .singleElement()
                 .satisfies(item -> assertThat(item.resultId()).isEqualTo(file.getId()));
@@ -137,7 +136,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         reviews.mark(file, ResultMarkKind.INCORRECT, account);
         // The mark does not change which reviews a practice finds, as it would show staff a personal observation's
         // mark.
-        assertThat(scans.countMatching(ws, filter, account, TeamContent.NONE)).isOne();
+        assertThat(scans.countMatching(ws, filter, account)).isOne();
         assertThat(results.countProblems(ws, current(slug), OPEN)).isZero();
         assertThat(scans.problems(scan, null, 20, open(slug))).isEmpty();
         assertThat(scans.proofIds(ws, ids, null, 20, file.getPracticeId(), true))
@@ -200,12 +199,10 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         var one = cost(1);
         for (int i = 1; i < 12; i++) data.repositoryPractice(scenario, scan, true);
         assertThat(cost(12)).isEqualTo(one);
-        var history =
-                statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, true, false));
+        var history = statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, true));
         assertThat(history.value()).extracting(ResultFacts::id).containsExactly(file.getId());
         candidates(history, 1, List.of(ws, account, Timestamp.from(Instant.EPOCH)));
-        var all =
-                statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, false, false));
+        var all = statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, false));
         assertThat(all.value()).extracting(ResultFacts::id).containsExactly(file.getId());
         assertThat(all.sql()).noneMatch(sql -> sql.contains(PINS) || sql.contains("JOIN practice"));
     }
@@ -273,14 +270,14 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         assertIndexed(members, expected, memberArgs, "SELECT x.*");
         assertIndexed(proofs, expected, proofArgs, "SELECT DISTINCT r.id,r.id::text");
         if (!filtered) {
-            var history = statements.measure(
-                    () -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, true, false));
+            var history =
+                    statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, true));
             assertIndexed(
                     history,
                     1,
                     List.of(ws, account, Timestamp.from(Instant.EPOCH)),
                     "SELECT r.id,r.workspace_id,r.review_id");
-            var staff = ResultQueryFilter.ALL.forStaff(TeamContent.NONE);
+            var staff = ResultQueryFilter.ALL.forStaff();
             var all = statements.measure(() -> results.list(ws, staff, ResultSort.NEWEST, false, PAGE));
             assertThat(all.sql()).noneMatch(sql -> sql.contains(PINS) || sql.contains("FROM practice "));
             assertIndexed(sql(all, "SELECT r.* FROM result"));
@@ -289,7 +286,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
 
     private void checkSlugPages(@Nullable String practice) {
         var filter = new ReviewFilterParams(null, null, null, null, practice, null, null, null, null, null);
-        var reviewsPage = statements.measure(() -> scans.search(ws, filter, null, account, TeamContent.NONE, PAGE));
+        var reviewsPage = statements.measure(() -> scans.search(ws, filter, account, PAGE));
         var items =
                 statements.measure(() -> scans.items(scan, null, 20, new ItemFilter(practice, null, null, null, null)));
         String lookup = "SELECT p.id FROM practice p";

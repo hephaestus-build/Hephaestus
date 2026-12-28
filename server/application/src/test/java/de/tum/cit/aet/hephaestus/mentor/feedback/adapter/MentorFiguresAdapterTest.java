@@ -4,21 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.ForResearch;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -31,118 +26,45 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 /**
- * The feedback part reads candidates in pages of keys and counts only what the audience rule admits, so it
- * answers nothing at the first admitted row over the limit and never because of the candidates that the rule drops. What only
- * the person may know leaves the Mentor in a form that does not tell it.
+ * The feedback part answers nothing when the window holds more than the limit, and what only the person may know leaves
+ * the Mentor in a form that does not tell it.
  */
 class MentorFiguresAdapterTest extends BaseUnitTest {
     private final ResearchFeedbackRepository rows = mock(ResearchFeedbackRepository.class);
-    private final FeedbackRepository feedback = mock(FeedbackRepository.class);
 
-    private static List<UUID> keys(int count) {
-        return IntStream.range(0, count).mapToObj(n -> new UUID(0, n + 1L)).toList();
+    private static UUID[] keys(int count) {
+        return IntStream.range(0, count).mapToObj(n -> new UUID(0, n + 1L)).toArray(UUID[]::new);
     }
 
-    /** Serves {@code all} in pages after the key that the caller names, as the database does. */
-    private void serve(List<UUID> all, int page) {
-        lenient()
-                .when(rows.firstCandidates(anyLong(), any(), any(), any(), eq(page)))
-                .thenAnswer(call -> all.stream().limit(page).toList());
-        lenient()
-                .when(rows.candidatesAfter(anyLong(), any(), any(), any(), any(), eq(page)))
-                .thenAnswer(call -> {
-                    UUID after = call.getArgument(4);
-                    return all.stream()
-                            .filter(key -> key.compareTo(after) > 0)
-                            .limit(page)
-                            .toList();
-                });
-    }
-
-    private void admit(Set<UUID> admitted) {
-        when(feedback.findShownIds(anyLong(), any())).thenAnswer(call -> {
-            Collection<UUID> asked = call.getArgument(1);
-            return asked.stream().filter(admitted::contains).toList();
+    /** At most {@code limit} of the {@code stored} keys, as the database answers. */
+    private void serve(UUID... stored) {
+        when(rows.idsInWindow(anyLong(), any(), any(), any(), anyLong())).thenAnswer(call -> {
+            long limit = call.getArgument(4);
+            return Arrays.stream(stored).limit(limit).toList();
         });
     }
 
     @Test
-    void shouldReadOnlyTheAdmittedFeedbackAcrossPageBoundaries() {
-        var all = keys(7);
-        // Pages of three: [1 2 3] [4 5 6] [7]. A team review's feedback sits on both sides of each boundary.
-        var admitted = Set.of(all.get(0), all.get(3), all.get(5), all.get(6));
-        serve(all, 3);
-        admit(admitted);
-        when(rows.feedback(anyLong(), any())).thenReturn(List.of());
-        read(3, 100);
+    void shouldReadAWindowThatHoldsExactlyTheLimit() {
+        serve(keys(3));
+
+        assertThat(read(3)).isPresent();
 
         var read = ArgumentCaptor.forClass(UUID[].class);
         verify(rows).feedback(eq(7L), read.capture());
-        assertThat(read.getValue()).containsExactly(all.get(0), all.get(3), all.get(5), all.get(6));
+        assertThat(read.getValue()).containsExactly(keys(3));
         verify(rows).basis(eq(7L), any());
         verify(rows).decisions(eq(7L), any());
         verify(rows).responses(eq(7L), any());
-        // The first page has no lower key, so a key that sorts first is read.
-        verify(rows).firstCandidates(anyLong(), any(), any(), any(), eq(3));
-        verify(rows, times(2)).candidatesAfter(anyLong(), any(), any(), any(), any(), eq(3));
     }
 
     @Test
-    void shouldCountNoCandidateThatTheAudienceRuleDrops() {
-        // Eleven candidates, two admitted: a limit of three is not exceeded, however many candidates there are.
-        var all = keys(11);
-        serve(all, 4);
-        admit(Set.of(all.get(2), all.get(9)));
-        when(rows.feedback(anyLong(), any())).thenReturn(List.of());
+    void shouldAnswerNothingForAWindowOverTheLimit() {
+        serve(keys(4));
 
-        read(4, 3);
+        assertThat(read(3)).isEmpty();
 
-        var read = ArgumentCaptor.forClass(UUID[].class);
-        verify(rows).feedback(eq(7L), read.capture());
-        assertThat(read.getValue()).containsExactly(all.get(2), all.get(9));
-    }
-
-    @Test
-    void shouldReadAWindowThatHoldsExactlyTheLimit() {
-        // The admitted rows fill the first page and the limit. The pages after it hold only dropped candidates.
-        var all = keys(7);
-        serve(all, 3);
-        admit(new HashSet<>(all.subList(0, 3)));
-        when(rows.feedback(anyLong(), any())).thenReturn(List.of());
-
-        read(3, 3);
-
-        var read = ArgumentCaptor.forClass(UUID[].class);
-        verify(rows).feedback(eq(7L), read.capture());
-        assertThat(read.getValue()).containsExactlyElementsOf(all.subList(0, 3));
-        verify(rows, times(2)).candidatesAfter(anyLong(), any(), any(), any(), any(), eq(3));
-    }
-
-    @Test
-    void shouldAnswerNothingAtTheFirstAdmittedRowOverTheLimit() {
-        // Every candidate is admitted, the limit is five and a page holds three: the second page holds the sixth row.
-        var all = keys(30);
-        serve(all, 3);
-        admit(new HashSet<>(all));
-        assertThat(read(3, 5)).isEmpty();
-
-        // The pages after the one that crossed the limit are never read, and no row is materialized.
-        verify(rows).firstCandidates(anyLong(), any(), any(), any(), eq(3));
-        verify(rows).candidatesAfter(anyLong(), any(), any(), any(), any(), eq(3));
         verify(rows, never()).feedback(anyLong(), any());
-        verify(feedback, times(2)).findShownIds(eq(7L), any());
-    }
-
-    @Test
-    void shouldReadNoFeedbackOfAnEmptyWindow() {
-        serve(new ArrayList<>(), 3);
-        when(rows.feedback(anyLong(), any())).thenReturn(List.of());
-
-        read(3, 5);
-
-        verify(rows).firstCandidates(anyLong(), any(), any(), any(), eq(3));
-        verify(rows, never()).candidatesAfter(anyLong(), any(), any(), any(), any(), eq(3));
-        verify(feedback, never()).findShownIds(anyLong(), any());
     }
 
     @ParameterizedTest
@@ -181,7 +103,7 @@ class MentorFiguresAdapterTest extends BaseUnitTest {
     private @Nullable String exportedStopReason(@Nullable String stored) {
         var row = mock(ResearchFeedbackRepository.FeedbackRow.class);
         when(row.getStopReason()).thenReturn(stored);
-        serve(new ArrayList<>(), 3);
+        serve(keys(1));
         when(rows.feedback(anyLong(), any())).thenReturn(List.of(row));
 
         return readAll().feedback().getFirst().stopReason();
@@ -190,18 +112,18 @@ class MentorFiguresAdapterTest extends BaseUnitTest {
     private @Nullable String exportedResolution(String stored) {
         var row = mock(ResearchFeedbackRepository.ResponseRow.class);
         when(row.getResolution()).thenReturn(stored);
-        serve(new ArrayList<>(), 3);
+        serve(keys(1));
         when(rows.responses(anyLong(), any())).thenReturn(List.of(row));
 
         return readAll().responses().getFirst().resolution();
     }
 
     private ForResearch readAll() {
-        return read(3, 5).orElseThrow();
+        return read(5).orElseThrow();
     }
 
-    private Optional<ForResearch> read(int page, int limit) {
-        return new MentorFiguresAdapter(rows, feedback, mock(DeliveredFeedbackRepository.class), page)
+    private Optional<ForResearch> read(int limit) {
+        return new MentorFiguresAdapter(rows, mock(DeliveredFeedbackRepository.class))
                 .forResearch(
                         7L,
                         Set.of(1L),

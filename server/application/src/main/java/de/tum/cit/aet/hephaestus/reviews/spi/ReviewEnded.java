@@ -23,6 +23,7 @@ public interface ReviewEnded {
     /**
      * How the review ended.
      *
+     * @param forBoard whether the review is of a board, whose results name no person
      * @param itemKind the kind of the reviewed item, or null when the item cannot be read any more
      * @param people the accounts that its practices are about, without the practices that name nobody or several people
      *     and those that selection left out
@@ -31,7 +32,7 @@ public interface ReviewEnded {
     record End(
             long workspaceId,
             UUID reviewId,
-            boolean forTeam,
+            boolean forBoard,
             @Nullable ItemKind itemKind,
             ReviewStatus status,
             @Nullable ReviewStopReason stopReason,

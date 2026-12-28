@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
 import java.math.BigDecimal;
@@ -225,7 +225,7 @@ class AgentPersonDataCatalogDatabaseTest {
                         mock(AccountMembershipWorkspaces.class),
                         mock(ItemIndexService.class),
                         List.of(),
-                        mock(PrivateReviewRequesters.class)),
+                        mock(BoardReviewRequesters.class)),
                 mock(ScanReferenceErasure.class),
                 lateFeedback,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),

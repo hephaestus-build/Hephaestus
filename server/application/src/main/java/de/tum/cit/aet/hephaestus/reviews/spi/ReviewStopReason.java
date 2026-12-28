@@ -67,10 +67,10 @@ public enum ReviewStopReason {
      */
     PRACTICES_DISABLED,
     /**
-     * The review is team work, and no team AI rule lets a model read it. It names no person and no member's choice.
+     * The review is of a board, and board reviews are off in the workspace. It names no person and no member's choice.
      * It is deliberate: nothing carries it or runs the review again.
      */
-    TEAM_AI_NOT_PERMITTED,
+    BOARD_REVIEWS_OFF,
     /**
      * No owner attributes the kind of a source that the review reads, so nobody could prove that it holds no restricted
      * person's data, and no model read it. Nothing was erased, and it says nothing about the work.

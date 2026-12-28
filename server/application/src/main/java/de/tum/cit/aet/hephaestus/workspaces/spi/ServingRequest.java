@@ -27,14 +27,14 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
             case Nobody _ -> use.isReview();
             // The end for one writer leaves out only their words, so each writer is asked for alone.
             case People(var people) -> use != ServingUse.WROTE_IN || people.size() == 1;
-            // A personal space belongs to no team.
-            case Team _ -> space.kind() == WorkspaceKind.TEAM && use.isReview();
+            // A personal space has no board reviews.
+            case Board _ -> space.kind() == WorkspaceKind.TEAM && use.isReview();
         };
         if (!fits) throw new IllegalArgumentException("This audience cannot have the use " + use);
     }
 
-    /** @param teamMentorOn whether the workspace lets a model read team work */
-    public record Space(WorkspaceKind kind, SpaceState state, boolean practicesOn, boolean teamMentorOn) {}
+    /** @param boardReviewsOn whether the workspace lets a model read boards */
+    public record Space(WorkspaceKind kind, SpaceState state, boolean practicesOn, boolean boardReviewsOn) {}
 
     public enum SpaceState {
         ACTIVE,
@@ -55,8 +55,8 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         }
     }
 
-    /** Team reviews use the workspace model. */
-    public record Team() implements Audience {}
+    /** Reviews of boards use the workspace model. */
+    public record Board() implements Audience {}
 
     /** Work that is about no person, such as a scan. */
     public record Nobody() implements Audience {}
@@ -81,7 +81,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
     }
 
     /**
-     * Whether a person belongs to the workspace or to the project team.
+     * Whether a person belongs to the workspace.
      *
      * @param lastLeftAt when the person last left, also if they joined again. Null when they never left. A row for a
      *     person who was never a member is no leave
@@ -119,7 +119,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         return switch (audience) {
             case Nobody _ -> List.of();
             case People(var people) -> people;
-            case Team _ -> List.of();
+            case Board _ -> List.of();
         };
     }
 
@@ -128,7 +128,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         var ends = EnumSet.noneOf(EndReason.class);
         if (space.state() == SpaceState.GONE) ends.add(EndReason.WORKSPACE_GONE);
         if (use.isReview() && !space.practicesOn()) ends.add(EndReason.SWITCHED_OFF);
-        if (audience instanceof Team && !space.teamMentorOn()) ends.add(EndReason.TEAM_AI_OFF);
+        if (audience instanceof Board && !space.boardReviewsOn()) ends.add(EndReason.BOARD_REVIEWS_OFF);
         for (var person : people()) {
             switch (person.account()) {
                 case DELETING, DELETED -> ends.add(EndReason.PERSON_GONE);

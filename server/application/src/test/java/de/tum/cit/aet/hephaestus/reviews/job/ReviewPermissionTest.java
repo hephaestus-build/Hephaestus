@@ -107,13 +107,13 @@ class ReviewPermissionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLetAStartedAPrivateAndATeamReviewOfAHiddenPersonGoOn() {
+    void shouldLetAStartedAPrivateAndABoardReviewOfAHiddenPersonGoOn() {
         reviews(true, false, ReviewAudience.PERSONAL, HIDDEN);
         assertThat(permission.ask(job.run())).as("started").isEqualTo(new May(EVERY));
         reviews(false, true, ReviewAudience.PERSONAL, HIDDEN);
         assertThat(permission.ask(job.run())).as("private").isEqualTo(new May(EVERY));
-        reviews(false, false, ReviewAudience.TEAM, HIDDEN);
-        assertThat(permission.ask(job.run())).as("team").isEqualTo(new May(EVERY));
+        reviews(false, false, ReviewAudience.BOARD, HIDDEN);
+        assertThat(permission.ask(job.run())).as("board").isEqualTo(new May(EVERY));
     }
 
     @Test
@@ -137,10 +137,10 @@ class ReviewPermissionTest extends BaseUnitTest {
         doReturn(false).when(policy).permitsAi(anyLong(), any(), any());
         assertThat(permission.ask(job.run())).isEqualTo(new Never(Why.AI_CHOICE, null));
 
-        doReturn(true).when(policy).refusesTeamWork(anyLong(), any());
+        doReturn(true).when(policy).refusesBoardReview(anyLong(), any());
         assertThat(permission.ask(job.run()))
-                .as("the team rule hides that a person chose No AI")
-                .isEqualTo(new Never(Why.TEAM_AI, EndReason.TEAM_AI_OFF));
+                .as("the board switch hides that a person chose No AI")
+                .isEqualTo(new Never(Why.BOARD_REVIEWS_OFF, EndReason.BOARD_REVIEWS_OFF));
 
         doReturn(true).when(policy).requesterLeft(anyLong(), any());
         assertThat(permission.ask(job.run())).isEqualTo(new Never(Why.REQUESTER_LEFT, null));
@@ -168,15 +168,15 @@ class ReviewPermissionTest extends BaseUnitTest {
     /** Such a claim records what keeps the models from the work, so that reason must not end it first. */
     @Test
     void shouldLetAClaimThatOnlyWithholdsGoOnWhileNoModelMayReadTheWork() {
-        doReturn(true).when(policy).refusesTeamWork(anyLong(), any());
-        assertThat(permission.askToWithhold(job.run())).as("the team rule").isEqualTo(new May(EVERY));
+        doReturn(true).when(policy).refusesBoardReview(anyLong(), any());
+        assertThat(permission.askToWithhold(job.run())).as("the board switch").isEqualTo(new May(EVERY));
         doReturn(false).when(policy).permitsAi(anyLong(), any(), any());
         assertThat(permission.askToWithhold(job.run())).as("an AI choice").isEqualTo(new May(EVERY));
 
         aboutPeople(new ServingAnswer.PrivateEnd(PrivateReason.NO_AI, Set.of(SHOWN)));
         assertThat(permission.askToWithhold(job.run())).as("No AI").isEqualTo(new May(EVERY));
-        aboutPeople(new ServingAnswer.Ended(EndReason.TEAM_AI_OFF));
-        assertThat(permission.askToWithhold(job.run())).as("the team mentor").isEqualTo(new May(EVERY));
+        aboutPeople(new ServingAnswer.Ended(EndReason.BOARD_REVIEWS_OFF));
+        assertThat(permission.askToWithhold(job.run())).as("the board switch").isEqualTo(new May(EVERY));
     }
 
     @Test
@@ -207,7 +207,7 @@ class ReviewPermissionTest extends BaseUnitTest {
     void shouldAnswerBusyBeforeEveryReasonThatTheHeldRowsDecide() {
         held();
         doReturn(new ServingAnswer.Wait(WaitReason.BUSY)).when(members).mayServeHeld(any());
-        doReturn(true).when(policy).refusesTeamWork(anyLong(), any());
+        doReturn(true).when(policy).refusesBoardReview(anyLong(), any());
         doReturn(false).when(policy).permitsAi(anyLong(), any(), any());
         assertThat(permission.askHeld(job.run())).isEqualTo(new Later(WaitReason.BUSY));
     }
@@ -240,12 +240,12 @@ class ReviewPermissionTest extends BaseUnitTest {
         assertThat(permission.askHeld(job.run())).isEqualTo(new Never(Why.ERASED, null));
     }
 
-    /** Whatever kept the claim from the team rule, no connection or no answer, it is no refusal. */
+    /** Whatever kept the claim from the board switch, no connection or no answer, it is no refusal. */
     @Test
-    void shouldTellAClaimThatTheTeamRuleCouldNotBeRead() {
-        doThrow(new IllegalStateException("no connection")).when(policy).refusesTeamWork(anyLong(), any());
+    void shouldTellAClaimThatTheBoardSwitchCouldNotBeRead() {
+        doThrow(new IllegalStateException("no connection")).when(policy).refusesBoardReview(anyLong(), any());
         assertThatThrownBy(() -> permission.askBeforeClaim(job.run()))
-                .isInstanceOf(ReviewMemberAiPolicy.TeamAiRuleUnreadable.class);
+                .isInstanceOf(ReviewMemberAiPolicy.BoardSwitchUnreadable.class);
         assertThat(meters.get(PracticeMetrics.REVIEW_PERMISSION)
                         .tags("form", "plain", "answer", "failed")
                         .timer()
@@ -298,7 +298,7 @@ class ReviewPermissionTest extends BaseUnitTest {
         }
 
         @Override
-        public boolean getPrivateReview() {
+        public boolean getBoardReview() {
             return privateReview;
         }
     }

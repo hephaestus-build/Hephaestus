@@ -73,6 +73,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -97,18 +98,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
+import de.tum.cit.aet.hephaestus.work.spi.Boards;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -827,7 +826,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         verify(jobs, never()).saveAndFlush(any());
     }
 
-    /** An earlier version could grant a practice of a team's work several corrections in one attempt. */
+    /** An earlier version could grant a practice of a board several corrections in one attempt. */
     @Test
     void shouldAnswerEachStoredCorrectionAgainAndGrantNoOther() {
         var stored = ((ObjectNode) Objects.requireNonNull(job.getCapture())).putArray(ResultCorrections.CORRECTIONS);
@@ -917,7 +916,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         job.getReviewId(),
                         job.getWorkspaceId(),
                         FeedbackProducer.OBSERVATIONS,
-                        FeedbackProducerReason.TEAM_MENTORING_OFF));
+                        FeedbackProducerReason.BOARD_REVIEWS_OFF));
         verify(members, never()).fail(anyLong(), any(), any(), any(), any());
     }
 
@@ -1371,11 +1370,10 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 events,
                 mock(ReviewSnapshotQuery.class),
                 mock(WorkspaceLocks.class),
-                mock(TeamItems.class),
-                mock(SealedTeamReviewHandoff.class),
-                mock(TeamFeedbackPort.class),
-                mock(TeamAiPermission.class),
-                mock(TeamResults.class)));
+                mock(Boards.class),
+                mock(SealedBoardReviewHandoff.class),
+                mock(BoardFeedbackPort.class),
+                mock(SharedWorkAiPermission.class)));
         lenient()
                 .doReturn(new FeedbackProducerSelection.Choice(
                         FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE))

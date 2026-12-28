@@ -18,14 +18,11 @@ const MEMBER_MAY = [
 	`DELETE ${HERE}/mentoring-plans/{planId}/contact`,
 	`DELETE ${HERE}/practices/feedback/{feedbackId}/response`,
 	`DELETE ${HERE}/slack/me/personal-context`,
-	`DELETE ${HERE}/team-projects/{teamId}/members/me`,
-	`DELETE ${HERE}/team-projects/{teamProjectId}/versions/{versionId}`,
 	`PATCH ${HERE}/conversation/turns/{turnId}/status`,
 	`PATCH ${HERE}/slack/me/preferences`,
 	`POST ${HERE}/conversation/turns`,
 	`POST ${HERE}/practices/review-requests`,
 	`POST ${HERE}/product-feedback`,
-	`POST ${HERE}/team-projects/{teamProjectId}/reviews`,
 	`PUT ${HERE}/conversation/entries/{entryId}/vote`,
 	`PUT ${HERE}/conversation/read`,
 	`PUT ${HERE}/mentoring-plans/{planId}/milestones/{milestone}`,
@@ -48,7 +45,7 @@ const ONLY_THE_OWNER = [
 /** Features that the server of this suite runs without: it answers these like an address that does not exist. */
 const NOT_HERE = /\/outline(?:\/|$)/u;
 
-/** The editor's own API takes no session of a browser, whatever the role. A member hands in the work of a team there. */
+/** The editor's own API takes no session of a browser, whatever the role. A member sends a board there. */
 const FOR_THE_EDITOR = `${HERE}/host/`;
 
 const offered = OPERATIONS.filter(

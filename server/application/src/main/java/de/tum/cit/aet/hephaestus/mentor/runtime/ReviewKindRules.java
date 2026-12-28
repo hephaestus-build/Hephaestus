@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** Rechecks the team's authority, review and model before a call and before storing its post and guidance. */
+/** Rechecks the board's authority, review and model before a call and before storing its post and guidance. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -28,8 +27,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     private final ReviewAuthority authority;
     private final ReviewRouteAdmission routes;
     private final OnWorkFeedback onWork;
-    private final TeamAiReviewCheck teamAi;
-    private final TeamSealCommit seal;
+    private final BoardFeedbackCommit seal;
 
     @Override
     public MentorRequest.Kind kind() {
@@ -38,7 +36,7 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     @Override
     public boolean serves(OwnerKind owner) {
-        return owner == OwnerKind.TEAM;
+        return owner == OwnerKind.BOARD;
     }
 
     @Override
@@ -52,9 +50,9 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     /**
-     * How the review ended, then the owner's authority over the review, then the team AI rule, then, once a route is
+     * How the review ended, then the owner's authority over the review, then the board AI rule, then, once a route is
      * frozen, whether the review still routes to it. It runs at prepare, at the send fence and at the commit, so a
-     * narrowed AI choice, a team AI rule turned off, or a repointed or disabled model stops the call and the feedback.
+     * narrowed AI choice, a board AI rule turned off, or a repointed or disabled model stops the call and the feedback.
      * The claim never hands out a request whose review still runs, so only a complete or partial review is decided: a
      * failed or cancelled one ends the request before any route is frozen or any model is called.
      */
@@ -67,8 +65,6 @@ class ReviewKindRules implements MentorRequestKindRules {
                 .isPresent()) return Optional.of(MentorRequest.EndReason.REVIEW_NOT_COMPLETED);
         var refused = authority.refusal(request.owner(), review).map(ReviewKindRules::end);
         if (refused.isPresent()) return refused;
-        if (!teamAi.permits(review.workspaceId(), review.reviewId()))
-            return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
         @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);
         if (route != null && !routes.routes(request.owner(), review, route))
             return Optional.of(MentorRequest.EndReason.NOT_ADMITTED);
@@ -95,22 +91,22 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
-        if (!(request.owner() instanceof ReviewScope.Team))
-            throw new IllegalArgumentException("Only a team can receive a post");
+        if (!(request.owner() instanceof ReviewScope.Board))
+            throw new IllegalArgumentException("Only a board can receive a post");
         if (outcome instanceof Outcome.Reviewed) return true;
-        if (outcome instanceof Outcome.TeamReviewed reviewed) return seal.basisCurrent(attempt, reviewed);
-        throw new IllegalArgumentException("Only a team review decision can settle a review");
+        if (outcome instanceof Outcome.BoardReviewed reviewed) return seal.basisCurrent(attempt, reviewed);
+        throw new IllegalArgumentException("Only a board review decision can settle a review");
     }
 
-    /** Whether what a team call read is still read, which the send fence asks before the call leaves. */
-    boolean readCurrent(ReviewScope.Team team, UUID reviewId, List<BasisEdge> read) {
-        return seal.readCurrent(team, reviewId, read);
+    /** Whether what a board call read is still read, which the send fence asks before the call leaves. */
+    boolean readCurrent(ReviewScope.Board board, UUID reviewId, List<BasisEdge> read) {
+        return seal.readCurrent(board, reviewId, read);
     }
 
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
         // A fenced attempt can see a request answered by another writer.
-        if (outcome instanceof Outcome.TeamReviewed reviewed
+        if (outcome instanceof Outcome.BoardReviewed reviewed
                 && state == MentorRequest.State.ANSWERED
                 && request.getState() != MentorRequest.State.ANSWERED) seal.committed(request, attempt, reviewed);
     }
@@ -119,27 +115,28 @@ class ReviewKindRules implements MentorRequestKindRules {
     public void settled(MentorRequest request, MentorRequest.State state) {}
 
     /**
-     * The reviews that a team's commit locks before its request: the request's own review. A decision that rests on
+     * The reviews that a board's commit locks before its request: the request's own review. A decision that rests on
      * earlier reviews adds them.
      */
     @Override
-    public List<UUID> teamReviews(UUID review, Outcome outcome) {
-        if (!(outcome instanceof Outcome.TeamReviewed reviewed)) return List.of(review);
-        return Stream.concat(Stream.of(review), seal.reviews(reviewed).stream())
+    public List<UUID> boardReviews(UUID review, Outcome outcome) {
+        if (!(outcome instanceof Outcome.BoardReviewed reviewed)) return List.of(review);
+        return Stream.concat(Stream.of(review), reviewed.post().reviews().stream())
                 .distinct()
                 .toList();
     }
 
-    /** The sealed review that a team's request answers, while its event still names the admission of the seal. */
-    Optional<SealedReviewRef> sealedOfTeam(ReviewScope.Team team, UUID requestId) {
-        return rows.sealedOfTeam(team.workspaceId(), team.teamId(), requestId).flatMap(ReviewKindRules::ref);
+    /** The sealed review that a board's request answers, while its event still names the admission of the seal. */
+    Optional<SealedReviewRef> sealedOfBoard(ReviewScope.Board board, UUID requestId) {
+        return rows.sealedOfBoard(board.workspaceId(), board.boardId(), requestId)
+                .flatMap(ReviewKindRules::ref);
     }
 
     /** The sealed review that the request answers, read under the binding of the request's owner. */
     @Nullable
     SealedReviewRef sealed(MentorRequest request) {
-        return request.owner() instanceof ReviewScope.Team team
-                ? sealedOfTeam(team, request.getId()).orElse(null)
+        return request.owner() instanceof ReviewScope.Board board
+                ? sealedOfBoard(board, request.getId()).orElse(null)
                 : null;
     }
 
@@ -153,7 +150,7 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     private static MentorRequest.EndReason end(Reason refused) {
         return switch (refused) {
-            case TEAM_NOT_ADMITTED -> MentorRequest.EndReason.TEAM_AI_NOT_PERMITTED;
+            case BOARD_REVIEWS_OFF -> MentorRequest.EndReason.BOARD_REVIEWS_OFF;
             default -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
         };
     }

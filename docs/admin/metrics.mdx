@@ -89,16 +89,16 @@ labels. See [Practice Review Operations](./practice-review-operations.mdx) for q
 existing execution metric.
 
 `agent_job_feedback_producer_total` counts each seal of an item review once, after the seal commits.
-A seal whose submitted version ended counts too, even for a scan or a trial: as the review's own producer with `inherited`, or as `observations`.
-New reviews use `legacy`, `team` or `observations`.
+A seal whose board version ended counts too, even for a scan or a trial: as the review's own producer with `inherited`, or as `observations`.
+New reviews use `legacy`, `board` or `observations`.
 `reason` says why the seal chose it:
 
 - `gate_closed`: the review prepares feedback about a person's work.
-- `team_bound`: the mentor took the team review.
+- `board_bound`: the mentor took the board review.
 - `inherited`: an earlier seal of the same review chose the producer.
 - `backfill`: the review fills in earlier work, so it records only its observations.
 - `no_feedback_route`: a file, a repository, a Slack thread or a document takes no feedback, so its review records only its observations.
-- Other reasons name the team rule.
+- Other reasons name the board rule.
 
 A review job holds no producer before its seal, so its `feedback_producer` column is empty until the seal writes it.
 A job from before this change can hold `LEGACY` with no reason. That job never sealed, or it sealed on a server that did not know the pin.
@@ -164,10 +164,9 @@ A server that stops between the commit and the count loses that count.
 `status` is `complete`, `partial`, `failed` or `cancelled`.
 The `reason` of a review is its stop reason in lowercase, or `none` for a complete review.
 
-`team_ai_not_permitted` ends a team review when its workspace has the team mentor off ([ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
+`board_reviews_off` ends a board review when board reviews are off in its workspace.
 The review ends `cancelled`, or `partial` if it keeps a result.
-It is the expected end of every team review in such a workspace, and it is not a fault.
-A team review that delivered its feedback before an admin turned the team mentor off keeps its status.
+It is the expected end of every board review in such a workspace, and it is not a fault.
 
 The `state` of an item is `judged`, `reused`, `withheld`, `listed` or `staged`.
 An item that is still `listed` when its review ends is an item that no attempt reached.
@@ -323,7 +322,6 @@ Hephaestus then sends no call to that method for that Slack workspace until the 
 
 Web and Slack turns both count.
 An attempt that ends before any part of an answer records no first-token time.
-Private questions with attached team work also record no first-token time.
 Hephaestus sends the entire reply after the final access check, so these turns contribute no sample to `agent_run_first_token_seconds`.
 
 A turn that receives context now almost always starts in a new sandbox, even if the sandbox started before the question.
@@ -451,7 +449,7 @@ Claim reservations do not add a second wait observation when the model call uses
 
 `refused` is the model's own decision.
 A call that the proxy refuses never reaches a provider, so it has no outcome.
-`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `team_ai_not_permitted`, `inputs_outdated`, `inputs_gone`, `ai_choice`, `not_composer_request`, `not_streamed`, or `personal_not_granted`.
+`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `board_reviews_off`, `inputs_outdated`, `inputs_gone`, `ai_choice`, `not_composer_request`, `not_streamed`, or `personal_not_granted`.
 
 `personal_not_granted` counts a personal AI call that the server did not grant. `llm_personal_grants_total` names the reason.
 A personal AI call whose conversation lost its lease counts as `attempt_ended`, and one that the pool could not take before its deadline counts as `capacity`.
@@ -459,9 +457,9 @@ A personal AI call whose conversation lost its lease counts as `attempt_ended`, 
 `draft_quota` counts a draft call refused at the instance or per-account daily limit.
 `authority_changed` counts a call whose workspace access narrowed after the work was requested. Its run has ended, and `authority_refused_total` counts it with `boundary="model_dispatch"`.
 
-`team_ai_not_permitted` counts a call of a team review whose workspace has the team mentor off.
+`board_reviews_off` counts a call of a board review in a workspace where board reviews are off.
 The proxy does not send it, and the run stops.
-The server log line `Refused a model call of team work` names the attempt.
+The server log line `Refused a model call of a board review because board reviews are off` names the attempt.
 
 `inputs_outdated` counts a call of a running review that must capture its inputs again.
 The proxy does not send it, and the review goes back to the queue and spends a retry.
@@ -540,7 +538,7 @@ The `job` label below names the job.
 | `privacy_job_completed_total` | Counter | `job`, `outcome` | Terminal privacy-job executions              |
 | `privacy_job_affected_total`  | Counter | `job`            | Rows or subjects the run removed or produced |
 
-`job` is one of `account_erasure`, `auth_event_retention`, `captured_work_expiry`, `connection_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, `support_share_retention`, `team_result_cleanup`, or `team_version_expiry`.
+`job` is one of `account_erasure`, `auth_event_retention`, `board_result_cleanup`, `captured_work_expiry`, `connection_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, or `support_share_retention`.
 A scrape sets its own `job`, so the store keeps this label as `exported_job`.
 `outcome` is `success`, `incomplete`, or `failure`.
 An empty backlog is a `success`.
@@ -553,10 +551,7 @@ An empty backlog is a `success`.
 For `captured_work_expiry`, `incomplete` means that the run spent its time budget on full batches, so expired captured work can remain.
 A version that another transaction holds waits for the next run and does not count as `incomplete`.
 
-For `team_version_expiry`, `incomplete` means that a version is still past its expiry date after the run.
-The run spent its time budget, or another transaction held the version.
-
-For `team_result_cleanup`, `incomplete` means that the run could not remove some content of team work.
+For `board_result_cleanup`, `incomplete` means that the run could not remove some content of an ended board version.
 That content is results, staged candidates or job output.
 A review job is unfinished, or a feedback copy waits for its cleanup receipt.
 A review can also name no known version, or the run spent its time budget.
@@ -628,17 +623,6 @@ The boundaries that make such requests, over 1 day:
 ```promql
 sort_desc(sum by (boundary) (increase(database_transaction_http_requests_total[1d])))
 ```
-
-### Team redaction lock
-
-One instance-wide lock orders every removal of the text of team review feedback. A taker holds it until its transaction ends. A taker waits at most the database's lock timeout. Past it, a request fails with a conflict that can be retried, and a person-data erasure leaves the step for a later pass.
-
-| Prometheus name                             | Type      | Labels  | Meaning                                              |
-| ------------------------------------------- | --------- | ------- | ---------------------------------------------------- |
-| `team_redaction_lock_wait_seconds`          | Histogram | `taker` | Time a taker waited for the lock, also when it gave up. `_bucket`, `_count` and `_sum` series |
-| `team_redaction_lock_wait_seconds_max`      | Gauge     | `taker` | The longest such wait in the current step            |
-
-`taker` is `workspace_purge`. The buckets are at 1 s, 10 s and 60 s. A wait in a database trigger is not in this metric: the database logs each wait above one second as `team redaction lock waited`.
 
 ## Connection metrics
 
@@ -988,16 +972,16 @@ A check that finds the row held by a write reads it again after a short pause, u
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account`, `workspace`, `binding` or `grant`, the person's personal context grant in a Slack DM. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read, and the work runs again later. `retried`: the row stayed held through every read, and the caller tried again within its own short limit. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
-| `mentor_review_pass_failures_total` | Counter | `step` | Steps of the mentor's team review pass that failed. `intake` opens a request for each sealed team review. `team` ends the reviews that ran out of time or tries. `run` is the attempt: the model call and its commit. It also covers the runner's list of teams. The next pass runs the step again. `HephaestusMentorReviewPassFailing` reads it |
+| `mentor_review_pass_failures_total` | Counter | `step` | Steps of the mentor's board review pass that failed. `intake` opens a request for each sealed board review. `board` ends the reviews that ran out of time or tries. `run` is the attempt: the model call and its commit. It also covers the runner's list of boards. The next pass runs the step again. `HephaestusMentorReviewPassFailing` reads it |
 | `mentor_requests_already_answered_total` | Counter | none | A person's Slack questions that ended without an answer of their own, because the question's commit or claim found that another post already answers them. The mentor does not answer in Slack yet, so the counter stays at zero |
-| `mentor_review_call_refused_total` | Counter | `refusal` | The mentor's calls for a team's review that the model gateway refused. `refusal` is what the call was refused for. The final values settle the request at once, unless the attempt lost its lease before its end was stored. They are `limits_changed`, `authorization_changed`, `review_unavailable`, `not_admitted` and `provider_refused`. `limits_changed` is the budget's measured spend or the call bound, and the request stores it as `LIMIT_REACHED`. `authorization_changed`: the workspace's team AI rule or the review's authority changed, or its captured inputs can no longer be used. `review_unavailable`: the call guard no longer admits the review, and the request stores `AUTHORIZATION_CHANGED`. `not_admitted`: the review's model or route changed. `provider_refused`: the provider refused the call with a client error, and the request stores `PROVIDER_REFUSED`. `stale_attempt`: the attempt's lease had already ended. `passing`: capacity, a budget that open calls hold, a timeout, a rate limit or a server error. A later claim can call again, or the mentor posts the reply that it already accepted. `consent_changed` stays at zero. Each value reads 0 from start. `HephaestusMentorReviewCallsRefused` reads it. The [log record](./log-records#review-and-conversation-events) `mentor.review.call_refused` names the gateway's reason |
-| `mentor_request_provider_unavailable_total` | Counter | `owner` | The mentor's calls for a team that the AI provider failed. The connection failed, the response stalled or the provider returned HTTP 408, 429 or 5xx. A call during the pause after repeated failures of the connection counts too, and so does a call on a connection with an invalid address. The call counts at once, while its request can still wait for the provider. A local deadline does not count, and an empty answer with HTTP 200 does not count. `owner` is `team`. Each of these calls also counts in `mentor_review_call_refused_total`, as `passing`. The value reads 0 from start. `HephaestusMentorProviderUnavailable` reads it |
+| `mentor_review_call_refused_total` | Counter | `refusal` | The mentor's calls for a board's review that the model gateway refused. `refusal` is what the call was refused for. The final values settle the request at once, unless the attempt lost its lease before its end was stored. They are `limits_changed`, `authorization_changed`, `review_unavailable`, `not_admitted` and `provider_refused`. `limits_changed` is the budget's measured spend or the call bound, and the request stores it as `LIMIT_REACHED`. `authorization_changed`: the workspace's board review setting or the review's authority changed, or its captured inputs can no longer be used. `review_unavailable`: the call guard no longer admits the review, and the request stores `AUTHORIZATION_CHANGED`. `not_admitted`: the review's model or route changed. `provider_refused`: the provider refused the call with a client error, and the request stores `PROVIDER_REFUSED`. `stale_attempt`: the attempt's lease had already ended. `passing`: capacity, a budget that open calls hold, a timeout, a rate limit or a server error. A later claim can call again, or the mentor posts the reply that it already accepted. `consent_changed` stays at zero. Each value reads 0 from start. `HephaestusMentorReviewCallsRefused` reads it. The [log record](./log-records#review-and-conversation-events) `mentor.review.call_refused` names the gateway's reason |
+| `mentor_request_provider_unavailable_total` | Counter | `owner` | The mentor's calls for a board that the AI provider failed. The connection failed, the response stalled or the provider returned HTTP 408, 429 or 5xx. A call during the pause after repeated failures of the connection counts too, and so does a call on a connection with an invalid address. The call counts at once, while its request can still wait for the provider. A local deadline does not count, and an empty answer with HTTP 200 does not count. `owner` is `board`. Each of these calls also counts in `mentor_review_call_refused_total`, as `passing`. The value reads 0 from start. `HephaestusMentorProviderUnavailable` reads it |
 | `mentor_effect_answer_missing_total` | Counter | none | Answer posts that the mentor refused because the committed text was missing. The mentor stores the text and the effect in one transaction. Each increase indicates a defect. `HephaestusMentorAnswerTextMissing` reads this counter |
-| `mentor_review_team_post_total` | Counter | `outcome` | A team review's mentor post whose commit answered the request, by what became of it. A commit that ends the attempt without an answer counts nothing. `WRITTEN`: the post reached the review's discussion. `NOTHING_TO_SAY` and `NOT_ENABLED`: no observation of the review could be posted, so the post stayed silent. `ANSWER_INVALID`: the model's two replies failed their checks, and `mentor_review_team_reply_refused_total` names why. `OUTPUT_LIMIT`: the output limit cut the last reply ([what to do](./troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)). `TOO_LARGE`: not one observation of the review fits the mentor's input budget ([what to do](./troubleshooting#a-team-review-ends-without-a-post-because-it-is-too-large)) |
-| `mentor_review_team_reply_refused_total` | Counter | `reason` | Replies to a team post that the mentor's check refused, by reason. `NO_CALL`: the model answered without the post's tool. `MALFORMED`: the reply does not have the required shape. `NO_CITATION` and `UNKNOWN_CITATION`: it cites no observation, or one that the review does not hold. `MEMBER_NAME` and `GRADE_WORD`: it names a member or grades the work. A refused reply gets one more call. When both replies are refused, the post counts as `ANSWER_INVALID` ([what to do](./troubleshooting#a-team-review-ends-without-a-post-because-the-mentors-replies-failed-their-check)). Each value reads 0 from start |
-| `mentor_review_team_reply_shape_total` | Counter | `part`, `rule` | Team replies that break the tool schema. The part is `reply`, `body` or `citations`. The rule identifies the check that failed. |
+| `mentor_review_board_post_total` | Counter | `outcome` | A board review's mentor feedback whose commit answered the request, by what became of it. A commit that ends the attempt without an answer counts nothing. `WRITTEN`: the feedback is stored for the board. `NOTHING_TO_SAY` and `NOT_ENABLED`: no observation of the review could be used, so the mentor wrote nothing. `ANSWER_INVALID`: the model's two replies failed their checks, and `mentor_review_board_reply_refused_total` names why. `OUTPUT_LIMIT`: the output limit cut the last reply ([what to do](./troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)). `TOO_LARGE`: not one observation of the review fits the mentor's input budget ([what to do](./troubleshooting#a-board-review-ends-without-feedback-because-it-is-too-large)) |
+| `mentor_review_board_reply_refused_total` | Counter | `reason` | Replies for a board that the mentor's check refused, by reason. `NO_CALL`: the model answered without the feedback tool. `MALFORMED`: the reply does not have the required shape. `NO_CITATION` and `UNKNOWN_CITATION`: it cites no observation, or one that the review does not hold. `GRADE_WORD`: it grades the work. A refused reply gets one more call. When both replies are refused, the outcome is `ANSWER_INVALID` ([what to do](./troubleshooting#a-board-review-ends-without-feedback-because-the-mentors-replies-failed-their-check)). Each value reads 0 from start |
+| `mentor_review_board_reply_shape_total` | Counter | `part`, `rule` | Board replies that break the tool schema. The part is `reply`, `body` or `citations`. The rule identifies the check that failed. |
 
-The mentor takes the event of a sealed team review.
+The mentor takes the event of a sealed board review.
 It opens a request or records why it cannot open one.
 The counter `mentor_review_event_total` has the labels `disposition` and `reason`.
 An open request adds one to `opened` with reason `none`.

@@ -83,8 +83,8 @@ public record WorkspaceDTO(
         @NonNull
         @Schema(
                 description =
-                        "Whether team mentoring is on. While it is on, an AI model can read the work that a team submits.")
-        Boolean teamMentorEnabled) {
+                        "Whether reviews of boards are on. While they are on, an AI model can read the boards that members send.")
+        Boolean boardReviewsEnabled) {
     public static WorkspaceDTO from(
             Workspace workspace, ConnectedProvider.@Nullable Provider source, String workspaceAddress) {
         var kind = source == null ? null : source.kind();
@@ -107,6 +107,6 @@ public record WorkspaceDTO(
                 workspace.getFeatures().getPracticesEnabled(),
                 workspace.getFeatures().getPracticeReviewEventEnabled(),
                 workspace.getFeatures().getPracticeReviewRequestEnabled(),
-                workspace.getFeatures().getTeamMentorEnabled());
+                workspace.getFeatures().getBoardReviewsEnabled());
     }
 }

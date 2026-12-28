@@ -30,9 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A person's erasure removes the mentor's Slack posts first (MENTOR-RUNTIME-CONTRACT § Retract → Erasure ports). Phase 1
- * writes the retracts: the person's own effects under the person's binding, and the effects of each team question that
- * they asked under that team's binding, each in its own transaction. A team binding never holds an account, so the two
- * cannot share one. The erasure's later passes read how each removal ended by effect ids.
+ * writes the retracts: the person's effects under the person's binding, in a transaction of its own. The erasure's later passes read how each removal ended by effect ids.
  */
 @Component
 @ConditionalOnServerRole
@@ -61,42 +59,19 @@ public class MentorEffectErasure implements MentorEffectRetractions, EffectOutco
 
     @Override
     public List<RetractRef> retractForErasure(long accountId) {
-        var teams = memberTeams(accountId);
-        var pairs = new ArrayList<RetractRef>(Objects.requireNonNull(transactions.execute(status -> {
+        return List.copyOf(Objects.requireNonNull(transactions.execute(status -> {
             owners.ofJob(accountId);
             return effects.retractPersonal(accountId);
         })));
-        pairs.addAll(retractTeams(accountId, teams));
-        return List.copyOf(pairs);
     }
 
     @Override
     public void retractPersonal(long accountId, Consumer<List<ExternalRemoval>> record) {
-        var teams = memberTeams(accountId);
         transactions.executeWithoutResult(status -> {
             owners.ofJob(accountId);
             var _ = effects.retractPersonal(accountId);
             record.accept(removals(accountId));
         });
-        var _ = retractTeams(accountId, teams);
-    }
-
-    private List<MentorEffectRepository.MemberTeam> memberTeams(long accountId) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofJob(accountId);
-            return effects.memberTeams(accountId);
-        }));
-    }
-
-    private List<RetractRef> retractTeams(long accountId, List<MentorEffectRepository.MemberTeam> teams) {
-        var pairs = new ArrayList<RetractRef>();
-        for (var team : teams) {
-            pairs.addAll(Objects.requireNonNull(transactions.execute(status -> {
-                owners.ofTeamJob(team.getWorkspace(), team.getTeam());
-                return effects.retractTeam(accountId, team.getTeam(), team.getWorkspace());
-            })));
-        }
-        return pairs;
     }
 
     /**

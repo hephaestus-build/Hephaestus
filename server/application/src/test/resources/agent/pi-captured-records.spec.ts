@@ -57,10 +57,9 @@ for (const [name, record] of cases) {
 		const read =
 			name === "board"
 				? `
-			const board = team(ctx);
-			const [note] = await board.elements();
-			await ctx.evidence.record("supporting/research.txt");
-			const citation = await board.cite(note);`
+			const view = board(ctx);
+			const [note] = await view.elements();
+			const citation = await view.cite(note);`
 				: `
 			for (const file of ${JSON.stringify(files)}) {
 				const result = await ctx.evidence.record(file);
@@ -68,7 +67,7 @@ for (const [name, record] of cases) {
 			}
 			const citation = await ctx.evidence.citeRecord("${record}", 1);`;
 		const program = `import { definePracticeScript } from "@hephaestus/practice-scripts";
-			${name === "board" ? 'import { team } from "@hephaestus/practice-scripts/team";' : ""}
+			${name === "board" ? 'import { board } from "@hephaestus/practice-scripts/board";' : ""}
 			export default definePracticeScript({
 				meta: {},
 				async run(ctx) {

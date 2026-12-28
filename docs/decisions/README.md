@@ -131,7 +131,6 @@ These records describe future work. A project can have some parts in place befor
 - [0148](0148-actions-need-an-approval-bound-to-a-digest-and-1-0-reserves-only-their-names.md) Actions on a person's behalf need an approval bound to a digest, and 1.0 reserves only their names.
 - [0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md) A delivery experiment draws only unprompted delivery decisions, per person and per decision.
 - [0152](0152-a-distress-hold-on-contact-is-a-decision-for-after-1-0.md) A distress hold on contact is a decision for after 1.0.
-- [0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) A team owns its growth record in its workspace.
 - [0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) Hephaestus claims that a practice was applied only on later work it can see, and otherwise asks, waits or stays silent.
 - [0179](0179-an-expectation-records-what-a-workspace-asks-of-people-apart-from-practices-goals-and-assignments.md) An Expectation records what a workspace asks of people, apart from practices, goals and assignments.
 - [0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) A workspace ends on one date, and its archive stays readable.
@@ -178,12 +177,12 @@ Add one line to the [index](#index).
 
 The status line holds one value:
 
-| Status | Meaning |
-| --- | --- |
-| `Proposed` | The decision is under review in an open pull request. |
-| `Accepted` | The decision is in force. |
-| `Superseded by NNNN` | A later ADR replaces this one. Read that ADR. |
-| `Deprecated` | The decision no longer applies, and no ADR replaces it. The last update gives the reason. |
+| Status               | Meaning                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `Proposed`           | The decision is under review in an open pull request.                                     |
+| `Accepted`           | The decision is in force.                                                                 |
+| `Superseded by NNNN` | A later ADR replaces this one. Read that ADR.                                             |
+| `Deprecated`         | The decision no longer applies, and no ADR replaces it. The last update gives the reason. |
 
 A rejected proposal is a closed pull request, not a status.
 "Superseded in part" is not a status. A partial change is an `**Amended by:**` link in the header.
@@ -193,12 +192,12 @@ The header holds `**Status:**`, `**Date:**` and `**Authors:**`, then optional re
 
 An ADR records a decision. It is not a changelog. A bug fix after the fact goes in a changeset (`.changeset/*.md`).
 
-| Change | What to do |
-| --- | --- |
-| A name, a path or a link is stale, or the prose breaks the [writing standard](../contributor/simplified-technical-english.mdx) | **Correct** it in place. Add no update block. Git history records the change. Do not change what was decided. |
-| One rule or one consequence of the decision changed | **Update.** Append `## Update — YYYY-MM-DD: <what changed>` with the reason. Never rewrite the text above it. If another ADR made the change, add it to `**Amended by:**`. |
-| The Decision no longer holds as written, or the ADR would get its third update | **Supersede.** Write a new ADR that states what is true now. Cite each ADR that it replaces. List their rejected options under "Already priced and declined", with links. Set the status of each old ADR to `Superseded by NNNN`, and change nothing else in it. |
-| The decision no longer applies, and nothing replaces it | **Deprecate.** Set the status to `Deprecated` and append one update with the reason. |
+| Change                                                                                                                         | What to do                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A name, a path or a link is stale, or the prose breaks the [writing standard](../contributor/simplified-technical-english.mdx) | **Correct** it in place. Add no update block. Git history records the change. Do not change what was decided.                                                                                                                                                    |
+| One rule or one consequence of the decision changed                                                                            | **Update.** Append `## Update — YYYY-MM-DD: <what changed>` with the reason. Never rewrite the text above it. If another ADR made the change, add it to `**Amended by:**`.                                                                                       |
+| The Decision no longer holds as written, or the ADR would get its third update                                                 | **Supersede.** Write a new ADR that states what is true now. Cite each ADR that it replaces. List their rejected options under "Already priced and declined", with links. Set the status of each old ADR to `Superseded by NNNN`, and change nothing else in it. |
+| The decision no longer applies, and nothing replaces it                                                                        | **Deprecate.** Set the status to `Deprecated` and append one update with the reason.                                                                                                                                                                             |
 
 A new ADR can change an old decision.
 It then says what changed and why, and it cites a source for the new reason.

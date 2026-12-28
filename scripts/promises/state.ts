@@ -403,8 +403,7 @@ async function endReview(
 	await query("UPDATE review_practice SET status = 'DONE' WHERE review_id = $1", [reviewId]);
 	await query(
 		`UPDATE review SET status = 'COMPLETE', completed_at = now(),
-			sealed_at = CASE WHEN audience = 'TEAM' THEN now() END,
-			feedback_producer = CASE WHEN audience = 'TEAM' THEN 'TEAM' ELSE feedback_producer END
+			sealed_at = CASE WHEN audience = 'BOARD' THEN now() END
 		WHERE id = $1`,
 		[reviewId],
 	);
@@ -412,10 +411,10 @@ async function endReview(
 	await query(
 		`WITH found AS (
 			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-				lineage_setup_id, person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds,
+				person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds,
 				recorded_at)
 			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
-				r.lineage_setup_id, $3::bigint, 'NOT_MET', $4::text, $4::text,
+				$3::bigint, 'NOT_MET', $4::text, $4::text,
 				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
 				'{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}'::jsonb,
 				ARRAY[$7::text], now()
@@ -438,7 +437,7 @@ async function endReview(
 	return { resultId, problemId };
 }
 
-/** Ends the queued private review of a board. Its result names no person, because others can have written on the board. */
+/** Ends the queued review of a board. Its result names no person, because others can have written on the board. */
 export async function finishBoardReview(
 	reviewId: string,
 	source: string,
@@ -447,33 +446,33 @@ export async function finishBoardReview(
 	await endReview(reviewId, { person: null, source, summary });
 }
 
-/** Ends the queued review of a team's work with a result about the work, and with feedback on it. */
-export async function finishTeamReview(
+/** A finished review of the same work that is about no person, as a review of a whole repository is. The staff reads it. */
+export async function finishedWorkReview(
 	reviewId: string,
 	source: string,
-): Promise<{ resultId: string; problemId: string }> {
-	const ended = await endReview(reviewId, {
-		person: null,
-		source,
-		summary: "The plan has no owner.",
-	});
+): Promise<{ reviewId: string; resultId: string; problemId: string }> {
+	const id = randomUUID();
 	await query(
-		`INSERT INTO team_result (result_id, team_id, workspace_id)
-		SELECT $1, audience_team_id, workspace_id FROM review WHERE id = $2`,
-		[ended.resultId, reviewId],
+		`INSERT INTO review SELECT later.* FROM review r, jsonb_populate_record(r, jsonb_build_object('id', $1::text,
+			'audience', 'OPERATIONAL', 'status', 'QUEUED', 'requested_by_id', NULL, 'request_key', NULL,
+			'request_digest', NULL, 'completed_at', NULL, 'sealed_at', NULL)) later WHERE r.id = $2`,
+		[id, reviewId],
 	);
 	await query(
-		`INSERT INTO team_thread (id, workspace_id, team_id, kind, review_id, last_seq, created_at)
-		SELECT $1, workspace_id, audience_team_id, 'REVIEW', id, 1, now() FROM review WHERE id = $2`,
-		[randomUUID(), reviewId],
+		`INSERT INTO review_practice SELECT later.* FROM review_practice p, jsonb_populate_record(p,
+			jsonb_build_object('review_id', $1::text, 'status', 'QUEUED')) later WHERE p.review_id = $2`,
+		[id, reviewId],
 	);
 	await query(
-		`INSERT INTO team_message (id, workspace_id, team_id, thread_id, seq, kind, request_id, status, body, body_digest, created_at)
-		SELECT gen_random_uuid(), workspace_id, team_id, id, 1, 'REVIEW_FEEDBACK', gen_random_uuid(), 'COMPOSED',
-			'Name an owner.', encode(sha256('Name an owner.'), 'hex'), now() FROM team_thread WHERE review_id = $1`,
-		[reviewId],
+		`INSERT INTO review_item SELECT later.* FROM review_item i, jsonb_populate_record(i,
+			jsonb_build_object('review_id', $1::text, 'state', 'LISTED', 'result_id', NULL, 'job_id', NULL,
+				'evidence_copy_id', NULL, 'attempted_at', NULL, 'detail', NULL)) later WHERE i.review_id = $2`,
+		[id, reviewId],
 	);
-	return ended;
+	return {
+		reviewId: id,
+		...(await endReview(id, { person: null, source, summary: "The plan has no owner." })),
+	};
 }
 
 /** A team at the provider with `member`, with one label and the workspace's repository. */

@@ -56,10 +56,10 @@ class WorkReasonCatalogTest {
         // Only these producer decisions can withhold feedback for a team at the seal.
         register(
                 registered,
-                FeedbackProducerReason.TEAM_MENTORING_OFF,
+                FeedbackProducerReason.BOARD_REVIEWS_OFF,
                 FeedbackProducerReason.NOT_REQUESTED,
-                FeedbackProducerReason.NO_CURRENT_TEAM,
-                FeedbackProducerReason.TEAM_AI_NOT_PERMITTED,
+                FeedbackProducerReason.NO_CURRENT_BOARD,
+                FeedbackProducerReason.BOARD_REVIEWS_OFF,
                 FeedbackProducerReason.EVENT_MISMATCH);
 
         assertThat(registered).isEqualTo(EnumSet.allOf(WorkReason.class));
@@ -71,7 +71,7 @@ class WorkReasonCatalogTest {
 
     @Test
     void shouldKeepRefusalsFailuresAndUnknownEffectsDistinct() {
-        assertThat(WorkReason.TEAM_AI_NOT_PERMITTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
+        assertThat(WorkReason.BOARD_REVIEWS_OFF.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.DIVERTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(ConversationTurn.FailureReason.UNKNOWN.workReason().conclusion())

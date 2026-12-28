@@ -56,8 +56,8 @@ public class ReviewOverviewController {
     @GetMapping("/overview")
     @Operation(
             summary = "Count practice reviews, results and feedback in a time range",
-            description = "In total, over time and by practice. Reviews count by when they were created, a team"
-                    + " review that the reader cannot read by the UTC day of it, results by when they were recorded"
+            description = "In total, over time and by practice. Reviews count by when they were created, a board"
+                    + " review by the UTC day of it, results by when they were recorded"
                     + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
                     + " its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it."
                     + " Queued and running counts are exact. Results and the counts by practice leave out personal"
@@ -83,7 +83,7 @@ public class ReviewOverviewController {
     @Operation(
             summary = "Measure how long each stage of the practice reviews in a time range took",
             description = "The median and 90th percentile of each stage, over the reviews created in the range,"
-                    + " and the reviews that need a look. A team review that the reader cannot read is left out, as"
+                    + " and the reviews that need a look. A board review is left out, as"
                     + " its stage times are exact. A stage measured on 1 to 4 reviews is null. Queue waits and"
                     + " budget holds are counted as they stand now, whenever the review was requested." + WHOLE_DAYS,
             operationId = "getReviewTiming")

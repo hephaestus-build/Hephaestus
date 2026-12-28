@@ -285,7 +285,7 @@ class ReviewPlanner {
         return refusal;
     }
 
-    /** Only the person who chose asks for a private review, so each cause has its own words. */
+    /** Only the person who chose asks for a board review, so each cause has its own words. */
     private static ReviewRequestRejected requesterRefusal(RequesterAiRefusal refused) {
         return new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,

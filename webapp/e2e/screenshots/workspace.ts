@@ -461,7 +461,7 @@ const workspaceDetail: Wire<Workspace> = {
 	id: 1,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
-	teamMentorEnabled: false,
+	boardReviewsEnabled: false,
 	practicesEnabled: true,
 	providerType: "GITHUB",
 	publicActivityEnabled: false,

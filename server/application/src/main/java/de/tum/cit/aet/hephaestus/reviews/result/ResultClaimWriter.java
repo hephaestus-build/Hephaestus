@@ -68,7 +68,6 @@ public class ResultClaimWriter {
                 .itemPath(item.path())
                 .itemVersion(c.itemVersion())
                 .developerId(c.developerId())
-                .lineageSetupId(review.getLineageSetupId())
                 .outcome(c.outcome())
                 .summary(c.summary())
                 .explanation(c.explanation())
@@ -85,7 +84,7 @@ public class ResultClaimWriter {
         var stale = currentness.prepareClaim(ws, result, at);
         if (stale != null) result.end(stale, at);
         var current = stale == null
-                ? results.findCurrentClaim(ws, c.practiceId(), c.itemId(), c.developerId(), review.getLineageSetupId())
+                ? results.findCurrentClaim(ws, c.practiceId(), c.itemId(), c.developerId())
                 : Optional.<Result>empty();
         if (current.isPresent()) {
             var old = results.lockByIdAndWorkspaceId(current.orElseThrow().getId(), ws)
@@ -136,8 +135,10 @@ public class ResultClaimWriter {
             var incoming = Objects.requireNonNull(SubmittedVersions.Ref.of(sourceId, result.getItemVersion()));
             var live = Objects.requireNonNull(SubmittedVersions.Ref.of(sourceId, current.getItemVersion()));
             var sequences = submittedVersions.numbers(workspaceId, List.of(incoming, live));
-            int order = Integer.compare(
-                    Objects.requireNonNull(sequences.get(incoming)), Objects.requireNonNull(sequences.get(live)));
+            var replaced = sequences.get(live);
+            // Its sender deleted that version, and the sweep did not end its results yet.
+            if (replaced == null) return 1;
+            int order = Integer.compare(Objects.requireNonNull(sequences.get(incoming)), replaced);
             if (order != 0) return order;
         }
         return new ReviewOrder(review.getOrderedAt(), result.getRecordedAt(), review.getId())

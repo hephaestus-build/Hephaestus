@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.RepositoryCommitVersionDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
@@ -19,26 +16,16 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewedVersionDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.SubmittedVersionDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewComparisonDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
@@ -62,8 +49,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The Reviews contract of ADR 0167 as JSON: the read model of a requested and a scheduled review, for a
- * repository at a commit and for a submitted version. {@code reviews-contract.json} is what the project
- * page builds against. A change to it is a change of the contract.
+ * repository at a commit and for a board. {@code reviews-contract.json} holds it. A change to it is a change of the
+ * contract.
  */
 @Tag("unit")
 class ReviewsContractTest {
@@ -74,12 +61,7 @@ class ReviewsContractTest {
             .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL))
             .build();
 
-    private static final UUID SETUP = UUID.fromString("5e7a0000-0000-4000-8000-000000000001");
-    private static final UUID TEAM = UUID.fromString("7ea30000-0000-4000-8000-000000000002");
     private static final UUID VERSION = UUID.fromString("0e510000-0000-4000-8000-000000000003");
-    private static final ReviewSetupRefDTO TEAM_SETUP = new ReviewSetupRefDTO(SETUP, "Team practices");
-    private static final ReviewAudienceDTO TEAM_AUDIENCE = new ReviewAudienceDTO(ReviewAudience.TEAM, TEAM);
-    private static final UUID NEXT_VERSION = UUID.fromString("0e510000-0000-4000-8000-000000000006");
     private static final String COMMIT = "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b";
 
     @Test
@@ -109,8 +91,7 @@ class ReviewsContractTest {
         for (var review : fixture().get("reviews").properties()) {
             var summary = review.getValue().get("summary");
             var kind = summary.get("item").get("kind").asString();
-            // A board is a team item: its kind is named by its shape (one item key).
-            if (!List.of("scm.repository", "scm.pull_request", "team.board").contains(kind))
+            if (!List.of("scm.repository", "scm.pull_request", "design.board").contains(kind))
                 impossible.add(review.getKey() + " item kind " + kind);
             if (summary.get("kind").asString().equals("SCAN")
                     && !summary.get("progress").isNull()) impossible.add(review.getKey() + ": a scan has no progress");
@@ -121,7 +102,7 @@ class ReviewsContractTest {
                     impossible.add(review.getKey() + ": a review whose content is not shown has outcomes");
                 continue;
             }
-            boolean personal = summary.get("audience").get("kind").asString().equals("PERSONAL");
+            boolean personal = summary.get("audience").asString().equals("PERSONAL");
             // A personal review keeps its practices and leaves out every count of outcomes.
             for (var practice : summary.get("practices"))
                 if (practice.get("results").isNull() != personal)
@@ -160,14 +141,6 @@ class ReviewsContractTest {
     }
 
     @Test
-    void shouldNameATeamProjectOnlyForATeamAudience() {
-        assertThatThrownBy(() -> new ReviewAudienceDTO(ReviewAudience.TEAM, null))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, TEAM))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
     void shouldSumCoverageWithinEachLevelAndNeverAcrossLevels() {
         var files = practice("tests-cover-changes", PracticeLevel.MEMBER, counts(40, 36, 6, 1, 3));
         var moreFiles = practice("no-secrets-in-code", PracticeLevel.MEMBER, counts(40, 40, 0, 0, 0));
@@ -180,10 +153,10 @@ class ReviewsContractTest {
     }
 
     @Test
-    void shouldGiveAScanOrTrialWithoutASetupToAdminsAndAnyOtherReviewToAPersonButNeverToATeam() {
-        assertThat(NoSetupAudience.of(ReviewKind.SCAN)).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(NoSetupAudience.of(ReviewKind.TRIAL)).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(NoSetupAudience.of(ReviewKind.ITEM)).isEqualTo(ReviewAudience.PERSONAL);
+    void shouldGiveAScanOrTrialToAdminsAndAnyOtherReviewToAPerson() {
+        assertThat(DefaultAudience.of(ReviewKind.SCAN)).isEqualTo(ReviewAudience.OPERATIONAL);
+        assertThat(DefaultAudience.of(ReviewKind.TRIAL)).isEqualTo(ReviewAudience.OPERATIONAL);
+        assertThat(DefaultAudience.of(ReviewKind.ITEM)).isEqualTo(ReviewAudience.PERSONAL);
         assertThat(ReviewVersionKind.of(ReviewKind.SCAN)).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
     }
 
@@ -204,39 +177,13 @@ class ReviewsContractTest {
         Map<String, Object> reviews = new LinkedHashMap<>();
         reviews.put("repositoryCommitRequest", requested);
         reviews.put("repositoryCommitSchedule", scheduled);
-        var submitted = versionReview("bbbb0000-0000-4000-8000-000000000021", ReviewOrigin.REQUEST, VERSION, 2, null);
-        reviews.put("submittedVersionRequest", submitted);
-        reviews.put(
-                "submittedVersionSchedule",
-                versionReview(
-                        "bbbb0000-0000-4000-8000-000000000022",
-                        ReviewOrigin.SCHEDULE,
-                        NEXT_VERSION,
-                        3,
-                        new ReviewChangeDTO(
-                                submitted.summary().id(), ReviewDifference.CHANGED, ReviewDifference.SAME)));
-        Map<String, Object> contract = new LinkedHashMap<>();
         reviews.put("itemRevisionOlder", olderItemReview());
-        reviews.put("submittedVersionHidden", notShown(submitted, ReviewContentState.HIDDEN));
-        reviews.put("submittedVersionUnavailable", notShown(submitted, ReviewContentState.UNAVAILABLE));
-        // The team's next request, of the next version: its baseline is the first request (ADR 0167 decision 6).
-        var next = versionReview(
-                "bbbb0000-0000-4000-8000-000000000023",
-                ReviewOrigin.REQUEST,
-                NEXT_VERSION,
-                3,
-                new ReviewChangeDTO(submitted.summary().id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
-        reviews.put("submittedVersionNextRequest", next);
-        reviews.put("submittedVersionRefused", refusedReview());
-        contract.put("reviews", reviews);
-        contract.put(
-                "comparisons",
-                comparisons(next.summary().id(), submitted.summary().id()));
-        contract.put("schedules", List.of(recurringCheck()));
-        return contract;
+        reviews.put("boardHidden", hidden(boardReview("bbbb0000-0000-4000-8000-000000000021", ReviewStatus.COMPLETE)));
+        reviews.put("boardRefused", hidden(refusedReview()));
+        return Map.of("reviews", reviews, "schedules", List.of(recurringCheck()));
     }
 
-    /** A team's review of one repository commit: file practices and a repository-level CI practice. */
+    /** A review of one repository commit: file practices and a repository-level CI practice. */
     private static ReviewCase repositoryReview(
             String id, ReviewOrigin origin, ReviewStatus status, @Nullable ReviewChangeDTO change) {
         boolean partial = status == ReviewStatus.PARTIAL;
@@ -257,90 +204,39 @@ class ReviewsContractTest {
                 origin,
                 status,
                 ReviewVersionKind.REPOSITORY_COMMIT,
-                new RepositoryCommitVersionDTO("REPOSITORY_COMMIT", "main", COMMIT),
                 practices,
                 change,
-                TEAM_SETUP,
-                TEAM_AUDIENCE);
+                ReviewAudience.OPERATIONAL);
     }
 
-    /** A request on the first day; the setup's scheduled review of the same commit on the next. */
+    /** A request on the first day; the scheduled review of the same commit on the next. */
     private static Instant created(ReviewOrigin origin) {
         return Instant.parse(origin == ReviewOrigin.SCHEDULE ? "2026-12-02T09:00:00Z" : "2026-12-01T09:00:00Z");
     }
 
-    /** A team's review of one submitted version of a board. */
-    private static ReviewCase versionReview(
-            String id, ReviewOrigin origin, UUID version, int number, @Nullable ReviewChangeDTO change) {
+    /** A review of one board that a member sent. */
+    private static ReviewCase boardReview(String id, ReviewStatus status) {
         var board = new ItemRefDTO(
-                "9001", "team.board", null, null, "Checkout flow", "Checkout flow", null, null, null, null);
+                "9001", "design.board", null, null, "Checkout flow", "Checkout flow", null, null, null, null);
         return detail(
                 id,
                 ReviewKind.ITEM,
                 board,
-                version.toString(),
-                origin,
-                ReviewStatus.COMPLETE,
+                VERSION.toString(),
+                ReviewOrigin.REQUEST,
+                status,
                 ReviewVersionKind.SUBMITTED_VERSION,
-                new SubmittedVersionDTO("SUBMITTED_VERSION", version, number),
                 List.of(practice("flows-name-their-goal", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0))),
-                change,
-                TEAM_SETUP,
-                TEAM_AUDIENCE);
+                null,
+                ReviewAudience.BOARD);
     }
 
     /**
-     * The member route's comparison of the next request with the first: one problem that stays, and the same pair once
-     * the first version ended (W6), which shows no problem at all.
-     */
-    private static Map<String, ReviewComparisonDTO> comparisons(UUID next, UUID first) {
-        var board = new ItemRefDTO(
-                "9001", "team.board", null, null, "Checkout flow", "Checkout flow", null, null, null, null);
-        var problem = new ReviewProblemDTO(
-                UUID.fromString("9a0b0000-0000-4000-8000-000000000051"),
-                UUID.fromString("9a0b0000-0000-4000-8000-000000000052"),
-                next,
-                board,
-                "flows-name-their-goal",
-                "flows-name-their-goal",
-                null,
-                Severity.MINOR,
-                "The payment step does not say what it is for.",
-                null,
-                null,
-                null,
-                null,
-                null,
-                false,
-                Currentness.CURRENT,
-                null,
-                created(ReviewOrigin.REQUEST),
-                null,
-                null,
-                created(ReviewOrigin.REQUEST).plusSeconds(600));
-        Map<String, ReviewComparisonDTO> comparisons = new LinkedHashMap<>();
-        comparisons.put(
-                "nextAfterFirst",
-                new ReviewComparisonDTO(
-                        next,
-                        first,
-                        Comparison.COMPARABLE,
-                        List.of(new ReviewProblemChangeDTO(
-                                ProblemBaselineState.UNCHANGED,
-                                problem,
-                                UUID.fromString("9a0b0000-0000-4000-8000-000000000053")))));
-        comparisons.put(
-                "nextAfterFirstEnded", new ReviewComparisonDTO(next, first, Comparison.NOT_COMPARABLE, List.of()));
-        return comparisons;
-    }
-
-    /**
-     * A team request that no team AI rule permitted: it ends cancelled with that reason, with its practice withheld,
+     * A board request that the workspace's rule did not permit: it ends cancelled with that reason, with its practice withheld,
      * no observation and no usage.
      */
     private static ReviewCase refusedReview() {
-        var refused =
-                versionReview("bbbb0000-0000-4000-8000-000000000024", ReviewOrigin.REQUEST, NEXT_VERSION, 3, null);
+        var refused = boardReview("bbbb0000-0000-4000-8000-000000000024", ReviewStatus.CANCELLED);
         var s = refused.summary();
         var practices = List.of(new ReviewPracticeDTO(
                 "flows-name-their-goal",
@@ -348,7 +244,7 @@ class ReviewsContractTest {
                 "1",
                 1,
                 ReviewPracticeStatus.WITHHELD,
-                ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
+                ReviewStopReason.BOARD_REVIEWS_OFF.name(),
                 counts(1, 0, 0, 1, 0),
                 new ReviewResultCountsDTO(0, 0, 0, 0),
                 null,
@@ -368,7 +264,7 @@ class ReviewsContractTest {
                 s.startedBy(),
                 s.batchId(),
                 s.orderedAt(),
-                ReviewStopReason.TEAM_AI_NOT_PERMITTED,
+                ReviewStopReason.BOARD_REVIEWS_OFF,
                 practices,
                 total(practices),
                 s.feedback(),
@@ -377,16 +273,14 @@ class ReviewsContractTest {
                 0,
                 null,
                 s.progress(),
-                s.setup(),
                 s.versionKind(),
                 s.audience(),
-                s.reviewedVersion(),
                 ReviewSummaryQueryService.coverage(practices),
                 null);
         return new ReviewCase(summary, detailOf(summary, new ReviewUsageDTO(null, true, false, 0, 0, 0, List.of())));
     }
 
-    /** An event review of a pull request that no setup started. */
+    /** An event review of a pull request. */
     private static ReviewCase olderItemReview() {
         var pullRequest = new ItemRefDTO(
                 "5150",
@@ -407,14 +301,12 @@ class ReviewsContractTest {
                 ReviewOrigin.EVENT,
                 ReviewStatus.COMPLETE,
                 ReviewVersionKind.ITEM_REVISION,
-                null,
                 List.of(practice("small-pull-requests", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0), null)),
                 null,
-                null,
-                new ReviewAudienceDTO(ReviewAudience.PERSONAL, null));
+                ReviewAudience.PERSONAL);
     }
 
-    /** Today's recurring check, which belongs to no setup. */
+    /** Today's recurring check. */
     private static ReviewScheduleDTO recurringCheck() {
         return new ReviewScheduleDTO(
                 "scm.repository",
@@ -434,20 +326,14 @@ class ReviewsContractTest {
     /** One review as its history entry and as its detail. */
     private record ReviewCase(ReviewSummaryDTO summary, ReviewDetailDTO detail) {}
 
-    /**
-     * {@code shown} as a read that does not show its content: to a reader whom the content audience guard does not let
-     * read its team (HIDDEN), or once its submitted version ended (UNAVAILABLE). Status, times, cost and setup stay; a
-     * hidden review keeps its coverage.
-     */
-    private static ReviewCase notShown(ReviewCase shown, ReviewContentState state) {
+    /** {@code shown} as a shared page reads a board review. Status, times, cost and coverage stay. */
+    private static ReviewCase hidden(ReviewCase shown) {
         var s = shown.summary();
-        var item = ReviewContentStates.withheld(s.item(), state == ReviewContentState.HIDDEN);
-        var coverage = state == ReviewContentState.HIDDEN ? s.coverage() : List.<ReviewCoverageDTO>of();
         var summary = new ReviewSummaryDTO(
                 s.id(),
-                state,
+                ReviewContentState.HIDDEN,
                 s.kind(),
-                item,
+                ReviewContentStates.withheld(s.item()),
                 null,
                 s.origin(),
                 s.status(),
@@ -466,12 +352,9 @@ class ReviewsContractTest {
                 s.activeJobCount(),
                 s.model(),
                 s.progress(),
-                s.setup(),
                 s.versionKind(),
                 s.audience(),
-                // The submitted version and the comparison with an earlier one are content too.
-                null,
-                coverage,
+                s.coverage(),
                 null);
         return new ReviewCase(summary, detailOf(summary, shown.detail().usage()));
     }
@@ -484,11 +367,9 @@ class ReviewsContractTest {
             ReviewOrigin origin,
             ReviewStatus status,
             ReviewVersionKind versionKind,
-            @Nullable ReviewedVersionDTO reviewedVersion,
             List<ReviewPracticeDTO> practices,
             @Nullable ReviewChangeDTO change,
-            @Nullable ReviewSetupRefDTO setup,
-            ReviewAudienceDTO audience) {
+            ReviewAudience audience) {
         var summary = new ReviewSummaryDTO(
                 UUID.fromString(id),
                 ReviewContentState.SHOWN,
@@ -516,10 +397,8 @@ class ReviewsContractTest {
                 kind == ReviewKind.SCAN
                         ? null
                         : new ReviewProgressDTO(practices.size(), practices.size(), false, ReviewStage.READY),
-                setup,
                 versionKind,
                 audience,
-                reviewedVersion,
                 ReviewSummaryQueryService.coverage(practices),
                 change);
         return new ReviewCase(
@@ -553,10 +432,8 @@ class ReviewsContractTest {
                 usage,
                 null,
                 summary.progress(),
-                summary.setup(),
                 summary.versionKind(),
                 summary.audience(),
-                summary.reviewedVersion(),
                 summary.coverage(),
                 summary.change(),
                 live(summary));
@@ -565,7 +442,7 @@ class ReviewsContractTest {
     /** A review whose content is not shown gives its status only, and a personal one gives no count. */
     private static ReviewLiveDTO live(ReviewSummaryDTO summary) {
         boolean shown = summary.contentState() == ReviewContentState.SHOWN;
-        boolean counted = summary.audience().kind() != ReviewAudience.PERSONAL;
+        boolean counted = summary.audience() != ReviewAudience.PERSONAL;
         return new ReviewLiveDTO(
                 "4d1f0c",
                 summary.status(),

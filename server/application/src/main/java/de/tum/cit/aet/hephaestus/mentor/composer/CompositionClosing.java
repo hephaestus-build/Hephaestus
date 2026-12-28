@@ -98,7 +98,7 @@ public class CompositionClosing {
                     CAPACITY,
                     ROUTING_UNAVAILABLE,
                     UNEXPECTED,
-                    TEAM_AI_NOT_PERMITTED -> FeedbackStopReason.NOT_COMPOSED;
+                    BOARD_REVIEWS_OFF -> FeedbackStopReason.NOT_COMPOSED;
         };
     }
 

@@ -46,7 +46,7 @@ import tools.jackson.databind.node.ObjectNode;
  * and measures it over HTTP, as the container does: it reads its workspace from the gateway, starts each assigned
  * practice, asks the review model once through the proxy, stages a result for each practice that started, seals them,
  * uploads its output, and ends its run. Only the model's judgement is a stub: each started practice is MET, citing the
- * pull request's title, or the first element of a team board unless a test names the lines ({@link #citeTeamLines}). In
+ * pull request's title, or the first element of a board unless a test names the lines ({@link #citeBoardLines}). In
  * a scan, {@link #judgeFiles} decides each file for each practice, and the sandbox pulls each file's run in turn.
  */
 final class ReviewSandboxStub implements SandboxClaims {
@@ -81,8 +81,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     record Judged(String practiceSlug, String path) {}
 
     private static final String TREE = "scm.repository.tree";
-    /** The sources whose text is the whole work: a team's submitted version, and a member's captured board. */
-    private static final Set<String> SNAPSHOT_ELEMENTS = Set.of("team.work.elements", "design.work.elements");
+    /** The source whose text is the whole work: a captured board. */
+    private static final String SNAPSHOT_ELEMENTS = "design.work.elements";
 
     private final ObjectMapper mapper;
     private final HttpClient http =
@@ -123,8 +123,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     private volatile @Nullable BiFunction<String, String, Judgement> files;
     private volatile Function<String, Judgement> repository = slug -> Judgement.met();
     final List<Judged> judged = new CopyOnWriteArrayList<>();
-    /** The lines of the team's version that each judgement cites; empty for the first element's. */
-    private volatile List<String> teamLines = List.of();
+    /** The lines of the board version that each judgement cites; empty for the first element's. */
+    private volatile List<String> boardLines = List.of();
 
     ReviewSandboxStub(ObjectMapper mapper) {
         this.mapper = mapper;
@@ -151,9 +151,9 @@ final class ReviewSandboxStub implements SandboxClaims {
         beforeStart = betweenCaptureAndStart;
     }
 
-    /** Each later judgement of a team's version cites these lines of it, one citation each, in this order. */
-    void citeTeamLines(List<String> quotes) {
-        teamLines = List.copyOf(quotes);
+    /** Each later judgement of a board version cites these lines of it, one citation each, in this order. */
+    void citeBoardLines(List<String> quotes) {
+        boardLines = List.copyOf(quotes);
     }
 
     /** Forgets the sandboxes and judgements of earlier tests, whose rows the workspace fixture has deleted. */
@@ -443,13 +443,13 @@ final class ReviewSandboxStub implements SandboxClaims {
     private ObjectNode judge(JsonNode manifest, Map<String, byte[]> workspace) {
         for (var text : manifest.path("citableTexts")) {
             String source = text.path("source").asString();
-            if (!SNAPSHOT_ELEMENTS.contains(source)) continue;
+            if (!SNAPSHOT_ELEMENTS.equals(source)) continue;
             String staged = text.path("stagedPath").asString();
             var bytes = Objects.requireNonNull(workspace.get(staged));
             var lines = List.of(new String(bytes, StandardCharsets.UTF_8).split("\n"));
             var candidate =
                     candidate("The board names where cups go", "The cited elements give the place for returns.");
-            for (String quote : teamLines.isEmpty() ? List.of(lines.getFirst()) : teamLines) {
+            for (String quote : boardLines.isEmpty() ? List.of(lines.getFirst()) : boardLines) {
                 int line = lines.indexOf(quote);
                 if (line < 0) throw new IllegalStateException("The captured version has no line: " + quote);
                 cite(candidate, source, staged, text.path("path").asString(), line + 1, quote);

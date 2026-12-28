@@ -10,7 +10,7 @@ import { figmaNode } from "./figma-fake.ts";
 // SnapshotIndexerContractTest), so the document the plugin writes is the document the server reads.
 const FIXTURE = path.join(
 	import.meta.dirname,
-	"../../server/application/src/test/resources/team-review/figma-v1.json",
+	"../../server/application/src/test/resources/board-review/figma-v1.json",
 );
 
 const CELLS = [

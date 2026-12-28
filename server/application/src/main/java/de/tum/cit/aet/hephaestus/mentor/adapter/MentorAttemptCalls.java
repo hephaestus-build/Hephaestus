@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallFence;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.mentor.runtime.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources.Source;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
@@ -18,7 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -26,7 +28,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The model calls of a mentor attempt, whose number is its lease epoch. An attempt has no run: its live lease holds it.
- * It answers one sealed review in that review's workspace, for a team.
+ * It answers one sealed review in that review's workspace, for a board.
  */
 @Component
 @ConditionalOnServerRole
@@ -35,13 +37,13 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
     /** How many times what its runner asks an epoch's calls may take before the proxy refuses them. */
     static final int WORK_MARGIN = 2;
 
-    /** A team's runner asks once, and once more when a reply fails its check. */
-    static final int TEAM_CALLS_PER_EPOCH = 2;
+    /** A board's runner asks once, and once more when a reply fails its check. */
+    static final int BOARD_CALLS_PER_EPOCH = 2;
 
     private final MentorCallSources sources;
     private final MentorDispatchFence fence;
-    private final MentorReviewRoutes teamRoutes;
-    private final TeamAiReviewCheck teamAi;
+    private final MentorReviewRoutes boardRoutes;
+    private final SharedWorkAiCheck sharedWorkAi;
     private final ReviewSnapshotQuery reviews;
     private final RunModelUsage usage;
     private final SealedAdmissions admissions;
@@ -61,16 +63,16 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
         return sourceOf(attempt) != null;
     }
 
-    /** Check the team route and the choices of everyone whose words the review captured on each call. */
+    /** Check the board route and the choices of everyone whose words the review captured on each call. */
     @Override
     public @Nullable Refusal refusal(CallAttempt attempt, ModelTarget model) {
         Source source = sourceOf(attempt);
         long workspace = attempt.workspaceId();
         if (source == null || workspace != source.workspaceId()) return Refusal.AI_CHOICE;
-        if (!teamAi.permits(workspace, source.reviewId())) return Refusal.TEAM_AI_NOT_PERMITTED;
-        var team = new ReviewScope.Team(workspace, source.teamId());
+        if (!sharedWorkAi.permits(workspace, source.reviewId())) return Refusal.BOARD_REVIEWS_OFF;
+        var board = new ReviewScope.Board(workspace, source.boardId());
         if (MentorReviewRoutes.frozen(workspace, model)
-                .filter(route -> teamRoutes.routesTeam(team, route))
+                .filter(route -> boardRoutes.routesBoard(board, route))
                 .isEmpty()) return Refusal.AI_CHOICE;
         return admissions.writerRefusesAi(workspace, source.reviewId()) ? Refusal.INPUTS_GONE : null;
     }
@@ -96,7 +98,7 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
         };
     }
 
-    /** The proxy allows at most twice the calls that the team runner can make in a lease epoch. */
+    /** The proxy allows at most twice the calls that the board runner can make in a lease epoch. */
     @Override
     public Hold hold(CallAttempt attempt, Call call) {
         Source source = sourceOf(attempt);
@@ -107,7 +109,7 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
                 || reviews.find(workspace, source.reviewId())
                         .filter(found -> found.kind() != ReviewKind.SCAN)
                         .isEmpty()) throw new Refused(Reason.BUDGET);
-        long most = (long) WORK_MARGIN * TEAM_CALLS_PER_EPOCH;
+        long most = (long) WORK_MARGIN * BOARD_CALLS_PER_EPOCH;
         if (usage.mentorAttemptCalls(workspace, attempt.id(), attempt.number()) >= most)
             throw new Refused(Reason.WORK_SPENT);
         return Hold.NONE;

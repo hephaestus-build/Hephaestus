@@ -37,7 +37,7 @@ function mockSlackPage(readEntry: () => Wire<IntegrationCatalogEntry>) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
 	server.use(

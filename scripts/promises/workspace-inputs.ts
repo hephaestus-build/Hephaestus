@@ -11,7 +11,7 @@ const KIND: Readonly<Record<string, string>> = {
 	actorId: "owner",
 	batchId: "batch",
 	connectionId: "connection",
-	entityId: "team",
+	entityId: "practiceId",
 	entryId: "entry",
 	expectedVersionId: "practiceVersion",
 	feedbackId: "feedback",
@@ -38,18 +38,12 @@ const KIND: Readonly<Record<string, string>> = {
 	resultId: "result",
 	reviewId: "review",
 	scheduleId: "schedule",
-	setupId: "setup",
 	slugs: "group",
-	source: "source",
-	sourceKey: "source",
 	team: "teamNameAtProvider",
-	teamId: "team",
-	teamProjectId: "team",
 	trialId: "trial",
 	turnId: "turn",
 	url: "address",
 	userId: "user",
-	versionId: "version",
 	workspaceModelId: "model",
 	workspaceSlug: "workspace",
 };
@@ -57,7 +51,6 @@ const KIND: Readonly<Record<string, string>> = {
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
-	[/^\/team-project-joins\//u, { token: "joinToken" }],
 	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
@@ -65,30 +58,24 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/practice-drafts\/proposals\//u, { versionId: "practiceVersion" }],
 	[/^\/practice-drafts\//u, { practiceSlug: "draft", expectedVersionId: "draftVersion" }],
 	[/^\/members$/u, { team: "teamAtProvider" }],
-	[/^\/conversation\/turns$/u, { id: "board", revision: "version" }],
-	// Without a team in the path, the work is the member's own.
 	[
-		/^\/host\/(?!teams\/)/u,
+		/^\/host\//u,
 		{
-			practiceIds: "ownBoardPractice",
-			reviewId: "ownBoardReview",
-			source: "ownBoardSource",
-			sourceKey: "ownBoardSource",
-			versionId: "ownBoardVersion",
+			boardKey: "boardKey",
+			practiceIds: "boardPractice",
+			reviewId: "boardReview",
+			sourceKey: "boardKey",
+			versionId: "boardVersion",
 		},
 	],
-	[/^\/host\//u, { itemId: "board", reviewId: "teamReview" }],
-	[/^\/team-projects\//u, { reviewId: "teamReview" }],
-	[/^\/reviews\//u, { reviewId: "teamReview" }],
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
-	// An owner reads there what a team was told, and never what one person was told.
+	// An owner reads there what a review says of the work, and never what one person was told.
 	[
 		/^\/practices\/reviews\/(?:results|problems|lineage|tab-counts)/u,
 		{
-			practiceSlug: "boardPractice",
-			problemId: "teamProblem",
-			resultId: "teamResult",
-			reviewId: "teamReview",
+			problemId: "workProblem",
+			resultId: "workResult",
+			reviewId: "workReview",
 		},
 	],
 ];
@@ -156,7 +143,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"upstreamModelId",
 	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
-	"A count that the caller has seen.": ["versionsEndedNow", "versionsShortened"],
 	"The version of the words that the caller has seen.": ["wordingVersion"],
 	"A place inside the repository that the request names.": [
 		"baseBranches",

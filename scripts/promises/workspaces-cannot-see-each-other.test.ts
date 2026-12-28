@@ -21,7 +21,6 @@ const REFUSED_BY_THE_THING = [
 	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body expectedVersionId",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body generatedPaths",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body reviewScope",
-	"POST /workspaces/{workspaceSlug}/conversation/turns body anchors",
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
 	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
@@ -61,7 +60,7 @@ const actorOf =
 		if (route.endsWith("/members/owner") || route.includes("/provider-resource-cleanup/{")) {
 			return one.people.instanceAdmin;
 		}
-		return /\/(?:team-projects|conversation|discussion|practice-profile|own-trace|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
+		return /\/(?:conversation|discussion|practice-profile|own-trace|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
 			route,
 		) && !route.includes("/admin/")
 			? one.people.developer
@@ -133,8 +132,7 @@ void test("workspaces cannot see each other", async (t) => {
 	await t.test("their workspace is like one that does not exist", async () => {
 		const pairs = inAWorkspace.map((operation) => ({
 			operation,
-			// A join link lets in whoever has it, so theirs is not in this request.
-			first: { ...theirs, joinToken: unknown.joinToken ?? "" },
+			first: theirs,
 			second: unknown,
 			valueOf,
 		}));

@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamFeedbackPort {
+public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, BoardFeedbackPort {
     private final ReviewFeedbackRepository records;
     private final Removals removals;
     private final ReviewProducerPin producers;
@@ -75,15 +75,11 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
         // None when the review never sealed.
         @Nullable
         FeedbackProducer producer = producers.pinned(workspace, review).orElse(null);
-        // A team can also read the review of a person's work. Its producer then writes on the work and to the person.
-        if (end.forTeam()
-                && (producer == null
-                        || producer == FeedbackProducer.TEAM
-                        || producer == FeedbackProducer.OBSERVATIONS)) {
-            // The team's mentor ends its own record, also when the review did not complete.
-            if (producer == FeedbackProducer.TEAM)
-                write(workspace, review, ReviewFeedbackAudience.TEAM, null, ReviewFeedbackState.OPEN, null);
-            else toTeam(workspace, review, silence(end, producer));
+        if (end.forBoard()) {
+            // The writer of board feedback ends its own record, also when the review did not complete.
+            if (producer == FeedbackProducer.BOARD)
+                write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
+            else toBoard(workspace, review, silence(end, producer));
             return;
         }
         for (long person : end.people()) {
@@ -132,7 +128,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
             // A cancellation and a refusal also stand for causes that only a person may know.
             case CANCELLED, CANCELLED_BY_ADMIN, READINESS_REFUSED -> SilenceReason.NO_FEEDBACK;
             // A setting, and the data of a person: neither is a failure, and nobody learns here which it was.
-            case TEAM_AI_NOT_PERMITTED, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->
+            case BOARD_REVIEWS_OFF, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->
                 SilenceReason.NO_FEEDBACK;
             // A lost writer leaves no record of whether a comment was due.
             case COMPOSITION_UNCONFIRMED -> SilenceReason.NO_FEEDBACK;
@@ -197,25 +193,25 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
     }
 
     @Override
-    public void toTeam(long workspaceId, UUID reviewId, Enum<?> reason) {
-        write(workspaceId, reviewId, ReviewFeedbackAudience.TEAM, null, ReviewFeedbackState.SILENT, reason.name());
+    public void toBoard(long workspaceId, UUID reviewId, Enum<?> reason) {
+        write(workspaceId, reviewId, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.SILENT, reason.name());
     }
 
     @Override
     public void delivered(long workspaceId, UUID reviewId) {
-        endForTeam(workspaceId, reviewId, ReviewFeedbackState.FEEDBACK, null);
+        endForBoard(workspaceId, reviewId, ReviewFeedbackState.FEEDBACK, null);
     }
 
     @Override
     public void withheld(long workspaceId, UUID reviewId, Enum<?> reason) {
-        endForTeam(workspaceId, reviewId, ReviewFeedbackState.SILENT, reason.name());
+        endForBoard(workspaceId, reviewId, ReviewFeedbackState.SILENT, reason.name());
     }
 
-    private void endForTeam(long workspaceId, UUID reviewId, ReviewFeedbackState state, @Nullable String reason) {
-        var recorded = write(workspaceId, reviewId, ReviewFeedbackAudience.TEAM, null, state, reason);
+    private void endForBoard(long workspaceId, UUID reviewId, ReviewFeedbackState state, @Nullable String reason) {
+        var recorded = write(workspaceId, reviewId, ReviewFeedbackAudience.BOARD, null, state, reason);
         if (recorded == null) throw new IllegalStateException("The review does not belong to this workspace.");
         if (!recorded.getState().equals(state.name()) || !Objects.equals(recorded.getReason(), reason))
-            throw new IllegalStateException("The team feedback of this review already ended another way.");
+            throw new IllegalStateException("The board feedback of this review already ended another way.");
     }
 
     /** Why the work, or one person, has no feedback. */

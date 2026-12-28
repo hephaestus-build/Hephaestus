@@ -29,9 +29,9 @@ import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -136,29 +136,20 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldNothingOfATeamReview() {
+    void shouldHoldNothingOfABoardReview() {
         var scm = course;
-        long ws = workspace;
-        long developer = Objects.requireNonNull(scm.account().getId());
-        var teamRows = new TeamReviewRows(jdbc);
+        var boardRows = new BoardReviewRows(jdbc);
         var at = Instant.now().minusSeconds(3600);
         var shown = data.result(scm, ResultOutcome.NOT_MET, at);
-        var ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
-        teamRows.readBy(ofTeam.getReviewId(), teamRows.team(ws, developer));
-        var shownFeedback = teamRows.feedback(shown.getReviewId(), shown, "ON_WORK", "DELIVERED", null, true);
-        var teamFeedback = teamRows.feedback(ofTeam.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
-        // The dataset's own team filter, behind the basis trigger: feedback of a shown review resting on a team result.
-        var restsOnTeam = teamRows.feedbackAcrossTheBoundary(
-                shown.getReviewId(), ofTeam, "CONVERSATION", "DELIVERED", null, true);
+        var ofBoard = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
+        boardRows.asBoardReview(ofBoard.getReviewId());
+        var shownFeedback = boardRows.feedback(shown.getReviewId(), shown, "ON_WORK", "DELIVERED", null, true);
 
         participates(scm.account());
         var rows = recentRows();
 
         assertThat(rows.results()).extracting(ResultRow::id).containsExactly(shown.getId());
-        assertThat(rows.feedback())
-                .extracting(FeedbackRow::id)
-                .containsExactly(shownFeedback)
-                .doesNotContain(teamFeedback, restsOnTeam);
+        assertThat(rows.feedback()).extracting(FeedbackRow::id).containsExactly(shownFeedback);
         assertThat(rows.reviews()).extracting(ReviewRow::id).containsExactly(shown.getReviewId());
     }
 
@@ -167,7 +158,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         long developer = Objects.requireNonNull(course.account().getId());
         var recently = Instant.now().minusSeconds(3600);
         var own = data.result(course, ResultOutcome.NOT_MET, recently);
-        var rows = new TeamReviewRows(jdbc);
+        var rows = new BoardReviewRows(jdbc);
         var ownFeedback = rows.feedback(own.getReviewId(), own, "ON_WORK", "DELIVERED", null, true);
         var ofAnother = data.result(
                 new Scenario(
@@ -199,7 +190,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         participates(course.account());
         var result = data.result(course, ResultOutcome.NOT_MET, Instant.now().minusSeconds(3600));
         var before =
-                new TeamReviewRows(jdbc).feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
+                new BoardReviewRows(jdbc).feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
         var another = new TransactionTemplate(transactions);
         another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         // Between the answer of Reviews and the answer of the Mentor, somebody else commits a change.

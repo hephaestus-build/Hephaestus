@@ -46,13 +46,11 @@ public class ReviewDetailController {
             summary = "Get which files a review covered",
             description = "Each practice with its counts, and each file with what became of each of its practices,"
                     + " sorted by path. Only the workspace's owner and admins read this route; any other reader gets"
-                    + " 403. Coverage for a team review requires current team membership while team mentoring is on."
-                    + " Other administrators get a 404 for the coverage. Team members can use"
-                    + " getTeamReviewFileCoverage.")
+                    + " 403. A board review reads as unknown here.")
     @ApiResponse(responseCode = "200", description = "The review's coverage by file")
     @ApiResponse(
             responseCode = "404",
-            description = "No review that the reader may read. A team review reads only while team mentoring is on",
+            description = "No review that the reader may read.",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

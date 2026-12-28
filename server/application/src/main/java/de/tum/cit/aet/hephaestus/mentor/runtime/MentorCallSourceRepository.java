@@ -13,15 +13,15 @@ import org.springframework.data.repository.query.Param;
 @WorkspaceAgnostic("It reads one attempt by its id and lease epoch, before the caller can know whose it is")
 interface MentorCallSourceRepository extends Repository<MentorAttempt, UUID> {
     @Query(value = """
-            SELECT team_id AS "teamId",
+            SELECT board_id AS "boardId",
                 workspace_id AS "workspaceId", review_id AS "reviewId"
             FROM public.mentor_call_source(:attempt, :epoch)
-            WHERE owner_kind = 'TEAM' AND review_id IS NOT NULL
+            WHERE owner_kind = 'BOARD' AND review_id IS NOT NULL
             """, nativeQuery = true)
     Optional<Row> source(@Param("attempt") UUID attempt, @Param("epoch") long epoch);
 
     interface Row {
-        UUID getTeamId();
+        long getBoardId();
 
         Long getWorkspaceId();
 

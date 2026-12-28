@@ -23,7 +23,6 @@ A withheld practice says nothing about the work.
 **Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
 
 **Observations** and **Problems** show findings from operational reviews, such as repository reviews.
-They also show findings from team reviews while you belong to the team.
 They leave out personal reviews, even when you own the workspace.
 Open your [Practice profile](./practice-profile.mdx) to see your own observations.
 
@@ -314,175 +313,75 @@ Hidden detail does not mean that the observation has no problems.
 You never see a developer's private notes or conversation text.
 The lists, counts and history in Practice reviews leave out feedback for conversations.
 
-## Team reviews
+## Board reviews
 
-A team review checks the work that a project team submits.
-Only current team members can see the review's observations.
-Under **Practice reviews → Reviews**, workspace owners and admins outside the team see its setup, status, cost, and coverage totals.
-They see only the day of each of its times, in UTC, and the list sorts the review by that day.
-The work appears as **Team work**.
+A board review checks work on a FigJam board.
+It runs only in a team workspace that takes board reviews.
+Board reviews are off until a workspace owner or admin turns them on.
+No page has this switch yet. Owners and admins turn them on through the API.
+The workspace also needs practice reviews and **Start requested reviews**.
 
-The review queue counts the review's jobs, but does not list them.
-The overview counts the review on that day, and the review timing leaves it out.
-Workspace owners and admins who belong to the team can read the full review and cancel it.
+To get feedback on a board:
 
-While the team mentor is off in the workspace, team members also see only what owners and admins outside the team see.
-Nobody can read the observations, discussion or submitted versions of a team review.
-Nothing is deleted.
-When an admin turns the team mentor on again, everything reads as before.
+1. Open the Hephaestus plugin on the FigJam board, and connect your account.
+2. Select your work.
+3. Choose the workspace, check the preview, and choose the practices.
+4. Select **Get feedback**.
 
-A workspace owner or admin offers a team project a set of practices.
-This set is the team's review setup. It can include 1 to 20 active practices from the workspace.
-They must all review the same kind of team work, such as a team board.
-The dialog lets you choose one kind at a time, and stops at 20 practices.
-For example, one review can check a team board against several practices.
+The plugin sends what you selected, and Hephaestus reviews that copy. Later changes to the board are not in it.
+Each copy gets one review for each set of practices.
+If you ask again for the same copy and practices, you get the same review.
+If a review failed, stopped partway or was cancelled, you can ask again.
+Your requests count toward your hourly limit, together with your other review requests.
 
-To offer a setup, open **Team projects** in the workspace admin area.
-Choose **Offer a review setup** on the team, choose the practices, and confirm.
-The team shows each practice of its setup by name, with its **Reviewed by** value.
-If Hephaestus refuses the offer, the dialog shows why.
+If you did not choose what AI may process yet, or you chose **No AI**, Hephaestus refuses your request.
+Your choice also decides which model can review your copy.
 
-Each new offer replaces the previous set. Choose **Replace review setup** to offer another.
-A review that already started keeps its original setup and practices.
+The plugin offers the practices for boards whose feedback Hephaestus may post on the work without a request.
+It does not offer a practice whose feedback is off, posted only on request, or kept private.
 
-To withdraw the setup, choose **Withdraw review setup** on the team and confirm.
-After a withdrawal, the team has no review setup until the next offer.
-When you delete a practice, Hephaestus removes it from each review setup that offers it.
-If it was the last practice of a setup, Hephaestus withdraws the setup.
-The configuration audit shows each team's set of practices before and after the change.
+### Who reads the feedback
 
-When you [stop a practice](practices.mdx#stop-a-practice), its setups keep it.
-They also keep a practice whose **Reviewed by** you set to **People** or **Nobody**.
+The review records one observation for each practice.
+Then Hephaestus writes one piece of feedback for everybody on the board.
+The plugin puts a random key on the board page.
 
-A review checks only the practices of the setup that Hephaestus reviews.
-The team shows a note on each practice that is stopped, or that People or Nobody review: Hephaestus gives no review for it.
-If Hephaestus reviews none of them, the request is refused, and the answer names them.
-After you resume a practice, or set its **Reviewed by** to **Hephaestus** again, the next request includes it, unless you replaced the setup in between.
-A new offer holds only practices that Hephaestus reviews, so the dialog names each other practice that leaves.
+Every current member of the workspace who opens the plugin on that board can read the feedback.
+They also see the practices and the observations behind it, also for earlier reviews, and can ask for a new review.
+It does not matter who asked for a review.
 
-A member of the team asks for the review of a version that the team submitted.
-They do it in the Figma plugin with **Get feedback**, which sends the selected work as a version and asks for its review.
-In the web app, they select **Request review** beside the newest version on [the team's page](#open-or-leave-your-team).
-The review uses the team's current review setup.
-Each version gets one review for each set of practices that Hephaestus reviews: when another member asks for the same version, they get that review.
+The feedback names no person. Board reviews count in no practice standing, trend or total.
+Hephaestus uses nothing personal of the person who asked, such as their goal, history, conversations or name, in the review.
 
-A review of a board reads the text on the board and its connectors, also inside frames and groups.
+No admin page shows the content of a board review.
+Under **Practice reviews → Reviews**, owners and admins see only its status, cost, coverage and day in UTC, under **Captured board**.
+
+To ask Hephaestus about the feedback, ask a question in your own conversation. Nothing from the board is attached.
+
+### What a board review reads
+
+A review reads the text on the board and its connectors, also inside frames and groups.
 A note that sits on a table cell belongs to that cell, so the review knows its row and column.
 A note on the line between two cells, or over two tables, belongs to no cell.
 The preview counts such notes.
 
 When the first row or column of a table holds short labels, the preview marks it as headers.
 Then each note is read with the names of its row and column.
-You can change that in the preview before you submit.
+You can change that in the preview before you send.
 
 A review of a board does not read images, videos, embeds, widgets, drawings or stamps.
 A line beside the observation says what Hephaestus did not read, such as hidden layers or images.
 When an observation says that the board does not show something yet, it speaks for what the review read.
 Something that was not read, such as a drawing or a hidden layer, can still hold it.
 
-If the review failed or stopped before it checked every practice, a member can ask again.
-If a workspace owner or admin cancels it, the version is reviewed again only after they offer a review setup again.
+### Delete what you sent
 
-A workspace owner or admin can change a practice of the review setup that Hephaestus reviews, or start one of its practices again.
-Then the next request starts a new review.
-If they stop one, the next request can get an earlier review of the version.
-This happens when that review used exactly the practices that remain, in their current versions.
+Hephaestus keeps each copy that you send for 90 days.
+To delete your copies sooner, select **Delete what I sent** in the plugin, and confirm.
+This deletes every copy that you sent from the board.
 
-If the workspace does not let AI read team work, the request is refused, and no review starts.
-Owners and admins who are not in the team cannot ask for a team review.
-A member's requests count toward their hourly limit, together with their own reviews.
-
-Any current member can withdraw a version of the team's work. This cannot be undone, but the team can submit a new version.
-While the team mentor is off in the workspace, the team's project review page is not shown.
-Turning it off deletes no version, so withdraw it once the team mentor is on again.
-
-1. Open **Teams**, and select your team under **Your team projects**.
-2. Under **Submitted versions**, select **Withdraw** beside the version. This also works before any review has finished.
-3. Read what is deleted and what stays, and confirm with **Withdraw version**.
-
-You can also select **Withdraw this version** on a review of the version.
-
-The version's content is deleted at once, with what Hephaestus wrote to the team about it.
-A cleanup that runs every hour deletes the observations, problems and feedback later.
-What Hephaestus already said in your own conversation stays there.
-The discussion of a withdrawn version no longer opens.
-
-If the submitted work is withdrawn, expires, or is removed, its reviews show **Evidence no longer available** and no observations.
-
-A workspace owner or admin sets the default project end, which decides how long the team work is kept.
-By default, the work is kept until 6 months after the default project end.
-The operator can change this period.
-The work is never kept more than 365 days after it was submitted.
-
-An owner or admin can also set an end for one team project.
-Work that the project submits from then on is kept for the same period after the earlier end.
-That is its own end or the default project end.
-Other team projects keep their ends.
-
-A project takes new work until the end of that period, not only until its end date.
-After that, the project takes no new work. Each other project keeps its own cutoff.
-When the period after the default project end ends first, every team project closes then, also one with a later end of its own.
-
-An end that ends work earlier than planned asks for a confirmation, because the earlier date cannot be undone.
-A cleared end changes only work that is submitted later.
-A later end never keeps stored work longer.
-
-After the keep period was shortened, setting an end again can shorten stored work, also with a later date.
-No page sets these ends yet.
-Owners and admins set them through the API.
-
-### Ask Hephaestus about a team review
-
-Current members can read the team's review results, including the feedback under **Discussion**.
-To ask about a result, open your own conversation with Hephaestus.
-Other members cannot read that conversation.
-
-### Join a team project
-
-Open the link from your workspace admin and sign in if prompted.
-Check the team project and workspace names, then select **Join team project**.
-If you also need to join the workspace, the page tells you before you join.
-
-You can read the team’s full history, including work from before you joined.
-The workspace chooses the AI that reviews the team’s work.
-Your personal AI settings do not apply to team reviews.
-Your conversations with Hephaestus stay private.
-
-You can [leave the team](#open-or-leave-your-team) later.
-Your contributions stay with the team, except for your notes on submitted versions.
-
-- **We could not confirm that you joined** — Select **Join team project** again. You’ll only join once.
-- **Open the link again** — Open the full link from the original message. Part of the link may be missing, or the page may have timed out.
-- **This link does not work** — Ask the person who sent it for a new link.
-
-[Team project join links](./workspace#team-project-join-links) has the details.
-
-### Open or leave your team
-
-Open **Teams**, and select your team under **Your team projects**.
-The page names the current members. **Open reviews** shows the reviews of the team's work.
-Only the team's current members can open this page.
-From a review, **Submitted versions** also opens this page.
-
-**Submitted versions** lists every version of the work that your team submitted, and where its review stands.
-Each piece of work counts its own versions, so the list also gives the time when each one was submitted.
-Select a version to read the text that Hephaestus got with it. Later changes to the work are not in it.
-If the capture left something out, such as images or hidden layers, the version says what is not in it.
-
-In a review, each place under **Cited in the work** opens that version at the cited place.
-A version can become unavailable, for example after a member withdraws it or when it expires.
-Then it shows **Evidence no longer available**, and you cannot read its text.
-
-To ask for the review of the newest version, select **Request review** beside it.
-If Hephaestus refuses, the page says why.
-
-To leave, select **Leave team**, and confirm.
-You can no longer read the team's reviews.
-What you contributed stays with the team, except the notes that you added to versions. Hephaestus deletes these notes.
-To come back, you need a working join link, or a workspace admin who adds you again.
-
-If the workspace turned its team mentor off, you cannot open the team.
-You can still leave it: **Teams** lists each of your teams with its own leave button, such as **Leave Team Wayfinding**.
+When a copy goes, its review, its observations and the feedback that rests on them go too, for everybody.
+The reviews show no observations from then on, and a cleanup that runs every hour deletes them.
 
 ## Troubleshooting
 

@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Reader;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Route;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -61,7 +61,7 @@ public class OwnItemTraceQueryService {
     public OwnItemTraceDTO own(long ws, long itemId, UUID reviewId) {
         var item = query.requireItem(ws, itemId);
         var review = reviewQuery.require(ws, reviewId);
-        if (!TeamAudience.shown(review)) throw new EntityNotFoundException("Review", reviewId.toString());
+        if (!BoardAudience.shown(review)) throw new EntityNotFoundException("Review", reviewId.toString());
         long account = developer.currentDeveloperIdElseThrow();
         var found = found(ws, itemId, reviewId, account);
         boolean requested = review.getKind() == ReviewKind.ITEM

@@ -231,7 +231,7 @@ Hephaestus does not reply to this member. The `label` gives the reason code and 
 
 ### conversation-rejected
 
-The conversation refused a write that conflicts with its state. It also refuses a question whose attached team evidence is not available now to the asker or to the question's model. The `label` gives the reason code and fallback text.
+The conversation refused a write that conflicts with its state. The `label` gives the reason code and fallback text.
 
 ### changed-since-shown
 
@@ -264,7 +264,7 @@ The server could not reach Outline.
 
 ### pairing-unavailable
 
-The pairing request cannot be read, approved or refused. The answer is the same for an unknown, expired or approved request and for a wrong pick. A wrong pick also ends the request. The answer is also the same for a workspace that is not active and for a team project without the caller as a current member.
+The pairing request cannot be read, approved or refused. The answer is the same for an unknown, expired or approved request and for a wrong pick. A wrong pick also ends the request. The answer is also the same for a workspace that is not active.
 
 ### passkey-required
 
@@ -306,10 +306,6 @@ The research dataset would have fewer participants than the floor. `minPeople` n
 An earlier research export of the same workspace includes at least one requested UTC day, or the day is reserved without an export record.
 Choose other days, even if the earlier dataset is closed.
 
-### retention-shortens
-
-The change would end submitted team work earlier than planned, which cannot be undone. `versionsShortened` counts the versions that it would shorten, `versionsEndedNow` counts those that it would end at once, and `keepUntil` is the new end. Send the request again with these three values in `confirm` to apply it. If the change still ends work earlier and the values differ from the current ones, the answer is this problem again, with the current values. If the change ends no work earlier, a complete `confirm` is ignored.
-
 ### review-batch-conflict
 
 The request conflicts with a review batch that is already open.
@@ -329,7 +325,7 @@ The OpenAPI description of each endpoint lists the codes that it can answer.
 - A person whose own AI choice stops the review that they ask for gets `review.refused.own-ai-choice`.
   Anyone else's request is accepted, and the review withholds its practices without the cause.
   A trial of that person's work gets `review.refused.cannot-try`, as for other causes.
-- A person who asks for a private review and has not chosen yet gets `review.refused.no-ai-choice`.
+- A person who asks for a review of a board and has not chosen yet gets `review.refused.no-ai-choice`.
   A person who chose In-house or Cloud gets `review.refused.no-allowed-ai` when every ready review model is outside that choice.
 - `review.refused.cannot-try` carries `withheldReason`.
 - `review.refused.default-branch-only` carries `supportedRef`.
@@ -339,16 +335,12 @@ The OpenAPI description of each endpoint lists the codes that it can answer.
 
 A request to the editor host API carries the Hephaestus session cookie. The host API takes a host session token only.
 
-### shared-work-ai-off
+### board-reviews-off
 
-The workspace does not permit AI on shared work, so it takes no board for a private review.
-A workspace admin permits it with the team mentor setting.
-The member `reason` is `SHARED_WORK_AI_OFF`.
-
-### private-reviews-off
-
-The workspace uses no practices or takes no requests for a review, so it takes no board for a private review.
-The member `reason` is `PRIVATE_REVIEWS_OFF`.
+The workspace does not take a board for a review.
+Board reviews are off, the workspace uses no practices, or it takes no requests for a review.
+A workspace admin can change each of them.
+The member `reason` is `BOARD_REVIEWS_OFF`.
 
 ### no-ai-choice
 
@@ -365,36 +357,22 @@ The member `reason` is `OWN_AI_CHOICE`.
 
 ### capture-storage-full
 
-The caller's captured boards take up the space that one person has, over all workspaces.
+The boards that the caller sent take up the space that one person has, over all workspaces.
 The caller deletes a board to get space.
 The member `reason` is `CAPTURE_STORAGE_FULL`.
 
-### unknown-team
-
-The team project is not one that the caller can submit to or read here.
-The team does not exist or was removed, the account is not a current member, or the team mentor is off.
-All of these causes give the same answer.
-The member `reason` is `UNAVAILABLE`.
-An editor host asks for its teams again.
-
 ### unknown-workspace
 
-The workspace is not one in which the caller can ask for a private review or read one.
+The workspace is not one in which the caller can ask for a board review or read one.
 The workspace does not exist or is not active, or the account is not a current member.
 All of these causes give the same answer.
 The member `reason` is `UNAVAILABLE`.
 An editor host asks for its workspaces again.
 
-### unknown-item
-
-The team project has no item with this ID.
-The member `reason` is `ITEM_UNAVAILABLE`.
-An editor host clears the item ID that it stored and submits the work as a new item.
-
 ### unsupported-kind
 
 Hephaestus cannot read this item kind from this editor, or no indexer reads the normalizer for this item kind.
-The Figma plugin captures `team.board` and `team.design`.
+The Figma plugin captures `design.board`.
 
 ### document-refused
 
@@ -405,20 +383,15 @@ The member `refusal` gives the cause, for example `TOO_LARGE`.
 
 The editor sent a submission that is not valid.
 Correct the draft and send it again.
-The Figma plugin sends a live link only to `figma.com` or `www.figma.com` over HTTPS.
 
 ### request-key-reused
 
 The `requestKey` already submitted a different draft, or it submitted a version that ended.
 Make a new key for new work.
 
-### retention-ended
-
-The workspace no longer keeps new team work, because its default project end is too far in the past.
-
 ### submission-busy
 
-Another change held the team for too long.
+Another change held the board for too long.
 Send the same submission again with the same `requestKey`.
 
 ### step-up-required

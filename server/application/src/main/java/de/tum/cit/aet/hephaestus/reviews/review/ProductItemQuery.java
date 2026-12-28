@@ -208,11 +208,11 @@ public class ProductItemQuery {
 
     /**
      * Fingerprints of the currently readable source records, without a sandbox or a provider write. An
-     * {@link ItemFingerprintReader} receives no submitted version, here or in {@link #sync}, so a kind of work that
-     * teams submit must have none.
+     * {@link ItemFingerprintReader} receives no submitted version, here or in {@link #sync}, so a captured
+     * kind of work must have none.
      *
      * @param occasion the occasion that the capture being compared read: {@link ReviewSnapshot#occasion()}
-     * @param submittedVersion the version to read of work that a team submitted; null reads the source's current work
+     * @param submittedVersion the version to read of captured work; null reads the source's current work
      */
     public FingerprintRead read(
             ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion, @Nullable ItemVersion submittedVersion) {

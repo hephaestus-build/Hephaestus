@@ -20,10 +20,10 @@ public enum ProxyRefusal {
     /** The workspace's authority narrowed after the work was requested, so its run ended before the call (ADR 0134). */
     AUTHORITY_CHANGED,
     /**
-     * No team AI rule lets a model read this team review ({@code TeamAiReviewCheck}).
+     * Board reviews are off, so no model may read this board ({@code SharedWorkAiCheck}).
      * The attempt may send and admit nothing more, so the proxy reports an ended attempt.
      */
-    TEAM_AI_NOT_PERMITTED,
+    BOARD_REVIEWS_OFF,
     /**
      * The inputs that the call reads may no longer be used, and another attempt can capture them again. The attempt ended,
      * so its caller hears what an ended attempt hears.

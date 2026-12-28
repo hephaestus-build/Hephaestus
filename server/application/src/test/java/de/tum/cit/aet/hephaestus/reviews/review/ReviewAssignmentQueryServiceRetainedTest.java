@@ -214,14 +214,14 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveATeamReviewsRunUnattributedWithoutReadingItsRows() {
+    void shouldLeaveABoardReviewsRunUnattributedWithoutReadingItsRows() {
         when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection()))
                 .thenReturn(List.of(Review.builder()
                         .id(REVIEW)
                         .workspaceId(WORKSPACE)
                         .itemId(ITEM)
                         .kind(ReviewKind.ITEM)
-                        .audience(ReviewAudience.TEAM)
+                        .audience(ReviewAudience.BOARD)
                         .build()));
 
         var retained =
@@ -229,7 +229,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
 
         assertThat(retained).isEmpty();
         assertThat(service.retained(WORKSPACE, REVIEW, JOB, keys(2)))
-                .as("no reader of one run is given a team review's developers")
+                .as("no reader of one run is given a board review's developers")
                 .isEmpty();
         verify(items, never()).findByWorkspaceIdAndReviewedItems(anyLong(), any(), any());
     }

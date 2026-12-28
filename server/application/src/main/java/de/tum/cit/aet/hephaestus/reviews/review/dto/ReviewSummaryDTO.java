@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -71,14 +72,8 @@ public record ReviewSummaryDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewProgressDTO progress,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewSetupRefDTO setup,
-
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewVersionKind versionKind,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewAudienceDTO audience,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewedVersionDTO reviewedVersion,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewAudience audience,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewCoverageDTO> coverage,
 

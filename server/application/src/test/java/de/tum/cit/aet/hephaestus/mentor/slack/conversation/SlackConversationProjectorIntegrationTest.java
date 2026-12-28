@@ -296,8 +296,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         return turns.submit(
                 workspace.getId(),
                 conversation.getId(),
-                new ConversationTurnService.Question(
-                        surface, "How are my reviews?", source, ts, null, List.of(), withFile));
+                new ConversationTurnService.Question(surface, "How are my reviews?", source, ts, null, withFile));
     }
 
     private void end(ConversationTurn running, String text) {

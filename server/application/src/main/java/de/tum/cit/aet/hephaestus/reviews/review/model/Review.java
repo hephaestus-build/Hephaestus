@@ -164,23 +164,6 @@ public class Review {
     @Column(name = "request_digest", length = 64)
     private @Nullable String requestDigest;
 
-    /**
-     * The review setup that started this review (ADR 0167 decision 2). Null for a review that no setup started. A
-     * deleted setup leaves the review and its own copy of the setup.
-     *
-     * <p>This field and the three after it are written only with the row: an update never writes them, so a save of a
-     * loaded review neither writes back the setup that its key cleared nor asks the database to admit its team again.
-     */
-    @Column(name = "setup_id", columnDefinition = "UUID", updatable = false)
-    private @Nullable UUID setupId;
-
-    /**
-     * The lineage of the review's results: the setup that started it, kept after the setup is deleted. Null for the
-     * no-setup lineage. Written once, at creation, and never changed.
-     */
-    @Column(name = "lineage_setup_id", columnDefinition = "UUID", updatable = false)
-    private @Nullable UUID lineageSetupId;
-
     /** What the review pinned, set once at creation. The database requires it ({@code ck_review_audience_required}). */
     @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
@@ -192,10 +175,6 @@ public class Review {
     @Enumerated(EnumType.STRING)
     @Column(name = "audience", length = 16, updatable = false)
     private ReviewAudience audience;
-
-    /** The team project of a {@code TEAM} audience, and of no other. */
-    @Column(name = "audience_team_id", columnDefinition = "UUID", updatable = false)
-    private @Nullable UUID audienceTeamId;
 
     /** Someone asked to cancel the review; it ends CANCELLED once no invocation of it runs. */
     @Default

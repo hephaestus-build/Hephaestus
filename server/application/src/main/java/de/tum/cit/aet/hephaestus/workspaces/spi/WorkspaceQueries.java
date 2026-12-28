@@ -39,7 +39,7 @@ public interface WorkspaceQueries {
             boolean practicesEnabled,
             boolean eventReviewsEnabled,
             boolean requestReviewsEnabled,
-            boolean teamMentorEnabled) {}
+            boolean boardReviewsEnabled) {}
 
     record RepositoryTarget(long repositoryMonitorId, List<String> baseBranches) {
         public RepositoryTarget {

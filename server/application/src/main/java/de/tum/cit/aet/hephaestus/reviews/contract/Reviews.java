@@ -11,8 +11,8 @@ import org.jspecify.annotations.Nullable;
 public interface Reviews {
     /**
      * The raw counts of each half-year from the one that starts at {@code from} through the one that starts at
-     * {@code through}, over all workspaces, from event time in UTC. Trials, team reviews and private reviews count nowhere. A figure
-     * that counts nothing in a half-year has no entry. The counts are not fit to publish: the caller hides small
+     * {@code through}, over all workspaces, from event time in UTC. Trials and board reviews count nowhere. A figure that
+     * counts nothing in a half-year has no entry. The counts are not fit to publish: the caller hides small
      * numbers.
      */
     List<Usage> usage(LocalDate from, LocalDate through);

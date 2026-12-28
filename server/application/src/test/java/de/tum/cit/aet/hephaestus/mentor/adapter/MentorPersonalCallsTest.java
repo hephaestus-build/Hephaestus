@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.BoardReviewPrompt;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Instant;
 import java.util.UUID;
@@ -28,7 +28,7 @@ class MentorPersonalCallsTest {
             2L,
             UUID.randomUUID(),
             new PersonalRoute(7L, 21L, 22L, DataHandlingTier.CLOUD, 23L, 100_000, 4_000));
-    private static final TeamReviewPrompt PROMPT = new TeamReviewPrompt(
+    private static final BoardReviewPrompt PROMPT = new BoardReviewPrompt(
             "You answer a question.", "The question.", "answer", "Answer the question.", "{\"type\":\"object\"}");
 
     private final RunModelCalls gateway = mock(RunModelCalls.class);

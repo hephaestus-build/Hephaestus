@@ -55,8 +55,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamProjects;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -1902,7 +1900,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .as("a first answer, which the restored account does not hold")
                 .isEqualTo(AiChoice.NO_AI);
         assertThat(accountReads.find(firstInHouse).orElseThrow())
-                .as("without the answer, a team review could use a model that is not In-house")
+                .as("without the answer, a board review could use a model that is not In-house")
                 .extracting(People.AccountView::aiChoice, People.AccountView::aiChoiceAt)
                 .containsExactly(AiChoice.IN_HOUSE_ONLY, firstInHouseAt);
         assertThat(accountReads.find(cloudThenInHouse).orElseThrow())
@@ -3391,9 +3389,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             jdbc,
                                             beans.getBean(RestoredMessageDeletions.class),
                                             beans.getBean(RestoredConversationDeletions.class),
-                                            beans.getBean(RestoredRecordDeletions.class),
-                                            beans.getBean(RestoredTeamWork.class),
-                                            beans.getBean(RestoredTeamProjects.class)),
+                                            beans.getBean(RestoredRecordDeletions.class)),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),

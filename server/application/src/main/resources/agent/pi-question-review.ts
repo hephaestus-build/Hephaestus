@@ -52,7 +52,7 @@ as the brief shows it.
   \`description.md\` and a linked issue from \`linked_work_items/<n>.md\`, never from an escaped \`body\` string.
 - The change: \`path\` is the repository file as the diff names it on the cited side, \`side\` is OLD or NEW, and the
   lines are the \`[L<n>]\` of \`diff.patch\`. Leave out the diff marker.
-- A team's work: each line starts with the label of its element. Cite one line per citation.
+- A board: each line starts with the label of its element. Cite one line per citation.
 
 ## What the records mean
 

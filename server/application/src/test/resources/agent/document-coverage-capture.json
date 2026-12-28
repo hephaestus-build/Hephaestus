@@ -5,7 +5,7 @@
     "inputs/context/document.json" : "{\"title\":\"Release notes\"}"
   },
   "manifest" : {
-    "contractVersion" : "3.2.0",
+    "contractVersion" : "3.3.0",
     "catalogDigest" : "f49d1d68eaf664ef2f96e35c8338d2b0a966ea0d885524f1c37c0abc4c1fa653",
     "itemKind" : "docs.document",
     "capturedAt" : "2026-10-14T00:00:00Z",

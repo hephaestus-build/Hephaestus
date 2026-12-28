@@ -74,15 +74,11 @@ public class Feedback {
     @Column(name = "item_tool", length = 32, updatable = false)
     private @Nullable String itemTool;
 
-    /** The trigger {@code feedback_review_facts} copies this and the two values below from the review. */
+    /** The trigger {@code feedback_review_facts} copies this and the value below from the review. */
     @Enumerated(EnumType.STRING)
     @Generated(event = EventType.INSERT)
     @Column(name = "audience", length = 16, nullable = false, insertable = false, updatable = false)
     private FeedbackAudience audience;
-
-    @Generated(event = EventType.INSERT)
-    @Column(name = "audience_team_id", insertable = false, updatable = false)
-    private @Nullable UUID audienceTeamId;
 
     /** The work that the review is about. Feedback on the practice page has it too, where {@link #itemId} is empty. */
     @Generated(event = EventType.INSERT)

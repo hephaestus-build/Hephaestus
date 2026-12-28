@@ -17,6 +17,12 @@ import {
 	type Severity,
 	type UnratedReason,
 } from "@hephaestus/practice-scripts";
+import {
+	board,
+	type BoardElement,
+	type BoardEnd,
+	type BoardTableView,
+} from "@hephaestus/practice-scripts/board";
 import { chat } from "@hephaestus/practice-scripts/chat";
 import { docs } from "@hephaestus/practice-scripts/docs";
 import {
@@ -47,12 +53,6 @@ import {
 	type SitesOptions,
 	type SourceFile,
 } from "@hephaestus/practice-scripts/scm";
-import {
-	team,
-	type BoardElement,
-	type BoardEnd,
-	type BoardTableView,
-} from "@hephaestus/practice-scripts/team";
 
 /** True only when both sides name the same members. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -170,18 +170,18 @@ export async function consumeKits(ctx: PracticeScriptContext) {
 	const document = docs(ctx);
 	const text: { status: "FOUND"; text: string } | { status: "ABSENT" } = await document.body();
 	const citation: Citation = await document.cite(1, 2);
-	const board = team(ctx);
-	const elements: readonly BoardElement[] = await board.elements();
-	const table: BoardTableView | null = await board.table("8:1");
+	const work = board(ctx);
+	const elements: readonly BoardElement[] = await work.elements();
+	const table: BoardTableView | null = await work.table("8:1");
 	const cell = table?.cellAt(0, 0);
 	if (cell) {
-		const cited: Citation = await board.cite(cell.cell);
+		const cited: Citation = await work.cite(cell.cell);
 		void [cited, cell.row, cell.column, cell.inHeaderRow, cell.inHeaderColumn, cell.notes];
 	}
 	void [table?.rows, table?.columns, table?.cells, table?.unplaced];
-	const connections = await board.connectors();
+	const connections = await work.connectors();
 	const ends: readonly BoardEnd[] = connections.flatMap(({ from, to }) => [from, to]);
-	void [elements, ends, await board.tree(), await board.limitations(), board.item.versionId];
+	void [elements, ends, await work.tree(), await work.limitations(), board.item.versionId];
 	const work: ScmWork<"scm.pull_request"> = scm(ctx, "scm.pull_request");
 	const files: ReadonlyMap<string, DiffFile> = work.changedFiles();
 	const sources: readonly SourceFile[] = await work.sources(

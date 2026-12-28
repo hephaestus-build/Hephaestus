@@ -1280,7 +1280,7 @@
 			"to": "owner:agentruns"
 		},
 		{
-			"path": "java:practices/spi/TeamFeedbackPort*",
+			"path": "java:practices/spi/BoardFeedbackPort*",
 			"to": "owner:mentor"
 		},
 		{
@@ -1844,11 +1844,11 @@
 			"to": "owner:work"
 		},
 		{
-			"path": "java:integration/submission/adapter/TeamCitationVerifier.java",
+			"path": "java:integration/submission/adapter/BoardCitationVerifier.java",
 			"to": "owner:reviews"
 		},
 		{
-			"path": "test:integration/submission/adapter/TeamCitationVerifierIntegrationTest.java",
+			"path": "test:integration/submission/adapter/BoardCitationVerifierIntegrationTest.java",
 			"to": "owner:reviews"
 		},
 		{

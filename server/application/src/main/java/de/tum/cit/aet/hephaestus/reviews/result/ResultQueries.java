@@ -13,9 +13,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 /**
- * The searches over results. Staff lists and counts admit operational findings and the reader's current teams.
- * Personal histories exclude team reviews. A list or a problem search reads the no-setup lineage only, unless it
- * names one review.
+ * The searches over results. Staff lists and counts admit operational findings only.
+ * Personal histories exclude board reviews.
  */
 public interface ResultQueries {
     Page<Result> list(
@@ -28,11 +27,10 @@ public interface ResultQueries {
     Page<Problem> problems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page);
 
     /**
-     * The developers' results recorded from {@code since}, newest first. A per-work view reads the no-setup lineage
-     * only; a per-review view also reads the setup lineages ({@code setupLineages}).
+     * The developers' results recorded from {@code since}, newest first.
      */
     List<ResultFacts> forDevelopersSince(
-            long workspaceId, Collection<Long> developers, Instant since, boolean currentOnly, boolean setupLineages);
+            long workspaceId, Collection<Long> developers, Instant since, boolean currentOnly);
 
     /** The developers with a result recorded from {@code since}, whatever its outcome or currentness. */
     List<Long> developersSince(long workspaceId, Instant since);

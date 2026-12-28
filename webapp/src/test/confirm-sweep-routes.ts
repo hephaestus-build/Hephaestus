@@ -9,14 +9,9 @@ import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import type { SweptRoute } from "@/test/confirm-sweep";
 import {
 	GITLAB_WORKSPACE,
-	JOIN_ARRIVAL,
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
-	seedJoinLink,
 	PAIRING_REQUEST,
-	TEAM_PROJECT_ID,
-	TEAM_REVIEW_ID,
-	TEAM_VERSION_ID,
 } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
@@ -58,11 +53,6 @@ export const ACCOUNT_ROUTES = {
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
 		heading: "Connect an MCP client",
-	},
-	"/_authenticated/join/$workspaceSlug/confirm": {
-		url: `/join/acme/confirm?arrival=${JOIN_ARRIVAL}`,
-		heading: "Join a team project",
-		seed: seedJoinLink,
 	},
 	"/_authenticated/pair": { url: `/pair?request=${PAIRING_REQUEST}`, heading: "Connect an editor" },
 	"/_authenticated/verify-passkey": {
@@ -171,10 +161,6 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/onboarding",
 		heading: "Member onboarding",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/team-projects": {
-		url: "/w/acme/admin/team-projects",
-		heading: "Team projects",
-	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
 		url: "/w/acme/admin/mentoring-plans",
 		heading: "Manage mentoring plans",
@@ -263,8 +249,6 @@ export const PRACTICE_ADMIN_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-const PROJECT_REVIEWS_URL = `/w/acme/team-projects/${TEAM_PROJECT_ID}/reviews`;
-
 export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/activity": {
 		url: "/w/acme/activity",
@@ -298,26 +282,6 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/practices-across-the-workspace": {
 		url: "/w/acme/practices-across-the-workspace",
 		heading: "Workspace practices",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/": {
-		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}`,
-		heading: "Team Wayfinding",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/": {
-		url: PROJECT_REVIEWS_URL,
-		heading: "\u2068Journey map\u2069, version 1",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/": {
-		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}`,
-		heading: "\u2068Journey map\u2069, version 1",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage": {
-		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}/coverage`,
-		heading: "What this review covered",
-	},
-	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId": {
-		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}/versions/${TEAM_VERSION_ID}`,
-		heading: "\u2068Journey map\u2069, version 1",
 	},
 	"/_authenticated/w/$workspaceSlug/teams/": {
 		url: "/w/acme/teams",

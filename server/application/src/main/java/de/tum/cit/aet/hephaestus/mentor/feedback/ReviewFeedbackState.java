@@ -14,7 +14,7 @@ public enum ReviewFeedbackState implements Lifecycle<ReviewFeedbackState> {
     /** The audience gets nothing, for the reason of the record. */
     SILENT;
 
-    /** A text that is written later replaces a reason, except for a team. A reason never replaces a text. */
+    /** A text that is written later replaces a reason, except for a board. A reason never replaces a text. */
     @Override
     public boolean canTransitionTo(ReviewFeedbackState next) {
         return switch (this) {

@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
-import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -516,8 +515,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // the Mentor lacks PersonalModelAdmission; an absent port admits no route and commits no answer
-                    "ConversationBasis", // Redaction runs on every role. Only the server can check submitted team work
-                    // through TeamEvidenceAccess.
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
                     // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
@@ -597,7 +594,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .and()
                     .resideOutsideOfPackage(BASE_PACKAGE + ".platform.persistence..")
                     .and()
-                    .doNotBelongToAnyOf(EventPublicationStore.class, TeamRedactionLockStatement.class)
+                    .doNotBelongToAnyOf(EventPublicationStore.class)
                     .and()
                     .areNotAssignableTo(Repository.class)
                     .and(DescribedPredicate.not(CONFIGURATION))

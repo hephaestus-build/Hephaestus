@@ -68,8 +68,7 @@ class PutPracticeInUseTool implements McpTool {
                                 + " use cannot become a draft again. set_practice_state STOPPED stops its reviews, their"
                                 + " AI use and its feedback, and ACTIVE resumes it. Only a draft practice is accepted:"
                                 + " list_practice_proposals lists them with the state DRAFT. A practice that you tried has review history, so"
-                                + " remove_practice refuses it: stop it instead. A practice for a team board reviews a team's boards only when that"
-                                + " team's review setup offers it."),
+                                + " remove_practice refuses it: stop it instead."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
                 McpTools.Effect.ADDS);

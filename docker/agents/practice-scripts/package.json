@@ -8,7 +8,7 @@
 		"./scm": "./kits/scm/api.ts",
 		"./chat": "./kits/chat/index.ts",
 		"./docs": "./kits/docs/index.ts",
-		"./team": "./kits/team/index.ts"
+		"./board": "./kits/board/index.ts"
 	},
 	"dependencies": {
 		"jsonc-parser": "3.3.1",

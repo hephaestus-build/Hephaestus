@@ -13,7 +13,6 @@ import {
 	ScrollText,
 	Settings2,
 	Network,
-	Users,
 	Workflow,
 } from "lucide-react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -51,9 +50,6 @@ export function NavAdmin({
 	);
 	const onMembers = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/members", fuzzy: true }));
 	const onTeams = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/teams", fuzzy: true }));
-	const onTeamProjects = Boolean(
-		matchRoute({ to: "/w/$workspaceSlug/admin/team-projects", fuzzy: true }),
-	);
 	const onMentoringPlans = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/mentoring-plans", fuzzy: true }),
 	);
@@ -168,16 +164,6 @@ export function NavAdmin({
 					>
 						<Network />
 						<span>{PAGE_LABELS["team-setup"]}</span>
-					</SidebarMenuButton>
-				</SidebarMenuItem>
-				<SidebarMenuItem>
-					<SidebarMenuButton
-						tooltip={PAGE_LABELS["team-projects"]}
-						isActive={onTeamProjects}
-						render={<Link to="/w/$workspaceSlug/admin/team-projects" params={{ workspaceSlug }} />}
-					>
-						<Users />
-						<span>{PAGE_LABELS["team-projects"]}</span>
 					</SidebarMenuButton>
 				</SidebarMenuItem>
 				<SidebarMenuItem>

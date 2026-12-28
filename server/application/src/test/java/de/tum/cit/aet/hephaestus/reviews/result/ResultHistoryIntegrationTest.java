@@ -32,12 +32,12 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -552,7 +552,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"colleague", "another workspace", "left", "team review", "withdrawn source"})
+    @ValueSource(strings = {"colleague", "another workspace", "left", "board review", "withdrawn source"})
     void shouldNotReadTheResultOfAProblemThatTheDeveloperMayNotRead(String restriction) {
         long workspace = scenario.workspace().getId();
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
@@ -575,10 +575,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
             case "left" ->
                 jdbc.update(
                         "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?", workspace, reader);
-            case "team review" -> {
-                var rows = new TeamReviewRows(JdbcClient.create(jdbc));
-                rows.readBy(result.getReviewId(), rows.team(workspace, reader));
-            }
+            case "board review" -> new BoardReviewRows(JdbcClient.create(jdbc)).asBoardReview(result.getReviewId());
             case "withdrawn source" -> decide(purpose -> false);
             default -> throw new IllegalArgumentException(restriction);
         }
@@ -877,7 +874,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var kind = new SourceKind("scm.pull-request.core");
         var contribution = captureSource.capture(
                 productItems.pin(ref, null),
-                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.2.0", 3));
+                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.3.0", 3));
         var facts = json.createObjectNode();
         try (var evidence = captureIndex.build(ref.kind(), Map.of(kind, contribution))) {
             facts.set("sourceFingerprints", json.valueToTree(CapturedSourceFingerprints.of(json, evidence)));

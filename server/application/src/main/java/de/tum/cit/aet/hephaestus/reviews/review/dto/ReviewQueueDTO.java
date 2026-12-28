@@ -14,8 +14,8 @@ public record ReviewQueueDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "When the job that has waited longest became available. A waiting job of a team"
-                        + " review that the reader may not read counts in waiting, but not here.")
+                description = "When the job that has waited longest became available. A waiting job of a board"
+                        + " review counts in waiting, but not here.")
         @Nullable
         Instant oldestWaitingSince,
 
@@ -24,7 +24,7 @@ public record ReviewQueueDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "The jobs that have waited longest, among the reviews that the reader may read. A job of"
-                        + " a team review that the reader may not read counts in running, waiting and heldForBudget,"
+                        + " a board review counts in running, waiting and heldForBudget,"
                         + " but is not here.")
         List<ReviewQueueItemDTO> head,
 

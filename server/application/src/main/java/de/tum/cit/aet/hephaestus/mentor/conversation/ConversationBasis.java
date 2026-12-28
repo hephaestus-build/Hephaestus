@@ -3,17 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceRoute;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,13 +53,10 @@ public class ConversationBasis {
     private final ConversationTurnRepository turns;
     private final ConversationRepository conversations;
     private final OutlineDocumentStates outlineDocuments;
-    // Only the server reads submitted team work. Constructing the basis for redaction must not also
-    // construct the assessment and repository clients that a turn with team work needs.
-    private final ObjectProvider<TeamEvidenceAccess> teamEvidence;
 
     /**
-     * A source of one prepared context or fetched document, with the path of the document that holds its words. Team
-     * work names its submitted version. The goal, a result and feedback name their id.
+     * A source of one prepared context or fetched document, with the path of the document that holds its words. The
+     * goal, a result and feedback name their id.
      */
     public record Source(
             SourceKind kind,
@@ -81,14 +75,6 @@ public class ConversationBasis {
         /** A result or a piece of feedback has no separate revision. */
         public static Source of(SourceKind kind, UUID id, String file) {
             return new Source(kind, id.toString(), file, null);
-        }
-
-        Source(SubmittedVersions.Ref work) {
-            this(
-                    SourceKind.TEAM_EVIDENCE,
-                    Long.toString(work.teamItemId()),
-                    "",
-                    work.versionId().toString());
         }
     }
 
@@ -110,44 +96,22 @@ public class ConversationBasis {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean bindSources(long workspaceId, UUID turnId, Collection<Source> sources) {
-        // Only this build knows whether its situation carries team text. A refused build must leave no edge
-        // for the next build of the same attempt, which may have withheld every attachment.
-        var team = sources.stream()
-                .filter(source -> source.kind() == SourceKind.TEAM_EVIDENCE)
-                .findFirst()
-                .orElse(null);
-        if (team != null) {
-            var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow();
-            if (!holdTeamEvidence(turn)
-                    || !teamEvidence.getObject().stillAvailable(turn, Long.parseLong(team.id()), team.revision()))
-                return false;
-        }
         Set<Long> read = sources.stream()
                 .filter(source -> source.kind() == SourceKind.OUTLINE_DOCUMENT)
                 .map(source -> Long.parseLong(source.id()))
                 .collect(Collectors.toSet());
         if (!read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
         UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
-        if (attemptBasis == null) return team == null;
-        // The handoff holds the tree here. Revocation of copies already stored belongs to #5881.
-        if (team != null) {
-            sourceEdges.bindTeamEvidence(
-                    workspaceId,
-                    attemptBasis,
-                    turnId,
-                    Long.parseLong(team.id()),
-                    Objects.requireNonNull(team.revision()));
-        }
+        if (attemptBasis == null) return true;
         sources.stream()
                 .filter(source -> source.kind() == SourceKind.GOAL)
                 .forEach(goal -> sourceEdges.bindGoal(workspaceId, attemptBasis, turnId, goal.id()));
         sources.stream()
-                .filter(source -> source.kind() != SourceKind.TEAM_EVIDENCE && source.kind() != SourceKind.GOAL)
+                .filter(source -> source.kind() != SourceKind.GOAL)
                 .collect(Collectors.groupingBy(source -> new ArchiveFile(source.kind(), fileName(source.file()))))
                 .forEach((group, named) -> bindDocument(
                         workspaceId, attemptBasis, turnId, group.kind(), SourceRoute.ARCHIVE, group.file(), named));
-        // Team work names no person that an erasure could find it by.
-        turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow().sourcesRecorded(team == null);
+        turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow().sourcesRecorded();
         return true;
     }
 
@@ -275,29 +239,12 @@ public class ConversationBasis {
     }
 
     /**
-     * Whether a source of the basis was erased after the attempt read it: an entry, a lost Outline document, or team
-     * evidence the asker can no longer read. The caller holds the tree.
-     * This checks only bound sources. At the end, the turn also tells us if a required attachment never reached the model.
+     * Whether a source of the basis was erased after the attempt read it: an entry or a lost Outline document. The
+     * caller holds the tree.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lostSource(long workspaceId, UUID basisId) {
-        return lostSource(workspaceId, basisId, false);
-    }
-
-    boolean holdTeamEvidence(ConversationTurn turn) {
-        return turn.getAnchors().isEmpty() || teamEvidence.getObject().hold(turn);
-    }
-
-    /** A question with attachments also fails if the build could not supply all of them. */
-    boolean lostSource(long workspaceId, UUID basisId, boolean attached) {
-        if (sourceEdges.hasErasedEntry(workspaceId, basisId) || lostOutlineDocument(workspaceId, basisId)) return true;
-        var edge = sourceEdges.teamEvidence(workspaceId, basisId);
-        if (edge.isEmpty()) return attached;
-        var source = edge.get();
-        return turns.findByIdAndWorkspaceId(source.getTurnId(), workspaceId)
-                .filter(turn -> basisId.equals(turn.getBasisId()))
-                .filter(turn -> teamEvidence.getObject().stillAvailable(turn, source.getItem(), source.getVersion()))
-                .isEmpty();
+        return sourceEdges.hasErasedEntry(workspaceId, basisId) || lostOutlineDocument(workspaceId, basisId);
     }
 
     private boolean lostOutlineDocument(long workspaceId, UUID basisId) {

@@ -237,7 +237,7 @@ Its cost was a second sign-in route for clients without a redirect. The pairing 
 - `HostPairingIntegrationTest` covers the pairing state table, the approval and the redemption, one test for each row of the case table.
   Two tests of rule 13 send another account's id with an approval and with a refusal.
 - `HostClientSessionIntegrationTest` covers the credential separation in both directions and rule 5 at every call.
-  It names two TEAM-PROOF cases: `shouldFailEveryHostCallAtOnceWhenTheSessionIsRevoked` and `shouldCutAccessToALeftTeamAtOnceAndKeepTheOthers`.
+  Two of its cases are `shouldFailEveryHostCallAtOnceWhenTheSessionIsRevoked` and `shouldCutAccessToALeftTeamAtOnceAndKeepTheOthers`.
 - `ConsentSignInBootstrapIntegrationTest.shouldGateAHostSessionOnTheNoticeExceptAtPairingRefreshAndLogout` and `ConsentGateInterceptorTest.shouldAllowOnlyTheHostPairingRefreshAndLogoutBeforeConsent` cover rule 12: `428` on a team route, and no gate at pairing, refresh and logout.
 - `HostSessionRotationIntegrationTest` covers rotation, the grace, concurrent refresh and both lifetimes.
   Its grace-order tests give two rotations tied and reversed timestamps: the older secret ends the session, and the recorded previous secret gets an access token. `ClientSessionIntegrationTest` proves that the extension keeps a grace of zero.
@@ -284,4 +284,9 @@ A member can now ask for a private review of their own captured work (ADR 0165, 
   The latest review of a source key answers no review in both cases.
 - **The approval page names both ways.** It says who can see work that the member sends for a team, and who can see work that they send for a private review.
 
-`HostPrivateReviewControllerIntegrationTest` covers these rules. The tests of the team routes stay unchanged.
+`HostBoardReviewControllerIntegrationTest` covers these rules. The tests of the team routes stay unchanged.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
+A host session serves the team workspaces of its account. It has no team grant and no team project.

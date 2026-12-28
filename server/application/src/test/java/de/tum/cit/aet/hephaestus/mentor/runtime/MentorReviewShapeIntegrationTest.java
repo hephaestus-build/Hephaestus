@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest.CheckRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -22,7 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * A mentor request answers a sealed review: it names its event and review instead of a source and route, records each
- * outcome as a code, and goes with its review. Only a team's review has no requester.
+ * outcome as a code, and goes with its review. Only a board's review has no requester.
  */
 class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
     private static final String DIGEST = "a".repeat(64);
@@ -53,34 +54,34 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(request);
 
         UUID recorded = event(workspace, review(workspace), member, "PERSONAL", null, "RECORDED", null);
-        owner.update("UPDATE mentor_event SET reason = 'TEAM_GONE' WHERE id = ?", recorded);
+        owner.update("UPDATE mentor_event SET reason = 'BOARD_GONE' WHERE id = ?", recorded);
         refused(
                 () -> owner.update("UPDATE mentor_event SET reason = 'GONE' WHERE id = ?", recorded),
                 "ck_mentor_event_reason");
     }
 
-    /** A team's sealed review and its request name no person, and every other event and request names one. */
+    /** A board's sealed review and its request name no person, and every other event and request names one. */
     @Test
-    void shouldLeaveOnlyATeamsSealedReviewWithoutARequester() {
+    void shouldLeaveOnlyABoardsSealedReviewWithoutARequester() {
         long workspace = workspace();
-        UUID team = team(workspace);
+        long board = BoardRows.board(workspace);
 
         refused(
                 () -> event(workspace, review(workspace), null, "PERSONAL", null, "PENDING", null),
                 "ck_mentor_event_owner");
         refused(
-                () -> event(workspace, review(workspace), member, "TEAM", team, "PENDING", null),
+                () -> event(workspace, review(workspace), member, "BOARD", board, "PENDING", null),
                 "ck_mentor_event_owner");
         UUID named = review(workspace);
-        UUID namedEvent = event(workspace, named, null, "TEAM", team, "PENDING", null);
-        refused(() -> reviewRequest(workspace, named, namedEvent, member, "TEAM", team), "ck_mentor_request_owner");
-        UUID teams = event(workspace, review(workspace), null, "TEAM", team, "PENDING", null);
-        assertThat(count("mentor_event", teams)).isOne();
+        UUID namedEvent = event(workspace, named, null, "BOARD", board, "PENDING", null);
+        refused(() -> reviewRequest(workspace, named, namedEvent, member, "BOARD", board), "ck_mentor_request_owner");
+        UUID boards = event(workspace, review(workspace), null, "BOARD", board, "PENDING", null);
+        assertThat(count("mentor_event", boards)).isOne();
 
         UUID review = review(workspace);
-        UUID event = event(workspace, review, null, "TEAM", team, "PENDING", null);
+        UUID event = event(workspace, review, null, "BOARD", board, "PENDING", null);
         refused(() -> reviewRequest(workspace, review, event, null, "PERSONAL", null), "ck_mentor_request_owner");
-        assertThat(count("mentor_request", reviewRequest(workspace, review, event, null, "TEAM", team)))
+        assertThat(count("mentor_request", reviewRequest(workspace, review, event, null, "BOARD", board)))
                 .isOne();
     }
 
@@ -200,96 +201,29 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 "sfk_mentor_request_review");
     }
 
-    /** A member's question in a team thread is a message request. It keeps the member and names the thread's review. */
-    @Test
-    void shouldKeepTheMemberAndTheReviewOnATeamQuestion() {
-        long workspace = workspace();
-        Question question = teamQuestion(workspace, team(workspace), review(workspace));
-        UUID personal = messageRequest(workspace);
-        UUID personalSource =
-                owner.queryForObject("SELECT source_id FROM mentor_request WHERE id = ?", UUID.class, personal);
-
-        refused(
-                () -> owner.update("UPDATE mentor_request SET account_id = NULL WHERE id = ?", question.request()),
-                "ck_mentor_request_kind_shape");
-        refused(
-                () -> owner.update("UPDATE mentor_request SET review_id = NULL WHERE id = ?", question.request()),
-                "ck_mentor_request_kind_shape");
-        refused(
-                () -> owner.update("UPDATE mentor_source SET review_id = NULL WHERE id = ?", question.source()),
-                "ck_mentor_source_review");
-        refused(
-                () -> owner.update("UPDATE mentor_request SET review_id = ? WHERE id = ?", review(workspace), personal),
-                "ck_mentor_request_kind_shape");
-        refused(
-                () -> owner.update(
-                        "UPDATE mentor_source SET review_id = ? WHERE id = ?", review(workspace), personalSource),
-                "ck_mentor_source_review");
-        refused(
-                () -> owner.update(
-                        "UPDATE mentor_source SET review_id = ? WHERE id = ?", review(workspace()), question.source()),
-                "sfk_mentor_source_review");
-    }
-
-    /** Members ask any number of questions about one review, beside the review's own request. */
-    @Test
-    void shouldLetSeveralQuestionsNameOneReview() {
-        long workspace = workspace();
-        UUID team = team(workspace);
-        UUID review = review(workspace);
-        reviewRequest(
-                workspace, review, event(workspace, review, null, "TEAM", team, "PENDING", null), null, "TEAM", team);
-
-        teamQuestion(workspace, team, review);
-        teamQuestion(workspace, team, review);
-
-        assertThat(owner.queryForObject(
-                        "SELECT count(*) FROM mentor_request WHERE review_id = ?", Integer.class, review))
-                .isEqualTo(3);
-    }
-
-    /** No row that names an asker outlives the review that the question was about. */
-    @Test
-    void shouldEraseAQuestionAndItsSourceWithTheReview() {
-        long workspace = workspace();
-        UUID team = team(workspace);
-        UUID review = review(workspace);
-        Question question = teamQuestion(workspace, team, review);
-        UUID attempt = attempt(question.request(), member, "TEAM", team, workspace, 1);
-        Question kept = teamQuestion(workspace, team, review(workspace));
-
-        owner.update("DELETE FROM review WHERE id = ?", review);
-
-        assertThat(count("mentor_source", question.source())).isZero();
-        assertThat(count("mentor_request", question.request())).isZero();
-        assertThat(count("mentor_attempt", attempt)).isZero();
-        assertThat(count("mentor_source", kept.source())).isOne();
-        assertThat(count("mentor_request", kept.request())).isOne();
-    }
-
     /**
      * A review's purge or retention removes the request and its attempts for either owner. The event that opened the
      * request names it, and goes in the same delete.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"PERSONAL", "TEAM"})
+    @ValueSource(strings = {"PERSONAL", "BOARD"})
     void shouldEraseAReviewsRequestWithTheReview(String ownerKind) {
         long workspace = workspace();
-        @Nullable UUID team = ownerKind.equals("TEAM") ? team(workspace) : null;
-        @Nullable Long account = team == null ? member : null;
+        @Nullable Long board = ownerKind.equals("BOARD") ? BoardRows.board(workspace) : null;
+        @Nullable Long account = board == null ? member : null;
         UUID review = review(workspace);
         UUID kept = review(workspace);
-        UUID opened = event(workspace, review, account, ownerKind, team, "PENDING", null);
-        UUID request = reviewRequest(workspace, review, opened, account, ownerKind, team);
+        UUID opened = event(workspace, review, account, ownerKind, board, "PENDING", null);
+        UUID request = reviewRequest(workspace, review, opened, account, ownerKind, board);
         owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, opened);
         UUID keptRequest = reviewRequest(
                 workspace,
                 kept,
-                event(workspace, kept, account, ownerKind, team, "PENDING", null),
+                event(workspace, kept, account, ownerKind, board, "PENDING", null),
                 account,
                 ownerKind,
-                team);
-        UUID attempt = attempt(request, account, ownerKind, team, team == null ? null : workspace, 1);
+                board);
+        UUID attempt = attempt(request, account, ownerKind, board, board == null ? null : workspace, 1);
 
         owner.update("DELETE FROM review WHERE id = ?", review);
 
@@ -311,14 +245,14 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
             UUID review,
             @Nullable Long account,
             String ownerKind,
-            @Nullable UUID team,
+            @Nullable Long board,
             String disposition,
             @Nullable UUID request) {
         UUID event = UUID.randomUUID();
         owner.update(
                 """
                 INSERT INTO mentor_event(id, account_id, kind, disposition, request_id, workspace_id, review_id,
-                    job_id, admission_digest, occurred_at, received_at, owner_kind, team_id)
+                    job_id, admission_digest, occurred_at, received_at, owner_kind, board_id)
                 VALUES (?, ?, 'REVIEW_SEALED', ?, ?, ?, ?, ?, ?, now(), now(), ?, ?)
                 """,
                 event,
@@ -330,41 +264,19 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(),
                 DIGEST,
                 ownerKind,
-                team);
+                board);
         return event;
     }
 
     private UUID reviewRequest(
-            long workspace, UUID review, UUID event, @Nullable Long account, String ownerKind, @Nullable UUID team) {
+            long workspace, UUID review, UUID event, @Nullable Long account, String ownerKind, @Nullable Long board) {
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind, team_id)
+                    opened_at, deadline, owner_kind, board_id)
                 VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', ?, ?)
-                """, request, account, event, review, workspace, ownerKind, team);
+                """, request, account, event, review, workspace, ownerKind, board);
         return request;
-    }
-
-    private record Question(UUID source, UUID request) {}
-
-    /** A question that the member asked in the team's thread about the review. */
-    private Question teamQuestion(long workspace, UUID team, UUID review) {
-        UUID source = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer,
-                    revision, state, transport, owner_kind, team_id, review_id)
-                VALUES (?, ?, ?, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?, ?)
-                """, source, member, workspace, source.toString(), team, review);
-        UUID request = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, team_id, workspace_id, review_id)
-                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour', '1',
-                    'app-message:1', 0, 'TEAM', ?, ?, ?)
-                """, request, member, source, team, workspace, review);
-        return new Question(source, request);
     }
 
     private UUID messageRequest(long workspace) {
@@ -389,15 +301,15 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
             UUID request,
             @Nullable Long account,
             String ownerKind,
-            @Nullable UUID team,
+            @Nullable Long board,
             @Nullable Long workspace,
             int version) {
         UUID attempt = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, team_id, workspace_id)
+                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
                 VALUES (?, ?, ?, ?, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), ?, ?, ?)
-                """, attempt, account, request, version, ownerKind, team, workspace);
+                """, attempt, account, request, version, ownerKind, board, workspace);
         return attempt;
     }
 
@@ -419,15 +331,6 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-review-" + UUID.randomUUID()))
                 .getId());
-    }
-
-    private UUID team(long workspace) {
-        UUID team = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Team', now())",
-                team,
-                workspace);
-        return team;
     }
 
     private int count(String table, UUID id) {

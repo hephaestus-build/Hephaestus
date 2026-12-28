@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import jakarta.persistence.LockModeType;
@@ -31,10 +31,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query(value = """
         SELECT q.id FROM review q
         WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId
-          AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND\s""" + TeamAudience.REVIEW_Q + """
+          AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND\s""" + BoardAudience.REVIEW_Q + """
             )
             OR EXISTS (SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
-              AND r.item_id=:itemId AND r.person_account_id=:account AND\s""" + TeamAudience.RESULT + """
+              AND r.item_id=:itemId AND r.person_account_id=:account AND\s""" + BoardAudience.RESULT + """
             ))
         ORDER BY q.created_at DESC,q.id DESC LIMIT 1
         """, nativeQuery = true)
@@ -46,7 +46,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** Whether the developer has a result in (after, through] that today's readers show. */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId
-          AND r.recorded_at>:after AND r.recorded_at<=:through AND\s""" + TeamAudience.RESULT + ")", nativeQuery = true)
+          AND r.recorded_at>:after AND r.recorded_at<=:through AND\s""" + BoardAudience.RESULT + ")", nativeQuery = true)
     boolean existsShownOfDeveloperBetween(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
@@ -115,7 +115,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /** The developer's newest result that today's routes show. */
     @Query(value = """
-        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId AND\s""" + TeamAudience.RESULT + """
+        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId AND\s""" + BoardAudience.RESULT + """
         ORDER BY r.recorded_at DESC, r.id DESC LIMIT 1
         """, nativeQuery = true)
     Optional<Result> findLatestShownOfDeveloper(
@@ -123,28 +123,20 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     Optional<Result> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /** A result by id, as today's routes show it: a team review's result reads as unknown. */
+    /** A result by id, as today's routes show it: a board review's result reads as unknown. */
     @Query(value = """
-        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.RESULT, nativeQuery = true)
+        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + BoardAudience.RESULT, nativeQuery = true)
     Optional<Result> findShown(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** A finding visible in Practice reviews. With no teams, only operational results qualify. */
+    /** A finding visible in Practice reviews. Only operational results qualify. */
     @Query(value = """
-        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.STAFF_RESULT, nativeQuery = true)
-    Optional<Result> findForStaff(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + BoardAudience.STAFF_RESULT, nativeQuery = true)
+    Optional<Result> findForStaff(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     /** The ids among {@code ids} that {@link #findForStaff} finds. */
     @Query(value = """
-        SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND\s""" + TeamAudience.STAFF_RESULT, nativeQuery = true)
-    List<UUID> findIdsForStaff(
-            @Param("workspaceId") long workspaceId,
-            @Param("ids") UUID[] ids,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+        SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND\s""" + BoardAudience.STAFF_RESULT, nativeQuery = true)
+    List<UUID> findIdsForStaff(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 
@@ -158,39 +150,26 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /** The item's results that {@link #findForStaff} finds, newest first. */
     @Query(value = """
-        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND\s""" + TeamAudience.STAFF_RESULT + """
+        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND\s""" + BoardAudience.STAFF_RESULT + """
          ORDER BY r.recorded_at DESC, r.id DESC
         """, nativeQuery = true)
-    List<Result> findOfItemForStaff(
-            @Param("workspaceId") long workspaceId,
-            @Param("itemId") long itemId,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+    List<Result> findOfItemForStaff(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     List<Result> findByWorkspaceIdAndItemIdAndEndedAtIsNull(long workspaceId, long itemId);
 
-    /**
-     * The current results without a person of {@code itemIds} that {@code reviewId} may show beside its own: those of
-     * its own lineage, of a review with the same team, or of a review without a team when it has none.
-     */
+    /** The current results without a person of {@code itemIds}: none of a board review. */
     @Query(value = """
         SELECT r.* FROM result r
-        JOIN review source ON source.id=r.review_id AND source.workspace_id=r.workspace_id
-        JOIN review reader ON reader.id=:reviewId AND reader.workspace_id=r.workspace_id
         WHERE r.workspace_id=:workspaceId AND r.item_id IN (:itemIds) AND r.ended_at IS NULL
-          AND r.person_account_id IS NULL AND source.audience_team_id IS NOT DISTINCT FROM reader.audience_team_id
-          AND r.lineage_setup_id IS NOT DISTINCT FROM reader.lineage_setup_id
-        """, nativeQuery = true)
-    List<Result> findCurrentWithoutPersonFor(
-            @Param("workspaceId") long workspaceId,
-            @Param("itemIds") Collection<Long> itemIds,
-            @Param("reviewId") UUID reviewId);
+          AND r.person_account_id IS NULL AND\s""" + BoardAudience.RESULT, nativeQuery = true)
+    List<Result> findCurrentWithoutPerson(
+            @Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
 
     List<Result> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
-    /** The results of {@code ids} that today's readers show: none of a team review. */
+    /** The results of {@code ids} that today's readers show: none of a board review. */
     @Query(value = """
-        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) AND\s""" + TeamAudience.RESULT, nativeQuery = true)
+        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) AND\s""" + BoardAudience.RESULT, nativeQuery = true)
     List<Result> findShownIn(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** The results that a feedback rests on. */
@@ -201,7 +180,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     List<Result> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /**
-     * The later results that can close feedback on these practices: live, of the no-setup lineage, not migrated
+     * The later results that can close feedback on these practices: live, not migrated
      * history, and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other result, and checking one
      * reads the work behind it, so the query leaves them out.
      */
@@ -211,7 +190,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.* FROM result r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
         WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
            AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
-           AND r.ended_at IS NULL AND r.lineage_setup_id IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + TeamAudience.REVIEW_V + """
+           AND r.ended_at IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + BoardAudience.REVIEW_V + """
            AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED
                     + " ORDER BY r.recorded_at, r.id",
             nativeQuery = true)
@@ -222,31 +201,26 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("from") Instant from,
             @Param("to") Instant to);
 
-    /**
-     * The results that {@code reviewId} recorded and linked to {@code teamId}, with no person, when the team mentor
-     * produces that review. A scan and a trial never qualify.
-     */
+    /** The results of a board review whose feedback the mentor writes. */
     @Query(value = """
-        SELECT r.* FROM team_result t
-          JOIN result r ON r.id = t.result_id AND r.workspace_id = t.workspace_id
+        SELECT r.* FROM result r
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
-        WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND r.review_id = :reviewId
-          AND r.person_account_id IS NULL
-          AND v.feedback_producer = 'TEAM' AND v.kind = 'ITEM'
+        WHERE r.workspace_id = :workspaceId AND r.item_id = :itemId AND r.review_id = :reviewId
+          AND r.person_account_id IS NULL AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
-    List<Result> findOfTeamReview(
-            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
+    List<Result> findOfBoardReview(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
     /**
      * The results that {@code reviewId} recorded for {@code accountId}, when the person's mentor produces that review. A
-     * scan, a trial and a team review never qualify: a person's practice page never shows a team's content.
+     * scan, a trial and a board review never qualify.
      */
     @Query(value = """
         SELECT r.* FROM result r
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.person_account_id = :accountId
-          AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND\s""" + TeamAudience.RESULT + """
+          AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND\s""" + BoardAudience.RESULT + """
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<Result> findOfOwnerReview(
@@ -258,50 +232,29 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             + " AND m.result_id = r.id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)";
 
     /**
-     * The results among {@code ids} that a team review of {@code teamId} recorded on version {@code versionId} and
-     * linked to the team, with no person or active incorrect mark. A rebuilt context must leave out observations
-     * that the handoff would refuse again. A scan and a trial never qualify. The caller checks the reviewed item.
+     * The latest review of the board whose feedback the mentor writes and that sealed before {@code reviewId}. A review
+     * without such feedback in between is skipped.
      */
     @Query(value = """
-        SELECT r.* FROM team_result t
-          JOIN result r ON r.id = t.result_id AND r.workspace_id = t.workspace_id
-          JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
-        WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND r.id IN (:ids)
-          AND r.item_version = :versionId AND r.person_account_id IS NULL
-          AND v.audience = 'TEAM' AND v.audience_team_id = :teamId AND v.kind = 'ITEM'
-          AND NOT (""" + MARKED_INCORRECT + ") ORDER BY r.recorded_at, r.id", nativeQuery = true)
-    List<Result> findOfTeamVersion(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("versionId") String versionId,
-            @Param("ids") Collection<UUID> ids);
-
-    /**
-     * The latest review of the same item that the team mentor produced for {@code teamId} and that sealed before
-     * {@code reviewId}. A scan and a trial in between are skipped.
-     */
-    @Query(value = """
-        SELECT p.id AS id, p.sealed_at AS sealedAt FROM review c
-          JOIN review p ON p.workspace_id = c.workspace_id AND p.item_id = c.item_id AND p.id <> c.id
-        WHERE c.workspace_id = :workspaceId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
-          AND p.audience = 'TEAM' AND p.audience_team_id = :teamId
-          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM'
-          AND p.sealed_at < c.sealed_at
-        ORDER BY p.sealed_at DESC, p.id DESC
+        SELECT v.id AS id, v.sealed_at AS sealedAt FROM review c
+          JOIN review v ON v.workspace_id = c.workspace_id AND v.item_id = c.item_id AND v.id <> c.id
+        WHERE c.workspace_id = :workspaceId AND c.item_id = :itemId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
+          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
+          AND v.sealed_at < c.sealed_at
+        ORDER BY v.sealed_at DESC, v.id DESC
         LIMIT 1
         """, nativeQuery = true)
-    Optional<SealedReview> findPreviousTeamReview(
-            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
+    Optional<SealedReview> findPreviousBoardReview(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
-    /** When the team mentor's review of {@code teamId} sealed; empty for another review or one not yet sealed. */
+    /** When the board review sealed; empty when it did not, or when the mentor writes no feedback for it. */
     @Query(value = """
-        SELECT r.sealed_at FROM review r
-        WHERE r.workspace_id = :workspaceId AND r.id = :reviewId AND r.sealed_at IS NOT NULL
-          AND r.audience = 'TEAM' AND r.audience_team_id = :teamId
-          AND r.feedback_producer = 'TEAM' AND r.kind = 'ITEM'
+        SELECT v.sealed_at FROM review v
+        WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId AND v.id = :reviewId AND v.sealed_at IS NOT NULL
+          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
         """, nativeQuery = true)
-    Optional<Instant> findTeamReviewSeal(
-            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
+    Optional<Instant> findBoardReviewSeal(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
     interface SealedReview {
         UUID getId();
@@ -382,20 +335,15 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     List<UUID> lockOfItemInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
-    /** Share-locks the team's results, and those of the problems, in id order, until the transaction ends. */
+    /** Share-locks the results, and those of the problems, in id order, until the transaction ends. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND (r.id=ANY(CAST(:ids AS uuid[]))"
                     + " OR r.id IN (SELECT p.result_id FROM problem p WHERE p.workspace_id=:workspaceId"
                     + " AND p.id=ANY(CAST(:problemIds AS uuid[]))))"
-                    + " AND EXISTS (SELECT 1 FROM team_result l WHERE l.result_id=r.id"
-                    + " AND l.workspace_id=:workspaceId AND l.team_id=:teamId)"
                     + " ORDER BY r.id FOR SHARE",
             nativeQuery = true)
-    List<UUID> shareOfTeamInIdOrder(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("ids") UUID[] ids,
-            @Param("problemIds") UUID[] problemIds);
+    List<UUID> shareWithProblemsInIdOrder(
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("problemIds") UUID[] problemIds);
 
     /** The results among {@code ids} that no feedback cites, read after the caller locked them. */
     @Query(
@@ -405,20 +353,18 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     List<UUID> withoutFeedbackBasis(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** The open result of the pair in {@code lineageSetupId}'s lineage: each lineage holds its own current claim. */
+    /** The open result of the pair. */
     @Query("""
         SELECT r FROM Result r
         WHERE r.workspaceId = :workspaceId AND r.practiceId = :practiceId
           AND r.itemId = :itemId AND r.endedAt IS NULL
           AND (r.developerId = :developerId OR (r.developerId IS NULL AND :developerId IS NULL))
-          AND (r.lineageSetupId = :lineageSetupId OR (r.lineageSetupId IS NULL AND :lineageSetupId IS NULL))
         """)
     Optional<Result> findCurrentClaim(
             @Param("workspaceId") long workspaceId,
             @Param("practiceId") long practiceId,
             @Param("itemId") long itemId,
-            @Param("developerId") @Nullable Long developerId,
-            @Param("lineageSetupId") @Nullable UUID lineageSetupId);
+            @Param("developerId") @Nullable Long developerId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -436,10 +382,9 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /**
      * The earlier results that result {@code :resultId} can compare its problems with: of the same practice, item,
-     * developer and lineage, and of a version that expects the same ({@code alikeVersionIds}, from {@code MeaningKeys}).
+     * and developer, and of a version that expects the same ({@code alikeVersionIds}, from {@code MeaningKeys}).
      * It needs no currentness: a push ends the earlier claim, and the comparison is about that version. A result that a
-     * newer one outranked was never the previous decision, and a result with an active incorrect mark is no basis. A
-     * comparison never crosses a team boundary, as reuse does not (ADR 0167 decision 3).
+     * newer one outranked was never the previous decision, and a result with an active incorrect mark is no basis.
      */
     String EARLIER_COMPARABLE = """
         SELECT r.* FROM result r
@@ -453,9 +398,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         WHERE r.workspace_id = :workspaceId AND r.practice_id = n.practice_id AND r.item_id = n.item_id
           AND r.practice_version_id IN (:alikeVersionIds) AND r.id <> n.id
           AND r.person_account_id IS NOT DISTINCT FROM n.person_account_id
-          AND r.lineage_setup_id IS NOT DISTINCT FROM n.lineage_setup_id
           AND prior_review.kind = 'ITEM'
-          AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
           AND r.end_reason IS DISTINCT FROM 'OUTRANKED'
           AND (prior_review.ordered_at < requested_review.ordered_at
             OR (prior_review.ordered_at = requested_review.ordered_at AND r.recorded_at < n.recorded_at))
@@ -498,8 +441,6 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         JOIN review requested_review ON requested_review.id=:reviewId AND requested_review.workspace_id=r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.practice_id = :practiceId AND r.item_id = :itemId
           AND r.practice_version_id IN (:alikeVersionIds)
-          AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
-          AND r.lineage_setup_id IS NOT DISTINCT FROM requested_review.lineage_setup_id
           AND ((prior_review.kind='ITEM' AND requested_review.kind='ITEM'
               AND prior_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION'
               AND requested_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION')

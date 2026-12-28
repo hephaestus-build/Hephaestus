@@ -1,15 +1,7 @@
 import { keepFocus } from "@ui-sdk/core";
 import { createInputController, type InputController } from "@ui-sdk/core/input";
-import { ArrowUpIcon, LockIcon, SquareIcon, UsersIcon } from "lucide-react";
-import {
-	type ReactNode,
-	type SubmitEvent,
-	use,
-	useId,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { ArrowUpIcon, SquareIcon } from "lucide-react";
+import { type ReactNode, type SubmitEvent, use, useLayoutEffect, useRef, useState } from "react";
 
 import { useDraft, writeDraft } from "@/areas/mentor/lib/composer-drafts";
 import {
@@ -26,34 +18,8 @@ import { hasText } from "@/lib/text";
 
 import { ComposerDescription } from "./composer-description";
 
-/**
- * Who reads what is sent from this composer. It is fixed for the composer: a draft never moves to another audience,
- * because each audience has its own composer and its own draft.
- */
-export type ComposerAudience = { kind: "PRIVATE" } | { kind: "TEAM"; teamName: string };
-
 function hasFinePointer() {
 	return window.matchMedia("(pointer: fine)").matches;
-}
-
-function AudienceLabel({ audience, id }: { audience: ComposerAudience; id: string }) {
-	const Icon = audience.kind === "PRIVATE" ? LockIcon : UsersIcon;
-	// The icon keeps its size while a long team name shortens.
-	return (
-		<span
-			id={id}
-			className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground"
-		>
-			<Icon aria-hidden className="size-3.5 shrink-0" />
-			{audience.kind === "PRIVATE" ? (
-				"Only you"
-			) : (
-				<span className="truncate">
-					Team <bdi>{audience.teamName}</bdi>
-				</span>
-			)}
-		</span>
-	);
 }
 
 export interface ConversationComposerProps {
@@ -76,8 +42,6 @@ export interface ConversationComposerProps {
 	focusRequest?: number;
 	/** Keeps unsent text under this key, such as one per thread, so returning to it restores the draft. */
 	draftKey?: string;
-	/** Who reads what is sent, shown beside the controls for as long as the composer shows. */
-	audience?: ComposerAudience;
 }
 
 /**
@@ -89,11 +53,7 @@ export interface ConversationComposerProps {
  * shortens before it leaves the row.
  */
 export function ConversationComposer(props: ConversationComposerProps) {
-	const { draftKey, audience } = props;
-	const audienceKey =
-		audience?.kind === "TEAM" ? `TEAM:${audience.teamName}` : (audience?.kind ?? "");
-	// An unkeyed draft is local to this field, and must be cleared if the audience changes.
-	return <ComposerForm key={`${draftKey ?? ""}\u0000${audienceKey}`} {...props} />;
+	return <ComposerForm key={props.draftKey} {...props} />;
 }
 
 function ComposerForm({
@@ -106,9 +66,7 @@ function ComposerForm({
 	controller,
 	focusRequest,
 	draftKey,
-	audience,
 }: ConversationComposerProps) {
-	const audienceId = useId();
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const [ownController] = useState(createInputController);
 	const field = controller ?? ownController;
@@ -161,11 +119,7 @@ function ComposerForm({
 					ref={textareaRef}
 					controller={field}
 					aria-label={label}
-					aria-describedby={
-						[audience === undefined ? undefined : audienceId, describedBy]
-							.filter((id) => id !== undefined)
-							.join(" ") || undefined
-					}
+					aria-describedby={describedBy}
 					className="max-h-48 min-h-0"
 					placeholder={placeholder}
 					value={input}
@@ -178,7 +132,6 @@ function ComposerForm({
 					data-autofocus={focusOnMount ? "" : undefined}
 				/>
 				<InputGroupAddon align="block-end" className="flex-wrap">
-					{audience !== undefined && <AudienceLabel audience={audience} id={audienceId} />}
 					{rendersContent(context) && <div className="flex min-w-0 *:min-w-0">{context}</div>}
 					<div className="ml-auto flex items-center gap-1">
 						{stop && (

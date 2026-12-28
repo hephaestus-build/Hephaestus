@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import java.time.Instant;
 import java.util.Collection;
@@ -20,14 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
-    /** The developer's open Not met results of the practice, of the no-setup lineage: each piece of work once. */
+    /** The developer's open Not met results of the practice, each piece of work once. */
     @Query("""
         SELECT r FROM Result r
         WHERE r.workspaceId = :workspaceId AND r.developerId = :developerId
-          AND r.practiceId = :practiceId AND r.endedAt IS NULL AND r.lineageSetupId IS NULL
+          AND r.practiceId = :practiceId AND r.endedAt IS NULL
           AND r.outcome = de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome.NOT_MET
           AND r.evidenceVersion =\s""" + EvidenceVersion.CAPTURED + """
-          AND r.recordedAt > :since AND\s""" + TeamAudience.JPQL_RESULT + """
+          AND r.recordedAt > :since AND\s""" + BoardAudience.JPQL_RESULT + """
           AND NOT EXISTS (SELECT m.id FROM ResultMark m WHERE m.resultId = r.id
               AND m.workspaceId = r.workspaceId AND m.kind = :incorrect AND m.removedAt IS NULL)
         ORDER BY r.recordedAt DESC, r.id DESC
@@ -58,7 +58,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     /**
      * {@code :filter} is what {@link FeedbackListReadQuery} makes of a {@link FeedbackQueryFilter}. The filter by
      * practice sees only the sources that staff may read: a staff role grants no access to personal results (ADR 0125,
-     * amendment of 6 December, item 5). A team's source is of the team whose feedback this reader may read.
+     * amendment of 6 December, item 5).
      */
     String FILTERED = LOCATED + """
         , requested AS (SELECT CAST(:filter AS jsonb) AS q), filtered AS (
@@ -77,7 +77,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             AND (q->>'to' IS NULL OR f.created_at<CAST(q->>'to' AS timestamptz))
             AND (q->>'practiceIds' IS NULL OR EXISTS (
               SELECT 1 FROM text_source b WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
-                AND q->'practiceIds' @> to_jsonb(b.practice_id) AND b.review_audience IN ('OPERATIONAL','TEAM')
+                AND q->'practiceIds' @> to_jsonb(b.practice_id) AND b.review_audience = 'OPERATIONAL'
             ))
         )
         """;
@@ -138,16 +138,11 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
           CASE WHEN q->>'sort'='OLDEST' THEN f.id END ASC,
           f.created_at DESC,f.id DESC
         """, nativeQuery = true)
-    List<Feedback> page(
-            @Param("workspaceId") long workspaceId,
-            @Param("filter") String filter,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews,
-            Pageable pageable);
+    List<Feedback> page(@Param("workspaceId") long workspaceId, @Param("filter") String filter, Pageable pageable);
 
     /** How many rows {@link #page} selects. Each row has one location, so the counts by location add up to them all. */
-    default long countMatching(long workspaceId, String filter, String readableTeams, String endedReviews) {
-        return counts(workspaceId, filter, true, readableTeams, endedReviews).stream()
+    default long countMatching(long workspaceId, String filter) {
+        return counts(workspaceId, filter, true).stream()
                 .mapToLong(CountRow::getCount)
                 .sum();
     }
@@ -161,9 +156,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     List<CountRow> counts(
             @Param("workspaceId") long workspaceId,
             @Param("filter") String filter,
-            @Param("byLocation") boolean byLocation,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+            @Param("byLocation") boolean byLocation);
 
     interface CountRow {
         String getReason();
@@ -196,11 +189,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     }
 
     @Query(value = LOCATED + "SELECT id,location FROM located WHERE id IN (:ids)", nativeQuery = true)
-    List<LocationRow> locations(
-            @Param("workspaceId") long workspaceId,
-            @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+    List<LocationRow> locations(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     interface LocationRow {
         UUID getId();

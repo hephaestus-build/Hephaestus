@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -31,13 +30,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
     String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
 
-    String SUBMITTED_TEAM_REVIEWS_WITH_RESULTS = """
-        SELECT q.id AS "id", q.item_id AS "itemId", q.item_version AS "itemVersion" FROM review q
-        WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.version_kind = 'SUBMITTED_VERSION'
-          AND q.audience_team_id = ANY(CAST(:teamIds AS uuid[]))
-          AND EXISTS (SELECT 1 FROM result r WHERE r.workspace_id = q.workspace_id AND r.review_id = q.id)
-        """;
-
     /** With a later review, only an earlier review whose queued feedback that personal review can replace. */
     @Query(value = """
         SELECT r.* FROM review r
@@ -48,20 +40,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
               AND (r.ordered_at, r.created_at, r.id) < (later.ordered_at, later.created_at, later.id)))
         """, nativeQuery = true)
     Optional<Review> findBefore(long workspaceId, UUID reviewId, @Nullable UUID laterReview);
-
-    /** The submitted versions whose results can appear on the reader's shared routes. */
-    @Query(value = SUBMITTED_TEAM_REVIEWS_WITH_RESULTS, nativeQuery = true)
-    List<SubmittedReviewRow> findSubmittedTeamReviewsWithResults(long workspaceId, String teamIds);
-
-    /** A review of a submitted version as the version check reads it, without loading the review. */
-    interface SubmittedReviewRow {
-        UUID getId();
-
-        long getItemId();
-
-        @Nullable
-        String getItemVersion();
-    }
 
     /** The review's pinned producer, NULL until its first seal chooses one. */
     @Query(
@@ -179,7 +157,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     /**
      * The result counts of item reviews, per review and practice: the results each review recorded, of those that
-     * {@link TeamAudience#STAFF_RESULT} admits.
+     * {@link BoardAudience#STAFF_RESULT} admits.
      */
     @Query(value = """
         SELECT r.review_id AS reviewId,r.practice_id AS practiceId,
@@ -187,15 +165,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           COUNT(*) FILTER(WHERE r.outcome='NOT_MET') AS notMet,
           COUNT(*) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           COUNT(*) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
-        FROM result r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) AND\s""" + TeamAudience.STAFF_RESULT + """
+        FROM result r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) AND\s""" + BoardAudience.STAFF_RESULT + """
          GROUP BY r.review_id,r.practice_id
         """, nativeQuery = true)
-    List<PracticeResultCounts> itemResultCounts(
-            long ws, Collection<UUID> ids, String readableTeams, String endedReviews);
+    List<PracticeResultCounts> itemResultCounts(long ws, Collection<UUID> ids);
 
     /**
      * The result counts of scans, per review and practice: each result a member of the scan retains, once, of those
-     * that {@link TeamAudience#STAFF_RESULT} admits.
+     * that {@link BoardAudience#STAFF_RESULT} admits.
      */
     @Query(value = """
         SELECT m.review_id AS reviewId,r.practice_id AS practiceId,
@@ -204,11 +181,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
         FROM review_item m JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
-        WHERE m.workspace_id=:ws AND m.review_id IN (:ids) AND\s""" + TeamAudience.STAFF_RESULT + """
+        WHERE m.workspace_id=:ws AND m.review_id IN (:ids) AND\s""" + BoardAudience.STAFF_RESULT + """
          GROUP BY m.review_id,r.practice_id
         """, nativeQuery = true)
-    List<PracticeResultCounts> scanResultCounts(
-            long ws, Collection<UUID> ids, String readableTeams, String endedReviews);
+    List<PracticeResultCounts> scanResultCounts(long ws, Collection<UUID> ids);
 
     interface PracticeResultCounts extends ResultCounts {
         UUID getReviewId();
@@ -336,20 +312,19 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     @Query("SELECT new de.tum.cit.aet.hephaestus.reviews.review.ReviewAudienceRow("
-            + "r.itemId, r.kind, r.origin, r.audience, r.audienceTeamId) FROM Review r"
+            + "r.itemId, r.kind, r.origin, r.audience) FROM Review r"
             + " WHERE r.id = :reviewId AND r.workspaceId = :workspaceId")
     Optional<ReviewAudienceRow> findAudienceRow(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /**
-     * The version that the newest earlier closed review read for the practice, of the same item and review setup as
+     * The version that the newest earlier closed review read for the practice, of the same item as
      * {@code reviewId}, a trial aside. Review rows stay when the results of an ended version are deleted, so this names
      * the baseline also then.
      */
     @Query(value = """
         SELECT r.item_version FROM review current
         JOIN review r ON r.workspace_id = current.workspace_id AND r.item_id = current.item_id
-          AND r.setup_id IS NOT DISTINCT FROM current.setup_id
           AND (r.ordered_at, r.created_at, r.id) < (current.ordered_at, current.created_at, current.id)
         JOIN review_practice p ON p.review_id = r.id AND p.workspace_id = r.workspace_id
         WHERE current.workspace_id = :workspaceId AND current.id = :reviewId AND p.practice_id = :practiceId
@@ -363,74 +338,45 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     Optional<Review> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /**
-     * The review's own item, audience and kind, one row for each distinct version that it pins, or one row with no
-     * version. Empty when the workspace holds no such review.
-     */
-    @Query(value = """
-            SELECT DISTINCT v.item_id AS "itemId", v.audience AS audience, v.kind AS kind,
-                p.practice_version_id AS "versionId"
-            FROM review v LEFT JOIN review_practice p ON p.review_id = v.id AND p.workspace_id = v.workspace_id
-                AND p.practice_version_id IS NOT NULL
-            WHERE v.id = :reviewId AND v.workspace_id = :workspaceId
-            """, nativeQuery = true)
-    List<TeamWorkShape> teamWorkShape(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    /** See {@link #teamWorkShape}. */
-    interface TeamWorkShape {
-        long getItemId();
-
-        String getAudience();
-
-        String getKind();
-
-        @Nullable
-        Long getVersionId();
-    }
-
-    /** The request of a private review ({@link PrivateReviews}); empty for any other review. */
+    /** The request of a board review ({@link BoardReviews}); empty for any other review. */
     @Query(
             value = "SELECT v.requested_by_id AS \"requestedById\" FROM review v"
-                    + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND " + PrivateReviews.REVIEW_V,
+                    + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND " + BoardReviews.REVIEW_V,
             nativeQuery = true)
-    Optional<PrivateRequest> findPrivateRequest(
-            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    Optional<BoardRequest> findBoardRequest(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** See {@link #findPrivateRequest}. */
-    interface PrivateRequest {
+    /** See {@link #findBoardRequest}. */
+    interface BoardRequest {
         /** Null once the person's data was removed. */
         @Nullable
         Long getRequestedById();
     }
 
-    /** The private reviews that the account asked for. */
+    /** The board reviews that the account asked for. */
     @WorkspaceAgnostic("A person's export and erasure span workspaces")
     @Query(
-            value = "SELECT v.id FROM review v WHERE v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V,
+            value = "SELECT v.id FROM review v WHERE v.requested_by_id = :accountId AND " + BoardReviews.REVIEW_V,
             nativeQuery = true)
-    List<UUID> findPrivateIdsOf(@Param("accountId") long accountId);
+    List<UUID> findBoardReviewsOf(@Param("accountId") long accountId);
 
-    /** The member's own private review; empty for any other review, as for an unknown one. */
+    /** The review of the board; empty for any other review, as for an unknown one. */
     @Query(
             value = "SELECT v.* FROM review v WHERE v.id = :reviewId AND v.workspace_id = :workspaceId"
-                    + " AND v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V,
+                    + " AND v.item_id = :itemId AND " + BoardReviews.REVIEW_V,
             nativeQuery = true)
-    Optional<Review> findPrivate(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("accountId") long accountId);
+    Optional<Review> findOfBoard(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
-    /** The member's private review of the item that they asked for last. */
+    /** The newest reviews of the board, the newest first. */
     @Query(
-            value = "SELECT v.* FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
-                    + " AND v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V
-                    + " ORDER BY v.created_at DESC, v.id DESC LIMIT 1",
+            value = "SELECT v.* FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId AND "
+                    + BoardReviews.REVIEW_V + " ORDER BY v.created_at DESC, v.id DESC LIMIT :limit",
             nativeQuery = true)
-    Optional<Review> findNewestPrivate(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("accountId") long accountId);
+    List<Review> findNewestOfBoard(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("limit") int limit);
 
     /**
-     * How many of the member's private reviews of the version, made with exactly these practice versions, failed,
+     * How many of the member's board reviews of the version, made with exactly these practice versions, failed,
      * stopped partway or were cancelled: each one lets the member ask again.
      *
      * @param practiceVersions {@code practiceId:versionId} in practice order, joined with commas
@@ -438,7 +384,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(
             value = "SELECT count(*) FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
                     + " AND v.item_version = :version AND v.requested_by_id = :accountId AND "
-                    + PrivateReviews.REVIEW_V + """
+                    + BoardReviews.REVIEW_V + """
                      AND v.status IN ('FAILED', 'PARTIAL', 'CANCELLED')
                      AND CAST(:practiceVersions AS text) = (
                          SELECT string_agg(rp.practice_id || ':' || rp.practice_version_id, ',' ORDER BY rp.practice_id)
@@ -446,7 +392,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
                          WHERE rp.review_id = v.id AND rp.workspace_id = v.workspace_id)
                     """,
             nativeQuery = true)
-    long countRetriablePrivate(
+    long countRetriableOfBoard(
             @Param("workspaceId") long workspaceId,
             @Param("itemId") long itemId,
             @Param("version") String version,
@@ -472,32 +418,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(long workspaceId, long itemId);
 
-    /**
-     * The scans of an item with the same setup and the same team as a review, newest first: the candidates for its
-     * baseline (ADR 0167 decision 6). Both compare null-safe. A setup can serve several teams, and a team review whose
-     * setup was deleted has no setup, so the team is matched on its own.
-     */
-    @Query(value = """
-        SELECT q.* FROM review q
-        WHERE q.workspace_id = :workspaceId AND q.item_id = :itemId AND q.kind = 'SCAN'
-          AND q.setup_id IS NOT DISTINCT FROM CAST(:setupId AS uuid)
-          AND q.audience_team_id IS NOT DISTINCT FROM CAST(:teamId AS uuid)
-        ORDER BY q.ordered_at DESC
-        """, nativeQuery = true)
-    List<Review> findScansOfSetupAndTeam(
-            @Param("workspaceId") long workspaceId,
-            @Param("itemId") long itemId,
-            @Param("setupId") @Nullable UUID setupId,
-            @Param("teamId") @Nullable UUID teamId);
-
-    /** The name of each review setup of {@code setupIds} that still exists. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSetupRefDTO(s.id, s.name)
-          FROM ReviewSetup s
-         WHERE s.workspaceId = :workspaceId AND s.id IN :setupIds
-        """)
-    List<ReviewSetupRefDTO> findSetupRefs(
-            @Param("workspaceId") long workspaceId, @Param("setupIds") Collection<UUID> setupIds);
+    /** The scans of an item, newest first: the candidates for the baseline of a scan (ADR 0167 decision 6). */
+    List<Review> findByWorkspaceIdAndItemIdAndKindOrderByOrderedAtDesc(long workspaceId, long itemId, ReviewKind kind);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
@@ -514,11 +436,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = """
         SELECT q.id FROM review q
         WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')
-          AND NOT (q.kind = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader) AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
-    Set<UUID> findReadableActiveIds(
-            @Param("workspaceId") long workspaceId,
-            @Param("readableTeams") String readableTeams,
-            @Param("reader") long reader);
+          AND NOT (q.kind = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader) AND NOT\s""" + BoardAudience.REVIEW_HIDDEN, nativeQuery = true)
+    Set<UUID> findReadableActiveIds(@Param("workspaceId") long workspaceId, @Param("reader") long reader);
 
     Optional<Review> findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
             long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);

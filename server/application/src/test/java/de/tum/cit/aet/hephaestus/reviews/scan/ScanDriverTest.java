@@ -402,11 +402,11 @@ class ScanDriverTest extends BaseUnitTest {
     void shouldCloseATeamScanThatNoTeamAiRulePermitsBeforeReuseOrBudget() {
         var state = state(3, 0, 0, 0, false);
         givenActive(state);
-        when(budget.refusesTeamWork(state)).thenReturn(true);
+        when(budget.refusesBoardReview(state)).thenReturn(true);
 
         running().tick();
 
-        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.BOARD_REVIEWS_OFF);
         verifyNoInteractions(reuse, queue);
         verify(budget, never()).permits(any(), any());
     }
@@ -416,11 +416,11 @@ class ScanDriverTest extends BaseUnitTest {
     void shouldKeepWhatARefusedTeamScanMeasuredBefore() {
         var state = state(3, 1, 1, 0, false);
         givenActive(state);
-        when(budget.refusesTeamWork(state)).thenReturn(true);
+        when(budget.refusesBoardReview(state)).thenReturn(true);
 
         running().tick();
 
-        assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.BOARD_REVIEWS_OFF);
         verifyNoInteractions(reuse, queue);
     }
 
@@ -428,12 +428,12 @@ class ScanDriverTest extends BaseUnitTest {
     @Test
     void shouldCloseAfterATeamClaimCancelWithoutQueueingTheNextFile() {
         when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
-                        review.id(), 1L, ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
+                        review.id(), 1L, ReviewJobCancellationReason.BOARD_REVIEWS_OFF))
                 .thenReturn(true);
 
         driver.advance(state(3, 0, 0, 0, false));
 
-        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.BOARD_REVIEWS_OFF);
         verifyNoInteractions(budget, queue);
     }
 
@@ -442,12 +442,12 @@ class ScanDriverTest extends BaseUnitTest {
         var state = state(3, 0, 0, 1, false);
         givenActive(state);
         when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
-                        review.id(), 1L, ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
+                        review.id(), 1L, ReviewJobCancellationReason.BOARD_REVIEWS_OFF))
                 .thenReturn(true);
 
         running().tick();
 
-        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.BOARD_REVIEWS_OFF);
         verifyNoInteractions(reuse, queue);
     }
 
@@ -456,22 +456,22 @@ class ScanDriverTest extends BaseUnitTest {
         var state = state(3, 0, 0, 0, false);
         var job = RuntimeReviewTestData.job();
         givenActive(state);
-        when(budget.refusesTeamWork(state)).thenReturn(true);
+        when(budget.refusesBoardReview(state)).thenReturn(true);
         when(jobs.findActiveId(any(), anyLong(), any())).thenReturn(Optional.of(job.getId()));
 
         running().tick();
 
         verify(lifecycle, never()).cancel(1L, job.getId());
-        verify(lifecycle).cancel(1L, job.getId(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+        verify(lifecycle).cancel(1L, job.getId(), ReviewJobCancellationReason.BOARD_REVIEWS_OFF);
         verifyNoInteractions(reuse, queue);
     }
 
     @Test
-    void shouldLeaveTheScanOpenWhenTheTeamRuleFailsDuringBudgetBinding() {
+    void shouldLeaveTheScanOpenWhenTheBoardRuleFailsDuringBudgetBinding() {
         var state = state(3, 0, 0, 0, false);
         givenActive(state);
         when(budget.permits(state, List.of(assignment)))
-                .thenThrow(new ReviewMemberAiPolicy.TeamAiRuleUnreadable(
+                .thenThrow(new ReviewMemberAiPolicy.BoardSwitchUnreadable(
                         new DataAccessResourceFailureException("Rule read failed")));
 
         running().tick();
@@ -484,7 +484,7 @@ class ScanDriverTest extends BaseUnitTest {
     void shouldLeaveTheScanOpenWhenTheTeamAiRuleCannotBeRead() {
         var state = state(3, 0, 0, 0, false);
         givenActive(state);
-        when(budget.refusesTeamWork(state)).thenThrow(new IllegalStateException("The rule cannot be read"));
+        when(budget.refusesBoardReview(state)).thenThrow(new IllegalStateException("The rule cannot be read"));
 
         running().tick();
 
@@ -561,7 +561,7 @@ class ScanDriverTest extends BaseUnitTest {
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
         verify(inventory).record(other.review(), prepared);
         verify(inventory, never()).prepare(review);
-        verify(budget, never()).refusesTeamWork(gone);
+        verify(budget, never()).refusesBoardReview(gone);
         verify(reuse, never()).reuseListed(eq(1L), any(), any());
     }
 

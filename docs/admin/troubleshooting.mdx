@@ -364,17 +364,17 @@ The chart sizes the quota of each tier for the capacity of the servers.
 
 **Check:** The queue depth and the oldest age go down.
 
-## A team review ends without a post because it is too large
+## A board review ends without feedback because it is too large
 
-**Cause:** Each observation of the sealed team review is larger than the mentor's input budget for evidence.
-The mentor then has nothing to rest a post on.
-It posts nothing and makes no claim about the work.
+**Cause:** Each observation of the sealed board review is larger than the mentor's input budget for evidence.
+The mentor then has nothing to rest the feedback on.
+It writes nothing and makes no claim about the work.
 The review records the outcome `TOO_LARGE`.
 The budget is fixed in each release, and no setting changes it.
 
 **Fix:**
 
-1. Read `mentor_review_team_post_total` with `outcome="TOO_LARGE"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
+1. Read `mentor_review_board_post_total` with `outcome="TOO_LARGE"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
 2. Report the count and the release version to the maintainers. Do not send the content of the review.
 
 **Check:** After the release that fixes it, the `TOO_LARGE` count stops increasing.
@@ -385,33 +385,33 @@ The budget is fixed in each release, and no setting changes it.
 A reasoning model can spend the whole limit on its reasoning.
 When an admin set the model's reasoning effort, the mentor first asks the model again with the effort `none`.
 It does not ask again when the effort is **Provider default** or `none`, or when the model uses the Messages API.
-The mentor posts nothing and makes no claim about the work.
+The mentor writes nothing and makes no claim about the work.
 The review records the outcome `OUTPUT_LIMIT`.
 
 **Fix:**
 
-1. Read `mentor_review_team_post_total` with `outcome="OUTPUT_LIMIT"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
+1. Read `mentor_review_board_post_total` with `outcome="OUTPUT_LIMIT"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
 2. In **AI providers**, open the model of the review route.
 3. Raise its **Max output tokens**, or set a lower reasoning effort.
 
 **Check:** New reviews no longer add to the `OUTPUT_LIMIT` count.
 
-## A team review ends without a post because the mentor's replies failed their check
+## A board review ends without feedback because the mentor's replies failed their check
 
-**Cause:** The mentor checks each reply before the team sees it.
+**Cause:** The mentor checks each reply before it stores the feedback for the board.
 A reply that fails the check gets one more call.
-When the second reply fails too, the mentor posts nothing and makes no claim about the work.
-The review records the outcome `ANSWER_INVALID`, and the team sees that the mentor is not mentoring this review.
+When the second reply fails too, the mentor writes nothing and makes no claim about the work.
+The review records the outcome `ANSWER_INVALID`.
 No row keeps the text of a reply.
 
 **Fix:**
 
-1. Find the `mentor.review.team_reply_refused` warning of the review in the server logs, as [Log records](./log-records) describes. `mentor.reply.reasons` names why each reply failed, in call order.
+1. Find the `mentor.review.board_reply_refused` warning of the review in the server logs, as [Log records](./log-records) describes. `mentor.reply.reasons` names why each reply failed, in call order.
 2. For each `MALFORMED` reply, read `mentor.reply.shapes`. It names the field of the reply and the rule that the field breaks.
-3. Read `mentor_review_team_reply_refused_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes, to see whether one reason increases.
+3. Read `mentor_review_board_reply_refused_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes, to see whether one reason increases.
 4. Report the reasons, the shapes, the count and the release version to the maintainers. Do not send the content of the review.
 
-**Check:** The next seal of the team's work gets a post, or the reasons show which check refuses it.
+**Check:** A new review of the board gets feedback, or the reasons show which check refuses it.
 
 ## A practice script stopped without a candidate observation: `it ran out of time`
 

@@ -9,6 +9,6 @@
 	"relaunchButtons": [{ "command": "review", "name": "Review with Hephaestus" }],
 	"networkAccess": {
 		"allowedDomains": ["https://hephaestus.build"],
-		"reasoning": "The plugin connects to your Hephaestus account. When you choose Get feedback, it sends the selection you previewed to your team and reads the team's feedback."
+		"reasoning": "The plugin connects to your Hephaestus account. When you choose Get feedback, it sends the selection you previewed to your workspace and shows the feedback on this board."
 	}
 }

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
@@ -56,11 +55,8 @@ class ResultFactsQueryIntegrationTest extends BaseIntegrationTest {
         var foreign = data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, Instant.now());
 
         assertThat(query.readableByStaff(
-                        own.workspace().getId(),
-                        List.of(personal.getId(), operational.getId(), foreign.getId()),
-                        TeamContent.NONE))
+                        own.workspace().getId(), List.of(personal.getId(), operational.getId(), foreign.getId())))
                 .containsExactly(operational.getId());
-        assertThat(query.readableByStaff(own.workspace().getId(), List.of(), TeamContent.NONE))
-                .isEmpty();
+        assertThat(query.readableByStaff(own.workspace().getId(), List.of())).isEmpty();
     }
 }

@@ -106,11 +106,11 @@ function mount(
 		link: new Control(),
 		signOut: new Control(),
 	};
-	let teamRows: readonly string[] | undefined;
+	let names: readonly string[] | undefined;
 	const { session } = mountSession({
 		...controls,
-		showTeams: (teams) => {
-			teamRows = teams?.map(({ teamName, workspaceName }) => `${teamName} (${workspaceName})`);
+		showWorkspaces: (workspaces) => {
+			names = workspaces?.map(({ name }) => name);
 		},
 	});
 	return {
@@ -121,38 +121,39 @@ function mount(
 		paths,
 		commands,
 		openedPairings,
-		teamRows: () => teamRows,
+		names: () => names,
 	};
 }
 
-const teamList = "/api/host/teams";
+const workspaceList = "/api/host/workspaces";
+const autumn = { slug: "autumn", name: "Autumn", boardReviews: true };
 const refreshPath = "/api/host/session/refresh";
 const logoutPath = "/api/host/session/logout";
 
-await test("the panel lists teams across workspaces and clears the list on sign-out", async (t) => {
-	const { action, paths, teamRows } = mount(t, (path) => {
+await test("the panel lists the workspaces and clears the list on sign-out", async (t) => {
+	const { action, paths, names } = mount(t, (path) => {
 		if (path === refreshPath) {
 			return Response.json(refreshed);
 		}
 		if (path === logoutPath) {
 			return new Response(null, { status: 204 });
 		}
-		assert.equal(path, teamList);
+		assert.equal(path, workspaceList);
 		return Response.json([
-			{ teamId: "team-1", teamName: "Studio", workspaceSlug: "autumn", workspaceName: "Autumn" },
-			{ teamId: "team-2", teamName: "Studio", workspaceSlug: "winter", workspaceName: "Winter" },
+			{ slug: "autumn", name: "Autumn", boardReviews: true },
+			{ slug: "winter", name: "Winter", boardReviews: true },
 		]);
 	});
-	assert.equal(teamRows(), undefined);
+	assert.equal(names(), undefined);
 	await setImmediate();
-	assert.deepEqual(teamRows(), ["Studio (Autumn)", "Studio (Winter)"]);
+	assert.deepEqual(names(), ["Autumn", "Winter"]);
 	action.click();
-	assert.equal(teamRows(), undefined);
+	assert.equal(names(), undefined);
 	await setImmediate();
-	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
+	assert.deepEqual(paths, [refreshPath, workspaceList, logoutPath]);
 });
 
-await test("a refresh in the middle of a session keeps the team list", async (t) => {
+await test("a refresh in the middle of a session keeps the list", async (t) => {
 	let refreshes = 0;
 	let reads = 0;
 	let stored = saved;
@@ -166,7 +167,7 @@ await test("a refresh in the middle of a session keeps the team list", async (t)
 			? { type: "session-loaded", session: stored }
 			: acknowledge(command);
 	};
-	const { session, teamRows, status } = mount(
+	const { session, names, status } = mount(
 		t,
 		(path) => {
 			if (path === refreshPath) {
@@ -177,35 +178,20 @@ await test("a refresh in the middle of a session keeps the team list", async (t)
 					refreshToken: `refresh-${refreshes}`,
 				});
 			}
-			if (path === teamList) {
-				return Response.json([
-					{
-						teamId: "team-1",
-						teamName: "Studio",
-						workspaceSlug: "autumn",
-						workspaceName: "Autumn",
-					},
-				]);
+			if (path === workspaceList) {
+				return Response.json([autumn]);
 			}
 			reads += 1;
-			return reads === 1
-				? new Response(null, { status: 401 })
-				: Response.json({
-						teamId: "team-1",
-						teamName: "Studio",
-						workspaceSlug: "autumn",
-						workspaceName: "Autumn",
-						items: [],
-					});
+			return reads === 1 ? new Response(null, { status: 401 }) : Response.json([]);
 		},
 		advancing,
 	);
 	await setImmediate();
-	assert.deepEqual(teamRows(), ["Studio (Autumn)"]);
-	const answer = await session.getTeam({ teamId: "team-1", workspaceSlug: "autumn" });
+	assert.deepEqual(names(), ["Autumn"]);
+	const answer = await session.listPractices("autumn");
 	assert.equal(answer?.ok, true);
 	assert.equal(refreshes, 2);
-	assert.deepEqual(teamRows(), ["Studio (Autumn)"]);
+	assert.deepEqual(names(), ["Autumn"]);
 	assert.equal(status.textContent, "Connected to Hephaestus");
 });
 
@@ -216,7 +202,7 @@ function notice() {
 			title: "Notice required",
 			status: 428,
 			detail: "Complete the current transparency notice first",
-			instance: teamList,
+			instance: workspaceList,
 			requestId: "request-1",
 		},
 		{ status: 428, headers: { "Content-Type": "application/problem+json" } },
@@ -243,12 +229,12 @@ await test("the notice retries only on Try again and disables it until the check
 	panel.dispatchEvent(new Event("focus"));
 	document.dispatchEvent(new Event("visibilitychange"));
 	await setImmediate();
-	assert.deepEqual(paths, [refreshPath, teamList]);
+	assert.deepEqual(paths, [refreshPath, workspaceList]);
 	action.click();
 	assert.equal(action.disabled, true);
 	action.click();
 	await setImmediate();
-	assert.deepEqual(paths, [refreshPath, teamList, teamList]);
+	assert.deepEqual(paths, [refreshPath, workspaceList, workspaceList]);
 	finish?.(Response.json([]));
 	await setImmediate();
 	assert.equal(action.disabled, false);
@@ -275,7 +261,7 @@ await test("the notice screen can sign out without retrying the check", async (t
 	await setImmediate();
 	assert.equal(status.textContent, "");
 	assert.equal(action.textContent, "Connect to Hephaestus");
-	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
+	assert.deepEqual(paths, [refreshPath, workspaceList, logoutPath]);
 	assert.equal(commands.at(-1)?.type, "session-clear");
 });
 
@@ -293,7 +279,7 @@ await test("a refused call after refresh shows the signed-out screen", async (t)
 		path === refreshPath ? Response.json(refreshed) : new Response(null, { status: 401 }),
 	);
 	await setImmediate();
-	assert.deepEqual(paths, [refreshPath, teamList]);
+	assert.deepEqual(paths, [refreshPath, workspaceList]);
 	assert.equal(status.textContent, "You were signed out. Reconnect to continue.");
 	assert.equal(action.textContent, "Reconnect");
 });
@@ -377,7 +363,7 @@ await test("a dropped load ack times out and Try again restores the panel", asyn
 	action.click();
 	await setImmediate();
 	assert.equal(status.textContent, "Connected to Hephaestus");
-	assert.deepEqual(paths, [refreshPath, teamList]);
+	assert.deepEqual(paths, [refreshPath, workspaceList]);
 });
 
 await test("a missing spent acknowledgment shows Reconnect without sending refresh", async (t) => {
@@ -423,7 +409,7 @@ await test("a stalled logout leaves Signing out and clears the local connection"
 		if (path === refreshPath) {
 			return Response.json(refreshed);
 		}
-		if (path === teamList) {
+		if (path === workspaceList) {
 			return Response.json([]);
 		}
 		// oxlint-disable-next-line promise/avoid-new -- A stalled network request never supplies a response.
@@ -440,50 +426,43 @@ await test("a stalled logout leaves Signing out and clears the local connection"
 	await setImmediate();
 	assert.equal(status.textContent, "");
 	assert.equal(action.textContent, "Connect to Hephaestus");
-	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
+	assert.deepEqual(paths, [refreshPath, workspaceList, logoutPath]);
 	assert.equal(commands.at(-1)?.type, "session-clear");
 });
 
-const studio = {
-	teamId: "team-1",
-	teamName: "Studio",
-	workspaceSlug: "autumn",
-	workspaceName: "Autumn",
-};
-
-await test("a refused sign-out shows the teams again", async (t) => {
-	const { action, status, teamRows } = mount(t, (path) => {
+await test("a refused sign-out shows the workspaces again", async (t) => {
+	const { action, status, names } = mount(t, (path) => {
 		if (path === refreshPath) {
 			return Response.json(refreshed);
 		}
-		return path === teamList ? Response.json([studio]) : new Response(null, { status: 503 });
+		return path === workspaceList ? Response.json([autumn]) : new Response(null, { status: 503 });
 	});
 	await setImmediate();
 	action.click();
-	assert.equal(teamRows(), undefined);
+	assert.equal(names(), undefined);
 	await setImmediate();
-	assert.deepEqual(teamRows(), ["Studio (Autumn)"]);
+	assert.deepEqual(names(), ["Autumn"]);
 	assert.equal(status.textContent, "We could not sign out. Try again.");
 	assert.equal(action.textContent, "Sign out");
 });
 
-await test("a team list that arrives after the connection ended never shows", async (t) => {
+await test("a list that arrives after the connection ended never shows", async (t) => {
 	let stored: typeof saved | undefined = saved;
 	let finish: ((response: Response) => void) | undefined;
-	const { action, paths, session, teamRows } = mount(
+	const { action, paths, session, names } = mount(
 		t,
 		async (path) => {
 			if (path === refreshPath) {
 				return Response.json(refreshed);
 			}
-			if (path === teamList && finish === undefined) {
+			if (path === workspaceList && finish === undefined) {
 				// oxlint-disable-next-line promise/avoid-new -- Hold the first list until the connection ended.
 				return new Promise<Response>((resolve) => {
 					finish = resolve;
 				});
 			}
-			return path === teamList
-				? Response.json([{ ...studio, teamName: "Workshop" }])
+			return path === workspaceList
+				? Response.json([{ ...autumn, name: "Workshop" }])
 				: new Response(null, { status: 500 });
 		},
 		(command) => {
@@ -496,15 +475,15 @@ await test("a team list that arrives after the connection ended never shows", as
 		},
 	);
 	await setImmediate();
-	assert.deepEqual(paths, [refreshPath, teamList]);
+	assert.deepEqual(paths, [refreshPath, workspaceList]);
 	// Another panel paired another account, which this panel finds at its next call.
 	stored = { ...saved, pairingId: "20e2a861-3c36-46e6-957f-5b2745342543" };
-	assert.equal(await session.getTeam(studio), undefined);
+	assert.equal(await session.listPractices("autumn"), undefined);
 	assert.equal(action.textContent, "Reconnect");
 	action.click();
 	await setImmediate();
-	assert.deepEqual(teamRows(), ["Workshop (Autumn)"]);
-	finish?.(Response.json([studio]));
+	assert.deepEqual(names(), ["Workshop"]);
+	finish?.(Response.json([autumn]));
 	await setImmediate();
-	assert.deepEqual(teamRows(), ["Workshop (Autumn)"]);
+	assert.deepEqual(names(), ["Workshop"]);
 });

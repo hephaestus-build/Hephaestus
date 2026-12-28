@@ -1,9 +1,7 @@
 import type { ShowResult } from "./messages.ts";
 import type { PreviewRow } from "./preview.ts";
-import type { Choice, Line, ReviewView } from "./review-flow.ts";
+import type { Choice, Line, ReviewCard, ReviewView } from "./review-flow.ts";
 
-// Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
-// The open codes belong to separate vocabularies. A new severity can share an outcome's name.
 /** What the panel says about the relaunch button on the reviewed item. */
 export const relaunchText = {
 	added:
@@ -14,6 +12,8 @@ export const relaunchText = {
 		"Select one section, frame or table that has the review button, then remove it.",
 } as const;
 
+// Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
+// The open codes belong to separate vocabularies. A new severity can share an outcome's name.
 export const badgeTones = {
 	outcome: new Map([
 		["MET", "success"],
@@ -116,35 +116,41 @@ const showStatus = {
 	failed: "Could not show the cited elements. Try again.",
 };
 
+interface ReviewActions {
+	show: (nodes: string[], report: ReportShow) => void;
+	/** The member opened or closed an earlier review. */
+	showReview: (reviewId: string, open: boolean) => void;
+	choosePractice: (value: string, checked: boolean) => void;
+}
+
 /**
- * Draws the flow's view. A part that did not change is not touched, so a refresh of the review keeps focus, an open
+ * Draws the flow's view. A part that did not change is not touched, so a refresh of the reviews keeps focus, an open
  * list and the reading position where they were.
  */
-export function reviewRenderer(
-	root: Document,
-	show: (nodes: string[], report: ReportShow) => void,
-) {
+export function reviewRenderer(root: Document, actions: ReviewActions) {
 	// A live iframe has its own element constructors. DOMParser documents use the caller's.
 	const dom = root.defaultView ?? window;
 	const controls = {
 		section: byId("review", dom.HTMLElement, root),
-		noTeams: byId("review-no-teams", dom.HTMLParagraphElement, root),
+		noWorkspaces: byId("review-no-workspaces", dom.HTMLParagraphElement, root),
 		form: byId("review-form", dom.HTMLElement, root),
-		team: byId("review-team", dom.HTMLSelectElement, root),
-		target: byId("review-target", dom.HTMLSelectElement, root),
-		targetField: byId("review-target-field", dom.HTMLLabelElement, root),
-		destination: byId("review-destination", dom.HTMLParagraphElement, root),
+		workspaceField: byId("review-workspace-field", dom.HTMLLabelElement, root),
+		workspace: byId("review-workspace", dom.HTMLSelectElement, root),
+		practices: byId("review-practices", dom.HTMLFieldSetElement, root),
+		practiceList: byId("review-practice-list", dom.HTMLElement, root),
 		submit: byId("review-submit", dom.HTMLElement, root),
-		back: byId("review-back", dom.HTMLButtonElement, root),
 		message: byId("review-message", dom.HTMLParagraphElement, root),
 		retry: byId("review-retry", dom.HTMLButtonElement, root),
-		latest: byId("review-latest", dom.HTMLButtonElement, root),
 		checkAgain: byId("review-check", dom.HTMLButtonElement, root),
 		announcement: byId("review-announcement", dom.HTMLParagraphElement, root),
-		result: byId("review-result", dom.HTMLElement, root),
+		reviews: byId("reviews", dom.HTMLElement, root),
+		list: byId("review-list", dom.HTMLElement, root),
+		remove: byId("review-delete", dom.HTMLButtonElement, root),
+		removeQuestion: byId("review-delete-question", dom.HTMLElement, root),
 	};
-	const { section, message } = controls;
+	const { message, list } = controls;
 	const drawn = new Map<string, string>();
+	const cards = new Map<string, HTMLElement>();
 	const changed = (part: string, value: unknown) => {
 		const next = JSON.stringify(value);
 		if (drawn.get(part) === next) {
@@ -153,88 +159,164 @@ export function reviewRenderer(
 		drawn.set(part, next);
 		return true;
 	};
-	const setHidden = (button: HTMLButtonElement, hidden: boolean) => {
-		if (hidden && section.ownerDocument.activeElement === button) {
+	const setHidden = (part: HTMLElement, hidden: boolean) => {
+		if (hidden && part.contains(root.activeElement)) {
 			message.focus();
 		}
-		button.hidden = hidden;
-	};
-	const select = (element: HTMLSelectElement, choices: Choice[], value: string) => {
-		if (changed(element.id, choices)) {
-			element.replaceChildren(
-				...optionElements(choices, () => section.ownerDocument.createElement("option")),
-			);
-		}
-		if (element.value !== value) {
-			element.value = value;
-		}
+		part.hidden = hidden;
 	};
 
-	return (view: ReviewView) => {
-		const noTeams = view.teams.every(({ value }) => value === "");
-		section.hidden = !view.visible;
-		controls.noTeams.hidden = !noTeams;
-		setHidden(controls.back, !view.checkAgain);
-		if (view.checkAgain && controls.form.contains(root.activeElement)) {
-			// The loading message clears after the first read. Back remains available throughout.
-			controls.back.focus();
+	function drawLines(lines: readonly Line[]): HTMLElement[] {
+		return textElements(lines, (tag, tone) => {
+			const part = root.createElement(tag);
+			if (tone !== undefined) {
+				part.dataset.tone = tone;
+			}
+			return part;
+		}).flatMap((part, index) => {
+			const line = lines[index];
+			if (line?.tag !== "button") {
+				return [part];
+			}
+			const status = root.createElement("small");
+			status.setAttribute("role", "status");
+			part.addEventListener("click", () => {
+				if (part.ariaBusy === "true") {
+					return;
+				}
+				part.ariaBusy = "true";
+				status.textContent = "Finding cited elements…";
+				actions.show(line.nodes, (result) => {
+					status.textContent = showStatus[result];
+					part.ariaBusy = "false";
+				});
+			});
+			return [part, status];
+		});
+	}
+
+	function drawObservations(lines: readonly Line[], open: boolean) {
+		const details = root.createElement("details");
+		details.className = "observations";
+		details.open = open;
+		const summary = root.createElement("summary");
+		summary.textContent = "Observations";
+		details.append(summary);
+		let card: HTMLElement = details;
+		for (const part of drawLines(lines)) {
+			if (part.tagName === "H3") {
+				card = root.createElement("article");
+				details.append(card);
+			}
+			card.append(part);
 		}
-		controls.form.hidden = noTeams || view.checkAgain;
-		select(controls.team, view.teams, view.team);
-		select(controls.target, view.targets, view.target);
-		controls.destination.textContent = view.destination;
-		controls.team.disabled = view.locked;
-		controls.target.disabled = view.locked;
-		// With nothing to choose, the field and its label say nothing: new work is the only choice.
-		controls.targetField.hidden = view.targets.length === 1;
+		return details;
+	}
+
+	function drawCard(review: ReviewCard, newest: boolean, before: HTMLElement | undefined) {
+		const parts = drawLines(review.lines);
+		if (review.observations.length > 0) {
+			const open = before?.querySelector<HTMLDetailsElement>("details.observations")?.open === true;
+			parts.push(drawObservations(review.observations, open));
+		}
+		if (newest) {
+			const card = root.createElement("article");
+			const time = root.createElement("small");
+			time.textContent = review.time;
+			card.append(time, ...parts);
+			return card;
+		}
+		const card = root.createElement("details");
+		card.className = "earlier";
+		card.open = review.open;
+		const summary = root.createElement("summary");
+		summary.textContent = review.time;
+		card.append(summary, ...parts);
+		card.addEventListener("toggle", () => actions.showReview(review.reviewId, card.open));
+		return card;
+	}
+
+	function drawReviews(reviews: readonly ReviewCard[]) {
+		for (const [index, review] of reviews.entries()) {
+			const { reviewId } = review;
+			if (changed(`review:${reviewId}`, [review, index === 0])) {
+				const before = cards.get(reviewId);
+				const card = drawCard(review, index === 0, before);
+				cards.set(reviewId, card);
+				before?.replaceWith(card);
+			}
+		}
+		const ids = reviews.map(({ reviewId }) => reviewId);
+		if (changed("reviews", ids)) {
+			for (const reviewId of cards.keys()) {
+				if (!ids.includes(reviewId)) {
+					cards.delete(reviewId);
+					drawn.delete(`review:${reviewId}`);
+				}
+			}
+			list.replaceChildren(...cardsOf(ids));
+		}
+	}
+
+	function cardsOf(ids: readonly string[]) {
+		return ids.flatMap((reviewId) => cards.get(reviewId) ?? []);
+	}
+
+	function drawPractices({ practices, locked }: ReviewView) {
+		controls.practices.hidden = practices.length === 0;
+		controls.practices.disabled = locked;
+		if (
+			changed(
+				"practices",
+				practices.map(({ value, label }) => [value, label]),
+			)
+		) {
+			controls.practiceList.replaceChildren(
+				...practices.map(({ value, label }) => {
+					const wrapper = root.createElement("label");
+					const input = root.createElement("input");
+					input.type = "checkbox";
+					input.value = value;
+					input.addEventListener("change", () => actions.choosePractice(value, input.checked));
+					wrapper.append(input, " ", label);
+					return wrapper;
+				}),
+			);
+		}
+		for (const [index, input] of controls.practiceList.querySelectorAll("input").entries()) {
+			input.checked = practices[index]?.checked === true;
+		}
+	}
+
+	return (view: ReviewView) => {
+		const none = view.workspaces.every(({ value }) => value === "");
+		controls.section.hidden = !view.visible;
+		controls.noWorkspaces.hidden = !none;
+		controls.form.hidden = none;
+		if (changed("workspaces", view.workspaces)) {
+			controls.workspace.replaceChildren(
+				...optionElements(view.workspaces, () => root.createElement("option")),
+			);
+		}
+		if (controls.workspace.value !== view.workspace) {
+			controls.workspace.value = view.workspace;
+		}
+		controls.workspace.disabled = view.locked;
+		// With one workspace there is nothing to choose.
+		controls.workspaceField.hidden = view.workspaces.length === 1;
+		drawPractices(view);
 		controls.submit.toggleAttribute("disabled", !view.canSubmit);
 		if (message.textContent !== view.message) {
 			message.textContent = view.message;
 		}
 		setHidden(controls.retry, !view.retry);
-		setHidden(controls.latest, !view.latest || view.checkAgain);
 		setHidden(controls.checkAgain, !view.checkAgain);
 		if (controls.announcement.textContent !== view.announcement) {
 			controls.announcement.textContent = view.announcement;
 		}
-		controls.result.hidden = view.result.length === 0;
-		if (changed("result", view.result)) {
-			controls.result.replaceChildren();
-			let card: HTMLElement | undefined;
-			const parts = textElements(view.result, (tag, tone) => {
-				const part = root.createElement(tag);
-				if (tone !== undefined) {
-					part.dataset.tone = tone;
-				}
-				return part;
-			});
-			for (const [index, part] of parts.entries()) {
-				if (part.tagName === "H3") {
-					card = section.ownerDocument.createElement("article");
-					controls.result.append(card);
-				}
-				if (part.tagName === "FOOTER") {
-					card = undefined;
-				}
-				(card ?? controls.result).append(part);
-				const line = view.result[index];
-				if (line?.tag === "button") {
-					const status = root.createElement("small");
-					status.setAttribute("role", "status");
-					part.after(status);
-					part.addEventListener("click", () => {
-						if (part.ariaBusy === "true") {
-							return;
-						}
-						part.ariaBusy = "true";
-						status.textContent = "Finding cited elements…";
-						show(line.nodes, (result) => {
-							status.textContent = showStatus[result];
-							part.ariaBusy = "false";
-						});
-					});
-				}
-			}
-		}
+		controls.reviews.hidden = view.reviews.length === 0;
+		drawReviews(view.reviews);
+		setHidden(controls.remove, view.deletion !== "offered");
+		setHidden(controls.removeQuestion, view.deletion !== "asked");
 	};
 }

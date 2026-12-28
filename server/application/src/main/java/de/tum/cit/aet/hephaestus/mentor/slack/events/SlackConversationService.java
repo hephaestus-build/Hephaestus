@@ -222,7 +222,6 @@ public class SlackConversationService {
                                 requestId(teamId, channelId, messageTs),
                                 messageTs,
                                 null,
-                                List.of(),
                                 message.withFile()));
                 log.info(
                         "Accepted Slack Hephaestus question: workspace={} conversation={} turn={} new={}",

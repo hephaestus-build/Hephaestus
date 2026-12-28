@@ -99,8 +99,7 @@ export const BOARD = boardWith("A step");
  * undefined stays out. An entry with an input counts only for the request about this input.
  */
 const now = new Date().toISOString();
-const submission = { document: BOARD, kind: "team.board", normalizer: "figma-selection/1" };
-const capture = { ...submission, kind: "design.board" };
+const capture = { document: BOARD, kind: "design.board", normalizer: "figma-selection/1" };
 const files = { "none.md": "None" };
 const schedule = { itemKind: "scm.pull_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
@@ -117,14 +116,14 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 			{ kind: kind.toUpperCase() },
 		]),
 	),
-	"GET /workspaces/{workspaceSlug}/config-audit query entityId": { entityType: "TEAM_PROJECT" },
+	"GET /workspaces/{workspaceSlug}/config-audit query entityId": {
+		entityType: "PRACTICE_DEFINITION",
+	},
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
-		entityType: "TEAM_PROJECT",
+		entityType: "PRACTICE_DEFINITION",
 	},
 	"POST /workspaces/{workspaceSlug}/host/previews": capture,
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
-	"POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews": submission,
-	"POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions": submission,
 	"POST /workspaces/{workspaceSlug}/practice-trials": { itemId: "9999999999" },
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl": { itemId: undefined },
 	"POST /workspaces/{workspaceSlug}/practices/review-schedules": schedule,

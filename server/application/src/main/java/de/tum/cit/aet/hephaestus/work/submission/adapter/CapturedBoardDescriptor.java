@@ -13,8 +13,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * A FigJam board as one member captured it for a private review (ADR 0165). Only that member asks for its review and
- * reads it. It has no role: its results name no person, because the board can hold other people's notes.
+ * A FigJam board as a member sent it for a review (ADR 0165). Everybody who opened the board reads its reviews. It has no role: its results name no person, because the board can hold other people's notes.
  */
 @Component
 public class CapturedBoardDescriptor implements ItemDescriptor {
@@ -27,7 +26,7 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
 
     @Override
     public String displayName() {
-        return "Captured board";
+        return "Board";
     }
 
     @Override
@@ -57,7 +56,7 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        return new ItemEvidence("contracts/items/team/board.schema.json", CapturedWorkSource.ELEMENTS, Set.of());
+        return new ItemEvidence("contracts/items/design/board.schema.json", CapturedWorkSource.ELEMENTS, Set.of());
     }
 
     @Override
@@ -66,16 +65,15 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
                 List.of(
                         new ReviewLimitation(
                                 "LIVE_WORK_NOT_OBSERVED",
-                                "The review reads the board as the member captured it, not the board in its tool now."),
+                                "The review reads the board as a member sent it, not the board in its tool now."),
                         new ReviewLimitation(
-                                "AUTHORSHIP_NOT_OBSERVED",
-                                "The captured board does not show who made which part of it.")),
+                                "AUTHORSHIP_NOT_OBSERVED", "The board does not show who made which part of it.")),
                 List.of(),
                 Set.of(),
                 Set.of(),
                 Set.of(),
                 Set.of(),
-                // A trial shows the work to an admin, and only its requester may read a private review.
+                // A trial shows the work to an admin, and a board is read only by members who opened it.
                 false);
     }
 }

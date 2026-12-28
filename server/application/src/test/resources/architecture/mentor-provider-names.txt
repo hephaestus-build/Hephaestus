@@ -24,7 +24,6 @@ field de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComplet
 field de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization#SLACK | Authorization checks the existing Slack binding.
 field de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace$Kind#SLACK_DM | A stored place distinguishes a direct message history.
 field de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace$Kind#SLACK_DM_THREAD | A stored place distinguishes a thread from its parent history.
-field de.tum.cit.aet.hephaestus.mentor.runtime.MentorSource$Transport#SLACK | The source records the original transport for later lookup.
 field de.tum.cit.aet.hephaestus.mentor.spi.Transport#SLACK | The shared transport code preserves the existing delivery contract.
 type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry$SlackDelivery | The response describes the delivery state of a Slack reply.
 type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages | The existing message reader resolves Slack conversation history.

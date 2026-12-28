@@ -7,7 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Which captured work a workspace holds, whose it is and whether each version is available. The database function
+ * Which boards a workspace holds, who sent each version and whether each version is available. The database function
  * {@code captured_version_facts} answers without one bound owner, and it never returns a title or content.
  */
 @Component

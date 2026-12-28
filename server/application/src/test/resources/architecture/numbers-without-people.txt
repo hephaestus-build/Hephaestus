@@ -135,20 +135,12 @@ GitHubInstallationDTO.installationId  # identifier
 GitLabGroupDTO.id  # identifier
 GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
+HostCaptureLimitationDTO.count  # capture elements affected by the limitation
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
-HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
 HostPracticeChoiceDTO.practiceId  # identifier
-HostReviewDTO.itemId  # identifier
-HostReviewDTO.sequence  # version number
-HostReviewSummaryDTO.sequence  # version number
-HostSubmissionLimitationDTO.count  # capture elements affected by the limitation
-HostSubmittedVersionDTO.itemId  # identifier
-HostSubmittedVersionDTO.sequence  # version number
-HostTeamItemDTO.itemId  # identifier
-HostTeamItemDTO.newestSequence  # version number
 IdentityViewDTO.id  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
@@ -324,7 +316,6 @@ RestoreHoldRaisedDTO.marked  # outbox sends
 RestoreOutcomeCountDTO.sends
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
-ReviewAnchorDTO.versionNumber  # the version's position in its team item
 ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
 ReviewBatchDTO.skippedCount
@@ -452,7 +443,6 @@ SilentModeDTO.changedByAccountId  # identifier
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
 StoppedPracticesEvidenceDTO.practicesStopped  # practices
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
-SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
 SyncJobDTO.id  # identifier
 SyncJobDTO.itemsProcessed
@@ -468,14 +458,9 @@ SyncResourceStateDTO.upstreamCount
 TeamInfoDTO.id  # identifier
 TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
-TeamLeftOutDTO.count  # parts of a captured version that the capture left out, such as images
-TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
-TeamReviewSetupDTO.practiceIds  # identifiers
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
-TeamVersionDTO.itemId  # identifier
-TeamVersionDTO.number  # the number of a version in its team item
 Tool.parameters  # opaque: a tool parameter schema
 TrendSupportDTO.bundleSize
 TrendSupportDTO.calendarSpanDays
@@ -524,6 +509,3 @@ WorkspaceOnboardingSettingsDTO.revision
 WorkspaceTileDTO.yours  # the reader's own figure
 WorsenedBasis.base
 WorsenedBasis.head
-TeamEntryDTO.seq  # the position of a message in its discussion
-TeamAnchorDTO.versionSequence  # the number of a version in its team item
-TeamAnswerUseDTO.observations  # sources of a message, counted by kind; no people

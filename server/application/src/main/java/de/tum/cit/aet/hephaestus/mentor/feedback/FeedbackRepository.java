@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -115,7 +114,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /** Feedback by id, as today's routes show it: a team review's feedback reads as unknown. */
+    /** Feedback by id, unless no shared page may show it. */
     default Optional<Feedback> findShown(UUID id, long workspaceId) {
         return findShownByIds(List.of(id), workspaceId).stream().findFirst();
     }
@@ -134,32 +133,15 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     Boolean lineageStartedBy(
             @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("cutoff") Instant cutoff);
 
-    /** Which of {@code ids} today's readers show: none of a team review, or resting on a team result. */
-    @Query(value = """
-        SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
-    List<UUID> findShownIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
-
-    /**
-     * Feedback by id, as a reader of {@code readableTeams} ({@code TeamReaders.parameter}) reads it.
-     * Feedback of a team review of another team reads as unknown. Feedback of an ended submitted version reads as
-     * gone (410) through {@code TeamContent.require}.
-     */
+    /** Feedback by id, as a shared page reads it. */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
-    Optional<Feedback> findReadable(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+    Optional<Feedback> findReadable(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** Which of {@code ids} a reader of {@code readableTeams} reads. */
+    /** Which of {@code ids} a shared page may show. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
-    List<UUID> findReadableIds(
-            @Param("workspaceId") long workspaceId,
-            @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+    List<UUID> findReadableIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** The developer, read without loading the row: a later lock then reads the row as the lock found it. */
     @Query("SELECT f.developerId FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
@@ -177,7 +159,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         WHERE f.workspaceId = :workspaceId
           AND f.destination = de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination.ON_WORK
           AND f.itemId = :itemId AND f.reviewId <> :reviewId AND f.deliveredAt IS NOT NULL
-          AND\s""" + TeamAudience.JPQL_FEEDBACK + """
         ORDER BY f.createdAt DESC, f.id DESC
         """)
     List<OnWorkPiece> findDeliveredOnWorkOfOtherReviews(

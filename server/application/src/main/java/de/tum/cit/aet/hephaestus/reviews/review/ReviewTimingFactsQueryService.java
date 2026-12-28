@@ -35,7 +35,6 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     private final ReviewTimingRepository repository;
     private final WorkItems work;
     private final WorkEvents history;
-    private final TeamContentReader teamContent;
     private final ItemMergeTimeQuery mergeTimes;
     private final PublicReviewTimes publicTimes;
 
@@ -43,23 +42,17 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     public List<ReviewTimingFact> window(long workspaceId, Instant from, Instant to) {
         if (!from.isBefore(to)) throw new InvalidInputException("Use a nonempty timing range.");
         var output = new ArrayList<ReviewTimingFact>();
-        var content = teamContent.read(workspaceId);
         ReviewTimingRepository.CursorRow after = null;
         while (true) {
             var rows = repository.window(
                     workspaceId,
                     from,
                     to,
-                    content.teamsParameter(),
                     after == null ? null : after.getCreatedAt(),
                     after == null ? null : after.getId());
             output.addAll(timelines(
                     workspaceId,
-                    rows.stream()
-                            .map(ReviewTimingRepository.CursorRow::getId)
-                            .filter(id -> !content.ended(id))
-                            .toList(),
-                    content));
+                    rows.stream().map(ReviewTimingRepository.CursorRow::getId).toList()));
             if (rows.size() < ReviewTimingRepository.WINDOW_PAGE) return List.copyOf(output);
             after = rows.getLast();
         }
@@ -74,8 +67,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
         var finishedAskedReviews = new HashSet<UUID>();
         var afterMerge = new HashSet<UUID>();
         var startedByMerge = new HashSet<UUID>();
-        var content = teamContent.read(workspaceId);
-        for (var fact : timelines(workspaceId, reviewIds, content)) {
+        for (var fact : timelines(workspaceId, reviewIds)) {
             var delay = asked(fact);
             if (delay != null) {
                 if (fact.firstAutomaticPostedAt() != null) {
@@ -94,8 +86,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                 if (fact.startedByMerge()) startedByMerge.add(fact.reviewId());
             }
         }
-        var withheld = repository.withheldAfterMerge(
-                workspaceId, from, to, content.teamsParameter(), content.endedReviewsParameter());
+        var withheld = repository.withheldAfterMerge(workspaceId, from, to);
         return new ReviewTimingFacts(
                 asked,
                 askedReviews,
@@ -109,21 +100,13 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
 
     @Override
     public List<ReviewTimingFact> timelines(long workspaceId, List<UUID> reviewIds) {
-        return timelines(workspaceId, reviewIds, teamContent.read(workspaceId));
-    }
-
-    private List<ReviewTimingFact> timelines(long workspaceId, List<UUID> reviewIds, TeamContent content) {
         var ids = reviewIds.stream()
                 .distinct()
                 .sorted(Comparator.comparing(UUID::toString))
                 .toList();
         var output = new ArrayList<ReviewTimingFact>();
         for (int start = 0; start < ids.size(); start += PAGE_SIZE) {
-            var page = repository.timelines(
-                    workspaceId,
-                    ids.subList(start, Math.min(start + PAGE_SIZE, ids.size())),
-                    content.teamsParameter(),
-                    content.endedReviewsParameter());
+            var page = repository.timelines(workspaceId, ids.subList(start, Math.min(start + PAGE_SIZE, ids.size())));
             var accepted = publicTimes.acceptedAt(
                     workspaceId,
                     page.stream().map(ReviewTimingRepository.TimelineRow::getId).toList());

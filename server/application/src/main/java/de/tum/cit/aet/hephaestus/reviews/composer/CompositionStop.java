@@ -49,10 +49,10 @@ public enum CompositionStop {
     /** Composition failed for a reason it did not expect. */
     UNEXPECTED(true),
     /**
-     * The review is team work, and no team AI rule lets a model read it. It never says {@link #NO_AI}: no member chose
+     * The review is of a board, and board reviews are off in the workspace. It never says {@link #NO_AI}: no member chose
      * it.
      */
-    TEAM_AI_NOT_PERMITTED(false);
+    BOARD_REVIEWS_OFF(false);
 
     private final boolean passing;
 
@@ -67,11 +67,11 @@ public enum CompositionStop {
 
     /**
      * Whether a composer loop may report this cause. The others only the server observes: the attempts it counts, the
-     * routing it reads, the model it resolves and the team AI rule.
+     * routing it reads, the model it resolves and the board review switch.
      */
     public static boolean loopReported(String name) {
         return switch (name) {
-            case "RETRIES_EXHAUSTED", "ROUTING_UNAVAILABLE", "MODEL_UNAVAILABLE", "TEAM_AI_NOT_PERMITTED" -> false;
+            case "RETRIES_EXHAUSTED", "ROUTING_UNAVAILABLE", "MODEL_UNAVAILABLE", "BOARD_REVIEWS_OFF" -> false;
             default -> Arrays.stream(values()).anyMatch(stop -> stop.name().equals(name));
         };
     }

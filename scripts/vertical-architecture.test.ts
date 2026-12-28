@@ -107,7 +107,7 @@ void test("workspace matches the renamed root and its adapters without granting 
 		{
 			"workspace.Workspace": "workspaces.Workspace",
 			"workspace.adapter.Port": "workspaces.adapter.Port",
-			"project.Project": "workspaces.project.Project",
+			"project.Project": "workspaces.host.Project",
 		},
 		"workspace.context.Tenant",
 		"integration.scm.workspace.Change",

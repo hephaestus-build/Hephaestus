@@ -18,8 +18,8 @@ import org.jspecify.annotations.Nullable;
  * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no
  * longer covers the work or the developer. Only history holds {@code STALE_ROLLOUT_REVISION}: a review setting changed
- * while the review waited or ran, whether or not it was about the review. A team review that no team AI rule lets a model read writes
- * {@code TEAM_AI_NOT_PERMITTED}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
+ * while the review waited or ran, whether or not it was about the review. A board review that the board review switch stops writes
+ * {@code BOARD_REVIEWS_OFF}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
  * open or staged assignment, and the cleanup of that version for each that is still staged. Capture writes
  * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it, and
  * {@code PRACTICE_STOPPED} for a practice that an admin stopped after the review was asked for.
@@ -120,7 +120,7 @@ public final class ReviewWithholdings {
                             ITEM_CAPABILITY_UNSUPPORTED,
                             CONSENT_WITHHELD,
                             PRACTICE_STOPPED,
-                            ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
+                            ReviewStopReason.BOARD_REVIEWS_OFF.name(),
                             VERSION_UNAVAILABLE))
             .toList());
 

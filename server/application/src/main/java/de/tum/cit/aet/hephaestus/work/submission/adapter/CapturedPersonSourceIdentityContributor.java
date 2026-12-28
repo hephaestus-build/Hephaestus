@@ -18,8 +18,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Attributes captured work to the one account that owns it, so a restriction or an erasure of that person withholds the
- * work and its reviews. {@link CapturedWorkPersonDataCatalog} exports and erases the rows.
+ * Attributes a board to each account that sent a version of it, so a restriction or an erasure of one of them withholds
+ * the board and its reviews. {@link CapturedWorkPersonDataCatalog} exports and erases the rows.
  */
 @Component
 @RequiredArgsConstructor

@@ -17,8 +17,7 @@ public interface PeopleRegistry {
 
     /**
      * Locks the account rows of the identities' owners in id order until the caller's transaction ends, after
-     * {@link #holdBeforeEnsuring} and after the caller's workspace row, as a team join, a submission, a withdrawal and
-     * a team mentor run take them. It answers which of them an erasure is deleting, and leaves their rows unlocked: the
+     * {@link #holdBeforeEnsuring} and after the caller's workspace row, as a provider sync takes them. It answers which of them an erasure is deleting, and leaves their rows unlocked: the
      * erasure's steps hold them.
      */
     HeldAccounts holdAccounts(Collection<PersonIdentity> identities);

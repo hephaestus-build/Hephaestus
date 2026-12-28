@@ -37,7 +37,3 @@ de.tum.cit.aet.hephaestus.mentor.outline.adapter.OutlineDocumentStatesAdapter ->
 
 # Work has no port for the rows behind work.scm.domain.pullrequest.PullRequestRepository yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository x3
-
-# Workspaces has no port for the rows behind workspaces.review.setup.ReviewSetupRepository yet.
-de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x5
-de.tum.cit.aet.hephaestus.reviews.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x4

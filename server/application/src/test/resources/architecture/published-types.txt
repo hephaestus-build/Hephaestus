@@ -9,9 +9,6 @@ de.tum.cit.aet.hephaestus.delivery.action.AgentAction is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.Conversation is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn is an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessage is an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageSource is an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.TeamThread is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseActivation is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Problem is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Result is an entity
@@ -38,13 +35,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.Team is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.user.User is an entity
-de.tum.cit.aet.hephaestus.work.submission.TeamContext is an entity
-de.tum.cit.aet.hephaestus.work.submission.TeamElement is an entity
-de.tum.cit.aet.hephaestus.work.submission.TeamItem is an entity
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersion is an entity
-de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd is an entity
-de.tum.cit.aet.hephaestus.work.submission.TeamSnapshot is an entity
-de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetention is an entity
 de.tum.cit.aet.hephaestus.workspaces.Membership is an entity
 de.tum.cit.aet.hephaestus.workspaces.Workspace is an entity
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistory is an entity
@@ -75,10 +65,6 @@ de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository is a repository
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository is a repository
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository is a repository
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository is a repository
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository is a repository
-de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndRepository is a repository
-de.tum.cit.aet.hephaestus.work.submission.TeamSubmissionRepository is a repository
-de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionRepository is a repository
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository is a repository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository is a repository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository is a repository
@@ -107,18 +93,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$TurnSta
 de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection is a projection
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository$ChildRollup is a projection
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository$Holding is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$ElementLines is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$ElementText is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$MainDocument is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$SnapshotContent is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$SnapshotId is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$SnapshotLine is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$Submitter is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$TeamSubmission is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionEnd is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionItem is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionNumber is a projection
-de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionTitle is a projection
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a projection
 
 # The stored form of a JSON column. A caller that uses it fixes the format of the rows. Publish a record with the answer.
@@ -134,16 +108,12 @@ de.tum.cit.aet.hephaestus.accounts.AccountController is a controller
 de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController is a controller
 de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController is a controller
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController is a controller
-de.tum.cit.aet.hephaestus.mentor.conversation.TeamDiscussionController is a controller
 de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController is a controller
 de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController is a controller
 de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController is a controller
 de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminController is a controller
 de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController is a controller
-de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController is a controller
-de.tum.cit.aet.hephaestus.work.submission.TeamVersionController is a controller
-de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionController is a controller
 de.tum.cit.aet.hephaestus.workspaces.McpClientGrantController is a controller
 de.tum.cit.aet.hephaestus.workspaces.MembershipController is a controller
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminController is a controller
@@ -189,7 +159,6 @@ de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationConcurrentWriteAdvice is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges is a Spring bean
@@ -251,7 +220,6 @@ de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery is a Spring bean
-de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget is a Spring bean
@@ -262,7 +230,6 @@ de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission is a Spring
 de.tum.cit.aet.hephaestus.work.activity.CommitIdentityCorrectionListener is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.ItemEventService is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService is a Spring bean
-de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution is a Spring bean
 de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor is a Spring bean
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource is a Spring bean
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor is a Spring bean
@@ -276,13 +243,9 @@ de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is a Spring bean
-de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService is a Spring bean
-de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionProperties is a Spring bean
-de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionService is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.AccountMembershipQueryAdapter is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.MembershipAbsorptionContributor is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.MembershipByLink is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.MembershipReviewSelectionService is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.MembershipRosterService is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.MembershipService is a Spring bean
@@ -311,8 +274,6 @@ de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter is a Spring 
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement is a Spring bean
 de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility is a Spring bean
 
 # A class with behavior, neither a contract nor a value. Publish an interface or a record, or move the class.
@@ -374,14 +335,11 @@ de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
-de.tum.cit.aet.hephaestus.reviews.review.TeamAudience is a class
-de.tum.cit.aet.hephaestus.reviews.review.TeamContent is a class
-de.tum.cit.aet.hephaestus.reviews.review.TeamReviewCriteria is a class
+de.tum.cit.aet.hephaestus.reviews.review.BoardAudience is a class
 de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification is a class
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest$ReviewRequestBuilder is a class
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings is a class
 de.tum.cit.aet.hephaestus.work.activity.ActivityEvent$ActivityEventBuilder is a class
-de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution$Read is a class
 de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents is a class
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents is a class
 de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters is a class
@@ -392,7 +350,6 @@ de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths is a cl
 de.tum.cit.aet.hephaestus.work.sync.CronSchedules is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants is a class
-de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd$Key is a class
 de.tum.cit.aet.hephaestus.workspaces.ProviderSync is a class
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission is a class
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextArgumentResolver is a class

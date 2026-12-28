@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
@@ -75,7 +76,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
@@ -1505,7 +1505,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                 ws,
                                 new ReviewFilterParams(
                                         null, null, null, null, null, null, null, null, ReviewListSort.NEWEST, null),
-                                null,
                                 developerId,
                                 PageRequest.of(0, 20))
                         .getContent()));
@@ -1926,7 +1925,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                   || jsonb_build_object('id', ?::text, 'ordered_at', v.ordered_at - interval '1 minute'))).*
                 FROM review v WHERE v.id = ?
                 """, earlier.toString(), reviewId);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        var rows = new BoardReviewRows(JdbcClient.create(jdbc));
         UUID queued = rows.feedback(earlier, supportingResult, "CONVERSATION", "READY", null, false);
         UUID ofAnotherPractice = rows.feedback(earlier, negativeResult(), "CONVERSATION", "READY", null, false);
         jdbc.update("UPDATE feedback SET created_at=created_at+interval '1 minute' WHERE id=?", ofAnotherPractice);
@@ -1955,7 +1954,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         'created_at', v.created_at - interval '1 minute'))).*
                 FROM review v WHERE v.id = ?
                 """, later.toString(), reviewId);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        var rows = new BoardReviewRows(JdbcClient.create(jdbc));
         UUID queued = rows.feedback(later, supportingResult, "CONVERSATION", "READY", null, false);
         var late = conversationAboutThePractice(null);
 

@@ -4,11 +4,11 @@ import { test } from "node:test";
 import {
 	addReviewRelaunch,
 	type CapabilityNode,
+	claimBoardKey,
 	hasReviewRelaunch,
 	inspectNode,
-	readSourceKey,
+	readBoardKey,
 	removeReviewRelaunch,
-	writeSourceKey,
 } from "./node-capabilities.ts";
 
 /** A node as Figma gives it for some FigJam tables and their cells: none of the relaunch or plugin-data methods. */
@@ -113,59 +113,52 @@ await test("node capability guard: a node without the method or a refused remova
 	);
 });
 
-/** A node that holds shared plugin data, keyed by namespace and key, as Figma keeps it. */
-function sharedNode(): CapabilityNode & { shared: Map<string, string> } {
-	const shared = new Map<string, string>();
+/** A page that holds shared plugin data, keyed by namespace and key, as Figma keeps it. */
+function page(id: string, shared = new Map<string, string>()) {
 	return {
-		type: "SECTION",
+		type: "PAGE",
+		id,
 		shared,
-		getSharedPluginData: (namespace, key) => shared.get(`${namespace}/${key}`) ?? "",
-		setSharedPluginData: (namespace, key, value) => {
-			if (value === "") {
-				shared.delete(`${namespace}/${key}`);
-			} else {
-				shared.set(`${namespace}/${key}`, value);
-			}
+		getSharedPluginData: (namespace: string, key: string) =>
+			shared.get(`${namespace}/${key}`) ?? "",
+		setSharedPluginData: (namespace: string, key: string, value: string) => {
+			shared.set(`${namespace}/${key}`, value);
 		},
 	};
 }
 
 const first = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
-const again = "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d";
+const second = "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d";
 
-await test("source key: the newest submission's key replaces the one before, and nothing else is written", () => {
-	const node = sharedNode();
-	assert.equal(readSourceKey(node), undefined);
-	assert.equal(writeSourceKey(node, first), true);
-	assert.equal(readSourceKey(node), first);
-	assert.equal(writeSourceKey(node, again), true);
-	assert.equal(readSourceKey(node), again);
-	assert.deepStrictEqual([...node.shared], [["hephaestus/source", again]]);
-	// Removing the button clears the key too, so nothing of the plugin stays on the node.
-	assert.equal(writeSourceKey(node, ""), true);
-	assert.equal(readSourceKey(node), undefined);
-	assert.deepStrictEqual([...node.shared], []);
+await test("board key: a page keeps the first key it gets", () => {
+	const board = page("0:1");
+	assert.equal(readBoardKey(board), undefined);
+	assert.equal(claimBoardKey(board, first), first);
+	assert.equal(claimBoardKey(board, second), first);
+	assert.equal(readBoardKey(board), first);
+	assert.equal(board.shared.size, 1);
 });
 
-await test("source key: a node without the methods, or one that refuses, reads none and writes nothing", () => {
-	const table = bareNode("TABLE");
-	assert.equal(writeSourceKey(table, first), false);
-	assert.equal(readSourceKey(table), undefined);
-	const refusing: CapabilityNode = {
-		type: "TABLE",
-		getSharedPluginData: () => {
-			throw new Error("refused");
-		},
+await test("board key: a duplicate of the page does not read the feedback of the original", () => {
+	const board = page("0:1");
+	claimBoardKey(board, first);
+	const duplicate = page("7:1", new Map(board.shared));
+	assert.equal(readBoardKey(duplicate), undefined);
+	assert.equal(claimBoardKey(duplicate, second), second);
+	assert.equal(readBoardKey(board), first);
+});
+
+await test("board key: a page that refuses, or a value of another shape, has none", () => {
+	const refusing = {
+		type: "PAGE",
+		id: "0:1",
+		getSharedPluginData: () => "",
 		setSharedPluginData: () => {
 			throw new Error("refused");
 		},
 	};
-	assert.equal(writeSourceKey(refusing, first), false);
-	assert.equal(readSourceKey(refusing), undefined);
-});
-
-await test("source key: a value that another plugin wrote in another shape is no key", () => {
-	const node = sharedNode();
-	node.shared.set("hephaestus/source", "workspace/autumn/team/1");
-	assert.equal(readSourceKey(node), undefined);
+	assert.equal(claimBoardKey(refusing, first), undefined);
+	assert.equal(claimBoardKey({ type: "PAGE", id: "0:1" }, first), undefined);
+	const foreign = page("0:1", new Map([["hephaestus/board", "workspace/autumn 0:1"]]));
+	assert.equal(readBoardKey(foreign), undefined);
 });

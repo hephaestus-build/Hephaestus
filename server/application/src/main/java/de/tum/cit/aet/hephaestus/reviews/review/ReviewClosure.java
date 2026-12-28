@@ -78,7 +78,7 @@ class ReviewClosure {
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,
-                review.getAudience() == ReviewAudience.TEAM,
+                review.getAudience() == ReviewAudience.BOARD,
                 items.find(workspace, review.getItemId())
                         .map(item -> item.kind())
                         .orElse(null),

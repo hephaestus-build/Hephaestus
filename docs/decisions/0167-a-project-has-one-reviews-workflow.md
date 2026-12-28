@@ -136,7 +136,7 @@ These checks exist:
 
 - `ReviewsContractTest`: the contract of decision 4, as a JSON fixture.
 - `ReviewAudienceStorageIntegrationTest`: the audience and the kind of version of decision 2.
-- `ContentAudienceGuardIntegrationTest`, `TeamAudienceIntegrationTest` and `TeamAudienceReadersArchTest`: the current-member rule of decision 3 for the content of a `TEAM` review. They do not check that each cited source still allows the read.
+- `ContentAudienceGuardIntegrationTest`, `BoardAudienceIntegrationTest` and `BoardAudienceReadersArchTest`: the current-member rule of decision 3 for the content of a `TEAM` review. They do not check that each cited source still allows the read.
 - `TeamReviewRequestIntegrationTest` and `SetupReviewRequestsIntegrationTest`: the request of decision 1.
 - `TeamReviewFeedbackReadersIntegrationTest`: the counts by location and by reason of the [update of 2026-12-15](#update--2026-12-15-counts-by-location-and-by-reason).
 
@@ -232,7 +232,7 @@ Nothing is deleted. When team mentoring is on again, each reader reads as before
 - The guard answers one question without the setting: whether a person is in the audience of their own words. Outside the guard, which adds the setting to it for every read, only the withdrawal of the person's own question asks it. That answer reads no content.
 - A member's own conversation stays readable, as their export does.
 
-**Confirmation:** `TeamContentCanarySweepIntegrationTest` reads every GET route as five readers with team mentoring on, off and on again. While off, no route serves the team's content, except a member's own data. Each route answers a team member as it answers a reader of the same role outside the team. `TeamAudienceReadersArchTest` checks that only the withdrawal asks the audience of a person's own words.
+**Confirmation:** `TeamContentCanarySweepIntegrationTest` reads every GET route as five readers with team mentoring on, off and on again. While off, no route serves the team's content, except a member's own data. Each route answers a team member as it answers a reader of the same role outside the team. `BoardAudienceReadersArchTest` checks that only the withdrawal asks the audience of a person's own words.
 
 ## Update — 2026-12-22: personal observations leave the practice review figures
 
@@ -241,7 +241,7 @@ The [practice review figures update](#update--2026-12-12-practice-review-figures
 For the outcome of a personal review, that reason no longer holds.
 Two windows that differ by one personal review would show its outcome.
 
-- The observation, marked incorrect and practice figures of the overview count only observations that the same reader can open. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/ReviewOverviewRepository.java) applies `TeamAudience.STAFF_RESULT`.
+- The observation, marked incorrect and practice figures of the overview count only observations that the same reader can open. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/ReviewOverviewRepository.java) applies `BoardAudience.STAFF_RESULT`.
 - A practice row also leaves out feedback that rests on a personal observation, because that observation gives the feedback its practice.
 - Personal reviews still count in the review statuses, the feedback totals and the timing. The reader can open each of these reviews and pieces of feedback, and sees the same status and times there.
 - If a later change hides feedback or times of a personal review from staff, the same change takes them out of these figures.
@@ -308,3 +308,9 @@ Decision 3 no longer applies to them. It still decides who reads a team review, 
 The person's own export holds no message of a team discussion, because only Hephaestus writes there.
 
 **Confirmation:** `TeamDiscussionIntegrationTest` and `TeamQuestionsRemovalMigrationTest`.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)), so no review has a team audience, and no review setup exists.
+The rules above for operational reviews and repository reviews hold.
+A board review has its own rules in [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md#amendment-of-2026-12-28-team-projects-are-removed-and-a-board-has-one-audience).

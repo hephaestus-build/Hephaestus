@@ -17,8 +17,8 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | Your data | Other members | Workspace admins | Instance admins | Anyone |
 | --- | --- | --- | --- | --- |
 | Practice profile and its feedback | No | That feedback exists and its delivery state, not its text and not whom it is about | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
-| Practice observations | Team findings for current team members, otherwise only unnamed counts | The Observations and Problems tabs show operational reviews and reviews of teams the admin belongs to | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
-| A board that you captured for a private review, and its observations | No | That a review ran, with its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
+| Practice observations | Only unnamed counts | The Observations and Problems tabs show operational reviews | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
+| A board that you sent for a review, and its feedback and observations | Current members of the workspace who open the plugin on that board | That a review ran, with its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
 | Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
 | Your conversation with Hephaestus | No | No | No | No |
 | What you change in a Mentoring Plan for yourself | No | No | No | No |
@@ -39,7 +39,6 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Neither shows how the observations of a personal review came out, and the **Overview** figures leave these observations out.
   Feedback details leave out the personal observations behind a piece of feedback.
   They name you for feedback on the work, but not for feedback on a practice page.
-  Admins see team findings only while they belong to the team.
   They also see the delivery status of feedback on practice pages without names.
   They cannot filter by person.
   Practice reviews leave out feedback for your conversations, including whether and when you received it.
@@ -84,7 +83,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
   The staff views for results, problems, feedback and item traces require a workspace admin or owner role.
   Settings and the review queue remain available to instance admins.
   Instance admins also read your product feedback reports.
-- **Your instance operator**, the people who run the server, can technically reach stored data. This includes a board that you captured for a private review. They use it to run the instance and to answer privacy requests.
+- **Your instance operator**, the people who run the server, can technically reach stored data. This includes a board that you sent for a review. They use it to run the instance and to answer privacy requests.
 - **A public activity page** shows only work in public repositories, and only for people who chose to show. [Public activity page](./public-activity.mdx) explains the choice.
 - **Hephaestus in numbers** shows totals of the whole server once each half-year, to anyone, if your operator turned it on. You can be one of the developers that it counts. It names no person and no workspace. It shows figures for a half-year only if at least 5 developers and 5 workspaces took part. The link **Hephaestus in numbers** in the app footer opens it.
 
@@ -176,15 +175,14 @@ If you choose **In-house**, only a model that your organization declares it runs
 If the workspace has no such model, your work gets no review there.
 A review of a teammate's work can still read what you wrote there, for example a commit or a comment, with the workspace's model.
 A provider can run that model.
-The reviews of a [team project](./practice-reviews.mdx#join-a-team-project) use the workspace's model, whatever you chose.
 
-A private review of a board that you captured is different. It does not start before you choose, and it uses only a model that your choice allows.
+A [board review](./practice-reviews.mdx#board-reviews) that you ask for is different. It does not start before you choose, and it uses only a model that your choice allows.
 
 **No AI** stops new reviews and feedback about you.
 [Your AI choice in User settings](./user-settings.mdx#your-ai-choice) explains the three answers and how to change them.
 
 When an AI feature runs, Hephaestus sends the relevant code, discussion, documents, conversation history, and observation evidence to the AI provider.
-For a private review, it sends the text of the board that you captured, with the notes that other people wrote on it.
+For a board review, it sends the text of the board that you sent, with the notes that other people wrote on it.
 When you ask a question in the app, it also sends [your goal](./our-work.mdx#your-goal), if you saved one for that workspace.
 
 A self-hosted instance can send these requests to an outside provider.
@@ -230,7 +228,6 @@ If someone removes the Hephaestus app in Slack, it erases them 7 days later, unl
 Until then, you can still read and delete your own messages in the app.
 
 An answer that you already have stays in your conversation when an admin selects **Stop monitoring** or **Remove synced work** for a repository.
-It also stays when team work that you attached to the question is no longer available.
 It also stays when a document is deleted in Outline.
 This applies only if Hephaestus answered from its feedback on the document, not from the document itself.
 If an admin removes the document’s collection, Hephaestus erases the feedback on the document and each answer that used it.
@@ -256,7 +253,7 @@ Nobody can open those shares now, and Hephaestus deletes each one 90 days after 
 
 [Export your data in User settings](./user-settings.mdx#export-your-data) gives you your account data and your goal.
 It also gives you your conversations and the feedback delivered to you.
-It includes each board that you captured for a private review, with the observations of that review.
+It includes each board that you sent for a review, with the observations of its reviews.
 It also includes what you changed in a Mentoring Plan for yourself.
 
 The conversations include what you and Hephaestus wrote. They leave out quotes from sources linked in the answers.
@@ -338,7 +335,7 @@ Other data follows its source:
   The event that brought the comment goes when [its own period](../admin/data-retention.mdx#provider-events) ends. Observations and feedback can still quote the comment.
 - **Slack channel threads:** a rolling period from the latest message. An active thread can hold older messages.
 - **Outline documents:** while their collection and connection stay active.
-- **Boards that you captured for a private review:** 90 days, or until you delete the board from a connected editor. Nobody can read the observations of its reviews after that, and Hephaestus soon deletes them too. A technical record of a review run can hold text of the board. It stays on the server for up to 24 hours after the run, also when you delete the board.
+- **Boards that you sent for a review:** 90 days, or until you select **Delete what I sent** in the plugin. Nobody can read the observations of their reviews after that, and Hephaestus soon deletes them too. A technical record of a review run can hold text of the board. It stays on the server for up to 24 hours after the run, also when you delete the board.
 - **What you change in a Mentoring Plan for yourself:** until you take it back, or an admin deletes the plan. You can take it back only while the page shows the milestone. It also ends with the workspace, your account, or an erasure. It stays when you leave the workspace.
 - **Memberships:** until account deletion, workspace removal, or erasure.
 - **Product feedback reports:** no expiry by age. Public copies on GitHub can remain.

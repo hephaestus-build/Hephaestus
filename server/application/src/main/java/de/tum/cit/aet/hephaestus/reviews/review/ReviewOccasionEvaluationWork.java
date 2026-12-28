@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
+import de.tum.cit.aet.hephaestus.work.item.Item;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

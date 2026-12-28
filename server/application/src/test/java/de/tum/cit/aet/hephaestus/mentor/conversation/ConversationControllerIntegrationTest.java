@@ -140,30 +140,11 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private WebTestClient.ResponseSpec ask(UUID requestId, String text, @Nullable UUID parentEntryId) {
-        return ask(requestId, text, parentEntryId, List.of());
-    }
-
-    private WebTestClient.ResponseSpec ask(
-            UUID requestId, String text, @Nullable UUID parentEntryId, List<ConversationAnchors.Anchor> anchors) {
         Map<String, Object> body = new HashMap<>();
         body.put("requestId", requestId);
         body.put("text", text);
         body.put("parentEntryId", parentEntryId);
         body.put("pageContext", "Pull request #421 in acme/web");
-        if (!anchors.isEmpty()) {
-            body.put(
-                    "anchors",
-                    anchors.stream()
-                            .map(anchor -> {
-                                Map<String, Object> wire = new HashMap<>();
-                                wire.put("kind", anchor.kind().name());
-                                wire.put("id", anchor.id());
-                                wire.put("revision", anchor.revision());
-                                wire.put("teamId", anchor.teamId());
-                                return wire;
-                            })
-                            .toList());
-        }
         return client.post()
                 .uri("/workspaces/ask-api/conversation/turns")
                 .headers(headers -> headers.setBearerAuth(MEMBER))
@@ -609,17 +590,12 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(storedText);
     }
 
-    private static ConversationAnchors.Anchor work(UUID team, String item) {
-        return new ConversationAnchors.Anchor(ConversationAnchors.Kind.WORK_ITEM, item, "version-1", team);
-    }
-
-    private ConversationTurnService.Submission submitAnchored(
-            UUID requestId, String text, List<ConversationAnchors.Anchor> anchors) {
+    private ConversationTurnService.Submission submitAs(UUID requestId, String text) {
         return turns.submit(
                 workspace.getId(),
                 main().getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP, text, requestId.toString(), null, null, anchors, false));
+                        ConversationTurn.Surface.APP, text, requestId.toString(), null, null, false));
     }
 
     @Test
@@ -635,73 +611,17 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "Did the review hold up?");
     }
 
-    @Test
-    void shouldRefuseAReusedRequestIdWhenTheAnchorsDifferAndStoreNothing() {
-        UUID team = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
-        ConversationTurnService.Submission first =
-                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
-
-        expectRequestIdReused(ask(requestId, "What does this show?", null, List.of(work(team, "202"))));
-        expectRequestIdReused(ask(requestId, "What does this show?", null));
-
-        assertOnlyTheFirstQuestionIsStored(requestId, first.turn().getId(), "What does this show?");
-        assertThat(ConversationAnchors.of(
-                        turnRepository.findById(first.turn().getId()).orElseThrow()))
-                .containsExactly(work(team, "101"));
-    }
-
-    @Test
-    void shouldRefuseAReusedRequestIdWhenTheFirstQuestionHadNoAnchorsAndTheRetryHasOne() {
-        UUID requestId = UUID.randomUUID();
-        ask(requestId, "What does this show?", null).expectStatus().isOk().expectBody(Void.class);
-        ConversationTurn stored = turnRepository
-                .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
-                .orElseThrow();
-
-        expectRequestIdReused(ask(requestId, "What does this show?", null, List.of(work(UUID.randomUUID(), "101"))));
-
-        assertOnlyTheFirstQuestionIsStored(requestId, stored.getId(), "What does this show?");
-    }
-
-    @Test
-    void shouldReturnTheStoredQuestionWhenARetryRepeatsItsTextAndAnchors() {
-        UUID team = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
-        ConversationTurnService.Submission first =
-                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
-
-        ask(requestId, "What does this show?", null, List.of(work(team, "101")))
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.turn.id")
-                .isEqualTo(first.turn().getId().toString())
-                .jsonPath("$.question.text")
-                .isEqualTo("What does this show?");
-
-        assertOnlyTheFirstQuestionIsStored(requestId, first.turn().getId(), "What does this show?");
-    }
-
     /** A submit that reaches the lookup under the conversation's lock, as a concurrent request does, compares too. */
     @Test
-    void shouldRefuseASubmitWhoseRequestIdTheLockedConversationAlreadyHoldsForOtherWordsOrAnchors() {
-        UUID team = UUID.randomUUID();
+    void shouldRefuseASubmitWhoseRequestIdTheLockedConversationAlreadyHoldsForOtherWords() {
         UUID requestId = UUID.randomUUID();
-        ConversationTurnService.Submission first =
-                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
+        ConversationTurnService.Submission first = submitAs(requestId, "What does this show?");
 
-        assertThat(submitAnchored(requestId, "What does this show?", List.of(work(team, "101"))))
-                .satisfies(repeat -> {
-                    assertThat(repeat.created()).isFalse();
-                    assertThat(repeat.turn().getId()).isEqualTo(first.turn().getId());
-                });
-        assertThatThrownBy(() -> submitAnchored(requestId, "Another question", List.of(work(team, "101"))))
-                .isInstanceOfSatisfying(
-                        ConversationRejectedException.class,
-                        rejected -> assertThat(rejected.reason())
-                                .isEqualTo(ConversationRejectedException.Reason.REQUEST_ID_REUSED));
-        assertThatThrownBy(() -> submitAnchored(requestId, "What does this show?", List.of(work(team, "202"))))
+        assertThat(submitAs(requestId, "What does this show?")).satisfies(repeat -> {
+            assertThat(repeat.created()).isFalse();
+            assertThat(repeat.turn().getId()).isEqualTo(first.turn().getId());
+        });
+        assertThatThrownBy(() -> submitAs(requestId, "Another question"))
                 .isInstanceOfSatisfying(
                         ConversationRejectedException.class,
                         rejected -> assertThat(rejected.reason())
@@ -769,7 +689,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldReturnTheErasedQuestionWithoutItsWordsWhenARetryWithOtherWordsReusesItsRequestId() {
         UUID requestId = UUID.randomUUID();
-        ConversationTurnService.Submission first = submitAnchored(requestId, "Asked before the take-back", List.of());
+        ConversationTurnService.Submission first = submitAs(requestId, "Asked before the take-back");
         write("DELETE", "/entries/" + first.question().getId(), null)
                 .expectStatus()
                 .isNoContent()
@@ -793,30 +713,6 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                         .findStimulus(workspace.getId(), first.turn().getId())
                         .getText())
                 .isEmpty();
-    }
-
-    @Test
-    void shouldRefuseARetryOfAnErasedQuestionWhoseAnchorsDifferAndStoreNothing() {
-        UUID team = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
-        ConversationTurnService.Submission first =
-                submitAnchored(requestId, "What does this show?", List.of(work(team, "101")));
-        write("DELETE", "/entries/" + first.question().getId(), null)
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-
-        // The words are gone, but the anchors are ids and still tell another message from a repeat.
-        expectRequestIdReused(ask(requestId, "What does this show?", null, List.of(work(team, "202"))));
-
-        assertThat(turnRepository
-                        .findByWorkspaceIdAndRequestId(workspace.getId(), requestId.toString())
-                        .orElseThrow()
-                        .getId())
-                .isEqualTo(first.turn().getId());
-        assertThat(ConversationAnchors.of(
-                        turnRepository.findById(first.turn().getId()).orElseThrow()))
-                .containsExactly(work(team, "101"));
     }
 
     /** A turn as the API sends it, so a test can tell an absent property from a null one. */

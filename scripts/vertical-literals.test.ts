@@ -2,69 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { inventory } from "./verticals/persistence.ts";
-import {
-	main,
-	packageName,
-	plan,
-	root,
-	type Sources,
-	testRoot,
-	typeName,
-} from "./verticals/plan.ts";
-import { prove } from "./verticals/proof.ts";
+import { main, plan, root, type Sources, testRoot, typeName } from "./verticals/plan.ts";
 import { externalNames } from "./verticals/references.ts";
 
 function check(files: Sources) {
 	const move = plan(files);
 	return { move, ...inventory(files, move) };
 }
-
-void test("the split tool lookup passes the exact projected name at every call and the proof requires it", () => {
-	const file = `${testRoot}project/mcp/McpTeamProjectToolIntegrationTest.java`;
-	const pkg = `${root}.practices.mcp`;
-	const source = `package ${packageName(file)};
-class Lookup {
- void check() { tool("SetTeamReviewSetupTool"); tool("RemoveSampleTool"); }
- private static Class<?> tool(String simpleName) {
-  try { return Class.forName("${pkg}." + simpleName); } catch (Exception e) { throw new AssertionError(e); }
- }
-}`;
-	const files = new Map([[file, source]]);
-	for (const tool of ["SetTeamReviewSetupTool", "RemoveSampleTool"]) {
-		files.set(`${main}practices/mcp/${tool}.java`, `package ${pkg};\nclass ${tool} {}`);
-	}
-	const { move, blocked } = check(files);
-	assert.deepEqual(blocked, []);
-	const after = new Map(move.create);
-	for (const [path, body] of files) {
-		const target = move.paths.get(path) ?? path;
-		after.set(
-			target,
-			body
-				.replace(packageName(path), packageName(target))
-				.replace('tool("Set', `tool("${root}.workspaces.mcp.Set`)
-				.replace('tool("Remove', `tool("${pkg}.Remove`)
-				.replace(`"${pkg}." + simpleName`, "simpleName"),
-		);
-	}
-	const result = prove(files, after, move);
-	assert.ok(result.ok, result.remainder.join("\n"));
-	const target = move.paths.get(file) ?? file;
-	after.set(target, (after.get(target) ?? "").replace(".workspaces.mcp.", ".practices.mcp."));
-	assert.equal(prove(files, after, move).ok, false);
-	for (const extra of [
-		'tool("MissingTool");',
-		"tool(dynamic);",
-		"tool /* dynamic */ (name);",
-		'other.tool("SetTeamReviewSetupTool");',
-		`store("${pkg}.");`,
-		"this::tool;",
-		"tool(name + suffix);",
-	]) {
-		files.set(file, source.replace("void check() {", `void check() { ${extra}`));
-		assert.ok(check(files).blocked.length, extra);
-	}
-});
 
 void test("only the class consumers in tests follow the exact type and retain any method selector", () => {
 	const proxy = `${main}agent/proxy/LlmProxySecurityConfig.java`;
@@ -171,7 +115,7 @@ void test("the two JPQL enum fragments follow their type and reject new uses as 
 			"EVENT",
 		],
 		[
-			"practices/review/TeamAudience",
+			"practices/review/BoardAudience",
 			"practices/spi/ReviewAudience",
 			'private static final String TEAM = "TYPE.TEAM";',
 			'public static final String JPQL_RESULT = " AND team_audience_review.audience = " + TEAM + ")";',

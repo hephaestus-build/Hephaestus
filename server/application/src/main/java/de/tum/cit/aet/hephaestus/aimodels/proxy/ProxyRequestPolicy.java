@@ -27,8 +27,8 @@ class ProxyRequestPolicy {
     }
 
     /**
-     * Why the call may not be sent now, or null when it may. The attempt's owner decides for its calls. Team work that no
-     * team AI rule permits is {@link ProxyRefusal#TEAM_AI_NOT_PERMITTED}, whatever its members chose. A call whose inputs
+     * Why the call may not be sent now, or null when it may. The attempt's owner decides for its calls. A board that the
+     * board review switch stops is {@link ProxyRefusal#BOARD_REVIEWS_OFF}, whatever its members chose. A call whose inputs
      * may no longer be used is {@link ProxyRefusal#INPUTS_OUTDATED} while another attempt can capture them again, and
      * {@link ProxyRefusal#INPUTS_GONE} after that. Every other refusal is {@link ProxyRefusal#AI_CHOICE}. A read that
      * fails throws: it is no refusal, and the call is not sent.
@@ -42,22 +42,22 @@ class ProxyRequestPolicy {
         return switch (owners.scope(attempt.source()).refusal(attempt, request.target())) {
             case null -> null;
             case AI_CHOICE -> ProxyRefusal.AI_CHOICE;
-            case TEAM_AI_NOT_PERMITTED -> ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+            case BOARD_REVIEWS_OFF -> ProxyRefusal.BOARD_REVIEWS_OFF;
             case INPUTS_OUTDATED -> ProxyRefusal.INPUTS_OUTDATED;
             case INPUTS_GONE -> ProxyRefusal.INPUTS_GONE;
         };
     }
 
     /**
-     * Tells the attempt's owner that the team AI rule refused its call. Call it outside a transaction: what the owner
+     * Tells the attempt's owner that the board review switch refused its call. Call it outside a transaction: what the owner
      * ends commits on its own.
      */
-    public void teamWorkRefused(ProxyRouting request) {
+    public void sharedWorkRefused(ProxyRouting request) {
         var attempt = request.ownedAttempt();
-        if (attempt != null) owners.scope(attempt.source()).teamWorkRefused(attempt);
+        if (attempt != null) owners.scope(attempt.source()).sharedWorkRefused(attempt);
     }
 
-    /** As {@link #teamWorkRefused}, for a call refused with {@link ProxyRefusal#INPUTS_OUTDATED}. */
+    /** As {@link #sharedWorkRefused}, for a call refused with {@link ProxyRefusal#INPUTS_OUTDATED}. */
     public void inputsOutdated(ProxyRouting request) {
         var attempt = request.ownedAttempt();
         if (attempt != null) owners.scope(attempt.source()).inputsOutdated(attempt);

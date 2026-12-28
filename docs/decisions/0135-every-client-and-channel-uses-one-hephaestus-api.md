@@ -165,3 +165,8 @@ Felix accepted these changes on 2026-12-02.
 - Bad: a third party has no stable conversation route in 1.0.
 - Bad: a cut of an internal operation that an open tab still calls needs a reload, drain or cutover proof.
 - Bad: an unknown operator script that calls one of the moved operations stops working. Before the registry change, check each operation for a documented or known caller.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
+No team project and no team project route exists.

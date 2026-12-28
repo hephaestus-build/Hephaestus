@@ -2,12 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -17,6 +16,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,86 +39,69 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
     private FeedbackBasisRepository sources;
 
     private ReviewIntegrationData.Scenario scenario;
-    private TeamReviewRows rows;
-    private UUID team;
+    private BoardReviewRows rows;
     private long workspace;
     private long developer;
     private Result open;
-    private Result ofTeam;
-    private Result ofPrivate;
+    private Result ofBoard;
 
     @BeforeEach
     void setUp() {
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         developer = Objects.requireNonNull(scenario.account().getId());
-        rows = new TeamReviewRows(jdbc);
-        team = rows.team(workspace, developer);
+        rows = new BoardReviewRows(jdbc);
         open = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        ofTeam = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT);
-        rows.readBy(ofTeam.getReviewId(), team);
-        ofPrivate = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT);
-        rows.audience(ofPrivate.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.PERSONAL, null);
+        ofBoard = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT);
+        rows.asBoardReview(ofBoard.getReviewId());
     }
 
+    /** Feedback of an earlier release can be stored as private, and it stays off every shared page. */
     @Test
-    void shouldShowOnlyTheFeedbackOfAReviewThatOthersMayRead() {
-        var shown = page(open);
-        var teams = page(ofTeam);
-        var kept = page(ofPrivate);
+    void shouldShowOnASharedPageNeitherPrivateFeedbackNorACopyInAConversation() {
+        UUID shown = rows.feedback(open.getReviewId(), open, "ON_WORK", "READY", null, false);
+        UUID said = rows.feedback(open.getReviewId(), open, "CONVERSATION", "READY", null, false);
+        UUID kept = rows.feedback(open.getReviewId(), open, "ON_WORK", "READY", null, false);
+        jdbc.sql("UPDATE feedback SET audience = 'PRIVATE' WHERE id = :id")
+                .param("id", kept)
+                .update();
 
-        assertThat(List.of(shown, teams, kept))
-                .extracting(Feedback::getAudience, Feedback::getAudienceTeamId, Feedback::getReviewedItemId)
-                .containsExactly(
-                        tuple(FeedbackAudience.OPEN, null, open.getItemId()),
-                        tuple(FeedbackAudience.TEAM, team, ofTeam.getItemId()),
-                        tuple(FeedbackAudience.PRIVATE, null, ofPrivate.getItemId()));
-        assertThat(feedback.findReadablePracticePage(workspace, List.of(developer)))
-                .extracting(Feedback::getId)
-                .containsExactly(shown.getId());
+        assertThat(feedback.findReadableIds(workspace, List.of(shown, said, kept)))
+                .containsExactly(shown);
     }
 
     @Test
     void shouldTakeTheAudienceFromTheReviewAndNotFromTheWriter() {
         UUID id = UUID.randomUUID();
-        jdbc.sql(
-                        "INSERT INTO feedback(id, workspace_id, review_id, person_account_id, destination, state, audience,"
-                                + " reviewed_item_id) VALUES (:id, :ws, :review, :person, 'PRACTICE_PAGE', 'READY', 'OPEN', :item)")
+        jdbc.sql("INSERT INTO feedback(id, workspace_id, review_id, person_account_id, destination, state, audience,"
+                        + " reviewed_item_id) VALUES (:id, :ws, :review, :person, 'PRACTICE_PAGE', 'READY',"
+                        + " 'PRIVATE', :item)")
                 .param("id", id)
                 .param("ws", workspace)
-                .param("review", ofTeam.getReviewId())
+                .param("review", open.getReviewId())
                 .param("person", developer)
-                .param("item", open.getItemId())
+                .param("item", ofBoard.getItemId())
                 .update();
 
         var stored = feedback.findById(id).orElseThrow();
-        assertThat(stored.getAudience()).isEqualTo(FeedbackAudience.TEAM);
-        assertThat(stored.getAudienceTeamId()).isEqualTo(team);
-        assertThat(stored.getReviewedItemId()).isEqualTo(ofTeam.getItemId());
+        assertThat(stored.getAudience()).isEqualTo(FeedbackAudience.OPEN);
+        assertThat(stored.getReviewedItemId()).isEqualTo(open.getItemId());
     }
 
-    /** The copy is made once, so no later source may be closed to the readers of open feedback. */
+    /** What a board review says is board feedback, which only the board's members read. */
     @Test
-    void shouldRefuseThatOpenFeedbackRestsOnAPrivateResult() {
-        assertThatThrownBy(() -> rows.feedback(open.getReviewId(), ofPrivate, "PRACTICE_PAGE", "READY", null, false))
-                .rootCause()
-                .isInstanceOfSatisfying(
-                        SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("23514"));
-        rows.feedback(ofPrivate.getReviewId(), ofPrivate, "PRACTICE_PAGE", "READY", null, false);
+    void shouldRefuseFeedbackForOnePersonFromABoardReviewOrFromItsResult() {
+        assertRefused(() -> page(ofBoard));
+        assertRefused(() -> rows.feedback(open.getReviewId(), ofBoard, "PRACTICE_PAGE", "READY", null, false));
     }
 
     @Test
     void shouldKeepWithEachSourceThePracticeAndTheReviewOfItsResult() {
-        for (var result : List.of(open, ofTeam, ofPrivate))
-            rows.feedback(result.getReviewId(), result, "PRACTICE_PAGE", "READY", null, false);
+        rows.feedback(open.getReviewId(), open, "PRACTICE_PAGE", "READY", null, false);
 
-        assertThat(List.of(open, ofTeam, ofPrivate))
-                .extracting(this::source)
+        assertThat(source(open))
                 .extracting(TextSource::getPracticeId, TextSource::getReviewId, TextSource::getReviewAudience)
-                .containsExactly(
-                        tuple(open.getPracticeId(), open.getReviewId(), ReviewAudience.PERSONAL),
-                        tuple(ofTeam.getPracticeId(), ofTeam.getReviewId(), ReviewAudience.TEAM),
-                        tuple(ofPrivate.getPracticeId(), ofPrivate.getReviewId(), ReviewAudience.PERSONAL));
+                .containsExactly(open.getPracticeId(), open.getReviewId(), ReviewAudience.PERSONAL);
     }
 
     @Test
@@ -136,24 +119,11 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(operational.getReviewId(), ReviewAudience.OPERATIONAL);
     }
 
-    @Test
-    void shouldHideATeamsFeedbackOnceItsReviewOrTheReviewOfASourceEnds() {
-        var earlier = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT);
-        rows.readBy(earlier.getReviewId(), team);
-        UUID ofTheTeam = rows.feedback(ofTeam.getReviewId(), earlier, "ON_WORK", "READY", null, false);
-        UUID ofAll = rows.feedback(open.getReviewId(), open, "ON_WORK", "READY", null, false);
-        UUID kept = rows.feedback(ofPrivate.getReviewId(), ofPrivate, "ON_WORK", "READY", null, false);
-        UUID said = rows.feedback(open.getReviewId(), open, "CONVERSATION", "READY", null, false);
-        var ids = List.of(ofTheTeam, ofAll, kept, said);
-        String member = "{" + team + "}";
-
-        assertThat(feedback.findReadableIds(workspace, ids, "{}", "{}")).containsExactly(ofAll);
-        assertThat(feedback.findReadableIds(workspace, ids, "{" + UUID.randomUUID() + "}", "{}"))
-                .containsExactly(ofAll);
-        assertThat(feedback.findReadableIds(workspace, ids, member, "{}")).containsExactlyInAnyOrder(ofTheTeam, ofAll);
-        for (var ended : List.of(ofTeam, earlier))
-            assertThat(feedback.findReadableIds(workspace, ids, member, "{" + ended.getReviewId() + "}"))
-                    .containsExactly(ofAll);
+    private static void assertRefused(ThrowingCallable write) {
+        assertThatThrownBy(write)
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("23514"));
     }
 
     private TextSource source(Result result) {

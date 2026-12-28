@@ -340,6 +340,8 @@ export function figmaHost({
 		get children() {
 			return page.children;
 		},
+		getSharedPluginData: page.getSharedPluginData.bind(page),
+		setSharedPluginData: page.setSharedPluginData.bind(page),
 		get selection() {
 			return selection;
 		},

@@ -107,8 +107,8 @@ import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
-import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
@@ -119,7 +119,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -136,7 +136,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -283,89 +283,73 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * #5527 row 1: a queued team job that no team AI rule permits is cancelled before every refusal but erasure, also
-     * with staged results, a member who declined and spent retries. Nothing is bound and no sandbox starts.
+     * #5527 row 1: a queued board job that the board switch does not permit is cancelled before every refusal but
+     * erasure, also with staged results, a member who declined and spent retries. Nothing is bound and no sandbox starts.
      */
     @Test
-    void shouldCancelATeamJobThatNoTeamAiRulePermitsBeforeEveryOtherRefusal() {
-        var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "team.item", false);
-        defaultTeamRule();
+    void shouldCancelABoardJobThatTheBoardSwitchRefusesBeforeEveryOtherRefusal() {
+        var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "design.board", true);
+        defaultBoardRule();
         SandboxReviewClaims.answering(policy, false);
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 2, job.getRunId());
 
-        assertThat(claimLeased(job, teamClaims(true))).isEmpty();
+        assertThat(claimLeased(job, boardClaims(true))).isEmpty();
 
         var cancelled = jobs.findById(job.getId()).orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
-        // The text is the one that a team's review request refuses with: it lives beside the rule.
-        assertThat(cancelled.getErrorMessage()).isEqualTo(TeamAiPermission.NOT_PERMITTED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.BOARD_REVIEWS_OFF);
+        // The text is the one that a board's review request refuses with: it lives beside the rule.
+        assertThat(cancelled.getErrorMessage()).isEqualTo(SharedWorkAiPermission.NOT_PERMITTED);
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
         verify(policy, never()).route(any(), any());
     }
 
-    /** #5527 rows 8 and 15: a permitted team job is claimed as any other; a refused one never runs again by itself. */
+    /** #5527 rows 8 and 15: a permitted board job is claimed as any other; a refused one never runs again by itself. */
     @Test
-    void shouldClaimPermittedTeamWorkAndNeverRerunARefusedOne() {
+    void shouldClaimPermittedBoardWorkAndNeverRerunARefusedOne() {
         var binding = binding(DataHandlingTier.IN_HOUSE);
-        var permitted = queuedOf(binding, "team.item", false);
-        var claimed = claimLeased(permitted, teamClaims(false)).orElseThrow();
+        var permitted = queuedOf(binding, "design.board", true);
+        var claimed = claimLeased(permitted, boardClaims(false)).orElseThrow();
         assertThat(claimed.withholdOnly()).isNull();
 
-        var refused = queuedOf(binding, "team.item", false);
-        doReturn(true).when(policy).refusesTeamWork(anyLong(), any());
-        assertThat(claimLeased(refused, teamClaims(false))).isEmpty();
-        doReturn(false).when(policy).refusesTeamWork(anyLong(), any());
-        assertThat(claimLeased(refused, teamClaims(false))).isEmpty();
+        var refused = queuedOf(binding, "design.board", true);
+        doReturn(true).when(policy).refusesBoardReview(anyLong(), any());
+        assertThat(claimLeased(refused, boardClaims(false))).isEmpty();
+        doReturn(false).when(policy).refusesBoardReview(anyLong(), any());
+        assertThat(claimLeased(refused, boardClaims(false))).isEmpty();
         assertThat(jobs.findById(refused.getId()).orElseThrow().getCancellationReason())
-                .isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+                .isEqualTo(ReviewJobCancellationReason.BOARD_REVIEWS_OFF);
     }
 
     /**
-     * P2 rows 3 and 3b check the current team mentor setting. While it is on, the claim accepts team work.
-     * When an admin turns it off, the next job is cancelled with the team reason.
+     * P2 rows 3 and 3b check the current board review setting. While it is on, the claim accepts board work.
+     * When an admin turns it off, the next job is cancelled with the board reason.
      * The job stays cancelled if the admin turns the setting on again.
      */
     @Test
-    void shouldClaimTeamWorkWhileTheTeamMentorIsOnAndCancelTheNextJobOnceItIsOff() {
+    void shouldClaimBoardWorkWhileBoardReviewsAreOnAndCancelTheNextJobOnceTheyAreOff() {
         var binding = binding(DataHandlingTier.IN_HOUSE);
-        defaultTeamRule();
-        teamMentor(true);
-        var permitted = queuedOf(binding, "team.item", false);
-        assertThat(claimLeased(permitted, teamClaims(false)).orElseThrow().withholdOnly())
+        defaultBoardRule();
+        boardReviews(true);
+        var permitted = queuedOf(binding, "design.board", true);
+        assertThat(claimLeased(permitted, boardClaims(false)).orElseThrow().withholdOnly())
                 .isNull();
 
-        teamMentor(false);
-        var refused = queuedOf(binding, "team.item", false);
-        assertThat(claimLeased(refused, teamClaims(false))).isEmpty();
+        boardReviews(false);
+        var refused = queuedOf(binding, "design.board", true);
+        assertThat(claimLeased(refused, boardClaims(false))).isEmpty();
         var cancelled = jobs.findById(refused.getId()).orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.BOARD_REVIEWS_OFF);
 
-        teamMentor(true);
-        assertThat(claimLeased(refused, teamClaims(false))).isEmpty();
+        boardReviews(true);
+        assertThat(claimLeased(refused, boardClaims(false))).isEmpty();
         assertThat(jobs.findById(refused.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
     }
 
-    /**
-     * #5527 row 9 covers a team audience review of other work where a developer declined AI.
-     * The team rule refuses the review without revealing a member's choice.
-     */
+    /** #5527 row 2 claims an admitted board composition only to withhold with the board cause, never NO_AI. */
     @Test
-    void shouldRefuseATeamAudienceJobForTheTeamRuleBeforeItsDevelopersChoice() {
-        var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "scm.pull_request", true);
-        defaultTeamRule();
-        SandboxReviewClaims.answering(policy, false);
-
-        assertThat(claimLeased(job, teamClaims(false))).isEmpty();
-
-        assertThat(jobs.findById(job.getId()).orElseThrow().getCancellationReason())
-                .isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
-    }
-
-    /** #5527 row 2 claims an admitted team composition only to withhold with the team cause, never NO_AI. */
-    @Test
-    void shouldWithholdAnAdmittedCompositionOfTeamWorkWithTheTeamCause() {
+    void shouldWithholdAnAdmittedCompositionOfBoardWorkWithTheBoardCause() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var started = claimLeased(job).orElseThrow();
         jdbc.update(
@@ -377,26 +361,26 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(composition)
                 .as("the measured review hands on to its composition")
                 .isPresent();
-        doReturn(true).when(policy).refusesTeamWork(anyLong(), any());
+        doReturn(true).when(policy).refusesBoardReview(anyLong(), any());
 
-        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), teamClaims(false))
+        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), boardClaims(false))
                 .orElseThrow();
 
-        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.TEAM_AI_NOT_PERMITTED);
+        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.BOARD_REVIEWS_OFF);
     }
 
     /**
-     * #5527 row 12: a team AI rule that cannot be read refuses nothing and records no team reason. The run waits and
+     * #5527 row 12: a board switch that cannot be read refuses nothing and records no reason of the board. The run waits and
      * spends a retry, so past the limit the job ends as any job that ran out of retries.
      */
     @Test
-    void shouldPutBackAJobWhoseTeamAiRuleCannotBeReadUntilItsRetriesRunOut() {
+    void shouldPutBackAJobWhoseBoardSwitchCannotBeReadUntilItsRetriesRunOut() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         doThrow(new IllegalStateException("The rule cannot be read"))
                 .when(policy)
-                .refusesTeamWork(anyLong(), any());
+                .refusesBoardReview(anyLong(), any());
 
-        assertThat(claimLeased(job, teamClaims(false))).isEmpty();
+        assertThat(claimLeased(job, boardClaims(false))).isEmpty();
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(waiting.getCancellationReason()).isNull();
@@ -413,7 +397,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "UPDATE agent_run SET attempt=?, available_at=now() WHERE id=?",
                 runs().reviewRetries() + 1,
                 job.getRunId());
-        assertThat(claimLeased(waiting, teamClaims(false))).isEmpty();
+        assertThat(claimLeased(waiting, boardClaims(false))).isEmpty();
         var ended = jobs.findById(job.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         assertThat(ended.getCancellationReason()).isNull();
@@ -1365,7 +1349,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
@@ -1660,7 +1644,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The claim; a job of it has staged results when {@code staged} says so. */
-    private ReviewJobClaimService teamClaims(boolean staged) {
+    private ReviewJobClaimService boardClaims(boolean staged) {
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var assignments = mock(ReviewJobAssignments.class);
@@ -1681,20 +1665,20 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 reviewRuns);
     }
 
-    private void teamMentor(boolean on) {
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", on, workspace.getId());
+    private void boardReviews(boolean on) {
+        jdbc.update("UPDATE workspace SET board_reviews_enabled = ? WHERE id = ?", on, workspace.getId());
     }
 
-    /** The team AI rule as the server wires it: the test workspace has the team mentor off, so it refuses team work. */
-    private void defaultTeamRule() {
-        var rule = context.getBean(TeamAiReviewCheck.class);
+    /** The board switch as the server wires it: the test workspace has board reviews off, so it refuses board work. */
+    private void defaultBoardRule() {
+        var rule = context.getBean(SharedWorkAiCheck.class);
         doAnswer(call -> !rule.permits(call.getArgument(0), call.getArgument(1)))
                 .when(policy)
-                .refusesTeamWork(anyLong(), any());
+                .refusesBoardReview(anyLong(), any());
     }
 
-    /** A queued job of a new review of an item of this kind, with a team audience when {@code teamAudience} says so. */
-    private ReviewJob queuedOf(WorkspaceModelAssignment binding, String itemKind, boolean teamAudience) {
+    /** A queued job of a new review of an item of this kind, with a board audience when {@code board} says so. */
+    private ReviewJob queuedOf(WorkspaceModelAssignment binding, String itemKind, boolean board) {
         return Objects.requireNonNull(transactions.execute(status -> {
             var currentBinding = bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
                             workspace.getId(), ModelPurpose.PRACTICE_REVIEW, binding.getDataHandlingTier())
@@ -1707,25 +1691,16 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     itemKind,
                     (job.getReviewId().getLeastSignificantBits() & Long.MAX_VALUE) | 1);
-            UUID team = null;
-            if (teamAudience) {
-                team = UUID.randomUUID();
-                jdbc.update(
-                        "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
-                        team,
-                        workspace.getId());
-            }
             jdbc.update(
                     "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
-                            + " audience, audience_team_id) VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), ?, ?, ?)",
+                            + " audience) VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), ?, ?)",
                     job.getReviewId(),
                     workspace.getId(),
                     item,
                     item,
                     workspace.getId(),
-                    "ITEM_REVISION",
-                    teamAudience ? "TEAM" : "PERSONAL",
-                    team);
+                    board ? "SUBMITTED_VERSION" : "ITEM_REVISION",
+                    board ? "BOARD" : "PERSONAL");
             job.setInput(new ReviewJobInput(
                     Objects.requireNonNull(item),
                     List.of(new ReviewAssignmentId(job.getReviewId(), 1, Objects.requireNonNull(item)))));
@@ -3059,7 +3034,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
 
-        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), teamClaims(false))
+        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), boardClaims(false))
                 .orElseThrow();
 
         assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
@@ -3072,7 +3047,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
 
-        assertThat(claimLeased(job, teamClaims(true))).isEmpty();
+        assertThat(claimLeased(job, boardClaims(true))).isEmpty();
 
         assertThat(jobs.findById(job.getId()))
                 .get()
@@ -3319,7 +3294,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,
@@ -3462,9 +3437,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         long requesterId =
                 Objects.requireNonNull(accounts.saveAndFlush(requester).getId());
         var job = queued(binding(DataHandlingTier.UNDECLARED));
-        var requesters = mock(PrivateReviewRequesters.class);
+        var requesters = mock(BoardReviewRequesters.class);
         when(requesters.requesterOf(anyLong(), any()))
-                .thenReturn(Optional.of(new PrivateReviewRequesters.Requester(requesterId, true)));
+                .thenReturn(Optional.of(new BoardReviewRequesters.Requester(requesterId, true)));
 
         var claims = claimsOf(RuntimeReviewTestData.assignment(null, null), requesters)
                 .claims();
@@ -3480,10 +3455,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     /** The real AI choice policy, and claims that ask it, for a review whose only subject is {@code authorId}. */
     private AuthoredClaims authoredBy(long authorId) {
-        return claimsOf(RuntimeReviewTestData.assignment(authorId, null), mock(PrivateReviewRequesters.class));
+        return claimsOf(RuntimeReviewTestData.assignment(authorId, null), mock(BoardReviewRequesters.class));
     }
 
-    private AuthoredClaims claimsOf(ReviewAssignmentSnapshot assignment, PrivateReviewRequesters requesters) {
+    private AuthoredClaims claimsOf(ReviewAssignmentSnapshot assignment, BoardReviewRequesters requesters) {
         var assigned = List.of(assignment);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(assigned);

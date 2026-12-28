@@ -23,7 +23,7 @@ public interface RunModelRoutes {
     boolean hasReadyModel(long workspaceId, RunModelUse use);
 
     /**
-     * Whether a person's choice rules out every ready assignment for this use. For a team's review, a choice that limits
+     * Whether a person's choice rules out every ready assignment for this use. For a review of a team workspace, a choice that limits
      * its models is also the cause if nothing is ready and no assignment is within the choice.
      */
     boolean choiceExcludesEveryReadyModel(long workspaceId, RunModelUse use, List<@Nullable Long> people);
@@ -40,6 +40,6 @@ public interface RunModelRoutes {
     /** The kind of {@code model} as it is declared now; empty for a model that the workspace does not hold. */
     Optional<DataHandlingTier> kindOf(long workspaceId, ModelTarget model);
 
-    /** Whether {@code model} is the workspace's model for team work. */
-    boolean isTeamModel(long workspaceId, ModelTarget model);
+    /** Whether {@code model} is the workspace's model for shared work, such as a board. */
+    boolean isSharedWorkModel(long workspaceId, ModelTarget model);
 }

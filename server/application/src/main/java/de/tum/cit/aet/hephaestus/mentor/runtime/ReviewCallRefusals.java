@@ -10,7 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 
-/** Ends the team's attempt on a final refusal. A passing refusal leaves it for a later claim. */
+/** Ends the board's attempt on a final refusal. A passing refusal leaves it for a later claim. */
 public final class ReviewCallRefusals {
     private static final Logger log = LoggerFactory.getLogger(ReviewCallRefusals.class);
 
@@ -47,7 +47,7 @@ public final class ReviewCallRefusals {
         @Nullable Refusal refusal = answer.ended() ? refusal(reason) : null;
         counts.increment(count(reason, refusal));
         // Counted at the call, not at the request's end: the request can wait out the outage for hours.
-        if (outage(answer)) counts.increment(MentorCount.PROVIDER_UNAVAILABLE_TEAM);
+        if (outage(answer)) counts.increment(MentorCount.PROVIDER_UNAVAILABLE_BOARD);
         @Nullable CommitResult result = refusal == null ? null : commit.apply(new Outcome.Failed(refusal));
         // The line names what the commit stored, not what it was asked to store: a lost attempt stores nothing.
         MentorAttempt.@Nullable EndReason end = end(result);
@@ -104,7 +104,7 @@ public final class ReviewCallRefusals {
                 .log(message);
     }
 
-    /** The team's AI choice belongs to the workspace. */
+    /** The board's AI choice belongs to the workspace. */
     private static Refusal refusal(String reason) {
         return "AI_CHOICE".equals(reason) ? Refusal.NOT_ADMITTED : Refusal.ofCall(reason);
     }

@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Reads the {@code figma-selection/1} document that the Figma plugin captures in FigJam. The member previewed exactly
  * this document, so the plugin's preview ({@code figma-plugin/src/preview.ts}) words each element as this class does.
- * Both read the fixture {@code team-review/figma-v1.json}.
+ * Both read the fixture {@code board-review/figma-v1.json}.
  *
  * <p>Every key is checked: a document with a key this version does not publish is refused, never read in part.
  */
@@ -48,8 +48,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     private static final Pattern NODE_TYPE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
 
-    private static final ItemKind BOARD = new ItemKind("team.board");
-    private static final ItemKind CAPTURED_BOARD = new ItemKind(ItemKind.CAPTURED_BOARD);
+    private static final ItemKind BOARD = new ItemKind(ItemKind.CAPTURED_BOARD);
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .build();
@@ -87,7 +86,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(BOARD, CAPTURED_BOARD);
+        return Set.of(BOARD);
     }
 
     @Override

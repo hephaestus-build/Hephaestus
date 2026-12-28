@@ -21,7 +21,7 @@ public class SubmittedBaseline {
 
     /**
      * Whether a result that read {@code priorVersion} may be the baseline of {@code review}'s result for the practice.
-     * For a review of a submitted version, only the version of the newest earlier closed review of the item and setup
+     * For a review of a submitted version, only the version of the newest earlier closed review of the item
      * that pins the practice may, and only while it stands: an older result never takes the place of an ended one. Any
      * other review has no such rule.
      */

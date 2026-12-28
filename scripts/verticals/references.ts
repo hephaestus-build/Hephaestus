@@ -104,7 +104,7 @@ function queryFragment(file: string, source: string, context: string, key: strin
 		key === `${root}.activity.ActivityEventType.` &&
 		/@Query\([\w +]*\bWORK_PAGE\b[\w +]*\)/u.test(source);
 	const audience =
-		file.endsWith("/review/TeamAudience.java") &&
+		file.endsWith("/review/BoardAudience.java") &&
 		context.endsWith("private static final String TEAM = ") &&
 		key.startsWith(`${root}.`) &&
 		key.endsWith(".spi.ReviewAudience.TEAM");
@@ -432,36 +432,6 @@ export function externalNames(files: Sources, move: Names) {
 	}
 	// The package splits between the two tools. Pass their full names to the
 	// private helper only when we can enumerate every call and resolve its class.
-	function tools(file: string, source: string, name: string, index: number) {
-		const expression = `Class.forName("${name}." + simpleName)`;
-		const helper = "private static Class<?> tool(String simpleName)";
-		const callPattern = /(?<![\w$.])tool\("(?<type>\w+)"\)/gu;
-		const calls = [...source.matchAll(callPattern)].map((call) => ({
-			from: call[0],
-			type: `${name}.${call.groups?.type ?? ""}`,
-		}));
-		const other = source.replace(helper, "").replaceAll(callPattern, "");
-		if (
-			!source.includes(helper) ||
-			!source.startsWith(expression, index - "Class.forName(".length) ||
-			calls.length === 0 ||
-			/\btool\s*\(|::\s*tool\b/u.test(other.replaceAll(javaTokens, " ")) ||
-			source.match(/\bsimpleName\b/gu)?.length !== 2 ||
-			other.includes('tool("')
-		) {
-			reference("unresolved tool lookup", file, name);
-			return;
-		}
-		if (calls.every(({ type }) => move.unchanged.has(type))) {
-			reference("tool lookup", file, name, expression, expression);
-			return;
-		}
-		for (const { from, type } of calls) {
-			const to = move.types.get(type) ?? (move.unchanged.has(type) ? type : "?");
-			reference("reflected tool", file, type, from, `tool("${to}")`);
-		}
-		reference("tool lookup", file, name, expression, "Class.forName(simpleName)");
-	}
 	function testLiteral(
 		file: string,
 		source: string,
@@ -472,14 +442,6 @@ export function externalNames(files: Sources, move: Names) {
 		to: string,
 	) {
 		const key = text.slice(1, -1);
-		if (
-			file.endsWith("/project/mcp/McpTeamProjectToolIntegrationTest.java") &&
-			name === `${move.root}.practices.mcp` &&
-			key === `${name}.`
-		) {
-			tools(file, source, name, index);
-			return true;
-		}
 		const after = source.slice(index + text.length);
 		const use =
 			move.types.has(name) && /^\s*[),;]/u.test(after)

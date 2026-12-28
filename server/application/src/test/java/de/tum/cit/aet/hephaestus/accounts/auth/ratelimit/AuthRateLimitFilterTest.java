@@ -139,8 +139,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("downloadPersonDataDelivery", "export"),
                         Map.entry("submitConversationTurn", "conversation-turns"),
                         Map.entry("requestReview", "review-request"),
-                        Map.entry("requestHostReview", "review-request"),
-                        Map.entry("requestHostPrivateReview", "review-request"),
+                        Map.entry("requestHostBoardReview", "review-request"),
                         Map.entry("triggerSyncJob", "sync-trigger"),
                         Map.entry("listGitLabGroups", "gitlab-token-validation"),
                         Map.entry("validateGitLabToken", "gitlab-token-validation"),
@@ -159,17 +158,12 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("redeemHostPairing", "host-session"),
                         Map.entry("logoutHostSession", "host-session"),
                         Map.entry("refreshHostSession", "host-session"),
-                        Map.entry("previewHostSubmission", "host-submission"),
-                        Map.entry("submitHostVersion", "host-submission"),
                         Map.entry("previewHostCapture", "host-submission"),
                         Map.entry("submitHostCapture", "host-submission"),
                         Map.entry("deleteHostCapture", "host-submission"),
-                        Map.entry("getHostTeam", "host-review-read"),
-                        Map.entry("getHostReview", "host-review-read"),
-                        Map.entry("getHostSourceReview", "host-review-read"),
                         Map.entry("listHostPractices", "host-review-read"),
-                        Map.entry("getHostPrivateReview", "host-review-read"),
-                        Map.entry("getHostLatestPrivateReview", "host-review-read"),
+                        Map.entry("listHostBoardReviews", "host-review-read"),
+                        Map.entry("getHostBoardReview", "host-review-read"),
                         Map.entry("callbackGet", "open-request"),
                         Map.entry("getProvenanceKeys", "open-request"),
                         Map.entry("getProviders", "open-request"),
@@ -224,8 +218,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("createReviewSchedule", "start-work"),
                         Map.entry("updateReviewSchedule", "start-work"),
                         Map.entry("exportReviewSarif", "file-export"),
-                        Map.entry("releaseResearchDataset", "file-export"),
-                        Map.entry("requestTeamReview", "review-request")));
+                        Map.entry("releaseResearchDataset", "file-export")));
     }
 
     // Spring Security and the MCP transport register these routes outside the generated API.
@@ -491,14 +484,12 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         assertThat(store).containsOnlyKeys("open-request:acct:42");
     }
 
-    // A team review is the same act from the app and from an editor host
+    // Asking for a review is the same act from the app and from an editor host
     @Test
     void shouldSpendOneReviewBudgetFromTheAppAndFromAnEditorHost() throws Exception {
         authenticateAs("42");
-        String team = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
-        for (String path : List.of(
-                "/api/workspaces/demo/team-projects/" + team + "/reviews",
-                "/api/workspaces/demo/host/teams/" + team + "/reviews")) {
+        for (String path :
+                List.of("/api/workspaces/demo/practices/review-requests", "/api/workspaces/demo/host/reviews")) {
             store.clear();
             filter(props())
                     .doFilter(

@@ -12,15 +12,15 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * A team review takes the workspace's practice review route only while the team AI rule permits it and the
- * route names the course-approved team model ({@link RunModelRoutes#isTeamModel}).
+ * A board review takes the workspace's practice review route only while the board AI rule permits it and the
+ * route names the course-approved board model ({@link RunModelRoutes#isSharedWorkModel}).
  */
 @Component
 @ConditionalOnServerRole
@@ -28,18 +28,18 @@ import org.springframework.transaction.annotation.Transactional;
 class MentorReviewRoutes implements ReviewRouteAdmission {
     private final RunModelRoutes routes;
     private final RunModelAdmission models;
-    private final TeamAiReviewCheck teamAi;
+    private final SharedWorkAiCheck sharedWorkAi;
 
     @Override
     @Transactional(readOnly = true)
     public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
-        if (!teamAi.permits(review.workspaceId(), review.reviewId()))
-            return new RouteAdmission.Refused("TEAM_AI_NOT_PERMITTED");
+        if (!sharedWorkAi.permits(review.workspaceId(), review.reviewId()))
+            return new RouteAdmission.Refused("BOARD_REVIEWS_OFF");
         return available(scope, review)
                 .flatMap(found -> frozen(review.workspaceId(), found.target()))
                 .<RouteAdmission>map(RouteAdmission.Admitted::new)
-                .orElseGet(() ->
-                        new RouteAdmission.Refused(scope instanceof ReviewScope.Team ? "NOT_TEAM_MODEL" : "NO_ROUTE"));
+                .orElseGet(() -> new RouteAdmission.Refused(
+                        scope instanceof ReviewScope.Board ? "NOT_WORKSPACE_MODEL" : "NO_ROUTE"));
     }
 
     @Override
@@ -59,7 +59,7 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
 
     private Optional<ModelRoute> now(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
         long workspace = review.workspaceId();
-        return teamAi.permits(workspace, review.reviewId())
+        return sharedWorkAi.permits(workspace, review.reviewId())
                 ? available(scope, review)
                         .filter(found -> frozen(workspace, found.target())
                                 .filter(frozen::equals)
@@ -68,25 +68,25 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
     }
 
     /**
-     * Whether a team's review routes to {@code frozen} now. It does not ask the team AI rule: the caller does, which
+     * Whether a board's review routes to {@code frozen} now. It does not ask the board AI rule: the caller does, which
      * names that refusal.
      */
     @Transactional(readOnly = true)
-    public boolean routesTeam(ReviewScope.Team team, FrozenRoute frozen) {
-        return teamRoute(team, team.workspaceId())
-                .flatMap(found -> frozen(team.workspaceId(), found.target()))
+    public boolean routesBoard(ReviewScope.Board board, FrozenRoute frozen) {
+        return boardRoute(board, board.workspaceId())
+                .flatMap(found -> frozen(board.workspaceId(), found.target()))
                 .filter(frozen::equals)
                 .isPresent();
     }
 
     private Optional<ModelRoute> available(ReviewScope scope, SealedReviewRef review) {
-        return scope instanceof ReviewScope.Team team ? teamRoute(team, review.workspaceId()) : Optional.empty();
+        return scope instanceof ReviewScope.Board board ? boardRoute(board, review.workspaceId()) : Optional.empty();
     }
 
-    private Optional<ModelRoute> teamRoute(ReviewScope.Team team, long workspace) {
-        if (team.workspaceId() != workspace) return Optional.empty();
+    private Optional<ModelRoute> boardRoute(ReviewScope.Board board, long workspace) {
+        if (board.workspaceId() != workspace) return Optional.empty();
         return routes.route(workspace, RunModelUse.PRACTICE_REVIEW, null)
-                .filter(found -> routes.isTeamModel(workspace, found.target()))
+                .filter(found -> routes.isSharedWorkModel(workspace, found.target()))
                 .filter(found -> models.pinIfAvailable(found).isPresent());
     }
 

@@ -161,12 +161,12 @@ export const Default = meta.story({
 });
 
 /**
- * A team review that the reader may not read, for example once its team is removed: its status,
- * cost and coverage, and none of its observations (ADR 0167 decision 3). Its title is the kind of
- * work, and no list of observations opens from it. Each of its times is a UTC day, so it says the
- * date only and no wait or run time (ADR 0125 decision 14).
+ * A board review on an admin route: its status, cost and coverage, and none of its observations
+ * (ADR 0167 decision 3). Its title is the kind of work, and no list of observations opens from it.
+ * Each of its times is a UTC day, so it says the date only and no wait or run time (ADR 0125
+ * decision 14).
  */
-export const TeamReview = meta.story({
+export const BoardReview = meta.story({
 	args: { review: ready(withheldReview(reviewDetailCompleted, "HIDDEN")) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -183,8 +183,8 @@ export const TeamReview = meta.story({
 	},
 });
 
-/** A running team review that the reader may not read offers no cancel here. */
-export const TeamReviewRunning = meta.story({
+/** A running board review offers no cancel here. */
+export const BoardReviewRunning = meta.story({
 	args: { review: ready(withheldReview(reviewDetailRunning, "HIDDEN")) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -995,7 +995,6 @@ export const FoldedFeedbackChecksFail = meta.story({
 const COVERED: ReviewFileCoverage = {
 	reviewId: reviewDetailCompleted.id,
 	status: reviewDetailCompleted.status,
-	contentState: "SHOWN",
 	practices: [
 		{
 			practiceSlug: "thin-controllers",

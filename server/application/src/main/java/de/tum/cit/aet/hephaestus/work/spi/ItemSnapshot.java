@@ -7,7 +7,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The work that a review pins. {@code integration} is the connection that the work came through; team work arrives through
+ * The work that a review pins. {@code integration} is the connection that the work came through; a board arrives through
  * no connection, so it has none (ADR 0165).
  */
 public record ItemSnapshot(

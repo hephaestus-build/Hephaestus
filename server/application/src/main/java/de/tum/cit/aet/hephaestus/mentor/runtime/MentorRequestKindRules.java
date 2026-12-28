@@ -15,8 +15,8 @@ import java.util.UUID;
 interface MentorRequestKindRules {
     MentorRequest.Kind kind();
 
-    /** The reviews that a team commit locks before its request. */
-    default List<UUID> teamReviews(UUID review, Outcome outcome) {
+    /** The reviews that a board commit locks before its request. */
+    default List<UUID> boardReviews(UUID review, Outcome outcome) {
         return List.of(review);
     }
 

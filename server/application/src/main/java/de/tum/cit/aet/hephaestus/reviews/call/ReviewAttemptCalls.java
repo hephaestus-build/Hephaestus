@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.GatewayAttempts;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.mentor.runtime.Refusal;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -22,7 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.TeamAiRuleUnreadable;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.BoardSwitchUnreadable;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
@@ -150,7 +151,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
             case Later _ -> null;
             case Never never ->
                 switch (never.why()) {
-                    case TEAM_AI -> Refusal.TEAM_AI_NOT_PERMITTED;
+                    case BOARD_REVIEWS_OFF -> Refusal.BOARD_REVIEWS_OFF;
                     // The dispatch recheck ends the run with this cause.
                     case NOT_SERVED -> null;
                     case GONE, ERASED, UNATTRIBUTED, REQUESTER_LEFT, AI_CHOICE, HIDDEN -> Refusal.AI_CHOICE;
@@ -209,7 +210,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
             });
         } catch (StaleRunException ended) {
             return Sent.ENDED;
-        } catch (DataAccessException | TransactionException | TeamAiRuleUnreadable unread) {
+        } catch (DataAccessException | TransactionException | BoardSwitchUnreadable unread) {
             // The request may have left already, and a second one would be paid twice.
             if (left.get()) throw unread;
             // No answer, for example without a free connection or after the time limit: the call asks again.
@@ -239,11 +240,11 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
      * the setting. An admitted job is left to its next claim, which withholds its destinations with the same cause.
      */
     @Override
-    public void teamWorkRefused(CallAttempt attempt) {
+    public void sharedWorkRefused(CallAttempt attempt) {
         var job = job(attempt).orElse(null);
         if (job == null || job.admitted()) return;
         try {
-            lifecycle.cancel(attempt.workspaceId(), job.id(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+            lifecycle.cancel(attempt.workspaceId(), job.id(), ReviewJobCancellationReason.BOARD_REVIEWS_OFF);
         } catch (ReviewJobStateConflictException | EntityNotFoundException ended) {
             // The attempt ended on its own first; its settlement keeps that ending.
         }

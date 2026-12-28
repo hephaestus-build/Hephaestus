@@ -16,17 +16,13 @@ interface EndedVersionRepository extends Repository<Result, UUID> {
             "m.staged_payload IS NOT NULL AND (m.staged_payload->'candidate' IS DISTINCT FROM 'null'::jsonb"
                     + " OR m.staged_payload->'evidence' IS DISTINCT FROM '{}'::jsonb)";
 
-    /**
-     * The reviews after {@code after}, in ID order, that read a submitted version, or have a team audience and say that
-     * they read the revision of an item, which for a team item is a writer defect.
-     */
+    /** The board reviews after {@code after}, in ID order. */
     @WorkspaceAgnostic("The deletion job spans workspaces; each later query names the review's workspace")
     @Query(value = """
         SELECT v.workspace_id AS "workspaceId", v.id AS "reviewId", v.item_id AS "itemId",
-            v.item_version AS "itemVersion", v.version_kind AS "versionKind"
+            v.item_version AS "itemVersion"
         FROM review v
-        WHERE v.id > :after AND (v.version_kind='SUBMITTED_VERSION'
-              OR (v.audience='TEAM' AND v.version_kind='ITEM_REVISION'))
+        WHERE v.id > :after AND v.version_kind='SUBMITTED_VERSION'
         ORDER BY v.id LIMIT :limit
         """, nativeQuery = true)
     List<ReviewedVersion> page(UUID after, int limit);
@@ -40,8 +36,6 @@ interface EndedVersionRepository extends Repository<Result, UUID> {
 
         @Nullable
         String getItemVersion();
-
-        String getVersionKind();
     }
 
     /** The reviews among {@code reviews} that hold a result, staged content or a trial's report. */

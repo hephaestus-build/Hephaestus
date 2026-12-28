@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -58,7 +57,6 @@ public class ReviewTraceService {
     private final ResultRepository resultRows;
     private final ResultEvidenceQuery evidence;
     private final FeedbackOfResults feedback;
-    private final TeamContentReader teamContent;
     private final JsonMapper json;
     private final Counter feedbackFailures;
 
@@ -69,7 +67,6 @@ public class ReviewTraceService {
             ResultRepository resultRows,
             ResultEvidenceQuery evidence,
             FeedbackOfResults feedback,
-            TeamContentReader teamContent,
             JsonMapper json,
             MeterRegistry meters) {
         this.reviews = reviews;
@@ -78,7 +75,6 @@ public class ReviewTraceService {
         this.resultRows = resultRows;
         this.evidence = evidence;
         this.feedback = feedback;
-        this.teamContent = teamContent;
         this.json = json;
         this.feedbackFailures = meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "feedback");
     }
@@ -87,11 +83,10 @@ public class ReviewTraceService {
     public ReviewTraceDTO forStaff(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.require(workspaceId, reviewId);
         // The work of a person is theirs. Staff learn that a review ran, and nothing that it found (ADR 0125).
-        if (review.getAudience() == ReviewAudience.PERSONAL)
+        if (review.getAudience() != ReviewAudience.OPERATIONAL)
             return trace(review, review.getStatus(), ReviewContentState.HIDDEN, null);
         var recorded = results(workspaceId, reviewId);
         var given = feedback(workspaceId, reviewId, recorded);
-        // The detail decides last. If the submitted version ended during the reads above, nothing of them shows.
         var detail = details.detailForRequester(workspaceId, reviewId, readerAccountId);
         return trace(
                 review,
@@ -158,8 +153,7 @@ public class ReviewTraceService {
                 result.withheld(),
                 result.recordedAt(),
                 result.problems(),
-                places(citations),
-                result.anchors());
+                places(citations));
     }
 
     /** None when a citation names no source kind: then ResultPresentation withholds the evidence of a migrated result. */
@@ -182,7 +176,6 @@ public class ReviewTraceService {
         try {
             pieces = feedback.forStaff(
                     workspaceId,
-                    teamContent.read(workspaceId),
                     results.shown().stream().map(ReviewTraceResultDTO::id).toList());
         } catch (RuntimeException failure) {
             feedbackFailures.increment();

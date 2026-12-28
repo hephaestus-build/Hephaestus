@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -72,7 +72,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         hostSession(VERIFIED);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(workspace(VERIFIED, "course")));
         member(VERIFIED);
-        var request = get("/workspaces/course/host/teams/t");
+        var request = get("/workspaces/course/host/practices");
         var response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, chain);
@@ -82,11 +82,11 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
 
     // The workspace was renamed after the authenticator read the current slug: the old slug is only in the history.
     @Test
-    void shouldAnswerTheUnknownTeamAndNeverRedirectWhenTheSlugWasRenamedAfterTheAuthenticator() throws Exception {
+    void shouldAnswerTheUnknownWorkspaceAndNeverRedirectWhenTheSlugWasRenamedAfterTheAuthenticator() throws Exception {
         hostSession(VERIFIED);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.empty());
 
-        var response = refused("/workspaces/course/host/teams/t");
+        var response = refused("/workspaces/course/host/practices");
 
         assertThat(response.getHeader(HttpHeaders.LOCATION)).isNull();
         verifyNoInteractions(memberships);
@@ -95,51 +95,51 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAnswerTheUnknownTeamWhenTheSlugNowNamesAnotherWorkspace() throws Exception {
+    void shouldAnswerTheUnknownWorkspaceWhenTheSlugNowNamesAnotherWorkspace() throws Exception {
         hostSession(VERIFIED);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(workspace(6L, "course")));
 
-        refused("/workspaces/course/host/teams/t");
+        refused("/workspaces/course/host/practices");
 
         verifyNoInteractions(chain);
     }
 
     @Test
-    void shouldAnswerTheUnknownTeamWhenTheWorkspaceWasSuspendedAfterTheAuthenticator() throws Exception {
+    void shouldAnswerTheUnknownWorkspaceWhenTheWorkspaceWasSuspendedAfterTheAuthenticator() throws Exception {
         hostSession(VERIFIED);
         var suspended = workspace(VERIFIED, "course");
         suspended.suspend();
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(suspended));
 
-        refused("/workspaces/course/host/teams/t");
+        refused("/workspaces/course/host/practices");
 
         verifyNoInteractions(chain);
     }
 
     @Test
-    void shouldAnswerTheUnknownTeamWhenTheAccountLeftTheWorkspaceAfterTheAuthenticator() throws Exception {
+    void shouldAnswerTheUnknownWorkspaceWhenTheAccountLeftTheWorkspaceAfterTheAuthenticator() throws Exception {
         hostSession(VERIFIED);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(workspace(VERIFIED, "course")));
         var left = mock(Membership.class);
         when(left.getLeftAt()).thenReturn(Instant.now());
         when(memberships.findByWorkspace_IdAndId_AccountId(VERIFIED, ACCOUNT)).thenReturn(Optional.of(left));
 
-        refused("/workspaces/course/host/teams/t");
+        refused("/workspaces/course/host/practices");
 
         verifyNoInteractions(chain);
     }
 
     // The host guard reads the membership, and the role resolution reads it again. A leave between the two reads must
-    // not end in the generic workspace body: the host gets the unknown-team body at every refusal.
+    // not end in the generic workspace body: the host gets the unknown-workspace body at every refusal.
     @Test
-    void shouldAnswerTheUnknownTeamWhenTheAccountLeavesBetweenTheTwoMembershipReads() throws Exception {
+    void shouldAnswerTheUnknownWorkspaceWhenTheAccountLeavesBetweenTheTwoMembershipReads() throws Exception {
         hostSession(VERIFIED);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(workspace(VERIFIED, "course")));
         when(memberships.findByWorkspace_IdAndId_AccountId(VERIFIED, ACCOUNT))
                 .thenReturn(Optional.of(mock(Membership.class)))
                 .thenReturn(Optional.empty());
 
-        refused("/workspaces/course/host/teams/t");
+        refused("/workspaces/course/host/practices");
 
         verifyNoInteractions(chain);
     }
@@ -147,11 +147,11 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
     // An account principal that no authenticator verified a workspace for is no host request that this filter may
     // serve.
     @Test
-    void shouldAnswerTheUnknownTeamForAnAccountPrincipalWithNoVerifiedWorkspace() throws Exception {
+    void shouldAnswerTheUnknownWorkspaceForAnAccountPrincipalWithNoVerifiedWorkspace() throws Exception {
         hostSession(null);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(workspace(VERIFIED, "course")));
 
-        refused("/workspaces/course/host/teams/t");
+        refused("/workspaces/course/host/practices");
 
         verifyNoInteractions(chain);
     }
@@ -171,10 +171,10 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         // A filter names the request but supplies no instance URI.
         assertThat(body).isEqualTo(mapper.readTree("""
             {
-              "type": "https://docs.hephaestus.build/contributor/api-error-handling#unknown-team",
+              "type": "https://docs.hephaestus.build/contributor/api-error-handling#unknown-workspace",
               "title": "Not Found",
               "status": 404,
-              "detail": "This team project does not exist.",
+              "detail": "This workspace does not exist.",
               "reason": "UNAVAILABLE",
               "requestId": "0123456789abcdef0123456789abcdef"
             }
@@ -184,7 +184,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         submission.setHeader("X-Request-Id", requestId);
         ProblemResponse.write(
                 submission,
-                new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE).getBody());
+                new CaptureRefusedException(CaptureRefusedException.Reason.WORKSPACE_UNAVAILABLE).getBody());
         assertThat(body).isEqualTo(mapper.readTree(submission.getContentAsString()));
         return response;
     }

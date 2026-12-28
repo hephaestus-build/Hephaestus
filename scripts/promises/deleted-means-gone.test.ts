@@ -10,9 +10,9 @@ import { test } from "node:test";
 import { connectWebhook, memberEvent, mergeRequestEvent } from "./gitlab-events.ts";
 import { deleteAccount, nothingStored } from "./own-data.ts";
 import {
+	boardReviews,
 	boardTexts,
 	found,
-	privateReviews,
 	reviewedBoard,
 	reviewedWorkspace,
 } from "./reviewed-workspace.ts";
@@ -50,10 +50,10 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 
 	const report = marker("report");
 	await developer.json("POST", `${place}/product-feedback`, { kind: "BUG", message: report });
-	// No answer that `readEverything` gets has the texts of a private board, so only the search of the database looks for them.
+	// No answer that `readEverything` gets has the texts of a board, so only the search of the database looks for them.
 	const board = boardTexts();
 	const editor = await developer.inTheEditor(ids.accountId);
-	await reviewedBoard(place, editor, await privateReviews(base), board);
+	await reviewedBoard(place, editor, await boardReviews(base), board);
 	const kept = { goal: marker("goal"), question: marker("question") };
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	await colleague.json("PUT", "/user/personal-goal", { words: kept.goal, revision: 0 });

@@ -33,8 +33,21 @@ const opened: string[] = [];
 let shown = 0;
 /** The nodes that `getNodeByIdAsync` finds, by ID. */
 const nodes = new Map<string, unknown>();
-const page: { id: string; selection: unknown[] } = { id: "0:1", selection: [] };
-const sourceKey = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
+/** The shared plugin data of the file's pages. */
+const shared = new Map<string, string>();
+const pageData = (id: string) => ({
+	id,
+	getSharedPluginData: (namespace: string, key: string) =>
+		shared.get(`${id}/${namespace}/${key}`) ?? "",
+	setSharedPluginData: (namespace: string, key: string, value: string) => {
+		shared.set(`${id}/${namespace}/${key}`, value);
+	},
+});
+const page: ReturnType<typeof pageData> & { selection: unknown[] } = {
+	...pageData("0:1"),
+	selection: [],
+};
+const boardKey = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
 
 Object.assign(globalThis, {
 	__html__: "<html></html>",
@@ -144,18 +157,13 @@ function marks() {
 	);
 }
 
-await test("after a review, the node gets the button and the source key, and the panel hears whether it has the button", async () => {
+await test("after a review, the node gets the button, and the panel hears whether it has it", async () => {
 	const written: Record<string, string>[] = [];
-	const shared = new Map<string, string>();
 	nodes.set(
 		"1:1",
-		section(
-			"1:1",
-			(data) => {
-				written.push(data);
-			},
-			shared,
-		),
+		section("1:1", (data) => {
+			written.push(data);
+		}),
 	);
 	nodes.set(
 		"2:2",
@@ -166,76 +174,65 @@ await test("after a review, the node gets the button and the source key, and the
 	posted.length = 0;
 	// One at a time: each answer waits for Figma's node lookup, so answers to messages sent together can cross.
 	for (const node of ["1:1", "2:2", "9:9"]) {
-		uiEvents.emit("message", { type: "reviewed", node, source: sourceKey });
+		uiEvents.emit("message", { type: "reviewed", node });
 		await setImmediate();
 	}
 	assert.deepEqual(marks(), [true, false, false]);
 	assert.deepEqual(written, [{ review: "Opens Hephaestus on the selected work" }]);
-	assert.deepEqual([...shared], [["hephaestus/source", sourceKey]]);
 
 	figmaEvents.emit("close");
 	await panel;
 });
 
-/** The source keys that the main thread sent the panel to look up. */
-function lookups() {
-	return posted.flatMap((message) =>
-		typeof message === "object" &&
-		message !== null &&
-		"type" in message &&
-		message.type === "relaunched" &&
-		"source" in message
-			? [message.source]
-			: [],
-	);
+/** The board key of the last selection that the panel heard of. */
+function boardOf() {
+	const last = posted
+		.filter(
+			(message: unknown) =>
+				typeof message === "object" &&
+				message !== null &&
+				"type" in message &&
+				message.type === "selection",
+		)
+		.at(-1);
+	return typeof last === "object" && last !== null && "board" in last ? last.board : undefined;
 }
 
-async function openFrom(command: string, selection: unknown[], relaunch = true) {
-	Object.assign(figma, { command });
-	page.selection = selection;
+await test("the panel hears the key of the open board, also after a change of the page", async () => {
 	posted.length = 0;
-	const panel = openPanel({ relaunch });
-	const asked = lookups();
+	const panel = openPanel({ relaunch: true });
+	assert.equal(boardOf(), undefined);
+	uiEvents.emit("message", { type: "board", key: boardKey });
+	assert.deepEqual(posted.at(-1), { type: "board", key: boardKey });
+	uiEvents.emit("message", { type: "board", key: "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d" });
+	assert.deepEqual(posted.at(-1), { type: "board", key: boardKey });
+	figmaEvents.emit("selectionchange");
+	assert.equal(boardOf(), boardKey);
+	Object.assign(figma, { currentPage: { ...pageData("0:2"), selection: [] } });
+	figmaEvents.emit("currentpagechange");
+	assert.equal(boardOf(), undefined);
+	Object.assign(figma, { currentPage: page });
+	figmaEvents.emit("currentpagechange");
+	assert.equal(boardOf(), boardKey);
 	figmaEvents.emit("close");
 	await panel;
-	return asked;
-}
-
-await test("the button asks for the feedback of the one selected node's source key, and of nothing else", async () => {
-	const shared = new Map([["hephaestus/source", sourceKey]]);
-	const reviewed = section("1:1", () => undefined, shared);
-	const plain = section("3:3", () => undefined);
-	const foreign = section("4:4", () => undefined, new Map([["hephaestus/source", "not a key"]]));
-	assert.deepEqual(await openFrom("review", [reviewed]), [sourceKey]);
-	assert.deepEqual(await openFrom("review", [plain]), []);
-	assert.deepEqual(await openFrom("review", [foreign]), []);
-	assert.deepEqual(await openFrom("review", [reviewed, plain]), []);
-	assert.deepEqual(await openFrom("review", []), []);
-	assert.deepEqual(await openFrom("", [reviewed]), []);
-	Object.assign(figma, { command: "" });
-	page.selection = [];
+	assert.equal(figmaEvents.count("currentpagechange"), 0);
 });
 
-await test("the remove control takes the button and the source key off the node, and a refused removal keeps both", async () => {
-	const shared = new Map([["hephaestus/source", sourceKey]]);
+await test("the remove control takes the button off the node", async () => {
 	const written: Record<string, string>[] = [];
-	const refused = section("2:2", () => assert.fail("Figma refuses"), shared);
 	const panel = openPanel({ relaunch: true });
-	page.selection = [refused];
+	page.selection = [section("2:2", () => assert.fail("Figma refuses"))];
+	posted.length = 0;
 	uiEvents.emit("message", { type: "remove-relaunch" });
-	assert.deepEqual([...shared], [["hephaestus/source", sourceKey]]);
+	assert.deepEqual(posted, [{ type: "relaunch-refused", by: "figma" }]);
 	page.selection = [
-		section(
-			"1:1",
-			(data) => {
-				written.push(data);
-			},
-			shared,
-		),
+		section("1:1", (data) => {
+			written.push(data);
+		}),
 	];
 	uiEvents.emit("message", { type: "remove-relaunch" });
 	assert.deepEqual(written, [{}]);
-	assert.deepEqual([...shared], []);
 	page.selection = [];
 	figmaEvents.emit("close");
 	await panel;
@@ -243,6 +240,7 @@ await test("the remove control takes the button and the source key off the node,
 
 await test("in a Figma Design file the panel hears at once that the plugin reads only FigJam, whatever is selected", async () => {
 	Object.assign(figma, { editorType: "figma" });
+	shared.clear();
 	try {
 		for (const selection of [[], [{ type: "TEXT", id: "1:2", characters: "A name" }]]) {
 			page.selection = selection;

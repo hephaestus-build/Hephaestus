@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
-import java.util.List;
-import java.util.UUID;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -12,16 +10,11 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SealedReviewHandoffs implements SealedTeamReviewHandoff {
+class SealedReviewHandoffs implements SealedBoardReviewHandoff {
     private final MentorReviewSealedIntake intake;
 
     @Override
-    public List<Long> lockMembers(long workspaceId, UUID teamId) {
-        return intake.lockMembers(workspaceId, teamId);
-    }
-
-    @Override
-    public TeamAdmission admitTeam(SealedTeamReview sealed) {
-        return intake.admitTeam(sealed);
+    public BoardAdmission admitBoard(SealedBoardReview sealed) {
+        return intake.admitBoard(sealed);
     }
 }

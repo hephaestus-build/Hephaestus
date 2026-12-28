@@ -21,22 +21,22 @@ public interface AttemptCallScope extends CallOwner {
     Refusal refusal(CallAttempt attempt, ModelTarget model);
 
     /**
-     * The proxy refused a call of the attempt with {@link Refusal#TEAM_AI_NOT_PERMITTED}. Call it outside a
+     * The proxy refused a call of the attempt with {@link Refusal#BOARD_REVIEWS_OFF}. Call it outside a
      * transaction: what the owner ends here commits on its own.
      */
-    default void teamWorkRefused(CallAttempt attempt) {}
+    default void sharedWorkRefused(CallAttempt attempt) {}
 
     /**
      * The proxy refused a call of the attempt with {@link Refusal#INPUTS_OUTDATED}, so the owner puts the work back for
-     * an attempt that captures it again. Call it outside a transaction, as {@link #teamWorkRefused}.
+     * an attempt that captures it again. Call it outside a transaction, as {@link #sharedWorkRefused}.
      */
     default void inputsOutdated(CallAttempt attempt) {}
 
     enum Refusal {
         /** An AI choice, or the workspace's routing, does not permit the model for this work. */
         AI_CHOICE,
-        /** No team AI rule lets a model read the work, whatever its members chose. */
-        TEAM_AI_NOT_PERMITTED,
+        /** Board reviews are off in the workspace, whatever its members chose. */
+        BOARD_REVIEWS_OFF,
         /** A capture now would no longer copy what the call reads. The attempt ends, and another one captures again. */
         INPUTS_OUTDATED,
         /** As {@link #INPUTS_OUTDATED}, for work that captures nothing again: it ends without this call. */

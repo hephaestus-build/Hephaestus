@@ -262,7 +262,7 @@ const introduced = {
 		},
 	],
 };
-const WORK_WITHOUT_A_CHANGE = ["team.board", "scm.issue", "chat.thread", "team.model"];
+const WORK_WITHOUT_A_CHANGE = ["design.board", "scm.issue", "chat.thread"];
 
 // The runner judges each practice alone, so one run holds every submission, each in a practice of its own.
 const practices: StagedPractice[] = [

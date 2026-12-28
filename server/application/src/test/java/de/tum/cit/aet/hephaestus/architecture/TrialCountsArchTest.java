@@ -33,10 +33,8 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             "ScanReportRepository#counts",
             // Whether the one review that the caller names is cancelled, and a trial can be cancelled too.
             "ReviewJobRepository#isReviewCancelled",
-            // The reviews of one review setup, and a trial has none.
-            "ReviewSetupRepository#countRetriable",
-            // The private reviews that one member asked for on one captured version, and a trial is never one.
-            "ReviewRepository#countRetriablePrivate");
+            // The board reviews that one member asked for on one captured version, and a trial is never one.
+            "ReviewRepository#countRetriableOfBoard");
 
     private static final Pattern AGGREGATE =
             Pattern.compile("(?i)\\b(?:count|sum|avg|percentile_cont|percentile_disc)\\s*\\(");
@@ -44,8 +42,8 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
     private static final Pattern SCOPE =
             Pattern.compile("(?i)\\b(?:(\\w+)\\s*\\.\\s*)?(?:kind|origin)\\s*(?:=|<>|!=|(?:not\\s+)?in\\b|is\\b)");
 
-    // The review that a TeamAudience fragment looks up decides who may read a row, never which reviews a figure holds.
-    private static final Pattern AUDIENCE_REVIEW = Pattern.compile("(?i)\\breview\\s+team_audience_\\w+");
+    // The review that a BoardAudience fragment looks up decides who may read a row, never which reviews a figure holds.
+    private static final Pattern AUDIENCE_REVIEW = Pattern.compile("(?i)\\breview\\s+board_audience_\\w+");
 
     @Test
     void shouldDecideOnTrialsInEveryFigureAboutReviews() {
@@ -78,7 +76,7 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
                 if (sql.isEmpty() ? isUndecidedDerivedCount(type, method) : hasUndecidedFigure(sql))
                     undecided.add(owner + "#" + method.getName());
             }
-            TeamAudienceReadersArchTest.loadedQueries(type).forEach((method, queries) -> {
+            BoardAudienceReadersArchTest.loadedQueries(type).forEach((method, queries) -> {
                 if (hasUndecidedFigure(queries)) undecided.add(owner + "#" + method);
             });
         }
@@ -88,9 +86,9 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
     private static boolean hasUndecidedFigure(Collection<String> queries) {
         return queries.stream()
                 .map(sql -> AUDIENCE_REVIEW.matcher(sql).replaceAll("audience_guard"))
-                .flatMap(TeamAudienceReadersArchTest.SET_OPERATOR::splitAsStream)
+                .flatMap(BoardAudienceReadersArchTest.SET_OPERATOR::splitAsStream)
                 .anyMatch(piece ->
-                        TeamAudienceReadersArchTest.named(piece).stream().anyMatch("review"::equalsIgnoreCase)
+                        BoardAudienceReadersArchTest.named(piece).stream().anyMatch("review"::equalsIgnoreCase)
                                 && AGGREGATE.matcher(piece).find()
                                 && !comparesReviewScope(piece));
     }
@@ -111,7 +109,7 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
 
     private static boolean isUndecidedDerivedCount(JavaClass type, JavaMethod method) {
         return type.isAssignableTo(Repository.class)
-                && TeamAudienceReadersArchTest.entity(type)
+                && BoardAudienceReadersArchTest.entity(type)
                         .filter("Review"::equals)
                         .isPresent()
                 && method.getModifiers().contains(JavaModifier.ABSTRACT)

@@ -130,6 +130,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
                         Boolean.TRUE.equals(features.getPracticesEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewEventEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewRequestEnabled()),
-                        Boolean.TRUE.equals(features.getTeamMentorEnabled())));
+                        Boolean.TRUE.equals(features.getBoardReviewsEnabled())));
     }
 }

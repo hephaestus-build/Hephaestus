@@ -172,7 +172,7 @@ public class ConversationTurnContexts {
         String loadable = full ? folder.situation(turn) : "";
         boolean canLoad = !loadable.isEmpty();
         if (full) {
-            situation = withOlderTalks(path, situations.render(turn, zone, admitted.route(), goal, sources))
+            situation = withOlderTalks(path, situations.render(turn, zone, goal, sources))
                     + "\n"
                     + (loadable.isEmpty() ? "" : loadable + "\n")
                     + ConversationTurnEvidence.receipt(mapper, built);

@@ -248,9 +248,7 @@ for (const [surface, file, kind, derived] of [
 }
 
 void test("the brief of a submitted or captured board shows its snapshot whole, with its line numbers, up to the diff's bound", () => {
-	for (const kind of ["team.work.elements", "design.work.elements"]) {
-		assertSnapshotBrief(kind);
-	}
+	assertSnapshotBrief("design.work.elements");
 });
 
 function assertSnapshotBrief(kind: string) {
@@ -260,12 +258,12 @@ function assertSnapshotBrief(kind: string) {
 	);
 	const root = workspace({ [file]: `${board}\n` });
 	try {
-		const team = {
+		const captured = {
 			declared: new Set([kind]),
 			available: new Set([kind]),
 			fileKinds: new Map([[file, kind]]),
 		};
-		const { text, sources } = buildBrief(root, paths, team, {
+		const { text, sources } = buildBrief(root, paths, captured, {
 			filePerChars: 10,
 			diffChars: 64_000,
 			totalChars: 160_000,
@@ -279,12 +277,13 @@ function assertSnapshotBrief(kind: string) {
 			{ path: file, supplied: true, lines: 2, bytes: Buffer.byteLength(`${board}\n`) },
 		]);
 		assert.equal(
-			buildBrief(root, paths, { ...team, declared: new Set(["docs.document.core"]) }).text.includes(
-				file,
-			),
+			buildBrief(root, paths, {
+				...captured,
+				declared: new Set(["docs.document.core"]),
+			}).text.includes(file),
 			false,
 		);
-		const cut = buildBrief(root, paths, team, {
+		const cut = buildBrief(root, paths, captured, {
 			filePerChars: 10,
 			diffChars: 20,
 			totalChars: 160_000,

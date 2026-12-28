@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.List;
 import java.util.UUID;
@@ -22,16 +22,16 @@ public class ResultAdmissionPolicy {
     private final WorkspaceQueries workspaces;
     private final PracticeReviewCoverageService coverage;
     private final HistoryCustodyQuery custody;
-    private final TeamAiReviewCheck teamAi;
+    private final SharedWorkAiCheck sharedWorkAi;
 
     /**
-     * What staging and every seal may admit for the review's job now. A review that the team AI rule keeps from every
+     * What staging and every seal may admit for the review's job now. A review that the board review switch keeps from every
      * model admits nothing; a rule that cannot be read throws, so the caller's transaction admits and withholds nothing.
      * Of the review settings, only the review scope decides here, for the work and for each person. Every other setting
      * is about sending, and the feedback gate asks it.
      */
     public Assessment assess(long workspaceId, Review review, UUID jobId) {
-        boolean teamRefused = !teamAi.permits(workspaceId, review.getId());
+        boolean boardRefused = !sharedWorkAi.permits(workspaceId, review.getId());
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         var people = coverage.admission(workspace);
         String scopeReason = !workspace.active()
@@ -41,7 +41,7 @@ public class ResultAdmissionPolicy {
                         : null;
         var authority = custody.find(workspaceId, List.of(jobId));
         return new Assessment(
-                teamRefused,
+                boardRefused,
                 authority,
                 !authority.complete() || !authority.sourceJobIds().contains(jobId),
                 scopeReason,
@@ -49,14 +49,14 @@ public class ResultAdmissionPolicy {
     }
 
     public record Assessment(
-            boolean teamRefused,
+            boolean boardRefused,
             HistoryCustody copyAuthority,
             boolean authorityUnavailable,
             @Nullable String scopeReason,
             PracticeReviewCoverageService.Admission people) {
-        /** Why the member must be withheld; the team AI rule names a review that no model may read before all else. */
+        /** Why the member must be withheld; the board review switch names a review that no model may read before all else. */
         public @Nullable String reason(@Nullable Long developerId) {
-            if (teamRefused) return ReviewStopReason.TEAM_AI_NOT_PERMITTED.name();
+            if (boardRefused) return ReviewStopReason.BOARD_REVIEWS_OFF.name();
             if (authorityUnavailable) return ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE;
             if (scopeReason != null || developerId == null) return scopeReason;
             if (!people.eligible().contains(developerId)) return ReviewWithholdings.ROLE_UNAVAILABLE;

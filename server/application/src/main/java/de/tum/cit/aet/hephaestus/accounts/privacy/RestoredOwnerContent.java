@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamProjects;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
@@ -24,55 +22,16 @@ final class RestoredOwnerContent {
     private final RestoredMessageDeletions messages;
     private final RestoredConversationDeletions conversations;
     private final RestoredRecordDeletions records;
-    private final RestoredTeamWork teamWork;
-    private final RestoredTeamProjects teams;
 
     RestoredOwnerContent(
             JdbcTemplate jdbc,
             RestoredMessageDeletions messages,
             RestoredConversationDeletions conversations,
-            RestoredRecordDeletions records,
-            RestoredTeamWork teamWork,
-            RestoredTeamProjects teams) {
+            RestoredRecordDeletions records) {
         this.jdbc = jdbc;
         this.messages = messages;
         this.conversations = conversations;
         this.records = records;
-        this.teamWork = teamWork;
-        this.teams = teams;
-    }
-
-    void removeTeamsAgain(
-            List<PersonDataRecovery.TeamRemoval> removed, List<PersonDataRecovery.TeamMemberRemoval> members) {
-        for (var team : removed) teams.removeAgain(team.workspaceId(), team.teamId());
-        for (var member : members) teams.removeMemberAgain(member.workspaceId(), member.teamId(), member.accountId());
-        // Every start, whatever the manifest lists: no record tells which links staff revoked after the restore point.
-        teams.forgetJoinLinks();
-    }
-
-    void replayTeamWork(
-            List<PersonDataRecovery.TeamVersionWithdrawal> versions,
-            List<PersonDataRecovery.WorkspaceDeparture> departures) {
-        for (var version : versions) teamWork.withdrawAgain(version.workspaceId(), version.versionId());
-        for (var departure : departures) {
-            teamWork.deleteDepartedNotesAgain(departure.workspaceId(), departure.accountId());
-            teams.removeDepartedAgain(departure.workspaceId(), departure.accountId());
-        }
-    }
-
-    /**
-     * Sets or clears each workspace's and each team project's end again, in the order the journal recorded them. A
-     * project's end changes that project alone; a workspace's end caps every project of the workspace.
-     */
-    void changeDefaultProjectEndsAgain(List<PersonDataRecovery.WorkEndChange> changes) {
-        for (var change : changes) {
-            @Nullable UUID teamId = change.teamId();
-            if (teamId == null) {
-                teamWork.changeDefaultProjectEndAgain(change.workspaceId(), change.endsOn(), change.keepUntil());
-            } else {
-                teamWork.changeTeamProjectEndAgain(change.workspaceId(), teamId, change.endsOn(), change.keepUntil());
-            }
-        }
     }
 
     void deleteAgain(

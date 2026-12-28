@@ -11,16 +11,15 @@ export type MainMessage =
 			summary: SelectionSummary;
 			/** Exactly one node is selected and it carries the plugin's relaunch button. */
 			relaunch: boolean;
+			/** The key of the open board, if it was sent before. */
+			board?: string;
 	  }
+	/** The key that the open board holds now. Without one, Figma refused to store it. */
+	| { type: "board"; key?: string }
 	/** The selection was not one node with the button, or Figma refused to remove it. */
 	| { type: "relaunch-refused"; by: "selection" | "figma" }
 	/** After a review: whether the reviewed section, frame or table now carries the relaunch button. */
 	| { type: "marked"; added: boolean }
-	/**
-	 * The node's relaunch button opened the plugin on a node that holds the key of its last submission. The panel asks
-	 * Hephaestus for the latest feedback of the item that the key went to.
-	 */
-	| { type: "relaunched"; source: string }
 	| {
 			type: "preview";
 			result: {
@@ -55,7 +54,9 @@ export function panelSize(value: unknown) {
 
 export type UiMessage =
 	| { type: "show"; id: number; nodes: string[] }
-	| { type: "reviewed"; node: string; source: string }
+	| { type: "reviewed"; node: string }
+	/** Gives the open board this key, unless it holds one. The panel makes it: the main thread has no Web Crypto. */
+	| { type: "board"; key: string }
 	| { type: "remove-relaunch" }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
@@ -80,8 +81,8 @@ function isId(value: unknown): value is string {
 	return typeof value === "string" && value.length > 0 && value.length <= MAX_ID_LENGTH;
 }
 
-/** A source key as the panel makes it: a UUID. Any plugin can write a node's shared data, so each read checks it. */
-export function isSourceKey(value: unknown): value is string {
+/** A board key as the panel makes it: a UUID. Any plugin can write a page's shared data, so each read checks it. */
+export function isBoardKey(value: unknown): value is string {
 	return (
 		typeof value === "string" &&
 		/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value)
@@ -159,7 +160,7 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 	return parseRecord(value, keys);
 }
 
-/** The messages of the panel's own records: its size, and the item that a review was for. */
+/** The messages of the panel's own records: its size, the board's key, and the node that a review was for. */
 function parseRecord(value: object, keys: number): UiMessage | undefined {
 	if (
 		"type" in value &&
@@ -174,13 +175,20 @@ function parseRecord(value: object, keys: number): UiMessage | undefined {
 	if (
 		"type" in value &&
 		value.type === "reviewed" &&
-		keys === 3 &&
+		keys === 2 &&
 		"node" in value &&
-		isId(value.node) &&
-		"source" in value &&
-		isSourceKey(value.source)
+		isId(value.node)
 	) {
-		return { type: "reviewed", node: value.node, source: value.source };
+		return { type: "reviewed", node: value.node };
+	}
+	if (
+		"type" in value &&
+		value.type === "board" &&
+		keys === 2 &&
+		"key" in value &&
+		isBoardKey(value.key)
+	) {
+		return { type: "board", key: value.key };
 	}
 	return undefined;
 }

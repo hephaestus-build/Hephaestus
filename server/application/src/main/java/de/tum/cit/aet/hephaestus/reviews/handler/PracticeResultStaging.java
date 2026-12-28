@@ -146,10 +146,10 @@ public class PracticeResultStaging {
         return new StageResponseDTO(slug(request), digest(request));
     }
 
-    /** {@link FeedbackProducerSelection#holdTeam}: the team that a seal locks before the submitted version. */
+    /** {@link FeedbackProducerSelection#holdBoard}: the board that a seal locks before the submitted version. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public FeedbackProducerSelection.TeamHold holdTeam(long workspaceId, UUID reviewId) {
-        return producers.holdTeam(workspaceId, reviewId);
+    public FeedbackProducerSelection.BoardHold holdBoard(long workspaceId, UUID reviewId) {
+        return producers.holdBoard(workspaceId, reviewId);
     }
 
     /**
@@ -158,12 +158,12 @@ public class PracticeResultStaging {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void sealEnded(
-            AdmissionIdentity identity, ReviewJob job, String digest, FeedbackProducerSelection.TeamHold team) {
+            AdmissionIdentity identity, ReviewJob job, String digest, FeedbackProducerSelection.BoardHold board) {
         var slugs = assignments.load(job).stream()
                 .collect(
                         Collectors.toMap(value -> value.id().practiceId(), value -> value.practiceSlug(), (a, b) -> a));
         var withheld = assignments.withholdEndedVersion(job);
-        var choice = producers.observationsOnly(job, team);
+        var choice = producers.observationsOnly(job, board);
         job.setFeedbackProducer(choice.producer());
         job.setFeedbackProducerReason(choice.reason());
         var capture = job.getCapture() == null
@@ -235,24 +235,18 @@ public class PracticeResultStaging {
                         .toList());
     }
 
-    /** {@link FeedbackProducerSelection#linkTeamResults}: what the seal wrote, linked to the team that reads it. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void linkTeamResults(ReviewJob job, AdmissionReceipt receipt, FeedbackProducerSelection.TeamHold team) {
-        producers.linkTeamResults(job, receipt, team);
-    }
-
     @Transactional(propagation = Propagation.MANDATORY)
     public void finishSeal(
             AdmissionIdentity identity,
             ReviewJob job,
             String digest,
             List<StagedPractice> staged,
-            FeedbackProducerSelection.TeamHold team) {
+            FeedbackProducerSelection.BoardHold board) {
         var review = assignments.review(job);
         boolean handsOff = review.kind() == ReviewKind.ITEM;
         // The producer is chosen before the seal keeps any input, so a later unit can keep less for a new producer.
         if (handsOff) {
-            var choice = producers.choose(job, review, digest, team);
+            var choice = producers.choose(job, review, digest, board);
             job.setFeedbackProducer(choice.producer());
             job.setFeedbackProducerReason(choice.reason());
         } else if (review.kind() == ReviewKind.SCAN) {

@@ -177,13 +177,13 @@ public class ReviewJobCompletionService {
         // The composition claim clears the attempt clock. The measuring run's recorded end still proves it ran.
         boolean executionStarted = job.getExecutionStartedAt() != null || (admitted && job.getMeasuredStatus() != null);
         boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
-        // A review that the team AI rule stopped ends with the rule's reason, taken only from what a stage recorded:
+        // A review that the board review switch stopped ends with its reason, taken only from what a stage recorded:
         // the cancel of its claim, its scan step or the proxy, a recheck's refusal, or a withhold that a seal or
         // composition claim recorded.
         // Settlement never reads the rule, which can change after the feedback was delivered (#5527).
-        boolean teamRefused = job.getStatus() == ReviewJobStatus.CANCELLED
-                ? job.getCancellationReason() == ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED
-                : outcome == RefusalOutcome.TEAM_AI_NOT_PERMITTED || teamRecorded(job);
+        boolean boardRefused = job.getStatus() == ReviewJobStatus.CANCELLED
+                ? job.getCancellationReason() == ReviewJobCancellationReason.BOARD_REVIEWS_OFF
+                : outcome == RefusalOutcome.BOARD_REVIEWS_OFF || boardRefusalRecorded(job);
         var ended = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.NO_SANDBOX_ROOM
                         ? ReviewStopReason.NO_SANDBOX_ROOM
@@ -204,7 +204,7 @@ public class ReviewJobCompletionService {
                                                                         SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
                                                         ? ReviewStopReason.PREPARATION_FAILED
                                                         : ReviewStopReason.EXECUTION_FAILED;
-        var reason = teamRefused ? ReviewStopReason.TEAM_AI_NOT_PERMITTED : ended;
+        var reason = boardRefused ? ReviewStopReason.BOARD_REVIEWS_OFF : ended;
         // A refusal before measuring has its own reason: too little evidence, or more than a sandbox holds. The review
         // and each practice that the job leaves open take it, so the next edge selects that practice again.
         var refusal = outcome == RefusalOutcome.INSUFFICIENT_EVIDENCE
@@ -216,14 +216,15 @@ public class ReviewJobCompletionService {
         var carried = reason == ReviewStopReason.PREPARATION_FAILED
                 ? PreparationFailure.carriedReason(job.getCapture())
                 : null;
-        var openReason = teamRefused ? reason : refusal != null ? refusal : carried != null ? carried : reason;
-        // A cancel for room or for the team AI rule ends the practices whether or not a server claimed the job, so a
+        var openReason = boardRefused ? reason : refusal != null ? refusal : carried != null ? carried : reason;
+        // A cancel for room or for the board review switch ends the practices whether or not a server claimed the job,
+        // so a
         // scan stops binding them and each practice says why it has no result.
         if (!admitted
                 && (job.getStatus() != ReviewJobStatus.CANCELLED
                         || job.getStartedAt() != null
                         || reason == ReviewStopReason.NO_SANDBOX_ROOM
-                        || reason == ReviewStopReason.TEAM_AI_NOT_PERMITTED
+                        || reason == ReviewStopReason.BOARD_REVIEWS_OFF
                         || assignments.hasStaged(job)))
             for (var assignment : job.getInput().assignments())
                 members.fail(
@@ -263,10 +264,10 @@ public class ReviewJobCompletionService {
         if (kind == ReviewKind.SCAN) return;
         boolean refused = reason == ReviewStopReason.AUTHORITY_CHANGED || reason == ReviewStopReason.PRACTICES_DISABLED;
         // A review that a recheck stopped before it admitted anything says so, never that it failed. A review that the
-        // team AI rule stopped ends partial only when it keeps a result: one its seal wrote, or one that capture
+        // board review switch stopped ends partial only when it keeps a result: one its seal wrote, or one that capture
         // reused, also when its claim cancelled a later attempt. A seal that withheld every candidate still marks the
         // job admitted.
-        var status = teamRefused
+        var status = boardRefused
                 ? keptResults(job) ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED
                 : job.getStatus() == ReviewJobStatus.CANCELLED || (refused && !admitted)
                         ? ReviewStatus.CANCELLED
@@ -278,8 +279,8 @@ public class ReviewJobCompletionService {
                                                 ? ReviewStatus.PARTIAL
                                                 : ReviewStatus.FAILED;
         boolean unconfirmed = outcome == RefusalOutcome.COMPOSITION_UNCONFIRMED;
-        var stop = teamRefused
-                ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
+        var stop = boardRefused
+                ? ReviewStopReason.BOARD_REVIEWS_OFF
                 : refusal != null
                         ? refusal
                         : refused
@@ -320,19 +321,19 @@ public class ReviewJobCompletionService {
     }
 
     /**
-     * Whether a stage of the job recorded a stop for the team AI rule: the composition claim withheld the destinations,
+     * Whether a stage of the job recorded a stop for the board review switch: the composition claim withheld the destinations,
      * or staging or the seal withheld a practice.
      */
-    private static boolean teamRecorded(ReviewJob job) {
+    private static boolean boardRefusalRecorded(ReviewJob job) {
         var capture = job.getCapture();
         if (capture == null || !ResultAdmissionService.isAdmitted(job)) return false;
-        String team = ReviewStopReason.TEAM_AI_NOT_PERMITTED.name();
-        if (team.equals(capture.path("compositionClaim")
+        String off = ReviewStopReason.BOARD_REVIEWS_OFF.name();
+        if (off.equals(capture.path("compositionClaim")
                 .path("snapshot")
                 .path("withholdOnly")
                 .asString(""))) return true;
         for (var withheld : capture.path("withheld"))
-            if (team.equals(withheld.path("reason").asString(""))) return true;
+            if (off.equals(withheld.path("reason").asString(""))) return true;
         return false;
     }
 }

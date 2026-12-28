@@ -55,7 +55,7 @@ class McpServerConfiguration {
      * descriptions say what each tool does; this says which tool to start with.
      */
     static final String INSTRUCTIONS = """
-            Hephaestus reviews work, such as pull requests, merge requests, issues and team boards, against the \
+            Hephaestus reviews work, such as pull requests, merge requests and issues, against the \
             practices the workspace adopted, and delivers practice feedback. This endpoint acts for one workspace \
             admin in one workspace.
             - Start with get_review_health to see what needs attention. Follow the tool named in each problem.
@@ -70,11 +70,6 @@ class McpServerConfiguration {
             trial that still runs), then put_practice_in_use, which warns when no trial gave an answer and starts it in feedback mode Off. \
             list_practice_proposals finds a draft again. It lists the drafts and the saved definitions that wait \
             for an admin in Practice setup.
-            - Team boards: each practice reviews one item kind, and create_practice lists each kind with its name, \
-            such as the kind of a team board. list_team_projects gives each team's review setup and, for \
-            try_practice, the itemId of its 20 most recently created open items. A team's boards are reviewed only \
-            with the practices of that team's review setup. set_team_review_setup replaces a team's set of \
-            practices, and remove_team_review_setup removes it.
             - What Hephaestus reviews: get_review_settings, list_repositories and list_members. The default feedback \
             mode: get_practice_settings. Whether feedback is sent or paused: get_feedback_settings.
             - Every list returns ids, codes and counts. Ask the get_ tool for one object's detail.

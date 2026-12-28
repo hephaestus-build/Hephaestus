@@ -102,7 +102,7 @@ public class ReviewHealthService {
         return List.copyOf(problems);
     }
 
-    // Every review decides a stall, including a team's review that the reader may not read. The evidence carries
+    // Every review decides a stall, including a board review. The evidence carries
     // counts, and the oldest wait only among the reviews that the reader may read.
     private @Nullable Problem stalled(long workspaceId, ReviewQueueTotals totals) {
         var snapshot = totals.all();

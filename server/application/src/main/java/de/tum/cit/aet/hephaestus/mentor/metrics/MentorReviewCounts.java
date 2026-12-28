@@ -12,7 +12,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** Counts the events that the team review intake opened or recorded. */
+/** Counts the events that the board review intake opened or recorded. */
 @Component
 @ConditionalOnServerRole
 public final class MentorReviewCounts {

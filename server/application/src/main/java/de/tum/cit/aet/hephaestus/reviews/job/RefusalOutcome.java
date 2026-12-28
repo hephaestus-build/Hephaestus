@@ -19,6 +19,6 @@ public enum RefusalOutcome {
     AUTHORITY_CHANGED,
     /** The workspace turned practices off while the review ran, and a boundary refused it. */
     PRACTICES_DISABLED,
-    /** The workspace turned the team mentor off while a review of team work ran, and a boundary refused it. */
-    TEAM_AI_NOT_PERMITTED
+    /** The workspace turned board reviews off while a review of a board ran, and a boundary refused it. */
+    BOARD_REVIEWS_OFF
 }

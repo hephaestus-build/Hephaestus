@@ -23,7 +23,6 @@ const ADMINISTRATION = [
 	"review-settings",
 	"members",
 	"team-setup",
-	"team-projects",
 	"mentoring-plans",
 	"integrations",
 	"workspace-ai-models",

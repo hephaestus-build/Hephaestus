@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  * workspace's assignment, also for a person without a choice. Erasure and No AI keep a person's work from it, and
  * In-house keeps their work from a model that is not declared In-house. The mentor's work on such a review follows the
  * same rule. Everything else is a person's own scope, where their AI choice is a ceiling and a missing choice serves
- * nothing: their conversations, the private reviews that they ask for and the reviews of a personal workspace. {@link
+ * nothing: their conversations, the board reviews that they ask for and the reviews of a personal workspace. {@link
  * AiModelScope} owns which kinds of model each scope allows.
  */
 @Service
@@ -49,23 +49,23 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     }
 
     /**
-     * Whether {@code model} is the workspace's conversation model for team work: the one that its binding without a
-     * person routes to. Team work uses only the course-approved model, so a person's own choice of another model may
+     * Whether {@code model} is the workspace's conversation model for shared work: the one that its binding without a
+     * person routes to. Shared work, such as a board, uses only the course-approved model, so a person's own choice of another model may
      * read none of it.
      */
     @Transactional(readOnly = true)
-    public boolean isTeamModel(long workspaceId, LlmModelResolver.ConnectionRef model) {
-        return teamModel(workspaceId, model);
+    public boolean isSharedWorkModel(long workspaceId, LlmModelResolver.ConnectionRef model) {
+        return sharedWorkModel(workspaceId, model);
     }
 
-    /** {@link #isTeamModel(long, LlmModelResolver.ConnectionRef)} of a binding. */
+    /** {@link #isSharedWorkModel(long, LlmModelResolver.ConnectionRef)} of a binding. */
     @Transactional(readOnly = true)
-    public boolean isTeamModel(long workspaceId, WorkspaceModelAssignment binding) {
-        return teamModel(workspaceId, models.connectionRef(binding));
+    public boolean isSharedWorkModel(long workspaceId, WorkspaceModelAssignment binding) {
+        return sharedWorkModel(workspaceId, models.connectionRef(binding));
     }
 
     // Self-invocation bypasses Spring's transactional proxy, so both public reads share this one comparison.
-    private boolean teamModel(long workspaceId, LlmModelResolver.ConnectionRef model) {
+    private boolean sharedWorkModel(long workspaceId, LlmModelResolver.ConnectionRef model) {
         return route(workspaceId, ModelPurpose.CONVERSATION, null)
                 .map(models::connectionRef)
                 .filter(model::equals)
@@ -126,10 +126,10 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
             throw new IllegalArgumentException("A review must declare its subjects, including nobody");
         var scope = scope(workspaceId, purpose);
         boolean noPerson = people.stream().allMatch(Objects::isNull);
-        // The conversation assignment without a person identifies the team model, even if Ask cannot use it.
-        boolean teamModel = noPerson && purpose == ModelPurpose.CONVERSATION;
+        // The conversation assignment without a person identifies the model for shared work, even if Ask cannot use it.
+        boolean sharedWorkModel = noPerson && purpose == ModelPurpose.CONVERSATION;
         var candidates = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
-                .filter(row -> teamModel || scope.modelsForNobody().contains(row.getDataHandlingTier()))
+                .filter(row -> sharedWorkModel || scope.modelsForNobody().contains(row.getDataHandlingTier()))
                 .filter(this::ready)
                 .filter(row -> people.stream().allMatch(person -> permitsAssignment(workspaceId, person, row, scope)));
         var ordered = candidates
@@ -217,7 +217,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return List.copyOf(served);
     }
 
-    /** Whether {@code model} is within the person's own scope: their conversation or private review. */
+    /** Whether {@code model} is within the person's own scope: their conversation or board review. */
     @Transactional(readOnly = true)
     public boolean allows(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
         return permitsModel(workspaceId, developerId, model, AiModelScope.PERSON);

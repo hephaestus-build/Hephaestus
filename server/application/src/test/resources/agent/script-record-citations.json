@@ -1,6 +1,6 @@
 {
 	"board": {
-		"sourceKind": "team.work.elements",
+		"sourceKind": "design.work.elements",
 		"sourcePath": "inputs/context/snapshot/main.txt",
 		"path": "context/snapshot/main.txt",
 		"startLine": 1,

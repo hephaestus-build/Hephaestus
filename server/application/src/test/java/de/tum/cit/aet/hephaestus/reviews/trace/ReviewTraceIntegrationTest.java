@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
@@ -168,7 +167,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                         """.formatted(result.getReviewId())));
     }
 
-    /** TEAM_AI_NOT_PERMITTED is a rule of the workspace. It names no person and no member's choice. */
+    /** BOARD_REVIEWS_OFF is a rule of the workspace. It names no person and no member's choice. */
     @Test
     void shouldGiveNoReasonThatNamesWhatAPersonChoseAboutAi() throws IllegalAccessException {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
@@ -258,17 +257,16 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
             @Autowired ReviewDetailQueryService details,
             @Autowired ReviewResultQueryService results,
             @Autowired ResultRepository resultRows,
-            @Autowired ResultEvidenceQuery evidence,
-            @Autowired TeamContentReader teamContent) {
+            @Autowired ResultEvidenceQuery evidence) {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
         permit(result);
         feedback(result, "ON_WORK", "Words");
         var meters = new SimpleMeterRegistry();
         var unavailable = mock(FeedbackOfResults.class);
-        when(unavailable.forStaff(anyLong(), any(), anyCollection()))
+        when(unavailable.forStaff(anyLong(), anyCollection()))
                 .thenThrow(new IllegalStateException("The feedback cannot be read"));
-        var service = new ReviewTraceService(
-                reviews, details, results, resultRows, evidence, unavailable, teamContent, json, meters);
+        var service =
+                new ReviewTraceService(reviews, details, results, resultRows, evidence, unavailable, json, meters);
 
         var content = Objects.requireNonNull(service.forStaff(
                         result.getWorkspaceId(),

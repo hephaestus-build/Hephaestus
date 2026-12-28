@@ -1,4 +1,10 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import { CapacityEvents } from "./lib/capacity-events.ts";
@@ -15,6 +21,7 @@ import {
 	seenCounts,
 	sensitivityGrid,
 } from "./lib/capacity-replay.ts";
+import { asArray, asRecord, at } from "./lib/json.ts";
 
 await test("the sensitivity grid preserves all 27 distinct assumption combinations", () => {
 	const grid = sensitivityGrid();
@@ -161,4 +168,78 @@ await test("the released roll fake answers an echo question with its text, as an
 	assert.deepEqual(rollStep(asked, true), { text: "Pin the image by removal-drill-1." });
 	// Before its release the fake still runs the command, whatever the question.
 	assert.deepEqual(rollStep(asked, false), { command: "sleep 30; echo rolled-1" });
+});
+
+async function freePort(): Promise<number> {
+	const server = createServer();
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const address = server.address();
+	server.close();
+	if (address === null || typeof address === "string") {
+		throw new TypeError("no port");
+	}
+	return address.port;
+}
+
+/** Runs `body` against the provider in `mode`. */
+async function withProvider(mode: string, body: (base: string) => Promise<void>): Promise<void> {
+	const work = await mkdtemp(path.join(tmpdir(), "capacity-provider-"));
+	const replay = path.join(work, "replay.json");
+	await writeFile(
+		replay,
+		JSON.stringify({
+			provenance: "assumed",
+			source: "test",
+			samples: [{ ttftMs: 0, durationMs: 0, inputTokens: 1, outputTokens: 1, status: 200 }],
+		}),
+	);
+	const port = await freePort();
+	const provider = spawn(
+		process.execPath,
+		[
+			"scripts/capacity-provider.ts",
+			"--replay",
+			replay,
+			"--tool-mode",
+			mode,
+			"--port",
+			String(port),
+		],
+		{ stdio: ["ignore", "ignore", "pipe"] },
+	);
+	try {
+		// The provider reports its start on stderr.
+		await once(provider.stderr, "data");
+		await body(`http://127.0.0.1:${port}`);
+	} finally {
+		provider.kill("SIGTERM");
+		await rm(work, { recursive: true, force: true });
+	}
+}
+
+await test("the roll fake asks for commands until its release, and again after a hold", async () => {
+	await withProvider("roll", async (base) => {
+		const finish = async () => {
+			const response = await fetch(`${base}/v1/chat/completions`, {
+				method: "POST",
+				body: JSON.stringify({
+					model: "m",
+					messages: [{ role: "user", content: "Run the turn-roll command." }],
+					tools: [{ type: "function", function: { name: "bash" } }],
+				}),
+			});
+			const choices = asArray(asRecord(await response.json(), "completion").choices, "choices");
+			return at(choices[0], ["finish_reason"], "finish reason");
+		};
+		const control = async (to: string) => {
+			const response = await fetch(`${base}/${to}`, { method: "POST" });
+			return response.status;
+		};
+		assert.equal(await finish(), "tool_calls");
+		assert.equal(await control("release"), 204);
+		assert.equal(await finish(), "stop");
+		assert.equal(await control("hold"), 204);
+		assert.equal(await finish(), "tool_calls");
+	});
 });

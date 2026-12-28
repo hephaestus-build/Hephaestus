@@ -15,7 +15,6 @@ const meta = preview.meta({
 			cited: true,
 			askedFromPage: true,
 			refs: [],
-			anchors: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RESULTS_HISTORY", count: 1 },
 				{ kind: "REPOSITORY", count: 1 },
@@ -61,7 +60,6 @@ export const Sources = meta.story({
 			recorded: true,
 			cited: true,
 			askedFromPage: false,
-			anchors: [],
 			refs: [
 				{ kind: "GOAL", available: true },
 				{ kind: "WORK_ITEM", available: true },
@@ -98,7 +96,6 @@ export const SourcesNoLongerAvailable = meta.story({
 			recorded: true,
 			cited: false,
 			askedFromPage: false,
-			anchors: [],
 			refs: [
 				{ kind: "GOAL", available: false },
 				{ kind: "OBSERVATION", available: false },
@@ -129,7 +126,6 @@ export const UnknownSourceKind = meta.story({
 			recorded: false,
 			cited: false,
 			askedFromPage: false,
-			anchors: [],
 			refs: [{ kind: "A_KIND_FROM_A_NEWER_SERVER", available: true }],
 			read: [],
 			couldNotCheck: [],
@@ -151,7 +147,6 @@ export const CouldNotCheck = meta.story({
 			cited: false,
 			askedFromPage: true,
 			refs: [],
-			anchors: [],
 			read: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
 			couldNotCheck: [
 				{ kind: "REPOSITORY", count: 1 },
@@ -178,7 +173,6 @@ export const NothingOpened = meta.story({
 			read: [],
 			couldNotCheck: [],
 			refs: [],
-			anchors: [],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -199,7 +193,6 @@ export const AskedInSlack = meta.story({
 			cited: false,
 			askedFromPage: false,
 			refs: [],
-			anchors: [],
 			read: [{ kind: "COMMAND", count: 2 }],
 			couldNotCheck: [],
 		},
@@ -222,7 +215,6 @@ export const NotRecorded = meta.story({
 			read: [],
 			couldNotCheck: [],
 			refs: [],
-			anchors: [],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -242,7 +234,6 @@ export const UnknownKinds = meta.story({
 			cited: false,
 			askedFromPage: false,
 			refs: [],
-			anchors: [],
 			read: [
 				{ kind: "A_KIND_FROM_A_NEWER_SERVER", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "toString", count: 2 },
@@ -265,7 +256,6 @@ export const ManySources = meta.story({
 			cited: true,
 			askedFromPage: true,
 			refs: [],
-			anchors: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "DELIVERED_FEEDBACK", count: 1 },

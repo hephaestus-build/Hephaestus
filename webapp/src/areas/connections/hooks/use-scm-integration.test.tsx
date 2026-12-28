@@ -38,7 +38,7 @@ function serveGitLab() {
 		status: "ACTIVE",
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 		practicesEnabled: false,
 		publicActivityEnabled: false,
 		createdAt: date,

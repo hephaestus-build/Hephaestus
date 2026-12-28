@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import type { HostTeam } from "./api/types.gen.ts";
+import type { HostWorkspace } from "./api/types.gen.ts";
 import type { SessionState } from "./host-session.ts";
 import { createCodePair, pairingLink } from "./pairing.ts";
 import {
@@ -24,12 +24,12 @@ loader.deregister();
 
 const origin = "https://example.test";
 const route = {
-	list: "/api/host/teams",
-	sourceReview: "/api/workspaces/autumn-course/host/teams/team-1/latest-review",
+	list: "/api/host/workspaces",
 	refresh: "/api/host/session/refresh",
 	logout: "/api/host/session/logout",
 	pair: "/api/host/pairings",
 };
+const boardKey = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
 const pairingId = "10e2a861-3c36-46e6-957f-5b2745342543";
 const initial: SavedSession = {
 	pairingId,
@@ -46,18 +46,12 @@ function refreshReply(tokens: { accessToken: string; refreshToken?: string }) {
 		sessionExpiresAt: "2027-01-09T12:00:00Z",
 	});
 }
-const team: HostTeam = {
-	teamId: "team-1",
-	teamName: "Studio",
-	workspaceSlug: "autumn-course",
-	workspaceName: "Design",
+const autumn: HostWorkspace = {
+	slug: "autumn-course",
+	name: "Autumn course",
+	boardReviews: true,
 };
-const otherTeam: HostTeam = {
-	teamId: "team-2",
-	teamName: "Workshop",
-	workspaceSlug: "winter-course",
-	workspaceName: "Design",
-};
+const winter: HostWorkspace = { slug: "winter-course", name: "Winter course", boardReviews: true };
 
 function clientStorage(saved?: SavedSession) {
 	const data = new Map<string, unknown>();
@@ -133,10 +127,7 @@ function harness(
 			requests.push({ path, time, origin: url.origin });
 			assert.equal(request.credentials, "omit");
 			assert.equal(request.redirect, "error");
-			// Only the latest review of a source key is read by a query.
-			if (path !== route.sourceReview) {
-				assert.equal(url.search, "");
-			}
+			assert.equal(url.search, "");
 			if (path === route.refresh) {
 				refreshBodies.push(await request.clone().json());
 			}
@@ -197,10 +188,10 @@ for (const status of [400, 401]) {
 			(path) => new Response(null, { status: path === route.refresh ? status : 401 }),
 		);
 		await pair();
-		assert.equal(await session.listTeams(), undefined);
+		assert.equal(await session.listWorkspaces(), undefined);
 		assert.deepEqual(states.at(-1), { kind: "reconnect" });
 		assert.equal(await stored(), undefined);
-		assert.equal(await session.listTeams(), undefined);
+		assert.equal(await session.listWorkspaces(), undefined);
 		assert.deepEqual(
 			requests.map(({ path }) => path),
 			[route.list, route.refresh],
@@ -215,11 +206,11 @@ await test("401 rotates the tokens and retries the original call once", async ()
 			return refreshReply(rotated);
 		}
 		return request.headers.get("Authorization") === `Bearer ${rotated.accessToken}`
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	});
 	await pair();
-	assert.deepEqual(await session.listTeams(), [team]);
+	assert.deepEqual(await session.listWorkspaces(), [autumn]);
 	assert.deepEqual(await stored(), { pairingId, revision: 1, refreshToken: rotated.refreshToken });
 	assert.deepEqual(
 		requests.map(({ path }) => path),
@@ -239,16 +230,16 @@ await test("two overlapping 401s share one refresh and each retries with its res
 			return refreshReply(rotated);
 		}
 		return request.headers.get("Authorization") === `Bearer ${rotated.accessToken}`
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	});
 	await pair();
-	const calls = Promise.all([session.listTeams(), session.listTeams()]);
+	const calls = Promise.all([session.listWorkspaces(), session.listWorkspaces()]);
 	await setImmediate();
 	assert.equal(requests.filter(({ path }) => path === route.list).length, 2);
 	assert.equal(requests.filter(({ path }) => path === route.refresh).length, 1);
 	finish?.();
-	assert.deepEqual(await calls, [[team], [team]]);
+	assert.deepEqual(await calls, [[autumn], [autumn]]);
 	assert.equal(requests.filter(({ path }) => path === route.list).length, 4);
 	assert.equal(requests.filter(({ path }) => path === route.refresh).length, 1);
 });
@@ -265,13 +256,13 @@ await test("the next refresh uses only the latest stored secret", async () => {
 			return refreshReply({ accessToken: accepted, refreshToken: `sample-refresh-${generation}` });
 		}
 		return request.headers.get("Authorization") === `Bearer ${accepted}`
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	});
 	await pair();
-	assert.deepEqual(await session.listTeams(), [team]);
+	assert.deepEqual(await session.listWorkspaces(), [autumn]);
 	accepted = "";
-	assert.deepEqual(await session.listTeams(), [team]);
+	assert.deepEqual(await session.listWorkspaces(), [autumn]);
 	assert.deepEqual(secrets, [
 		{ refreshToken: initial.refreshToken },
 		{ refreshToken: "sample-refresh-1" },
@@ -365,15 +356,15 @@ await test("two reconnects that both reach installation revoke the losing redemp
 					? new Response(null, { status: 401 })
 					: refreshReply(rotated);
 			}
-			return Response.json([team]);
+			return Response.json([autumn]);
 		};
 	}
 	const a = harness(replyFor(initial), disk);
 	const b = harness(replyFor(replacement), disk);
 	await a.session.restore();
 	await b.session.restore();
-	assert.equal(await a.session.listTeams(), undefined);
-	assert.equal(await b.session.listTeams(), undefined);
+	assert.equal(await a.session.listWorkspaces(), undefined);
+	assert.equal(await b.session.listWorkspaces(), undefined);
 	assert.deepEqual(a.states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(b.states.at(-1), { kind: "reconnect" });
 	const aConnect = a.session.connect();
@@ -391,7 +382,7 @@ await test("two reconnects that both reach installation revoke the losing redemp
 	assert.equal(disk.data.has(`${origin}:${replacement.pairingId}:0`), false);
 	await b.session.connect();
 	assert.deepEqual(b.states.at(-1), { kind: "checking" });
-	assert.deepEqual(await b.session.listTeams(), [team]);
+	assert.deepEqual(await b.session.listWorkspaces(), [autumn]);
 	assert.equal(b.requests.filter(({ path }) => path === route.pair).length, 1);
 	assert.deepEqual([...new Set([...a.requestOrigins, ...b.requestOrigins])], [origin]);
 	assert.deepEqual(a.refreshBodies, [{ refreshToken: expired.refreshToken }]);
@@ -416,9 +407,9 @@ await test("an install displaced after its read-back logs out when it next check
 			revoked.push(await request.json());
 			return new Response(null, { status: 204 });
 		}
-		return pairingResponse(initial, path) ?? Response.json([team]);
+		return pairingResponse(initial, path) ?? Response.json([autumn]);
 	}, disk);
-	const b = harness((path) => pairingResponse(replacement, path) ?? Response.json([team]), disk);
+	const b = harness((path) => pairingResponse(replacement, path) ?? Response.json([autumn]), disk);
 	const bConnect = b.session.connect();
 	await bBeforeOwner.waiting;
 	await a.session.connect();
@@ -426,11 +417,11 @@ await test("an install displaced after its read-back logs out when it next check
 	allowBOwner.release();
 	await bConnect;
 	assert.deepEqual(b.states.at(-1), { kind: "connected" });
-	assert.equal(await a.session.listTeams(), undefined);
+	assert.equal(await a.session.listWorkspaces(), undefined);
 	assert.deepEqual(a.states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(revoked, [{ refreshToken: initial.refreshToken }]);
 	assert.equal(disk.data.has(`${origin}:${pairingId}:0`), false);
-	assert.deepEqual(await b.session.listTeams(), [team]);
+	assert.deepEqual(await b.session.listWorkspaces(), [autumn]);
 	assert.deepEqual(await b.stored(), replacement);
 	assert.deepEqual([...new Set([...a.requestOrigins, ...b.requestOrigins])], [origin]);
 	assert.deepEqual([a.refreshBodies, b.refreshBodies], [[], []]);
@@ -448,19 +439,19 @@ await test("install read-back adopts a newer revision of its own pairing", async
 			await finishInstall.waiting;
 		}
 	});
-	const a = harness((path) => pairingResponse(initial, path) ?? Response.json([team]), disk);
+	const a = harness((path) => pairingResponse(initial, path) ?? Response.json([autumn]), disk);
 	const b = harness(
-		(path) => (path === route.refresh ? refreshReply(rotated) : Response.json([team])),
+		(path) => (path === route.refresh ? refreshReply(rotated) : Response.json([autumn])),
 		disk,
 	);
 	const installing = a.session.connect();
 	await ownerWritten.waiting;
 	await b.session.restore();
-	assert.deepEqual(await b.session.listTeams(), [team]);
+	assert.deepEqual(await b.session.listWorkspaces(), [autumn]);
 	finishInstall.release();
 	await installing;
 	assert.deepEqual(a.states.at(-1), { kind: "connected" });
-	assert.deepEqual(await a.session.listTeams(), [team]);
+	assert.deepEqual(await a.session.listWorkspaces(), [autumn]);
 	assert.deepEqual(a.states.at(-1), { kind: "connected" });
 	assert.equal(
 		a.requests.some(({ path }) => path === route.logout),
@@ -491,12 +482,12 @@ await test("an install that displaces a pending rotation makes the losing panel 
 		assert.equal(path, route.refresh);
 		return refreshReply(rotated);
 	}, disk);
-	const b = harness((path) => pairingResponse(replacement, path) ?? Response.json([team]), disk);
+	const b = harness((path) => pairingResponse(replacement, path) ?? Response.json([autumn]), disk);
 	await a.session.restore();
-	const rotating = a.session.listTeams();
+	const rotating = a.session.listWorkspaces();
 	await rotationWriting.waiting;
 	await b.session.restore();
-	assert.equal(await b.session.listTeams(), undefined);
+	assert.equal(await b.session.listWorkspaces(), undefined);
 	await b.session.connect();
 	assert.deepEqual(b.states.at(-1), { kind: "connected" });
 	allowRotation.release();
@@ -522,14 +513,14 @@ await test("a different stored session logs out the held secret exactly once", a
 	assert.equal(await store.write(replacement), false);
 	await store.clear(initial.pairingId);
 	assert.equal(await store.write(replacement), true);
-	assert.deepEqual(await Promise.all([session.listTeams(), session.listTeams()]), [
+	assert.deepEqual(await Promise.all([session.listWorkspaces(), session.listWorkspaces()]), [
 		undefined,
 		undefined,
 	]);
 	assert.equal(states.at(-1)?.kind, "reconnect");
 	assert.deepEqual(await stored(), replacement);
 	await store.write(initial);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
 		[route.logout],
@@ -546,7 +537,7 @@ await test("a revoked session cannot clear the connection of a different account
 		return new Response(null, { status: 401 });
 	});
 	await pair();
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.equal(states.at(-1)?.kind, "reconnect");
 	assert.deepEqual(await stored(), replacement);
 	assert.deepEqual(
@@ -560,7 +551,7 @@ await test("a second 401 stops the retry and signs out the panel", async () => {
 		path === route.refresh ? refreshReply(rotated) : new Response(null, { status: 401 }),
 	);
 	await pair();
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(
 		requests.map(({ path }) => path),
@@ -578,14 +569,14 @@ await test("a grace reply keeps the spent revision and signs out at expiry witho
 			return new Response(null, { status: 204 });
 		}
 		return request.headers.get("Authorization") === `Bearer ${rotated.accessToken}`
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	});
 	await pair();
-	assert.deepEqual(await session.listTeams(), [team]);
+	assert.deepEqual(await session.listWorkspaces(), [autumn]);
 	assert.deepEqual(await stored(), { ...initial, spent: true });
 	advance(900_000);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.equal(await stored(), undefined);
 	assert.deepEqual(
@@ -603,7 +594,7 @@ await test("panel A adopts the valid revision that panel B rotated", async () =>
 			return refreshReply(next);
 		}
 		return request.headers.get("Authorization") === `Bearer ${next.accessToken}`
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	}, disk);
 	const b = harness(async (path, request) => {
@@ -611,12 +602,12 @@ await test("panel A adopts the valid revision that panel B rotated", async () =>
 			assert.deepEqual(await request.json(), { refreshToken: initial.refreshToken });
 			return refreshReply(rotated);
 		}
-		return Response.json([team]);
+		return Response.json([autumn]);
 	}, disk);
 	await a.pair();
 	await b.session.restore();
-	assert.deepEqual(await b.session.listTeams(), [team]);
-	assert.deepEqual(await a.session.listTeams(), [team]);
+	assert.deepEqual(await b.session.listWorkspaces(), [autumn]);
+	assert.deepEqual(await a.session.listWorkspaces(), [autumn]);
 	assert.deepEqual(
 		a.requests.map(({ path }) => path),
 		[route.list, route.refresh, route.list],
@@ -644,19 +635,19 @@ await test("a lost rotation acknowledgment adopts the newer revision and keeps t
 			return refreshReply(rotated);
 		}
 		assert.equal(path, route.list);
-		return Response.json([team]);
+		return Response.json([autumn]);
 	}, disk);
 	const b = harness(
-		(path) => (path === route.refresh ? refreshReply(second) : Response.json([team])),
+		(path) => (path === route.refresh ? refreshReply(second) : Response.json([autumn])),
 		disk,
 	);
 	await a.session.restore();
-	const check = a.session.listTeams();
+	const check = a.session.listWorkspaces();
 	await savedFirstRotation.waiting;
 	await b.session.restore();
-	assert.deepEqual(await b.session.listTeams(), [team]);
+	assert.deepEqual(await b.session.listWorkspaces(), [autumn]);
 	dropAck.release();
-	assert.deepEqual(await check, [team]);
+	assert.deepEqual(await check, [autumn]);
 	assert.deepEqual(a.states, [{ kind: "checking" }, { kind: "connected" }]);
 	assert.deepEqual(a.refreshBodies, [{ refreshToken: initial.refreshToken }]);
 	assert.deepEqual(b.refreshBodies, [{ refreshToken: rotated.refreshToken }]);
@@ -674,7 +665,7 @@ await test("two panels alternating six calls keep their valid access tokens and 
 			return refreshReply(rotated);
 		}
 		return valid.has(request.headers.get("Authorization") ?? "")
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	}
 	const a = harness(serve, disk);
@@ -682,8 +673,8 @@ await test("two panels alternating six calls keep their valid access tokens and 
 	await a.pair();
 	await b.session.restore();
 	for (let index = 0; index < 3; index += 1) {
-		assert.deepEqual(await b.session.listTeams(), [team]);
-		assert.deepEqual(await a.session.listTeams(), [team]);
+		assert.deepEqual(await b.session.listWorkspaces(), [autumn]);
+		assert.deepEqual(await a.session.listWorkspaces(), [autumn]);
 	}
 	assert.deepEqual(a.refreshBodies, []);
 	assert.deepEqual(b.refreshBodies, [{ refreshToken: initial.refreshToken }]);
@@ -708,8 +699,8 @@ await test("a failed rotation save logs out the new secret once even if Figma st
 		return new Response(null, { status: 204 });
 	}, disk);
 	await session.restore();
-	assert.equal(await session.listTeams(), undefined);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(loggedOut, [{ refreshToken: rotated.refreshToken }]);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
@@ -735,8 +726,8 @@ await test("a refused spend logs out the held secret once when another pairing t
 		return mark(pairing, revision);
 	});
 	await session.restore();
-	assert.equal(await session.listTeams(), undefined);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(loggedOut, [{ refreshToken: initial.refreshToken }]);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
@@ -751,7 +742,7 @@ await test("a refused spend adopts the newer revision of the same pairing withou
 	const next = { accessToken: "sample-access-third", refreshToken: "sample-refresh-third" };
 	const { session, store, requests, refreshBodies } = harness((path) => {
 		assert.notEqual(path, route.logout);
-		return path === route.refresh ? refreshReply(next) : Response.json([team]);
+		return path === route.refresh ? refreshReply(next) : Response.json([autumn]);
 	}, disk);
 	const other = createClientSessionStore(disk, origin);
 	const mark = store.spend.bind(store);
@@ -765,7 +756,7 @@ await test("a refused spend adopts the newer revision of the same pairing withou
 		return mark(id, revision);
 	});
 	await session.restore();
-	assert.deepEqual(await session.listTeams(), [team]);
+	assert.deepEqual(await session.listWorkspaces(), [autumn]);
 	assert.deepEqual(refreshBodies, [{ refreshToken: rotated.refreshToken }]);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
@@ -809,7 +800,7 @@ await test("a stale refresh already on the wire fails closed after the other pan
 		}
 		return request.headers.get("Authorization") === `Bearer ${newest.accessToken}` ||
 			!requireSecondRotation
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	}
 	const a = harness(async (path, request) => {
@@ -824,23 +815,23 @@ await test("a stale refresh already on the wire fails closed after the other pan
 	}, disk);
 	await a.session.restore();
 	await b.session.restore();
-	const stale = a.session.listTeams();
+	const stale = a.session.listWorkspaces();
 	await reached.waiting;
-	const bFirst = b.session.listTeams();
+	const bFirst = b.session.listWorkspaces();
 	await bOnWire.waiting;
 	resumeSpend.release();
 	await staleOnWire.waiting;
 	deliverB.release();
-	assert.deepEqual(await bFirst, [team]);
+	assert.deepEqual(await bFirst, [autumn]);
 	// Reject B's first access token so it advances a second time before A's request arrives.
 	requireSecondRotation = true;
-	assert.deepEqual(await b.session.listTeams(), [team]);
+	assert.deepEqual(await b.session.listWorkspaces(), [autumn]);
 	deliverStale.release();
 	assert.equal(await stale, undefined);
 	assert.equal(revoked, true);
 	assert.deepEqual(a.states.at(-1), { kind: "reconnect" });
-	assert.equal(await a.session.listTeams(), undefined);
-	assert.equal(await b.session.listTeams(), undefined);
+	assert.equal(await a.session.listWorkspaces(), undefined);
+	assert.equal(await b.session.listWorkspaces(), undefined);
 	assert.deepEqual(b.states.at(-1), { kind: "reconnect" });
 	assert.deepEqual([...new Set([...a.requestOrigins, ...b.requestOrigins])], [origin]);
 	assert.deepEqual(a.refreshBodies, [{ refreshToken: initial.refreshToken }]);
@@ -877,27 +868,27 @@ await test("a grace reply leaves a concurrent rotation free to save the new secr
 			return graceReply;
 		}
 		return request.headers.get("Authorization") === "Bearer sample-grace-access"
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	}, disk);
 	const b = harness(
-		(path) => (path === route.refresh ? refreshReply(rotated) : Response.json([team])),
+		(path) => (path === route.refresh ? refreshReply(rotated) : Response.json([autumn])),
 		disk,
 	);
 	await a.pair();
 	await b.session.restore();
-	const grace = a.session.listTeams();
+	const grace = a.session.listWorkspaces();
 	await reached.waiting;
-	const rotation = b.session.listTeams();
+	const rotation = b.session.listWorkspaces();
 	await setImmediate();
 	assert.equal(writes.mock.calls.filter(({ arguments: [key] }) => key === newKey).length, 1);
 	assert.equal(disk.data.has(newKey), false);
 	resumeSpend.release();
 	replyToGrace?.(refreshReply({ accessToken: "sample-grace-access" }));
-	assert.deepEqual(await grace, [team]);
+	assert.deepEqual(await grace, [autumn]);
 	assert.deepEqual(await a.stored(), { ...initial, spent: true });
 	finishWrite?.();
-	assert.deepEqual(await rotation, [team]);
+	assert.deepEqual(await rotation, [autumn]);
 	assert.deepEqual(await a.stored(), {
 		pairingId,
 		revision: 1,
@@ -907,11 +898,11 @@ await test("a grace reply leaves a concurrent rotation free to save the new secr
 
 await test("a spent record requires reconnect without a refresh request", async () => {
 	const { session, requests, states, stored } = harness(
-		() => Response.json([team]),
+		() => Response.json([autumn]),
 		clientStorage({ ...initial, spent: true }),
 	);
 	await session.restore();
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(requests, []);
 	assert.equal(await stored(), undefined);
@@ -919,7 +910,7 @@ await test("a spent record requires reconnect without a refresh request", async 
 
 await test("one storage writer can advance a revision and a clear cannot expose an older secret", async () => {
 	const disk = clientStorage(initial);
-	const { store } = harness(() => Response.json([team]), disk);
+	const { store } = harness(() => Response.json([autumn]), disk);
 	assert.deepEqual(await store.read(), initial);
 	const newer = { pairingId, revision: 1, refreshToken: rotated.refreshToken };
 	assert.deepEqual(await Promise.all([store.write(newer, 0), store.write(newer, 0)]), [
@@ -950,10 +941,10 @@ await test("428 notice-required retains the connection and waits for an explicit
 	let approved = false;
 	const { session, pair, requests, states, stored } = harness((_path, request) => {
 		assert.equal(request.headers.get("Authorization"), `Bearer ${initialAccess}`);
-		return approved ? Response.json([team]) : noticeRequired();
+		return approved ? Response.json([autumn]) : noticeRequired();
 	});
 	await pair();
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	await setImmediate();
 	assert.deepEqual(states.at(-1), { kind: "notice" });
 	assert.deepEqual(
@@ -961,10 +952,10 @@ await test("428 notice-required retains the connection and waits for an explicit
 		[route.list],
 	);
 	assert.deepEqual(await stored(), initial);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.equal(states.filter(({ kind }) => kind === "notice").length, 1);
 	approved = true;
-	assert.deepEqual(await session.listTeams(), [team]);
+	assert.deepEqual(await session.listWorkspaces(), [autumn]);
 	assert.deepEqual(states.at(-1), { kind: "connected" });
 	assert.deepEqual(
 		requests.map(({ path }) => path),
@@ -980,7 +971,7 @@ await test("an unrelated 428 keeps the connection without opening the notice", a
 		),
 	);
 	await pair();
-	await assert.rejects(session.listTeams(), {
+	await assert.rejects(session.listWorkspaces(), {
 		message: "Hephaestus did not return the expected response.",
 	});
 	assert.deepEqual(states.at(-1), { kind: "connected" });
@@ -994,7 +985,7 @@ await test("an unrelated 428 keeps the connection without opening the notice", a
 await test("reopening after a notice loads only the refresh token and shares the first refresh", async () => {
 	const before = harness(noticeRequired);
 	await before.pair();
-	assert.equal(await before.session.listTeams(), undefined);
+	assert.equal(await before.session.listWorkspaces(), undefined);
 	assert.deepEqual(before.states.at(-1), { kind: "notice" });
 
 	const after = harness(
@@ -1004,17 +995,17 @@ await test("reopening after a notice loads only the refresh token and shares the
 				return refreshReply(rotated);
 			}
 			assert.equal(request.headers.get("Authorization"), `Bearer ${rotated.accessToken}`);
-			return Response.json([team]);
+			return Response.json([autumn]);
 		},
 		clientStorage(await before.stored()),
 	);
 	await after.session.restore();
 	assert.deepEqual(after.requests, []);
 	assert.deepEqual(after.states, [{ kind: "checking" }]);
-	assert.deepEqual(await Promise.all([after.session.listTeams(), after.session.listTeams()]), [
-		[team],
-		[team],
-	]);
+	assert.deepEqual(
+		await Promise.all([after.session.listWorkspaces(), after.session.listWorkspaces()]),
+		[[autumn], [autumn]],
+	);
 	assert.equal(after.loads(), 4);
 	assert.deepEqual(after.states.at(-1), { kind: "connected" });
 	assert.deepEqual(
@@ -1031,8 +1022,8 @@ await test("an offline refresh requires reconnect instead of sending the same se
 		return new Response(null, { status: 401 });
 	});
 	await pair();
-	assert.equal(await session.listTeams(), undefined);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.equal(await stored(), undefined);
 	assert.deepEqual(
@@ -1056,13 +1047,13 @@ await test("an offline refresh with a failed clear retries the clear before load
 		throw new TypeError("Network request failed");
 	}, disk);
 	await session.restore();
-	await assert.rejects(session.listTeams(), /could not clear/u);
+	await assert.rejects(session.listWorkspaces(), /could not clear/u);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(disk.data.get(`${origin}:${pairingId}:0`), { ...initial, spent: true });
 	await session.restore();
 	assert.deepEqual(disk.data.get(`${origin}:${pairingId}:0`), { pairingId, revision: 0 });
 	assert.deepEqual(states.at(-1), { kind: "disconnected" });
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(refreshBodies, [{ refreshToken: initial.refreshToken }]);
 });
 
@@ -1075,10 +1066,10 @@ await test("a failed write-ahead spent mark sends no refresh request", async (t)
 		}
 		await write(key, value);
 	});
-	const { session, requests, states, stored } = harness(() => Response.json([team]), disk);
+	const { session, requests, states, stored } = harness(() => Response.json([autumn]), disk);
 	await session.restore();
-	assert.equal(await session.listTeams(), undefined);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(requests, []);
 	assert.deepEqual(await stored(), initial);
@@ -1106,10 +1097,10 @@ await test("a fresh panel never resends a rotation whose reply and storage clear
 	};
 	const a = harness(server, disk);
 	await a.session.restore();
-	await assert.rejects(a.session.listTeams(), /storage clear failed/u);
+	await assert.rejects(a.session.listWorkspaces(), /storage clear failed/u);
 	const b = harness(server, disk);
 	await b.session.restore();
-	await assert.rejects(b.session.listTeams(), /storage clear failed/u);
+	await assert.rejects(b.session.listWorkspaces(), /storage clear failed/u);
 	assert.deepEqual(a.states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(b.states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(a.refreshBodies, [{ refreshToken: initial.refreshToken }]);
@@ -1133,7 +1124,7 @@ await test("a refused logout after abort sends the spent secret only for logout"
 		return new Response(null, { status: 503 });
 	}, clientStorage(initial));
 	await session.restore();
-	const refresh = assert.rejects(session.listTeams(), { name: "AbortError" });
+	const refresh = assert.rejects(session.listWorkspaces(), { name: "AbortError" });
 	await dispatched.waiting;
 	await assert.rejects(session.logout(), /did not sign out/u);
 	noReply.release();
@@ -1141,7 +1132,7 @@ await test("a refused logout after abort sends the spent secret only for logout"
 	assert.equal(inFlight?.aborted, true);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.equal(await stored(), undefined);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(refreshBodies, [{ refreshToken: initial.refreshToken }]);
 	assert.deepEqual(logoutBodies, [{ refreshToken: initial.refreshToken }]);
 });
@@ -1164,12 +1155,12 @@ for (const { status, retryAfter, delay } of [
 				return attempts === 1 ? refusal() : refreshReply(rotated);
 			}
 			return request.headers.get("Authorization") === `Bearer ${rotated.accessToken}`
-				? Response.json([team])
+				? Response.json([autumn])
 				: new Response(null, { status: 401 });
 		});
 		await pair();
 		const start = now();
-		assert.deepEqual(await session.listTeams(), [team]);
+		assert.deepEqual(await session.listWorkspaces(), [autumn]);
 		assert.deepEqual(states, [{ kind: "connected" }, { kind: "checking" }, { kind: "connected" }]);
 		assert.deepEqual(
 			requests.map(({ path, time }) => [path, time - start]),
@@ -1204,8 +1195,8 @@ for (const { status, retryAfter, delay } of [
 		const remaining = 7500;
 		advance(900_000 - remaining);
 		const start = now();
-		assert.equal(await session.listTeams(), undefined);
-		assert.equal(await session.listTeams(), undefined);
+		assert.equal(await session.listWorkspaces(), undefined);
+		assert.equal(await session.listWorkspaces(), undefined);
 		assert.deepEqual(states.at(-1), { kind: "reconnect" });
 		assert.deepEqual(logoutBodies, [{ refreshToken: initial.refreshToken }]);
 		assert.equal(await stored(), undefined);
@@ -1245,7 +1236,7 @@ await test("a lost release acknowledgment cannot clear another panel's spend or 
 			return aRefreshes === 1 ? new Response(null, { status: 429 }) : refreshReply(rotated);
 		}
 		return request.headers.get("Authorization") === `Bearer ${rotated.accessToken}`
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	}, disk);
 	const b = harness(async (path) => {
@@ -1254,14 +1245,14 @@ await test("a lost release acknowledgment cannot clear another panel's spend or 
 			await finishB.waiting;
 			return refreshReply(rotated);
 		}
-		return Response.json([team]);
+		return Response.json([autumn]);
 	}, disk);
 	await a.pair();
 	releaseExpected = true;
-	const aCheck = a.session.listTeams();
+	const aCheck = a.session.listWorkspaces();
 	await releaseApplied.waiting;
 	await b.session.restore();
-	const bCheck = b.session.listTeams();
+	const bCheck = b.session.listWorkspaces();
 	await bOnWire.waiting;
 	assert.deepEqual(disk.data.get(key), { ...initial, spent: true });
 	loseAcknowledgment.release();
@@ -1295,7 +1286,7 @@ for (const restoring of [false, true]) {
 						: refreshReply(rotated);
 				}
 				return request.headers.get("Authorization") === `Bearer ${rotated.accessToken}`
-					? Response.json([team])
+					? Response.json([autumn])
 					: new Response(null, { status: 401 });
 			},
 			restoring ? clientStorage(initial) : clientStorage(),
@@ -1306,7 +1297,7 @@ for (const restoring of [false, true]) {
 			await pair();
 		}
 		const start = now();
-		assert.deepEqual(await session.listTeams(), [team]);
+		assert.deepEqual(await session.listWorkspaces(), [autumn]);
 		assert.deepEqual(
 			requests.filter(({ path }) => path === route.refresh).map(({ time }) => time - start),
 			[0, 30_000],
@@ -1329,19 +1320,19 @@ await test("a 401 shows Checking throughout a throttled refresh retry", async ()
 			return refreshReply(rotated);
 		}
 		return request.headers.get("Authorization") === `Bearer ${rotated.accessToken}`
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	});
 	await pair();
 	assert.deepEqual(states, [{ kind: "connected" }]);
-	const check = session.listTeams();
+	const check = session.listWorkspaces();
 	await retryStarted.waiting;
 	try {
 		assert.deepEqual(states, [{ kind: "connected" }, { kind: "checking" }]);
 	} finally {
 		finishRetry.release();
 	}
-	assert.deepEqual(await check, [team]);
+	assert.deepEqual(await check, [autumn]);
 	assert.deepEqual(states, [{ kind: "connected" }, { kind: "checking" }, { kind: "connected" }]);
 });
 
@@ -1367,21 +1358,21 @@ await test("retry after rate limiting adopts a newer revision instead of resendi
 			return aRefreshes === 1 ? new Response(null, { status: 429 }) : refreshReply(next);
 		}
 		return request.headers.get("Authorization") === `Bearer ${next.accessToken}`
-			? Response.json([team])
+			? Response.json([autumn])
 			: new Response(null, { status: 401 });
 	}, disk);
 	const b = harness(
-		(path) => (path === route.refresh ? refreshReply(rotated) : Response.json([team])),
+		(path) => (path === route.refresh ? refreshReply(rotated) : Response.json([autumn])),
 		disk,
 	);
 	await a.pair();
 	releaseExpected = true;
-	const check = a.session.listTeams();
+	const check = a.session.listWorkspaces();
 	await released.waiting;
 	await b.session.restore();
-	assert.deepEqual(await b.session.listTeams(), [team]);
+	assert.deepEqual(await b.session.listWorkspaces(), [autumn]);
 	continueAfterRelease.release();
-	assert.deepEqual(await check, [team]);
+	assert.deepEqual(await check, [autumn]);
 	assert.deepEqual(a.refreshBodies, [
 		{ refreshToken: initial.refreshToken },
 		{ refreshToken: rotated.refreshToken },
@@ -1394,7 +1385,7 @@ await test("retry after rate limiting adopts a newer revision instead of resendi
 });
 
 await test("release is conditional on the same pairing, revision, spent mark, and secret", async () => {
-	const { store } = harness(() => Response.json([team]), clientStorage(initial));
+	const { store } = harness(() => Response.json([autumn]), clientStorage(initial));
 	assert.equal(await store.release(initial), false);
 	assert.equal(await store.spend(pairingId, initial.revision), true);
 	assert.equal(await store.release({ ...initial, refreshToken: rotated.refreshToken }), false);
@@ -1411,7 +1402,7 @@ await test("a rate limit on restore keeps the saved connection when there is no 
 		clientStorage(initial),
 	);
 	await session.restore();
-	await assert.rejects(session.listTeams(), /could not check/u);
+	await assert.rejects(session.listWorkspaces(), /could not check/u);
 	assert.deepEqual(states, [{ kind: "checking" }]);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
@@ -1426,7 +1417,7 @@ await test("an invalid successful refresh reply clears the attempted secret", as
 		clientStorage(initial),
 	);
 	await session.restore();
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.equal(await stored(), undefined);
 	assert.deepEqual(
@@ -1446,13 +1437,13 @@ await test("a stalled refresh aborts at its deadline and never resends", async (
 		});
 	}, clientStorage(initial));
 	await session.restore();
-	const pending = session.listTeams();
+	const pending = session.listWorkspaces();
 	await setImmediate();
 	assert.equal(pendingSignal?.aborted, false);
 	t.mock.timers.tick(SESSION_REQUEST_TIMEOUT_MS);
 	assert.equal(await pending, undefined);
 	assert.equal(pendingSignal.aborted, true);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.equal(await stored(), undefined);
 	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(
@@ -1464,7 +1455,7 @@ await test("a stalled refresh aborts at its deadline and never resends", async (
 await test("main deletes a legacy record before acknowledging the load", async () => {
 	const disk = clientStorage();
 	disk.data.set(origin, { ...initial, accessToken: initialAccess });
-	const { store } = harness(() => Response.json([team]), disk);
+	const { store } = harness(() => Response.json([autumn]), disk);
 	assert.deepEqual(await handleStorageCommand(store, { type: "session-load" }), {
 		type: "session-loaded",
 		session: undefined,
@@ -1474,7 +1465,7 @@ await test("main deletes a legacy record before acknowledging the load", async (
 
 await test("installing a new pairing removes the previous pairing's closed and removed-revision keys", async () => {
 	const disk = clientStorage(initial);
-	const { store } = harness(() => Response.json([team]), disk);
+	const { store } = harness(() => Response.json([autumn]), disk);
 	await store.clear(initial.pairingId);
 	await store.clear(initial.pairingId, initial.revision);
 	assert.deepEqual(disk.data.get(`${origin}:${pairingId}:closed`), true);
@@ -1485,29 +1476,27 @@ await test("installing a new pairing removes the previous pairing's closed and r
 	assert.deepEqual(await store.read(), replacement);
 });
 
-await test("each team call uses the workspace slug returned by the list", async () => {
-	const paths = [
-		"/api/workspaces/autumn-course/host/teams/team-1",
-		"/api/workspaces/winter-course/host/teams/team-2",
-	];
-	const { session, pair, requests } = harness((path) => {
-		if (path === route.list) {
-			return Response.json([team, otherTeam]);
+await test("a call names the workspace, and the board by its key", async () => {
+	const { session, pair, requests } = harness((path, request) => {
+		if (request.method === "DELETE") {
+			return new Response(null, { status: 204 });
 		}
-		return Response.json({ ...(path === paths[0] ? team : otherTeam), items: [] });
+		return Response.json(path === route.list ? [autumn, winter] : []);
 	});
 	await pair();
-	const teams = await session.listTeams();
-	assert.ok(teams);
-	const details = await Promise.all(teams.map(async (listed) => session.getTeam(listed)));
+	assert.deepEqual(await session.listWorkspaces(), [autumn, winter]);
+	assert.deepEqual(await session.listPractices(winter.slug), { ok: true, value: [] });
+	assert.deepEqual(await session.listReviews(winter.slug, boardKey), { ok: true, value: [] });
+	assert.equal((await session.deleteBoard(boardKey))?.ok, true);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
-		[route.list, ...paths],
+		[
+			route.list,
+			"/api/workspaces/winter-course/host/practices",
+			`/api/workspaces/winter-course/host/boards/${boardKey}/reviews`,
+			`/api/host/captures/${boardKey}`,
+		],
 	);
-	assert.deepEqual(details, [
-		{ ok: true, value: { ...team, items: [] } },
-		{ ok: true, value: { ...otherTeam, items: [] } },
-	]);
 });
 
 for (const header of ["7", "Thu, 10 Dec 2026 12:00:07 GMT"]) {
@@ -1517,11 +1506,11 @@ for (const header of ["7", "Thu, 10 Dec 2026 12:00:07 GMT"]) {
 			calls += 1;
 			return calls === 1
 				? new Response(null, { status: 429, headers: { "Retry-After": header } })
-				: Response.json([team]);
+				: Response.json([autumn]);
 		});
 		await pair();
 		const start = now();
-		assert.deepEqual(await session.listTeams(), [team]);
+		assert.deepEqual(await session.listWorkspaces(), [autumn]);
 		assert.deepEqual(
 			requests.map(({ time }) => time - start),
 			[0, 7000],
@@ -1587,7 +1576,7 @@ await test("pairing uses S256, polls and stores the grant, then sign-out ends it
 	await session.logout();
 	assert.equal(states.at(-1)?.kind, "disconnected");
 	assert.equal(await stored(), undefined);
-	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listWorkspaces(), undefined);
 	assert.equal(requests.at(-1)?.path, route.logout);
 });
 
@@ -1696,7 +1685,7 @@ await test("an instance redirect is refused without sending credentials to its l
 		Response.redirect("https://elsewhere.test/collect", 307),
 	);
 	await pair();
-	await assert.rejects(session.listTeams());
+	await assert.rejects(session.listWorkspaces());
 	assert.deepEqual(
 		requests.map(({ path }) => path),
 		[route.list],
@@ -1714,17 +1703,24 @@ await test("Web Crypto supplies the verifier in a frame without subtle crypto", 
 	assert.equal(new URL(pairingLink(origin, pairingId)).search, `?request=${pairingId}`);
 });
 
-const teamPath = "/api/workspaces/autumn-course/host/teams/team-1";
+const hostPath = "/api/workspaces/autumn-course/host";
 const versionId = "6f1f4f55-f0e5-45fc-b4f6-51c1c5fd6c11";
 const reviewId = "a2f4a5f0-8a36-4a3e-9d58-3c0a7d4b7a2e";
 const submitted = {
 	created: true,
+	capturedAt: "2026-12-10T12:00:00Z",
 	expiresAt: "2027-03-01T00:00:00Z",
-	itemId: 7,
-	sequence: 2,
-	submittedAt: "2026-12-10T12:00:00Z",
 	versionId,
 };
+const draft = {
+	requestKey: versionId,
+	kind: "design.board",
+	normalizer: "n/1",
+	document: "e30=",
+	sourceKey: boardKey,
+	extent: "WHOLE_PAGE",
+} as const;
+const asked = { versionId, practiceIds: [1] };
 const problemBody = (slug: string, status: number, detail = "The server's words.") => ({
 	type: `https://docs.hephaestus.build/contributor/api-error-handling#${slug}`,
 	title: "Problem",
@@ -1737,41 +1733,14 @@ const problem = (slug: string, status: number, headers: Record<string, string> =
 		headers: { "Content-Type": "application/problem+json", ...headers },
 	});
 
-await test("the team read returns the items and refuses an answer that is not a team read", async () => {
-	const item = {
-		itemId: 7,
-		kind: "team.board",
-		newestSequence: 2,
-		newestVersionId: versionId,
-		newestSubmittedAt: "2026-12-10T12:00:00Z",
-	};
-	const answers = [{ ...team, items: [item] }, { ...team }, { ...team, items: [{ itemId: "7" }] }];
+await test("a list with a wrong entry is refused, not shown in part", async () => {
+	const practice = { practiceId: 1, name: "Show one flow" };
+	const answers = [[practice], [practice, { practiceId: "2", name: "Name each step" }], {}];
 	const { session, pair } = harness(() => Response.json(answers.shift()));
 	await pair();
-	assert.deepEqual(await session.getTeam(team), { ok: true, value: { ...team, items: [item] } });
-	await assert.rejects(session.getTeam(team), /expected response/u);
-	await assert.rejects(session.getTeam(team), /expected response/u);
-});
-
-await test("the latest review of a source key names the team in the path and the key in the query, and refuses an answer of another shape", async () => {
-	const latest = { itemId: 7, reviewId, requestedAt: "2026-12-10T12:00:00Z" };
-	const source = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
-	const answers = [{ latest }, {}, { latest: { ...latest, itemId: "7" } }, { latest: "r-1" }];
-	const searches: string[] = [];
-	const { session, pair, requests } = harness((_path, request) => {
-		searches.push(new URL(request.url).search);
-		return Response.json(answers.shift());
-	});
-	await pair();
-	assert.deepEqual(await session.findSourceReview(team, source), { ok: true, value: { latest } });
-	assert.deepEqual(await session.findSourceReview(team, source), { ok: true, value: {} });
-	await assert.rejects(session.findSourceReview(team, source), /expected response/u);
-	await assert.rejects(session.findSourceReview(team, source), /expected response/u);
-	assert.deepEqual(
-		searches,
-		Array.from({ length: 4 }, () => `?source=${source}`),
-	);
-	assert.deepEqual(requests.filter(({ path }) => path === route.sourceReview).length, 4);
+	assert.deepEqual(await session.listPractices(autumn.slug), { ok: true, value: [practice] });
+	await assert.rejects(session.listPractices(autumn.slug), /expected response/u);
+	await assert.rejects(session.listPractices(autumn.slug), /expected response/u);
 });
 
 await test("a submission sends the draft with its request key and returns the stored version", async () => {
@@ -1782,15 +1751,14 @@ await test("a submission sends the draft with its request key and returns the st
 		return Response.json(submitted, { status: 201 });
 	});
 	await pair();
-	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
-	assert.deepEqual(await session.submitVersion(team, { ...draft, itemId: 7 }), {
+	assert.deepEqual(await session.submitBoard(autumn.slug, draft), {
 		ok: true,
 		value: submitted,
 	});
-	assert.deepEqual(bodies, [{ ...draft, itemId: 7 }]);
+	assert.deepEqual(bodies, [draft]);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
-		[`${teamPath}/submissions`],
+		[`${hostPath}/submissions`],
 	);
 });
 
@@ -1810,13 +1778,12 @@ await test("a refused call returns its kind, the server's detail and when to ask
 		() => answers.shift()?.() ?? new Response(null, { status: 500 }),
 	);
 	await pair();
-	const asked = now();
-	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
-	assert.deepEqual(await session.submitVersion(team, draft), {
+	const start = now();
+	assert.deepEqual(await session.submitBoard(autumn.slug, draft), {
 		ok: false,
 		problem: { status: 409, slug: "request-key-reused", detail: "The server's words." },
 	});
-	const limited = await session.requestReview(team, versionId);
+	const limited = await session.requestReview(autumn.slug, asked);
 	assert.deepEqual(limited, {
 		ok: false,
 		problem: {
@@ -1826,12 +1793,12 @@ await test("a refused call returns its kind, the server's detail and when to ask
 			retryAfterMs: 30_000,
 		},
 	});
-	assert.equal(now(), asked, "the caller gets the 429 at once");
-	assert.deepEqual(await session.requestReview(team, versionId), {
+	assert.equal(now(), start, "the caller gets the 429 at once");
+	assert.deepEqual(await session.requestReview(autumn.slug, asked), {
 		ok: false,
 		problem: { status: 422, detail: "The setup was withdrawn." },
 	});
-	assert.deepEqual(await session.readReview(team, reviewId), {
+	assert.deepEqual(await session.readReview(autumn.slug, boardKey, reviewId), {
 		ok: false,
 		problem: { status: 502 },
 	});
@@ -1848,17 +1815,19 @@ await test("a review request and a review read check what the server answers", a
 		citations: [],
 		problems: [issue],
 	};
-	const review = {
+	const summary = {
 		reviewId,
-		versionId,
-		itemId: 7,
-		sequence: 2,
+		createdAt: "2026-12-01T10:00:00Z",
 		statusText: "Ready",
 		closed: true,
-		audienceText: "Your team",
-		evidenceAvailable: true,
-		observations: [observation],
+		feedback: {
+			feedbackId: "f-1",
+			text: "Return the cup.",
+			writtenAt: "2026-12-01T10:01:00Z",
+			observationIds: ["o-1"],
+		},
 	};
+	const review = { review: summary, observations: [observation] };
 	const answers = [
 		{ reviewId },
 		{},
@@ -1866,23 +1835,30 @@ await test("a review request and a review read check what the server answers", a
 		{ ...review, observations: [{ ...observation, outcome: 1 }] },
 		{ ...review, observations: [{ ...observation, notReadText: 1 }] },
 		{ ...review, observations: [{ ...observation, problems: [{ ...issue, severity: false }] }] },
-		{ ...review, closed: undefined },
+		{ ...review, review: { ...summary, closed: undefined } },
+		{ ...review, review: { ...summary, feedback: { ...summary.feedback, observationIds: [1] } } },
 		{ ...review, observationsText: 7 },
 	];
 	const { session, pair, requests } = harness(() => Response.json(answers.shift()));
 	await pair();
-	assert.deepEqual(await session.requestReview(team, versionId), { ok: true, value: { reviewId } });
-	await assert.rejects(session.requestReview(team, versionId), /expected response/u);
-	assert.deepEqual(await session.readReview(team, reviewId), { ok: true, value: review });
+	assert.deepEqual(await session.requestReview(autumn.slug, asked), {
+		ok: true,
+		value: { reviewId },
+	});
+	await assert.rejects(session.requestReview(autumn.slug, asked), /expected response/u);
+	assert.deepEqual(await session.readReview(autumn.slug, boardKey, reviewId), {
+		ok: true,
+		value: review,
+	});
 	for (let rejected = 0; rejected < 5; rejected += 1) {
-		await assert.rejects(session.readReview(team, reviewId), /expected response/u);
+		await assert.rejects(session.readReview(autumn.slug, boardKey, reviewId), /expected response/u);
 	}
 	assert.deepEqual(
 		requests.map(({ path }) => path),
 		[
-			`${teamPath}/reviews`,
-			`${teamPath}/reviews`,
-			...Array.from({ length: 6 }, () => `${teamPath}/reviews/${reviewId}`),
+			`${hostPath}/reviews`,
+			`${hostPath}/reviews`,
+			...Array.from({ length: 6 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
 		],
 	);
 });
@@ -1897,14 +1873,13 @@ await test("a call that is canceled while the token refreshes is never sent", as
 		return new Response(null, { status: 401 });
 	});
 	await pair();
-	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
-	assert.deepEqual(await session.submitVersion(team, draft, cancel.signal), {
+	assert.deepEqual(await session.submitBoard(autumn.slug, draft, cancel.signal), {
 		ok: false,
 		problem: { status: 0, slug: "not-sent" },
 	});
 	assert.deepEqual(
 		requests.map(({ path }) => path),
-		[`${teamPath}/submissions`, route.refresh],
+		[`${hostPath}/submissions`, route.refresh],
 	);
 });
 
@@ -1918,8 +1893,10 @@ await test("a submission that gets no answer ends after its deadline", async (t)
 	);
 	await pair();
 	t.mock.timers.enable({ apis: ["setTimeout"] });
-	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
-	const pending = assert.rejects(session.submitVersion(team, draft), /Session request stopped/u);
+	const pending = assert.rejects(
+		session.submitBoard(autumn.slug, draft),
+		/Session request stopped/u,
+	);
 	await setImmediate();
 	t.mock.timers.tick(SUBMIT_TIMEOUT_MS);
 	await pending;
@@ -1932,11 +1909,12 @@ function flowOn(session: ReturnType<typeof harness>["session"]) {
 		render() {
 			/* These tests read the view. */
 		},
+		claimBoard: async () => boardKey,
 		reviewed() {
 			/* These tests do not read the file's relaunch button. */
 		},
-		reloadTeams() {
-			/* These tests set the teams. */
+		reloadWorkspaces() {
+			/* These tests set the workspaces. */
 		},
 		now: Date.now,
 		wait: async () =>
@@ -1959,8 +1937,8 @@ function flowOn(session: ReturnType<typeof harness>["session"]) {
 				tooLarge: false,
 			});
 		},
-		connect: async (teams: HostTeam[]) => {
-			flow.setTeams(teams);
+		connect: async (workspace: HostWorkspace) => {
+			flow.setWorkspaces([workspace]);
 			await setImmediate();
 		},
 	};
@@ -1980,37 +1958,41 @@ await test("a submission keeps its request key when its reply and then the sessi
 		}
 		return path.endsWith("/submissions")
 			? Response.json(submitted, { status: 201 })
-			: Response.json({ ...team, items: [] });
+			: Response.json(
+					path.endsWith("/practices") ? [{ practiceId: 1, name: "Show one flow" }] : [],
+				);
 	});
 	const { flow, show, connect } = flowOn(session);
 	await pair();
-	await connect([team]);
+	await connect(autumn);
 	show("The goal");
 	await flow.submit();
 	assert.match(flow.view().message, /could not reach Hephaestus/u);
-	flow.setTeams(undefined);
+	flow.setWorkspaces(undefined);
 	down = false;
-	await connect([team]);
+	await connect(autumn);
 	await flow.submit();
 	assert.deepEqual(keys, ["key-1", "key-1"]);
 });
 
-await test("a limited submission is refused at once and is never sent later to the old team", async () => {
+await test("a limited submission is refused at once and is never sent later to the old workspace", async () => {
 	const { session, pair, requests, now } = harness((path) =>
 		path.endsWith("/submissions")
 			? problem("too-many-requests", 429, { "Retry-After": "600" })
-			: Response.json({ ...team, items: [] }),
+			: Response.json(
+					path.endsWith("/practices") ? [{ practiceId: 1, name: "Show one flow" }] : [],
+				),
 	);
 	const { flow, show, connect } = flowOn(session);
 	await pair();
 	const started = now();
-	await connect([team]);
+	await connect(autumn);
 	show("The goal and a private note");
 	await flow.submit();
 	assert.match(flow.view().message, /Try again in 10 minutes\./u);
 	assert.equal(flow.view().canSubmit, true);
 	show("The goal");
-	await connect([otherTeam]);
+	await connect(winter);
 	assert.equal(requests.filter(({ path }) => path.endsWith("/submissions")).length, 1);
 	assert.equal(now(), started);
 });

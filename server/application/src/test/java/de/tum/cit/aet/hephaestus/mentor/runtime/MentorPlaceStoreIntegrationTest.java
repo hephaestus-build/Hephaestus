@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -68,8 +67,6 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
-
-    private final JdbcTemplate tableOwner = PostgreSQLTestContainer.ownerJdbc();
 
     @Test
     void shouldKeepOnePlacePerPersonAndCoordinates() {
@@ -201,10 +198,6 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
                 .as("a thread stays in its place")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("sfk_mentor_message_parent");
-        assertThatThrownBy(() -> message(owner, ownPlace, "QUESTION", "event-5", teamRequest(owner), null))
-                .as("a question that the person asked a project team keeps their account, but is the team's")
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("sfk_mentor_message_request");
     }
 
     @Test
@@ -341,9 +334,9 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
         UUID request = UUID.randomUUID();
         as(account, () -> {
             jdbc.update("""
-                    INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer,
-                        revision, state, transport)
-                    VALUES (?, ?, 1, 'P1', ?, 'MENTOR', '1', 'LIVE', 'APP')
+                    INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
+                        producer, revision, state)
+                    VALUES (?, ?, 7, 1, 'P1', ?, 'MENTOR', '1', 'LIVE')
                     """, source, account, source.toString());
             return jdbc.update("""
                     INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
@@ -354,38 +347,6 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
                         '1', 'app-message:1', 0)
                     """, request, account, source);
         });
-        return request;
-    }
-
-    /**
-     * A question that the person asked in a project team's thread: it keeps their account, but the team owns it. The
-     * table owner writes it, because a team's rows answer to the team's binding.
-     */
-    private UUID teamRequest(long account) {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "team-" + UUID.randomUUID().toString().substring(0, 8)));
-        long workspaceId = Objects.requireNonNull(workspace.getId());
-        UUID team = UUID.randomUUID();
-        UUID source = UUID.randomUUID();
-        UUID request = UUID.randomUUID();
-        UUID review = MentorReviewFixture.reviewRow(tableOwner, workspaceId);
-        tableOwner.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Mentor', now())",
-                team,
-                workspaceId);
-        tableOwner.update("""
-                INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer,
-                    revision, state, transport, owner_kind, team_id, review_id)
-                VALUES (?, ?, ?, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?, ?)
-                """, source, account, workspaceId, source.toString(), team, review);
-        tableOwner.update("""
-                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind, team_id,
-                    workspace_id, review_id)
-                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 0, 0, 'PERSONAL', now(), now() + interval '1 hour', '1',
-                    'app-message:1', 'TEAM', ?, ?, ?)
-                """, request, account, source, team, workspaceId, review);
         return request;
     }
 

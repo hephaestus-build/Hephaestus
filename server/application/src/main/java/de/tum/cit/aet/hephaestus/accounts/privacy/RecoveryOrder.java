@@ -35,8 +35,6 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -54,8 +52,7 @@ final class RecoveryOrder {
 
     /**
      * A connection's removal replays before its erasure, so a connection that was erased later keeps no date. A
-     * membership end replays as a departure, which withdraws the team work that the person submitted there, and, when
-     * the fact names who ended it, as the end itself.
+     * membership end replays when the fact names who ended it.
      */
     static final List<PrivacyJournalKind> STEPS = List.of(
             CONNECTION_REMOVED,
@@ -68,8 +65,9 @@ final class RecoveryOrder {
             ENTRY_DELETED,
             CONVERSATION_DELETED,
             RECORD_DELETED,
-            TEAM_VERSION_WITHDRAWN,
             MEMBERSHIP_ENDED,
+            // The upgrade deleted team projects, also in a restored database, so these have no step of their own.
+            TEAM_VERSION_WITHDRAWN,
             TEAM_REMOVED,
             TEAM_MEMBER_REMOVED,
             TEAM_WORK_END_CHANGED,
@@ -225,53 +223,5 @@ final class RecoveryOrder {
         Set<UUID> records = new LinkedHashSet<>();
         for (var fact : of(replays, RECORD_DELETED)) records.add(uuid(fact, "recordId"));
         return records;
-    }
-
-    static List<PersonDataRecovery.TeamVersionWithdrawal> withdrawals(List<Replay> replays) {
-        return of(replays, TEAM_VERSION_WITHDRAWN).stream()
-                .map(fact ->
-                        new PersonDataRecovery.TeamVersionWithdrawal(id(fact, "workspaceId"), uuid(fact, "versionId")))
-                .toList();
-    }
-
-    static List<PersonDataRecovery.WorkspaceDeparture> departures(List<Replay> replays) {
-        return of(replays, MEMBERSHIP_ENDED).stream()
-                .map(fact -> new PersonDataRecovery.WorkspaceDeparture(id(fact, "workspaceId"), id(fact, "accountId")))
-                .toList();
-    }
-
-    /**
-     * In the order the journal recorded them, workspace and team project facts together, so each workspace and each
-     * team project ends with its last end. A project fact names its team; a workspace fact names none.
-     */
-    static List<PersonDataRecovery.WorkEndChange> workEndChanges(List<Replay> replays) {
-        return of(replays, TEAM_WORK_END_CHANGED).stream()
-                .map(fact -> Boolean.TRUE.equals(fact.refs().get("cleared"))
-                        ? new PersonDataRecovery.WorkEndChange(id(fact, "workspaceId"), team(fact), null, null)
-                        : new PersonDataRecovery.WorkEndChange(
-                                id(fact, "workspaceId"),
-                                team(fact),
-                                LocalDate.ofEpochDay(id(fact, "endsOnDay")),
-                                LocalDate.ofEpochDay(id(fact, "keepUntilDay"))
-                                        .atStartOfDay(ZoneOffset.UTC)
-                                        .toInstant()))
-                .toList();
-    }
-
-    private static @Nullable UUID team(Replay fact) {
-        return "TEAM_PROJECT".equals(fact.refs().get("endScope")) ? uuid(fact, "teamId") : null;
-    }
-
-    static List<PersonDataRecovery.TeamRemoval> teamRemovals(List<Replay> replays) {
-        return of(replays, TEAM_REMOVED).stream()
-                .map(fact -> new PersonDataRecovery.TeamRemoval(id(fact, "workspaceId"), uuid(fact, "teamId")))
-                .toList();
-    }
-
-    static List<PersonDataRecovery.TeamMemberRemoval> teamMemberRemovals(List<Replay> replays) {
-        return of(replays, TEAM_MEMBER_REMOVED).stream()
-                .map(fact -> new PersonDataRecovery.TeamMemberRemoval(
-                        id(fact, "workspaceId"), uuid(fact, "teamId"), id(fact, "accountId")))
-                .toList();
     }
 }

@@ -137,8 +137,8 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
         doNothing().when(runs).requireCurrent(any());
 
         when(permission.askHeld(run))
-                .thenThrow(new ReviewMemberAiPolicy.TeamAiRuleUnreadable(new IllegalStateException("unread")));
-        assertThat(send()).as("the team AI rule").isEqualTo(Sent.BUSY);
+                .thenThrow(new ReviewMemberAiPolicy.BoardSwitchUnreadable(new IllegalStateException("unread")));
+        assertThat(send()).as("the board switch").isEqualTo(Sent.BUSY);
 
         when(manager.getTransaction(any())).thenThrow(new CannotCreateTransactionException("no connection"));
         assertThat(send()).as("a connection").isEqualTo(Sent.BUSY);

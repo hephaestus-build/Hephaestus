@@ -1,25 +1,27 @@
 import { createClient } from "./api/client/index.ts";
 import {
 	createHostPairing,
-	getHostReview,
-	getHostSourceReview,
-	getHostTeam,
-	listHostTeams,
+	deleteHostCapture,
+	getHostBoardReview,
+	listHostBoardReviews,
+	listHostPractices,
+	listHostWorkspaces,
 	logoutHostSession,
 	redeemHostPairing,
 	refreshHostSession,
-	requestHostReview,
-	submitHostVersion,
+	requestHostBoardReview,
+	submitHostCapture,
 } from "./api/sdk.gen.ts";
 import type {
-	HostReview,
-	HostReviewStarted,
+	HostBoardReview,
+	HostBoardReviewRequest,
+	HostBoardReviewStarted,
+	HostBoardReviewSummary,
+	HostCaptureRequest,
+	HostCapturedVersion,
+	HostPracticeChoice,
 	HostSessionRefresh,
-	HostSourceReview,
-	HostSubmitRequest,
-	HostSubmittedVersion,
-	HostTeam,
-	HostTeamDetail,
+	HostWorkspace,
 } from "./api/types.gen.ts";
 import {
 	createCodePair,
@@ -116,86 +118,76 @@ function isRefreshThrottled(response: Response | undefined): response is Respons
 	return response?.status === 429 || response?.status === 503;
 }
 
-function isTeam(value: unknown): value is HostTeam {
-	return (
-		isRecord(value) &&
-		isText(value.teamId) &&
-		isText(value.teamName) &&
-		isText(value.workspaceSlug) &&
-		isText(value.workspaceName)
-	);
-}
-
-const isNumber = (value: unknown): value is number => typeof value === "number";
+const isWorkspace = (value: unknown): value is HostWorkspace =>
+	isRecord(value) &&
+	isText(value.slug) &&
+	isText(value.name) &&
+	typeof value.boardReviews === "boolean";
 
 const isOptionalText = (value: unknown) => value === undefined || typeof value === "string";
 
-const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+const isTime = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value));
 
-function isTeamItem(value: unknown) {
+const isListOf =
+	<T>(valid: (value: unknown) => value is T) =>
+	(value: unknown): value is T[] =>
+		Array.isArray(value) && value.every(valid);
+
+const isPractice = (value: unknown): value is HostPracticeChoice =>
+	isRecord(value) && typeof value.practiceId === "number" && isText(value.name);
+
+const isCaptured = (value: unknown): value is HostCapturedVersion =>
+	isRecord(value) && isText(value.versionId);
+
+const isStarted = (value: unknown): value is HostBoardReviewStarted =>
+	isRecord(value) && isText(value.reviewId);
+
+const isSummary = (value: unknown): value is HostBoardReviewSummary =>
+	isRecord(value) &&
+	isText(value.reviewId) &&
+	isTime(value.createdAt) &&
+	typeof value.statusText === "string" &&
+	typeof value.closed === "boolean" &&
+	(value.feedback === undefined ||
+		(isRecord(value.feedback) &&
+			typeof value.feedback.text === "string" &&
+			isListOf(isText)(value.feedback.observationIds)));
+
+function isProblem(value: unknown): value is Record<string, unknown> {
 	return (
 		isRecord(value) &&
-		isNumber(value.itemId) &&
-		isText(value.kind) &&
-		isNumber(value.newestSequence) &&
-		isText(value.newestVersionId) &&
-		typeof value.newestSubmittedAt === "string" &&
-		Number.isFinite(Date.parse(value.newestSubmittedAt)) &&
-		isOptionalText(value.title) &&
-		(value.latestReview === undefined ||
-			(isRecord(value.latestReview) &&
-				isText(value.latestReview.reviewId) &&
-				typeof value.latestReview.statusText === "string"))
+		isText(value.severity) &&
+		typeof value.severityText === "string" &&
+		isOptionalText(value.summary)
 	);
 }
 
-const isTeamDetail = (value: unknown): value is HostTeamDetail =>
-	isTeam(value) && "items" in value && isList(value.items) && value.items.every(isTeamItem);
+function isCitation(value: unknown): value is Record<string, unknown> {
+	return isRecord(value) && isText(value.elementId) && isOptionalText(value.label);
+}
 
-const isSubmitted = (value: unknown): value is HostSubmittedVersion =>
-	isRecord(value) && isNumber(value.itemId) && isNumber(value.sequence) && isText(value.versionId);
-
-const isStarted = (value: unknown): value is HostReviewStarted =>
-	isRecord(value) && isText(value.reviewId);
-
-function isObservation(value: unknown) {
+function isObservation(value: unknown): value is Record<string, unknown> {
 	return (
 		isRecord(value) &&
+		isText(value.observationId) &&
 		typeof value.practiceName === "string" &&
 		isText(value.outcome) &&
 		typeof value.outcomeText === "string" &&
 		isOptionalText(value.summary) &&
 		isOptionalText(value.notReadText) &&
-		isList(value.problems) &&
-		value.problems.every(
-			(problem) =>
-				isRecord(problem) &&
-				isText(problem.severity) &&
-				typeof problem.severityText === "string" &&
-				isOptionalText(problem.summary),
-		) &&
-		isList(value.citations) &&
-		value.citations.every((citation) => isRecord(citation) && isOptionalText(citation.label))
+		isListOf(isProblem)(value.problems) &&
+		isListOf(isCitation)(value.citations)
 	);
 }
 
-const isSourceReview = (value: unknown): value is HostSourceReview =>
+const isReview = (value: unknown): value is HostBoardReview =>
 	isRecord(value) &&
-	(value.latest === undefined ||
-		(isRecord(value.latest) && isNumber(value.latest.itemId) && isText(value.latest.reviewId)));
-
-const isReview = (value: unknown): value is HostReview =>
-	isRecord(value) &&
-	isText(value.reviewId) &&
-	isNumber(value.sequence) &&
-	typeof value.statusText === "string" &&
-	typeof value.closed === "boolean" &&
-	typeof value.audienceText === "string" &&
-	typeof value.evidenceAvailable === "boolean" &&
-	isOptionalText(value.evidenceText) &&
+	isSummary(value.review) &&
 	isOptionalText(value.observationsText) &&
-	isList(value.observations) &&
-	value.observations.every(isObservation);
+	isListOf(isObservation)(value.observations);
+
+/** The answer to a deletion has no content. */
+const isNothing = (_value: unknown): _value is unknown => true;
 
 /** What a refused call tells the panel. `detail` is set only when the answer has the documented problem shape. */
 export interface Problem {
@@ -892,74 +884,55 @@ export function createHostSession({
 		}
 	}
 
-	async function listTeams() {
-		const reply = await withAccess(async (auth, signal) => listHostTeams({ client, auth, signal }));
-		return (
-			reply &&
-			checked(reply, (value): value is HostTeam[] => Array.isArray(value) && value.every(isTeam))
+	async function listWorkspaces() {
+		const reply = await withAccess(async (auth, signal) =>
+			listHostWorkspaces({ client, auth, signal }),
+		);
+		return reply && checked(reply, isListOf(isWorkspace));
+	}
+
+	async function listPractices(workspaceSlug: string) {
+		return ask(isListOf(isPractice), async (auth, signal) =>
+			listHostPractices({ client, auth, signal, path: { workspaceSlug } }),
 		);
 	}
 
-	type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
-
-	async function getTeam({ teamId, workspaceSlug }: TeamRef) {
-		return ask(isTeamDetail, async (auth, signal) =>
-			getHostTeam({ client, auth, signal, path: { workspaceSlug, teamId } }),
-		);
-	}
-
-	async function submitVersion(
-		{ teamId, workspaceSlug }: TeamRef,
-		body: HostSubmitRequest,
+	async function submitBoard(
+		workspaceSlug: string,
+		body: HostCaptureRequest,
 		cancel?: AbortSignal,
 	) {
 		return ask(
-			isSubmitted,
+			isCaptured,
 			async (auth, signal) =>
-				submitHostVersion({
-					client,
-					auth,
-					signal,
-					body,
-					path: { workspaceSlug, teamProjectId: teamId },
-				}),
+				submitHostCapture({ client, auth, signal, body, path: { workspaceSlug } }),
 			{ cancel, timeout: SUBMIT_TIMEOUT_MS },
 		);
 	}
 
-	async function requestReview({ teamId, workspaceSlug }: TeamRef, versionId: string) {
+	async function requestReview(workspaceSlug: string, body: HostBoardReviewRequest) {
 		return ask(isStarted, async (auth, signal) =>
-			requestHostReview({
-				client,
-				auth,
-				signal,
-				body: { versionId },
-				path: { workspaceSlug, teamProjectId: teamId },
-			}),
+			requestHostBoardReview({ client, auth, signal, body, path: { workspaceSlug } }),
 		);
 	}
 
-	async function readReview({ teamId, workspaceSlug }: TeamRef, reviewId: string) {
+	/** The reviews of the board that holds the key, the newest first. An unknown key has none. */
+	async function listReviews(workspaceSlug: string, boardKey: string) {
+		return ask(isListOf(isSummary), async (auth, signal) =>
+			listHostBoardReviews({ client, auth, signal, path: { workspaceSlug, boardKey } }),
+		);
+	}
+
+	async function readReview(workspaceSlug: string, boardKey: string, reviewId: string) {
 		return ask(isReview, async (auth, signal) =>
-			getHostReview({
-				client,
-				auth,
-				signal,
-				path: { workspaceSlug, teamProjectId: teamId, reviewId },
-			}),
+			getHostBoardReview({ client, auth, signal, path: { workspaceSlug, boardKey, reviewId } }),
 		);
 	}
 
-	/** The latest review that the member may read of the team's item that the source key went to. */
-	async function findSourceReview({ teamId, workspaceSlug }: TeamRef, source: string) {
-		return ask(isSourceReview, async (auth, signal) =>
-			getHostSourceReview({
-				client,
-				auth,
-				signal,
-				path: { workspaceSlug, teamId },
-				query: { source },
-			}),
+	/** Deletes every version that this account sent of the board. */
+	async function deleteBoard(sourceKey: string) {
+		return ask(isNothing, async (auth, signal) =>
+			deleteHostCapture({ client, auth, signal, path: { sourceKey } }),
 		);
 	}
 
@@ -999,12 +972,13 @@ export function createHostSession({
 		restore,
 		connect,
 		cancelPairing,
-		listTeams,
-		getTeam,
-		submitVersion,
+		listWorkspaces,
+		listPractices,
+		submitBoard,
 		requestReview,
+		listReviews,
 		readReview,
-		findSourceReview,
+		deleteBoard,
 		logout,
 	};
 }

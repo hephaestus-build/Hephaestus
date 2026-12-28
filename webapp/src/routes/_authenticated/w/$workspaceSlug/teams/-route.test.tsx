@@ -59,7 +59,6 @@ function member() {
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("MEMBER")),
 		),
-		http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 	);
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 }
@@ -277,102 +276,4 @@ it("reads its teams when a link to it is pointed at, and opens on them", async (
 	});
 	await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
 	expect(reads).toStrictEqual(["globex", "acme"]);
-});
-
-/** Acme with one provider team, and its team mentor on or off. */
-function teamsPage(teamMentorEnabled: boolean) {
-	member();
-	server.use(
-		http.get("*/workspaces/acme", () =>
-			HttpResponse.json({ ...workspaceListItem("acme"), teamMentorEnabled }),
-		),
-		http.get("*/workspaces/acme/teams", () => HttpResponse.json([team(1, "Frontend", "Jane Doe")])),
-	);
-}
-
-describe("your team projects", () => {
-	const OWN = "*/workspaces/acme/team-projects/mine";
-
-	it("links to the page of each team project that the reader is in", async () => {
-		teamsPage(true);
-		const id = "c1000000-0000-4000-8000-000000000001";
-		server.use(http.get(OWN, () => HttpResponse.json([{ id, name: "Wayfinding" }])));
-		renderRouteAtWithRouter("/w/acme/teams");
-
-		const link = await screen.findByRole("link", { name: "Team Wayfinding" }, ROUTE_RENDER_WAIT);
-		expect(link.getAttribute("href")).toBe(`/w/acme/team-projects/${id}`);
-	});
-
-	it("lets the reader leave a team project while the team mentor is off", async () => {
-		const user = userEvent.setup();
-		teamsPage(false);
-		const id = "c1000000-0000-4000-8000-000000000001";
-		let own = [{ id, name: "Wayfinding" }];
-		server.use(
-			http.get(OWN, () => HttpResponse.json(own)),
-			http.delete("*/workspaces/acme/team-projects/:teamId/members/me", ({ params }) => {
-				own = own.filter((left) => left.id !== params.teamId);
-				return new HttpResponse(null, { status: 204 });
-			}),
-		);
-		renderRouteAtWithRouter("/w/acme/teams");
-
-		await user.click(
-			await screen.findByRole("button", { name: "Leave Team Wayfinding" }, ROUTE_RENDER_WAIT),
-		);
-		expect(screen.queryByRole("link", { name: "Team Wayfinding" })).toBeNull();
-		await user.click(await screen.findByRole("button", { name: "Leave team" }));
-
-		await waitFor(
-			() => expect(screen.queryByRole("heading", { name: "Your team projects" })).toBeNull(),
-			ROUTE_RENDER_WAIT,
-		);
-		expect(own).toStrictEqual([]);
-	});
-
-	it("keeps the refusal of one team on the page when the reader leaves another", async () => {
-		const user = userEvent.setup();
-		teamsPage(false);
-		const refused = { id: "c1000000-0000-4000-8000-000000000001", name: "Wayfinding" };
-		const left = { id: "c1000000-0000-4000-8000-000000000002", name: "Lighthouse" };
-		let own = [left, refused];
-		server.use(
-			http.get(OWN, () => HttpResponse.json(own)),
-			http.delete(`*/workspaces/acme/team-projects/${refused.id}/members/me`, () =>
-				HttpResponse.json(
-					{ status: 409, title: "Conflict", detail: "Another change got in the way. Try again." },
-					{ status: 409 },
-				),
-			),
-			http.delete(`*/workspaces/acme/team-projects/${left.id}/members/me`, () => {
-				own = [refused];
-				return new HttpResponse(null, { status: 204 });
-			}),
-		);
-		renderRouteAtWithRouter("/w/acme/teams");
-
-		await user.click(
-			await screen.findByRole("button", { name: "Leave Team Wayfinding" }, ROUTE_RENDER_WAIT),
-		);
-		await user.click(await screen.findByRole("button", { name: "Leave team" }));
-		await screen.findByText("Another change got in the way. Try again.");
-		await user.click(await screen.findByRole("button", { name: "Leave Team Lighthouse" }));
-		await user.click(await screen.findByRole("button", { name: "Leave team" }));
-
-		await waitFor(
-			() => expect(screen.queryByRole("button", { name: "Leave Team Lighthouse" })).toBeNull(),
-			ROUTE_RENDER_WAIT,
-		);
-		screen.getByText("Another change got in the way. Try again.");
-	});
-
-	it("shows nothing to a reader in no team while the team mentor is off", async () => {
-		teamsPage(false);
-		server.use(http.get(OWN, () => HttpResponse.json([])));
-		const { queryClient } = renderRouteAtWithRouter("/w/acme/teams");
-
-		await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(queryClient.isFetching()).toBe(0), ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("heading", { name: "Your team projects" })).toBeNull();
-	});
 });

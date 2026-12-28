@@ -47,8 +47,8 @@ public interface Members {
         }
     }
 
-    /** A project team, whose work a review reads. */
-    record Team() implements Audience {}
+    /** A board that a review reads: shared work of nobody in particular. */
+    record Board() implements Audience {}
 
     record Nobody() implements Audience {}
 }

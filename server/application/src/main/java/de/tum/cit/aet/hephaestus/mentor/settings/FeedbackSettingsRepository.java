@@ -14,7 +14,7 @@ public interface FeedbackSettingsRepository extends JpaRepository<FeedbackSettin
     Optional<FeedbackSettings> findByWorkspaceId(long workspaceId);
 
     /**
-     * Whether a workspace sends feedback, under any owner, because the transaction of a person's request or of a team's
+     * Whether a workspace sends feedback, under any owner, because the transaction of a person's request or of a board's
      * job cannot also bind the workspace. Empty when the workspace is gone. The database function raises an error for a
      * workspace that has no settings.
      */

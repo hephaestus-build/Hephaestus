@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeProposalsTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
@@ -327,10 +326,8 @@ class McpListToolSizeTest {
                 0,
                 null,
                 null,
-                null,
                 ReviewVersionKind.ITEM_REVISION,
-                new ReviewAudienceDTO(ReviewAudience.PERSONAL, null),
-                null,
+                ReviewAudience.PERSONAL,
                 List.of(),
                 null);
     }

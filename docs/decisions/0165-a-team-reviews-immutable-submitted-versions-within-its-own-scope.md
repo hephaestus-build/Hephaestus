@@ -9,6 +9,7 @@
 **Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow), [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md) (the Figma link import). The [amendment of 2026-12-02](#amendment-of-2026-12-02-a-private-answer-from-team-evidence) (accepted, Felix 2026-12-02): when a private answer from team evidence is deleted.
 The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-work) (accepted, Felix 2026-12-07, voice): only current team members read team work.
 The [amendment of 2026-12-24](#amendment-of-2026-12-24-a-member-reviews-their-own-captured-work) (proposed): a member asks for a private review without a team project.
+The [amendment of 2026-12-28](#amendment-of-2026-12-28-team-projects-are-removed-and-a-board-has-one-audience) (accepted): team projects are removed, and a board has one audience.
 
 **Builds on:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md), [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md)
 
@@ -56,14 +57,13 @@ Practice Review already measures a pinned version of an item and verifies each c
 12. **A team composition is a later extension of ADR 0160, not a change of it.** The seal chooses the `TEAM` producer once, only for a requested review. The composer runs on the mentor runtime after that runtime's release path is safe. Practice Review owns applicability, coverage, observations and the seal. The composer orders and words guidance about sealed problems, or says nothing. It creates no evidence and changes no result. It reads only this item's sealed rows, its previous review and the team's decisions. It never reads a personal record. It has its own audience check at composition, commit and render. It has its own erasure and withdrawal basis. It sends nothing proactively. The owner-only rules of ADR 0160 do not change.
 13. **Each invariant has one owning module in the one deployment.**
 
-    | Context | Module | Owns | Never owns |
-    | --- | --- | --- | --- |
-    | Capture | `integration.submission`, and one package for each tool | the typed immutable version, its elements and anchors, normalization, the source authority check | practices, applicability, observations, team policy |
-    | Practice Review | `practices`, with runs hosted by `agent` | practice versions, review setups, applicability, execution, sealed observations, coverage, the presentation | tool types, membership |
-    | Project | `project` | teams, membership, the receiving-team authority | capture, observations |
-    | Mentor | `mentor` | composition over sealed observations under the permitted scope, or silence | evidence, observations, membership |
-    | Hosts and the web app | | the same authorized read | state of their own |
-
+    | Context               | Module                                                  | Owns                                                                                                        | Never owns                                          |
+    | --------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+    | Capture               | `integration.submission`, and one package for each tool | the typed immutable version, its elements and anchors, normalization, the source authority check            | practices, applicability, observations, team policy |
+    | Practice Review       | `practices`, with runs hosted by `agent`                | practice versions, review setups, applicability, execution, sealed observations, coverage, the presentation | tool types, membership                              |
+    | Project               | `project`                                               | teams, membership, the receiving-team authority                                                             | capture, observations                               |
+    | Mentor                | `mentor`                                                | composition over sealed observations under the permitted scope, or silence                                  | evidence, observations, membership                  |
+    | Hosts and the web app |                                                         | the same authorized read                                                                                    | state of their own                                  |
     - Modules meet through named interfaces and ports. Practice Review reaches work and its audience only through neutral ports in `integration.core`. It depends on no tool package and not on `project`. Tool types stay inside their capture package.
     - This amends ADR 0095 decision 1. `integration` also holds `submission` and one package for each capture tool. These packages have no provider connection.
     - The pull request that adds the first one also adds it to the layout test and the import guards. It also records the change in ADR 0095.
@@ -162,11 +162,11 @@ Decisions 1 to 10 and 13 stay.
 
 These rows now apply in the table of decision 13:
 
-| Context | Module | Owns | Never owns |
-| --- | --- | --- | --- |
-| Conversation | `conversation` | the team threads, messages and their SPI, beside the personal conversation | evidence, observations, membership, composition |
-| Project | `project` | teams, membership, the receiving-team authority | capture, observations, team threads and messages |
-| Mentor | `mentor` | composition over sealed observations under the permitted scope, or silence. It writes through the port of the `conversation` module | evidence, observations, membership, team threads and messages |
+| Context      | Module         | Owns                                                                                                                                | Never owns                                                    |
+| ------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Conversation | `conversation` | the team threads, messages and their SPI, beside the personal conversation                                                          | evidence, observations, membership, composition               |
+| Project      | `project`      | teams, membership, the receiving-team authority                                                                                     | capture, observations, team threads and messages              |
+| Mentor       | `mentor`       | composition over sealed observations under the permitted scope, or silence. It writes through the port of the `conversation` module | evidence, observations, membership, team threads and messages |
 
 ### Withdrawal and erasure
 
@@ -285,7 +285,7 @@ The rules for team work do not change.
 
 ### Confirmation of this amendment
 
-- `HostPrivateReviewControllerIntegrationTest` covers the readers, the AI rules, the request keys, the limit, the delete and the purge.
+- `HostBoardReviewControllerIntegrationTest` covers the readers, the AI rules, the request keys, the limit, the delete and the purge.
 - `TeamContentCanarySweepIntegrationTest.shouldServeAPrivateReviewsContentOnlyToTheMemberWhoAskedForIt` calls every read route as each reader.
 - `TeamReviewResultReadersIntegrationTest.shouldCountAPrivateReviewInNoStandingTrendActivityFigureOrResearchExport` covers rule 4.
 - `ReviewModelBindingsAdapterTest` covers the model choice, and that the model choice for team reviews stays the same.
@@ -298,3 +298,22 @@ The rules for team work do not change.
 Decision 6 no longer requires a source captured whole for a claim that something is absent.
 A line beside the observation says what was not read.
 [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-27-a-partial-capture-holds-back-no-claim) has the decision.
+
+## Amendment of 2026-12-28: team projects are removed and a board has one audience
+
+**Status of this amendment:** Accepted.
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)). Every rule above about a team project, its work, its reviews, its readers or its retention is history.
+All stored data of team projects is deleted with the upgrade.
+
+Some rules of the amendment of 2026-12-24 still hold.
+These are the store of captured work, the limit, the deletion of a copy after 90 days, and results that name no person.
+These rules change:
+
+1. A board has no owner account. It is one `captured_work` row for each workspace and board key. Each copy that a member sends is a `captured_version` with its sender.
+2. A current member of the workspace reads all reviews of a board and can ask for a new one.
+   For this, the member signs in to the plugin and has the board's key. The member who asked has no further right.
+3. The mentor writes one feedback for everybody on the board.
+4. The AI choice of the member who asks applies to the review.
+   Nothing personal of that member goes into the model call.
+5. The workspace setting is `boardReviewsEnabled`.

@@ -560,7 +560,7 @@ function ItemLevelRead({ workspaceSlug, itemId, ...props }: LevelReadProps & { i
 		status: "ready" as const,
 		item: trace.item,
 	}));
-	// The item routes answer 404 for a team's work and for captured work (ADR 0167 decision 3). Its
+	// The item routes answer 404 for a board (ADR 0167 decision 3). Its
 	// reviews still name it, so the sheet lists them without the events and facts it cannot read.
 	const untraced = problemStatusOf(traceQuery.error) === 404;
 	return (

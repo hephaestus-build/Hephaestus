@@ -7,8 +7,8 @@ import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.REVIEW_SOURC
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedJob;
-import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.LockModeType;
@@ -37,11 +37,11 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         """)
     List<RetainedJob> findRetainedJobs(long workspaceId, Collection<UUID> runIds);
 
-    /** The runs of the jobs that did not end before {@code endedSince}, team reviews aside. */
+    /** The runs of the jobs that did not end before {@code endedSince}, board reviews aside. */
     @Query("""
         SELECT j.runId FROM ReviewJob j
         WHERE j.workspaceId = :workspaceId AND (j.completedAt IS NULL OR j.completedAt >= :endedSince)
-          AND\s""" + TeamAudience.JPQL_JOB)
+          AND\s""" + BoardAudience.JPQL_JOB)
     List<UUID> findRunsNotEndedBefore(long workspaceId, Instant endedSince);
 
     Optional<ReviewJob> findByReviewIdAndWorkspaceIdAndStatusIn(
@@ -56,7 +56,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
      */
     @Query(value = """
         SELECT outcome FROM review_job WHERE review_id=:reviewId AND workspace_id=:workspaceId
-          AND outcome IN ('AUTHORITY_CHANGED', 'PRACTICES_DISABLED', 'TEAM_AI_NOT_PERMITTED')
+          AND outcome IN ('AUTHORITY_CHANGED', 'PRACTICES_DISABLED', 'BOARD_REVIEWS_OFF')
           AND completed_at IS NOT NULL
         ORDER BY completed_at DESC LIMIT 1
         """, nativeQuery = true)
@@ -132,7 +132,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
     /**
      * For whom a run reviews: one row for each developer of its job's assignments, or one row without a developer. The
-     * assignments of a private review ({@link PrivateReviews}) name nobody, so its one row holds the member who asked
+     * assignments of a board review ({@link BoardReviews}) name nobody, so its one row holds the member who asked
      * for it. It has no row once an erasure removed that member.
      */
     interface ReviewedPerson {
@@ -141,7 +141,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         ReviewAudience getAudience();
 
         /**
-         * Null for a scan, and where the job's assignment names no developer. Never null for a private review: it is the
+         * Null for a scan, and where the job's assignment names no developer. Never null for a board review: it is the
          * member who asked.
          */
         @Nullable
@@ -150,19 +150,19 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         /** Whether an attempt of the review started already. */
         boolean getStarted();
 
-        /** Whether it is a private review. */
-        boolean getPrivateReview();
+        /** Whether it is a board review. */
+        boolean getBoardReview();
     }
 
     @NativeQuery("""
         SELECT DISTINCT v.created_at AS "requestedAt", v.audience AS "audience",
             CASE WHEN
-        """ + PrivateReviews.REVIEW_V + """
+        """ + BoardReviews.REVIEW_V + """
                  THEN v.requested_by_id
                  WHEN v.kind IN ('ITEM','TRIAL') THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId",
             (v.checks ->> 'startedAt') IS NOT NULL AS "started",
-            COALESCE(""" + PrivateReviews.REVIEW_V + """
-                , FALSE) AS "privateReview"
+            COALESCE(""" + BoardReviews.REVIEW_V + """
+                , FALSE) AS "boardReview"
         FROM review_job j
         JOIN review v ON v.id = j.review_id AND v.workspace_id = j.workspace_id
         LEFT JOIN review_item m ON m.review_id = v.id AND m.workspace_id = v.workspace_id
@@ -170,7 +170,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                         WHERE CAST(a ->> 'practiceId' AS bigint) = m.practice_id
                           AND CAST(a ->> 'itemId' AS bigint) = m.item_id)
         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
-            AND NOT (""" + PrivateReviews.REVIEW_V + """
+            AND NOT (""" + BoardReviews.REVIEW_V + """
                      AND v.requested_by_id IS NULL)
         """)
     List<ReviewedPerson> findReviewedPeople(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);

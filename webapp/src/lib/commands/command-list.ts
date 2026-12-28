@@ -208,11 +208,6 @@ export function commandList({
 				linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
 			);
 			page(
-				"team-projects",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params }),
-			);
-			page(
 				"mentoring-plans",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),

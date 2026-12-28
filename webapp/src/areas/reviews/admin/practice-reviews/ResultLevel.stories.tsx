@@ -307,23 +307,6 @@ export const NoLongerCurrent = meta.story({
 	},
 });
 
-/** A deleted review setup ended the observations of its setup; the panel says so, not that the work went away. */
-export const SetupDeleted = meta.story({
-	args: {
-		result: ready({
-			...resultDetail("bbbbbbbb-2222-2222-2222-222222222222"),
-			endedAt: hoursBefore(5),
-			endReason: "SETUP_REMOVED",
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("No longer current");
-		panel.getByText("Its setup was deleted.");
-		await expect(panel.queryByText("The work it is about was removed.")).toBeNull();
-	},
-});
-
 /** Its record is there, but the current work could not be read: the panel says which work it is based on. */
 export const UnverifiableWorkUnreadable = meta.story({
 	args: {

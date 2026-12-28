@@ -51,19 +51,16 @@ class ReviewReadinessEdge {
     private final PracticeMeanings meanings;
 
     /**
-     * The currentness of the item's open results in the request's lineage, for an event review whose occasions a
+     * The currentness of the item's open results, for an event review whose occasions a
      * continuing result can skip. A result that the locked step finds but this read did not judge is not current, so
-     * its practice is measured: another lineage's current result never skips one.
+     * its practice is measured.
      */
     Map<UUID, Currentness> currentness(ReviewRequest request, ItemSnapshot pinned) {
         if (request.origin() != ReviewOrigin.EVENT
                 || request.occasions().stream()
                         .anyMatch(name -> itemOptions.occasion(pinned.item().kind(), name) == OccasionKind.MILESTONE))
             return Map.of();
-        var claims =
-                results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(request.workspaceId(), request.itemId()).stream()
-                        .filter(claim -> Objects.equals(claim.getLineageSetupId(), request.setupId()))
-                        .toList();
+        var claims = results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(request.workspaceId(), request.itemId());
         return freshness.states(request.workspaceId(), claims);
     }
 

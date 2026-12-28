@@ -21,14 +21,10 @@ const DEFAULT_BRIEF_LIMITS: BriefLimits = {
 };
 
 /**
- * The source kinds of a stored snapshot under review, as the source-use catalog names them: a team's submitted work, and
- * the work that one member captured. It is the whole work, as the diff is for a change, so it shares the diff's larger
- * bound.
+ * The source kind of a stored snapshot under review, as the source-use catalog names it: the board that a member sent.
+ * It is the whole work, as the diff is for a change, so it shares the diff's larger bound.
  */
-const SNAPSHOT_ELEMENTS: ReadonlySet<string> = new Set([
-	"team.work.elements",
-	"design.work.elements",
-]);
+const SNAPSHOT_ELEMENTS = "design.work.elements";
 
 /** For each capture that does not show the whole page: where a session may call something missing. */
 const MISSING_ONLY_IN_WHAT_WAS_SENT =
@@ -154,7 +150,7 @@ function candidates(
 /** The snapshot files: the work that a review of a submitted or captured version judges. */
 function workSnapshots(root: string, limits: BriefLimits, scope: BriefScope): Candidate[] {
 	return [...scope.fileKinds]
-		.filter(([, kind]) => SNAPSHOT_ELEMENTS.has(kind))
+		.filter(([, kind]) => kind === SNAPSHOT_ELEMENTS)
 		.toSorted(([a], [b]) => a.localeCompare(b))
 		.map(([label, kind]) => ({
 			layer: "core",

@@ -17,8 +17,7 @@ public class MembershipAbsorptionContributor implements AccountAbsorptionContrib
 
     /**
      * The workspaces of the unclaimed account's memberships, locked as a membership change locks them, before any row
-     * of them moves: deleting a membership cascades to its team memberships and then updates the workspace. A team seal
-     * holds the workspace before the team's members, so the two meet only at the workspace. Every write of the claim is
+     * of them moves: deleting a membership updates the workspace. Every write of the claim is
      * in one of these workspaces. They come before the two account rows, as in a member sync, which holds a workspace
      * and then waits for the accounts that it lists. The claimed account's other workspaces stay unlocked: the claim
      * writes nothing in them.

@@ -286,7 +286,7 @@ public class ReviewServiceImpl implements ReviewService {
                 pinned,
                 planner.plan(request, workspace(request), ref, pinned, currentness)
                         .gatedVersions()));
-        var submittedVersion = pinned.item().kind().isSubmittedWork() ? pinned.version() : null;
+        var submittedVersion = pinned.item().kind().isCapturedWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
                 currentness,
                 kinds,
@@ -320,12 +320,6 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(readOnly = true)
     public boolean requestedByComment(long workspaceId, UUID reviewId, long itemId) {
         return snapshots.requestedByComment(workspaceId, reviewId, itemId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<UUID> audienceTeamId(long workspaceId, UUID reviewId) {
-        return snapshots.audienceTeamId(workspaceId, reviewId);
     }
 
     @Override

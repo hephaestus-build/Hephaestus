@@ -5,28 +5,22 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.IntStream;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("database")
 class SourceFactsMigrationTest {
     private static final String CHANGELOG = "-refactor-source-names-its-practice-and-review.xml";
-    private static final String TEAM = "{00000000-0000-0000-0000-000000985390}";
     private static final String WRONG = """
         SELECT b.id FROM text_source b
         LEFT JOIN result s ON s.id = b.result_id LEFT JOIN review r ON r.id = s.review_id
@@ -58,12 +52,6 @@ class SourceFactsMigrationTest {
         RESET session_replication_role;
         """;
 
-    /** The filter by practice of the staff list, as it was before the change set. */
-    private static final String OF_THE_PRACTICE = TeamAudience.FEEDBACK_READABLE
-            + " AND EXISTS (SELECT 1 FROM text_source b JOIN result r ON r.id = b.result_id"
-            + " AND r.workspace_id = b.workspace_id WHERE b.feedback_id = f.id AND r.practice_id = 985300 AND "
-            + TeamAudience.STAFF_RESULT + ")";
-
     @Test
     void shouldCopyThePracticeAndTheReviewOfEachResult() throws Exception {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
@@ -71,11 +59,6 @@ class SourceFactsMigrationTest {
         execute(administrator(database), ONE_OF_EACH_AUDIENCE);
         assertThat(column(database, "SELECT id FROM text_source WHERE feedback_id IS NOT NULL"))
                 .hasSizeGreaterThan(2);
-        var beforeInTheTeam = readable(database, TeamAudience.FEEDBACK_READABLE, TEAM);
-        assertThat(readable(database, TeamAudience.FEEDBACK_READABLE, "{}")).isEqualTo(ids(1, 6, 7));
-        assertThat(beforeInTheTeam).isEqualTo(ids(1, 2, 4, 6, 7, 8));
-        assertThat(readable(database, OF_THE_PRACTICE, "{}")).isEqualTo(ids(6));
-        assertThat(readable(database, OF_THE_PRACTICE, TEAM)).isEqualTo(ids(4, 6, 8));
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -87,12 +70,6 @@ class SourceFactsMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
 
             assertThat(column(database, WRONG)).isEmpty();
-            // The same rows as before, except feedback 4. Its review limits no reader, but it rests on a team's result,
-            // so the earlier upgrade made it private.
-            assertThat(staffList(database, "{}", "{}")).isEqualTo(ids(1, 6, 7));
-            assertThat(staffList(database, TEAM, "{}")).isEqualTo(ids(1, 2, 6, 7, 8));
-            assertThat(staffList(database, "{}", "{\"practiceIds\":[985300]}")).isEqualTo(ids(6));
-            assertThat(staffList(database, TEAM, "{\"practiceIds\":[985300]}")).isEqualTo(ids(6, 8));
             Map.of(
                             "review_audience = 'LATER'", "check constraint \"ck_text_source_review_audience\"",
                             "review_audience = NULL", "check constraint \"ck_text_source_result_facts\"",
@@ -114,7 +91,6 @@ class SourceFactsMigrationTest {
 
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
             writeAgain(database);
-            assertThat(readable(database, TeamAudience.FEEDBACK_READABLE, TEAM)).isEqualTo(beforeInTheTeam);
             assertThatThrownBy(() -> execute(database, """
                     UPDATE text_source SET result_id = '00000000-0000-0000-0000-000000985322', workspace_id = 985300,
                            feedback_id = '00000000-0000-0000-0000-000000985331'
@@ -122,32 +98,6 @@ class SourceFactsMigrationTest {
                     """))
                     .hasStackTraceContaining("feedback rests only on results that its readers may read");
         }
-    }
-
-    private static List<@Nullable String> readable(TestDatabase database, String condition, String teams) {
-        return column(
-                database,
-                "SELECT f.id FROM feedback f WHERE f.workspace_id = 985300 AND "
-                        + condition.replace(":readableTeams", "'" + teams + "'").replace(":endedReviews", "'{}'")
-                        + " ORDER BY f.id");
-    }
-
-    /** The rows of the query that the staff list runs. */
-    private static List<@Nullable String> staffList(TestDatabase database, String teams, String filter) {
-        return column(
-                database,
-                FeedbackQueryRepository.FILTERED
-                                .replace(":workspaceId", "985300")
-                                .replace(":filter", "'" + filter + "'")
-                                .replace(":readableTeams", "'" + teams + "'")
-                                .replace(":endedReviews", "'{}'")
-                        + " SELECT id FROM filtered ORDER BY id");
-    }
-
-    private static List<String> ids(int... feedback) {
-        return IntStream.of(feedback)
-                .mapToObj(n -> "00000000-0000-0000-0000-00000098533" + n)
-                .toList();
     }
 
     /** Replaces the source of the team's feedback, which rests on a result of its own review. */

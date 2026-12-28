@@ -17,29 +17,25 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection.TeamHold;
+import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection.BoardHold;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
+import de.tum.cit.aet.hephaestus.work.spi.Boards;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,37 +50,23 @@ class FeedbackProducerSelectionTest {
     private static final ItemRef PULL_REQUEST_REVIEW =
             new ItemRef(1, 2, new ItemKind("scm.pull_request_review"), 20L, null, null);
     private static final ItemRef DOCUMENT = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
-    private static final ItemRef TEAM_ITEM = new ItemRef(1, 3, new ItemKind("team.board"), 30L, null, null);
-    private static final long AUTHOR = 42;
-    private static final long TEAM_SOURCE = 30L;
-    private static final UUID TEAM = UUID.randomUUID();
+    private static final ItemRef BOARD_ITEM = new ItemRef(1, 3, new ItemKind("design.board"), 30L, null, null);
+    private static final long BOARD = 30L;
 
     private final ReviewProducerPin pins = mock(ReviewProducerPin.class);
     private final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
-    private final TeamItems teamItems = mock(TeamItems.class);
-    private final SealedTeamReviewHandoff teams = mock(SealedTeamReviewHandoff.class);
-    private final TeamFeedbackPort teamFeedback = mock(TeamFeedbackPort.class);
-    private final TeamAiPermission teamAi = mock(TeamAiPermission.class);
-    private final TeamResults teamResults = mock(TeamResults.class);
+    private final Boards boards = mock(Boards.class);
+    private final SealedBoardReviewHandoff handoff = mock(SealedBoardReviewHandoff.class);
+    private final BoardFeedbackPort boardFeedback = mock(BoardFeedbackPort.class);
+    private final SharedWorkAiPermission sharedWorkAi = mock(SharedWorkAiPermission.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
 
     @BeforeEach
     void open() {
         when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
-        when(teamAi.permitsTeamWork(anyLong())).thenReturn(true);
-    }
-
-    @Test
-    void shouldSealOnlyTheObservationsOfAnItemKindThatLegacyNeverComposesFor() {
-        var teamItem = new ItemRef(1, 2, new ItemKind("submission.figma_frame"), 20L, null, null);
-
-        var choice = selection().choose(job, review(teamItem, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
-
-        assertThat(choice).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF));
-        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
-        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+        when(sharedWorkAi.permitsSharedWork(anyLong())).thenReturn(true);
     }
 
     @Test
@@ -92,17 +74,17 @@ class FeedbackProducerSelectionTest {
         var selection = selection();
         for (var kind : List.of("scm.file", "scm.repository", "docs.document", "chat.thread")) {
             var item = new ItemRef(1, 2, new ItemKind(kind), 20L, null, null);
-            assertThat(selection.choose(job, review(item, ReviewOrigin.REQUEST), "d", TeamHold.NONE))
+            assertThat(selection.choose(job, review(item, ReviewOrigin.REQUEST), "d", BoardHold.NONE))
                     .as(kind)
                     .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_FEEDBACK_ROUTE));
         }
         for (var item : List.of(PULL_REQUEST, ISSUE, DOCUMENT))
-            assertThat(selection.choose(job, review(item, ReviewOrigin.BACKFILL), "d", TeamHold.NONE))
+            assertThat(selection.choose(job, review(item, ReviewOrigin.BACKFILL), "d", BoardHold.NONE))
                     .as("a backfill of %s", item.kind())
                     .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BACKFILL));
 
         verify(pins, times(7)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
-        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+        verify(boardFeedback, never()).withheld(anyLong(), any(), any());
     }
 
     @Test
@@ -111,7 +93,7 @@ class FeedbackProducerSelectionTest {
             assertThat(choose(review(item, ReviewOrigin.REQUEST)))
                     .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
         verify(pins, times(3)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
-        verify(teams, never()).admitTeam(any());
+        verify(handoff, never()).admitBoard(any());
     }
 
     @Test
@@ -134,7 +116,7 @@ class FeedbackProducerSelectionTest {
         when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(FeedbackProducer.MENTOR));
 
         choose(review(PULL_REQUEST, ReviewOrigin.REQUEST));
-        selection().observationsOnly(job, TeamHold.NONE);
+        selection().observationsOnly(job, BoardHold.NONE);
 
         assertThat(announced())
                 .extracting(ReviewProducerChosen::producer, ReviewProducerChosen::reason)
@@ -143,240 +125,153 @@ class FeedbackProducerSelectionTest {
                         tuple(FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED));
 
         when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.empty());
-        selection().observationsOnly(job, TeamHold.NONE);
+        selection().observationsOnly(job, BoardHold.NONE);
 
         assertThat(announced())
                 .last()
                 .extracting(ReviewProducerChosen::producer, ReviewProducerChosen::reason)
-                .containsExactly(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF);
+                .containsExactly(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BOARD_REVIEWS_OFF);
     }
 
     @Test
-    void shouldLockNoTeamForAPinnedReviewOrAReviewOfOtherWork() {
-        teamReview(ReviewOrigin.REQUEST, true);
-        when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(FeedbackProducer.TEAM));
-        assertThat(hold()).as("T4: a pinned review").isEqualTo(TeamHold.NONE);
+    void shouldHoldNoBoardForAPinnedReviewOrAReviewOfOtherWork() {
+        boardReview(ReviewOrigin.REQUEST, true);
+        when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(FeedbackProducer.BOARD));
+        assertThat(hold()).as("T4: a pinned review").isEqualTo(BoardHold.NONE);
 
         when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
-        facts(PULL_REQUEST, ReviewOrigin.REQUEST, TEAM);
-        assertThat(hold()).as("T13: a person's pull request").isEqualTo(TeamHold.NONE);
-        verify(teams, never()).lockMembers(anyLong(), any());
+        facts(PULL_REQUEST, ReviewOrigin.REQUEST);
+        assertThat(hold()).as("T13: a person's pull request").isEqualTo(BoardHold.NONE);
+        verifyNoInteractions(boards);
         // The seal loads the review entity only under its lock.
         verify(reviews, never()).find(anyLong(), any());
     }
 
     @Test
-    void shouldRefuseTeamWorkBeforeAnyLockInTheOrderOfTheRule() {
-        teamReview(ReviewOrigin.REQUEST, false);
+    void shouldRefuseABoardReviewBeforeAnyLockInTheOrderOfTheRule() {
+        boardReview(ReviewOrigin.REQUEST, false);
         assertThat(hold())
                 .as("T2: an inactive workspace")
-                .isEqualTo(new TeamHold.Refused(FeedbackProducerReason.TEAM_MENTORING_OFF, true));
-        teamReview(ReviewOrigin.REQUEST, true);
-        facts(TEAM_ITEM, ReviewOrigin.REQUEST, null);
-        assertThat(hold())
-                .as("T14: no team reads the review")
-                .isEqualTo(new TeamHold.Refused(FeedbackProducerReason.NOT_TEAM_AUDIENCE, false));
-        teamReview(ReviewOrigin.EVENT, true);
+                .isEqualTo(new BoardHold.Refused(FeedbackProducerReason.WORKSPACE_INACTIVE));
+        boardReview(ReviewOrigin.EVENT, true);
         assertThat(hold())
                 .as("T8: nobody requested the review")
-                .isEqualTo(new TeamHold.Refused(FeedbackProducerReason.NOT_REQUESTED, true));
-        teamReview(ReviewOrigin.REQUEST, true);
-        when(teamAi.permitsTeamWork(job.getWorkspaceId())).thenReturn(false);
+                .isEqualTo(new BoardHold.Refused(FeedbackProducerReason.NOT_REQUESTED));
+        boardReview(ReviewOrigin.REQUEST, true);
+        when(sharedWorkAi.permitsSharedWork(job.getWorkspaceId())).thenReturn(false);
         assertThat(hold())
-                .as("T5: the team mentor, the workspace's rule for team AI, is off")
-                .isEqualTo(new TeamHold.Refused(FeedbackProducerReason.TEAM_AI_NOT_PERMITTED, true));
-        verify(teams, never()).lockMembers(anyLong(), any());
+                .as("T5: the workspace's rule for board reviews is off")
+                .isEqualTo(new BoardHold.Refused(FeedbackProducerReason.BOARD_REVIEWS_OFF));
+        verifyNoInteractions(boards);
     }
 
     @Test
-    void shouldLockTheMembersOfTheTeamThatReadsARequestedReviewOnce() {
-        teamReview(ReviewOrigin.REQUEST, true);
-        var members = List.of(AUTHOR, AUTHOR + 1);
-        when(teams.lockMembers(job.getWorkspaceId(), TEAM)).thenReturn(members);
+    void shouldHoldTheBoardOfARequestedReview() {
+        boardReview(ReviewOrigin.REQUEST, true);
+        when(boards.hold(job.getWorkspaceId(), BOARD)).thenReturn(true);
 
-        assertThat(hold()).isEqualTo(new TeamHold.Locked(TEAM, members));
-        verify(teams).lockMembers(job.getWorkspaceId(), TEAM);
-        verify(teamAi).permitsTeamWork(job.getWorkspaceId());
+        assertThat(hold()).isEqualTo(new BoardHold.Locked(BOARD));
+        verify(boards).hold(job.getWorkspaceId(), BOARD);
+        verify(sharedWorkAi).permitsSharedWork(job.getWorkspaceId());
+
+        when(boards.hold(job.getWorkspaceId(), BOARD)).thenReturn(false);
+        assertThat(hold()).isEqualTo(new BoardHold.Refused(FeedbackProducerReason.NO_CURRENT_BOARD));
     }
 
     @Test
-    void shouldGiveTheTeamMentorARequestedReviewOfTheTeamsOwnWork() {
-        when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(Optional.of(TEAM));
-        when(teams.admitTeam(any())).thenReturn(new SealedTeamReviewHandoff.TeamAdmission.Admitted(UUID.randomUUID()));
+    void shouldGiveTheMentorARequestedBoardReview() {
+        when(handoff.admitBoard(any()))
+                .thenReturn(new SealedBoardReviewHandoff.BoardAdmission.Admitted(UUID.randomUUID()));
 
-        assertThat(chooseTeam(locked(2)))
+        assertThat(chooseBoard(new BoardHold.Locked(BOARD)))
                 .as("T3")
-                .isEqualTo(choice(FeedbackProducer.TEAM, FeedbackProducerReason.TEAM_BOUND));
-        verify(teams)
-                .admitTeam(argThat(admission -> admission.teamId().equals(TEAM)
+                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        verify(handoff)
+                .admitBoard(argThat(admission -> admission.boardId() == BOARD
                         && admission.reviewId().equals(job.getReviewId())
                         && admission.jobId().equals(job.getId())
                         && admission.admissionDigest().equals("d")));
-        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.TEAM);
-        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.BOARD);
+        verify(boardFeedback, never()).withheld(anyLong(), any(), any());
     }
 
     @Test
-    void shouldRecordForTheTeamWhyItGetsOnlyTheObservations() {
-        when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(Optional.of(TEAM));
+    void shouldRecordForTheBoardWhyItGetsOnlyTheObservations() {
         assertWithheld(
-                new TeamHold.Refused(FeedbackProducerReason.TEAM_AI_NOT_PERMITTED, true),
-                FeedbackProducerReason.TEAM_AI_NOT_PERMITTED); // T5
-        assertWithheld(new TeamHold.Locked(TEAM, List.of()), FeedbackProducerReason.NO_CURRENT_TEAM); // T7
+                new BoardHold.Refused(FeedbackProducerReason.BOARD_REVIEWS_OFF),
+                FeedbackProducerReason.BOARD_REVIEWS_OFF); // T5
         assertWithheld(
-                new TeamHold.Refused(FeedbackProducerReason.TEAM_MENTORING_OFF, true),
-                FeedbackProducerReason.TEAM_MENTORING_OFF); // T2
+                new BoardHold.Refused(FeedbackProducerReason.NO_CURRENT_BOARD),
+                FeedbackProducerReason.NO_CURRENT_BOARD); // T7
         assertWithheld(
-                new TeamHold.Refused(FeedbackProducerReason.NOT_REQUESTED, true),
+                new BoardHold.Refused(FeedbackProducerReason.NOT_REQUESTED),
                 FeedbackProducerReason.NOT_REQUESTED); // T8
-        when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(Optional.of(UUID.randomUUID()));
-        assertWithheld(locked(2), FeedbackProducerReason.NO_CURRENT_TEAM); // T7: the work is another team's
-        when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(Optional.empty());
-        assertWithheld(locked(2), FeedbackProducerReason.NO_CURRENT_TEAM); // T7: the work is removed
-        verify(teams, never()).admitTeam(any());
+        verify(handoff, never()).admitBoard(any());
     }
 
     @Test
-    void shouldRecordNothingForATeamThatDoesNotReadTheReview() {
-        assertThat(chooseTeam(new TeamHold.Refused(FeedbackProducerReason.NOT_TEAM_AUDIENCE, false)))
-                .as("T14")
-                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NOT_TEAM_AUDIENCE));
-        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
-    }
+    void shouldRecordNothingAndCallNothingForABoardReviewThatIsPinned() {
+        when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(FeedbackProducer.BOARD));
 
-    @Test
-    void shouldRecordNothingAndCallNothingForATeamReviewThatIsPinned() {
-        when(pins.pinned(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(FeedbackProducer.TEAM));
-
-        assertThat(chooseTeam(locked(2)))
+        assertThat(chooseBoard(new BoardHold.Locked(BOARD)))
                 .as("T4")
-                .isEqualTo(choice(FeedbackProducer.TEAM, FeedbackProducerReason.INHERITED));
+                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.INHERITED));
         verify(pins, never()).pin(anyLong(), any(), any());
-        verify(teams, never()).admitTeam(any());
-        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+        verify(handoff, never()).admitBoard(any());
+        verify(boardFeedback, never()).withheld(anyLong(), any(), any());
     }
 
     @Test
-    void shouldNotBindTheTeamWhenTheReviewHasAnotherEvent() {
-        when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(Optional.of(TEAM));
-        when(teams.admitTeam(any())).thenReturn(new SealedTeamReviewHandoff.TeamAdmission.Mismatched());
+    void shouldNotBindTheBoardWhenTheReviewHasAnotherEvent() {
+        when(handoff.admitBoard(any())).thenReturn(new SealedBoardReviewHandoff.BoardAdmission.Mismatched());
 
-        assertWithheld(locked(2), FeedbackProducerReason.EVENT_MISMATCH);
+        assertWithheld(new BoardHold.Locked(BOARD), FeedbackProducerReason.EVENT_MISMATCH);
     }
 
     @Test
-    void shouldRecordNothingForTheTeamWhenTheSubmittedVersionEnded() {
-        assertThat(selection().observationsOnly(job, locked(2)))
+    void shouldRecordNothingForTheBoardWhenTheSubmittedVersionEnded() {
+        assertThat(selection().observationsOnly(job, new BoardHold.Locked(BOARD)))
                 .as("T15")
-                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_CURRENT_TEAM));
-        assertThat(selection().observationsOnly(job, new TeamHold.Refused(FeedbackProducerReason.NOT_REQUESTED, true)))
+                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_CURRENT_BOARD));
+        assertThat(selection().observationsOnly(job, new BoardHold.Refused(FeedbackProducerReason.NOT_REQUESTED)))
                 .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NOT_REQUESTED));
-        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+        verify(boardFeedback, never()).withheld(anyLong(), any(), any());
     }
 
     @Test
-    void shouldFailTheSealWhenTheTeamRecordIsRefused() {
-        when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(Optional.of(TEAM));
-        doThrow(new IllegalStateException("refused")).when(teamFeedback).withheld(anyLong(), any(), any());
+    void shouldFailTheSealWhenTheBoardRecordIsRefused() {
+        doThrow(new IllegalStateException("refused")).when(boardFeedback).withheld(anyLong(), any(), any());
 
-        assertThatThrownBy(() -> chooseTeam(locked(1)))
+        assertThatThrownBy(() -> chooseBoard(new BoardHold.Refused(FeedbackProducerReason.NOT_REQUESTED)))
                 .as("T16: a refusal is a defect, and the seal's transaction rolls back")
                 .isInstanceOf(IllegalStateException.class);
         // The record's rule reads the pin, so the pin comes first.
-        var order = inOrder(pins, teamFeedback);
+        var order = inOrder(pins, boardFeedback);
         order.verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
-        order.verify(teamFeedback).withheld(anyLong(), any(), any());
+        order.verify(boardFeedback).withheld(anyLong(), any(), any());
     }
 
-    private void assertWithheld(TeamHold hold, FeedbackProducerReason reason) {
-        assertThat(chooseTeam(hold)).as(reason.name()).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, reason));
-        verify(teamFeedback).withheld(job.getWorkspaceId(), job.getReviewId(), reason);
-        clearInvocations(teamFeedback);
+    private void assertWithheld(BoardHold hold, FeedbackProducerReason reason) {
+        assertThat(chooseBoard(hold)).as(reason.name()).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, reason));
+        verify(boardFeedback).withheld(job.getWorkspaceId(), job.getReviewId(), reason);
+        clearInvocations(boardFeedback);
     }
 
-    private FeedbackProducerSelection.Choice chooseTeam(TeamHold hold) {
-        return selection().choose(job, review(TEAM_ITEM, ReviewOrigin.REQUEST), "d", hold);
+    private FeedbackProducerSelection.Choice chooseBoard(BoardHold hold) {
+        return selection().choose(job, review(BOARD_ITEM, ReviewOrigin.REQUEST), "d", hold);
     }
 
-    private TeamHold hold() {
-        return selection().holdTeam(job.getWorkspaceId(), job.getReviewId());
+    private BoardHold hold() {
+        return selection().holdBoard(job.getWorkspaceId(), job.getReviewId());
     }
 
-    private static TeamHold locked(int members) {
-        var accounts = new ArrayList<Long>();
-        for (int index = 0; index < members; index++) accounts.add(AUTHOR + index);
-        return new TeamHold.Locked(TEAM, accounts);
-    }
-
-    private void facts(ItemRef item, ReviewOrigin origin, @Nullable UUID team) {
+    private void facts(ItemRef item, ReviewOrigin origin) {
         when(reviews.audienceFacts(job.getWorkspaceId(), job.getReviewId()))
-                .thenReturn(Optional.of(new ReviewSnapshotQuery.AudienceFacts(ReviewKind.ITEM, origin, item, team)));
+                .thenReturn(Optional.of(new ReviewSnapshotQuery.AudienceFacts(ReviewKind.ITEM, origin, item)));
     }
 
-    @Test
-    void shouldLinkTheResultsOfASealToTheTeamThatReadsTheReview() {
-        var result = UUID.randomUUID();
-        workOf(TEAM, Optional.of(TEAM));
-
-        selection()
-                .linkTeamResults(
-                        job, new AdmissionReceipt(List.of(result), List.of()), new TeamHold.Locked(TEAM, List.of()));
-
-        verify(teamResults).link(job.getWorkspaceId(), TEAM, List.of(result));
-    }
-
-    @Test
-    void shouldLinkTheResultsOfATeamReviewWhoseSealHoldsNoTeam() {
-        var result = UUID.randomUUID();
-        workOf(TEAM, Optional.of(TEAM));
-
-        selection().linkTeamResults(job, new AdmissionReceipt(List.of(result), List.of()), TeamHold.NONE);
-
-        verify(teamResults).link(job.getWorkspaceId(), TEAM, List.of(result));
-    }
-
-    @Test
-    void shouldLinkNothingForAReviewWithoutATeamAudience() {
-        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.empty());
-
-        selection().linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
-
-        verifyNoInteractions(teamResults);
-    }
-
-    @Test
-    void shouldLinkNothingWhenTheWorkNowBelongsToAnotherTeamOrToNone() {
-        workOf(TEAM, Optional.of(UUID.randomUUID()));
-        selection().linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
-        workOf(TEAM, Optional.empty());
-        selection().linkTeamResults(job, new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()), TeamHold.NONE);
-
-        verifyNoInteractions(teamResults);
-    }
-
-    @Test
-    void shouldFailTheSealThatHoldsAnotherTeamThanTheReviewsAudience() {
-        workOf(TEAM, Optional.of(TEAM));
-
-        assertThatThrownBy(() -> selection()
-                        .linkTeamResults(
-                                job,
-                                new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()),
-                                new TeamHold.Locked(UUID.randomUUID(), List.of())))
-                .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(teamResults);
-    }
-
-    /** The review's audience, and the team that the review's work belongs to. */
-    private void workOf(UUID audience, Optional<UUID> itemTeam) {
-        when(reviews.audienceTeamId(job.getWorkspaceId(), job.getReviewId())).thenReturn(Optional.of(audience));
-        when(reviews.find(job.getWorkspaceId(), job.getReviewId()))
-                .thenReturn(Optional.of(review(TEAM_ITEM, ReviewOrigin.REQUEST)));
-        when(teamItems.teamOf(job.getWorkspaceId(), TEAM_SOURCE)).thenReturn(itemTeam);
-    }
-
-    private void teamReview(ReviewOrigin origin, boolean activeWorkspace) {
-        facts(TEAM_ITEM, origin, TEAM);
+    private void boardReview(ReviewOrigin origin, boolean activeWorkspace) {
+        facts(BOARD_ITEM, origin);
         when(workspaces.holdActive(job.getWorkspaceId())).thenReturn(activeWorkspace);
     }
 
@@ -390,12 +285,12 @@ class FeedbackProducerSelectionTest {
     }
 
     private FeedbackProducerSelection.Choice choose(ReviewSnapshot review) {
-        return selection().choose(job, review, "d", TeamHold.NONE);
+        return selection().choose(job, review, "d", BoardHold.NONE);
     }
 
     private FeedbackProducerSelection selection() {
         return new FeedbackProducerSelection(
-                pins, events, reviews, workspaces, teamItems, teams, teamFeedback, teamAi, teamResults);
+                pins, events, reviews, workspaces, boards, handoff, boardFeedback, sharedWorkAi);
     }
 
     private static FeedbackProducerSelection.Choice choice(FeedbackProducer producer, FeedbackProducerReason reason) {

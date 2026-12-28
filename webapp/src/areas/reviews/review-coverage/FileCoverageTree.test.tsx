@@ -2,14 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { ReviewFileCoverage } from "@/api/types.gen";
-import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
 
 import { FileCoverageTree } from "./FileCoverageTree";
 
 const COVERAGE: ReviewFileCoverage = {
 	reviewId: "review-1",
 	status: "CLOSED",
-	contentState: "SHOWN",
 	practices: [
 		{
 			practiceSlug: "tests",
@@ -64,11 +62,5 @@ describe("FileCoverageTree", () => {
 		});
 		expect(screen.getByText("10,001 files were too large or binary.")).not.toBeNull();
 		expect(screen.queryByText(/Binary files, so/u)).toBeNull();
-	});
-
-	it("names no cause when the reviewed version is gone", () => {
-		show({ ...COVERAGE, contentState: "UNAVAILABLE", files: [], practices: [] });
-		expect(screen.getByText(WITHHELD_CONTENT.UNAVAILABLE)).not.toBeNull();
-		expect(screen.queryByRole("tree")).toBeNull();
 	});
 });

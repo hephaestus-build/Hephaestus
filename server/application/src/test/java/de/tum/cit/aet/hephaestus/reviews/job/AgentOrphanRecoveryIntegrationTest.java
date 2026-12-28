@@ -812,21 +812,21 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(practicesOff ? "CANCELLED/PRACTICES_DISABLED" : "CANCELLED/AUTHORITY_CHANGED");
     }
 
-    /** The workspace's rule on team work names no person, so the job may say it. */
+    /** The workspace's board review switch names no person, so the job may say it. */
     @Test
-    void shouldStoreThatTheTeamMentorIsOffWhenARunIsRefusedForIt() {
-        UUID jobId = runningJobOwnedBy("team-ai-off", Instant.now(), 0);
+    void shouldStoreThatBoardReviewsAreOffWhenARunIsRefusedForIt() {
+        UUID jobId = runningJobOwnedBy("board-reviews-off", Instant.now(), 0);
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
         var run = new AgentRunRef(requireNonNull(running.getRunId()), workspace.getId());
 
         transactionTemplate.executeWithoutResult(status -> {
-            reviewRuns.refused(run, running.getAttempt(), ServingAnswer.EndReason.TEAM_AI_OFF);
+            reviewRuns.refused(run, running.getAttempt(), ServingAnswer.EndReason.BOARD_REVIEWS_OFF);
             RuntimeJobTestData.agree(jdbc, jobId);
         });
 
         ReviewJob refused = jobRepository.findById(jobId).orElseThrow();
         assertThat(refused.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.TEAM_AI_NOT_PERMITTED);
+        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.BOARD_REVIEWS_OFF);
     }
 
     /**
@@ -1368,7 +1368,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(0);
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.3.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));
@@ -2143,7 +2143,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(job.getAttempt());
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.3.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));

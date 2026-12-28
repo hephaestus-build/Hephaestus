@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
@@ -63,14 +62,6 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     public Optional<Instant> findConnectedAt(long workspaceId) {
         return sources.findActive(workspaceId)
                 .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
-    }
-
-    /** Two active source connections are no error here: a join by link then stays refused. */
-    @Override
-    public boolean syncsMembers(long workspaceId) {
-        return connections.findViewsByWorkspaceId(workspaceId).stream()
-                .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
-                        && connection.state() == ConnectionState.ACTIVE);
     }
 
     @Override

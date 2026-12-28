@@ -8,16 +8,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/**
- * The basis SQL: each row copies its owner from the attempt. The team boundary columns stay at their defaults: no new
- * team member's history is withheld (policy T1), and their removal drops them.
- */
+/** The basis SQL: each row copies its owner from the attempt. */
 @WorkspaceAgnostic("The mentor's rows are owner-scoped; row-level security scopes them to the bound owner")
 interface MentorAttemptBasisRepository extends Repository<MentorAttemptBasis, UUID> {
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, team_id, workspace_id, recorded_at)
-            SELECT a.id, a.account_id, a.owner_kind, a.team_id, a.workspace_id, clock_timestamp()
+            INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, board_id, workspace_id, recorded_at)
+            SELECT a.id, a.account_id, a.owner_kind, a.board_id, a.workspace_id, clock_timestamp()
             FROM mentor_attempt a
             WHERE a.id = :attempt AND a.owner_kind = :owner
             ON CONFLICT (attempt_id) DO NOTHING
@@ -40,14 +37,14 @@ interface MentorAttemptBasisRepository extends Repository<MentorAttemptBasis, UU
     /** The next edge, numbered after the attempt's last one. The caller holds the basis row. */
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, team_id, workspace_id,
-                kind, ref_id, ref_revision, ref_at, bounded)
+            INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, board_id, workspace_id,
+                kind, ref_id, ref_revision, ref_at)
             SELECT b.attempt_id,
                 COALESCE((SELECT max(e.ordinal) FROM mentor_attempt_basis_edge e
                     WHERE e.attempt_id = b.attempt_id AND e.owner_kind = b.owner_kind), -1) + 1,
-                b.account_id, b.owner_kind, b.team_id, b.workspace_id, :#{#edge.kind().name()},
+                b.account_id, b.owner_kind, b.board_id, b.workspace_id, :#{#edge.kind().name()},
                 :#{#edge.refId()}, CAST(:#{#edge.refRevision()} AS varchar),
-                CAST(:#{#edge.refAt()} AS timestamptz), false
+                CAST(:#{#edge.refAt()} AS timestamptz)
             FROM mentor_attempt_basis b
             WHERE b.attempt_id = :attempt AND b.owner_kind = :owner
             """, nativeQuery = true)

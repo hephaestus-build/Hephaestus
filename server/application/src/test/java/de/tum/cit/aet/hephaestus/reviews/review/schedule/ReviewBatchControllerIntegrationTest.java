@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewBatchDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
@@ -223,17 +223,12 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(page.getTotalElements()).isEqualTo(26);
     }
 
-    /** ADR 0167 decision 3: acting on a team review is a member's action, so its batch reads as unknown here. */
+    /** ADR 0167 decision 3: these pages do not act on a board review, so its batch reads as unknown here. */
     @Test
-    void shouldAnswerAStatusChangeOfABatchThatHoldsATeamReviewAsUnknownAndChangeNothing() {
+    void shouldAnswerAStatusChangeOfABatchThatHoldsABoardReviewAsUnknownAndChangeNothing() {
         var batch = seedBatch(scenario, ReviewBatchStatus.RUNNING, Instant.now());
         var held = inBatch(batch);
-        var rows = new TeamReviewRows(jdbc);
-        rows.readBy(
-                held,
-                rows.team(
-                        scenario.workspace().getId(),
-                        Objects.requireNonNull(scenario.account().getId())));
+        new BoardReviewRows(jdbc).asBoardReview(held);
         var twin = seedBatch(scenario, ReviewBatchStatus.RUNNING, Instant.now());
         inBatch(twin);
 

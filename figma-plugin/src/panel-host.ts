@@ -1,12 +1,11 @@
 import { DEFAULT_SIZE, panelSize, parseUiMessage, type MainMessage } from "./messages.ts";
 import {
 	addReviewRelaunch,
+	claimBoardKey,
 	hasReviewRelaunch,
-	readSourceKey,
-	RELAUNCH_COMMAND,
+	readBoardKey,
 	removeReviewRelaunch,
 	TAGGABLE,
-	writeSourceKey,
 } from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
 import { createPreviewer, figjamPreview } from "./previewer.ts";
@@ -48,12 +47,14 @@ function readSelection(): { nodes: SceneNode[]; widened: boolean } {
  */
 let withRelaunch = false;
 
-/** Tells the panel what is selected now. The panel hears every later change through `selectionchange`. */
+/** Tells the panel what is selected now, and on which board. It hears every later change of either. */
 export function sendSelection() {
 	const { nodes: selection } = readSelection();
 	const [only] = selection;
+	const board = readBoardKey(figma.currentPage);
 	send({
 		type: "selection",
+		...(board === undefined ? {} : { board }),
 		// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
 		summary: figma.editorType === "figjam" ? summarizeSelection(selection) : { kind: "NOT_FIGJAM" },
 		relaunch:
@@ -83,19 +84,15 @@ async function showCitation(id: number, nodes: string[]) {
 }
 
 /**
- * After a review exists, the node it was for carries the relaunch button and the source key of its submission, and the
- * panel says whether it has the button. The file never holds the feedback or where it lives: Hephaestus answers which
- * feedback a member may read. Both writes are optional, so a node that cannot hold them never turns a created review
- * into an error.
+ * After a review exists, the node it was for carries the relaunch button, and the panel says whether it does. The file
+ * never holds the feedback: Hephaestus answers who may read it. A node that cannot hold the button never turns a
+ * created review into an error.
  */
-async function markReviewed(id: string, source: string) {
+async function markReviewed(id: string) {
 	let added = false;
 	try {
 		const node = await figma.getNodeByIdAsync(id);
-		if (node !== null && TAGGABLE.has(node.type)) {
-			added = addReviewRelaunch(node);
-			writeSourceKey(node, source);
-		}
+		added = node !== null && TAGGABLE.has(node.type) && addReviewRelaunch(node);
 	} catch {
 		// The review stays as it is. The member opens its feedback from the panel.
 	}
@@ -103,8 +100,7 @@ async function markReviewed(id: string, source: string) {
 }
 
 /**
- * The panel's control for taking the button off the selected work, for any member. It clears the source key too, so
- * nothing of the plugin stays on the node. Then the selection is sent again, so the control goes away. A selection of
+ * The panel's control for taking the button off the selected work, for any member. Then the selection is sent again, so the control goes away. A selection of
  * more or less than one node, and a refusal by Figma, each get their own sentence in the panel.
  */
 function removeRelaunch() {
@@ -118,24 +114,7 @@ function removeRelaunch() {
 		send({ type: "relaunch-refused", by: "figma" });
 		return;
 	}
-	writeSourceKey(node, "");
 	sendSelection();
-}
-
-/**
- * The relaunch button opens the panel on the selected node. The panel asks Hephaestus for the latest feedback of the
- * node's source key. A node without one, such as a copy that Figma made without its shared data, asks nothing.
- */
-function openRelaunched() {
-	const { nodes: selection } = readSelection();
-	const [node] = selection;
-	if (figma.command !== RELAUNCH_COMMAND || selection.length !== 1 || node === undefined) {
-		return;
-	}
-	const source = readSourceKey(node);
-	if (source !== undefined) {
-		send({ type: "relaunched", source });
-	}
 }
 
 /** The run of the open panel, if any. It settles when the panel closes. */
@@ -237,8 +216,13 @@ export async function openPanel({ relaunch }: { relaunch: boolean }): Promise<vo
 		}
 		if (message.type === "reviewed") {
 			if (withRelaunch) {
-				void markReviewed(message.node, message.source);
+				void markReviewed(message.node);
 			}
+			return;
+		}
+		if (message.type === "board") {
+			const key = claimBoardKey(figma.currentPage, message.key);
+			send({ type: "board", ...(key === undefined ? {} : { key }) });
 			return;
 		}
 		const read = readSelection();
@@ -249,13 +233,14 @@ export async function openPanel({ relaunch }: { relaunch: boolean }): Promise<vo
 	}
 
 	figma.on("selectionchange", sendSelection);
+	figma.on("currentpagechange", sendSelection);
 	figma.ui.on("message", onMessage);
 	sendSelection();
-	openRelaunched();
 	// oxlint-disable-next-line promise/avoid-new -- Wraps Figma's close event, a callback API.
 	openRun = new Promise((resolve) => {
 		function end() {
 			figma.off("selectionchange", sendSelection);
+			figma.off("currentpagechange", sendSelection);
 			figma.ui.off("message", onMessage);
 			figma.off("close", end);
 			openRun = undefined;

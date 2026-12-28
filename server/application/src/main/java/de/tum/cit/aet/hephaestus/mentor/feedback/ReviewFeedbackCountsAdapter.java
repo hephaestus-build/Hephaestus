@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -23,24 +22,18 @@ class ReviewFeedbackCountsAdapter implements ReviewFeedbackCounts {
     private final ReviewFeedbackCountQuery counts;
 
     @Override
-    public Map<UUID, ReviewFeedbackCountsDTO> byReview(
-            long workspaceId, Collection<UUID> reviewIds, TeamContent content, boolean member) {
-        return tally(counts.ofReviews(workspaceId, reviewIds, content), member);
+    public Map<UUID, ReviewFeedbackCountsDTO> byReview(long workspaceId, Collection<UUID> reviewIds) {
+        return tally(counts.ofReviews(workspaceId, reviewIds));
     }
 
     @Override
-    public Map<UUID, ReviewFeedbackCountsDTO> byResult(
-            long workspaceId, Collection<UUID> resultIds, TeamContent content, boolean member) {
-        return tally(counts.ofResults(workspaceId, resultIds, content), member);
+    public Map<UUID, ReviewFeedbackCountsDTO> byResult(long workspaceId, Collection<UUID> resultIds) {
+        return tally(counts.ofResults(workspaceId, resultIds));
     }
 
-    private static Map<UUID, ReviewFeedbackCountsDTO> tally(
-            List<ReviewFeedbackCountQuery.StateCount> rows, boolean member) {
+    private static Map<UUID, ReviewFeedbackCountsDTO> tally(List<ReviewFeedbackCountQuery.StateCount> rows) {
         var byOwner = new HashMap<UUID, Map<FeedbackState, Integer>>();
         for (var row : rows) {
-            // The member routes show the feedback states that a developer can see. An owner with only other states
-            // stays absent, as one without feedback.
-            if (member && !FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.state())) continue;
             byOwner.computeIfAbsent(row.owner(), ignored -> new EnumMap<>(FeedbackState.class))
                     .put(row.state(), Math.toIntExact(row.count()));
         }

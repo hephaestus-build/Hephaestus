@@ -33,20 +33,16 @@ class ResultHoldQuery implements Results {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Map<UUID, Held> holdForTeam(
-            long workspaceId,
-            UUID teamId,
-            Collection<UUID> versionIds,
-            Collection<UUID> resultIds,
-            Collection<UUID> problemIds) {
+    public Map<UUID, Held> holdForBoard(
+            long workspaceId, Collection<UUID> versionIds, Collection<UUID> resultIds, Collection<UUID> problemIds) {
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (isolation != null && isolation != TransactionDefinition.ISOLATION_READ_COMMITTED) {
-            throw new IllegalStateException("A hold on team results requires READ COMMITTED");
+            throw new IllegalStateException("A hold on board results requires READ COMMITTED");
         }
-        versions.holdAll(workspaceId, teamId, versionIds);
+        versions.holdAll(workspaceId, versionIds);
         if (resultIds.isEmpty() && problemIds.isEmpty()) return Map.of();
-        var locked = results.shareOfTeamInIdOrder(
-                workspaceId, teamId, resultIds.toArray(UUID[]::new), problemIds.toArray(UUID[]::new));
+        var locked = results.shareWithProblemsInIdOrder(
+                workspaceId, resultIds.toArray(UUID[]::new), problemIds.toArray(UUID[]::new));
         return states(workspaceId, resultIds, locked);
     }
 

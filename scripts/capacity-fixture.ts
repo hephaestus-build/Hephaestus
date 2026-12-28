@@ -3,9 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 import { parseReplay } from "./lib/capacity-replay.ts";
-import { parseScript } from "./lib/capacity-script.ts";
 import { parseJson } from "./lib/json.ts";
-import { liveUpstream } from "./team-proof-live-proxy.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -13,14 +11,10 @@ const { values } = parseArgs({
 		replay: { type: "string" },
 		out: { type: "string" },
 		"tool-mode": { type: "string", default: "mixed-read" },
-		// The scripted replies of `--tool-mode script` (scripts/lib/capacity-script.ts).
-		script: { type: "string" },
 		// The namespaces whose Pods may call the provider; the fixture's own when absent.
 		client: { type: "string", multiple: true, default: [] },
 		// Also serve the Slack Web API fake of the turn-roll drill, as the Service `slack`.
 		slack: { type: "boolean", default: false },
-		// Also serve the team proof's recording forwarder to this model gateway, as the Service `live`.
-		"live-upstream": { type: "string" },
 	},
 });
 if (
@@ -32,12 +26,8 @@ if (
 ) {
 	throw new Error("Use a capacity-bench-* namespace and supply --replay and --out");
 }
-if (!["none", "mixed-read", "roll", "script"].includes(values["tool-mode"])) {
-	throw new Error("--tool-mode must be none|mixed-read|roll|script");
-}
-const scripted = values.script !== undefined && values.script !== "";
-if ((values["tool-mode"] === "script") !== scripted) {
-	throw new Error("--script goes with --tool-mode script, and only with it");
+if (!["none", "mixed-read", "roll"].includes(values["tool-mode"])) {
+	throw new Error("--tool-mode must be none|mixed-read|roll");
 }
 const clients = values.client.length === 0 ? [values.namespace] : values.client;
 if (!clients.every((client) => /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/u.test(client))) {
@@ -45,25 +35,9 @@ if (!clients.every((client) => /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/u.test(cl
 }
 const replay = parseReplay(parseJson(await readFile(values.replay, "utf8")));
 const data: Record<string, string> = { "replay.json": JSON.stringify(replay) };
-if (scripted) {
-	// The provider parses the file itself; reject a bad one here, before anything is applied.
-	const text = await readFile(values.script ?? "", "utf8");
-	parseScript(parseJson(text));
-	data["script.json"] = text;
-}
-const sources = [
-	"capacity-provider.ts",
-	"lib/capacity-replay.ts",
-	"lib/capacity-script.ts",
-	"lib/json.ts",
-];
+const sources = ["capacity-provider.ts", "lib/capacity-replay.ts", "lib/json.ts"];
 if (values.slack) {
 	sources.push("slack-fake.ts");
-}
-const live = values["live-upstream"];
-if (live !== undefined) {
-	liveUpstream(live);
-	sources.push("team-proof-live-proxy.ts");
 }
 for (const file of sources) {
 	data[file.replaceAll("/", "__")] = await readFile(new URL(file, import.meta.url), "utf8");
@@ -73,9 +47,9 @@ const image =
 
 /**
  * One Node program of the ConfigMap, as a Deployment, a Service and the policy that admits the clients. Its egress is
- * closed unless the program forwards to a gateway outside the cluster.
+ * closed.
  */
-function serve(name: string, command: readonly string[], egress: readonly unknown[] = []) {
+function serve(name: string, command: readonly string[]) {
 	const labels = { "app.kubernetes.io/name": `capacity-${name}` };
 	const metadata = { namespace: values.namespace, labels };
 	return [
@@ -148,7 +122,7 @@ function serve(name: string, command: readonly string[], egress: readonly unknow
 			spec: {
 				podSelector: { matchLabels: labels },
 				policyTypes: ["Ingress", "Egress"],
-				egress,
+				egress: [],
 				ingress: [
 					{
 						from: clients.map((client) => ({
@@ -192,25 +166,8 @@ await writeFile(
 					"/app/replay.json",
 					"--tool-mode",
 					values["tool-mode"],
-					...(scripted ? ["--script", "/app/script.json"] : []),
 				]),
 				...(values.slack ? serve("slack", ["/app/slack-fake.ts"]) : []),
-				...(live === undefined
-					? []
-					: serve(
-							"live",
-							["/app/team-proof-live-proxy.ts", "--upstream", live],
-							// DNS, and HTTPS to the gateway.
-							[
-								{
-									ports: [
-										{ protocol: "UDP", port: 53 },
-										{ protocol: "TCP", port: 53 },
-									],
-								},
-								{ ports: [{ protocol: "TCP", port: 443 }] },
-							],
-						)),
 			],
 		},
 		null,

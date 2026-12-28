@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
-import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -35,7 +35,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * No account whose work enters an invocation may be erased or have chosen No AI, and the frozen route must be one that
- * {@link ReviewModelScope} permits. The member who asked for a private review is such an account too, although no
+ * {@link ReviewModelScope} permits. The member who asked for a board review is such an account too, although no
  * assignment and no result names them.
  */
 @Service
@@ -55,17 +55,17 @@ public class ReviewMemberAiPolicy {
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final ReviewJobAssignments assignments;
-    private final TeamAiReviewCheck teamAi;
-    private final PrivateReviewRequesters requesters;
+    private final SharedWorkAiCheck sharedWorkAi;
+    private final BoardReviewRequesters requesters;
 
-    /** The model route of the job; none for a review that its members or the team AI rule keep from every model. */
+    /** The model route of the job; none for a review that its members or the board review switch keep from every model. */
     public Optional<ModelRoute> route(ReviewJob job) {
-        if (!permitsReview(job) || !permitsTeamWork(job.getWorkspaceId(), job.getReviewId())) return Optional.empty();
+        if (!permitsReview(job) || !permitsSharedWork(job.getWorkspaceId(), job.getReviewId())) return Optional.empty();
         return scope(job, assignments.load(job)).route(routing, job.getWorkspaceId());
     }
 
     public Optional<ModelRoute> route(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        if (!permitsReview(job, assigned) || !permitsTeamWork(job.getWorkspaceId(), job.getReviewId()))
+        if (!permitsReview(job, assigned) || !permitsSharedWork(job.getWorkspaceId(), job.getReviewId()))
             return Optional.empty();
         return scope(job, assigned).route(routing, job.getWorkspaceId());
     }
@@ -76,13 +76,13 @@ public class ReviewMemberAiPolicy {
      * that cause and not an unavailable model.
      */
     public Optional<ModelRoute> route(long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
-        if (!permitsTeamWork(workspaceId, reviewId)) return Optional.empty();
+        if (!permitsSharedWork(workspaceId, reviewId)) return Optional.empty();
         var pinned = assignments.load(
                 workspaceId, reviewId, new ReviewJobInput(selected.getFirst().itemId(), selected));
         var cause = suppressionCause(workspaceId, pinned);
         if (cause == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN) throw new SourceAttributionUnknown();
         if (cause != null) return Optional.empty();
-        // A scan is never a private review, so it has no requester whose choice decides.
+        // A scan is never a board review, so it has no requester whose choice decides.
         var people = people(pinned);
         return permitsAi(people) ? ReviewModelScope.of(null, people).route(routing, workspaceId) : Optional.empty();
     }
@@ -90,38 +90,38 @@ public class ReviewMemberAiPolicy {
     /**
      * Whether the workspace has a ready review model, and the AI choice of a person of the job keeps every one from it.
      * An empty {@link #route(ReviewJob, List)} that this does not explain has no ready model behind it, or a person
-     * under erasure. A team AI rule that refuses the work is no cause here: the claim checks that rule earlier.
+     * under erasure. A board review switch that refuses the work is no cause here: the claim checks that rule earlier.
      */
     public boolean choiceExcludesEveryReadyModel(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         return scope(job, assigned).choiceExcludesEveryReadyModel(routing, job.getWorkspaceId());
     }
 
     /**
-     * Whether the team AI rule keeps the review from every model ({@link TeamAiReviewCheck}), read in a transaction of its
+     * Whether the board review switch keeps the review from every model ({@link SharedWorkAiCheck}), read in a transaction of its
      * own. A read that fails throws, and only its own transaction rolls back: the caller can still put its work back
-     * without recording a team reason.
+     * without recording a reason of the board.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public boolean refusesTeamWork(long workspaceId, UUID reviewId) {
-        return !permitsTeamWork(workspaceId, reviewId);
+    public boolean refusesBoardReview(long workspaceId, UUID reviewId) {
+        return !permitsSharedWork(workspaceId, reviewId);
     }
 
-    /** As {@link #refusesTeamWork}, the other way round and in the caller's transaction. */
-    public boolean permitsTeamWork(long workspaceId, UUID reviewId) {
+    /** As {@link #refusesBoardReview}, the other way round and in the caller's transaction. */
+    public boolean permitsSharedWork(long workspaceId, UUID reviewId) {
         try {
-            return teamAi.permits(workspaceId, reviewId);
+            return sharedWorkAi.permits(workspaceId, reviewId);
         } catch (RuntimeException failure) {
-            throw new TeamAiRuleUnreadable(failure);
+            throw new BoardSwitchUnreadable(failure);
         }
     }
 
-    /** The team AI rule could not be read: no answer, so the work waits and records no team reason. */
-    public static final class TeamAiRuleUnreadable extends RuntimeException {
+    /** The board review switch could not be read: no answer, so the work waits and records no reason of the switch. */
+    public static final class BoardSwitchUnreadable extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        public TeamAiRuleUnreadable(Throwable cause) {
-            super("The team AI rule could not be read", cause);
+        public BoardSwitchUnreadable(Throwable cause) {
+            super("The board review switch could not be read", cause);
         }
     }
 
@@ -173,7 +173,7 @@ public class ReviewMemberAiPolicy {
     }
 
     /**
-     * Whether the member who asked for the job's private review is a current member no more. Nobody can read the review
+     * Whether the member who asked for the job's board review is a current member no more. Nobody can read the review
      * then, so it reads no work. False for every review that is not private.
      */
     public boolean requesterLeft(long workspaceId, UUID reviewId) {
@@ -183,7 +183,7 @@ public class ReviewMemberAiPolicy {
                 .isPresent();
     }
 
-    private boolean erased(PrivateReviewRequesters.Requester requester) {
+    private boolean erased(BoardReviewRequesters.Requester requester) {
         return requester.accountId() == null
                 || removals.removedAccounts(Set.of(requester.accountId())).contains(requester.accountId());
     }
@@ -201,13 +201,13 @@ public class ReviewMemberAiPolicy {
                 && permitsAi(job.getWorkspaceId(), job.getReviewId(), assigned);
     }
 
-    /** Whether no person whose work the review reads, and not the member who asked for a private review, chose No AI. */
+    /** Whether no person whose work the review reads, and not the member who asked for a board review, chose No AI. */
     public boolean permitsAi(long workspaceId, UUID reviewId, List<ReviewAssignmentSnapshot> assigned) {
         return permitsAi(people(assigned)) && permitsRequester(requesters.requesterOf(workspaceId, reviewId));
     }
 
     /**
-     * The kinds of model that the member who asked for a private review allows for work of their own. Every kind for any
+     * The kinds of model that the member who asked for a board review allows for work of their own. Every kind for any
      * other review.
      */
     public Set<DataHandlingTier> modelsOfRequester(long workspaceId, UUID reviewId) {
@@ -230,8 +230,8 @@ public class ReviewMemberAiPolicy {
         return kinds;
     }
 
-    /** No AI, an erasure and a membership that ended each stop a private review; any other review has no requester. */
-    private boolean permitsRequester(Optional<PrivateReviewRequesters.Requester> asked) {
+    /** No AI, an erasure and a membership that ended each stop a board review; any other review has no requester. */
+    private boolean permitsRequester(Optional<BoardReviewRequesters.Requester> asked) {
         return asked.isEmpty()
                 || asked.filter(requester -> requester.current()
                                 && !erased(requester)
@@ -304,8 +304,8 @@ public class ReviewMemberAiPolicy {
                 accountOf(requesters.requesterOf(job.getWorkspaceId(), job.getReviewId())), people(assigned));
     }
 
-    private static @Nullable Long accountOf(Optional<PrivateReviewRequesters.Requester> requester) {
-        return requester.map(PrivateReviewRequesters.Requester::accountId).orElse(null);
+    private static @Nullable Long accountOf(Optional<BoardReviewRequesters.Requester> requester) {
+        return requester.map(BoardReviewRequesters.Requester::accountId).orElse(null);
     }
 
     private static List<@Nullable Long> people(List<ReviewAssignmentSnapshot> loaded) {

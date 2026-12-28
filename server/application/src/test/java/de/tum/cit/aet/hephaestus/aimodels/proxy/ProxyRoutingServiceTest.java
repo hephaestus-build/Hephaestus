@@ -56,7 +56,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -110,7 +110,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                                 mentorFence,
                                 mock(RunModelRoutes.class),
                                 mock(RunModelAdmission.class),
-                                mock(TeamAiReviewCheck.class),
+                                mock(SharedWorkAiCheck.class),
                                 reviews,
                                 mock(RunModelUsage.class))),
                 mapper,
@@ -409,7 +409,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
         UUID attempt = UUID.randomUUID();
         var call = routed(new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L));
         when(mentorCalls.source(attempt, 4))
-                .thenReturn(Optional.of(new MentorCallSources.Source(1L, UUID.randomUUID(), UUID.randomUUID())))
+                .thenReturn(Optional.of(new MentorCallSources.Source(1L, 70L, UUID.randomUUID())))
                 .thenReturn(Optional.empty());
 
         assertThat(routing.ownsAttempt(call)).isTrue();
@@ -436,13 +436,13 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L),
                 Instant.now().plusSeconds(60),
                 null,
-                ReviewModelCalls.Session.TEAM.name());
+                ReviewModelCalls.Session.BOARD.name());
         Runnable handoff = () -> {};
         when(mentorFence.send(
                         attempt,
                         4,
                         FrozenRoute.workspace(1L, ModelCatalog.WORKSPACE, 1L, 1L),
-                        ReviewModelCalls.Session.TEAM,
+                        ReviewModelCalls.Session.BOARD,
                         handoff))
                 .thenReturn(MentorDispatchFence.Admission.SENT)
                 .thenReturn(MentorDispatchFence.Admission.ENDED)

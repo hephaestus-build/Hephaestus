@@ -1,4 +1,4 @@
-import { isSourceKey } from "./messages.ts";
+import { isBoardKey } from "./messages.ts";
 
 /**
  * The relaunch and plugin-data methods of a Figma node. Some FigJam table nodes and their cells have none of them, and
@@ -42,46 +42,46 @@ export function inspectNode(node: CapabilityNode): NodeInspection {
 export const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 
 /**
- * Where a node keeps the source key of its last submission. Shared data, because the widget runs under its own plugin
- * id and reads it too. Any plugin can read it, and the key is random: it names no person, team, review or content.
+ * Where a page keeps its board key. Shared data, because the widget runs under its own plugin id and reads it too. Any
+ * plugin can read it, and the key is random: it names no person, workspace, review or content.
  */
 export const SHARED_NAMESPACE = "hephaestus";
-export const SOURCE_KEY = "source";
+export const BOARD_KEY = "board";
+
+type Page = CapabilityNode & { readonly id: string };
 
 /**
- * Writes the key of the node's newest submission over any earlier one. An empty key removes it, as Figma documents for
- * `setSharedPluginData`. A missing method or a refusal changes nothing.
+ * The page's board key, or undefined where it has none. Figma copies the data of a page that somebody duplicates, but
+ * gives the copy another id, so a key that was stored for another page counts as none.
  */
-export function writeSourceKey(node: CapabilityNode, source: string): boolean {
-	if (typeof node.setSharedPluginData !== "function") {
-		return false;
-	}
+export function readBoardKey(page: Page): string | undefined {
 	try {
-		node.setSharedPluginData(SHARED_NAMESPACE, SOURCE_KEY, source);
-		return true;
+		const [key, pageId] = page.getSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY).split(" ") ?? [];
+		return pageId === page.id && isBoardKey(key) ? key : undefined;
 	} catch {
-		return false;
+		return undefined;
 	}
 }
 
-/** The node's source key, or undefined where it has none, cannot hold one, or holds a value of another shape. */
-export function readSourceKey(node: CapabilityNode): string | undefined {
-	if (typeof node.getSharedPluginData !== "function") {
-		return undefined;
+/** Gives the page the key unless it holds one, and answers the key that it holds now: none if Figma refused. */
+export function claimBoardKey(page: Page, key: string): string | undefined {
+	const held = readBoardKey(page);
+	if (held !== undefined) {
+		return held;
 	}
 	try {
-		const value = node.getSharedPluginData(SHARED_NAMESPACE, SOURCE_KEY);
-		return isSourceKey(value) ? value : undefined;
+		page.setSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY, `${key} ${page.id}`);
 	} catch {
-		return undefined;
+		// The read below answers whether the page has a key.
 	}
+	return readBoardKey(page);
 }
 
 /** The one relaunch command that the plugin gives a node. Its button is named in `manifest.json`. */
 export const RELAUNCH_COMMAND = "review";
 
 /**
- * What a click on the button does. It is the same for every node and holds no data: no team, review or status, because
+ * What a click on the button does. It is the same for every node and holds no data: no workspace, review or status, because
  * everyone who can see the board can read it.
  */
 export const RELAUNCH_DESCRIPTION = "Opens Hephaestus on the selected work";

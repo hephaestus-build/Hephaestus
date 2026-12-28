@@ -263,7 +263,7 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 /** Integration folders that are part of the core. Every other folder under `integration/` is an adapter. */
 const KERNEL = new Set(["core", "identity"]);
 
-const PROVIDER = "(?:GITHUB|GITLAB|SLACK|OUTLINE|FIGMA|APOLLON)";
+const PROVIDER = "(?:GITHUB|GITLAB|SLACK|OUTLINE|FIGMA)";
 
 /**
  * A core branch that selects by provider or item kind: a `case`, an `==` or an `equals` on a provider constant, a

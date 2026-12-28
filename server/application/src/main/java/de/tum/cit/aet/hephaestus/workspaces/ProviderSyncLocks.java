@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       writer of several people then holds all their person-data keys: native, then ownership keys. An erasure
  *       admission holds the copy fence and the person's keys exclusive and then locks the person's and the
  *       administrator's account rows, so a row held while waiting for a fence can close a cycle with it (#6190,
- *       #6803). A writer of one account, such as a team join, takes that account's write fence after the workspace
+ *       #6803). A writer of one account, such as a board capture, takes that account's write fence after the workspace
  *       row. That fence holds the account's native keys shared and no ownership key. The only holder of an
  *       exclusive native key is an erasure admission, which locks no workspace row. A sign-in
  *       or connect holds the ownership key of its identity exclusive before any account or workspace row, and a claim
@@ -33,8 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       and connection rows, and no ownership key. The erasure admission locks no connection row either. The naming of
  *       people in a Mentoring Plan is the third: it holds the native keys of all people whom it adds shared after the
  *       workspace row and before the first account row, and no ownership key.
- *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
- *       withdrawal, a team mentor run, a personal mentor attempt's prepare, dispatch, renewal and commit,
+ *   <li>Workspace rows come before account rows, each in id order. A provider sync, a board capture and its
+ *       deletion, a board feedback run, a personal mentor attempt's prepare, dispatch, renewal and commit,
  *       the claim of an unclaimed account and each erasure step
  *       ({@code HoldsWorkspaceRows}, or else {@code AdministratorWorkspaceHold}) take them so. An erasure step holds
  *       the person's and the administrator's account rows only after its workspaces (#6803). The personal space step

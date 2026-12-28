@@ -72,15 +72,15 @@ export const Complete = meta.story({
 	},
 });
 
-/** A team review names the kind of work only, and says that its findings stay with the team. */
-export const TeamReview = meta.story({
+/** A board review names the kind of work only, and shows none of its observations. */
+export const BoardReview = meta.story({
 	args: { review: withheldReview(completed, "HIDDEN") },
 	play: async ({ canvas }) => {
 		canvas.getByText(WITHHELD_CONTENT.HIDDEN);
 		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
 		// Its time is its UTC day (ADR 0125 decision 14): the date, with no clock time.
 		const day = utcDayOf(completed.createdAt);
-		canvas.getByRole("link", { name: `Open review of Team work, ${formatCalendarDate(day)}` });
+		canvas.getByRole("link", { name: `Open review of Captured board, ${formatCalendarDate(day)}` });
 		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(formatUtcShortDay(day));
 	},
 });

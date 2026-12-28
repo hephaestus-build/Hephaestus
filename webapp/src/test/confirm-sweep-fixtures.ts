@@ -19,12 +19,7 @@ import type {
 	ConnectionSyncStatus,
 	OutlineCollection,
 	SlackMonitoredChannel,
-	TeamDiscussion,
 	TeamInfo,
-	TeamProjectJoinLink,
-	TeamProjectJoinPreview,
-	TeamVersion,
-	TeamVersionContent,
 	FeedbackModeRollup,
 	GitHubInstallation,
 	IntegrationCatalogEntry,
@@ -38,11 +33,6 @@ import type {
 	LoginProviderView,
 	ProductFeedbackDestinations,
 	ReleaseStatus,
-	ReviewComparison,
-	ReviewDetail,
-	ReviewFileCoverage,
-	ReviewResult,
-	ReviewSummary,
 	WorkspaceProviders,
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
@@ -138,25 +128,6 @@ export const GITLAB_WORKSPACE = "lrz";
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 export const PAIRING_REQUEST = "4b8f0c1e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 
-/**
- * The join page reads its link's token from this tab, only for the arrival in its URL (`?arrival=`).
- * A join link's public entry stores it there, so the sweep stores it too, before the page renders.
- * Without it, the page asks for the link again, which has no control.
- */
-export const JOIN_ARRIVAL = "5c3e0b8a-1f6d-4a52-8d17-2b9e4c7a6f10";
-
-export function seedJoinLink(): void {
-	sessionStorage.setItem(
-		`hephaestus-team-join:${WORKSPACE}`,
-		JSON.stringify({
-			token: "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx",
-			arrival: JOIN_ARRIVAL,
-			// oxlint-disable-next-line no-restricted-properties -- The token expires in wall-clock time.
-			storedAt: Date.now(),
-		}),
-	);
-}
-
 export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
 /** One row of each kind: more of them would only repeat the same controls. */
 const SWEPT_PLAN: MentoringPlan = {
@@ -167,10 +138,6 @@ const SWEPT_PLAN: MentoringPlan = {
 		moments: DRAFT_PLAN.draft.moments?.filter(({ key }) => key !== "before-the-talk"),
 	},
 };
-export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
-export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
-export const TEAM_VERSION_ID = "3b000000-0000-4000-8000-000000000001";
-const TEAM_PROBLEM_ID = "0c000000-0000-4000-8000-000000000001";
 
 const CREATED = "2026-07-01T00:00:00Z";
 
@@ -427,19 +394,6 @@ export const accountHandlers = [
 			passkeyRequired: false,
 		}),
 	),
-	// The preview is a POST that changes nothing. Joining has no handler: the sweep never presses Join.
-	http.post(`*/team-project-joins/${WORKSPACE}/preview`, () =>
-		HttpResponse.json({
-			teamId: TEAM_PROJECT_ID,
-			name: "Team Lighthouse",
-			workspace: { name: "Acme", slug: WORKSPACE },
-			disclosures: [
-				"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
-				"TEAM_HISTORY_IS_SHARED",
-				"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
-			],
-		} satisfies TeamProjectJoinPreview),
-	),
 	http.get(`*/user/host-pairings/${PAIRING_REQUEST}`, () =>
 		HttpResponse.json({
 			pairingId: PAIRING_REQUEST,
@@ -490,124 +444,9 @@ const workspace = {
 	practicesEnabled: true,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
+	boardReviewsEnabled: false,
 	publicActivityEnabled: true,
-	teamMentorEnabled: true,
 } satisfies Wire<Workspace>;
-
-const sealedAt = "2026-07-01T10:00:00Z";
-const teamReview = {
-	activeJobCount: 0,
-	audience: { kind: "TEAM", teamProjectId: TEAM_PROJECT_ID },
-	batchId: null,
-	change: null,
-	completedAt: sealedAt,
-	contentState: "SHOWN",
-	coverage: [],
-	createdAt: CREATED,
-	feedback: {
-		delivered: 0,
-		failed: 0,
-		ready: 0,
-		rejected: 0,
-		replaced: 0,
-		unconfirmed: 0,
-		withheld: 0,
-	},
-	id: TEAM_REVIEW_ID,
-	item: { id: "501", kind: "team.work", label: "team.work/501", title: "Journey map" },
-	itemVersion: null,
-	jobCount: 1,
-	kind: "ITEM",
-	model: null,
-	orderedAt: CREATED,
-	origin: "REQUESTED",
-	practices: [],
-	feedbackAfterReview: null,
-	progress: null,
-	results: { couldNotDetermine: 0, doesNotApply: 0, met: 1, notMet: 0 },
-	reviewedVersion: { kind: "SUBMITTED_VERSION", number: 1, versionId: "v-1" },
-	sealedAt,
-	setup: null,
-	startedBy: null,
-	status: "COMPLETED",
-	stopReason: null,
-	versionKind: "SUBMITTED_VERSION",
-} satisfies Wire<ReviewSummary>;
-
-const teamReviewDetail = {
-	...teamReview,
-	generatedPaths: null,
-	runtime: null,
-	usage: {
-		attempts: [],
-		calls: 0,
-		costUsd: null,
-		includesUpperBound: false,
-		inputTokens: 0,
-		outputTokens: 0,
-		priced: false,
-	},
-	live: { cursor: "cursor", status: teamReview.status, stopping: false, practices: [] },
-} satisfies Wire<ReviewDetail>;
-
-const teamReviewObservation = {
-	acceptedAt: null,
-	anchors: [],
-	capturedAt: CREATED,
-	currentness: "CURRENT",
-	feedback: teamReview.feedback,
-	id: "0b000000-0000-4000-8000-000000000001",
-	item: teamReview.item,
-	markedIncorrectAt: null,
-	origin: teamReview.origin,
-	outcome: "MET",
-	practiceName: "Name the people the journey serves",
-	practiceSlug: "name-people",
-	problemCount: 1,
-	notRead: null,
-	problems: [{ id: TEAM_PROBLEM_ID, severity: "MAJOR", summary: "The caregiver has no lane." }],
-	recordedAt: sealedAt,
-	reviewId: teamReview.id,
-	severity: null,
-	summary: "The map names who takes each step.",
-	unverifiableReason: null,
-	withheld: false,
-} satisfies Wire<ReviewResult>;
-
-const teamVersion = {
-	available: true,
-	itemId: 501,
-	number: 1,
-	submittedAt: "2026-01-01T00:00:00Z",
-	title: "Journey map",
-	versionId: TEAM_VERSION_ID,
-} satisfies Wire<TeamVersion>;
-
-const teamReviewCoverage = {
-	reviewId: teamReview.id,
-	status: teamReview.status,
-	contentState: teamReview.contentState,
-	practices: [
-		{
-			counts: { listed: 0, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 },
-			level: "ITEM",
-			practiceName: teamReviewObservation.practiceName,
-			practiceSlug: teamReviewObservation.practiceSlug,
-			item: {
-				practiceSlug: teamReviewObservation.practiceSlug,
-				status: "JUDGED",
-				reason: null,
-				resultId: teamReviewObservation.id,
-			},
-		},
-	],
-	files: [],
-	fileCount: 0,
-	truncated: false,
-	excluded: null,
-	excludedCount: null,
-	excludedTruncated: null,
-} satisfies ReviewFileCoverage;
 
 const integrations = [
 	{
@@ -1049,46 +888,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
 			HttpResponse.json(page(profileReviews)),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/reviews`, () =>
-			HttpResponse.json({ content: [teamReview] }),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}`, () =>
-			HttpResponse.json(teamReviewDetail),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/compare`, () =>
-			HttpResponse.json({
-				baselineReviewId: null,
-				comparison: "FIRST_REVIEW",
-				problems: [],
-				reviewId: TEAM_REVIEW_ID,
-			} satisfies Wire<ReviewComparison>),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/discussion`, () =>
-			HttpResponse.json({
-				entries: { content: [] },
-				threadId: "7b000000-0000-4000-8000-000000000001",
-			} satisfies Wire<TeamDiscussion>),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
-			HttpResponse.json({ content: [teamReviewObservation] }),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/versions`, () =>
-			HttpResponse.json({ content: [teamVersion] }),
-		),
-		http.get(
-			`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/versions/${TEAM_VERSION_ID}`,
-			() =>
-				HttpResponse.json({
-					version: teamVersion,
-					snapshots: [],
-				} satisfies Wire<TeamVersionContent>),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}`, () =>
-			HttpResponse.json({ id: TEAM_PROJECT_ID, name: "Wayfinding", members: [] }),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/team-projects/mine`, () =>
-			HttpResponse.json([{ id: TEAM_PROJECT_ID, name: "Wayfinding" }]),
-		),
 		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans`, () =>
 			HttpResponse.json([{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }]),
 		),
@@ -1103,29 +902,6 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects/${TEAM_PROJECT_ID}/join-link`, () =>
-			HttpResponse.json({
-				token: "made-up-token",
-				createdAt: "2026-01-01T00:00:00Z",
-				expiresAt: "2026-01-31T00:00:00Z",
-				onlyCurrentMembersCanJoin: false,
-			} satisfies Wire<TeamProjectJoinLink>),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects`, () =>
-			HttpResponse.json(
-				page([
-					{
-						id: TEAM_PROJECT_ID,
-						name: "Wayfinding",
-						members: [{ accountId: 1, displayName: "Ada Lovelace", login: "ada" }],
-					},
-				]),
-			),
-		),
-		http.get(
-			`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/reviews/${TEAM_REVIEW_ID}/coverage`,
-			() => HttpResponse.json(teamReviewCoverage),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
 			HttpResponse.json({ content: WORK_LOG }),

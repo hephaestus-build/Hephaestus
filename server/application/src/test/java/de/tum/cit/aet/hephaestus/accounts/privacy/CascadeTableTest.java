@@ -331,8 +331,8 @@ class CascadeTableTest extends BaseUnitTest {
                             + " those. An Outline tombstone,"
                             + " collection removal or disconnect erases every entry of an attempt that opened the"
                             + " archive file that held the document, with what derives from those. Stated limit"
-                            + " (docs/user/privacy.mdx, Your conversation): a repository removal and the end of attached"
-                            + " team evidence erase no answer that a person already has, and an"
+                            + " (docs/user/privacy.mdx, Your conversation): a repository removal erases no answer that"
+                            + " a person already has, and an"
                             + " Outline removal erases no answer that read only a result or feedback file of the"
                             + " document. Such an answer keeps the conversation retention (personal-data map,"
                             + " conversations)."),
@@ -542,8 +542,8 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
             // A removal names the mentor's post by workspace, effect id and Slack locator: no words and no account.
             Map.entry("PostgreSQL erasure removals", EnumSet.noneOf(CascadeDependent.class)),
-            // A team's ordering lock: workspace and team IDs only.
-            Map.entry("PostgreSQL mentor team ordering", EnumSet.noneOf(CascadeDependent.class)),
+            // A board's ordering lock: workspace and board IDs only.
+            Map.entry("PostgreSQL mentor board ordering", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL retained occasion evidence", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("Temporary review capture and context copies", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry(
@@ -584,7 +584,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL `llm_usage_event`",
             "PostgreSQL account passkeys",
             "PostgreSQL account, identity and authentication rows",
-            "PostgreSQL captured work for a private review",
+            "PostgreSQL boards sent for a review",
             "PostgreSQL commit link corrections",
             "PostgreSQL contributor profiles",
             "PostgreSQL conversations",
@@ -616,9 +616,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL sign-in rate limits",
             "PostgreSQL silent mode",
             "PostgreSQL growth points",
-            "PostgreSQL project teams",
-            "PostgreSQL team placements",
-            "PostgreSQL submitted team work",
             "PostgreSQL support shares",
             "PostgreSQL transient composition",
             "PostgreSQL work-copy generations");
@@ -754,14 +751,7 @@ class CascadeTableTest extends BaseUnitTest {
             "resource_reader",
             "research_disclosure",
             "research_disclosure_subject",
-            "project_team_member",
-            "project_team_placement",
-            "team_join_block",
             "growth_point",
-            "team_context",
-            "team_element",
-            "team_item_version",
-            "team_snapshot",
             "migrated_result_text",
             "result_mark",
             "result_mark_created_actor",

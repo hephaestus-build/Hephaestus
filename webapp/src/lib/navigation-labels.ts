@@ -17,7 +17,6 @@ export const PAGE_LABELS = {
 	"review-settings": "Review settings",
 	members: "Members",
 	"team-setup": "Team setup",
-	"team-projects": "Team projects",
 	"mentoring-plans": "Manage mentoring plans",
 	"member-onboarding": "Member onboarding",
 	integrations: "Integrations",

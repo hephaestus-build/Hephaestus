@@ -690,9 +690,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         // A posted copy in between: a walk that started from the lower generation would read it.
         var middle = save(onWorkRow(between, FeedbackState.DELIVERED, null).deliveredAt(AT));
         copy(middle, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED, AT, 2);
-        // The send that superseded both belongs to a team review, which the person does not read.
-        var team = save(onWorkRow(teamReview(), FeedbackState.READY, null));
-        generation(copy(team, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 4);
+        // The send that superseded both is not posted yet.
+        var newest = save(onWorkRow(review(), FeedbackState.READY, null));
+        generation(copy(newest, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 4);
 
         assertHidden(read(page), "NONE");
     }
@@ -825,28 +825,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 generation,
                 FeedbackTestMarkers.key(copyId.toString()),
                 "summary");
-    }
-
-    private UUID teamReview() {
-        UUID team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id,workspace_id,name,created_at) VALUES (?,?,'Cups',now())",
-                team,
-                workspace.getId());
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
-                        + "version_kind,audience,audience_team_id)"
-                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'SUBMITTED_VERSION','TEAM',?)",
-                id,
-                workspace.getId(),
-                itemId,
-                itemId,
-                workspace.getId(),
-                Timestamp.from(AT),
-                Timestamp.from(AT),
-                team);
-        return id;
     }
 
     /** A command that the person confirmed on the card in an earlier release. */

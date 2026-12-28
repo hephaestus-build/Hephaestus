@@ -222,9 +222,9 @@ The pull request that ships Sync now settles these points of decisions 2–5.
 
 The tools follow [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) decision 15:
 
-| Tool | Maps to | Role | Reverse |
-|---|---|---|---|
-| `get_practice_repository` | `PracticeRepositoryController.get` | admin, `practices:read` | read |
+| Tool                       | Maps to                             | Role                     | Reverse                                                                                        |
+| -------------------------- | ----------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `get_practice_repository`  | `PracticeRepositoryController.get`  | admin, `practices:read`  | read                                                                                           |
 | `sync_practice_repository` | `PracticeRepositoryController.sync` | admin, `practices:write` | revert the change on the default branch, and sync again. A removed folder retires its practice |
 
 The report holds workspace configuration and operational facts only: slugs, file names, problem codes and messages, and the commit id.
@@ -373,16 +373,16 @@ This amends decision 7.
 [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) ends the repository part of this record.
 A practice is edited in Hephaestus only.
 
-| Part of this record | Now |
-|---|---|
-| Decision 1, the practice file | Holds. It is a format for download, for the check of a folder and for a draft from an MCP client. |
-| Decisions 2 to 5, the practice repository | End, with their confirmation and the [update of 2026-11-22](#update--2026-11-22-sync-now-its-report-and-its-tools). |
-| Decision 6, feedback mode Off | Holds. |
-| Decision 7, draft practices | Holds, except that no sync puts a draft practice in use. |
-| Decisions 8 to 12, trials and cases | Hold, with their updates and amendments. |
-| Decision 13, coding agents | Holds. An agent reads the files that `export_practice` gives. |
-| The amendment of 2026-12-07 | Holds for each change of a practice in Hephaestus. It names decision 5 only for the feedback mode, which a changed practice still keeps. |
-| The amendment of 2026-12-15 | Holds, except the sentence about a repository review and a sync. |
+| Part of this record                       | Now                                                                                                                                      |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Decision 1, the practice file             | Holds. It is a format for download, for the check of a folder and for a draft from an MCP client.                                        |
+| Decisions 2 to 5, the practice repository | End, with their confirmation and the [update of 2026-11-22](#update--2026-11-22-sync-now-its-report-and-its-tools).                      |
+| Decision 6, feedback mode Off             | Holds.                                                                                                                                   |
+| Decision 7, draft practices               | Holds, except that no sync puts a draft practice in use.                                                                                 |
+| Decisions 8 to 12, trials and cases       | Hold, with their updates and amendments.                                                                                                 |
+| Decision 13, coding agents                | Holds. An agent reads the files that `export_practice` gives.                                                                            |
+| The amendment of 2026-12-07               | Holds for each change of a practice in Hephaestus. It names decision 5 only for the feedback mode, which a changed practice still keeps. |
+| The amendment of 2026-12-15               | Holds, except the sentence about a repository review and a sync.                                                                         |
 
 The first revisit trigger, more than one repository, no longer applies.
 
@@ -461,3 +461,8 @@ Revisit when:
 - [GitHub Actions, `pull_request_target`](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#pull_request_target): it "runs in the context of the default branch of the base repository, rather than in the context of the merge commit", so the head of a pull request cannot change the configuration that judges it. Hephaestus reads practices the same way.
 - [OWASP LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/): "Separate and clearly denote untrusted content". Trial output marks each field that work text can reach.
 - [Macroscope check run agents](https://docs.macroscope.com/check-run-agents/configuration): a check is "optional YAML front matter followed by Markdown instructions" in the repository. A practice file takes the same shape, with the closed field set of the definition.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
+No trial runs on a team item or a board.

@@ -38,7 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -139,7 +139,7 @@ public final class MentorModelProxy {
                         fence,
                         context.getBean(RunModelRoutes.class),
                         context.getBean(RunModelAdmission.class),
-                        context.getBean(TeamAiReviewCheck.class),
+                        context.getBean(SharedWorkAiCheck.class),
                         context.getBean(ReviewSnapshotQuery.class),
                         context.getBean(RunModelUsage.class)));
         // A gate of its own: no other test's cached verdict on the workspace's budget reaches this one.

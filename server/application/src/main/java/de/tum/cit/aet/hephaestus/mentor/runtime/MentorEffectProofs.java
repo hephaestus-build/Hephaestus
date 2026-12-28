@@ -325,11 +325,7 @@ public class MentorEffectProofs implements MentorEffectProof {
     }
 
     private void bind(EffectOwner owner) {
-        if (OwnerKind.TEAM.name().equals(owner.getOwnerKind())) {
-            owners.ofTeamJob(owner.getWorkspaceId(), Objects.requireNonNull(owner.getTeamId()));
-        } else {
-            owners.ofJob(Objects.requireNonNull(owner.getAccountId()));
-        }
+        owners.ofJob(Objects.requireNonNull(owner.getAccountId()));
     }
 
     /**

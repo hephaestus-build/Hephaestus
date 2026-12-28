@@ -128,13 +128,10 @@ await test("Show in file selects the cited notes", async () => {
 
 /** What the panel sends after a review of this node exists. */
 function reviewed(section: Pick<FakeNode, "id">) {
-	return { type: "reviewed", node: section.id, source: SOURCE };
+	return { type: "reviewed", node: section.id };
 }
 
-/** The key that Hephaestus stored with the submission. */
-const SOURCE = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
-
-const sourceOf = (section: FakeNode) => section.getSharedPluginData("hephaestus", "source");
+const BOARD = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
 
 await test("a review gives the reviewed section the review button, and the panel can remove it", async () => {
 	const host = started();
@@ -147,36 +144,29 @@ await test("a review gives the reviewed section the review button, and the panel
 	await host.send(reviewed(section));
 	assert.deepEqual(last(host, "marked"), { type: "marked", added: true });
 	assert.deepEqual(Object.keys(section.getRelaunchData()), ["review"]);
-	assert.equal(sourceOf(section), SOURCE);
 	host.select([section]);
 	await host.fire("noop");
 	assert.equal(last(host, "selection").relaunch, true);
 
 	await host.send({ type: "remove-relaunch" });
 	assert.deepEqual(section.getRelaunchData(), {});
-	assert.equal(sourceOf(section), "");
 	assert.equal(last(host, "selection").relaunch, false);
 	assert.equal(lastPosted(host, "relaunch-refused"), undefined);
 	noneMissing(host);
 });
 
-/** What a fresh host asks after the button of a section that holds this shared data opened the plugin. */
-async function relaunchedWith(sharedPluginData?: Record<string, Record<string, string>>) {
-	const section = { ...tableInSection(), relaunchData: { review: "" }, sharedPluginData };
-	const host = figmaHost({ board: [section], command: "review" });
-	host.select([node(host, section.id)]);
-	host.run(plugin);
+await test("the built plugin gives the board its key once, and tells it with each selection", async () => {
+	const host = started();
 	await host.fire("noop");
+	assert.equal(last(host, "selection").board, undefined);
+	await host.send({ type: "board", key: BOARD });
+	assert.deepEqual(last(host, "board"), { type: "board", key: BOARD });
+	await host.send({ type: "board", key: "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d" });
+	assert.deepEqual(last(host, "board"), { type: "board", key: BOARD });
+	host.select([node(host, tableInSection().id)]);
+	await host.fire("noop");
+	assert.equal(last(host, "selection").board, BOARD);
 	noneMissing(host);
-	return lastPosted(host, "relaunched");
-}
-
-await test("the review button asks for the feedback of the section's key on any device, and a copy without the key asks nothing", async () => {
-	assert.deepEqual(await relaunchedWith({ hephaestus: { source: SOURCE } }), {
-		type: "relaunched",
-		source: SOURCE,
-	});
-	assert.equal(await relaunchedWith(), undefined);
 });
 
 await test("when the reviewed section is gone, the panel hears that it has no button", async () => {

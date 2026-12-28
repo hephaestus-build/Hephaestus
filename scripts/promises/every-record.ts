@@ -4,32 +4,30 @@ import { randomBytes, randomInt, randomUUID } from "node:crypto";
 
 import { asArray, asRecord, asString, parseJson } from "../lib/json.ts";
 import { AiClient } from "./ai-client.ts";
-import { BOARD } from "./api-description.ts";
 import {
+	boardReviews,
 	boardTexts,
-	ownPractice,
-	privateReviews,
 	reviewedBoard,
 	reviewedWorkspace,
+	SOURCE,
 } from "./reviewed-workspace.ts";
 import type { Values } from "./routes.ts";
 import { eventually, type Person } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
-import { accountOf, finishTeamReview, teamAtProvider, type TeamWorkspace } from "./state.ts";
+import { accountOf, finishedWorkReview, teamAtProvider, type TeamWorkspace } from "./state.ts";
 
-const BOARD_SOURCE = "team.work.elements";
 const DAY = 86_400_000;
 
-/** The file of a practice on a team's board. */
+/** The file of a practice on a board. */
 const practiceFile = (contract: string) => `---
 format: hephaestus.practice/1
 name: Draft
-kind: team.board
+kind: design.board
 reviewOn: { events: [] }
 about: null
 reads:
   contract: ${contract}
-  sources: [{ source: ${BOARD_SOURCE}, need: REQUIRED }]
+  sources: [{ source: design.work.elements, need: REQUIRED }]
 reviewedBy: { by: HEPHAESTUS }
 ---
 The board says why.
@@ -144,48 +142,16 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const conversation = asRecord(await developer.json("GET", `${place}/conversation`), "answer");
 	const [turn] = asArray(conversation.activeTurns, "turns");
 
-	const ownBoardPractice = await privateReviews(base);
-	const boardPractice = await made(
-		"/practices",
-		ownPractice(ids.contract, `board-${workspace.id}`, "team.board", [BOARD_SOURCE]),
-	);
-	const team = idOf(await made("/admin/team-projects", { name: "Team", requestKey: randomUUID() }));
-	const ofTeam = `/admin/team-projects/${team}`;
-	const ownerAccount = await accountOf(owner);
-	// The staff of the workspace read a result about a team only when they are in it.
-	for (const account of [ids.accountId, ownerAccount]) {
-		await owner.json("PUT", `${place}${ofTeam}/members/${account}`);
-	}
-	const joinLink = await made(`${ofTeam}/join-link`, undefined);
-	const setup = await made(`${ofTeam}/review-setup`, {
-		practiceIds: [Number(idOf(boardPractice))],
-		requestKey: randomUUID(),
-	});
+	const boardPractice = await boardReviews(base);
 	const editor = await developer.inTheEditor(ids.accountId);
 	const texts = boardTexts();
-	const ownBoard = await reviewedBoard(place, editor, ownBoardPractice, texts);
-	const sourceKey = randomUUID();
-	const submitted = await made(
-		`/host/teams/${team}/submissions`,
-		{
-			document: BOARD,
-			kind: "team.board",
-			normalizer: "figma-selection/1",
-			title: "Board",
-			sourceKey,
-			requestKey: randomUUID(),
-		},
-		editor,
-	);
-	const version = idOf(submitted, "versionId");
-	const asked = await made(`/team-projects/${team}/reviews`, { versionId: version }, developer);
-	const teamReview = idOf(asked, "reviewId");
-	const finished = await finishTeamReview(teamReview, BOARD_SOURCE);
+	const board = await reviewedBoard(place, editor, boardPractice, texts);
+	const workReview = await finishedWorkReview(ids.reviewId, SOURCE);
 	const atProvider = await teamAtProvider(workspace, developer);
 
-	for (const slug of [ids.practiceSlug, idOf(boardPractice, "slug")]) {
-		await owner.json("PUT", `${place}/practices/${slug}/group`, { groupSlug: idOf(group, "slug") });
-	}
+	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
+		groupSlug: idOf(group, "slug"),
+	});
 
 	const milestone = `merged-${workspace.id}`;
 	const planned = await made("/admin/mentoring-plans", { draft: planWith(milestone) });
@@ -210,8 +176,10 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const values: Values = {
 		account: ids.accountId,
 		batch: idOf(batch),
-		board: idOf(submitted, "itemId"),
-		boardPractice: idOf(boardPractice, "slug"),
+		boardKey: board.key,
+		boardPractice,
+		boardReview: board.review,
+		boardVersion: board.version,
 		connection: workspace.connectionId,
 		contract: ids.contract,
 		draft,
@@ -223,21 +191,16 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		group: idOf(group, "slug"),
 		item: ids.itemId,
 		job: idOf(job),
-		joinToken: idOf(joinLink, "token"),
 		label: atProvider.labelId,
 		login: ids.login,
 		milestone,
 		model: idOf(model),
 		modelConnection: idOf(modelConnection),
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
-		owner: ownerAccount,
-		ownBoardPractice,
-		ownBoardReview: ownBoard.review,
-		ownBoardSource: ownBoard.source,
-		ownBoardVersion: ownBoard.version,
+		owner: await accountOf(owner),
 		plan,
 		practice: ids.practiceSlug,
-		practiceId: idOf(boardPractice),
+		practiceId: idOf(practice),
 		practiceVersion: asString(
 			asRecord(practice.currentVersion, "version").id,
 			"the id of the version",
@@ -252,18 +215,14 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		feedbackSettingsEtag: idOf(asRecord(feedbackSettings, "feedback settings"), "etag"),
 		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
-		setup: idOf(setup),
-		source: sourceKey,
-		team,
 		teamAtProvider: atProvider.id,
 		teamNameAtProvider: atProvider.name,
-		teamProblem: finished.problemId,
-		teamResult: finished.resultId,
-		teamReview,
 		trial: idOf(trial),
 		turn: idOf(asRecord(turn, "turn")),
 		user: ids.userId,
-		version,
+		workProblem: workReview.problemId,
+		workResult: workReview.resultId,
+		workReview: workReview.reviewId,
 		workspace: workspace.slug,
 	};
 	return { ...base, secrets: { ...base.secrets, ...texts }, values, editor };

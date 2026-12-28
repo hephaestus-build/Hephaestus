@@ -710,10 +710,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .orElseThrow()
                 .getJoinedAt();
 
-        transactionTemplate.executeWithoutResult(status -> {
-            assertThat(workspaceRepository.findByIdForUpdate(workspace.getId())).isPresent();
-            assertThat(members.joinByLink(workspace.getId(), contributorId)).isTrue();
-        });
+        workspaceMembershipService.createMembership(workspace, contributorId, WorkspaceRole.MEMBER);
         workspaceMembershipService.leave(workspace.getId(), contributorId);
 
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))

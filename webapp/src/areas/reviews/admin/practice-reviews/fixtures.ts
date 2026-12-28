@@ -1787,8 +1787,6 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 					severity: problem.severity,
 					summary: problem.summary,
 				})),
-		// The fixtures review repository work, whose citations name no team element.
-		anchors: [],
 		notRead: null,
 		feedback: feedbackCounts(feedbackFor(spec.id).map(({ item }) => item.state)),
 	};
@@ -2427,12 +2425,9 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		jobCount: review.jobs ?? 1,
 		activeJobCount: review.status === "RUNNING" || review.status === "QUEUED" ? 1 : 0,
 		model: MODEL,
-		// No review stores a setup or an audience yet: each reads as older (ADR 0167).
-		setup: null,
 		versionKind: scan ? "REPOSITORY_COMMIT" : "ITEM_REVISION",
 		// The server counts no outcome of a personal review: see personalReview.
-		audience: { kind: "OPERATIONAL", teamProjectId: null },
-		reviewedVersion: null,
+		audience: "OPERATIONAL",
 		coverage: coverageOf(practices),
 		change: null,
 	};
@@ -2469,15 +2464,15 @@ function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"
 export function personalReview<T extends ReviewSummary>(review: T): T {
 	return {
 		...review,
-		audience: { kind: "PERSONAL", teamProjectId: null },
+		audience: "PERSONAL",
 		practices: review.practices.map((practice) => ({ ...practice, results: null })),
 		results: null,
 	};
 }
 
 /**
- * {@link review} as a read that does not show its content (ADR 0167 decision 3): a team review on an
- * admin route, or a review whose submitted version ended. It names the work by its kind only, and a
+ * {@link review} as a read that does not show its content (ADR 0167 decision 3): a board review on
+ * an admin route, or a review whose submitted version ended. It names the work by its kind only, and a
  * hidden review keeps its coverage. A hidden review's times are UTC days, and it names no batch.
  */
 export function withheldReview<T extends ReviewSummary>(
@@ -2506,7 +2501,7 @@ export function withheldReview<T extends ReviewSummary>(
 			kind,
 			provider,
 			removedAt: hidden && removedAt ? utcDayOf(removedAt) : removedAt,
-			label: "Team work",
+			label: "Captured board",
 		},
 		itemVersion: null,
 		startedBy: null,
@@ -2661,7 +2656,7 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 		reviewId: review.id,
 		status: review.status,
 		contentState: review.contentState,
-		audience: review.audience.kind,
+		audience: review.audience,
 		day: utcDayOf(review.createdAt),
 		content: {
 			feedbackAfterReview: review.feedbackAfterReview,

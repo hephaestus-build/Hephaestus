@@ -61,7 +61,7 @@ public class ReviewSummaryController {
     @ApiResponse(responseCode = "200", description = "Completed")
     @ApiResponse(responseCode = "202", description = "Accepted")
     public ResponseEntity<ReviewDTO> cancelReview(WorkspaceContext context, @PathVariable UUID reviewId) {
-        // A team review that the guard does not let the reader read reads as an unknown review (ADR 0167 decision 3).
+        // A board review that the guard does not let the reader read reads as an unknown review (ADR 0167 decision 3).
         queryService.requireShown(
                 context.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
         reviews.cancel(context.id(), reviewId);
@@ -97,7 +97,6 @@ public class ReviewSummaryController {
         return ResponseEntity.ok(OffsetPageDTO.from(queryService.list(
                 workspaceContext.id(),
                 filter.validated(),
-                null,
                 SecurityUtils.getCurrentAccountId().orElseThrow(),
                 pageable)));
     }

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -45,7 +45,6 @@ public class PracticeAssessments implements AssessmentPort {
     private final ReviewAssignmentQuery assignments;
     private final RegisteredItemLabels labels;
     private final DeveloperPracticeStandings standings;
-    private final TeamObservationReads teamObservations;
 
     @Override
     public ObservationHistory observations(long workspaceId, long accountId, Instant since, int limit) {
@@ -88,18 +87,6 @@ public class PracticeAssessments implements AssessmentPort {
                 workspaceId,
                 accountId,
                 history.findOfProblem(workspaceId, problemId, accountId, SourceUsePurpose.CONVERSATIONAL_MENTORING));
-    }
-
-    @Override
-    public Map<UUID, TeamObservation> teamObservations(
-            long workspaceId,
-            long accountId,
-            UUID teamId,
-            long teamItemId,
-            UUID versionId,
-            Collection<UUID> resultIds) {
-        return teamObservations.read(
-                workspaceId, accountId, teamId, new SubmittedVersions.Ref(teamItemId, versionId), resultIds);
     }
 
     @Override

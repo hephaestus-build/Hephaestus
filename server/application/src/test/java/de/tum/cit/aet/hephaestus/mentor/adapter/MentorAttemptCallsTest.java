@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -32,14 +32,14 @@ class MentorAttemptCallsTest extends BaseUnitTest {
     private static final long CONNECTION = 11L;
     private static final long MODEL = 12L;
     private static final CallAttempt ATTEMPT = new CallAttempt(
-            CallSource.MENTOR, UUID.randomUUID(), 4, null, WORKSPACE, ReviewModelCalls.Session.TEAM.name());
+            CallSource.MENTOR, UUID.randomUUID(), 4, null, WORKSPACE, ReviewModelCalls.Session.BOARD.name());
 
     private final MentorDispatchFence fence = mock(MentorDispatchFence.class);
     private final MentorAttemptCalls calls = new MentorAttemptCalls(
             mock(MentorCallSources.class),
             fence,
             mock(MentorReviewRoutes.class),
-            mock(TeamAiReviewCheck.class),
+            mock(SharedWorkAiCheck.class),
             mock(ReviewSnapshotQuery.class),
             mock(RunModelUsage.class),
             mock(SealedAdmissions.class));
@@ -53,7 +53,7 @@ class MentorAttemptCallsTest extends BaseUnitTest {
                         ATTEMPT.id(),
                         4L,
                         FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, MODEL, CONNECTION),
-                        ReviewModelCalls.Session.TEAM,
+                        ReviewModelCalls.Session.BOARD,
                         send))
                 .thenReturn(admission);
 
@@ -65,7 +65,7 @@ class MentorAttemptCallsTest extends BaseUnitTest {
                         ATTEMPT.id(),
                         4L,
                         FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, MODEL, CONNECTION),
-                        ReviewModelCalls.Session.TEAM,
+                        ReviewModelCalls.Session.BOARD,
                         send);
     }
 

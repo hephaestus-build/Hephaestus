@@ -55,7 +55,7 @@ await test("a source keeps the extent that its sender gave, and stays captured w
 				...available(kind, "COMPLETE"),
 				state: { availability: "AVAILABLE", completeness: "COMPLETE", extent: "PART_OF_PAGE" },
 			},
-			available("team.work.elements", "COMPLETE"),
+			available("docs.document.core", "COMPLETE"),
 		],
 		files: [],
 	});
@@ -66,11 +66,11 @@ await test("a source keeps the extent that its sender gave, and stays captured w
 
 await test("a file derived for scripts is no source file: no session must read it and no citation names it", () => {
 	const result = folderCitationIndex({
-		sources: [available("team.work.elements", "COMPLETE")],
+		sources: [available("design.work.elements", "COMPLETE")],
 		files: [
-			{ kind: "team.work.elements", file: { path: "inputs/context/snapshot/main.txt" } },
+			{ kind: "design.work.elements", file: { path: "inputs/context/snapshot/main.txt" } },
 			{
-				kind: "team.work.elements",
+				kind: "design.work.elements",
 				file: { path: "inputs/context/board.json" },
 				derivedForScripts: true,
 			},
@@ -79,16 +79,16 @@ await test("a file derived for scripts is no source file: no session must read i
 	assert.deepEqual([...result.sourceFileSources.keys()], ["inputs/context/snapshot/main.txt"]);
 	assert.deepEqual(
 		[...result.derivedFileSources],
-		[["inputs/context/board.json", "team.work.elements"]],
+		[["inputs/context/board.json", "design.work.elements"]],
 	);
 	assert.throws(
 		() =>
 			folderCitationIndex({
 				sources: [],
 				files: [
-					{ kind: "team.work.elements", file: { path: "inputs/context/board.json" } },
+					{ kind: "design.work.elements", file: { path: "inputs/context/board.json" } },
 					{
-						kind: "team.work.elements",
+						kind: "design.work.elements",
 						file: { path: "inputs/context/board.json" },
 						derivedForScripts: true,
 					},

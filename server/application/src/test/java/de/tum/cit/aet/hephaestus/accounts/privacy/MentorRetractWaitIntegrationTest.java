@@ -309,13 +309,13 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID answer = deliveredAnswer();
         UUID questionDeleted = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,
+                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id,
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
                     scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at,
                     retracts_effect_id, retract_reason)
-                SELECT ?, account_id, owner_kind, team_id, workspace_id, request_id, request_version,
+                SELECT ?, account_id, owner_kind, workspace_id, request_id, request_version,
                     'retract:question:' || id, 'RETRACT', audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
@@ -667,13 +667,13 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         String function = "rearm_" + notice.toString().replace("-", "");
         owner.execute("CREATE FUNCTION " + function + "() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$"
                 + " BEGIN IF NEW.kind = 'RETRACT' AND NEW.retracts_effect_id = '" + answer + "' THEN"
-                + " INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,"
+                + " INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id,"
                 + " request_version, effect_key, kind, audience_transport, audience_container_id, transport,"
                 + " route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,"
                 + " route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,"
                 + " scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at, outcome,"
                 + " outcome_provider_ref, settled_at)"
-                + " SELECT '" + notice + "', account_id, owner_kind, team_id, workspace_id, NULL, NULL,"
+                + " SELECT '" + notice + "', account_id, owner_kind, workspace_id, NULL, NULL,"
                 + " 'notice:" + notice + "', 'RETENTION_NOTICE', audience_transport, audience_container_id, transport,"
                 + " route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,"
                 + " route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,"
@@ -731,13 +731,13 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID answer = answer();
         UUID notice = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,
+                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id,
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
                     scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at, outcome,
                     outcome_reason, settled_at)
-                SELECT ?, account_id, owner_kind, team_id, workspace_id, NULL, NULL, ?, 'RETENTION_NOTICE',
+                SELECT ?, account_id, owner_kind, workspace_id, NULL, NULL, ?, 'RETENTION_NOTICE',
                     audience_transport, audience_container_id, transport, route_team_id, route_channel_id,
                     route_source_ts, route_connection_id, route_linked_account_id, route_native_asker_id,
                     route_fingerprint, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
@@ -1045,26 +1045,26 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long ws = Objects.requireNonNull(workspace.getId());
         owner.update("""
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', 'SLACK', 'PERSONAL', NULL)
+                    producer, revision, state, owner_kind)
+                VALUES (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', 'PERSONAL')
                 """, source, member, ws, UUID.randomUUID().toString());
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, team_id, workspace_id)
+                    owner_kind, workspace_id)
                 VALUES (?, ?, ?, 1, 'OPEN', 'SLACK', 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'provider-event:1', 0, 'PERSONAL', NULL, ?)
+                    '1700000000.000100', 'provider-event:1', 0, 'PERSONAL', ?)
                 """, request, member, source, ws);
         UUID effect = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,
+                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id,
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
                     scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
-                VALUES (?, ?, 'PERSONAL', NULL, ?, ?, 1, ?, 'ANSWER', 'SLACK', 'D1', 'SLACK', 'T1', 'D1',
+                VALUES (?, ?, 'PERSONAL', ?, ?, 1, ?, 'ANSWER', 'SLACK', 'D1', 'SLACK', 'T1', 'D1',
                     '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', 0, now())
                 """, effect, member, ws, request, "request:" + request + ":terminal", member, "f".repeat(64));
         return effect;

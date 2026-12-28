@@ -27,6 +27,8 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
 export const WITHOUT_A_ROW: Reasons = {
 	"It needs an agent, and none runs on this server.": [
 		"agent_action",
+		"board_feedback",
+		"board_feedback_source",
 		"composer_transcript_part",
 		"feedback_copied_identity",
 		"feedback_copy_location",
@@ -37,6 +39,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"mentor_attempt",
 		"mentor_attempt_basis",
 		"mentor_attempt_basis_edge",
+		"mentor_board_owner",
 		"mentor_effect",
 		"mentor_event",
 		"mentor_message",
@@ -44,7 +47,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"mentor_place",
 		"mentor_request",
 		"mentor_source",
-		"mentor_team_owner",
 		"person_evidence_copy",
 		"problem_lineage",
 		"reply_coverage",
@@ -52,7 +54,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
-		"team_context",
 		"work_copy_generation",
 	],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
@@ -96,13 +97,11 @@ export const WITHOUT_A_ROW: Reasons = {
 		"passkey_credential",
 		"passkey_recovery_code",
 		"product_feedback_destination",
-		"project_team_placement",
 		"research_disclosure",
 		"research_disclosure_subject",
 		"result_mark",
 		"silent_mode",
 		"support_share",
-		"team_join_block",
 		"workspace_onboarding_settings",
 	],
 	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [
@@ -133,11 +132,6 @@ export const UNREADABLE: Reasons = {
 		"review_attempt_input.content",
 	],
 	"The server empties it when it has handled the event.": ["provider_event.payload"],
-	"It is the work that a team handed in, and this one names nobody.": [
-		"team_snapshot.content",
-		"team_snapshot.normalized",
-		"team_snapshot.preview",
-	],
 };
 
 /** What stays of a removed person, as `text: schema.table.column`, below the reason. */

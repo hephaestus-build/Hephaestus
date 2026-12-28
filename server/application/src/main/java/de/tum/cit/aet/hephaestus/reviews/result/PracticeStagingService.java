@@ -102,7 +102,8 @@ public class PracticeStagingService implements PracticeStagingStore {
         } else if (row.getState() != ReviewItemState.WITHHELD) throw conflict();
         row.setStagedAttempt(attempt);
         row.setAttemptedAt(clock.instant());
-        // A trial keeps the answers only beside a result that staging kept. A result that the team's rule or a refusal
+        // A trial keeps the answers only beside a result that staging kept. A result that the board review switch or a
+        // refusal
         // withheld, and a run that stopped, keep none: the answers say what the run found about the person's work.
         if (candidate == null && evidence.has("questions")) {
             var withoutAnswers = (ObjectNode) evidence.deepCopy();

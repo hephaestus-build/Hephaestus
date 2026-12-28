@@ -30,7 +30,7 @@ class NotReadLinesTest extends BaseUnitTest {
     @Test
     void shouldNameWhatTheCaptureLeftOutOfTheWorkAndOfTheSourcesThatAResultOrItsProblemsName() {
         var cites = result(1, """
-                {"citations": [{"sourceKind": "team.board.document"}]}""");
+                {"citations": [{"sourceKind": "design.work.elements"}]}""");
         var consults = result(2, """
                 {"citations": [], "search": {"consulted": ["scm.pull-request.comments"]}}""");
         var problemCites = result(3, """
@@ -38,11 +38,11 @@ class NotReadLinesTest extends BaseUnitTest {
         var restsOnNeither = result(4, """
                 {"citations": [{"sourceKind": "scm.pull-request.core"}]}""");
         var olderRelease = result(5, """
-                {"citations": [{"sourceKind": "team.board.document"}]}""");
+                {"citations": [{"sourceKind": "design.work.elements"}]}""");
         var namesNoSource = result(6, """
                 {"citations": []}""");
         String leftOut = """
-                {"leftOut": {"team.board.document": ["IMAGE"], "scm.pull-request.comments": ["DISCUSSION_NOT_READ_WHOLE"]}}""";
+                {"leftOut": {"design.work.elements": ["IMAGE"], "scm.pull-request.comments": ["DISCUSSION_NOT_READ_WHOLE"]}}""";
         when(practices.sourceCaptures(eq(WORKSPACE), any(), any()))
                 .thenReturn(List.of(
                         capture(1, leftOut),
@@ -56,7 +56,7 @@ class NotReadLinesTest extends BaseUnitTest {
                                              "scm.linked-work-items": ["LINKED_WORK_NOT_PROVEN_COMPLETE"]}}""")));
         when(problems.findCitations(eq(WORKSPACE), any()))
                 .thenReturn(List.of(new ProblemRepository.Citations(problemCites.getId(), JSON.readTree("""
-                        [{"sourceKind": "team.board.document"}]"""))));
+                        [{"sourceKind": "design.work.elements"}]"""))));
 
         assertThat(lines.of(
                         WORKSPACE, List.of(cites, consults, problemCites, restsOnNeither, olderRelease, namesNoSource)))

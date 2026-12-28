@@ -72,13 +72,13 @@ void test("a run that loses its lease stops at once and closes nothing", async (
 	]);
 });
 
-void test("a call the team AI rule refuses stops the run as a lost lease, with no cause of its own", async () => {
+void test("a call refused because board reviews are off stops the run as a lost lease, with no cause of its own", async () => {
 	const { paths, fetch } = gateway((path) =>
 		path.endsWith("/next")
 			? next()
 			: new Response("This attempt no longer holds its lease.", {
 					status: 409,
-					headers: { "Hephaestus-Proxy-Refusal": "TEAM_AI_NOT_PERMITTED" },
+					headers: { "Hephaestus-Proxy-Refusal": "BOARD_REVIEWS_OFF" },
 				}),
 	);
 

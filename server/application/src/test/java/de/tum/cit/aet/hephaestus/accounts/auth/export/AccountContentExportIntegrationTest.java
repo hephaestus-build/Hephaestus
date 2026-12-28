@@ -17,11 +17,10 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
-import de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportAdapter;
+import de.tum.cit.aet.hephaestus.reviews.adapter.BoardReviewExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -73,7 +72,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private TeamStorageData submitted;
+    private BoardStorageData submitted;
 
     @Autowired
     private OwnerScope owners;
@@ -238,22 +237,21 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The board that a member captured, byte for byte, and what its private review observed: theirs, and no one else's.
+     * The board that a member captured, byte for byte, and what its board review observed: theirs, and no one else's.
      */
     @Test
-    void shouldExportTheCapturedBoardAndTheObservationsOfItsPrivateReviewToTheirMemberAlone() {
+    void shouldExportTheCapturedBoardAndTheObservationsOfItsBoardReviewToTheirMemberAlone() {
         var scenario = data.scenario();
         long account = Objects.requireNonNull(scenario.account().getId());
         long other =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
-        var rows = new PrivateReviewRows(jdbcTemplate, transactions, submitted);
         var at = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
-        var own = rows.review(scenario, account, "Who returns the cups?", at);
-        var expired = rows.review(data.onOtherWork(scenario), account, "An ended board", at);
-        rows.expire(expired.versionId());
-        var deleted = rows.review(data.onOtherWork(scenario), account, "A deleted board", at);
-        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", deleted.workId());
-        rows.review(data.onOtherWork(scenario), other, "Another member's board", at);
+        var own = submitted.review(scenario, account, "Who returns the cups?", at);
+        var expired = submitted.review(data.onOtherWork(scenario), account, "An ended board", at);
+        submitted.expire(expired.versionId());
+        var deleted = submitted.review(data.onOtherWork(scenario), account, "A deleted board", at);
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", deleted.boardId());
+        submitted.review(data.onOtherWork(scenario), other, "Another member's board", at);
 
         var file = export(account);
         var bundle = mapper.treeToValue(file, Contents.class);
@@ -263,9 +261,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             assertThat(board.title()).isEqualTo("Who returns the cups?");
             assertThat(board.extent()).isEqualTo("WHOLE_PAGE");
             assertThat(new String(board.content(), StandardCharsets.UTF_8))
-                    .isEqualTo(PrivateReviewRows.document("Who returns the cups?"));
+                    .isEqualTo(BoardStorageData.document("Who returns the cups?"));
         });
-        assertThat(bundle.privateReviewObservations())
+        assertThat(bundle.boardReviewObservations())
                 .filteredOn(observation -> observation.reviewId().equals(own.reviewId()))
                 .singleElement()
                 .satisfies(observation -> {
@@ -290,7 +288,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             List<FeedbackExportAdapter.Received> feedbackReceived,
             List<FeedbackExportAdapter.Response> feedbackResponses,
             List<CapturedVersions.Version> capturedWork,
-            List<PrivateReviewExportAdapter.Observation> privateReviewObservations) {}
+            List<BoardReviewExportAdapter.Observation> boardReviewObservations) {}
 
     private JsonNode export(long account) {
         var file = Objects.requireNonNull(transactions.execute(status -> {
@@ -302,7 +300,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys conversationMessages feedbackReceived feedbackResponses"
-                        + " personalGoal? personalGoalWorkspace? slackPersonalContext capturedWork privateReviewObservations mentoringPlanMilestones");
+                        + " personalGoal? personalGoalWorkspace? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
@@ -324,7 +322,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         fields(file.path("slackPersonalContext"), "workspace? slackTeamId termsVersion grantedAt revokedAt?");
         fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
         fields(
-                file.path("privateReviewObservations"),
+                file.path("boardReviewObservations"),
                 "workspace reviewId versionId? practice outcome summary? explanation? problems recordedAt");
         fields(file.path("mentoringPlanMilestones"), "workspace planId milestone daysLater leftOut doneAt?");
         return file;

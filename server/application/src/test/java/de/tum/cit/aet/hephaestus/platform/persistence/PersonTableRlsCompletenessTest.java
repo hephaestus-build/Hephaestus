@@ -25,42 +25,40 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
     private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
     // Comment addresses can name the repository owner. A thread actor can be a personal provider account.
-    // review_progress holds only a number for each review.
+    // review_progress holds only a number for each review, and captured_work only the kind of a board and its random
+    // key.
     private static final Set<String> SHARED_WORKSPACE_TABLES =
-            Set.of("comment_placement", "review_progress", "thread_message");
-    private static final String TEAM_READER = "(team_id = current_owner_team())";
-    private static final String TEAM_OWNER = "(" + WORKSPACE_POLICY + " AND " + TEAM_READER + ")";
+            Set.of("captured_work", "comment_placement", "review_progress", "thread_message");
+    private static final String BOARD_OWNER = "(" + WORKSPACE_POLICY + " AND (board_id = current_owner_board()))";
     private static final String PERSONAL_POLICY =
             "(((owner_kind)::text = 'PERSONAL'::text) AND (account_id = current_owner_account()))";
-    private static final String TEAM_POLICY = "(((owner_kind)::text = 'TEAM'::text)"
-            + " AND (workspace_id = current_owner_workspace()) AND (team_id = current_owner_team()))";
+    private static final String BOARD_POLICY = "(((owner_kind)::text = 'BOARD'::text)"
+            + " AND (workspace_id = current_owner_workspace()) AND (board_id = current_owner_board()))";
 
     private static final String WORK_PLACE_POLICY = "(((owner_kind)::text = 'WORK_PLACE'::text)"
             + " AND (workspace_id = current_owner_workspace()) AND (work_place_id = current_owner_work_place()))";
 
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
 
-    /**
-     * The mentor's rows that a person or a project team owns. A person's rows answer to the bound account and a team's
-     * rows to the bound workspace and team, so another team of the workspace never passes. A member's erasure also
-     * deletes the questions that the member asked the team.
-     */
-    private static final List<Policy> PERSON_OR_TEAM_POLICIES = List.of(
-            new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY),
-            new Policy("*", TEAM_POLICY, TEAM_POLICY),
-            new Policy("d", OWNER_POLICY, null));
+    /** The mentor's rows that only a person owns. */
+    private static final List<Policy> PERSON_POLICIES = List.of(new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY));
+
+    /** A person's rows answer to the bound account, and a board's to the bound workspace and board. */
+    private static final List<Policy> PERSON_OR_BOARD_POLICIES =
+            List.of(new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY), new Policy("*", BOARD_POLICY, BOARD_POLICY));
 
     /**
      * A sealed review's event, request and attempts may also be a work place's (ADR 0160, amendment of 2026-12-08):
-     * they answer to the bound workspace and work place, and no person's or team's binding shows them.
+     * they answer to the bound workspace and work place, and no person's or board's binding shows them.
      */
-    private static final List<Policy> PERSON_TEAM_OR_WORK_PLACE_POLICIES = List.of(
+    private static final List<Policy> PERSON_BOARD_OR_WORK_PLACE_POLICIES = List.of(
             new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY),
-            new Policy("*", TEAM_POLICY, TEAM_POLICY),
-            new Policy("*", WORK_PLACE_POLICY, WORK_PLACE_POLICY),
-            new Policy("d", OWNER_POLICY, null));
+            new Policy("*", BOARD_POLICY, BOARD_POLICY),
+            new Policy("*", WORK_PLACE_POLICY, WORK_PLACE_POLICY));
 
     private static final Set<String> WORK_PLACE_TABLES = Set.of("mentor_attempt", "mentor_event", "mentor_request");
+
+    private static final Set<String> PERSON_ONLY_TABLES = Set.of("mentor_effect", "mentor_source");
 
     @Autowired
     private EntityManagerFactory entities;
@@ -100,7 +98,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 }
                 switch (scope) {
                     case PERSON, PERSON_OR_AUDIENCE -> assertSecurity(table);
-                    case WORKSPACE -> assertWorkspaceSecurity(table, false);
+                    case WORKSPACE -> assertWorkspaceSecurity(table);
                     case INSTANCE_OR_WORKSPACE -> {
                         assertThat(table).isEqualTo("llm_budget");
                         assertPolicies(
@@ -110,7 +108,10 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                         new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)")));
                         assertInvokerViews(table);
                     }
-                    case TEAM -> assertWorkspaceSecurity(table, true);
+                    case BOARD -> {
+                        assertPolicies(table, List.of(new Policy("*", BOARD_OWNER, BOARD_OWNER)));
+                        assertInvokerViews(table);
+                    }
                     default -> throw new AssertionError("Declare the owner policy of " + table);
                 }
             }
@@ -121,20 +122,9 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                         Files.readAllLines(Path.of("src/test/resources/architecture/legacy-owner-policies.txt")));
     }
 
-    private void assertWorkspaceSecurity(String table, boolean team) {
-        List<Policy> expected;
-        if (table.equals("mentor_team_owner")) {
-            // The original policy puts both conditions in one AND. It has no second permissive policy.
-            expected = List.of(new Policy("*", TEAM_OWNER, TEAM_OWNER));
-        } else if (team) {
-            expected = List.of(
-                    new Policy("restrictive *", WORKSPACE_POLICY, WORKSPACE_POLICY),
-                    new Policy("*", TEAM_READER, TEAM_READER));
-        } else {
-            String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
-            expected = List.of(new Policy("*", policy, policy));
-        }
-        assertPolicies(table, expected);
+    private void assertWorkspaceSecurity(String table) {
+        String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
+        assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);
     }
 
@@ -148,53 +138,24 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                     CREATE POLICY workspace_owner ON public.workspace_policy_fixture TO hephaestus_app
                         USING (workspace_id = public.current_owner_workspace()) WITH CHECK (true)
                     """);
-            assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture", false))
+            assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("owner policy");
             owner.execute("""
                     ALTER POLICY workspace_owner ON public.workspace_policy_fixture
                         WITH CHECK (workspace_id = public.current_owner_workspace())
                     """);
-            assertWorkspaceSecurity("workspace_policy_fixture", false);
+            assertWorkspaceSecurity("workspace_policy_fixture");
             owner.execute("""
                     ALTER POLICY workspace_owner ON public.workspace_policy_fixture
                         USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
                         WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
                     """);
-            assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture", false))
+            assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("owner policy");
         } finally {
             owner.execute("DROP TABLE public.workspace_policy_fixture");
-        }
-    }
-
-    @Test
-    void shouldRequireBothWorkspaceAndReaderForAnAudience() {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.execute(
-                "CREATE TABLE public.audience_policy_fixture (workspace_id bigint NOT NULL, team_id uuid NOT NULL)");
-        try {
-            owner.execute("""
-                    ALTER TABLE public.audience_policy_fixture ENABLE ROW LEVEL SECURITY;
-                    CREATE POLICY reader ON public.audience_policy_fixture TO hephaestus_app
-                        USING (team_id = public.current_owner_team()) WITH CHECK (team_id = public.current_owner_team());
-                    CREATE POLICY workspace ON public.audience_policy_fixture TO hephaestus_app
-                        USING (workspace_id = public.current_owner_workspace())
-                        WITH CHECK (workspace_id = public.current_owner_workspace())
-                    """);
-            assertThatThrownBy(() -> assertWorkspaceSecurity("audience_policy_fixture", true))
-                    .isInstanceOf(AssertionError.class)
-                    .hasMessageContaining("owner policy");
-            owner.execute("""
-                    DROP POLICY workspace ON public.audience_policy_fixture;
-                    CREATE POLICY workspace ON public.audience_policy_fixture AS RESTRICTIVE TO hephaestus_app
-                        USING (workspace_id = public.current_owner_workspace())
-                        WITH CHECK (workspace_id = public.current_owner_workspace())
-                    """);
-            assertWorkspaceSecurity("audience_policy_fixture", true);
-        } finally {
-            owner.execute("DROP TABLE public.audience_policy_fixture");
         }
     }
 
@@ -261,8 +222,12 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
 
     private void assertSecurity(String table) {
         var expected = WORK_PLACE_TABLES.contains(table)
-                ? PERSON_TEAM_OR_WORK_PLACE_POLICIES
-                : TableScope.PERSON_OR_AUDIENCE.tables().contains(table) ? PERSON_OR_TEAM_POLICIES : ACCOUNT_POLICIES;
+                ? PERSON_BOARD_OR_WORK_PLACE_POLICIES
+                : PERSON_ONLY_TABLES.contains(table)
+                        ? PERSON_POLICIES
+                        : TableScope.PERSON_OR_AUDIENCE.tables().contains(table)
+                                ? PERSON_OR_BOARD_POLICIES
+                                : ACCOUNT_POLICIES;
         assertPolicies(table, expected);
         assertThat(jdbc.queryForObject("""
             SELECT EXISTS (

@@ -217,7 +217,7 @@ class RunModelCallsAdapter implements RunModelCalls {
 
     /**
      * What a refused call answers. A refusal that a later claim would meet again ends the attempt now, with the rule
-     * that refused it: the budget's measured spend, the person's AI choice, the team AI rule, the attempt's work or its
+     * that refused it: the budget's measured spend, the person's AI choice, the board review switch, the attempt's work or its
      * lease, or a client error. A refusal that can pass leaves the attempt to a later claim: the gateway's capacity, the
      * budget that the workspace's open calls hold, a timeout, a rate limit, or a server error, the provider's
      * included.

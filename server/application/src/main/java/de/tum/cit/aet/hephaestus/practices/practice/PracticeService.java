@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.DraftErasure;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeDeletion;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
@@ -54,7 +53,6 @@ public class PracticeService {
     private final WorkspaceReviewDefaultsProvider defaults;
     private final AuditLog audit;
     private final JsonMapper mapper;
-    private final ObjectProvider<PracticeDeletion> deletion;
     private final Clock clock;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
@@ -350,7 +348,6 @@ public class PracticeService {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         tags.checkPractice(ctx.id(), practice, expected);
-        deletion.getObject().beforePracticeDeletion(ctx.id(), practice.getId());
         audit.record(ConfigAuditEntry.deleted(
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),

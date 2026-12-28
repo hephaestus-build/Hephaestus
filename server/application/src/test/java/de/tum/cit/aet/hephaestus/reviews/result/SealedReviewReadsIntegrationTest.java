@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
@@ -18,6 +19,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -40,10 +43,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Which sealed rows the team mentor reads for a team review (RV3 § 5.2, RT0). A team review is written with SQL as a
- * copy of a personal one, as in {@code TeamResultStorageIntegrationTest}. The database already refuses a link to a
- * result with a person, a scan or a trial, so those states cannot be seeded; the reader's own predicates for them are a
- * second guard.
+ * Which sealed rows the mentor reads for a board review and for a person's review. A board review is written with SQL as
+ * a copy of a personal one. The reader's own predicates for states that no review reaches are a second guard.
  */
 class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
@@ -71,14 +72,18 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MembershipService memberships;
 
-    /** The personal result that each team review's rows are copied from. */
+    @Autowired
+    private BoardStorageData boards;
+
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    /** The personal result that each board review's rows are copied from. */
     private final Map<UUID, Result> bases = new HashMap<>();
 
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
     private long student;
-    private UUID team;
-    private long teamItem;
+    private long board;
     private UUID version;
     private long item;
 
@@ -88,21 +93,18 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario();
         course = scenario.workspace();
         student = account();
-        team = team(student);
-        teamItem = teamItem(team);
-        version = version(teamItem, student);
-        item = item(teamItem);
+        board = BoardRows.board(id(course));
+        item = boards.item(course, board);
+        version = version();
     }
 
     @Test
-    void shouldReturnTheResultsAndProblemsOfTheTeamsReview() {
-        UUID review = review("TEAM");
+    void shouldReturnTheResultsAndProblemsOfTheBoardReview() {
+        UUID review = review("BOARD");
         UUID notMet = result(review, null, true);
-        link(notMet);
 
-        assertThat(reads.forTeam(id(course), team, review)).singleElement().satisfies(row -> {
+        assertThat(reads.forBoard(id(course), board, review)).singleElement().satisfies(row -> {
             assertThat(row.result().id()).isEqualTo(notMet);
-            assertThat(row.teamItemId()).isEqualTo(teamItem);
             assertThat(row.versionId()).isEqualTo(version);
             assertThat(row.recordedAt()).isEqualTo(recordedAt(notMet));
             assertThat(row.problemIdentities()).containsExactly(entry(problemOf(notMet), "key:route-fallback"));
@@ -112,78 +114,67 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    /** TEAM-PROOF A4: a decision's version that ended, or that is no version of the item, is not available. */
+    /** A version that was deleted, or that is no version of the board, is not available. */
     @Test
-    void shouldNameTheVersionsOfTheItemThatAreNoLongerAvailable() {
-        UUID withdrawn = version(teamItem, student);
-        jdbc.update(
-                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ? AND workspace_id = ?",
-                withdrawn,
-                id(course));
+    void shouldNameTheVersionsOfTheBoardThatAreNoLongerAvailable() {
+        UUID deleted = version();
+        delete(deleted);
         UUID unknown = UUID.randomUUID();
 
-        assertThat(reads.endedVersions(id(course), teamItem, List.of(version, withdrawn, unknown)))
-                .containsExactlyInAnyOrder(withdrawn, unknown);
+        assertThat(reads.endedVersions(id(course), board, List.of(version, deleted, unknown)))
+                .containsExactlyInAnyOrder(deleted, unknown);
     }
 
     @Test
-    void shouldReturnNothingForAnotherTeamWorkspaceOrReview() {
-        UUID review = review("TEAM");
-        link(result(review, null, false));
-        UUID classmatesTeam = team(account());
+    void shouldReturnNothingForAnotherBoardWorkspaceOrReview() {
+        UUID review = review("BOARD");
+        result(review, null, false);
+        long another = BoardRows.board(id(course));
+        boards.item(course, another);
 
-        assertThat(reads.forTeam(id(course), classmatesTeam, review)).isEmpty();
-        assertThat(reads.forTeam(id(data.scenario().workspace()), team, review)).isEmpty();
-        assertThat(reads.forTeam(id(course), team, review("TEAM"))).isEmpty();
+        assertThat(reads.forBoard(id(course), another, review)).isEmpty();
+        assertThat(reads.forBoard(id(data.scenario().workspace()), board, review))
+                .isEmpty();
+        assertThat(reads.forBoard(id(course), board, review("BOARD"))).isEmpty();
     }
 
     @Test
-    void shouldNeverReturnAPersonsResultOnTheTeamsReview() {
-        UUID review = review("TEAM");
-        UUID teams = result(review, null, false);
-        link(teams);
+    void shouldNeverReturnAPersonsResultOnTheBoardReview() {
+        UUID review = review("BOARD");
+        UUID boardsOwn = result(review, null, false);
         UUID persons = result(review, student, false);
 
-        assertThat(reads.forTeam(id(course), team, review))
+        assertThat(reads.forBoard(id(course), board, review))
                 .extracting(row -> row.result().id())
-                .containsExactly(teams)
+                .containsExactly(boardsOwn)
                 .doesNotContain(persons);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"LEGACY", "MENTOR", "WORK_PLACE", "OBSERVATIONS"})
-    void shouldReturnNothingWhenTheTeamMentorDoesNotProduceTheReview(String producer) {
+    void shouldReturnNothingWhenTheBoardProducerDoesNotTakeTheReview(String producer) {
         UUID review = review(producer);
-        link(result(review, null, false));
+        result(review, null, false);
 
-        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
+        assertThat(reads.forBoard(id(course), board, review)).isEmpty();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"WITHDRAWN", "EXPIRED", "ERASED"})
-    void shouldReturnNothingWhenTheVersionEnded(String state) {
-        UUID review = review("TEAM");
-        link(result(review, null, false));
+    @Test
+    void shouldReturnNothingWhenTheVersionWasDeleted() {
+        UUID review = review("BOARD");
+        result(review, null, false);
 
-        jdbc.update(
-                "UPDATE team_item_version SET state = ?, title = NULL,"
-                        + " submitted_by = CASE WHEN ? = 'ERASED' THEN NULL ELSE submitted_by END"
-                        + " WHERE id = ? AND workspace_id = ?",
-                state,
-                state,
-                version,
-                id(course));
+        delete(version);
 
-        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
+        assertThat(reads.forBoard(id(course), board, review)).isEmpty();
     }
 
     /** #5223: an erasure that froze a result deletes it later; until then, and while it waits to resume, none reads. */
     @ParameterizedTest
     @ValueSource(strings = {"ERASING", "FAILED"})
     void shouldReturnNothingWhileAnActiveErasureFrozeOneOfTheResults(String state) {
-        UUID review = review("TEAM");
+        UUID review = review("BOARD");
         UUID frozen = result(review, null, true);
-        link(frozen);
         UUID request = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
@@ -193,10 +184,10 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
                         + "\"}}]}}");
 
-        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
+        assertThat(reads.forBoard(id(course), board, review)).isEmpty();
 
         jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
-        assertThat(reads.forTeam(id(course), team, review))
+        assertThat(reads.forBoard(id(course), board, review))
                 .as("the same review once no erasure holds the result")
                 .singleElement()
                 .extracting(row -> row.result().id())
@@ -205,18 +196,17 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWithholdSealedProofWhileTheSubmitterIsRestricted() {
-        UUID review = review("TEAM");
+        UUID review = review("BOARD");
         UUID observation = result(review, null, true);
-        link(observation);
-        assertThat(reads.forTeam(id(course), team, review))
+        assertThat(reads.forBoard(id(course), board, review))
                 .extracting(row -> row.result().id())
                 .containsExactly(observation);
 
         UUID restriction = restrict(student);
-        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
+        assertThat(reads.forBoard(id(course), board, review)).isEmpty();
 
         jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
-        assertThat(reads.forTeam(id(course), team, review)).singleElement().satisfies(row -> {
+        assertThat(reads.forBoard(id(course), board, review)).singleElement().satisfies(row -> {
             assertThat(row.result().id()).isEqualTo(observation);
             assertThat(row.result().problems())
                     .extracting(AdmittedProblemSnapshot::id)
@@ -226,48 +216,24 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnNothingWhenTheVersionIsPastItsExpiryDate() {
-        UUID review = review("TEAM");
-        link(result(review, null, false));
+        UUID review = review("BOARD");
+        result(review, null, false);
 
-        jdbc.update(
-                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ? AND workspace_id = ?",
-                version,
-                id(course));
+        boards.expire(version);
 
-        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
+        assertThat(reads.forBoard(id(course), board, review)).isEmpty();
     }
 
     @Test
-    void shouldReturnNothingWhenTheItemIsRemoved() {
-        UUID review = review("TEAM");
-        link(result(review, null, false));
-
-        jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ? AND workspace_id = ?", teamItem, id(course));
-
-        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
-    }
-
-    @Test
-    void shouldReturnNothingWhenTheTeamIsRemoved() {
-        UUID review = review("TEAM");
-        link(result(review, null, false));
-
-        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", team, id(course));
-
-        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
-    }
-
-    @Test
-    void shouldReadThePreviousTeamReviewOfTheItem() {
+    void shouldReadThePreviousReviewOfTheBoard() {
         Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("TEAM", version, first);
+        UUID previous = review("BOARD", version, first);
         UUID previousResult = result(previous, null, true);
-        link(previousResult);
-        UUID next = version(teamItem, student);
-        UUID current = review("TEAM", next, first.plus(1, ChronoUnit.HOURS));
-        link(result(current, null, false));
+        UUID next = version();
+        UUID current = review("BOARD", next, first.plus(1, ChronoUnit.HOURS));
+        result(current, null, false);
 
-        assertThat(reads.previousForTeam(id(course), team, current)).hasValueSatisfying(read -> {
+        assertThat(reads.previousForBoard(id(course), board, current)).hasValueSatisfying(read -> {
             assertThat(read.reviewId()).isEqualTo(previous);
             assertThat(read.sealedAt()).isEqualTo(first);
             assertThat(read.results()).singleElement().satisfies(row -> {
@@ -275,67 +241,66 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 assertThat(row.versionId()).isEqualTo(version);
             });
         });
-        assertThat(reads.previousForTeam(id(course), team, previous))
+        assertThat(reads.previousForBoard(id(course), board, previous))
                 .as("the first review has none before it")
                 .isEmpty();
     }
 
-    /** The previous review is read as {@code forTeam} reads it, so a restriction withholds it too. */
+    /** The previous review is read as {@code forBoard} reads it, so a restriction withholds it too. */
     @Test
     void shouldReadNoPreviousReviewWhileTheSubmitterIsRestricted() {
         Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("TEAM", version, first);
-        link(result(previous, null, true));
-        UUID current = review("TEAM", version(teamItem, student), first.plus(1, ChronoUnit.HOURS));
-        link(result(current, null, false));
-        assertThat(reads.previousForTeam(id(course), team, current)).isPresent();
+        UUID previous = review("BOARD", version, first);
+        result(previous, null, true);
+        UUID current = review("BOARD", version(), first.plus(1, ChronoUnit.HOURS));
+        result(current, null, false);
+        assertThat(reads.previousForBoard(id(course), board, current)).isPresent();
 
         UUID restriction = restrict(student);
-        assertThat(reads.previousForTeam(id(course), team, current)).isEmpty();
+        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
 
         jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
-        assertThat(reads.previousForTeam(id(course), team, current))
+        assertThat(reads.previousForBoard(id(course), board, current))
                 .hasValueSatisfying(read -> assertThat(read.reviewId()).isEqualTo(previous));
     }
 
     @Test
     void shouldReadNoOlderReviewWhenThePreviousOneReadsNothing() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        link(result(review("TEAM", version, first), null, false));
-        UUID middle = version(teamItem, student);
-        link(result(review("TEAM", middle, first.plus(1, ChronoUnit.HOURS)), null, false));
-        UUID current = review("TEAM", version(teamItem, student), first.plus(2, ChronoUnit.HOURS));
-        jdbc.update(
-                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ? AND workspace_id = ?",
-                middle,
-                id(course));
+        result(review("BOARD", version, first), null, false);
+        UUID middle = version();
+        result(review("BOARD", middle, first.plus(1, ChronoUnit.HOURS)), null, false);
+        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
+        delete(middle);
 
-        assertThat(reads.previousForTeam(id(course), team, current)).isEmpty();
+        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
     }
 
-    /** V66: only a review that the team mentor produced counts; one of another producer in between is skipped. */
+    /** V66: only a review that the board producer took counts; one of another producer in between is skipped. */
     @Test
     void shouldSkipAReviewOfAnotherProducerBetween() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("TEAM", version, first);
-        link(result(previous, null, false));
-        UUID between = version(teamItem, student);
-        link(result(review("OBSERVATIONS", between, first.plus(1, ChronoUnit.HOURS)), null, false));
-        UUID current = review("TEAM", version(teamItem, student), first.plus(2, ChronoUnit.HOURS));
+        UUID previous = review("BOARD", version, first);
+        result(previous, null, false);
+        UUID between = version();
+        result(review("OBSERVATIONS", between, first.plus(1, ChronoUnit.HOURS)), null, false);
+        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
 
-        assertThat(reads.previousForTeam(id(course), team, current))
-                .map(SealedReviewReads.PreviousTeamReview::reviewId)
+        assertThat(reads.previousForBoard(id(course), board, current))
+                .map(SealedReviewReads.PreviousBoardReview::reviewId)
                 .hasValue(previous);
     }
 
     @Test
-    void shouldReadNoPreviousReviewOfAnotherTeam() {
+    void shouldReadNoPreviousReviewOfAnotherBoard() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        link(result(review("TEAM", version, first), null, false));
-        UUID current = review("TEAM", version(teamItem, student), first.plus(2, ChronoUnit.HOURS));
+        result(review("BOARD", version, first), null, false);
+        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
 
-        assertThat(reads.previousForTeam(id(course), team(account()), current)).isEmpty();
-        assertThat(reads.previousForTeam(id(data.scenario().workspace()), team, current))
+        long another = BoardRows.board(id(course));
+        boards.item(course, another);
+        assertThat(reads.previousForBoard(id(course), another, current)).isEmpty();
+        assertThat(reads.previousForBoard(id(data.scenario().workspace()), board, current))
                 .isEmpty();
     }
 
@@ -343,10 +308,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadNoPreviousReviewWhileAnErasureFrozeOneOfItsResults() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("TEAM", version, first);
+        UUID previous = review("BOARD", version, first);
         UUID frozen = result(previous, null, true);
-        link(frozen);
-        UUID current = review("TEAM", version(teamItem, student), first.plus(2, ChronoUnit.HOURS));
+        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
         jdbc.update(
                 "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
                         + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
@@ -355,7 +319,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
                         + "\"}}]}}");
 
-        assertThat(reads.previousForTeam(id(course), team, current)).isEmpty();
+        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
     }
 
     @Test
@@ -401,7 +365,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.onlyAbout(id(course), owned.getReviewId(), owner())).isFalse();
     }
 
-    /** Canary: a result of the same review that names no person, such as a team's, never reaches the owner. */
+    /** Canary: a result of the same review that names no person, such as a board's, never reaches the owner. */
     @Test
     void shouldNeverReturnAResultThatNamesNoPerson() {
         Result owned = owned(ResultOutcome.MET, "MENTOR");
@@ -419,9 +383,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.onlyAbout(id(course), owned.getReviewId(), owner())).isFalse();
     }
 
-    /** Canary: a person's result on a team review stays the team's content, so the person's page never reads it. */
+    /** Canary: a person's result on a board review stays the board's content, so the person's page never reads it. */
     @Test
-    void shouldReturnNothingToTheOwnerFromATeamReview() {
+    void shouldReturnNothingToTheOwnerFromABoardReview() {
         UUID review = review("MENTOR");
         result(review, owner(), false);
 
@@ -516,30 +480,22 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(scenario.account().getId());
     }
 
-    /** A team review of the version, copied from the scenario's personal review, with this producer. */
+    /** A board review of the version, copied from the scenario's personal review, with this producer. */
     private UUID review(String producer) {
         return review(producer, version, Instant.now());
     }
 
-    /** A team review of {@code reviewed} by {@code producer} that sealed at {@code sealedAt}. */
+    /** A board review of {@code reviewed} by {@code producer} that sealed at {@code sealedAt}. */
     private UUID review(String producer, UUID reviewed, Instant sealedAt) {
         Result base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, reviewed.toString());
         UUID review = UUID.randomUUID();
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
-                  'audience', 'TEAM', 'audience_team_id', ?::text, 'version_kind', 'SUBMITTED_VERSION',
+                  'item_kind', 'design.board', 'audience', 'BOARD', 'version_kind', 'SUBMITTED_VERSION',
                   'feedback_producer', ?::text, 'sealed_at', ?::timestamptz))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """,
-                review.toString(),
-                item,
-                team.toString(),
-                producer,
-                Timestamp.from(sealedAt),
-                base.getReviewId(),
-                id(course));
+                """, review.toString(), item, producer, Timestamp.from(sealedAt), base.getReviewId(), id(course));
         jdbc.update("""
                 INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                   || jsonb_build_object('review_id', ?::text))).*
@@ -547,7 +503,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 """, review.toString(), base.getReviewId(), id(course));
         jdbc.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'state', 'LISTED',
+                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'item_kind', 'design.board', 'state', 'LISTED',
                     'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
                 """, review.toString(), item, base.getReviewId(), id(course));
@@ -561,7 +517,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A copy of the review's base result on the team item, ended so that several copies are never current at once. With
+     * A copy of the review's base result on the board item, ended so that several copies are never current at once. With
      * {@code withProblem}, the copy is {@code NOT_MET} with one problem, written in one statement because the database
      * checks the problem count at the end of the statement. A review holds one result of a practice for each person,
      * so a second copy on one review names a person.
@@ -571,7 +527,8 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID result = UUID.randomUUID();
         String copy = """
                 INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
-                  'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'person_account_id', ?::bigint,
+                  'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'item_kind', 'design.board',
+                  'person_account_id', ?::bigint,
                   'outcome', ?::text, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED',
                   'evidence', CASE WHEN ?::text = 'DOES_NOT_APPLY' THEN r.evidence
                     ELSE r.evidence - 'inapplicability' END))).*
@@ -620,11 +577,6 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM problem WHERE result_id = ? AND workspace_id = ?", UUID.class, result, id(course)));
     }
 
-    private void link(UUID result) {
-        jdbc.update(
-                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, team, id(course));
-    }
-
     private static long id(Workspace workspace) {
         return Objects.requireNonNull(workspace.getId());
     }
@@ -636,55 +588,12 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private UUID team(long... accountIds) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
-                id,
-                id(course));
-        for (long account : accountIds) {
-            jdbc.update(
-                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                    id(course),
-                    id,
-                    account);
-        }
-        return id;
+    private UUID version() {
+        return boards.version(course, board, student);
     }
 
-    private long teamItem(UUID teamId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
-                        + " RETURNING id",
-                Long.class,
-                id(course),
-                teamId));
-    }
-
-    /** The Practice Review item of a team item: its kind and the team item's id as its source (#5464). */
-    private long item(long sourceId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
-                Long.class,
-                id(course),
-                sourceId));
-    }
-
-    private UUID version(long teamItemId, long account) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, (SELECT count(*) + 1 FROM"
-                        + " team_item_version WHERE item_id = ? AND workspace_id = ?), ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
-                id,
-                id(course),
-                teamItemId,
-                teamItemId,
-                id(course),
-                account);
-        return id;
+    private void delete(UUID version) {
+        owner.update("DELETE FROM captured_version WHERE id = ?", version);
     }
 
     /** Restricts the account's GitHub identity, as an erasure request does. Deleting the returned row lifts it. */

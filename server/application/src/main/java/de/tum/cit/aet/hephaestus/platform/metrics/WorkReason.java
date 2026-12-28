@@ -44,7 +44,6 @@ public enum WorkReason {
     TEMPORARY(Conclusion.FAILED),
     NOT_ADMITTED(Conclusion.WITHHELD),
     OWNER_UNAVAILABLE(Conclusion.WITHHELD),
-    TEAM_UNAVAILABLE(Conclusion.WITHHELD),
     DIGEST_CONFLICT(Conclusion.FAILED),
     REVIEWED(Conclusion.DONE),
     LIMIT_REACHED(Conclusion.WITHHELD),
@@ -70,9 +69,7 @@ public enum WorkReason {
     AUTHOR_NOT_MEMBER(Conclusion.WITHHELD),
     OWNER_REFUSED(Conclusion.WITHHELD),
     MEMBER_UNAVAILABLE(Conclusion.WITHHELD),
-    TEAM_GONE(Conclusion.CANCELLED),
-    TEAM_NOT_ADMITTED(Conclusion.WITHHELD),
-    FEATURE_OFF(Conclusion.WITHHELD),
+    BOARD_GONE(Conclusion.CANCELLED),
 
     // Reviews and scripts
     DRAIN_GRACEFUL(Conclusion.CANCELLED),
@@ -86,7 +83,7 @@ public enum WorkReason {
     CONTRACT_CHANGED(Conclusion.CANCELLED),
     NO_SANDBOX_ROOM(Conclusion.FAILED),
     REPLACED(Conclusion.CANCELLED),
-    TEAM_AI_NOT_PERMITTED(Conclusion.WITHHELD),
+    BOARD_REVIEWS_OFF(Conclusion.WITHHELD),
     PRACTICES_DISABLED(Conclusion.WITHHELD),
     PERSON_ATTRIBUTION_UNKNOWN(Conclusion.WITHHELD),
     STALE_ROLLOUT_REVISION(Conclusion.CANCELLED),
@@ -218,10 +215,9 @@ public enum WorkReason {
     MET_ON_INCOMPLETE_CAPTURE(Conclusion.FAILED),
     PROBLEM_UNCONFIRMED(Conclusion.FAILED),
 
-    // Team feedback
-    TEAM_MENTORING_OFF(Conclusion.WITHHELD),
+    // Board feedback
     NOT_REQUESTED(Conclusion.WITHHELD),
-    NO_CURRENT_TEAM(Conclusion.WITHHELD);
+    NO_CURRENT_BOARD(Conclusion.WITHHELD);
 
     public enum Conclusion {
         DONE,

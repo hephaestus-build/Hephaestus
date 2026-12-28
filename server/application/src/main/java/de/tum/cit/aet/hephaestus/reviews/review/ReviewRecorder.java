@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
@@ -43,26 +42,16 @@ class ReviewRecorder {
     private final ReviewSourceReads sourceReads;
     private final FeedbackSending sending;
 
-    private final ProjectTeamMembership teams;
-
     UUID record(
             ReviewRequest request,
             ReviewWorkspace workspace,
             ItemSnapshot pinned,
             ReviewPlanner.Plan plan,
             ReviewSourceReads.UnlockedRead unlocked) {
-        // The request holds the workspace for update. Removing a team needs a share lock on the same row.
-        var team = request.audienceTeamId();
-        if (team != null && !teams.isStandingTeam(request.workspaceId(), team))
-            throw new IllegalStateException("The team is not available in this workspace.");
-        // A team's item is reviewed only for its team, through a setup that names it (ADR 0167 decision 1): without
-        // an audience it would be recorded as a person's review.
-        if (pinned.item().kind().isTeamWork() && request.audience() != ReviewAudience.TEAM)
-            throw new IllegalStateException("A review of a team's item needs the team as its audience.");
-        // Captured work belongs to one member: only that member's own private review reads it.
-        if (pinned.item().kind().isCapturedWork()
-                && (request.audience() != ReviewAudience.PERSONAL || request.requestedById() == null))
-            throw new IllegalStateException("A review of a member's captured work needs that member as its reader.");
+        // A review of a board is for who opens that board, and it reads the version that its requester sent.
+        if (pinned.item().kind().isCapturedWork() != (request.audience() == ReviewAudience.BOARD)
+                || (request.audience() == ReviewAudience.BOARD && request.requestedById() == null))
+            throw new IllegalStateException("A review of a board needs the board as its audience and a requester.");
         var now = clock.instant();
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();
@@ -80,15 +69,12 @@ class ReviewRecorder {
                 .itemVersion(pinned.version().value())
                 .baseVersion(pinned.version().baseVersion())
                 .origin(request.origin())
-                .setupId(request.setupId())
-                .lineageSetupId(request.setupId())
-                // Submitted work is reviewed at a version that a person sent, which every reader of it keys on.
+                // A board is reviewed at a version that a person sent, which every reader of it keys on.
                 .versionKind(
-                        pinned.item().kind().isSubmittedWork()
+                        pinned.item().kind().isCapturedWork()
                                 ? ReviewVersionKind.SUBMITTED_VERSION
                                 : ReviewVersionKind.of(request.kind()))
-                .audience(request.audience() != null ? request.audience() : NoSetupAudience.of(request.kind()))
-                .audienceTeamId(request.audienceTeamId())
+                .audience(request.audience() != null ? request.audience() : DefaultAudience.of(request.kind()))
                 .eventId(request.eventId())
                 .batchId(request.batchId())
                 .requestedById(request.requestedById())

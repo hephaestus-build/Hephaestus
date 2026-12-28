@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
@@ -80,7 +79,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -1289,24 +1287,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         race.other().getId());
         assertThat(repairs.statusWithRepeats(workspace.getId(), reviewId).repeats())
                 .isEmpty();
-    }
-
-    @Test
-    void shouldFlagNoNoteOfATeamReviewInAReadback() {
-        UUID earlierReview = reviewId;
-        var race = race(AT.plusSeconds(120));
-        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
-        var laterNote = postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
-        readBack(later, laterNote);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
-        rows.readBy(earlierReview, rows.team(workspace.getId(), developerId));
-        assertThat(feedback.findShownIds(workspace.getId(), List.of(race.other().getFeedbackId())))
-                .as("control: today's readers call the other piece unknown")
-                .isEmpty();
-
-        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
-
-        assertThat(status.repeats()).isEmpty();
     }
 
     /**

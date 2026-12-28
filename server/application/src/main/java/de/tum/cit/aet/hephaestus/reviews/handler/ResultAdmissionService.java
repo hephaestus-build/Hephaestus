@@ -171,23 +171,23 @@ public class ResultAdmissionService {
 
     /**
      * The locked attempt of a write, whether the submitted version that its review reads has ended, and what a seal
-     * holds for its team.
+     * holds for its board.
      */
-    record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
+    record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.BoardHold board) {}
 
     /**
-     * The first step of every transaction that stores results: the copy fence, then a seal's team, then the submitted
+     * The first step of every transaction that stores results: the copy fence, then a seal's board, then the submitted
      * version, then the attempt. The version is held first, so no read or write of the attempt happens before it is
-     * known to stand. A team's members are held before the version, as a removal and a leave lock them.
+     * known to stand. The board is held before its version, as an expiry locks them.
      */
     Opened open(AdmissionIdentity identity, boolean seals) {
         receipts.holdCopyAdmission();
         var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
-        var team = seals
-                ? staging.holdTeam(identity.workspaceId(), call.reviewId())
-                : FeedbackProducerSelection.TeamHold.NONE;
+        var board = seals
+                ? staging.holdBoard(identity.workspaceId(), call.reviewId())
+                : FeedbackProducerSelection.BoardHold.NONE;
         boolean ended = writeGuard.holdsEndedVersion(identity.workspaceId(), call.reviewId());
-        return new Opened(ownedJob(identity), ended, team);
+        return new Opened(ownedJob(identity), ended, board);
     }
 
     private Sealed seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
@@ -205,7 +205,7 @@ public class ResultAdmissionService {
                             .asBoolean(false));
         }
         if (open.ended()) {
-            staging.sealEnded(identity, owned, digest, open.team());
+            staging.sealEnded(identity, owned, digest, open.board());
             jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
             logWithheld(owned);
             return new Sealed(owned, false);
@@ -223,7 +223,6 @@ public class ResultAdmissionService {
         if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
         ownedJob(identity);
         var receipt = staging.sealResults(owned, staged);
-        staging.linkTeamResults(owned, receipt, open.team());
         var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
         retained.set("admission", mapper.valueToTree(receipt));
         var nonResults = new LinkedHashMap<String, JsonNode>();
@@ -267,7 +266,7 @@ public class ResultAdmissionService {
         owned.setCapture(retained);
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
-        staging.finishSeal(identity, owned, digest, staged, open.team());
+        staging.finishSeal(identity, owned, digest, staged, open.board());
         // The results are final, and what composition reads is stored above, in this transaction.
         jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
         logWithheld(owned);

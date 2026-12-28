@@ -22,9 +22,9 @@ import org.junit.jupiter.api.Test;
 
 class ResultAdmissionPolicyTest extends BaseUnitTest {
 
-    /** #5527 row 7: the team AI rule names a review that no model may read before every other reason. */
+    /** #5527 row 7: the board switch names a review that no model may read before every other reason. */
     @Test
-    void shouldWithholdEveryMemberOfRefusedTeamWorkWithTheTeamReasonBeforeAnyOther() {
+    void shouldWithholdEveryMemberOfRefusedBoardWorkWithTheBoardReasonBeforeAnyOther() {
         var assessment = new ResultAdmissionPolicy.Assessment(
                 true,
                 new HistoryCustody(false, false, List.of(), List.of(), List.of()),
@@ -32,8 +32,8 @@ class ResultAdmissionPolicyTest extends BaseUnitTest {
                 ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,
                 new PracticeReviewCoverageService.Admission(Set.of(), WorkspaceReviewScope.ALL));
 
-        assertThat(assessment.reason(5L)).isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
-        assertThat(assessment.reason(null)).isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
+        assertThat(assessment.reason(5L)).isEqualTo(ReviewStopReason.BOARD_REVIEWS_OFF.name());
+        assertThat(assessment.reason(null)).isEqualTo(ReviewStopReason.BOARD_REVIEWS_OFF.name());
     }
 
     @Test
@@ -56,7 +56,7 @@ class ResultAdmissionPolicyTest extends BaseUnitTest {
 
     /** #5527 row 12: a rule that cannot be read is no answer: the assessment throws before it reads anything else. */
     @Test
-    void shouldThrowWhenTheTeamAiRuleCannotBeRead() {
+    void shouldThrowWhenTheBoardSwitchCannotBeRead() {
         var workspaces = mock(WorkspaceQueries.class);
         var custody = mock(HistoryCustodyQuery.class);
         var policy =

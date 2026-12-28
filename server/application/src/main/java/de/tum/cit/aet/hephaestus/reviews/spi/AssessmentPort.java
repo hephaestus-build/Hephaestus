@@ -25,17 +25,6 @@ public interface AssessmentPort {
 
     Optional<Observation> observationOfProblem(long workspaceId, long accountId, UUID problemId);
 
-    /**
-     * Returns observations that the team review recorded on the submitted version, keyed by result id.
-     * The content audience guard must admit the account for each observation (ADR 0165, ADR 0167 decision 3).
-     * The version must be available, the item and team must stand, and no active erasure may have frozen the observation.
-     * The submitters of the item must not be restricted, and the item's kind must have an attribution owner.
-     * The caller applies any narrower audience rule, and checks attribution again after the load and before rendering.
-     * The response gives no reason for an absent observation.
-     */
-    Map<UUID, TeamObservation> teamObservations(
-            long workspaceId, long accountId, UUID teamId, long teamItemId, UUID versionId, Collection<UUID> resultIds);
-
     /** The existing practice profile projection from observations permitted for conversational use. */
     List<Standing> standings(long workspaceId, long accountId);
 
@@ -133,22 +122,6 @@ public interface AssessmentPort {
         @Override
         public @Nullable JsonNode criteria() {
             return criteria == null ? null : criteria.deepCopy();
-        }
-    }
-
-    /** An observation of a team review, about the team's work. It names no person. */
-    record TeamObservation(
-            UUID resultId,
-            String practiceSlug,
-            @Nullable String practiceName,
-            ResultOutcome outcome,
-            @Nullable String summary,
-            @Nullable String explanation,
-            @Nullable String notRead,
-            Instant recordedAt,
-            List<Problem> problems) {
-        public TeamObservation {
-            problems = List.copyOf(problems);
         }
     }
 

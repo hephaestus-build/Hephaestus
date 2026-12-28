@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings.Standing;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.ServingFacts;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
@@ -101,7 +102,7 @@ class MembersAdapter implements Members {
                             case PURGED -> SpaceState.GONE;
                         },
                         facts.practicesOn(),
-                        facts.teamMentorOn()))
+                        facts.boardReviewsOn()))
                 .orElseGet(() -> new Space(WorkspaceKind.TEAM, SpaceState.GONE, false, false));
     }
 
@@ -109,7 +110,7 @@ class MembersAdapter implements Members {
         return switch (work.audience()) {
             case Nobody _ -> new ServingRequest.Nobody();
             case People(var ids) -> new ServingRequest.People(people(work.workspaceId(), ids, standings));
-            case Team _ -> new ServingRequest.Team();
+            case Board _ -> new ServingRequest.Board();
         };
     }
 
@@ -133,7 +134,7 @@ class MembersAdapter implements Members {
 
     private static Set<Long> accountIds(Work work) {
         return switch (work.audience()) {
-            case Nobody _, Team _ -> Set.of();
+            case Nobody _, Board _ -> Set.of();
             case People(var ids) -> ids;
         };
     }

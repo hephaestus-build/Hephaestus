@@ -58,11 +58,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Workspace practices", path: "/w/e2e/practices-across-the-workspace" },
 	{ name: "Teams", path: "/w/e2e/teams" },
 	{
-		name: "Project reviews",
-		path: "/w/e2e/team-projects/e2e0c0a0-0000-4000-8000-000000000010/reviews",
-	},
-	{ name: "Join a team project", path: "/join/e2e#e2e-fixture-join-link-not-a-secret-00000000" },
-	{
 		name: "Connect an editor",
 		path: pairingPath,
 	},
@@ -75,7 +70,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
 	{ name: "Members", path: "/w/e2e/admin/members" },
 	{ name: "Teams admin", path: "/w/e2e/admin/teams" },
-	{ name: "Team projects", path: "/w/e2e/admin/team-projects" },
 	{ name: "Practices", path: "/w/e2e/admin/practices" },
 	{ name: "Catalog updates", path: "/w/e2e/admin/practices/releases" },
 	{ name: "Review settings", path: "/w/e2e/admin/practices/review" },

@@ -47,17 +47,6 @@ public class ReviewEventsController {
         return open(Route.STAFF, workspace, reviewId, null, after, lastEventId, response);
     }
 
-    @GetMapping(path = "/reviews/{reviewId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
-    public SseEmitter teamReviewEvents(
-            WorkspaceContext workspace,
-            @PathVariable UUID reviewId,
-            @RequestParam(required = false) @Nullable String after,
-            @RequestHeader(name = LAST_EVENT_ID, required = false) @Nullable String lastEventId,
-            HttpServletResponse response) {
-        return open(Route.TEAM, workspace, reviewId, null, after, lastEventId, response);
-    }
-
     @GetMapping(path = "/practices/items/{itemId}/own-trace/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @PreAuthorize("@workspaceSecure.isMember()")
     public SseEmitter ownItemTraceEvents(

@@ -47,14 +47,14 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     private WebTestClient http;
 
     private Scenario scenario;
-    private TeamReviewRows rows;
+    private BoardReviewRows rows;
     private String root;
     private String owner;
 
     @BeforeEach
     void setUp() {
         scenario = data.scenario();
-        rows = new TeamReviewRows(jdbc);
+        rows = new BoardReviewRows(jdbc);
         root = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews";
         owner = ReviewIntegrationData.memberToken(scenario);
     }
@@ -116,29 +116,18 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountOnlyTheSummaryOfAWithheldTeamReview() {
+    void shouldCountOnlyTheSummaryOfABoardReview() {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
-        long ws = scenario.workspace().getId();
-        rows.teamMentoring(ws, true);
-        var team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
-        // The reader is the workspace owner; only a current member reads a team review's content (ADR 0167).
-        rows.join(ws, team, Objects.requireNonNull(scenario.account().getId()));
-        rows.readBy(result.getReviewId(), team);
-        var ids = withFeedback(result);
-        var scope = "reviewId=" + ids.getFirst();
-        assertParity(scope, ONE_EACH);
+        rows.asBoardReview(result.getReviewId());
+        var scope = "reviewId=" + result.getReviewId();
 
-        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE workspace_id = :ws AND id = :team")
-                .param("ws", ws)
-                .param("team", team)
-                .update();
         assertParity(scope, new ReviewTabCountsDTO(1, 0, 0, 0));
         get(http, "?" + scope, owner)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content[0].id")
-                .isEqualTo(ids.getFirst())
+                .isEqualTo(result.getReviewId().toString())
                 .jsonPath("$.content[0].contentState")
                 .isEqualTo("HIDDEN");
         assertParity(scope + "&practiceSlug=" + scenario.practice().getSlug(), EMPTY);

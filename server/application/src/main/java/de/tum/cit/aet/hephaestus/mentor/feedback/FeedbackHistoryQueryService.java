@@ -188,8 +188,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
         };
         Instant readAt = Instant.now();
         var found = feedback.findAll(
-                        selected.and(TeamFeedbackAudience.feedbackShown()),
-                        PageRequest.of(0, limit + 1, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
+                        selected, PageRequest.of(0, limit + 1, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                 .getContent();
         var context = history.reviewsReadAsContext(
                 workspaceId, readerId, found.stream().map(Feedback::getReviewId).toList());
@@ -266,10 +265,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
             int limit,
             SourceUsePurpose purpose) {
         if (limit < 1) throw new InvalidInputException("A history read needs a positive limit.");
-        // No history that a job or a conversation reads holds a team review's feedback (ADR 0167 decision 3).
-        var rows = feedback.findAll(
-                        selected.and(TeamFeedbackAudience.feedbackShown()),
-                        PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
+        var rows = feedback.findAll(selected, PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                 .getContent();
         // Only feedback on the work, so the page reads no conversation, which has one owner.
         var page = new Page(workspaceId, rows, viewerAccountId, purpose, false);
@@ -294,8 +290,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
             int limit,
             UnaryOperator<List<Feedback>> admitted) {
         if (limit < 1) throw new InvalidInputException("A history read needs a positive limit.");
-        Specification<Feedback> visible = selected.and(TeamFeedbackAudience.feedbackShown())
-                .and((row, query, cb) -> row.get("state").in(FeedbackState.VISIBLE_TO_DEVELOPER));
+        Specification<Feedback> visible =
+                selected.and((row, query, cb) -> row.get("state").in(FeedbackState.VISIBLE_TO_DEVELOPER));
         // Withdrawal is a decision on the piece, not a column, and so is what the caller admits: page on until the
         // limit holds pieces that are kept, so a caller that asks for one more row than it lists still learns whether
         // more exist.

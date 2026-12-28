@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.version.ScanDefinition;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
-import de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService;
@@ -38,7 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -151,9 +149,6 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ReviewService reviewService;
-
-    @Autowired
-    private SetupReviewRequests setupReviews;
 
     @Autowired
     private ScanReportItemsService reports;
@@ -328,7 +323,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     /** A file-scope practice that scans the files that {@code include} matches and {@code exclude} does not. */
     protected Practice practice(Workspace workspace, String slug, List<String> include, List<String> exclude) {
         var reads = new PracticeReads(
-                "3.2.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
+                "3.3.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
         var definition = new PracticeDefinition(
                 "Keep each file clear",
                 new ReviewOn(List.of(), Map.of()),
@@ -354,7 +349,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
      */
     protected Practice repositoryPractice(Workspace workspace, String slug) {
         var reads = new PracticeReads(
-                "3.2.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
+                "3.3.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
         var definition = new PracticeDefinition(
                 "State how a change merges",
                 new ReviewOn(List.of(), Map.of()),
@@ -398,39 +393,6 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 .reuse(reuse)
                 .build());
         return new Scan(workspace, id);
-    }
-
-    /**
-     * A review setup of {@code workspace} for items of {@code itemKind}, read by {@code audience}, that selects {@code
-     * selected}. The rows are written with SQL, because nothing writes setups yet.
-     */
-    protected UUID setup(
-            Workspace workspace,
-            String itemKind,
-            String audience,
-            @Nullable BigDecimal budgetUsd,
-            Practice... selected) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO review_setup(id, workspace_id, name, item_kind, audience, evidence_slots, budget_usd,"
-                        + " enabled, created_at) VALUES (?, ?, 'Repository check', ?, ?, '[]'::jsonb, ?, true, now())",
-                id,
-                workspace.getId(),
-                itemKind,
-                audience,
-                budgetUsd);
-        for (Practice practice : selected)
-            jdbc.update(
-                    "INSERT INTO review_setup_practice(setup_id, practice_id, workspace_id) VALUES (?, ?, ?)",
-                    id,
-                    practice.getId(),
-                    workspace.getId());
-        return id;
-    }
-
-    /** Starts a review through {@link SetupReviewRequests}, as a request through the setup does. */
-    protected Scan review(SetupReviewRequest request) {
-        return new Scan(request.workspaceId(), setupReviews.request(request));
     }
 
     /**

@@ -34,8 +34,7 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
         named AS (
           SELECT p.id AS problem_id, p.result_id, p.identity, r.practice_id, r.item_id, r.person_account_id,
             COALESCE(ck.meaning_key, r.practice_version_id) AS cited_meaning, r.recorded_at AS cited_recorded, v.ordered_at AS cited_ordered,
-            m.method->>'modelDigest' AS cited_digest, m.method->>'epoch' AS cited_epoch,
-            v.audience_team_id AS cited_team
+            m.method->>'modelDigest' AS cited_digest, m.method->>'epoch' AS cited_epoch
           FROM problem p
           JOIN result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id
           LEFT JOIN version_keys ck ON ck.version_id = r.practice_version_id
@@ -53,8 +52,7 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
           SELECT r.id, r.practice_id, r.item_id, r.person_account_id,
             COALESCE(uk.meaning_key, r.practice_version_id) AS meaning_key, r.recorded_at, v.ordered_at,
             COALESCE(r.ended_at <= r.recorded_at, false) AS ended_at_once,
-            m.method->>'modelDigest' AS digest, m.method->>'epoch' AS epoch,
-            v.audience_team_id AS team
+            m.method->>'modelDigest' AS digest, m.method->>'epoch' AS epoch
           FROM result r
           LEFT JOIN version_keys uk ON uk.version_id = r.practice_version_id
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
@@ -67,12 +65,11 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
               AND k.kind = 'INCORRECT' AND k.removed_at IS NULL)),
         newest AS (
           SELECT DISTINCT ON (n.problem_id) n.problem_id, n.practice_id, n.item_id, n.person_account_id, n.cited_meaning,
-            n.cited_digest, n.cited_epoch, n.cited_ordered, n.cited_recorded, n.cited_team, l.comparison,
+            n.cited_digest, n.cited_epoch, n.cited_ordered, n.cited_recorded, l.comparison,
             u.id AS result_id
           FROM named n
           JOIN usable u ON u.practice_id = n.practice_id AND u.item_id = n.item_id
             AND u.person_account_id IS NOT DISTINCT FROM n.person_account_id
-            AND u.team IS NOT DISTINCT FROM n.cited_team
           JOIN problem_lineage l ON l.workspace_id = :workspaceId AND l.result_id = u.id
           JOIN problem lp ON lp.workspace_id = l.workspace_id AND lp.id = COALESCE(l.problem_id, l.prior_problem_id)
             AND lp.identity = n.identity
@@ -80,7 +77,6 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
         SELECT w.problem_id AS problemId, w.comparison AS comparison, w.result_id AS resultId,
           EXISTS (SELECT 1 FROM usable later WHERE later.practice_id = w.practice_id AND later.item_id = w.item_id
             AND later.person_account_id IS NOT DISTINCT FROM w.person_account_id
-            AND later.team IS NOT DISTINCT FROM w.cited_team
             AND (later.ordered_at > w.cited_ordered
               OR (later.ordered_at = w.cited_ordered AND later.recorded_at > w.cited_recorded))
             AND (later.meaning_key IS DISTINCT FROM w.cited_meaning OR later.ended_at_once

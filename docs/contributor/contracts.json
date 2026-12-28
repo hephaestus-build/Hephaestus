@@ -193,12 +193,6 @@
 		},
 		{
 			"module": "Work",
-			"contract": "SubmittedTeamItems",
-			"kind": "call",
-			"calls": ["ofTeam(workspaceId: long, teamId: UUID, versionIds: Set<UUID>): Map<UUID, Long>"]
-		},
-		{
-			"module": "Work",
 			"contract": "WorkEvents",
 			"kind": "call",
 			"calls": [

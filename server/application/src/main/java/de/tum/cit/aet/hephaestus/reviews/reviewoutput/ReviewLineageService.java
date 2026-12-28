@@ -13,8 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
@@ -23,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -52,7 +51,6 @@ public class ReviewLineageService {
     private final ReviewResultQueryService resultQuery;
     private final ProductReferenceQuery references;
     private final EvidenceAuthorization authorization;
-    private final TeamContentReader teamContent;
 
     /** The lineage that {@code readerAccountId} may read. A trial that the reader did not start reads as unknown. */
     public ReviewLineageDTO graph(long ws, ReviewLineageFilterParams filter, long readerAccountId) {
@@ -79,11 +77,7 @@ public class ReviewLineageService {
         var reviewIds = new LinkedHashSet<UUID>();
         var resultIds = new LinkedHashSet<UUID>();
         var feedbackIds = new LinkedHashSet<UUID>();
-        // A team review's lineage reads for a reader of its team (ADR 0167 decision 3), and as unknown for anyone else.
-        // An item graph omits reviews whose submitted version ended. A direct read of their content answers 410.
-        var content = teamContent.read(ws);
-        var teams = content.teamsParameter();
-        var ended = content.endedReviewsParameter();
+        // A board review reads as unknown (ADR 0167 decision 3).
         if (kind == LineageKind.ITEM) {
             var item = references
                     .items(ws, List.of(Objects.requireNonNull(itemId)))
@@ -91,7 +85,7 @@ public class ReviewLineageService {
             if (item == null) throw missing(root);
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
             reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(ws, itemId).stream()
-                    .filter(review -> staffLineage(review, readerAccountId) && TeamReaders.shows(content, review))
+                    .filter(review -> staffLineage(review, readerAccountId))
                     .limit(LIMIT)
                     .map(r -> r.getId())
                     .forEach(reviewIds::add);
@@ -102,7 +96,6 @@ public class ReviewLineageService {
             // A trial writes no result, so only an item or a review id leads to one.
             if (!staffLineage(review, readerAccountId))
                 throw new EntityNotFoundException("Review", reviewId.toString());
-            TeamReaders.require(content, review);
         }
         if (kind == LineageKind.PROBLEM) {
             var problem = problems.findByIdAndWorkspaceId(Objects.requireNonNull(problemId), ws)
@@ -113,16 +106,11 @@ public class ReviewLineageService {
         if (kind == LineageKind.FEEDBACK) {
             var id = Objects.requireNonNull(feedbackId);
             feedbackIds.add(id);
-            content.require(
-                    endedReviews -> lineage.findFeedback(ws, feedbackIds, teams, endedReviews).stream()
-                            .findFirst(),
-                    "Lineage",
-                    id);
-            lineage.findBindings(ws, feedbackIds, teams, ended).forEach(row -> resultIds.add(row.getResultId()));
+            if (lineage.findFeedback(ws, feedbackIds).isEmpty()) throw missing(id);
+            lineage.findBindings(ws, feedbackIds).forEach(row -> resultIds.add(row.getResultId()));
         }
         for (var id : List.copyOf(resultIds)) {
-            var result =
-                    content.require(endedReviews -> results.findForStaff(id, ws, teams, endedReviews), "Lineage", root);
+            var result = results.findForStaff(id, ws).orElseThrow(() -> missing(root));
             reviewIds.add(result.getReviewId());
         }
         var refs = reviewQuery.refs(
@@ -136,9 +124,7 @@ public class ReviewLineageService {
                     reviewKey, new ReviewLineageNodeDTO(reviewKey, LineageKind.REVIEW, null, review, null, null, null));
             edges.add(new ReviewLineageEdgeDTO(itemKey, reviewKey, "REVIEWED_BY"));
             resultIds.addAll(lineage.findResultsOfReview(ws, id, LIMIT));
-            lineage.findFeedbackIdsOfReview(ws, id, teams, ended).stream()
-                    .limit(LIMIT)
-                    .forEach(feedbackIds::add);
+            lineage.findFeedbackIdsOfReview(ws, id).stream().limit(LIMIT).forEach(feedbackIds::add);
         }
         // The read has no order, so the graph lists the results in the order it reached them.
         var byId = results.findByWorkspaceIdAndIdIn(ws, resultIds).stream()
@@ -180,7 +166,7 @@ public class ReviewLineageService {
                 edges.add(new ReviewLineageEdgeDTO(resultKey, childKey, "RECORDS"));
             }
         }
-        for (var f : lineage.findFeedback(ws, feedbackIds, teams, ended)) {
+        for (var f : lineage.findFeedback(ws, feedbackIds)) {
             var feedbackKey = key(LineageKind.FEEDBACK, f.getId());
             nodes.put(
                     feedbackKey,
@@ -199,7 +185,7 @@ public class ReviewLineageService {
                                     f.getWithdrawn())));
         }
         if (!feedbackIds.isEmpty())
-            lineage.findBindings(ws, feedbackIds, teams, ended).forEach(row -> {
+            lineage.findBindings(ws, feedbackIds).forEach(row -> {
                 var feedbackKey = key(LineageKind.FEEDBACK, row.getFeedbackId());
                 edges.add(new ReviewLineageEdgeDTO(key(LineageKind.RESULT, row.getResultId()), feedbackKey, "BASIS"));
                 var boundProblemId = row.getProblemId();
@@ -215,12 +201,8 @@ public class ReviewLineageService {
                         .toList());
     }
 
-    /** Team membership and the submitted version's end still apply through TeamReaders. */
     private static boolean staffLineage(Review review, long readerAccountId) {
-        return switch (review.getAudience()) {
-            case PERSONAL -> false;
-            case OPERATIONAL, TEAM -> !review.isTrialOfAnother(readerAccountId);
-        };
+        return review.getAudience() == ReviewAudience.OPERATIONAL && !review.isTrialOfAnother(readerAccountId);
     }
 
     private static String key(LineageKind kind, Object id) {

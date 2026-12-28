@@ -33,10 +33,6 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         ERASURE_RUNNING,
         /** The workspace already has as many trials queued or running as it may have. */
         TRIAL_ACTIVE,
-        /** The review setup is missing, of another workspace, removed or turned off: one answer for each. */
-        SETUP_UNAVAILABLE,
-        /** The review setup cannot start this review, such as a review of a repository without a budget. */
-        SETUP_UNSUPPORTED,
         /** The requester asked for as many reviews in the last hour as one person may. */
         REQUESTER_QUOTA_EXHAUSTED,
         /**
@@ -157,9 +153,7 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                     ERASURE_RUNNING,
                     TRIAL_ACTIVE -> HttpStatus.CONFLICT;
             case BUDGET_UNAVAILABLE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
-            case ITEM_INELIGIBLE, REF_UNSUPPORTED, SETUP_UNSUPPORTED, MEMBER_AI_DECLINED ->
-                HttpStatus.UNPROCESSABLE_CONTENT;
-            case SETUP_UNAVAILABLE -> HttpStatus.NOT_FOUND;
+            case ITEM_INELIGIBLE, REF_UNSUPPORTED, MEMBER_AI_DECLINED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case MODEL_UNAVAILABLE, SOURCE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }

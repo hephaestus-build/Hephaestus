@@ -7,14 +7,12 @@ de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x7
 de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
-de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x6
 
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics$Job yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x3
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper$Rule -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
-de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job x4
 
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics$Outcome yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
@@ -22,7 +20,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper -> de
 de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x1
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper$Run -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x4
-de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 
 # Delivery has no interface with delivery.review.dto.DeliveredFeedbackPracticeDTO yet.
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO x1
@@ -185,25 +182,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner ->
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
 de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x2
-
-# Workspaces has no interface with workspaces.project.HostSessionPrincipal yet.
-de.tum.cit.aet.hephaestus.reviews.project.HostReviewController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal x7
-de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal x7
-
-# Workspaces has no interface with workspaces.project.HostSessionPrincipal$HostTeamScope yet.
-de.tum.cit.aet.hephaestus.reviews.project.HostReviewController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope x4
-de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope x1
-
-# Workspaces has no interface with workspaces.review.setup.ReviewSetupRepository yet.
-de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x5
-de.tum.cit.aet.hephaestus.reviews.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x4
-
-# Workspaces has no interface with workspaces.review.setup.ReviewSetupRepository$Offered yet.
-de.tum.cit.aet.hephaestus.reviews.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$Offered x1
-
-# Workspaces has no interface with workspaces.review.setup.ReviewSetupRepository$SetupForRequest yet.
-de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$SetupForRequest x8
-de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests$Setup -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$SetupForRequest x3
 
 # Reviews has no interface with reviews.agent.job.ReviewCompositionBasis yet.
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1

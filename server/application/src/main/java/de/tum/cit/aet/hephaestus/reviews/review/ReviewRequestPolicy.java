@@ -47,8 +47,8 @@ public class ReviewRequestPolicy {
 
     /**
      * Whether the member asked for as many reviews in the last hour as one person may. It is the only part of the policy
-     * that a team's review keeps: team work reaches AI by the course rule, not the member's choice (ADR 0165), and one
-     * review of each version replaces the cooldown and the duplicate check. A person's and a team's requests count
+     * that a review of a board keeps: a board reaches AI by the board review switch, not the member's choice (ADR 0165), and one
+     * review of each version replaces the cooldown and the duplicate check. All requests of the member count
      * together.
      */
     public boolean quotaExhausted(long workspaceId, long accountId) {

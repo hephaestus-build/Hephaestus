@@ -3725,9 +3725,9 @@ tests:
     input_series:
       - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="complete",reason="none"}'
         values: "0 1 2 3x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="team_ai_not_permitted"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="board_reviews_off"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="cancelled",reason="team_ai_not_permitted"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="cancelled",reason="board_reviews_off"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 30m
@@ -4174,24 +4174,24 @@ tests:
               summary: The mentor refused to post an answer. Missing answer text indicates a defect.
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: two silent team posts in one hour fire, one does not
+  - name: two boards without feedback in one hour fire, one does not
     interval: 1m
     input_series:
-      - series: 'mentor_review_team_post_total{job="hephaestus",instance="server:9090",outcome="ANSWER_INVALID"}'
+      - series: 'mentor_review_board_post_total{job="hephaestus",instance="server:9090",outcome="ANSWER_INVALID"}'
         values: "0x10 1x10 3x40"
-      - series: 'mentor_review_team_post_total{job="hephaestus",instance="server:9090",outcome="WRITTEN"}'
+      - series: 'mentor_review_board_post_total{job="hephaestus",instance="server:9090",outcome="WRITTEN"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 15m
-        alertname: HephaestusMentorTeamPostsSilent
+        alertname: HephaestusMentorBoardFeedbackSilent
         exp_alerts: []
       - eval_time: 40m
-        alertname: HephaestusMentorTeamPostsSilent
+        alertname: HephaestusMentorBoardFeedbackSilent
         exp_alerts:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: The mentor's check refused every reply of at least two team posts in one hour
+              summary: The mentor's check refused every reply of at least two boards in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: reviews whose first feedback mostly came after 30 minutes fire
@@ -5120,9 +5120,7 @@ tests:
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="conversation_retention",outcome="success"}'
         values: "0x130"
-      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="team_version_expiry",outcome="success"}'
-        values: "0x130"
-      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="team_result_cleanup",outcome="success"}'
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="board_result_cleanup",outcome="success"}'
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="support_share_retention",outcome="success"}'
         values: "0x130"
@@ -5159,13 +5157,7 @@ tests:
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
           - exp_labels:
               severity: warning
-              exported_job: team_version_expiry
-            exp_annotations:
-              summary: An hourly privacy sweep ended no run in four hours
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-          - exp_labels:
-              severity: warning
-              exported_job: team_result_cleanup
+              exported_job: board_result_cleanup
             exp_annotations:
               summary: An hourly privacy sweep ended no run in four hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

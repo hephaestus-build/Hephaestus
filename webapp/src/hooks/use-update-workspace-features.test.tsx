@@ -40,8 +40,8 @@ const detail: Workspace = {
 	...workspace,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
+	boardReviewsEnabled: false,
 	publicActivityEnabled: false,
-	teamMentorEnabled: false,
 	updatedAt: workspace.createdAt,
 };
 const updated = { ...detail, practicesEnabled: true, practiceReviewEventEnabled: false };

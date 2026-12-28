@@ -29,18 +29,16 @@ public enum FeedbackProducerReason {
     EVENT_MISMATCH,
     /** The mailbox row for the author is written. */
     OWNER_BOUND,
-    /** Team work in an inactive workspace, or an item kind that no producer composes for. */
-    TEAM_MENTORING_OFF,
-    /** Team work whose review is not for the team's members. */
-    NOT_TEAM_AUDIENCE,
-    /** Team work whose review nobody requested: the team mentor answers only a request (ADR 0165). */
+    /** A board in an inactive workspace. */
+    WORKSPACE_INACTIVE,
+    /** A board review that nobody requested: the mentor answers only a request (ADR 0165). */
     NOT_REQUESTED,
-    /** The workspace's rule does not permit its team work to reach a model. */
-    TEAM_AI_NOT_PERMITTED,
-    /** The review's team is not the team of the work, or it is removed, foreign or has no member. */
-    NO_CURRENT_TEAM,
-    /** The mailbox row for the team is written. */
-    TEAM_BOUND,
+    /** The workspace's rule does not permit its shared work to reach a model. */
+    BOARD_REVIEWS_OFF,
+    /** The board is gone: the last version of it ended. */
+    NO_CURRENT_BOARD,
+    /** The mailbox row for the board is written. */
+    BOARD_BOUND,
     /** A scan: an operational review composes nothing (ADR 0167 decision 7). */
     SCAN,
     /** A backfill of a person's work: it records observations and never delivers. */

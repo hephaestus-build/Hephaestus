@@ -24,6 +24,7 @@ public class PrivacyJobMetrics implements ConnectionErasureRuns, CaptureExpiryRu
     public enum Job {
         ACCOUNT_ERASURE("account_erasure"),
         AUTH_EVENT_RETENTION("auth_event_retention"),
+        BOARD_RESULT_CLEANUP("board_result_cleanup"),
         CAPTURED_WORK_EXPIRY("captured_work_expiry"),
         CONNECTION_ERASURE("connection_erasure"),
         CONVERSATION_RETENTION("conversation_retention"),
@@ -31,9 +32,7 @@ public class PrivacyJobMetrics implements ConnectionErasureRuns, CaptureExpiryRu
         EXPORT_GENERATION("export_generation"),
         EXPORT_RETENTION("export_retention"),
         LLM_USAGE_RETENTION("llm_usage_retention"),
-        SUPPORT_SHARE_RETENTION("support_share_retention"),
-        TEAM_VERSION_EXPIRY("team_version_expiry"),
-        TEAM_RESULT_CLEANUP("team_result_cleanup");
+        SUPPORT_SHARE_RETENTION("support_share_retention");
 
         private final String tag;
 

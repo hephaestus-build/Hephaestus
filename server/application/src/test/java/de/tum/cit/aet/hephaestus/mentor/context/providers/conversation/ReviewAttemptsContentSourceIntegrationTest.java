@@ -21,12 +21,12 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -427,17 +427,16 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheDevelopersAttemptsInAFixedNumberOfStatementsHoweverManyRunsTheWorkspaceRetains() {
         long colleague = Objects.requireNonNull(data.member(workspace()).getId());
-        var rows = new TeamReviewRows(jdbc);
-        var readers = rows.team(workspace(), developerId);
+        var rows = new BoardReviewRows(jdbc);
         Runnable runs = () -> {
             for (int run = 0; run < 3; run++) {
                 var own = retainedReview(null);
                 retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
                 var theirs = retainedReview(null, json.createObjectNode().put("developerId", colleague));
                 retainedRun(UUID.randomUUID(), theirs.reviewId(), List.of(theirs));
-                var teams = retainedReview(null);
-                retainedRun(UUID.randomUUID(), teams.reviewId(), List.of(teams));
-                rows.readBy(teams.reviewId(), readers);
+                var boards = retainedReview(null);
+                retainedRun(UUID.randomUUID(), boards.reviewId(), List.of(boards));
+                rows.asBoardReview(boards.reviewId());
             }
         };
         runs.run();
@@ -493,33 +492,33 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNameNoWorkOrPersonOfATeamReviewsRun() {
+    void shouldNameNoWorkOrPersonOfABoardReviewsRun() {
         var assignment = retainedReview(null);
         var jobId = retainedRun(UUID.randomUUID(), assignment.reviewId(), List.of(assignment));
         assertThat(assignments.retained(workspace(), assignment.reviewId(), jobId, List.of(assignment)))
-                .as("before the review is a team's, as a control")
+                .as("before the review is a board's, as a control")
                 .hasSize(1);
 
-        var rows = new TeamReviewRows(jdbc);
-        rows.readBy(assignment.reviewId(), rows.team(workspace(), developerId));
+        var rows = new BoardReviewRows(jdbc);
+        rows.asBoardReview(assignment.reviewId());
 
         assertThat(assignments.retained(workspace(), assignment.reviewId(), jobId, List.of(assignment)))
-                .as("no reader that exists today names a team review's work (ADR 0167 decision 3)")
+                .as("no reader here names a board review's work")
                 .isEmpty();
     }
 
-    /** The two shapes a team review's run has: with the assignments its input froze, and bound by the review alone. */
+    /** The two shapes a board review's run has: with the assignments its input froze, and bound by the review alone. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldKeepEveryDevelopersAttemptsCompleteAfterATeamReview(boolean frozen) {
+    void shouldKeepEveryDevelopersAttemptsCompleteAfterABoardReview(boolean frozen) {
         long colleague = Objects.requireNonNull(data.member(workspace()).getId());
         var own = retainedReview(null);
         var ownJob = retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
-        UUID teamJob = UUID.randomUUID();
-        var team = retainedReview(frozen ? null : teamJob);
-        if (frozen) retainedRun(teamJob, team.reviewId(), List.of(team));
-        var rows = new TeamReviewRows(jdbc);
-        rows.readBy(team.reviewId(), rows.team(workspace(), developerId));
+        UUID boardJob = UUID.randomUUID();
+        var board = retainedReview(frozen ? null : boardJob);
+        if (frozen) retainedRun(boardJob, board.reviewId(), List.of(board));
+        var rows = new BoardReviewRows(jdbc);
+        rows.asBoardReview(board.reviewId());
 
         var member = attempts.overview(workspace(), developerId);
         var outsider = attempts.overview(workspace(), colleague);
@@ -530,13 +529,13 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(outsider.path("attempts")).isEmpty();
         for (var overview : List.of(member, outsider)) {
             assertThat(overview.path("coverage").path("attributionComplete").asBoolean())
-                    .as("a team review's run is nobody's own attempt, so nobody's list misses it")
+                    .as("a board review's run is nobody's own attempt, so nobody's list misses it")
                     .isTrue();
             assertThat(overview.path("coverage").has("attributionNote")).isFalse();
             assertThat(overview.toString())
-                    .as("the team review stays unnamed (ADR 0167 decision 3)")
-                    .doesNotContain(teamJob.toString())
-                    .doesNotContain(team.reviewId().toString());
+                    .as("the board review stays unnamed")
+                    .doesNotContain(boardJob.toString())
+                    .doesNotContain(board.reviewId().toString());
         }
         assertThat(itemPath(colleague).path("status").asString())
                 .as("the item's only runs are not the colleague's, and the read is complete, so it says so")
@@ -555,15 +554,15 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
-    /** The source reads the newest 200 runs. As many newer runs of a team review leave a person's older run in it. */
+    /** The source reads the newest 200 runs. As many newer runs of a board review leave a person's older run in it. */
     @Test
-    void shouldStillListAPersonsRunAfterMoreTeamRunsThanItReads() {
+    void shouldStillListAPersonsRunAfterMoreBoardRunsThanItReads() {
         var own = retainedReview(null);
         var ownJob = retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
-        var team = retainedReview(null);
-        for (int run = 0; run < 200; run++) retainedRun(UUID.randomUUID(), team.reviewId(), List.of(team));
-        var rows = new TeamReviewRows(jdbc);
-        rows.readBy(team.reviewId(), rows.team(workspace(), developerId));
+        var board = retainedReview(null);
+        for (int run = 0; run < 200; run++) retainedRun(UUID.randomUUID(), board.reviewId(), List.of(board));
+        var rows = new BoardReviewRows(jdbc);
+        rows.asBoardReview(board.reviewId());
 
         var overview = attempts.overview(workspace(), developerId);
 
@@ -574,12 +573,12 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
-    /** Only a team review's run is left out in silence: another run that names nobody may be anyone's own. */
+    /** Only a board review's run is left out in silence: another run that names nobody may be anyone's own. */
     @Test
     void shouldSayTheListIsIncompleteForAnOperationalRunThatItCannotAttribute() {
         var operational = retainedReview(null);
         retainedRun(UUID.randomUUID(), operational.reviewId(), List.of());
-        new TeamReviewRows(jdbc).audience(operational.reviewId(), ReviewAudience.OPERATIONAL, null);
+        new BoardReviewRows(jdbc).audience(operational.reviewId(), ReviewAudience.OPERATIONAL);
 
         var coverage = attempts.overview(workspace(), developerId).path("coverage");
 

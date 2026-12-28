@@ -6,8 +6,7 @@ import java.util.function.Consumer;
 
 /**
  * The person's own Slack posts that their erasure removes, and how each removal stands (#5447 C, B40). The erasure
- * waits at the {@code mentor_effect} step while one is pending. A team question's posts belong to the team and are not
- * here: no layer writes team effects yet, and a team effect writer must add them.
+ * waits at the {@code mentor_effect} step while one is pending.
  */
 public interface MentorErasureRemovals {
     /**

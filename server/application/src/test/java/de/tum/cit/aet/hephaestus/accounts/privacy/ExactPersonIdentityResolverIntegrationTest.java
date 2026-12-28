@@ -178,8 +178,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         beans.addBean("conversation", contributor(PersonSourceScope.CONVERSATIONS, List.of(5L, 2L, 5L)));
         beans.addBean("document", contributor(PersonSourceScope.DOCUMENTS, List.of(11L)));
         beans.addBean("scm", contributor(PersonSourceScope.SCM_SOURCES, List.of(13L)));
-        // The work of a team stays with the team: its ids reach no bucket of an erasure.
-        beans.addBean("team", contributor(PersonSourceScope.TEAM_ITEMS, List.of(17L)));
+        // The store of captured work finds it by the account: its ids reach no bucket of an erasure.
+        beans.addBean("captured", contributor(PersonSourceScope.CAPTURED_WORK, List.of(17L)));
         var declared = new ExactPersonIdentityResolver(
                 jdbc, beans.getBeanProvider(PersonSourceIdentityContributor.class), List.of());
         var scope = declared.resolve(Objects.requireNonNull(account.getId()), List.of());
@@ -318,9 +318,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "scm.file",
                         "chat.thread",
                         "docs.document",
-                        "design.board",
-                        "team.board",
-                        "team.model");
+                        "design.board");
     }
 
     @Test

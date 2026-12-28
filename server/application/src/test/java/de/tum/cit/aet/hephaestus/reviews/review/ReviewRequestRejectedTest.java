@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -84,7 +84,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
     /** The team AI rule's text has one more home, the review job's cancellation: both must read alike. */
     @Test
     void shouldWordTheTeamAiRefusalAsTheCancelledJobDoes() {
-        assertThat(ReviewRefusal.TEAM_AI_NOT_PERMITTED.label().text()).isEqualTo(TeamAiPermission.NOT_PERMITTED);
+        assertThat(ReviewRefusal.BOARD_REVIEWS_OFF.label().text()).isEqualTo(SharedWorkAiPermission.NOT_PERMITTED);
     }
 
     @Test

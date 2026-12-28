@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescr
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
-import de.tum.cit.aet.hephaestus.work.submission.adapter.TeamBoardDescriptor;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -56,9 +55,7 @@ class NotReadLineTest extends BaseUnitTest {
             Map.entry("scm.pull-request.diff", List.of()),
             Map.entry("scm.repository.tree", List.of()),
             Map.entry("docs.document.core", List.of()),
-            Map.entry("design.work.elements", List.of()),
-            Map.entry("team.work.elements", List.of()),
-            Map.entry("team.work.supporting", List.of()));
+            Map.entry("design.work.elements", List.of()));
 
     private static final List<ItemDescriptor> DESCRIPTORS = List.of(
             new PullRequestItemDescriptor(),
@@ -68,7 +65,6 @@ class NotReadLineTest extends BaseUnitTest {
             new RepositoryItemDescriptor(),
             new DocumentItemDescriptor(),
             new ThreadItemDescriptor(),
-            new TeamBoardDescriptor(),
             new CapturedBoardDescriptor());
 
     private static Stream<Arguments> lines() {

@@ -98,16 +98,16 @@ public class ReviewPermission {
     public enum Why {
         /**
          * The run drives no review job, the work of the job is no longer there, or an erasure removed the member who asked
-         * for the private review.
+         * for the board review.
          */
         GONE,
         /** The review reads the work or the words of a person who is being removed or was removed. */
         ERASED,
         /** No owner can tell whose words a source holds. */
         UNATTRIBUTED,
-        /** The member who asked for the private review is a member no more. */
+        /** The member who asked for the board review is a member no more. */
         REQUESTER_LEFT,
-        TEAM_AI,
+        BOARD_REVIEWS_OFF,
         /** What a person chose for AI, or that they chose nothing. It is private. */
         AI_CHOICE,
         /** An admin hid each person whose work the review would read, before the review started. */
@@ -119,11 +119,11 @@ public class ReviewPermission {
     /**
      * Whether the review may go on now, without a lock.
      *
-     * @throws ReviewMemberAiPolicy.TeamAiRuleUnreadable when the team AI rule could not be read
+     * @throws ReviewMemberAiPolicy.BoardSwitchUnreadable when the board review switch could not be read
      */
     public Decision ask(AgentRunRef run) {
         return timed(
-                "plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, policy::permitsTeamWork)));
+                "plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, policy::permitsSharedWork)));
     }
 
     /**
@@ -135,22 +135,22 @@ public class ReviewPermission {
     }
 
     /**
-     * As {@link #ask}, for a claim: a team AI rule that could not be read leaves the claim's transaction usable, so that
+     * As {@link #ask}, for a claim: a board review switch that could not be read leaves the claim's transaction usable, so that
      * the claim can put its run back.
      */
     Decision askBeforeClaim(AgentRunRef run) {
         return timed(
-                "plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, this::teamPermittedApart)));
+                "plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, this::boardPermittedApart)));
     }
 
     /** A read in a transaction of its own. Also a connection that it could not get is no answer. */
-    private boolean teamPermittedApart(long workspaceId, UUID reviewId) {
+    private boolean boardPermittedApart(long workspaceId, UUID reviewId) {
         try {
-            return !policy.refusesTeamWork(workspaceId, reviewId);
-        } catch (ReviewMemberAiPolicy.TeamAiRuleUnreadable unreadable) {
+            return !policy.refusesBoardReview(workspaceId, reviewId);
+        } catch (ReviewMemberAiPolicy.BoardSwitchUnreadable unreadable) {
             throw unreadable;
         } catch (RuntimeException failure) {
-            throw new ReviewMemberAiPolicy.TeamAiRuleUnreadable(failure);
+            throw new ReviewMemberAiPolicy.BoardSwitchUnreadable(failure);
         }
     }
 
@@ -166,19 +166,20 @@ public class ReviewPermission {
                 () -> holds(run)
                         ? decide(
                                 run,
-                                new Reads(members::mayServeHeld, policy::isJobHeldInSnapshot, policy::permitsTeamWork))
+                                new Reads(
+                                        members::mayServeHeld, policy::isJobHeldInSnapshot, policy::permitsSharedWork))
                         : new Later(WaitReason.BUSY));
     }
 
     /**
      * The reads that differ between the forms of the question.
      *
-     * @param teamPermitted null when the run calls no model, so that no rule about models counts
+     * @param boardPermitted null when the run calls no model, so that no rule about models counts
      */
     private record Reads(
             Function<Members.Work, ServingAnswer> serving,
             Predicate<UUID> jobHeld,
-            @Nullable BiPredicate<Long, UUID> teamPermitted) {}
+            @Nullable BiPredicate<Long, UUID> boardPermitted) {}
 
     private boolean holds(AgentRunRef run) {
         if (!receipts.tryHoldCopyAdmission()) return false;
@@ -214,11 +215,11 @@ public class ReviewPermission {
         // First, because the held form locks the rows here that the rest of the rule reads.
         var served = served(run.workspaceId(), reviewed, reads.serving());
         if (served instanceof ServingAnswer.Wait(var reason) && reason == WaitReason.BUSY) return new Later(reason);
-        var teamPermitted = reads.teamPermitted();
-        if (teamPermitted == null)
+        var boardPermitted = reads.boardPermitted();
+        if (boardPermitted == null)
             return withoutModels(served, reviewed.getFirst(), run.workspaceId(), reads.serving());
-        if (!teamPermitted.test(job.workspaceId(), job.reviewId()))
-            return new Never(Why.TEAM_AI, EndReason.TEAM_AI_OFF);
+        if (!boardPermitted.test(job.workspaceId(), job.reviewId()))
+            return new Never(Why.BOARD_REVIEWS_OFF, EndReason.BOARD_REVIEWS_OFF);
         if (!policy.permitsAi(job.workspaceId(), job.reviewId(), assigned)) return new Never(Why.AI_CHOICE, null);
         return switch (served) {
             case ServingAnswer.Go(var models) -> {
@@ -238,7 +239,7 @@ public class ReviewPermission {
             case ServingAnswer.Ended(var reason) ->
                 new Never(
                         switch (reason) {
-                            case TEAM_AI_OFF -> Why.TEAM_AI;
+                            case BOARD_REVIEWS_OFF -> Why.BOARD_REVIEWS_OFF;
                             case NOT_REVIEWED -> Why.HIDDEN;
                             default -> Why.NOT_SERVED;
                         },
@@ -250,7 +251,7 @@ public class ReviewPermission {
     private static Decision withoutModels(
             ServingAnswer served, ReviewedPerson review, long workspaceId, Function<Members.Work, ServingAnswer> ask) {
         boolean aboutModels = served instanceof ServingAnswer.End end
-                && (never(end).why() == Why.AI_CHOICE || never(end).why() == Why.TEAM_AI);
+                && (never(end).why() == Why.AI_CHOICE || never(end).why() == Why.BOARD_REVIEWS_OFF);
         // An end about models stands before a pause or a closing of the workspace, and after every reason of a person.
         var answer = aboutModels
                 ? ask.apply(new Members.Work(
@@ -266,7 +267,7 @@ public class ReviewPermission {
     /**
      * Before the first start, a review whose every assignment names a hidden person does not start. An assignment that
      * names nobody, and one person who is not hidden, keep it: admission then withholds only what is about a hidden
-     * person. Every other end counts for all people together. A private review never asks for its member's place in the
+     * person. Every other end counts for all people together. A board review never asks for its member's place in the
      * reviews of others.
      */
     private static ServingAnswer served(
@@ -276,14 +277,14 @@ public class ReviewPermission {
                 .map(ReviewedPerson::getAccountId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toUnmodifiableSet());
-        boolean team = review.getAudience() == ReviewAudience.TEAM;
-        boolean mayBeHidden = !team
+        boolean board = review.getAudience() == ReviewAudience.BOARD;
+        boolean mayBeHidden = !board
                 && !review.getStarted()
-                && !review.getPrivateReview()
+                && !review.getBoardReview()
                 && !people.isEmpty()
                 && reviewed.stream().allMatch(row -> row.getAccountId() != null);
         Members.Audience audience =
-                team ? new Members.Team() : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
+                board ? new Members.Board() : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
         var requestedAt = review.getRequestedAt();
         if (mayBeHidden && people.size() == 1)
             return ask.apply(new Members.Work(workspaceId, audience, ServingUse.REVIEW, requestedAt));

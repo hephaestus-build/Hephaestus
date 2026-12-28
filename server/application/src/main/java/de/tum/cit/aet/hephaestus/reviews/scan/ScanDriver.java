@@ -124,25 +124,26 @@ public class ScanDriver {
                             candidate.review().workspaceId(), candidate.review().id())));
                     continue;
                 }
-                // The team AI rule comes before reuse and the budget: a refused scan takes no new result and queues no
+                // The board review switch comes before reuse and the budget: a refused scan takes no new result and
+                // queues no
                 // file. A file that the rule cancelled ends the scan even if the rule permits work now, as a refused
                 // review never reruns by itself. A rule that cannot be read leaves the scan open for a later tick.
-                boolean teamRefused;
+                boolean boardRefused;
                 try {
-                    teamRefused = jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
+                    boardRefused = jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
                                     candidate.review().id(),
                                     candidate.review().workspaceId(),
-                                    ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED)
-                            || budget.refusesTeamWork(candidate);
+                                    ReviewJobCancellationReason.BOARD_REVIEWS_OFF)
+                            || budget.refusesBoardReview(candidate);
                 } catch (RuntimeException unreadable) {
                     log.warn(
-                            "Scan {} waits: the team AI rule could not be read ({})",
+                            "Scan {} waits: the board review switch could not be read ({})",
                             candidate.review().id(),
                             unreadable.getClass().getSimpleName());
                     continue;
                 }
-                if (teamRefused) {
-                    transactions.executeWithoutResult(status -> closeForTeamRule(scans.lock(
+                if (boardRefused) {
+                    transactions.executeWithoutResult(status -> closeForBoardSwitch(scans.lock(
                             candidate.review().workspaceId(), candidate.review().id())));
                     continue;
                 }
@@ -154,10 +155,10 @@ public class ScanDriver {
                         candidate.review().workspaceId(), candidate.review().id())));
             } catch (ScanService.EnumerationFailure failure) {
                 enumerated &= closeAfterFailure(candidate, failure, failure.reason());
-            } catch (ReviewMemberAiPolicy.TeamAiRuleUnreadable unreadable) {
+            } catch (ReviewMemberAiPolicy.BoardSwitchUnreadable unreadable) {
                 // The binding reads the rule again; that read failing is no answer either.
                 log.warn(
-                        "Scan {} waits: the team AI rule could not be read ({})",
+                        "Scan {} waits: the board review switch could not be read ({})",
                         candidate.review().id(),
                         Objects.requireNonNullElse(unreadable.getCause(), unreadable)
                                 .getClass()
@@ -169,7 +170,7 @@ public class ScanDriver {
         }
     }
 
-    /** Ends a scan whose item is gone at once: the team AI rule, the budget, reuse and the listing need the item. */
+    /** Ends a scan whose item is gone at once: the board review switch, the budget, reuse and the listing need the item. */
     private ScanExecutionSnapshot load(ReviewScanStore.ActiveScan active) {
         return Objects.requireNonNull(transactions.execute(status -> {
             var state = scans.lock(active.workspaceId(), active.reviewId());
@@ -213,10 +214,11 @@ public class ScanDriver {
             close(state, ReviewStatus.CANCELLED, ReviewStopReason.NO_SANDBOX_ROOM);
             return;
         }
-        // A file whose claim the team AI rule refused ends the scan with that reason; its files would be refused alike.
+        // A file whose claim the board review switch refused ends the scan with that reason; its files would be refused
+        // alike.
         if (jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
-                review.id(), review.workspaceId(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED)) {
-            closeForTeamRule(state);
+                review.id(), review.workspaceId(), ReviewJobCancellationReason.BOARD_REVIEWS_OFF)) {
+            closeForBoardSwitch(state);
             return;
         }
         // A file refused because it could no longer go on ends the scan, as a refused review ends: what it measured
@@ -309,23 +311,24 @@ public class ScanDriver {
     }
 
     /**
-     * Closes a scan that the team AI rule refuses, once no file runs: what it measured stays, and the files it did not
+     * Closes a scan that the board review switch refuses, once no file runs: what it measured stays, and the files it did not
      * reach stay listed.
      */
-    private void closeForTeamRule(ScanExecutionSnapshot state) {
+    private void closeForBoardSwitch(ScanExecutionSnapshot state) {
         if (state.status() != ReviewStatus.QUEUED && state.status() != ReviewStatus.RUNNING) return;
         var review = state.review();
         var active = jobs.findActiveId(review.id(), review.workspaceId(), ACTIVE);
         if (active.isPresent()) {
-            // With the team reason, so settlement withholds the file's practices with it and the scan stays closed.
-            lifecycle.cancel(review.workspaceId(), active.get(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+            // With the switch as the reason, so settlement withholds the file's practices with it and the scan stays
+            // closed.
+            lifecycle.cancel(review.workspaceId(), active.get(), ReviewJobCancellationReason.BOARD_REVIEWS_OFF);
             return;
         }
         if (jobs.hasUnsettledInvocation(review.workspaceId(), review.id())) return;
         close(
                 state,
                 state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
-                ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+                ReviewStopReason.BOARD_REVIEWS_OFF);
     }
 
     private boolean hasUnknownAttributionCancellation(ReviewSnapshot review) {

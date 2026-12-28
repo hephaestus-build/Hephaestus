@@ -1,0 +1,105 @@
+package de.tum.cit.aet.hephaestus.platform.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import java.nio.charset.StandardCharsets;
+import java.sql.DriverManager;
+import java.util.Objects;
+import liquibase.Contexts;
+import liquibase.LabelExpression;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.exception.LiquibaseException;
+import liquibase.resource.ClassLoaderResourceAccessor;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * The stopped upgrade that deletes the team projects for good, with their boards, reviews, results and feedback. The
+ * boards that members sent for themselves become boards of the workspace, and everything else stays. The seed describes
+ * the rows.
+ */
+@Tag("database")
+class TeamProjectsRemovalMigrationTest {
+    private static final String CHANGELOG = "-refactor-remove-team-projects.xml";
+
+    @ParameterizedTest
+    @ValueSource(strings = {"baseline", "before"})
+    void shouldDeleteWhatTheTeamsStoredAndKeepEverythingElse(String release) throws Exception {
+        var owner = PostgreSQLTestContainer.createDatabase("team_projects_" + release);
+        if (release.equals("before")) PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        else
+            update(owner, liquibase -> liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression()));
+        PracticeMigrationFixture.execute(owner, script("seed"));
+
+        update(owner, liquibase -> liquibase.update(new Contexts("prod")));
+
+        PracticeMigrationFixture.execute(owner, script("expect"));
+        // The baseline has no such record.
+        if (release.equals("before"))
+            assertThat(PracticeMigrationFixture.column(
+                            owner, "SELECT audience FROM review_feedback WHERE workspace_id = 979800"))
+                    .containsExactly("PERSON");
+    }
+
+    @Test
+    void shouldGoOnWithAnUnfinishedErasureAndKeepTheReceiptOfAFinishedOne() throws Exception {
+        var owner = PostgreSQLTestContainer.createDatabase("team_projects_requests");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        PracticeMigrationFixture.execute(owner, """
+                INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json, counts_json,
+                    completed_json)
+                VALUES ('00000000-0000-4000-8000-000097980801', 'ERASING', now(), now() + interval '1 day', 0,
+                    '{"team_item_version":{"rows":[]},"captured_work":{"rows":[]},"result":{"rows":[]}}',
+                    '{"project_team_member":1,"result":3}', '{"team_snapshot":{"count":1},"result":{"count":3}}'),
+                    ('00000000-0000-4000-8000-000097980802', 'COMPLETE', now(), now() + interval '1 day', 0, NULL,
+                    '{"project_team_member":1}', '{"project_team_member":{"count":1}}');
+                """);
+
+        update(owner, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
+
+        assertThat(PracticeMigrationFixture.column(
+                        owner,
+                        "SELECT concat_ws(' ', state, selections_json, counts_json, completed_json)"
+                                + " FROM person_data_request ORDER BY id"))
+                .containsExactly(
+                        "ERASING {\"result\": {\"rows\": []}} {\"result\": 3} {\"result\": {\"count\": 3}}",
+                        "COMPLETE {\"project_team_member\":1} {\"project_team_member\":{\"count\":1}}");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+                    AND relname ~ '^(project_team|team_(item|snapshot|element|thread|message|result|join_block))'
+                UNION ALL SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+                    AND prosrc ~ 'project_team|team_(item|snapshot|element|thread|message|result|join_block)'
+                """))
+                .as("no table and no function names a team project")
+                .isEmpty();
+    }
+
+    private interface Update {
+        void run(Liquibase liquibase) throws LiquibaseException;
+    }
+
+    /** Opens the connection only for the update: an open transaction of another one stops an index that is built concurrently. */
+    private static void update(TestDatabase owner, Update update) throws Exception {
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            update.run(liquibase);
+        }
+    }
+
+    private static String script(String step) throws Exception {
+        try (var input = Objects.requireNonNull(TeamProjectsRemovalMigrationTest.class.getResourceAsStream(
+                "/db/cutover-seeds/team-projects." + step + ".sql"))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}

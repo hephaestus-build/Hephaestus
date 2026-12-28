@@ -28,10 +28,13 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"work_id", "sequence_number"}),
             @UniqueConstraint(
                     name = "uk_captured_version_request",
-                    columnNames = {"workspace_id", "account_id", "request_key"})
+                    columnNames = {"workspace_id", "account_id", "request_key"}),
+            @UniqueConstraint(
+                    name = "uk_captured_version_workspace",
+                    columnNames = {"id", "workspace_id"})
         },
         indexes = {
-            @Index(name = "idx_captured_version_work", columnList = "work_id, workspace_id, account_id"),
+            @Index(name = "idx_captured_version_work", columnList = "work_id, workspace_id"),
             @Index(name = "idx_captured_version_account", columnList = "account_id"),
             @Index(name = "idx_captured_version_expiry", columnList = "expires_at")
         })

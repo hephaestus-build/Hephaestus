@@ -4,7 +4,6 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -32,11 +31,11 @@ public class OwnerScope {
         bind(account);
     }
 
-    /** Binds only the workspace of an admitted operation. A team or work place requires its own transaction. */
+    /** Binds only the workspace of an admitted operation. A board or work place requires its own transaction. */
     public void ofWorkspaceJob(long workspace) {
         requireTransaction();
         String scope = jdbc.queryForObject("""
-            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_team() IS NULL
+            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
                             AND public.current_owner_work_place() IS NULL
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
@@ -47,35 +46,34 @@ public class OwnerScope {
     }
 
     /**
-     * The owner is a project team of a workspace, from the stored job or an admitted maintenance operation. A team
-     * worker never binds an account, so the team's rows open and no member's personal rows do.
+     * The owner is a board of a workspace, from the stored job or an admitted maintenance operation. A board worker
+     * never binds an account, so the board's rows open and no person's rows do.
      */
-    public void ofTeamJob(long workspace, UUID team) {
+    public void ofBoardJob(long workspace, long board) {
         requireTransaction();
-        String scope =
-                jdbc.queryForObject("""
+        String scope = jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_work_place() IS NULL
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
-                            AND (public.current_owner_workspace() IS NULL OR public.current_owner_team() IS NOT NULL)
-                            AND COALESCE(public.current_owner_team(), CAST(? AS uuid)) = CAST(? AS uuid)
+                            AND (public.current_owner_workspace() IS NULL OR public.current_owner_board() IS NOT NULL)
+                            AND COALESCE(public.current_owner_board(), ?) = ?
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true)
-                            || pg_catalog.set_config('hephaestus.owner_team', ?, true) END
-            """, String.class, workspace, workspace, team, team, workspace, team.toString());
+                            || pg_catalog.set_config('hephaestus.owner_board', ?::text, true) END
+            """, String.class, workspace, workspace, board, board, workspace, board);
         if (scope == null) {
-            throw new IllegalStateException("Team owner scope could not be set.");
+            throw new IllegalStateException("Board owner scope could not be set.");
         }
     }
 
     /**
      * The owner is the work place of a workspace, the reviewed item of a sealed review (ADR 0160, amendment of
      * 2026-12-08), from the stored job or an admitted maintenance operation. A work place worker never binds an account
-     * or a team, so only the work place's own rows open, and no person's or team's row does.
+     * or a board, so only the work place's own rows open, and no person's or board's row does.
      */
     public void ofWorkPlaceJob(long workspace, long workPlace) {
         requireTransaction();
         String scope = jdbc.queryForObject(
                 """
-            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_team() IS NULL
+            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
                             AND (public.current_owner_workspace() IS NULL OR public.current_owner_work_place() IS NOT NULL)
                             AND COALESCE(public.current_owner_work_place(), ?) = ?
@@ -96,7 +94,7 @@ public class OwnerScope {
     private void bind(long account) {
         requireTransaction();
         String scope = jdbc.queryForObject("""
-            SELECT CASE WHEN COALESCE(public.current_owner_account(), ?) = ? AND public.current_owner_team() IS NULL
+            SELECT CASE WHEN COALESCE(public.current_owner_account(), ?) = ? AND public.current_owner_board() IS NULL
                             AND public.current_owner_work_place() IS NULL AND public.current_owner_workspace() IS NULL
                         THEN pg_catalog.set_config('hephaestus.owner_account', ?::text, true) END
             """, String.class, account, account, account);

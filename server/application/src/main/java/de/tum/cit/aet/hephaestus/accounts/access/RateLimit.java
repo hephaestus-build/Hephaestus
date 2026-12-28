@@ -40,7 +40,7 @@ public enum RateLimit {
     HOST_CODE_ENTRY("host-code-entry", Key.ACCOUNT_OR_NETWORK, Outage.REFUSE),
     /** An editor host's previews and submissions of work, and its deletions of captured work (ADR 0175). */
     HOST_SUBMISSION("host-submission", Key.ACCOUNT, Outage.REFUSE),
-    /** An editor host's reads of a review and of its team's items, which a plugin polls while the review runs. */
+    /** An editor host's reads of a board's reviews, which a plugin polls while the review runs. */
     HOST_REVIEW_READ("host-review-read", Key.ACCOUNT, Outage.REFUSE),
     /**
      * An operation that needs no sign-in and has no budget of its own. One address can stand for a whole lecture hall,

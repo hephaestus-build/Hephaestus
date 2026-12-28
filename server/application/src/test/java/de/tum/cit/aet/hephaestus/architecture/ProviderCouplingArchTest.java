@@ -55,12 +55,12 @@ class ProviderCouplingArchTest {
     private static final Path SOURCES = Path.of("src/main/java");
 
     /**
-     * The eight families that may name a provider, in any owner. Submission holds work a team submits itself (ADR 0165).
-     * Figma and Apollon read the documents their hosts capture. Source control has two providers, so only its packages
+     * The seven families that may name a provider, in any owner. Submission holds work a team submits itself (ADR 0165).
+     * Figma reads the documents its host captures. Source control has two providers, so only its packages
      * in {@link #SCM_ADAPTERS} are an adapter.
      */
     private static final Set<String> FAMILIES =
-            Set.of("scm", "slack", "outline", "figma", "apollon", "chat", "docs", "submission");
+            Set.of("scm", "slack", "outline", "figma", "chat", "docs", "submission");
 
     private static final String SCM = "scm";
     private static final Set<String> SCM_ADAPTERS = Set.of("github", "gitlab");
@@ -69,10 +69,9 @@ class ProviderCouplingArchTest {
 
     private static final String CONNECTIONS = "connections";
 
-    /** Each connected tool, so a new one counts from its first day, and Apollon, which has no connection. */
-    private static final Set<String> PROVIDERS = Stream.concat(
-                    Arrays.stream(IntegrationKind.values()).map(Enum::name), Stream.of("APOLLON"))
-            .collect(Collectors.toUnmodifiableSet());
+    /** Each connected tool, so a new one counts from its first day. */
+    private static final Set<String> PROVIDERS =
+            Arrays.stream(IntegrationKind.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
 
     private static final Pattern KIND = Pattern.compile("\\bscm\\.[a-z_]+");
     private static final Pattern PROVIDER = Pattern.compile("\\b(?:" + String.join("|", PROVIDERS) + ")\\b");

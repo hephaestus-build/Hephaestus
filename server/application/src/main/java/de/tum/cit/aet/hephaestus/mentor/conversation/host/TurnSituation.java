@@ -5,10 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
@@ -55,8 +51,6 @@ public class TurnSituation {
     private final GitProviderRegistry profiles;
     private final IdentityProviderLookup providers;
     private final Clock clock;
-    private final ConversationAnchors attachments;
-    private final RunModelRoutes routes;
     private final TurnGoal goals;
 
     /**
@@ -72,7 +66,7 @@ public class TurnSituation {
         return goals.of(turn);
     }
 
-    /** Neither workspace documents nor the grant categories require account identities or attachments. */
+    /** Neither workspace documents nor the grant categories require account identities. */
     String restricted(TurnAttempt turn, ZoneId zone) {
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         int close = situation.lastIndexOf(CLOSE);
@@ -82,28 +76,17 @@ public class TurnSituation {
                 + situation.substring(close);
     }
 
-    /** The situation of an attempt that runs on {@code model}, the model that its admission routed it to. */
+    /** The situation of an attempt. */
     @Transactional
     public String render(
-            TurnAttempt turn,
-            ZoneId zone,
-            ConversationTurnAdmission.Route model,
-            Optional<GoalForAnswer> goal,
-            List<ConversationBasis.Source> sources) {
+            TurnAttempt turn, ZoneId zone, Optional<GoalForAnswer> goal, List<ConversationBasis.Source> sources) {
         goal.ifPresent(kept -> sources.add(ConversationBasis.Source.goal(kept.id())));
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
-        // The admitted model receives this text, so it alone decides whether team work may be in it.
-        boolean onTeamModel = routes.isTeamModel(
-                turn.workspaceId(),
-                new ModelTarget(model.connectionScope(), model.connectionId(), model.modelId(), turn.workspaceId()));
         int close = situation.lastIndexOf(CLOSE);
         return situation.substring(0, close)
                 + identity(turn.accountId())
                 + goal(goal)
                 + calendar(zone)
-                + attachments
-                        .situation(turn.workspaceId(), turn.turnId(), turn.accountId(), onTeamModel, sources)
-                        .orElse("")
                 + situation.substring(close);
     }
 

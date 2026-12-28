@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,5 +13,4 @@ public record ReviewAudienceRow(
         long itemId,
         ReviewKind kind,
         ReviewOrigin origin,
-        @Nullable ReviewAudience audience,
-        @Nullable UUID audienceTeamId) {}
+        @Nullable ReviewAudience audience) {}

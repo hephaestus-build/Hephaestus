@@ -83,7 +83,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".practices.spi",
                     BASE_PACKAGE + ".reviews.spi",
                     BASE_PACKAGE + ".workspaces.authority.spi",
-                    BASE_PACKAGE + ".workspaces.project.spi",
                     BASE_PACKAGE + ".workspaces.spi",
                     // API schema, JSON, validation, persistence and repository declarations.
                     "com.fasterxml.jackson.annotation",
@@ -216,9 +215,10 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent",
             "org.springframework.transaction.event.TransactionPhase",
             "org.springframework.transaction.event.TransactionalEventListener",
-            // The shared redaction lock accepts only a closed Taker label.
-            "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock",
-            "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock$Taker",
+            // Which board reviews still wait for feedback, by id, and the kind of a refused write.
+            "de.tum.cit.aet.hephaestus.mentor.feedback.OpenBoardFeedback",
+            "org.hibernate.exception.ConstraintViolationException",
+            "org.hibernate.exception.ConstraintViolationException$ConstraintKind",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",
             "de.tum.cit.aet.hephaestus.platform.security.SystemSecrets",
@@ -308,8 +308,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".reviews.model",
                     BASE_PACKAGE + ".reviews.review.report",
                     BASE_PACKAGE + ".work.api",
-                    BASE_PACKAGE + ".work.spi",
-                    BASE_PACKAGE + ".workspaces.redaction")
+                    BASE_PACKAGE + ".work.spi")
             .and(DescribedPredicate.not(JDK_WRITE_POINTS));
 
     /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */

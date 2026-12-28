@@ -161,7 +161,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 new SourceCaptureFacts(now, null, null, "docs:one"),
                 limitations);
         return CapturedEvidence.of(new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.3.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,
@@ -257,7 +257,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         DIFF.value(), CHANGE_RECORD + "#/diff", CitationSide.NEW, null, RANGE_TEXT, digest(RANGE))));
         texts.addAll(List.of(extra));
         return CapturedEvidence.of(new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.3.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,

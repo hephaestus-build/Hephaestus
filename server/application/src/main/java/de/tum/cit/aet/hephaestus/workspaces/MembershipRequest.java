@@ -73,13 +73,10 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
      */
     record AppointOwner(Owners owners, boolean active) implements Wish {}
 
-    /** The person joins by their own act, through the link of a project team. */
-    record JoinByLink() implements Wish {}
-
     /** Hephaestus makes the membership itself, such as the first owner's. */
     record Create(WorkspaceRole role) implements Wish {}
 
-    /** An admin takes a provider's roster over into a project team, and the people on it join the workspace. */
+    /** A tool's roster, such as the Slack one, names the person. */
     record AdmitFromRoster(Account.Status account) implements Wish {}
 
     /**
@@ -150,8 +147,7 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
             case Remove asked -> member == null ? new Refused(Refusal.NO_MEMBERSHIP) : remove(member, asked);
             case Leave asked -> member == null ? new Refused(Refusal.NO_MEMBERSHIP) : leave(member, asked);
             case AppointOwner asked -> appoint(member, asked);
-            case JoinByLink _ -> join(member, WorkspaceRole.MEMBER, RoleSource.PERSON, new Stays());
-            case Create(var role) -> join(member, role, RoleSource.PROVIDER, new Refused(Refusal.ALREADY_A_MEMBER));
+            case Create(var role) -> create(member, role);
             case AdmitFromRoster(var account) -> admit(member, account);
             case NamedByProvider(var listed) -> named(member, listed);
             case ListedByProvider(var role) -> listed(member, role);
@@ -200,9 +196,9 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
         return new Change(Place.current(WorkspaceRole.OWNER, RoleSource.PERSON), false);
     }
 
-    private static Answer join(@Nullable Place member, WorkspaceRole role, RoleSource source, Answer ifCurrent) {
-        if (member != null && member.is(Standing.CURRENT)) return ifCurrent;
-        return new Change(Place.current(role, source), false);
+    private static Answer create(@Nullable Place member, WorkspaceRole role) {
+        if (member != null && member.is(Standing.CURRENT)) return new Refused(Refusal.ALREADY_A_MEMBER);
+        return new Change(Place.current(role, RoleSource.PROVIDER), false);
     }
 
     /** A person who left stays out, and so does one whose account is blocked or being erased. */

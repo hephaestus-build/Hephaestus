@@ -15,7 +15,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -38,8 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
- * conversation messages and records, withdrawn team work, removed teams and team members, changed default project ends,
- * erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
+ * conversation messages and records, erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
  * ended memberships, then people, then erased workspace namespaces, then account blocks, session revocations, deleted
  * login providers and consent withdrawals, and last the research disclosure facts. It runs only in a server with
  * background work off, so no scheduled task, claimer or inbox subscriber writes while it skips the purge's quiescence
@@ -107,28 +105,6 @@ final class PersonDataRecovery implements SmartLifecycle {
         this.repairs = List.copyOf(repairs);
         this.manifestPath = properties.recoveryManifest();
     }
-
-    /** A submitted team version that was withdrawn. */
-    record TeamVersionWithdrawal(long workspaceId, UUID versionId) {}
-
-    /** A person who left a workspace, which ends their team memberships there and deletes their notes on that work. */
-    record WorkspaceDeparture(long workspaceId, long accountId) {}
-
-    /** A project team that was removed. */
-    record TeamRemoval(long workspaceId, UUID teamId) {}
-
-    /** A person who was taken out of a project team. */
-    record TeamMemberRemoval(long workspaceId, UUID teamId, long accountId) {}
-
-    /**
-     * A work end that was set, with the keep-until it shortened versions to, or cleared: both are then null. The team
-     * is set for one team project's end, and null for the workspace's end.
-     */
-    record WorkEndChange(
-            long workspaceId,
-            @Nullable UUID teamId,
-            @Nullable LocalDate endsOn,
-            @Nullable Instant keepUntil) {}
 
     /** A whole message, or the revisions before a Slack edit. */
     record MessageDeletion(

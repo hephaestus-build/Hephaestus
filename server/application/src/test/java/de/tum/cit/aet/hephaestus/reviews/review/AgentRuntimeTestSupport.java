@@ -397,7 +397,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
      * version, in this order.
      */
     public void settleCiting(UUID reviewId, List<String> quotes) {
-        sandbox.citeTeamLines(quotes);
+        sandbox.citeBoardLines(quotes);
         settle(reviewId);
     }
 

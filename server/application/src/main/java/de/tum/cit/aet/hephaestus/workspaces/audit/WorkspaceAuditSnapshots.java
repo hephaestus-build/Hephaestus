@@ -21,14 +21,14 @@ public final class WorkspaceAuditSnapshots {
             @Nullable Boolean practicesEnabled,
             @Nullable Boolean practiceReviewEventEnabled,
             @Nullable Boolean practiceReviewRequestEnabled,
-            @Nullable Boolean teamMentorEnabled)
+            @Nullable Boolean boardReviewsEnabled)
             implements ConfigAuditSnapshot {
         public static FeaturesSnapshot of(WorkspaceFeatures f) {
             return new FeaturesSnapshot(
                     f.getPracticesEnabled(),
                     f.getPracticeReviewEventEnabled(),
                     f.getPracticeReviewRequestEnabled(),
-                    f.getTeamMentorEnabled());
+                    f.getBoardReviewsEnabled());
         }
     }
 

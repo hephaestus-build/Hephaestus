@@ -64,14 +64,14 @@ class ReviewUnmeasuredReasonTest {
                 .isEqualTo(ReviewStopReason.STALE_ROLLOUT_REVISION);
     }
 
-    /** A refused team review withholds every practice it has left, whatever withheld others before. */
+    /** A refused board review withholds every practice it has left, whatever withheld others before. */
     @ParameterizedTest
     @ValueSource(strings = {ReviewWithholdings.ROLE_UNAVAILABLE, "COPY_AUTHORITY_UNAVAILABLE"})
-    void shouldEndAsTeamAiNotPermittedWhenTheTeamRuleWithheldAPractice(String earlier) {
-        assertThat(ReviewTermination.unmeasuredReason(Set.of(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(), earlier)))
-                .isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED);
-        assertThat(ReviewWithholdings.CARRIED).doesNotContain(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
-        assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
+    void shouldEndAsBoardReviewsOffWhenTheBoardSwitchWithheldAPractice(String earlier) {
+        assertThat(ReviewTermination.unmeasuredReason(Set.of(ReviewStopReason.BOARD_REVIEWS_OFF.name(), earlier)))
+                .isEqualTo(ReviewStopReason.BOARD_REVIEWS_OFF);
+        assertThat(ReviewWithholdings.CARRIED).doesNotContain(ReviewStopReason.BOARD_REVIEWS_OFF.name());
+        assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(ReviewStopReason.BOARD_REVIEWS_OFF.name());
     }
 
     @Test
@@ -80,7 +80,7 @@ class ReviewUnmeasuredReasonTest {
                 .filteredOn(reason -> !reason.equals(ReviewStopReason.REPLACED.name())
                         && !reason.equals(ReviewStopReason.SOURCES_MOVED.name())
                         && !reason.equals(ReviewWithholdings.STALE_ROLLOUT_REVISION)
-                        && !reason.equals(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
+                        && !reason.equals(ReviewStopReason.BOARD_REVIEWS_OFF.name()))
                 .allSatisfy(reason -> assertThat(ReviewTermination.unmeasuredReason(Set.of(reason)))
                         .as(reason)
                         .isEqualTo(ReviewStopReason.READINESS_REFUSED));

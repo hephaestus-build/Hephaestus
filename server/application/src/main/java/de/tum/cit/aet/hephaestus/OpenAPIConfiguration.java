@@ -409,11 +409,10 @@ public class OpenAPIConfiguration {
                         .items(new Schema<>().$ref("#/components/schemas/PracticeFileProblem"))
                         .description("Why a practice folder cannot become a practice: each problem with its file and,"
                                 + " where known, its line and column"));
-        for (String number : List.of("maxAgeSeconds", "retryAfterSeconds", "versionsShortened", "versionsEndedNow")) {
+        for (String number : List.of("maxAgeSeconds", "retryAfterSeconds")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
         members.put("minPeople", new IntegerSchema().format("int32"));
-        members.put("keepUntil", new StringSchema().format("date-time"));
         for (String id : List.of("reviewId", "activeReviewId")) {
             members.put(id, new StringSchema().format("uuid"));
         }

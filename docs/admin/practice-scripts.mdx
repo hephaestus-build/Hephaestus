@@ -91,21 +91,21 @@ If no helper reads the structure, let `ctx.review` read the text as evidence.
 
 ### Read a board
 
-The `team` kit reads a board that a team submitted as typed records.
+The `board` kit reads a board that a member sent for a review as typed records.
 It gives the elements, the tree of the elements, a table by row and column, the connectors, and the limitations of the capture.
 Each relation comes from the ids that the board gave. No relation comes from a text.
 Thus, a note that reads like a cell label does not move into that cell.
 
 ```ts
 import { definePracticeScript } from "@hephaestus/practice-scripts";
-import { team } from "@hephaestus/practice-scripts/team";
+import { board } from "@hephaestus/practice-scripts/board";
 
 export default definePracticeScript({
   meta: {},
   async run(ctx) {
-    const board = team(ctx);
-    const [first, ...others] = (await board.elements()).filter((element) => element.kind === "table");
-    const table = first && others.length === 0 ? await board.table(first.id) : null;
+    const work = board(ctx);
+    const [first, ...others] = (await work.elements()).filter((element) => element.kind === "table");
+    const table = first && others.length === 0 ? await work.table(first.id) : null;
     if (table === null) return ctx.review({ directions: ["Find the table of the map in the text."] });
     const open = table.cells.filter(
       (cell) => !cell.inHeaderRow && !cell.inHeaderColumn && cell.notes.length === 0,
@@ -152,10 +152,10 @@ A script can import nothing else, also no Node module and no package.
 | `@hephaestus/practice-scripts/scm` | `scm`, `isTestPath`, `languageOf`, `checkableItems`, `issueReferences`, `branchIssueReferences`, `issueShape`, `subIssueRollup`, `later`, `dated` |
 | `@hephaestus/practice-scripts/chat` | `chat` |
 | `@hephaestus/practice-scripts/docs` | `docs` |
-| `@hephaestus/practice-scripts/team` | `team` |
+| `@hephaestus/practice-scripts/board` | `board` |
 
 The `work` object from `scm` has `kind`, `item`, `head`, `change`, `changedFiles`, `sources`, `sites`, `commits`, `linkedIssues`, `inlineComments`, `conversationComments`, `reviewRecord`, and `checks`.
-The `board` object from `team` has `kind`, `item`, `elements`, `tree`, `table`, `connectors`, `limitations`, and `cite`.
+The object that `board` returns has `kind`, `item`, `elements`, `tree`, `table`, `connectors`, `limitations`, and `cite`.
 A read that returns null means that the source was not captured. It never means empty.
 A malformed record stops the script.
 

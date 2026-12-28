@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -24,10 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -46,8 +44,6 @@ import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.TeamObservationReads;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
@@ -58,6 +54,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
@@ -85,8 +82,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
-import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -95,11 +90,9 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -113,6 +106,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.awaitility.core.ConditionTimeoutException;
 import org.jspecify.annotations.Nullable;
@@ -148,7 +142,6 @@ import tools.jackson.databind.JsonNode;
 class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final int GATEWAY_PORT = FixedGatewayPort.pick();
-    private static final ItemKind TEAM_BOARD = new ItemKind("team.board");
 
     @DynamicPropertySource
     static void agentJobs(DynamicPropertyRegistry registry) {
@@ -254,22 +247,16 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ResultRepository results;
 
     @Autowired
-    private FeedbackGate feedbackGate;
-
-    @Autowired
-    private TeamObservationReads teamObservations;
-
-    @Autowired
     private ReviewFreshness reviewFreshness;
 
     @Autowired
     private ReviewIntegrationData reviewData;
 
     @Autowired
-    private TeamStorageData teamData;
+    private BoardStorageData boardData;
 
     @Autowired
-    private TeamSubmissions submissions;
+    private BoardReviewRequestService boardRequests;
 
     @Autowired
     private WebTestClient client;
@@ -396,15 +383,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 IdentityProviderType.GITHUB, Asked.BY_REQUEST, Between.NOTHING, Reads.THE_WORK_ON_CONTRACT_3_0_0));
     }
 
-    @Test
-    void shouldStillMeasureATeamPracticePinnedToContract310() {
-        var board = teamBoard();
-        pin(board.practice(), "3.1.0");
-        var version = submit(board, null, "Return cups at the counter");
-
-        assertThat(measure(board, request(board, version), version)).isNotNull();
-    }
-
     /** The practice as an earlier release saved it: a version never changes, so only this fixture sets its pin. */
     private void pin(long practice, String contract) {
         transactions.executeWithoutResult(status -> {
@@ -419,14 +397,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldEvaluateTheTeamsRequestedVersionAndKeepItCurrentAfterTheNextSubmission() {
-        var board = teamBoard();
-        var first = submit(board, null, "Return cups at the counter");
+    void shouldEvaluateTheRequestedBoardVersionAndKeepItCurrentAfterTheNextCapture() {
+        var board = capturedBoard();
+        var first = send(board, "Return cups at the counter");
         var firstReview = request(board, first);
         var firstResultId = measure(board, firstReview, first);
 
-        var second = submit(board, first.itemId(), "Return cups at the entrance");
-        assertThat(second.versionId()).isNotEqualTo(first.versionId());
+        var second = send(board, "Return cups at the entrance");
         assertThat(reviewFreshness.capturedCurrentness(board.workspace(), firstReview))
                 .isEqualTo(Currentness.CURRENT);
 
@@ -447,21 +424,16 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .orElseThrow()
                         .getEndReason())
                 .isEqualTo(ResultEndReason.REPLACED);
-        assertThat(results.findCurrentClaim(
-                        board.workspace(), board.practice(), firstResult.getItemId(), null, board.setup()))
+        assertThat(results.findCurrentClaim(board.workspace(), board.practice(), firstResult.getItemId(), null))
                 .map(Result::getId)
                 .contains(secondResult);
     }
 
     @Test
-    void shouldKeepTheNewerSubmittedVersionCurrentWhenItsEarlierVersionIsReviewedLater() {
-        var board = teamBoard();
-        jdbc.update(
-                "UPDATE practice SET feedback_mode = 'AUTOMATIC' WHERE workspace_id = ? AND id = ?",
-                board.workspace(),
-                board.practice());
-        var earlier = submit(board, null, "Return cups at the counter");
-        var newer = submit(board, earlier.itemId(), "Return cups at the entrance");
+    void shouldKeepTheNewerBoardVersionCurrentWhenItsEarlierVersionIsReviewedLater() {
+        var board = capturedBoard();
+        var earlier = send(board, "Return cups at the counter");
+        var newer = send(board, "Return cups at the entrance");
         var newerReview = request(board, newer);
         var newerResultId = measure(board, newerReview, newer);
         var earlierReview = request(board, earlier);
@@ -474,7 +446,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         newerReview,
                         earlierReview))
                 .containsExactly(newerReview, earlierReview);
-        var newerSnapshot = reviews.find(board.workspace(), newerReview).orElseThrow();
         var earlierResult = results.findByIdAndWorkspaceId(earlierResultId, board.workspace())
                 .orElseThrow();
         var newerResult =
@@ -483,30 +454,17 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(newerResult.getEndedAt()).isNull();
         assertThat(freshness.states(board.workspace(), List.of(newerResult)))
                 .containsEntry(newerResultId, Currentness.CURRENT);
-
-        // Check the personal gate's freshness decision and read the observation through the team's own path.
-        var check = feedbackGate.evaluateComposition(
-                newerSnapshot, board.member(), List.of(newerResult), FeedbackDestination.PRACTICE_PAGE);
-        assertThat(check.facts().currentVersion()).isTrue();
-        assertThat(check.reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
-        assertThat(teamObservations.read(
-                        board.workspace(),
-                        board.member(),
-                        board.team(),
-                        new SubmittedVersions.Ref(newer.itemId(), newer.versionId()),
-                        List.of(newerResultId)))
-                .containsKey(newerResultId);
     }
 
     @Test
-    void shouldKeepTheLaterReviewsResultWhenAChangedPracticeReviewsTheSameSubmittedVersionAgain() {
-        var board = teamBoard();
-        var version = submit(board, null, "Return cups at the counter");
+    void shouldKeepTheLaterReviewsResultWhenAChangedPracticeReviewsTheSameBoardVersionAgain() {
+        var board = capturedBoard();
+        var version = send(board, "Return cups at the counter");
         var firstReview = request(board, version);
         var firstResult = measure(board, firstReview, version);
         transactions.executeWithoutResult(status -> practiceVersions.append(
                 practices.findById(board.practice()).orElseThrow(),
-                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.teamBoard(), "Return every cup"),
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.capturedBoard(), "Return every cup"),
                 null));
 
         var secondReview = request(board, version);
@@ -524,103 +482,24 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldWithholdThePracticeWhenItsSubmittedVersionExpiresAfterCapture() {
-        assertWithheldWhenVersionEndsAfterCapture(
-                "UPDATE team_item_version SET expires_at = clock_timestamp() WHERE workspace_id = ? AND id = ?");
+    void shouldWithholdThePracticeWhenItsBoardVersionExpiresAfterCapture() {
+        assertWithheldWhenVersionEndsAfterCapture(boardData::expire);
     }
 
     @Test
-    void shouldWithholdThePracticeWhenItsSubmittedVersionIsWithdrawnAfterCapture() {
-        assertWithheldWhenVersionEndsAfterCapture(
-                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?");
+    void shouldWithholdThePracticeWhenItsBoardVersionIsDeletedAfterCapture() {
+        assertWithheldWhenVersionEndsAfterCapture(version -> assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update("DELETE FROM captured_version WHERE id = ?", version))
+                .isOne());
     }
 
-    @Test
-    void shouldHideASealedReviewOfAWithdrawnVersionBeforeItsResultIsSwept() {
-        var board = teamBoard();
-        String quote = "Return the withdrawal test cups at the side door";
-        var version = submit(board, null, quote);
-        var review = request(board, version);
-        var result = measure(board, review, version);
-        var status = jdbc.queryForObject(
-                "SELECT status FROM review WHERE workspace_id = ? AND id = ?", String.class, board.workspace(), review);
-        String token = "mock-jwt-user-sub-" + board.member();
-        String reviewPath = "/workspaces/{slug}/reviews/{review}";
-
-        client.delete()
-                .uri(
-                        "/workspaces/{slug}/team-projects/{team}/versions/{version}",
-                        board.slug(),
-                        board.team(),
-                        version.versionId())
-                .headers(headers -> headers.setBearerAuth(token))
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-
-        var detail = Objects.requireNonNull(client.get()
-                .uri(reviewPath, board.slug(), review)
-                .headers(headers -> headers.setBearerAuth(token))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(JsonNode.class)
-                .returnResult()
-                .getResponseBody());
-        assertThat(detail.path("status").asString()).isEqualTo(status);
-        assertThat(detail.path("contentState").asString()).isEqualTo("UNAVAILABLE");
-        assertThat(detail.path("reviewedVersion").path("versionId").asString())
-                .isEqualTo(version.versionId().toString());
-        assertThat(detail.path("reviewedVersion").path("number").asInt()).isEqualTo(version.sequence());
-        assertThat(detail.path("item").path("label").asString()).isEqualTo("Team work");
-        assertThat(detail.path("item").hasNonNull("title")).isFalse();
-        assertThat(detail.path("results").isNull()).isTrue();
-        assertThat(detail.path("evidence").isEmpty()).isTrue();
-        assertThat(detail.toString())
-                .doesNotContain(
-                        quote,
-                        "Cup return",
-                        result.toString(),
-                        "\"anchor\"",
-                        "\"elementId\"",
-                        "\"1:1\"",
-                        "\"labelAtCapture\"");
-
-        client.get()
-                .uri(reviewPath + "/results", board.slug(), review)
-                .headers(headers -> headers.setBearerAuth(token))
-                .exchange()
-                .expectStatus()
-                .isEqualTo(410)
-                .expectBody(String.class)
-                .value(body -> assertThat(body)
-                        .contains("Evidence no longer available")
-                        .doesNotContain(
-                                quote,
-                                result.toString(),
-                                "\"anchor\"",
-                                "\"elementId\"",
-                                "\"1:1\"",
-                                "\"labelAtCapture\""));
-
-        // The sweeper has not touched this review. Its anchored result still exists after both reads.
-        assertThat(jdbc.queryForObject(
-                        "SELECT evidence #>> '{citations,0,anchor,elementId}' FROM result WHERE workspace_id = ? AND"
-                                + " id = ?",
-                        String.class,
-                        board.workspace(),
-                        result))
-                .isEqualTo("1:1");
-    }
-
-    private void assertWithheldWhenVersionEndsAfterCapture(String endVersion) {
-        var board = teamBoard();
-        var version = submit(board, null, "Return cups at the counter");
+    private void assertWithheldWhenVersionEndsAfterCapture(Consumer<UUID> end) {
+        var board = capturedBoard();
+        var version = send(board, "Return cups at the counter");
         var review = request(board, version);
         var assignment = new ReviewAssignmentId(review, board.practice(), itemId(board, review));
         sandbox.prepare(() -> {
-            jdbc.update(endVersion, board.workspace(), version.versionId());
+            end.accept(version);
             assertThat(reviewFreshness.startCurrentness(board.workspace(), assignment))
                     .isEqualTo(new PracticeStartCheck(Currentness.UNVERIFIABLE, "NO_CURRENT_WORK"));
         });
@@ -639,64 +518,42 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
     }
 
-    private record TeamBoard(long workspace, String slug, long member, UUID team, UUID setup, long practice) {}
-
-    private TeamBoard teamBoard() {
-        var course = reviewData.scenario(TEAM_BOARD, DefinitionTestFixtures.teamBoard());
-        long workspace = Objects.requireNonNull(course.workspace().getId());
-        long practice = Objects.requireNonNull(course.practice().getId());
-        String slug = course.workspace().getWorkspaceSlug();
-        long member = Objects.requireNonNull(reviewData.member(workspace).getId());
-        var team = teamData.team(course.workspace(), member);
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
-        runtime.bindReviewModel(course.workspace());
-        var setup = client.post()
-                .uri("/workspaces/{slug}/admin/team-projects/{team}/review-setup", slug, team)
-                .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(course)))
-                .bodyValue(Map.of("practiceIds", List.of(practice), "requestKey", UUID.randomUUID()))
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody(TeamReviewSetupDTO.class)
-                .returnResult()
-                .getResponseBody();
-        return new TeamBoard(
-                workspace, slug, member, team, Objects.requireNonNull(setup).id(), practice);
+    private record Board(Workspace workspace0, long account, long boardId, long practice) {
+        long workspace() {
+            return Objects.requireNonNull(workspace0.getId());
+        }
     }
 
-    private TeamSubmissions.Submitted submit(TeamBoard board, @Nullable Long itemId, String text) {
-        var document = """
-            {"normalizer":"figma-selection/1","elements":[\
-            {"id":"1:1","kind":"sticky","parent":null,"text":"%s"}],"limitations":[]}\
-            """.formatted(text).getBytes(StandardCharsets.UTF_8);
-        return submissions.submit(
-                new TeamSubmissions.Sender(board.workspace(), board.team(), board.member()),
-                TeamSubmissions.CaptureRoute.PLUGIN_CAPTURE,
-                new TeamSubmissions.Draft(
-                        itemId, TEAM_BOARD, "figma-selection/1", document, "Cup return", null, null, null),
-                UUID.randomUUID());
+    private Board capturedBoard() {
+        var course = reviewData.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), DefinitionTestFixtures.capturedBoard());
+        var workspace = course.workspace();
+        boardData.takesBoardReviews(workspace, true);
+        runtime.bindReviewModel(workspace);
+        return new Board(
+                workspace,
+                Objects.requireNonNull(course.account().getId()),
+                BoardRows.board(Objects.requireNonNull(workspace.getId())),
+                Objects.requireNonNull(course.practice().getId()));
     }
 
-    private UUID request(TeamBoard board, TeamSubmissions.Submitted version) {
-        var requested = client.post()
-                .uri("/workspaces/{slug}/team-projects/{team}/reviews", board.slug(), board.team())
-                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + board.member()))
-                .bodyValue(Map.of("setupId", board.setup(), "versionId", version.versionId()))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(ReviewRequestedDTO.class)
-                .returnResult()
-                .getResponseBody();
-        return Objects.requireNonNull(requested).reviewId();
+    /** A new version of the board, with {@code text} as its one note. */
+    private UUID send(Board board, String text) {
+        var version = boardData.version(board.workspace0(), board.boardId(), board.account(), text);
+        boardData.item(board.workspace0(), board.boardId());
+        return version;
     }
 
-    private long itemId(TeamBoard board, UUID review) {
+    private UUID request(Board board, UUID version) {
+        return boardRequests.request(
+                PersonActFixture.self(board.account()), board.workspace(), version, List.of(board.practice()));
+    }
+
+    private long itemId(Board board, UUID review) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT item_id FROM review WHERE workspace_id = ? AND id = ?", Long.class, board.workspace(), review));
     }
 
-    private UUID measure(TeamBoard board, UUID review, TeamSubmissions.Submitted version) {
+    private UUID measure(Board board, UUID review, UUID version) {
         long id = itemId(board, review);
         var assignment = new ReviewAssignmentId(review, board.practice(), id);
         sandbox.prepare(() -> assertThat(reviewFreshness.startCurrentness(board.workspace(), assignment))
@@ -721,7 +578,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 board.workspace(),
                 review,
                 board.practice(),
-                version.versionId().toString()));
+                version.toString()));
     }
 
     /**
@@ -2097,8 +1954,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 false,
                 Set.of(),
                 Set.of(),
-                null,
-                null,
                 null,
                 null,
                 null,

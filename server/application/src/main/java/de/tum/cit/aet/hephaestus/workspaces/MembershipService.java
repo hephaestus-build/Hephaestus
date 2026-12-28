@@ -107,8 +107,6 @@ public class MembershipService {
                 workspace,
                 accountId,
                 new MembershipRequest.Remove(decisions.actor(workspace), decisions.owners(workspaceId)));
-        // An admin's removal also refuses the person's way back through every team project join link that exists now.
-        audit.removedByAdmin(workspaceId, accountId);
         end(workspaceId, accountId, decided, CurrentAccount.idOrNull());
     }
 

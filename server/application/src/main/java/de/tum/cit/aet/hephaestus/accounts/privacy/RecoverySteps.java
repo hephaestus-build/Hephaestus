@@ -69,14 +69,6 @@ class RecoverySteps {
                 RecoveryOrder.messageDeletions(replays),
                 RecoveryOrder.conversationDeletions(replays),
                 RecoveryOrder.recordDeletions(replays));
-        // Before the people: a departure finds its notes through the submitter, which erasing the account removes.
-        content.replayTeamWork(RecoveryOrder.withdrawals(replays), RecoveryOrder.departures(replays));
-        content.removeTeamsAgain(RecoveryOrder.teamRemovals(replays), RecoveryOrder.teamMemberRemovals(replays));
-        // After the purges and team removals: a workspace that the restore does not hold, or that is purged, keeps no
-        // end, and neither does a removed team project.
-        content.changeDefaultProjectEndsAgain(RecoveryOrder.workEndChanges(replays).stream()
-                .filter(change -> purges.holds(change.workspaceId()))
-                .toList());
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_CHANNEL_ERASED)) {
             Instant erasedAt = Objects.requireNonNullElse((Instant) fact.refs().get("erasedAt"), restorePoint);
             slackChannels.eraseAgain(

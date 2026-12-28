@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -41,10 +42,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * What a person-data request lists and erases of the mentor's rows (ADR 0158): the person's own rows, and the questions
- * that the person asked a project team, which the person's binding cannot read. Each attempt comes with what it read, a
- * basis and its edges. A team's sealed review, its request, and that request's attempt and basis name no person and
- * stay. Each test is one row of the case table in the pull request.
+ * What a person-data request lists and erases of the mentor's rows (ADR 0158): the person's own rows. Each attempt comes
+ * with what it read, a basis and its edges. A board's sealed review, its request, and that request's attempt and basis
+ * name no person and stay. Each test is one row of the case table in the pull request.
  */
 class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     private static final List<String> STORES = List.of(
@@ -55,10 +55,6 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             "mentor_request",
             "mentor_source",
             "mentor_owner");
-
-    /** The stores of a question that a member asked a team. A team has no message events. */
-    private static final List<String> TEAM_QUESTION_STORES = List.of(
-            "mentor_attempt_basis_edge", "mentor_attempt_basis", "mentor_attempt", "mentor_request", "mentor_source");
 
     /** The stores of a sealed review: its event, its request, and the request's attempt with its basis. */
     private static final List<String> REVIEW_STORES = List.of(
@@ -88,16 +84,12 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper mapper;
 
-    @Autowired
-    private JdbcTemplate jdbc;
-
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     private long student;
     private long classmate;
     private long workspace;
-    private UUID team;
 
     @BeforeEach
     void setUp() {
@@ -106,11 +98,6 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-data-" + UUID.randomUUID()))
                 .getId());
-        team = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
-                team,
-                workspace);
     }
 
     @Test
@@ -192,80 +179,10 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    /** The owner functions reach a member's team rows only for the account that the job binds. */
     @Test
-    void shouldRefuseTheOwnerFunctionsForAnotherAccountOrWithoutABinding() {
-        Question asked = teamQuestion(student);
-        String rows = "SELECT count(*) FROM public.mentor_member_rows(?, 'mentor_source')";
-        String erase = "SELECT public.mentor_erase_member(?, 'mentor_source')";
-
-        for (String sql : List.of(rows, erase)) {
-            assertThatThrownBy(() -> as(classmate, () -> call(sql, student)))
-                    .as("another account's binding")
-                    .rootCause()
-                    .hasMessageContaining("binds another account");
-            assertThatThrownBy(() -> inTransaction(() -> call(sql, student)))
-                    .as("no binding")
-                    .rootCause()
-                    .hasMessageContaining("binds another account");
-        }
-        assertThat(as(student, () -> call(rows, student)))
-                .as("the person's own binding")
-                .isOne();
-        assertThat(count("mentor_source", asked.get("mentor_source"))).isOne();
-    }
-
-    @Test
-    void shouldListAndEraseTheQuestionsThePersonAskedATeamAndNoOtherMembers() {
-        Question asked = teamQuestion(student);
-        Question colleagues = teamQuestion(classmate);
-
-        for (String store : TEAM_QUESTION_STORES) {
-            assertThat(keys(select(store, student))).as(store).containsExactly(asked.get(store));
-            assertThat(erase(store, student)).as(store).isOne();
-        }
-
-        for (String store : TEAM_QUESTION_STORES) {
-            assertThat(count(store, asked.get(store)))
-                    .as("the person's " + store)
-                    .isZero();
-            assertThat(count(store, colleagues.get(store)))
-                    .as("another member's " + store)
-                    .isOne();
-        }
-    }
-
-    @Test
-    void shouldExportTheTeamQuestionsOfOnlyThePerson() {
-        Question asked = teamQuestion(student);
-        teamQuestion(classmate);
-        var store = store("mentor_source");
-        var selection = as(student, () -> store.select(scope(student)));
-
-        var records = as(student, () -> PersonDataBundles.records(store, selection, scope(student)));
-
-        assertThat(records).singleElement().satisfies(record -> {
-            assertThat(record.path("id").asString()).isEqualTo(asked.get("mentor_source"));
-            assertThat(record.path("owner_kind").asString()).isEqualTo("TEAM");
-            assertThat(record.path("team_id").asString()).isEqualTo(team.toString());
-            assertThat(record.has("account_id")).isFalse();
-        });
-        var edges = store("mentor_attempt_basis_edge");
-        var edgeSelection = as(student, () -> edges.select(scope(student)));
-        assertThat(as(student, () -> PersonDataBundles.records(edges, edgeSelection, scope(student))))
-                .singleElement()
-                .satisfies(record -> {
-                    assertThat(record.path("attempt_id").asString()).isEqualTo(asked.get("mentor_attempt"));
-                    assertThat(record.path("ordinal").asInt()).isZero();
-                    assertThat(record.path("ref_id").asString()).isEqualTo("message-" + asked.get("mentor_attempt"));
-                    assertThat(record.has("account_id")).isFalse();
-                });
-    }
-
-    @Test
-    void shouldKeepATeamsSealedReviewItsRequestAndItsAttemptWhenAMemberIsErasedOrSlackIsDisconnected() {
-        Review review = teamReview();
-        Question asked = teamQuestion(student);
+    void shouldKeepABoardsSealedReviewItsRequestAndItsAttemptWhenAMemberIsErasedOrSlackIsDisconnected() {
+        Review review = boardReview();
+        Question asked = personalQuestion(student);
 
         for (String store : STORES) {
             assertThat(keys(select(store, student))).as(store).doesNotContain(review.get(store));
@@ -276,7 +193,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(count("mentor_source", asked.get("mentor_source"))).isZero();
         for (String store : REVIEW_STORES)
             assertThat(count(store, review.get(store)))
-                    .as("the team's " + store)
+                    .as("the board's " + store)
                     .isOne();
     }
 
@@ -296,7 +213,6 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSelectAndEraseNothingForAnotherPersonOrAPersonWithoutAnAccount() {
         Question own = personalQuestion(student);
-        Question asked = teamQuestion(student);
         orderingRow(student);
 
         for (String store : STORES) {
@@ -314,15 +230,12 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
 
         for (String store : STORES)
             assertThat(count(store, own.get(store))).as(store).isOne();
-        for (String store : TEAM_QUESTION_STORES)
-            assertThat(count(store, asked.get(store))).as("team " + store).isOne();
     }
 
     @Test
     void shouldEraseARowAdmittedAfterThePreviewAndChangeNothingWhenRunAgain() {
         var selections = STORES.stream().map(store -> select(store, student)).toList();
         Question own = personalQuestion(student);
-        Question asked = teamQuestion(student);
         orderingRow(student);
 
         for (int index = 0; index < STORES.size(); index++) {
@@ -330,14 +243,13 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             var selection = selections.get(index);
             assertThat(as(student, () -> store(store).erase(selection, scope(student))))
                     .as(store)
-                    .isEqualTo(store.equals("mentor_event") || store.equals("mentor_owner") ? 1L : 2L);
+                    .isEqualTo(1L);
         }
 
         for (String store : STORES) {
             assertThat(count(store, own.get(store))).as(store).isZero();
             assertThat(erase(store, student)).as("again " + store).isZero();
         }
-        assertThat(count("mentor_source", asked.get("mentor_source"))).isZero();
     }
 
     /**
@@ -348,11 +260,10 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldEraseExactlyWhatThePreviewCountsInEachStore(boolean admittedByAnEarlierRelease) {
         Question own = personalQuestion(student);
-        Question asked = teamQuestion(student);
         Review sealed = personalReview(student);
         orderingRow(student);
-        Review kept = teamReview();
-        Question colleagues = teamQuestion(classmate);
+        Review kept = boardReview();
+        Question colleagues = personalQuestion(classmate);
         long administrator = administrator();
 
         var preview = personData.preview(administrator, student, List.of());
@@ -371,41 +282,36 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         var completed = personData.get(id).request();
         assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         var receipts = PersonDataReceiptCounts.of(mapper, Objects.requireNonNull(completed.getCompletedJson()));
-        // The person's question and sealed review, and the question that the person asked the team.
+        // The person's question and sealed review.
         assertThat(counts)
                 .as("the preview's counts")
                 .containsEntry("mentor_event", 2L)
-                .containsEntry("mentor_attempt_basis_edge", 3L)
-                .containsEntry("mentor_attempt_basis", 3L)
-                .containsEntry("mentor_attempt", 3L)
-                .containsEntry("mentor_request", 3L)
-                .containsEntry("mentor_source", 2L)
+                .containsEntry("mentor_attempt_basis_edge", 2L)
+                .containsEntry("mentor_attempt_basis", 2L)
+                .containsEntry("mentor_attempt", 2L)
+                .containsEntry("mentor_request", 2L)
+                .containsEntry("mentor_source", 1L)
                 .containsEntry("mentor_owner", 1L);
         for (String store : STORES) assertThat(receipts.get(store)).as(store).isEqualTo(counts.get(store));
         for (String store : STORES)
             assertThat(count(store, own.get(store))).as(store).isZero();
-        for (String store : TEAM_QUESTION_STORES)
-            assertThat(count(store, asked.get(store)))
-                    .as("the person's team " + store)
-                    .isZero();
         for (String store : REVIEW_STORES) {
             assertThat(count(store, sealed.get(store)))
                     .as("the person's sealed " + store)
                     .isZero();
             assertThat(count(store, kept.get(store)))
-                    .as("the team's sealed " + store)
+                    .as("the board's sealed " + store)
                     .isOne();
         }
         assertThat(count("mentor_source", colleagues.get("mentor_source"))).isOne();
     }
 
     /**
-     * An erasure step locks the person's sources and requests before it deletes a row, team questions included, as
+     * An erasure step locks the person's sources and requests before it deletes a row, as
      * intake and the workspace purge lock them. A writer that holds one waits, or fails its NOWAIT lock.
      */
     @Test
     void shouldLockThePersonsSourcesAndRequestsBeforeItDeletes() {
-        Question asked = teamQuestion(student);
         Question own = personalQuestion(student);
         var store = store("mentor_event");
         var selection = select("mentor_event", student);
@@ -414,13 +320,11 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             owners.ofJob(student);
             store.erase(selection, scope(student));
             for (String table : List.of("mentor_source", "mentor_request")) {
-                for (Question question : List.of(asked, own)) {
-                    String row = question.get(table);
-                    assertThatThrownBy(() -> owner.queryForList(
-                                    "SELECT id FROM " + table + " WHERE id::text = ? FOR UPDATE NOWAIT", row))
-                            .as("%s %s", table, row)
-                            .isInstanceOf(DataAccessException.class);
-                }
+                String row = own.get(table);
+                assertThatThrownBy(() -> owner.queryForList(
+                                "SELECT id FROM " + table + " WHERE id::text = ? FOR UPDATE NOWAIT", row))
+                        .as("%s %s", table, row)
+                        .isInstanceOf(DataAccessException.class);
             }
             status.setRollbackOnly();
         });
@@ -429,19 +333,17 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveTheLeaseTokenAndTheReadersOutOfAnAttemptsExport() {
         Question own = personalQuestion(student);
-        Question asked = teamQuestion(student);
         owner.update(
                 "UPDATE mentor_attempt SET lease_token = gen_random_uuid(), observed_epoch = 1, observed_at = now(),"
-                        + " observed_reader_epoch = 1, observed_readers = ARRAY['U-reader'] WHERE id IN (?, ?)",
-                own.attempt(),
-                asked.attempt());
+                        + " observed_reader_epoch = 1, observed_readers = ARRAY['U-reader'] WHERE id = ?",
+                own.attempt());
         var store = store("mentor_attempt");
 
         var records = as(student, () -> PersonDataBundles.records(store, store.select(scope(student)), scope(student)));
 
         assertThat(records)
                 .extracting(record -> record.path("id").asString())
-                .containsExactlyInAnyOrder(own.get("mentor_attempt"), asked.get("mentor_attempt"));
+                .containsExactly(own.get("mentor_attempt"));
         assertThat(records).allSatisfy(record -> {
             assertThat(record.has("lease_token")).isFalse();
             assertThat(record.has("observed_readers")).isFalse();
@@ -512,8 +414,8 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
 
     /** A Slack question that the person asked the mentor, with its request, attempt and message event. */
     private Question personalQuestion(long account) {
-        UUID source = source(account, "SLACK", 7L, "PERSONAL", null, null);
-        UUID request = messageRequest(account, source, "PERSONAL", null, null, null);
+        UUID source = source(account);
+        UUID request = messageRequest(account, source);
         UUID attempt = attempt(request);
         UUID event = UUID.randomUUID();
         owner.update("""
@@ -522,14 +424,6 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, 7, ?, 'MESSAGE', ?, ?, 'OPENED', 'provider-event:1', now(), now())
                 """, event, account, event.toString(), source, request);
         return new Question(source, request, attempt, event, account);
-    }
-
-    /** A question that the person asked in the team's thread: a team's app source, request and attempt. */
-    private Question teamQuestion(long account) {
-        UUID review = review();
-        UUID source = source(account, "APP", null, "TEAM", team, review);
-        UUID request = messageRequest(account, source, "TEAM", team, workspace, review);
-        return new Question(source, request, attempt(request), null, account);
     }
 
     private void orderingRow(long account) {
@@ -541,71 +435,48 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         return sealedReview(account, "PERSONAL", null);
     }
 
-    /** A team's sealed review: its event, request and attempt name no person. */
-    private Review teamReview() {
-        return sealedReview(null, "TEAM", team);
+    /** A board's sealed review: its event, request and attempt name no person. */
+    private Review boardReview() {
+        return sealedReview(null, "BOARD", BoardRows.board(workspace));
     }
 
-    private Review sealedReview(@Nullable Long account, String ownerKind, @Nullable UUID owningTeam) {
+    private Review sealedReview(@Nullable Long account, String ownerKind, @Nullable Long board) {
         UUID review = review();
         UUID event = UUID.randomUUID();
         UUID request = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_request(id, account_id, version, state, opened_at, deadline, owner_kind, team_id,
+                INSERT INTO mentor_request(id, account_id, version, state, opened_at, deadline, owner_kind, board_id,
                     workspace_id, kind, event_id, review_id)
                 VALUES (?, ?, 1, 'OPEN', now(), now() + interval '1 hour', ?, ?, ?, 'REVIEW', ?, ?)
-                """, request, account, ownerKind, owningTeam, workspace, event, review);
+                """, request, account, ownerKind, board, workspace, event, review);
         owner.update(
                 """
                 INSERT INTO mentor_event(id, account_id, kind, request_id, disposition, workspace_id, review_id,
-                    job_id, admission_digest, occurred_at, received_at, owner_kind, team_id)
+                    job_id, admission_digest, occurred_at, received_at, owner_kind, board_id)
                 VALUES (?, ?, 'REVIEW_SEALED', ?, 'OPENED', ?, ?, ?, ?, now(), now(), ?, ?)
-                """,
-                event,
-                account,
-                request,
-                workspace,
-                review,
-                UUID.randomUUID(),
-                "a".repeat(64),
-                ownerKind,
-                owningTeam);
+                """, event, account, request, workspace, review, UUID.randomUUID(), "a".repeat(64), ownerKind, board);
         return new Review(event, request, attempt(request));
     }
 
-    private UUID source(
-            long account,
-            String transport,
-            @Nullable Long binding,
-            String ownerKind,
-            @Nullable UUID owningTeam,
-            @Nullable UUID review) {
+    private UUID source(long account) {
         UUID source = UUID.randomUUID();
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id, review_id)
-                VALUES (?, ?, ?, ?, 'T1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?, ?)
-                """, source, account, binding, workspace, source.toString(), transport, ownerKind, owningTeam, review);
+                    producer, revision, state)
+                VALUES (?, ?, 7, ?, 'T1', ?, 'MENTOR', '1700000000.000100', 'LIVE')
+                """, source, account, workspace, source.toString());
         return source;
     }
 
-    private UUID messageRequest(
-            long account,
-            UUID source,
-            String ownerKind,
-            @Nullable UUID owningTeam,
-            @Nullable Long teamWorkspace,
-            @Nullable UUID review) {
+    private UUID messageRequest(long account, UUID source) {
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind, team_id,
-                    workspace_id, review_id)
-                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'app-message:1', ?, ?, ?, ?)
-                """, request, account, source, ownerKind, owningTeam, teamWorkspace, review);
+                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref)
+                VALUES (?, ?, ?, 1, 'OPEN', 'SLACK', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
+                    '1700000000.000100', 'provider-event:1')
+                """, request, account, source);
         return request;
     }
 
@@ -617,18 +488,18 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         UUID attempt = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, team_id, workspace_id)
+                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
                 SELECT ?, account_id, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
-                    owner_kind, team_id, workspace_id FROM mentor_request WHERE id = ?
+                    owner_kind, board_id, workspace_id FROM mentor_request WHERE id = ?
                 """, attempt, request);
         owner.update("""
-                INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, team_id, workspace_id, recorded_at)
-                SELECT id, account_id, owner_kind, team_id, workspace_id, now() FROM mentor_attempt WHERE id = ?
+                INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, board_id, workspace_id, recorded_at)
+                SELECT id, account_id, owner_kind, board_id, workspace_id, now() FROM mentor_attempt WHERE id = ?
                 """, attempt);
         owner.update("""
-                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, team_id, workspace_id,
-                    kind, ref_id, ref_revision, bounded)
-                SELECT attempt_id, 0, account_id, owner_kind, team_id, workspace_id, 'MESSAGE', ?, '1', false
+                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, board_id, workspace_id,
+                    kind, ref_id, ref_revision)
+                SELECT attempt_id, 0, account_id, owner_kind, board_id, workspace_id, 'MESSAGE', ?, '1'
                 FROM mentor_attempt_basis WHERE attempt_id = ?
                 """, "message-" + attempt, attempt);
         return attempt;
@@ -687,10 +558,6 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     /** One owner function call as the application, in the caller's transaction and binding. */
-    private long call(String sql, long account) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, account));
-    }
-
     private <T> T inTransaction(Supplier<T> work) {
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> work.get()));
     }

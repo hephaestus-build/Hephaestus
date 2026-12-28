@@ -400,13 +400,6 @@ class MentorEffects {
         return pairs(account, OwnerKind.PERSONAL);
     }
 
-    /** The same for the questions that the person asked one team, under that team's binding. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public List<RetractRef> retractTeam(long account, UUID team, long workspace) {
-        retract(effects.teamCandidates(account, team, workspace), OwnerKind.TEAM, account, RetractReason.ERASURE);
-        return pairs(account, OwnerKind.TEAM);
-    }
-
     /**
      * Removes the mentor's Slack posts about a person's deleted question, under the person's binding: a retract for each
      * post that was or may have been written, also one that is being written now, and a withdrawal for each one that
@@ -419,12 +412,6 @@ class MentorEffects {
                 OwnerKind.PERSONAL,
                 account,
                 RetractReason.QUESTION_DELETED);
-    }
-
-    /** The teams whose questions the person asked, read under the person's binding. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public List<MentorEffectRepository.MemberTeam> memberTeams(long account) {
-        return effects.memberTeams(account);
     }
 
     /** The person's own erasure retracts, read under the person's binding. */

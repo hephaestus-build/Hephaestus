@@ -24,9 +24,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
@@ -263,7 +263,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         ",             CANCELLED, CANCELLED,            SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
         ",             PARTIAL,   READINESS_REFUSED,    SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
         "LEGACY,       PARTIAL,   COMPOSITION_UNCONFIRMED, SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK",
-        ",             CANCELLED, TEAM_AI_NOT_PERMITTED, SILENT:NO_FEEDBACK,    SILENT:NO_FEEDBACK",
+        ",             CANCELLED, BOARD_REVIEWS_OFF, SILENT:NO_FEEDBACK,    SILENT:NO_FEEDBACK",
         ",             CANCELLED, STALE_ROLLOUT_REVISION, SILENT:NO_FEEDBACK,   SILENT:NO_FEEDBACK",
         ",             CANCELLED, PRACTICES_DISABLED,   SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
         ",             CANCELLED, PERSON_DATA_ERASED,   SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK"
@@ -678,14 +678,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         long other = anotherMember("Another author");
         record(reviewId, developerId, "FEEDBACK", null);
         record(reviewId, other, "SILENT", "NO_FEEDBACK");
-        UUID teamReview = anotherReview();
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
-        rows.readBy(teamReview, rows.team(workspace.getId(), other));
-        pin(teamReview, FeedbackProducer.TEAM);
+        UUID boardReview = anotherReview();
+        var rows = new BoardReviewRows(JdbcClient.create(jdbc));
+        rows.asBoardReview(boardReview);
+        pin(boardReview, FeedbackProducer.BOARD);
         owner.update("""
                 INSERT INTO review_feedback(id, workspace_id, review_id, audience, state)
-                VALUES (gen_random_uuid(), ?, ?, 'WORK', 'FEEDBACK'), (gen_random_uuid(), ?, ?, 'TEAM', 'OPEN')
-                """, workspace.getId(), reviewId, workspace.getId(), teamReview);
+                VALUES (gen_random_uuid(), ?, ?, 'WORK', 'FEEDBACK'), (gen_random_uuid(), ?, ?, 'BOARD', 'OPEN')
+                """, workspace.getId(), reviewId, workspace.getId(), boardReview);
         var before = owner.queryForList("""
                 SELECT id, state, changed_at FROM review_feedback WHERE workspace_id = ? AND account_id IS NULL ORDER BY id
                 """, workspace.getId());

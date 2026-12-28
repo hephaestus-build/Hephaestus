@@ -79,7 +79,6 @@ export const LinkOnlyAnswers = meta.story({
 				read: [],
 				couldNotCheck: [],
 				refs: [],
-				anchors: [],
 			},
 		},
 	},

@@ -33,14 +33,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     private @Nullable EntityManager entityManager;
 
     @Override
-    public Page<Review> search(
-            long ws,
-            ReviewFilterParams filter,
-            @Nullable UUID setupId,
-            long trialRequesterId,
-            TeamContent content,
-            Pageable page) {
-        var selection = selection(ws, filter, setupId, trialRequesterId, content);
+    public Page<Review> search(long ws, ReviewFilterParams filter, long trialRequesterId, Pageable page) {
+        var selection = selection(ws, filter, trialRequesterId);
         long total = count(selection);
         var rows = selection
                 .query(
@@ -49,7 +43,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
                                 + " ORDER BY "
                                 // A hidden review sorts by its UTC day, then by its random id (ADR 0125 decision
                                 // 14).
-                                + TeamAudience.REVIEW_LISTED_AT
+                                + BoardAudience.REVIEW_LISTED_AT
                                 + (filter.sort() == ReviewListSort.OLDEST
                                         ? " ASC,q.id::text ASC"
                                         : " DESC,q.id::text DESC")
@@ -62,8 +56,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter, long trialRequesterId, TeamContent content) {
-        return count(selection(ws, filter, null, trialRequesterId, content));
+    public long countMatching(long ws, ReviewFilterParams filter, long trialRequesterId) {
+        return count(selection(ws, filter, trialRequesterId));
     }
 
     private long count(Selection selection) {
@@ -76,8 +70,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private Selection selection(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, TeamContent content) {
+    private Selection selection(long ws, ReviewFilterParams filter, long trialRequesterId) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws AND (q." + ReviewRepository.REVIEWED_WORK
                 + " OR q.requested_by_id=:trialRequester)");
         var params = new LinkedHashMap<String, Object>();
@@ -85,19 +78,17 @@ public class ReviewQueriesImpl implements ReviewQueries {
         params.put("trialRequester", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
-        add(where, params, "q.setup_id=:setup", "setup", setupId);
         add(
                 where,
                 params,
                 "q.kind=:kind",
                 "kind",
                 filter.kind() == null ? null : filter.kind().name());
-        params.put("readableTeams", content.teamsParameter());
         // A window matches a hidden review by its UTC day only, as the list sorts it. The plain bounds on created_at
         // follow from the day bounds, so they drop no hidden review.
         var from = filter.from();
         var to = filter.to();
-        add(where, params, "q.created_at>=:from AND " + TeamAudience.REVIEW_LISTED_AT + ">=:from", "from", from);
+        add(where, params, "q.created_at>=:from AND " + BoardAudience.REVIEW_LISTED_AT + ">=:from", "from", from);
         if (to != null) {
             add(
                     where,
@@ -105,7 +96,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     "q.created_at<:toDayEnd",
                     "toDayEnd",
                     ReviewContentStates.day(to).plus(1, ChronoUnit.DAYS));
-            add(where, params, TeamAudience.REVIEW_LISTED_AT + "<:to", "to", to);
+            add(where, params, BoardAudience.REVIEW_LISTED_AT + "<:to", "to", to);
         }
         if (filter.status() != null && !filter.status().isEmpty()) {
             add(
@@ -128,10 +119,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
                             // An incorrect mark does not change the match: on a personal review the filter would
                             // tell staff the practice whose observation is marked, which the observation's own
                             // route does not show.
-                            // A practice filter must not reveal what a team review judged to a reader
-                            // who may not read that team.
-                            + " AND " + TeamAudience.RESULT_READABLE);
-            params.put("endedReviews", content.endedReviewsParameter());
+                            // A practice filter must not reveal what a board review found.
+                            + " AND " + BoardAudience.RESULT);
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "r.practice_id", basis, params);
             where.append(" AND " + basis + ")");
         }

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -151,21 +150,6 @@ interface AnswerSourceRepository extends Repository<ConversationEntry, UUID> {
     List<Long> findAccountsOfOpenReaders(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") String[] ids);
 
-    /** One version per turn. Its immutable anchors name the exact elements and observation revisions. */
-    @Modifying
-    @Query(value = """
-            INSERT INTO text_source
-                (workspace_id, basis_id, turn_id, source_kind, read_id, via, file, source_revision)
-            VALUES (:workspaceId, :basisId, :turnId, 'TEAM_EVIDENCE', CAST(:item AS varchar), 'SITUATION', '', :version)
-            ON CONFLICT DO NOTHING
-            """, nativeQuery = true)
-    void bindTeamEvidence(
-            @Param("workspaceId") long workspaceId,
-            @Param("basisId") UUID basisId,
-            @Param("turnId") UUID turnId,
-            @Param("item") long item,
-            @Param("version") String version);
-
     /**
      * Binds the person's goal, which the situation gave to the attempt. An attempt that reads a later goal names that
      * one. An attempt that reads no goal any more keeps the earlier one, which its first context held.
@@ -195,20 +179,6 @@ interface AnswerSourceRepository extends Repository<ConversationEntry, UUID> {
         UUID getBasis();
 
         String getGoal();
-    }
-
-    @Query(value = """
-            SELECT turn_id AS turnId, CAST(source_id AS bigint) AS item, source_revision AS version FROM text_source
-            WHERE workspace_id = :workspaceId AND basis_id = :basisId AND source_kind = 'TEAM_EVIDENCE'
-            """, nativeQuery = true)
-    Optional<TeamRead> teamEvidence(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId);
-
-    interface TeamRead {
-        UUID getTurnId();
-
-        long getItem();
-
-        String getVersion();
     }
 
     /** The sources of this kind that the basis read. */

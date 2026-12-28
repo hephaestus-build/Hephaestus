@@ -121,7 +121,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         lenient().when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(null));
     }
 
-    static Stream<Arguments> teamReviews() {
+    static Stream<Arguments> boardReviews() {
         return Stream.of(
                 Arguments.of(
                         null, List.of(DataHandlingTier.CLOUD, DataHandlingTier.IN_HOUSE), DataHandlingTier.IN_HOUSE),
@@ -141,8 +141,8 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
     /** The workspace's own order decides for every person whom one of its models may serve. */
     @ParameterizedTest
-    @MethodSource("teamReviews")
-    void shouldRunATeamReviewOnTheWorkspaceModel(
+    @MethodSource("boardReviews")
+    void shouldRunABoardReviewOnTheWorkspaceModel(
             @Nullable AiChoice choice, List<DataHandlingTier> ready, DataHandlingTier expected) {
         lenient().when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(choice));
         var rows = new ArrayList<WorkspaceModelAssignment>();
@@ -161,7 +161,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     @EnumSource(
             value = DataHandlingTier.class,
             names = {"CLOUD", "UNDECLARED"})
-    void shouldRunNoTeamReviewOfAPersonWhoChoseInHouseWithoutAnInHouseModel(DataHandlingTier tier) {
+    void shouldRunNoBoardReviewOfAPersonWhoChoseInHouseWithoutAnInHouseModel(DataHandlingTier tier) {
         chose(AiChoice.IN_HOUSE_ONLY);
         var ready = reviewBinding(tier, 8L);
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
@@ -198,7 +198,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRunNoTeamReviewOfTwoPeopleWhenOneChoseInHouseAndOnlyACloudModelIsReady() {
+    void shouldRunNoBoardReviewOfTwoPeopleWhenOneChoseInHouseAndOnlyACloudModelIsReady() {
         lenient().when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(null));
         lenient()
                 .when(preferences.forDeveloper(21L))
@@ -216,7 +216,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRunATeamReviewOfTwoPeopleWithDifferentCeilingsOnTheWorkspaceModel() {
+    void shouldRunABoardReviewOfTwoPeopleWithDifferentCeilingsOnTheWorkspaceModel() {
         lenient().when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.CLOUD));
         lenient()
                 .when(preferences.forDeveloper(21L))
@@ -231,12 +231,12 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     /**
-     * ADR 0160, amendment of 2026-12-23: a person who never chose gets the review of team work and its private result,
+     * ADR 0160, amendment of 2026-12-23: a person who never chose gets the review of shared work and its private result,
      * and nothing else. A new purpose does not compile here until somebody decides it.
      */
     @ParameterizedTest
     @EnumSource(ModelPurpose.class)
-    void shouldServeAPersonWithoutAChoiceOnlyTheReviewOfTeamWork(ModelPurpose purpose) {
+    void shouldServeAPersonWithoutAChoiceOnlyTheReviewOfSharedWork(ModelPurpose purpose) {
         choseNothing();
         var ready = resolvedBinding(purpose, DataHandlingTier.IN_HOUSE, 8L);
         var model = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 8L, 9L, 1L);
@@ -306,7 +306,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStillNameNoAiWhenATeamReviewHasOnlyAnUndeclaredAssignment() {
+    void shouldStillNameNoAiWhenABoardReviewHasOnlyAnUndeclaredAssignment() {
         chose(AiChoice.NO_AI);
         var assignment = reviewBinding(DataHandlingTier.UNDECLARED, 8L);
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
@@ -366,7 +366,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNeverNameAChoiceForTeamWorkThatNamesNoPerson() {
+    void shouldNeverNameAChoiceForSharedWorkThatNamesNoPerson() {
         var inHouse = reviewBinding(DataHandlingTier.IN_HOUSE, 8L);
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
                 .thenReturn(List.of(inHouse));
@@ -480,7 +480,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRouteATeamReviewToTheNextReadyAssignmentWhenTheFirstIsOff() {
+    void shouldRouteABoardReviewToTheNextReadyAssignmentWhenTheFirstIsOff() {
         chose(AiChoice.CLOUD);
         var cloud = ready(ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.CLOUD);
         var inHouse = ready(ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.IN_HOUSE);
@@ -502,7 +502,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
                 .contains(cloud);
     }
 
-    private void useUndeclaredTeamModel() {
+    private void useUndeclaredSharedWorkModel() {
         var review = reviewBinding(DataHandlingTier.UNDECLARED, 8L);
         var conversation = resolvedBinding(ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED, 8L);
         lenient()
@@ -513,17 +513,18 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRecognizeTheSameUndeclaredModelForTeamMentorWork() {
-        useUndeclaredTeamModel();
+    void shouldRecognizeTheSameUndeclaredModelForSharedWorkMentorWork() {
+        useUndeclaredSharedWorkModel();
         var review = routing.binding(1L, ModelPurpose.PRACTICE_REVIEW, null).orElseThrow();
 
-        assertThat(routing.isTeamModel(1L, review)).isTrue();
-        assertThat(routing.isTeamModel(1L, LlmModelResolver.ConnectionRef.NONE)).isFalse();
+        assertThat(routing.isSharedWorkModel(1L, review)).isTrue();
+        assertThat(routing.isSharedWorkModel(1L, LlmModelResolver.ConnectionRef.NONE))
+                .isFalse();
     }
 
     @Test
-    void shouldReportAskUnavailableWhenOnlyTheUndeclaredTeamModelIsReady() {
-        useUndeclaredTeamModel();
+    void shouldReportAskUnavailableWhenOnlyTheUndeclaredSharedWorkModelIsReady() {
+        useUndeclaredSharedWorkModel();
         choseNothing();
         var admission = new ConversationAdmission(
                 new RunModelRoutesAdapter(routing, models),
@@ -561,7 +562,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldUseAnEnabledAssignmentForTheTeamModel() {
+    void shouldUseAnEnabledAssignmentForTheSharedWorkModel() {
         var inHouse = ready(ModelPurpose.CONVERSATION, DataHandlingTier.IN_HOUSE);
         var cloud = ready(ModelPurpose.CONVERSATION, DataHandlingTier.CLOUD);
         var inHouseRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 8L, 9L, 1L);
@@ -573,12 +574,12 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.CONVERSATION))
                 .thenReturn(List.of(cloud, inHouse));
 
-        assertThat(routing.isTeamModel(1L, inHouseRef)).isTrue();
+        assertThat(routing.isSharedWorkModel(1L, inHouseRef)).isTrue();
 
         inHouse.setEnabled(false);
 
-        assertThat(routing.isTeamModel(1L, inHouseRef)).isFalse();
-        assertThat(routing.isTeamModel(1L, cloudRef)).isTrue();
+        assertThat(routing.isSharedWorkModel(1L, inHouseRef)).isFalse();
+        assertThat(routing.isSharedWorkModel(1L, cloudRef)).isTrue();
     }
 
     @Test
@@ -777,7 +778,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     @EnumSource(
             value = DataHandlingTier.class,
             names = {"CLOUD", "UNDECLARED"})
-    void shouldNotNameInHouseMembersForATeamReviewModelThatIsNotInHouse(DataHandlingTier tier) {
+    void shouldNotNameInHouseMembersForABoardReviewModelThatIsNotInHouse(DataHandlingTier tier) {
         var review = reviewBinding(tier, 8L);
         when(bindings.findByWorkspaceIdWithModels(1L)).thenReturn(List.of(review));
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
@@ -789,7 +790,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
                         Map.of(tier, List.of(DataHandlingTier.CLOUD, DataHandlingTier.UNDECLARED))));
     }
 
-    /** A team's In-house review model serves every member; the own scope serves each choice within its ceiling. */
+    /** A workspace's In-house review model serves every member; the own scope serves each choice within its ceiling. */
     @ParameterizedTest
     @MethodSource("servedReviewSlots")
     void shouldNameTheMembersEachBindingServes(

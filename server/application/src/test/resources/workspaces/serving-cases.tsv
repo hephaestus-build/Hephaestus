@@ -33,14 +33,14 @@ P30	left and joined again before the request	TEAM	ACTIVE	-	people	PERSONAL_QUEST
 P32	a paused workspace	TEAM	PAUSED	-	people	REVIEW,PERSONAL_QUESTION,WROTE_IN	ACTIVE member CLOUD	WAIT	PAUSED	-
 P33	a workspace that is closing	TEAM	CLOSING	-	people	REVIEW,PERSONAL_QUESTION,WROTE_IN	ACTIVE member CLOUD	WAIT	CLOSING	-
 P34	a workspace that is being removed or is removed	TEAM	GONE	-	people	REVIEW,PERSONAL_QUESTION,WROTE_IN	ACTIVE member CLOUD	END	WORKSPACE_GONE	-
-P34	a workspace that is being removed or is removed	TEAM	GONE	-	team	REVIEW	-	END	WORKSPACE_GONE	-
+P34	a workspace that is being removed or is removed	TEAM	GONE	-	board	REVIEW	-	END	WORKSPACE_GONE	-
 P34	a workspace that is being removed or is removed	TEAM	GONE	-	nobody	REVIEW	-	END	WORKSPACE_GONE	-
 P34	a workspace that is gone is the strongest reason	TEAM	GONE	practices	people	REVIEW	BLOCKED outside NO_AI hidden	END	WORKSPACE_GONE	-
 P35	a review while practices are off	TEAM	ACTIVE	practices	people	REVIEW	ACTIVE member CLOUD	END	SWITCHED_OFF	-
-P35	a review while practices are off	TEAM	ACTIVE	practices	team	REVIEW	-	END	SWITCHED_OFF	-
+P35	a review while practices are off	TEAM	ACTIVE	practices	board	REVIEW	-	END	SWITCHED_OFF	-
 P35	a review while practices are off	TEAM	ACTIVE	practices	nobody	REVIEW	-	END	SWITCHED_OFF	-
 P36	a question while practices are off	TEAM	ACTIVE	practices	people	PERSONAL_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
-P37	a trial in a team workspace	TEAM	ACTIVE	-	nobody	REVIEW	-	GO	-	any
+P37	a trial in a board workspace	TEAM	ACTIVE	-	nobody	REVIEW	-	GO	-	any
 P38	a trial in a personal space	PERSONAL	ACTIVE	-	nobody	REVIEW	-	GO	-	IN_HOUSE,CLOUD
 P39	a trial in a paused workspace	TEAM	PAUSED	-	nobody	REVIEW	-	WAIT	PAUSED	-
 P40	one of two people chose No AI	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD; ACTIVE member NO_AI	PRIVATE_END	NO_AI	-
@@ -53,7 +53,7 @@ P43	the caller names no people and does not say nobody	TEAM	ACTIVE	-	people	REVI
 P45	a change that waits for this work is not in the facts yet	TEAM	ACTIVE	-	people	REVIEW,WROTE_IN	ACTIVE member CLOUD	GO	-	any
 P45	a change that waits for this work is not in the facts yet	TEAM	ACTIVE	-	people	PERSONAL_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
 P46	hidden before they were a member, and shown again since: that is no leave	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any
-P47	team work asks for no choice of a member	TEAM	ACTIVE	-	team	REVIEW	-	GO	-	any
-P48	team work while the team mentor is off	TEAM	ACTIVE	team_mentor	team	REVIEW	-	END	TEAM_AI_OFF	-
+P47	board work asks for no choice of a member	TEAM	ACTIVE	-	board	REVIEW	-	GO	-	any
+P48	board work while board reviews are off	TEAM	ACTIVE	board_reviews	board	REVIEW	-	END	BOARD_REVIEWS_OFF	-
 P49	the choice of a colleague who is only quoted is not asked	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any
 P50	the admin who started a batch left: the review asks for the person it is about	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any

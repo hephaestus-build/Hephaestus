@@ -86,7 +86,7 @@ class ScanReportComparisonTest extends BaseUnitTest {
                 "A problem",
                 "An explanation",
                 List.of(new EvidenceCitation(
-                        new SourceKind("team.work.elements"),
+                        new SourceKind("design.work.elements"),
                         "context/snapshot/main.txt",
                         "context/snapshot/main.txt",
                         null,
