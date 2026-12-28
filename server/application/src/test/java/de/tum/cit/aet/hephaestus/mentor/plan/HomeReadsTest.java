@@ -46,7 +46,8 @@ class HomeReadsTest extends BaseUnitTest {
         when(memberships.activeTeamWorkspace(ACCOUNT, current.id())).thenReturn(Optional.of(current));
         when(memberships.activeTeamWorkspace(ACCOUNT, broken.id())).thenReturn(Optional.of(broken));
         when(memberships.activeTeamWorkspace(ACCOUNT, departing.id()))
-                .thenReturn(Optional.of(departing), Optional.empty());
+                .thenReturn(Optional.of(departing))
+                .thenReturn(Optional.empty());
         when(memberships.activeTeamWorkspace(ACCOUNT, refused.id())).thenReturn(Optional.empty());
         when(feedback.previews(current.id(), ACCOUNT)).thenAnswer(invocation -> {
             assertThat(WorkspaceContextHolder.getContext()).isEqualTo(current);
