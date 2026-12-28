@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 @WorkspaceScopedController
@@ -33,8 +35,11 @@ public class PracticePageFeedbackController {
 
     @GetMapping
     @Operation(operationId = "getOwnPracticePageFeedback", summary = "Read your practice feedback")
-    public List<PracticePageCardDTO> getOwnPracticePageFeedback(WorkspaceContext workspace) {
-        return feedback.getOwnPracticePageFeedback(workspace.id());
+    public List<PracticePageCardDTO> getOwnPracticePageFeedback(
+            WorkspaceContext workspace, @RequestParam(required = false) @Nullable Long itemId) {
+        return itemId == null
+                ? feedback.getOwnPracticePageFeedback(workspace.id())
+                : feedback.getOwnWorkFeedback(workspace.id(), itemId);
     }
 
     public record SeenFeedbackRequestDTO(

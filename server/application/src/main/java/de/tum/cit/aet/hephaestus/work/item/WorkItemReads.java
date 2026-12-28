@@ -41,6 +41,20 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
     }
 
     @Override
+    @Query(value = """
+        SELECT w.state AS state, a.login AS authorLogin, a.name AS authorName, a.avatar_url AS authorAvatarUrl
+        FROM item i JOIN issue w ON w.id = i.source_id AND w.deleted_at IS NULL
+        JOIN item repo ON repo.id = i.parent_id AND repo.workspace_id = i.workspace_id
+          AND repo.kind = 'scm.repository' AND repo.source_id = w.repository_id
+        LEFT JOIN "user" a ON a.id = w.author_id AND a.provider_id = w.provider_id
+        WHERE i.workspace_id = :workspaceId AND i.id = :itemId AND i.removed_at IS NULL
+          AND (i.kind = 'scm.pull_request' AND w.issue_type = 'PULL_REQUEST'
+            OR i.kind = 'scm.issue' AND w.issue_type = 'ISSUE')
+        """, nativeQuery = true)
+    @Nullable
+    Presentation presentation(long workspaceId, long itemId);
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
         SELECT id FROM item WHERE workspace_id=:workspaceId AND parent_id=:parentId AND kind='scm.file'

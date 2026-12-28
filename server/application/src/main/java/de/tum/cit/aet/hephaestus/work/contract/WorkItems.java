@@ -18,6 +18,16 @@ public interface WorkItems {
     /** Includes removed items. An unknown id or an id from another workspace has no row. */
     List<Stored> items(long workspaceId, Set<Long> itemIds);
 
+    /** The state and known author of work in the provider mirror. The caller checks access first. */
+    @Nullable
+    Presentation presentation(long workspaceId, long itemId);
+
+    record Presentation(
+            String state,
+            @Nullable String authorLogin,
+            @Nullable String authorName,
+            @Nullable String authorAvatarUrl) {}
+
     record Stored(
             long id,
             String kind,

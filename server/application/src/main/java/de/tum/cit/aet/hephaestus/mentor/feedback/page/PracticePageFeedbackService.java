@@ -284,6 +284,41 @@ public class PracticePageFeedbackService {
                 .toList();
     }
 
+    /** The signed-in person's words about this work, including cards closed by their answer. */
+    @Transactional
+    public List<PracticePageCardDTO> getOwnWorkFeedback(long workspaceId, long itemId) {
+        var current = currentDeveloperLookup.currentDeveloperId();
+        if (current.isEmpty()) return List.of();
+        long accountId = current.orElseThrow();
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) return List.of();
+        var rows = lockedAsTheyStand(
+                workspaceId,
+                feedbackRepository.findOnOwnWorkPage(workspaceId, accountId, itemId).stream()
+                        .filter(row -> eligible(row, accountId))
+                        .toList());
+        Instant now = clock.instant();
+        var page = resultVisibility.asOneRead(workspaceId, () -> ownCards(workspaceId, rows, now, true));
+        var references = items.items(
+                workspaceId,
+                page.stream()
+                        .flatMap(card -> Stream.concat(
+                                card.evidence().stream().map(ResultFacts::itemId),
+                                card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId)))
+                        .collect(Collectors.toSet()));
+        var copies = cards.copies(
+                workspaceId, accountId, rows.stream().map(Feedback::getId).toList(), false);
+        return page.stream()
+                .<PracticePageCardDTO>map(card -> {
+                    var copy = copies.cards().get(card.feedback().getId());
+                    var summary = card.feedback().getDestination() == FeedbackDestination.ON_WORK
+                            ? cards.onWorkSummary(card.feedback())
+                            : copy == null ? null : copy.summary();
+                    return toCard(card, references, recordFirstRead(card, accountId, now), summary);
+                })
+                .sorted(NEWEST_FIRST)
+                .toList();
+    }
+
     @Transactional
     public PracticePageFeedbackDTO readCard(long workspaceId, UUID id) {
         long accountId = currentDeveloperLookup.currentDeveloperIdElseThrow();
@@ -307,16 +342,19 @@ public class PracticePageFeedbackService {
                         .collect(Collectors.toSet()));
         var copy =
                 cards.copies(workspaceId, accountId, List.of(id), false).cards().get(id);
-        var readAt = card.feedback().getDeliveredAt();
-        if (!card.withdrawn()
-                && card.feedback().getState() == FeedbackState.READY
-                && store.recordFirstRead(card.feedback(), accountId, now)) {
-            readAt = now;
-        }
         var summary = card.feedback().getDestination() == FeedbackDestination.ON_WORK
                 ? cards.onWorkSummary(card.feedback())
                 : copy == null ? null : copy.summary();
-        return toCard(card, references, readAt, summary);
+        return toCard(card, references, recordFirstRead(card, accountId, now), summary);
+    }
+
+    private @Nullable Instant recordFirstRead(Card card, long accountId, Instant now) {
+        if (!card.withdrawn()
+                && card.feedback().getState() == FeedbackState.READY
+                && store.recordFirstRead(card.feedback(), accountId, now)) {
+            return now;
+        }
+        return card.feedback().getDeliveredAt();
     }
 
     @Transactional

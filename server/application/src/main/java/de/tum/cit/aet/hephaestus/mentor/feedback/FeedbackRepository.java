@@ -359,6 +359,18 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """, nativeQuery = true)
     List<Feedback> findDeliveredOnWork(long workspaceId, long accountId);
 
+    @Query(value = """
+        SELECT f.* FROM feedback f
+        WHERE f.workspace_id = :workspaceId AND f.person_account_id = :accountId
+          AND f.destination IN ('ON_WORK', 'PRACTICE_PAGE')
+          AND (f.reviewed_item_id = :itemId OR EXISTS (
+            SELECT 1 FROM text_source s JOIN result r ON r.workspace_id = s.workspace_id AND r.id = s.result_id
+            WHERE s.workspace_id = f.workspace_id AND s.feedback_id = f.id AND r.item_id = :itemId))
+          AND\s""" + FeedbackAudience.SHOWN + """
+        ORDER BY f.created_at DESC, f.id DESC
+        """, nativeQuery = true)
+    List<Feedback> findOnOwnWorkPage(long workspaceId, long accountId, long itemId);
+
     /** A replaced feedback {@code f} that the practice page keeps for the answer given before its replacement came. */
     String KEPT_FOR_ITS_ANSWER = """
         f.state = 'REPLACED' AND EXISTS (

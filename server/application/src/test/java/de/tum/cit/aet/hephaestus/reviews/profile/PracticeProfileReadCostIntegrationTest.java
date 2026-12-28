@@ -446,6 +446,35 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(practicePageCost(50)).isEqualTo(one);
     }
 
+    @Test
+    void shouldShowOnlyTheReadersFeedbackForTheRequestedWork() {
+        var asked = problemOnNewWork();
+        var unrelated = problemOnNewWork();
+        var workspaceId = scenario.workspace().getId();
+
+        assertThat(practicePageFeedback.getOwnWorkFeedback(workspaceId, asked.getItemId()))
+                .singleElement()
+                .isInstanceOfSatisfying(
+                        PracticePageFeedbackDTO.class,
+                        card -> assertThat(card.evidence())
+                                .singleElement()
+                                .satisfies(evidence ->
+                                        assertThat(evidence.resultId()).isEqualTo(asked.getId())));
+        assertThat(practicePageFeedback.getOwnWorkFeedback(workspaceId, unrelated.getItemId()))
+                .hasSize(1);
+
+        var other = data.scenario();
+        assertThat(practicePageFeedback.getOwnWorkFeedback(other.workspace().getId(), asked.getItemId()))
+                .isEmpty();
+        var colleague = Jwt.withTokenValue("work-feedback-colleague")
+                .header("alg", "none")
+                .subject(String.valueOf(other.account().getId()))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(colleague));
+        assertThat(practicePageFeedback.getOwnWorkFeedback(workspaceId, asked.getItemId()))
+                .isEmpty();
+    }
+
     /** The time closes a card on the page and in the profile's changes. */
     @Test
     void shouldCloseACardWhenItsPracticeFirstAskedSomethingElse() {
@@ -860,11 +889,12 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A problem on work of its own, with delivered Practice page feedback about it. */
-    private void problemOnNewWork() {
+    private Result problemOnNewWork() {
         var result =
                 data.result(onNewWork(), ResultOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
         practicePageFeedback(result, true);
         withCustody(result);
+        return result;
     }
 
     private long practicePageCost(int cards) {

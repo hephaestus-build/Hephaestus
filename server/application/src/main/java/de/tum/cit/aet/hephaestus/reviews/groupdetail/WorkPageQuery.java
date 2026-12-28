@@ -33,7 +33,15 @@ class WorkPageQuery {
         var own = reviews.list(workspace, new OwnReviewFilter(null, id, null, null, null, false), page);
         if (own.getTotalElements() == 0 && !visibleInWorkspace(workspace.id(), id, item.kind()))
             throw new EntityNotFoundException("Item", Long.toString(id));
-        return new WorkPageDTO(item, OffsetPageDTO.from(own));
+        var metadata = items.presentation(workspace.id(), id);
+        var listed = OffsetPageDTO.from(own);
+        if (metadata == null) return new WorkPageDTO(item, listed, null, null);
+        var login = metadata.authorLogin();
+        var name = metadata.authorName();
+        var author = login == null
+                ? null
+                : new WorkPageDTO.Author(login, name == null ? login : name, metadata.authorAvatarUrl());
+        return new WorkPageDTO(item, listed, metadata.state(), author);
     }
 
     private boolean visibleInWorkspace(long workspaceId, long id, String kind) {
