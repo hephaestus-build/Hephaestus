@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -30,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequiredArgsConstructor
 @Tag(name = "Workspace Setup", description = "What an admin still has to set up in a workspace")
 public class WorkspaceSetupController {
-    private final WorkspaceReviewRepositories reviewRepositories;
+    private final WorkspaceWorkSources sources;
 
     @GetMapping
     @Operation(summary = "Whether the workspace's own setup is still open")
@@ -41,6 +40,6 @@ public class WorkspaceSetupController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public WorkspaceSetupDTO getWorkspaceSetup(WorkspaceContext workspace) {
         boolean admin = workspace.roles().stream().anyMatch(role -> role.isAtLeast(WorkspaceRole.ADMIN));
-        return new WorkspaceSetupDTO(admin ? reviewRepositories.setupOpen(workspace.id()) : null);
+        return admin ? sources.setup(workspace.id()) : new WorkspaceSetupDTO(null, null);
     }
 }

@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
 
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+import type { WorkSource, WorkspaceOnboarding } from "@/api/types.gen";
 import { requiredLinks } from "@/areas/workspaces/lib/onboarding-links";
+import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { MEMBER_AI_CHOICE_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
 import type { FirstReviewContent } from "@/components/practice-vocabulary/first-review";
@@ -32,8 +33,7 @@ export interface GetStartedFacts {
 	isAdmin?: boolean;
 	/** The workspace's own setup is still open; the server says so only to an admin. */
 	workspaceSetupOpen?: boolean;
-	/** The workspace's source-control provider, from the workspace list; absent without a connection. */
-	workspaceProvider?: string;
+	sources?: WorkSource[];
 }
 
 /** The controls the rows lead to. Each is a `render` slot, so the words stay with the row. */
@@ -202,13 +202,9 @@ function integrationRows(
 		});
 }
 
-/**
- * The workspace's own setup, for a reader who administers it: open while it has no active GitHub or
- * GitLab connection or no repository in review scope. The server sends the fact only to an admin,
- * and only it decides whether the row shows; the provider only chooses the words.
- */
+/** The server decides whether setup is open. Prefer an active source over one the admin removed. */
 function workspaceSetupRow(
-	{ workspaceSetupOpen, workspaceProvider }: GetStartedFacts,
+	{ workspaceSetupOpen, sources }: GetStartedFacts,
 	adminSetup: GetStartedLinks["adminSetup"],
 ): GetStartedSetupRow[] {
 	if (workspaceSetupOpen !== true || adminSetup === undefined) {
@@ -218,11 +214,7 @@ function workspaceSetupRow(
 		{
 			id: "workspace-setup",
 			title: "Set up the workspace",
-			status: "to-do",
-			summary:
-				workspaceProvider === undefined
-					? "Connect GitHub or GitLab, so that Hephaestus can review the work in this workspace."
-					: "Add a repository, or include one in Review scope, so that Hephaestus has work to review.",
+			...workSourceSetup(sources?.find((source) => source.active) ?? sources?.[0]),
 			action: <InlineLink render={adminSetup}>Open the setup summary</InlineLink>,
 			continueTo: adminSetup,
 		},
@@ -312,10 +304,9 @@ export interface GetStartedInputs {
 		content: FirstReviewContent | undefined;
 	};
 	/** For an admin: whether the workspace's own setup is open, and the state of that read. */
-	workspaceSetup?: { state: LoadState; open: boolean | undefined };
+	workspaceSetup?: { state: LoadState; open: boolean | undefined; sources?: WorkSource[] };
 	links: GetStartedLinks;
 	isAdmin?: boolean;
-	workspaceProvider?: string;
 }
 
 /**
@@ -351,6 +342,7 @@ export function getStartedState({
 				...facts,
 				onboarding: onboarding.data,
 				// A query keeps its last answer when a refresh fails, and that answer can be out of date.
+				sources: workspaceSetup?.sources,
 				workspaceSetupOpen: setupState?.status === "ready" ? workspaceSetup?.open : undefined,
 				review:
 					review === undefined || reviewFacts === undefined

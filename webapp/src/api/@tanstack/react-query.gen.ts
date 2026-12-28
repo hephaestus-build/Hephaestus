@@ -766,6 +766,7 @@ export {
 	getUsersWithTeamsOptions,
 	getUsersWithTeamsQueryKey,
 } from "./react-query/getUsersWithTeams.gen.js";
+export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
 	getWorkspacePasskeyPolicyOptions,

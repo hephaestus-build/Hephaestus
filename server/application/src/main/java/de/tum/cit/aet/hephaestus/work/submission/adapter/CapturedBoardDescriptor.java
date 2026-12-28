@@ -26,8 +26,8 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "Captured board";
+    public WorkWords words() {
+        return new WorkWords("Captured board", new Words("board", "boards"), new Words("section", "sections"));
     }
 
     @Override

@@ -428,11 +428,12 @@ describe("the setup summary", () => {
 	it("states each fact from the admin reads, and a fact that could not be read as Unknown", async () => {
 		serveSetupReads("acme");
 		serveAcmeWorkspace();
+		serveRead("*/workspaces/acme/setup", { status: 200, body: { open: true, sources: [] } });
 		renderSettingsRoute(false);
 
 		await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Unknown"));
-		expect(setupRow("Repositories").textContent).toContain("Not connected");
+		expect(setupRow("Work sources").textContent).toContain("Connect a source");
 		expect(setupRow("Practice reviews").textContent).toContain("Off");
 		expect(setupRow("Practices").textContent).toContain("None chosen");
 		expect(setupRow("First review").textContent).toContain("None yet");
