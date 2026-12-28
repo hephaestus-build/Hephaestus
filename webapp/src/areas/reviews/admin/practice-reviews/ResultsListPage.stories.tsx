@@ -283,7 +283,7 @@ export const LoadFailed = meta.story({
 		results: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await canvas.findByText("We could not load observations");
+		await canvas.findByText("We could not load results");
 	},
 });
 
@@ -303,7 +303,7 @@ export const NoResultsListed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { results: pool([]) },
 	play: async ({ canvas }) => {
-		await canvas.findByText("No observations listed");
+		await canvas.findByText("No results listed");
 		await expect(canvas.getByText(/Personal reviews stay off this list/u)).toBeVisible();
 	},
 });

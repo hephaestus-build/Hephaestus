@@ -91,14 +91,11 @@ function WorkRoute() {
 	const { feedback: selected, page = 0 } = Route.useSearch();
 	const patch = useSearchPatch<z.infer<typeof searchSchema>>();
 	const access = useWorkspaceAccess();
-	const staff = access.error === undefined && hasMinimumWorkspaceRole(access.role, "ADMIN");
+	const member = access.role !== undefined && access.error === undefined;
+	const staff = member && hasMinimumWorkspaceRole(access.role, "ADMIN");
 	const { own, primary, staffRead, history } = useWorkPageReads(path, page, staff);
 	const ownReviews = primary?.reviews.content ?? [];
-	const feedback = useWorkFeedback(
-		workspaceSlug,
-		itemId,
-		primary !== undefined && access.role !== undefined && access.error === undefined,
-	);
+	const feedback = useWorkFeedback(workspaceSlug, itemId, primary !== undefined && member);
 	const refs = [
 		...new Map(
 			[...(history?.reviews ?? []), ...ownReviews.map(({ review }) => review)].map((review) => [
@@ -160,10 +157,7 @@ function WorkRoute() {
 				)
 			}
 			feedback={
-				item !== undefined &&
-				(feedback.state.status !== "ready" ||
-					feedback.cards.length > 0 ||
-					feedback.copyOnlyCards.length > 0) ? (
+				item !== undefined && showsWorkFeedback(feedback, ownReviews.length > 0) ? (
 					<WorkFeedback
 						workspaceSlug={workspaceSlug}
 						item={item}
@@ -251,6 +245,14 @@ function canRequestReview(item: ItemRef | undefined, readable: boolean) {
 		item !== undefined &&
 		item.removedAt === undefined &&
 		REVIEWABLE_ON_DEMAND.has(item.kind)
+	);
+}
+
+function showsWorkFeedback(feedback: ReturnType<typeof useWorkFeedback>, hasOwnReviews: boolean) {
+	return (
+		(hasOwnReviews && feedback.state.status !== "ready") ||
+		feedback.cards.length > 0 ||
+		feedback.copyOnlyCards.length > 0
 	);
 }
 

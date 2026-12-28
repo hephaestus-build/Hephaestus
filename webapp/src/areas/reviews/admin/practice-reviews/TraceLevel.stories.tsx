@@ -400,7 +400,7 @@ export const RichReview = meta.story({
 	args: richReviewArgs,
 	play: async ({ userEvent }) => {
 		let panel = within(await settledDrawerPanel());
-		let results = panel.getByRole("list", { name: "Observations of this review" });
+		let results = panel.getByRole("list", { name: "Results of this review" });
 		await expect(results.children).toHaveLength(24);
 		for (const [outcome, count] of [
 			["Met", 10],
@@ -451,7 +451,7 @@ export const RichReview = meta.story({
 		});
 
 		panel = within(await settledDrawerPanel());
-		results = panel.getByRole("list", { name: "Observations of this review" });
+		results = panel.getByRole("list", { name: "Results of this review" });
 		await userEvent.click(
 			within(results).getByRole("button", {
 				name: /Distinguish failure causes.*Failures lose their context/u,
@@ -507,7 +507,7 @@ export const RichReview = meta.story({
 		const onlyMet = await screen.findByRole("option", { name: "Only met (10)" });
 		await expectSettledVisible(onlyMet);
 		await userEvent.click(onlyMet);
-		results = panel.getByRole("list", { name: "Observations of this review" });
+		results = panel.getByRole("list", { name: "Results of this review" });
 		await expect(results.children).toHaveLength(10);
 		const mixedFeedback = panel.getByRole("button", { name: /^Feedback F\s/u });
 		await expect(within(mixedFeedback).getByText("21", { exact: true })).toBeVisible();
@@ -538,21 +538,21 @@ export const RichResultPath = meta.story({
 	},
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(
-			panel.getByRole("list", { name: "Observations on this path" }).children,
-		).toHaveLength(1);
+		await expect(panel.getByRole("list", { name: "Results on this path" }).children).toHaveLength(
+			1,
+		);
 		await userEvent.click(
 			panel.getByRole("button", { name: "Show all 24 observations in the table" }),
 		);
-		const listed = panel.getByRole("list", { name: "Observations of this review" });
+		const listed = panel.getByRole("list", { name: "Results of this review" });
 		await expect(listed.children).toHaveLength(12);
 		await userEvent.click(panel.getByRole("button", { name: "Show 12 more observations" }));
 		await expect(listed.children).toHaveLength(24);
 		await userEvent.click(
 			panel.getByRole("button", { name: "Show only the observations on this path" }),
 		);
-		await expect(
-			panel.getByRole("list", { name: "Observations on this path" }).children,
-		).toHaveLength(1);
+		await expect(panel.getByRole("list", { name: "Results on this path" }).children).toHaveLength(
+			1,
+		);
 	},
 });

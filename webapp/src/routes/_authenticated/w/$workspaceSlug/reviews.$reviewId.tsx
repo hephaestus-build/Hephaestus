@@ -7,6 +7,7 @@ import { reportSearchSchema } from "@/areas/reviews/admin/practice-reviews/repor
 import {
 	practiceReviewsSearchSchema,
 	resultLevel,
+	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewActions } from "@/areas/reviews/admin/practice-reviews/ReviewActions";
 import {
@@ -81,6 +82,7 @@ function ReviewRoute() {
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => false });
 	const own = member && reads.own.status === "ready" ? reads.own.data : undefined;
 	const detail = admin && reads.admin.status === "ready" ? reads.admin.data : undefined;
+	const technicalReview = staff && detail?.contentState === "SHOWN" ? detail : undefined;
 	const needsPasskey =
 		admin && reads.admin.status === "error" && isProblemType(reads.admin.error, "passkey-required");
 	const item = own?.item ?? (detail?.contentState === "SHOWN" ? detail.item : undefined);
@@ -125,15 +127,10 @@ function ReviewRoute() {
 							<InlineAdminPasskey />
 						</Section>
 					)}
-					{detail !== undefined &&
-						staff &&
-						detail.contentState === "SHOWN" &&
-						detail.audience.kind !== "PERSONAL" && (
-							<AdminTrace path={path} review={detail} reads={reads} />
-						)}
-					{detail?.kind === "SCAN" && staff && detail.contentState === "SHOWN" && (
-						<RepositoryReviewReport {...path} search={search} />
+					{technicalReview !== undefined && technicalReview.audience.kind !== "PERSONAL" && (
+						<AdminTrace path={path} review={technicalReview} reads={reads} />
 					)}
+					{technicalReview?.kind === "SCAN" && <RepositoryReviewReport {...path} search={search} />}
 					{detail !== undefined && staff && (
 						<PracticeReviewDrawer workspaceSlug={workspaceSlug} {...drawer} />
 					)}
@@ -214,7 +211,18 @@ function AdminTrace({
 	const { steps, trace } = reads;
 	return (
 		<>
-			<Section title="Timeline">
+			<Section
+				title="Timeline"
+				actions={
+					<Button
+						variant="outline"
+						size="sm"
+						render={<DetailStackLink entry={reviewLevel(review.id)} single />}
+					>
+						Review record
+					</Button>
+				}
+			>
 				<ReviewHistory review={review} trace={trace?.status === "ready" ? trace.data : undefined} />
 			</Section>
 			{steps?.status === "loading" && (

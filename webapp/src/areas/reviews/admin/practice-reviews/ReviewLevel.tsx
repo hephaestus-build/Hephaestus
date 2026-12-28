@@ -539,7 +539,7 @@ function ReviewWhat({
 				</span>
 			</DescriptionListRow>
 			{review.origin !== "TRIAL" && (
-				<DescriptionListRow label="Observations">
+				<DescriptionListRow label="Results">
 					{review.results === null ? (
 						<span className="text-muted-foreground">
 							{withheldContentWords(review.contentState) ?? PERSONAL_OUTCOMES}

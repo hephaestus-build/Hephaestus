@@ -46,23 +46,23 @@ export interface ResultRowsProps {
 	loadingMore?: number;
 }
 
-const LIST_LABEL = "Observations";
+const LIST_LABEL = "Results";
 
 export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Recorded", className: "w-24 whitespace-nowrap" },
-	{ label: "Observation" },
+	{ label: "Result" },
 	{ label: "Work" },
 	rowActionsColumn(),
 	ROW_OPEN_COLUMN,
 ];
 
 const RESULT_WORDS: RecordResultsWords = {
-	errorTitle: "We could not load observations",
+	errorTitle: "We could not load results",
 	icon: ScanSearchIcon,
-	emptyTitle: "No observations listed",
-	filteredTitle: "No observations match these filters",
+	emptyTitle: "No results listed",
+	filteredTitle: "No results match these filters",
 	emptyDescription:
-		"You can see observations from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
+		"You can see results from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
 	filteredNote: "Personal reviews stay off this list.",
 };
 
@@ -172,7 +172,7 @@ export function ResultRow({ result, withDay = false }: ResultRowProps) {
 	return (
 		<PracticeTableRow
 			link={{
-				text: "Open observation",
+				text: "Open result",
 				name: `${summary}, ${formatDayTime(result.recordedAt, today)}`,
 				render: <DetailStackLink entry={resultLevel(result.id)} single />,
 			}}
@@ -181,7 +181,7 @@ export function ResultRow({ result, withDay = false }: ResultRowProps) {
 				<RecordRowActions
 					record={{ kind: "result", id: result.id }}
 					reviewId={result.reviewId}
-					name={`observation ${summary}`}
+					name={`result ${summary}`}
 				/>
 			}
 		>

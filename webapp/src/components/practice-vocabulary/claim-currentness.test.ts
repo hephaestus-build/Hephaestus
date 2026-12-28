@@ -23,7 +23,7 @@ describe("currentnessCopy", () => {
 			capturedAt: null,
 		});
 
-		expect(copy?.badge).toBe("Unverified observation");
+		expect(copy?.badge).toBe("Unverified result");
 		expect(copy?.note).toBe("We cannot verify what this observation was based on.");
 		expect(copy?.description).toMatch(
 			/^The record of what this observation was based on is missing/u,

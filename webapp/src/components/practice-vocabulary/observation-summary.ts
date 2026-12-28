@@ -6,7 +6,7 @@ export function observationSummaryText({
 	withheld: boolean;
 }): string {
 	if (withheld) {
-		return "This observation is withheld because its sources may not be used here.";
+		return "This result is withheld because its sources may not be used here.";
 	}
-	return summary ?? "This observation has no summary.";
+	return summary ?? "This result has no summary.";
 }

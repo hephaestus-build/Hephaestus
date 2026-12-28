@@ -65,7 +65,7 @@ export const NoResultsInRange = meta.story({
 	args: { counts: { status: "ready", counts: undefined, stale: false } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("No observations to count for this practice in these days."),
+			canvas.getByText("No results to count for this practice in these days."),
 		).toBeVisible();
 		await expect(canvas.getByText("Personal reviews are not counted.")).toBeVisible();
 	},

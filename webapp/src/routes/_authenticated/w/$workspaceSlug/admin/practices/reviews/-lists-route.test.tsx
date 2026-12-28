@@ -301,7 +301,7 @@ describe("practice review list routes", () => {
 		const { resultUrls } = recordRequests();
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/results");
-		await screen.findByText("No observations listed", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No results listed", undefined, ROUTE_RENDER_WAIT);
 
 		expect(resultUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});
@@ -389,7 +389,7 @@ describe("practice review list routes", () => {
 
 		await screen.findAllByText(first.practiceName, {}, ROUTE_RENDER_WAIT);
 		const table = screen.getByRole("table", { name: "Observations" });
-		const withheldText = "This observation is withheld because its sources may not be used here.";
+		const withheldText = "This result is withheld because its sources may not be used here.";
 		const noSummaryText = "This observation has no summary.";
 		const withheld = within(table).getByText(withheldText);
 		const withoutSummary = within(table).getByText(noSummaryText);
@@ -400,7 +400,7 @@ describe("practice review list routes", () => {
 		async function openObservation(text: string, practice: string) {
 			const link = await screen.findByRole(
 				"link",
-				{ name: (name) => name.startsWith(`Open observation ${text},`) },
+				{ name: (name) => name.startsWith(`Open result ${text},`) },
 				ROUTE_RENDER_WAIT,
 			);
 			await userEvent.click(link);

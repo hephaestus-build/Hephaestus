@@ -6,6 +6,7 @@ import type { PracticePageFeedback } from "@/api/types.gen";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { detailFeedback, detailReview } from "@/stories/practice-detail-story-mock-data";
+import { accountHandlers, workspaceHandlers } from "@/test/confirm-sweep-fixtures";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const item = { ...detailReview.review.item, id: "1902", title: "Page the dashboard query" };
@@ -19,6 +20,8 @@ beforeEach(() =>
 	server.use(
 		http.get("*/api/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+		...accountHandlers,
+		...workspaceHandlers(),
 	),
 );
 
