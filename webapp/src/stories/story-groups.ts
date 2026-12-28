@@ -47,8 +47,8 @@ export const productAreas = [
 		id: "mentor",
 		name: "Mentor",
 		task: "Discuss feedback, open a practice profile or follow a mentoring plan.",
-		example: "feedback-PracticeProfilePage",
-		link: "Practices",
+		example: "home-HomePage",
+		link: "Home",
 	},
 	{
 		id: "ai-models",

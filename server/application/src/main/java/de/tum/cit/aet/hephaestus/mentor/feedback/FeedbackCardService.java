@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CopyEditState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
@@ -7,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CardProblemDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CopyWordsDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,7 +54,10 @@ public class FeedbackCardService {
     private final FeedbackSendQueue sends;
     private final ProductReferenceQuery items;
     private final PracticePageWords pageWords;
+    private final PracticePageFeedbackBasis pageBasis;
     private final CurrentDeveloperLookup currentDeveloper;
+    private final RecipientWork recipientWork;
+    private final Removals removals;
 
     /** The states of a practice-page feedback that has a card: current, and replaced. */
     private static final Set<FeedbackState> CARDED =
@@ -75,6 +81,30 @@ public class FeedbackCardService {
     @Transactional(readOnly = true)
     public FeedbackCardDTO card(long workspaceId, UUID feedbackId) {
         long developerId = currentDeveloper.currentDeveloperId().orElseThrow(() -> unknown(feedbackId));
+        var onWork = feedback.findShown(feedbackId, workspaceId)
+                .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK
+                        && row.getDeliveredAt() != null
+                        && row.getDeveloperId() == developerId);
+        if (onWork.isPresent()) {
+            var row = onWork.orElseThrow();
+            var evidence = pageBasis.cardEvidence(workspaceId, List.of(row)).getOrDefault(feedbackId, List.of());
+            var practices = pageBasis.practices(workspaceId, evidence);
+            if (evidence.isEmpty()
+                    || evidence.stream().anyMatch(result -> !practices.containsKey(result.practiceId()))) {
+                throw unknown(feedbackId);
+            }
+            var item =
+                    items.items(workspaceId, List.of(row.getReviewedItemId())).get(row.getReviewedItemId());
+            if (item == null) throw unknown(feedbackId);
+            var facts = facts(workspaceId, developerId, List.of(row));
+            return card(
+                    row,
+                    item,
+                    facts.status(row, developerId),
+                    facts,
+                    row.getState() == FeedbackState.REPLACED
+                            || facts.withdrawn().contains(feedbackId));
+        }
         var carded = carded(workspaceId, developerId, List.of(feedbackId), false)
                 .cards()
                 .get(feedbackId);
@@ -90,6 +120,20 @@ public class FeedbackCardService {
         return carded.updatedLater()
                 ? new FeedbackCardDTO.UpdatedLater(carded.item())
                 : new FeedbackCardDTO.NoCopy(carded.item());
+    }
+
+    public FeedbackCopySummaryDTO onWorkSummary(Feedback row) {
+        var facts = facts(row.getWorkspaceId(), row.getDeveloperId(), List.of(row));
+        var state = facts.status(row, row.getDeveloperId()).state();
+        return new FeedbackCopySummaryDTO(state, null, REMOVABLE.contains(state));
+    }
+
+    public Map<UUID, FeedbackCopySummaryDTO> onWorkSummaries(long workspaceId, long developerId, List<Feedback> rows) {
+        var facts = facts(workspaceId, developerId, rows);
+        return rows.stream().collect(Collectors.toMap(Feedback::getId, row -> {
+            var state = facts.status(row, developerId).state();
+            return new FeedbackCopySummaryDTO(state, null, REMOVABLE.contains(state));
+        }));
     }
 
     /**
@@ -225,6 +269,19 @@ public class FeedbackCardService {
             feedback.findPracticePageOnTheSameWork(workspaceId, developerId, sameWork, withLiveCopies)
                     .forEach(row -> pages.putIfAbsent(row.getId(), row));
         if (pages.isEmpty()) return new CardedRead(Map.of(), List.of());
+        var readable = recipientWork
+                .read(
+                        workspaceId,
+                        developerId,
+                        pages.values().stream()
+                                .map(Feedback::getReviewedItemId)
+                                .distinct()
+                                .toList())
+                .readable();
+        var heldPages = removals.heldInSnapshot(Removals.Held.FEEDBACK, pages.keySet());
+        pages.values()
+                .removeIf(page -> !readable.contains(page.getReviewedItemId()) || heldPages.contains(page.getId()));
+        if (pages.isEmpty()) return new CardedRead(Map.of(), List.of());
         var replaced = pages.values().stream()
                 .filter(row -> row.getState() == FeedbackState.REPLACED)
                 .map(Feedback::getId)
@@ -247,6 +304,10 @@ public class FeedbackCardService {
             var row = composed == null ? null : current.get(composed.getId());
             if (row != null) rows.put(page.getId(), row);
         });
+        var heldCopies = removals.heldInSnapshot(
+                Removals.Held.FEEDBACK,
+                rows.values().stream().map(Feedback::getId).distinct().toList());
+        rows.values().removeIf(row -> heldCopies.contains(row.getId()));
         var readers = FeedbackCopyWalk.readers(
                 pages.values(),
                 rows,

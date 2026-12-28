@@ -60,13 +60,12 @@ export const Default = meta.story({
 			"href",
 			detailReviews[0]?.review.item.url ?? "",
 		);
-		await expect(canvas.getByText(/Only you see your answers and notes/u)).toBeVisible();
 		const help = canvas.getByRole("button", { name: "What happens if I disagree?" });
 		await expect(help).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(help);
 		await expect(canvas.getByText(/later reviews of this work/u)).toBeVisible();
 		await expect(canvas.getByText(/unless you ask about it/u)).toBeVisible();
-		await expect(canvas.getByText(/unless something else closed it/u)).toBeVisible();
+		await expect(canvas.getByText(/unless another reason keeps it closed/u)).toBeVisible();
 		await userEvent.keyboard("{Enter}");
 		await expect(help).toHaveAttribute("aria-expanded", "false");
 		await expect(help).toHaveFocus();
@@ -140,7 +139,6 @@ export const ReadOnly = meta.story({
 		await expect(canvas.queryByRole("group")).toBeNull();
 		// No responses here, so the page does not tell the reader how to give one.
 		await expect(canvas.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
-		await expect(canvas.queryByText(/Only you see your answers and notes/u)).toBeNull();
 	},
 });
 

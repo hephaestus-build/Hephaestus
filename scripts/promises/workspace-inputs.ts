@@ -85,6 +85,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		},
 	],
 	// The steps of a personal review stay with its person.
+	[/^\/practices\/feedback\/practice-page\/seen$/u, { ids: "feedbackOnPage" }],
 	[/^\/practices\/reviews\/\{reviewId\}\/steps\/\{/u, { reviewId: "workReview" }],
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
 	// An owner reads there what a review says of the work, and never what one person was told.
@@ -100,6 +101,9 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 
 /** Inputs that name no thing of a workspace, by the reason. An entry with a route counts only there. */
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
+	"The expected answer identifies the change to take back within the feedback named in the path.": [
+		"DELETE /practices/feedback/{feedbackId}/answer/{answerId} answerId",
+	],
 	"The person's own words, a name or a look for something new.": [
 		"budgetUsd",
 		"channelName",

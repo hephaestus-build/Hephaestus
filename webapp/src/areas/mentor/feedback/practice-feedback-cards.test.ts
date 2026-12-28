@@ -115,7 +115,7 @@ describe("toFeedbackCard", () => {
 		expect(card.condition).toStrictEqual([
 			{
 				type: "text",
-				text: "Resolves on its own once three pieces of work in a row come back clean",
+				text: "This card resolves automatically after three pieces of work in a row show no repeat of the problem.",
 			},
 		]);
 		// Each piece keeps what the review made of it, so the timeline can draw it.
@@ -143,13 +143,12 @@ describe("toFeedbackCard", () => {
 			preparedAt: feedback.preparedAt,
 		});
 		expect(card.condition).toStrictEqual([
-			{ type: "text", text: "Resolved by the work on 5 September · " },
+			{ type: "text", text: "Resolved on 5 September · No repeat in " },
 			{ type: "work", ref: pullRequest(8) },
 			{ type: "text", text: ", " },
 			{ type: "work", ref: pullRequest(9) },
 			{ type: "text", text: " and " },
 			{ type: "work", ref: pullRequest(10) },
-			{ type: "text", text: " came back clean" },
 		]);
 	});
 
@@ -163,14 +162,17 @@ describe("toFeedbackCard", () => {
 			[group],
 		);
 		// The meter stays where the work left it: marking it addressed fills nothing in.
-		// Marked, never resolved: only the work resolves a card, and the next work confirms the answer.
+		// Marked, never resolved: only the work resolves a card, and later reviews can find the problem again.
 		expect(addressed).toMatchObject({
 			state: "marked",
 			cleanWork: [{ ref: pullRequest(8), date: new Date("2026-08-25") }],
 			timestamp: closedAt,
 		});
 		expect(addressed.condition).toStrictEqual([
-			{ type: "text", text: "Marked as addressed on 9 September. Your next work confirms it." },
+			{
+				type: "text",
+				text: "Marked as addressed on 9 September. Later reviews check whether the problem recurs.",
+			},
 		]);
 		const notApplicable = toFeedbackCard(
 			{ ...feedback, ...answered("NOT_APPLICABLE"), closedAt, closedBy: "DEVELOPER" },
@@ -179,7 +181,7 @@ describe("toFeedbackCard", () => {
 		expect(notApplicable.condition).toStrictEqual([
 			{
 				type: "text",
-				text: "Marked as not applicable on 9 September. Your next work confirms it.",
+				text: "Marked as not applicable on 9 September. Later reviews check whether the problem recurs.",
 			},
 		]);
 	});
@@ -220,6 +222,14 @@ describe("toFeedbackCard", () => {
 			body: "",
 			nextStep: "",
 		});
+	});
+
+	it("shows why an earlier card is closed when a newer card replaced it", () => {
+		const replaced = toFeedbackCard({ ...feedback, kind: "REPLACED" }, [group]);
+		expect(replaced.state).toBe("closed");
+		expect(replaced.condition).toStrictEqual([
+			{ type: "text", text: "Newer feedback replaced this card." },
+		]);
 	});
 
 	it("shows a card written without a next step with an empty band", () => {

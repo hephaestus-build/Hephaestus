@@ -1,10 +1,12 @@
 import { ChevronRightIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FOCUS_RING } from "@/components/ui/focus";
+import { formatShortDay } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 
 import { FEEDBACK_STATE_DEFS, type FeedbackState } from "./feedback-state-defs";
@@ -19,12 +21,17 @@ import {
 } from "./PracticeFeedbackCard";
 
 export interface PracticeFeedbackDisclosureProps extends Omit<PracticeFeedbackCardProps, "card"> {
+	responseDetails?: ReactNode;
 	disclosure: {
 		id: string;
 		headline: string;
 		practice: string;
 		workspace?: string;
-		state: FeedbackState;
+		preparedAt?: Date;
+		/** Visible below the closed card's heading, without opening the card. */
+		progress?: ReactNode;
+		statusDetail?: string;
+		state?: FeedbackState;
 		open: boolean;
 		onOpenChange: (open: boolean) => void;
 		detail: PanelState<{ card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry }>;
@@ -33,10 +40,23 @@ export interface PracticeFeedbackDisclosureProps extends Omit<PracticeFeedbackCa
 
 /** One line that opens the card in place, for a list where most feedback stays closed. */
 export function PracticeFeedbackDisclosure(props: PracticeFeedbackDisclosureProps) {
-	const { disclosure, ...actions } = props;
+	const { disclosure, responseDetails, ...actions } = props;
 	const { detail } = disclosure;
+	const showsPractice = disclosure.open && detail.status === "ready" && !isCopyOnly(detail.card);
+	const context = [
+		showsPractice ? undefined : disclosure.practice,
+		disclosure.workspace,
+		disclosure.statusDetail,
+		!disclosure.open && disclosure.preparedAt !== undefined
+			? formatShortDay(disclosure.preparedAt)
+			: undefined,
+	]
+		.filter(Boolean)
+		.join(" · ");
 	const state =
-		disclosure.state === "new" || detail.status !== "ready" || isCopyOnly(detail.card)
+		detail.status !== "ready" ||
+		isCopyOnly(detail.card) ||
+		(disclosure.state === "new" && detail.card.state === "open")
 			? disclosure.state
 			: detail.card.state;
 	return (
@@ -55,15 +75,17 @@ export function PracticeFeedbackDisclosure(props: PracticeFeedbackDisclosureProp
 					/>
 					<span className="min-w-0 grow">
 						<span className="block font-semibold wrap-anywhere">{disclosure.headline}</span>
-						<span className="mt-1 block text-xs text-muted-foreground">
-							{disclosure.practice}
-							{disclosure.workspace === undefined ? "" : ` · ${disclosure.workspace}`}
-						</span>
+						{context && <span className="mt-1 block text-xs text-muted-foreground">{context}</span>}
+						{!disclosure.open && disclosure.progress !== undefined && (
+							<span className="mt-1.5 block">{disclosure.progress}</span>
+						)}
 					</span>
-					<StatusBadge
-						def={FEEDBACK_STATE_DEFS[state]}
-						className={FEEDBACK_STATE_DEFS[state].className}
-					/>
+					{state !== undefined && (
+						<StatusBadge
+							def={FEEDBACK_STATE_DEFS[state]}
+							className={FEEDBACK_STATE_DEFS[state].className}
+						/>
+					)}
 				</CollapsibleTrigger>
 				<CollapsibleContent aria-busy={detail.status === "loading"} className="border-t">
 					{detail.status === "loading" && (
@@ -80,7 +102,10 @@ export function PracticeFeedbackDisclosure(props: PracticeFeedbackDisclosureProp
 						</div>
 					)}
 					{detail.status === "ready" && (
-						<PracticeFeedbackCard {...actions} card={detail.card} insideDisclosure />
+						<>
+							<PracticeFeedbackCard {...actions} card={detail.card} insideDisclosure />
+							{responseDetails}
+						</>
 					)}
 				</CollapsibleContent>
 			</Collapsible>

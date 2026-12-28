@@ -53,7 +53,12 @@ describe("openablePages", () => {
 	it("holds no page whose load writes", () => {
 		const commands = everything();
 		const writing = idsOf(commands, loadsWithWrite);
-		expect(writing).toStrictEqual(["ask-hephaestus", "practice-profile"]);
+		expect(writing).toStrictEqual([
+			"ask-hephaestus",
+			"home",
+			"personal-goal",
+			"your-mentoring-plans",
+		]);
 		const ids = openablePages(commands, "acme").map((page) => page.id);
 		expect(ids.filter((id) => writing.includes(id))).toStrictEqual([]);
 	});

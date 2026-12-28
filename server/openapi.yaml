@@ -54,6 +54,8 @@ tags:
   name: Feedback Response
 - description: What a workspace sets for the sending of its feedback
   name: Feedback Settings
+- description: Your feedback and plans across your workspaces
+  name: Home
 - description: "An editor host's calls, with its session token (ADR 0175). The routes\
     \ of one team are under its workspace. They accept no account session."
   name: Host
@@ -6522,6 +6524,149 @@ paths:
       summary: Download the data-export bundle
       tags:
       - Account
+  /user/home/activity:
+    get:
+      operationId: getMyHomeActivity
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeActivity"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Check whether Home has something new
+      tags:
+      - Home
+  /user/home/feedback:
+    get:
+      operationId: listMyHomeFeedback
+      parameters:
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+          maxLength: 160
+          minLength: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - in: query
+        name: view
+        required: false
+        schema:
+          $ref: "#/components/schemas/HomeFeedbackSearchView"
+      - in: query
+        name: workspace
+        required: false
+        schema:
+          type: string
+          maxLength: 255
+          minLength: 0
+      - in: query
+        name: practice
+        required: false
+        schema:
+          type: string
+          maxLength: 255
+          minLength: 0
+      - in: query
+        name: preparedSince
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: work
+        required: false
+        schema:
+          type: string
+          pattern: "^[1-9][0-9]{0,18}$"
+      - in: query
+        name: destination
+        required: false
+        schema:
+          $ref: "#/components/schemas/HomeFeedbackSearchDestination"
+      - in: query
+        name: response
+        required: false
+        schema:
+          $ref: "#/components/schemas/HomeFeedbackSearchResponse"
+      - in: query
+        name: respondedSince
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: selected
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeFeedbackList"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read your feedback across your workspaces
+      tags:
+      - Home
+  /user/home/plans:
+    get:
+      operationId: listMyHomePlans
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomePlans"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read your plans across your workspaces
+      tags:
+      - Home
   /user/host-pairings/{pairingId}:
     get:
       description: "Answers the host kind and label, when the request was made and\
@@ -13998,6 +14143,146 @@ paths:
       summary: Say how far you are with a milestone
       tags:
       - Mentoring plans
+  /workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}/done:
+    delete:
+      operationId: undoOwnMilestoneCompletion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: milestone
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: doneAt
+        required: true
+        schema:
+          type: string
+          format: date-time
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnMentoringPlan"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Take back your milestone completion
+      tags:
+      - Mentoring plans
+    put:
+      operationId: completeOwnMilestone
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: milestone
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnMentoringPlan"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Mark your milestone as done
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/mentoring-plans/{planId}/versions/{version}/seen:
+    post:
+      operationId: markOwnPlanSeen
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: version
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Mark a displayed plan version as seen
+      tags:
+      - Mentoring plans
   /workspaces/{workspaceSlug}/model-assignments:
     get:
       operationId: listModelAssignments
@@ -17058,6 +17343,178 @@ paths:
       summary: Read your practice feedback
       tags:
       - practice-page-feedback
+  /workspaces/{workspaceSlug}/practices/feedback/practice-page/seen:
+    post:
+      operationId: markOwnFeedbackSeen
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SeenFeedbackRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Mark displayed feedback as seen
+      tags:
+      - practice-page-feedback
+  /workspaces/{workspaceSlug}/practices/feedback/practice-page/{feedbackId}/read:
+    post:
+      operationId: readOwnFeedbackCard
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticePageCard"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Open one card and record its first read
+      tags:
+      - practice-page-feedback
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/answer:
+    put:
+      operationId: answerOwnFeedback
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackAnswerRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackResponse"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Answer your feedback
+      tags:
+      - Feedback Response
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/answer/{answerId}:
+    delete:
+      operationId: undoOwnFeedbackAnswer
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: answerId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackResponse"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Take back your answer to feedback
+      tags:
+      - Feedback Response
   /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card:
     get:
       description: Reads the state of the copy from stored rows. Reading it does not
@@ -17108,9 +17565,46 @@ paths:
       summary: Read the copy on the work of your practice feedback
       tags:
       - Feedback Card
-  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response:
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/comment-removal:
+    post:
+      operationId: removeOwnFeedbackComment
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask to remove the comment on your work
+      tags:
+      - Feedback Response
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating:
     delete:
-      operationId: clearOwnFeedbackResponse
+      operationId: clearOwnFeedbackRating
       parameters:
       - description: Workspace slug
         in: path
@@ -17133,13 +17627,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FeedbackResponse"
-          description: Complete cleared response returned
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Delivered feedback not found for the current recipient
+          description: OK
         "4XX":
           content:
             application/problem+json:
@@ -17152,9 +17640,56 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Clear the response to delivered feedback
+      summary: Take back your rating of feedback
       tags:
       - Feedback Response
+    put:
+      operationId: rateOwnFeedback
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackRatingRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackResponse"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Rate your feedback
+      tags:
+      - Feedback Response
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response:
     get:
       operationId: getOwnFeedbackResponse
       parameters:
@@ -17179,13 +17714,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FeedbackResponse"
-          description: Complete current response returned
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Delivered feedback not found for the current recipient
+          description: OK
         "4XX":
           content:
             application/problem+json:
@@ -17198,73 +17727,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Get the current feedback response
-      tags:
-      - Feedback Response
-    put:
-      description: Sets the complete current response. Repeating the same request
-        has no effect.
-      operationId: replaceOwnFeedbackResponse
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FeedbackResponseRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackResponse"
-          description: Response replaced
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Invalid response
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Delivered feedback not found for the current recipient
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A workspace admin withdrew this feedback
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Replace the response to delivered feedback
+      summary: Get your current response to feedback
       tags:
       - Feedback Response
   /workspaces/{workspaceSlug}/practices/items:
@@ -26916,6 +27379,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOHomeFeedback:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeFeedback"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOMyReview:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -27503,6 +27979,17 @@ components:
           $ref: "#/components/schemas/ReviewFeedbackOutcome"
       required:
       - work
+    FeedbackAnswerRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 2000
+          minLength: 0
+        resolution:
+          $ref: "#/components/schemas/FeedbackResolution"
+      required:
+      - resolution
     FeedbackBasis:
       type: object
       properties:
@@ -27620,6 +28107,7 @@ components:
       type: string
       enum:
       - WORK
+      - WORK_FINISHED
       - DEVELOPER
       - PRACTICE_CHANGED
       - DISAGREED
@@ -28043,6 +28531,17 @@ components:
       - REJECTED
       - REPLACED
       - FAILED
+    FeedbackRatingRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 2000
+          minLength: 0
+        usefulness:
+          $ref: "#/components/schemas/FeedbackUsefulness"
+      required:
+      - usefulness
     FeedbackReceipt:
       type: object
       properties:
@@ -28094,35 +28593,26 @@ components:
     FeedbackResponse:
       type: object
       properties:
+        answerId:
+          type: string
+          format: uuid
+        answeredAt:
+          type: string
+          format: date-time
         comment:
           type: string
         createdAt:
           type: string
           format: date-time
-        resolution:
-          $ref: "#/components/schemas/FeedbackResolution"
-        usefulness:
-          $ref: "#/components/schemas/FeedbackUsefulness"
-    FeedbackResponseRequest:
-      type: object
-      description: The complete response to delivered feedback
-      properties:
-        comment:
+        ratedAt:
           type: string
-          description: "Optional note. Only the recipient reads it, a disagreement's\
-            \ included."
-          maxLength: 2000
-          minLength: 0
-        removeComment:
-          type: boolean
-          description: "With DISAGREE, also removes the comments that Hephaestus posted\
-            \ about this point. A later response does not bring them back."
+          format: date-time
+        ratingNote:
+          type: string
         resolution:
           $ref: "#/components/schemas/FeedbackResolution"
-          description: What the recipient decided to do with the feedback
         usefulness:
           $ref: "#/components/schemas/FeedbackUsefulness"
-          description: How useful the feedback was
     FeedbackSend:
       type: object
       properties:
@@ -28845,6 +29335,206 @@ components:
           description: "The liftedAt string as read, or null while held"
       required:
       - heldSince
+    HomeActivity:
+      type: object
+      properties:
+        hasNew:
+          type: boolean
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeWorkspace"
+      required:
+      - hasNew
+      - unavailable
+    HomeFeedback:
+      type: object
+      properties:
+        feedback:
+          $ref: "#/components/schemas/HomeFeedbackPreview"
+        workspace:
+          $ref: "#/components/schemas/HomeWorkspace"
+      required:
+      - feedback
+      - workspace
+    HomeFeedbackList:
+      type: object
+      properties:
+        page:
+          $ref: "#/components/schemas/CursorPageDTOHomeFeedback"
+        scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeFeedbackScope"
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeWorkspace"
+      required:
+      - page
+      - scopes
+      - unavailable
+    HomeFeedbackPattern:
+      type: object
+      properties:
+        cleanCount:
+          type: integer
+          format: int32
+        cleanNeeded:
+          type: integer
+          format: int32
+      required:
+      - cleanCount
+      - cleanNeeded
+    HomeFeedbackPractice:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+      - name
+      - slug
+    HomeFeedbackPreview:
+      type: object
+      properties:
+        closedState:
+          $ref: "#/components/schemas/PracticePageFeedbackServiceHomeFeedbackClosedState"
+        headline:
+          type: string
+        id:
+          type: string
+          format: uuid
+        isNew:
+          type: boolean
+        open:
+          type: boolean
+        pattern:
+          $ref: "#/components/schemas/HomeFeedbackPattern"
+        practice:
+          type: string
+        practiceSlug:
+          type: string
+        preparedAt:
+          type: string
+          format: date-time
+        workItemId:
+          type: string
+      required:
+      - headline
+      - id
+      - isNew
+      - open
+      - practice
+      - practiceSlug
+      - preparedAt
+    HomeFeedbackScope:
+      type: object
+      properties:
+        summary:
+          $ref: "#/components/schemas/HomeFeedbackSummary"
+        workspace:
+          $ref: "#/components/schemas/HomeWorkspace"
+      required:
+      - summary
+      - workspace
+    HomeFeedbackSearchDestination:
+      type: string
+      enum:
+      - ON_WORK
+      - PRACTICE_PAGE
+    HomeFeedbackSearchResponse:
+      type: string
+      enum:
+      - UNANSWERED
+      - ADDRESSED
+      - NOT_APPLICABLE
+      - DISAGREE
+      - HELPFUL
+      - UNHELPFUL
+    HomeFeedbackSearchView:
+      type: string
+      enum:
+      - OPEN
+      - CLOSED
+      - ALL
+    HomeFeedbackSummary:
+      type: object
+      properties:
+        closed:
+          type: integer
+          format: int32
+        open:
+          type: integer
+          format: int32
+        practices:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeFeedbackPractice"
+        selected:
+          $ref: "#/components/schemas/HomeFeedbackPreview"
+        total:
+          type: integer
+          format: int32
+        work:
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemRef"
+      required:
+      - closed
+      - open
+      - practices
+      - total
+      - work
+    HomePlan:
+      type: object
+      properties:
+        nextDueAt:
+          type: string
+          format: date-time
+        nextMilestone:
+          type: string
+        plan:
+          $ref: "#/components/schemas/OwnMentoringPlan"
+        state:
+          $ref: "#/components/schemas/HomeReadsHomePlanState"
+        workspace:
+          $ref: "#/components/schemas/HomeWorkspace"
+      required:
+      - plan
+      - state
+      - workspace
+    HomePlans:
+      type: object
+      properties:
+        plans:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomePlan"
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeWorkspace"
+      required:
+      - plans
+      - unavailable
+    HomeReadsHomePlanState:
+      type: string
+      enum:
+      - RUNNING
+      - FINISHED
+      - PAST
+    HomeWorkspace:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+      - name
+      - slug
     HostBoardCitation:
       type: object
       description: An element of the board that the observation cites. A host names
@@ -32298,9 +32988,13 @@ components:
         contactName:
           type: string
           description: The person whom you can ask about the plan
+        homeNew:
+          type: boolean
         id:
           type: string
           format: uuid
+        inAudience:
+          type: boolean
         ownMilestones:
           type: array
           description: "Your dates and your changes for each milestone of the plan,\
@@ -32309,13 +33003,19 @@ components:
             $ref: "#/components/schemas/OwnMilestone"
         plan:
           $ref: "#/components/schemas/MentoringPlanDocument"
+        publishedVersion:
+          type: integer
+          format: int32
         youAreContact:
           type: boolean
           description: True when you are that person
       required:
+      - homeNew
       - id
+      - inAudience
       - ownMilestones
       - plan
+      - publishedVersion
       - youAreContact
     OwnMilestone:
       type: object
@@ -33751,6 +34451,16 @@ components:
       - whatGoodLooksLike
       - whyItMatters
       - withdrawn
+    PracticePageFeedbackServiceHomeFeedbackClosedState:
+      type: string
+      enum:
+      - RESOLVED
+      - MARKED
+      - CLOSED
+      - WORK_FINISHED
+      - REMOVED
+      - WITHDRAWN
+      - COPY_ONLY
     PracticeProfileOverview:
       type: object
       properties:
@@ -41450,6 +42160,18 @@ components:
             \ what the result calls absent"
         lookedFor:
           type: string
+    SeenFeedbackRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 25
+          minItems: 1
+      required:
+      - ids
     SessionClient:
       type: string
       enum:

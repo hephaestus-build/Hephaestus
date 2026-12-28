@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
@@ -39,6 +41,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -181,6 +184,10 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                         .map(ResultFacts::id)
                         .filter(id -> !id.equals(denied.getId()))
                         .collect(Collectors.toSet()));
+        var recipient = mock(RecipientWork.class);
+        when(recipient.read(eq(workspace.getId()), ArgumentMatchers.anyLong(), anyCollection()))
+                .thenAnswer(
+                        call -> new RecipientWork.Facts(Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of()));
         var page = new PracticePageFeedbackBasis(
                 mock(FeedbackBasisRepository.class),
                 mock(ResultFactsQuery.class),
@@ -188,7 +195,9 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                 mock(Practices.class),
                 mock(FeedbackPractices.class),
                 visibility,
-                feedbackViews);
+                feedbackViews,
+                mock(Removals.class),
+                recipient);
         var support = List.of(first.facts());
 
         var resolved = page.workResolutions(

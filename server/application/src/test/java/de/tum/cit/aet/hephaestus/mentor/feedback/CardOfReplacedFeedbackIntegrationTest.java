@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
@@ -11,32 +13,41 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter;
-import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -49,6 +60,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -71,6 +83,15 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
     @Autowired
     SqlStatementCounter statements;
+
+    @Autowired
+    SqlRequestTrace homeRequests;
+
+    @Autowired
+    ReviewIntegrationData homeReviews;
+
+    @Autowired
+    PracticeModelTestFixtures homeFixtures;
 
     @Autowired
     FeedbackSupersession supersession;
@@ -217,6 +238,291 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(writes()).isEqualTo(writes);
     }
 
+    @Test
+    void shouldPreviewTheCleanRunWithoutReadingTheCard() {
+        var id = unreadWithAPostedCopy();
+        var preview = json(client.get()
+                .uri("/user/home/feedback")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+
+        assertThat(preview.path("page").path("content")).anySatisfy(row -> {
+            var card = row.path("feedback");
+            assertThat(card.path("id").asString()).isEqualTo(id.toString());
+            assertThat(card.path("isNew").asBoolean()).isTrue();
+            assertThat(card.path("open").asBoolean()).isTrue();
+            var pattern = card.path("pattern");
+            assertThat(pattern.isObject()).isTrue();
+            assertThat(pattern.path("cleanCount").asInt()).isZero();
+            assertThat(pattern.path("cleanNeeded").asInt()).isEqualTo(3);
+        });
+        assertThat(feedback.findById(id).orElseThrow().getDeliveredAt()).isNull();
+    }
+
+    @Test
+    void shouldMarkOnlyVisibleFeedbackSeenWithoutDeliveringIt() {
+        var id = unreadWithAPostedCopy();
+        var stranger = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        jdbc.update(
+                "UPDATE feedback SET person_account_id=? WHERE workspace_id=? AND id=?",
+                anotherMember("Another person"),
+                workspace.getId(),
+                stranger.getId());
+
+        assertThat(homeActivity().path("hasNew").asBoolean()).isTrue();
+        markSeen(Collections.nCopies(26, id)).isBadRequest();
+        assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isNull();
+        markSeen(List.of(stranger.getId(), UUID.randomUUID())).isNoContent();
+        assertThat(homeActivity().path("hasNew").asBoolean()).isTrue();
+        markSeen(List.of(id, feedbackId)).isNoContent();
+        assertThat(homeActivity().path("hasNew").asBoolean()).isFalse();
+        var read = feedback.findById(id).orElseThrow();
+        assertThat(read.getDeliveredAt()).isNull();
+        assertThat(read.getSeenAt()).isNotNull();
+        markSeen(List.of(id)).isNoContent();
+        assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isEqualTo(read.getSeenAt());
+        assertThat(feedback.findById(stranger.getId()).orElseThrow().getSeenAt())
+                .isNull();
+    }
+
+    @Test
+    void shouldFilterTheVisibleCardsBeforePagingAndCountOnlyMatches() {
+        var page = unreadWithAPostedCopy();
+        withEvidence(feedbackId);
+        client.put()
+                .uri(path(feedbackId) + "/answer")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("resolution", "ADDRESSED", "note", "Added the example"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        String query = "/user/home/feedback?view=CLOSED&size=1&work=" + itemId
+                + "&destination=ON_WORK&response=ADDRESSED&workspace=" + workspace.getWorkspaceSlug();
+        var result = homeRead(client, query + "&respondedSince=2000-01-01T00:00:00Z", developerId);
+        assertThat(result.path("page").path("content")).hasSize(1);
+        assertThat(result.at("/page/content/0/feedback/id").asString()).isEqualTo(feedbackId.toString());
+        assertThat(result.at("/page/content/0/feedback/isNew").asBoolean()).isFalse();
+        assertThat(result.at("/scopes/0/summary/closed").asInt()).isEqualTo(1);
+        assertThat(result.at("/scopes/0/summary/total").asInt()).isEqualTo(1);
+        assertThat(homeRead(client, query + "&respondedSince=2999-01-01T00:00:00Z", developerId)
+                        .at("/page/content"))
+                .isEmpty();
+        var open = homeRead(
+                client,
+                "/user/home/feedback?view=OPEN&destination=PRACTICE_PAGE&response=UNANSWERED&work=" + itemId,
+                developerId);
+        assertThat(open.at("/page/content/0/feedback/id").asString()).isEqualTo(page.toString());
+    }
+
+    @Test
+    void shouldKeepUnansweredFeedbackOpenForThirtyDaysFromDeliveryOnFinishedWork() {
+        unreadWithAPostedCopy();
+        withEvidence(feedbackId);
+        var delivered = feedback.findById(feedbackId).orElseThrow().getDeliveredAt();
+        var expires = Objects.requireNonNull(delivered).plus(Duration.ofDays(30));
+        doReturn(expires.minusSeconds(1)).when(clock).instant();
+        var initial = homeFeedback(feedbackId);
+        assertThat(initial.path("open").asBoolean()).isTrue();
+        assertThat(initial.path("isNew").asBoolean()).isTrue();
+
+        doAnswer(call -> new RecipientWork.Facts(
+                        Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of(itemId, AT.plusSeconds(60))))
+                .when(recipientWork)
+                .read(anyLong(), anyLong(), anyCollection());
+        var recent = homeFeedback(feedbackId);
+        assertThat(recent.path("open").asBoolean()).isTrue();
+        assertThat(recent.path("isNew").asBoolean()).isTrue();
+
+        doReturn(expires).when(clock).instant();
+        var finished = homeFeedback(feedbackId);
+        assertThat(finished.path("open").asBoolean()).isFalse();
+        assertThat(finished.path("isNew").asBoolean()).isFalse();
+        assertThat(finished.path("closedState").asString()).isEqualTo("WORK_FINISHED");
+        markSeen(List.of(feedbackId)).isNoContent();
+        assertThat(feedback.findById(feedbackId).orElseThrow().getSeenAt()).isNull();
+    }
+
+    @Test
+    void shouldHideFeedbackThatAnErasureFrozeSeparatelyFromItsResult() {
+        var id = unreadWithAPostedCopy();
+        assertThat(homeFeedback(id).path("id").asString()).isEqualTo(id.toString());
+        var request = UUID.randomUUID();
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO person_data_request
+                    (id, completed_json, counts_json, created_at, expires_at, state, version, selections_json)
+                VALUES (?, '{}', '{}', now(), now(), 'FAILED', 0,
+                        jsonb_build_object('feedback', jsonb_build_object('rows', jsonb_build_array(
+                            jsonb_build_object('columns', jsonb_build_object('id', CAST(? AS text))))))::text)
+                """, request, id);
+        try {
+            assertThat(homeFeedback(id).isMissingNode()).isTrue();
+            readStatus(id).isNotFound();
+            markSeen(List.of(id)).isNoContent();
+            assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isNull();
+            assertThat(onThePage(id).isMissingNode()).isTrue();
+        } finally {
+            PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM person_data_request WHERE id=?", request);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"replaced", "withdrawn", "removed"})
+    void shouldKeepOnlyThePersonsAnswerAfterTheCommentGoesAway(String change) {
+        unreadWithAPostedCopy();
+        withEvidence(feedbackId);
+        assertThat(homeFeedback(feedbackId).path("isNew").asBoolean()).isTrue();
+        client.put()
+                .uri(path(feedbackId) + "/answer")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("resolution", "DISAGREE", "note", "This change was already covered."))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        switch (change) {
+            case "replaced" ->
+                jdbc.update(
+                        "UPDATE feedback SET state='REPLACED' WHERE workspace_id=? AND id=?",
+                        workspace.getId(),
+                        feedbackId);
+            case "withdrawn" -> withdraw();
+            case "removed" -> {
+                client.post()
+                        .uri(path(feedbackId) + "/comment-removal")
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isNoContent();
+                run();
+            }
+            default -> throw new IllegalArgumentException(change);
+        }
+
+        var preview = homeFeedback(feedbackId);
+        assertThat(preview.path("id").asString()).isEqualTo(feedbackId.toString());
+        assertThat(preview.path("open").asBoolean()).isFalse();
+        assertThat(preview.path("isNew").asBoolean()).isFalse();
+        var opened = json(client.post()
+                .uri(path(feedbackId).replace("/practices/feedback/", "/practices/feedback/practice-page/") + "/read")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+        assertThat(opened.path("body").isNull()).isTrue();
+        assertThat(opened.path("evidence").isEmpty()).isTrue();
+        assertThat(opened.path("response").path("comment").asString()).isEqualTo("This change was already covered.");
+    }
+
+    @Test
+    void shouldHideTheCardWhenItsRecipientLosesCurrentAccessToTheWork() {
+        var id = unreadWithAPostedCopy();
+        assertThat(homeFeedback(id).isMissingNode()).isFalse();
+        doReturn(new RecipientWork.Facts(Set.of(), Map.of()))
+                .when(recipientWork)
+                .read(anyLong(), anyLong(), anyCollection());
+        assertThat(homeActivity().path("hasNew").asBoolean()).isFalse();
+        assertThat(homeFeedback(id).isMissingNode()).isTrue();
+        readStatus(id).isNotFound();
+        markSeen(List.of(id)).isNoContent();
+        assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isNull();
+        assertThat(onThePage(id).isMissingNode()).isTrue();
+    }
+
+    @Test
+    void shouldPageFiveHundredFeedbackAcrossTwentyWorkspacesWithinTheStatementBudget() {
+        var kind = new ItemKind("docs.document");
+        var definition = DefinitionTestFixtures.definition(kind, "Explain the change", "Name why it changed.", null);
+        var own = homeReviews.scenario(kind, definition);
+        long person = Objects.requireNonNull(own.account().getId());
+        var at = Instant.now().minusSeconds(1_000);
+        for (int space = 0; space < 20; space++) {
+            var scenario = space == 0 ? own : homeReviews.scenario(kind, definition);
+            if (space != 0)
+                workspaceMembershipService.createMembership(scenario.workspace(), person, WorkspaceRole.MEMBER);
+            var scoped = new ReviewIntegrationData.Scenario(
+                    scenario.workspace(), own.account(), scenario.practice(), scenario.item());
+            for (int card = 0; card < 25; card++) {
+                var work = homeReviews.onOtherWork(scoped);
+                var time = at.plusSeconds(space * 25L + card);
+                var result = homeReviews.result(work, ResultOutcome.NOT_MET, time);
+                homeFixtures.feedback(
+                        result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Name what changed.", time);
+            }
+        }
+
+        var first = homeRequests.measure(client, http -> homeRead(http, "/user/home/feedback?size=1000", person));
+        var firstPage = first.value().path("page");
+        assertThat(first.value().path("unavailable")).isEmpty();
+        assertThat(firstPage.path("content")).hasSize(100);
+        assertThat(first.statements()).isLessThanOrEqualTo(580);
+        var cursor = firstPage.path("nextCursor").asString();
+        assertThat(cursor).isNotBlank();
+        var second = homeRequests.measure(
+                client, http -> homeRead(http, "/user/home/feedback?size=100&cursor=" + cursor, person));
+        assertThat(second.value().path("page").path("content"))
+                .hasSize(100)
+                .doesNotContainAnyElementsOf(firstPage.path("content"));
+        assertThat(second.statements()).isLessThanOrEqualTo(580);
+
+        var activity = homeRequests.measure(client, http -> homeRead(http, "/user/home/activity", person));
+        assertThat(activity.value().path("hasNew").asBoolean()).isTrue();
+        assertThat(activity.value().path("unavailable")).isEmpty();
+        assertThat(activity.sql()).anyMatch(statement -> statement.contains("f.seen_at IS NULL"));
+        assertThat(activity.statements()).isLessThanOrEqualTo(50);
+    }
+
+    private JsonNode homeRead(WebTestClient http, String path, long person) {
+        return json(http.get()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + person))
+                .exchange()
+                .expectStatus()
+                .isOk());
+    }
+
+    private JsonNode homeFeedback(UUID id) {
+        var response = json(client.get()
+                .uri("/user/home/feedback")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+        for (var entry : response.path("page").path("content")) {
+            var card = entry.path("feedback");
+            if (card.path("id").asString().equals(id.toString())) return card;
+        }
+        return MissingNode.getInstance();
+    }
+
+    private JsonNode homeActivity() {
+        return json(client.get()
+                .uri("/user/home/activity")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+    }
+
+    private StatusAssertions markSeen(List<UUID> ids) {
+        return client.post()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/practice-page/seen")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("ids", ids))
+                .exchange()
+                .expectStatus();
+    }
+
+    private StatusAssertions readStatus(UUID id) {
+        return client.post()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/practice-page/" + id
+                        + "/read")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus();
+    }
+
     /**
      * Nobody answered the card, so the page shows only its copy, and only while the copy is on the work. A withdrawal of
      * an earlier release whose send still waits leaves the card until the send took the copy off the work.
@@ -226,7 +532,33 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var first = posted();
         withEvidence(first);
         replaceUnanswered(first, otherWork());
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        var oldCard = onThePage(first);
+        assertThat(oldCard.path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(json(client.post()
+                        .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/practice-page/"
+                                + first + "/read")
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()))
+                .isEqualTo(oldCard);
+        var home = json(client.get()
+                .uri("/user/home/feedback")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+        assertThat(home.path("page").path("content")).anySatisfy(row -> {
+            var copy = row.path("feedback");
+            assertThat(copy.path("id").asString()).isEqualTo(first.toString());
+            assertThat(copy.path("isNew").asBoolean()).isFalse();
+            assertThat(copy.path("open").asBoolean()).isFalse();
+            assertThat(copy.path("closedState").asString()).isEqualTo("COPY_ONLY");
+            assertThat(copy.path("pattern").isNull() || copy.path("pattern").isMissingNode())
+                    .isTrue();
+            assertThat(copy.path("workItemId").asString())
+                    .isEqualTo(oldCard.path("item").path("id").asString());
+        });
 
         withdraw();
 
@@ -442,6 +774,30 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(row.getDeliveredAt()).isNull();
     }
 
+    @Test
+    void shouldReadTheAnswerAndRemoveTheCopyWhenEvidenceIsNoLongerAvailable() {
+        var unread = unreadWithAPostedCopy();
+        doReturn(Set.of()).when(resultVisibility).permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class));
+        var onWork = disagreeWith(unread);
+        readStatus(feedbackId).isNotFound();
+        var current = json(response(feedbackId).expectStatus().isOk());
+        assertThat(current.hasNonNull("resolution")).isFalse();
+        assertThat(disagree(onWork)).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(json(response(feedbackId).expectStatus().isOk())
+                        .path("resolution")
+                        .asString())
+                .isEqualTo("DISAGREE");
+        run();
+        assertThat(provider.physical).isEmpty();
+    }
+
+    private WebTestClient.ResponseSpec response(UUID id) {
+        return client.get()
+                .uri(path(id) + "/response")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange();
+    }
+
     /** The person answers the feedback on the work. The card's own feedback, which nobody read, gets no answer. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -456,7 +812,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         jdbc.update("UPDATE problem SET key = 'cover-failure' WHERE id = ?", problem);
         assertThat(answeredForALaterReview(problem)).isEmpty();
 
-        disagree(disagreeWith(unread)).isOk();
+        assertThat(disagree(disagreeWith(unread))).isEqualTo(HttpStatus.NO_CONTENT);
         run();
 
         assertThat(provider.physical).isEmpty();
@@ -476,7 +832,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var unread = unreadWithAPostedCopy();
         replaceUnanswered(unread, otherWork());
         provider.deletion = CopyUpdateKind.TRANSIENT;
-        disagree(disagreeWith(unread)).isOk();
+        assertThat(disagree(disagreeWith(unread))).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(onThePage(unread).path("copy").path("state").asString()).isEqualTo("REMOVAL_ASKED");
         assertThat(onThePage(unread).path("disagreeWith").isNull())
                 .as("the removal still runs")
@@ -488,7 +844,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(onThePage(unread).path("copy").path("state").asString()).isEqualTo("REMOVAL_ASKED");
 
         provider.deletion = CopyUpdateKind.GONE;
-        disagree(disagreeWith(unread)).isOk();
+        assertThat(disagree(disagreeWith(unread))).isEqualTo(HttpStatus.NO_CONTENT);
         run();
 
         assertThat(provider.physical).isEmpty();
@@ -511,7 +867,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(card.path("copy").path("state").asString()).isEqualTo("POSTED");
         assertThat(card.path("copy").path("removable").asBoolean()).isFalse();
         assertThat(card.path("disagreeWith").isNull()).isTrue();
-        disagree(feedbackId.toString()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(disagree(feedbackId.toString())).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test
@@ -521,7 +877,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         String onWork = disagreeWith(unread);
         asTheMember(anotherMember("Second member"));
 
-        disagree(onWork).isNotFound();
+        response(feedbackId).expectStatus().isNotFound();
+        assertThat(disagree(onWork)).isEqualTo(HttpStatus.NOT_FOUND);
 
         assertThat(children())
                 .allSatisfy(copy -> assertThat(copy.getRemovalAskedAt()).isNull());
@@ -534,13 +891,21 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         return onWork;
     }
 
-    private StatusAssertions disagree(String onWork) {
-        return client.put()
-                .uri(path(UUID.fromString(onWork)) + "/response")
+    private HttpStatusCode disagree(String onWork) {
+        var answer = client.put()
+                .uri(path(UUID.fromString(onWork)) + "/answer")
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, true))
+                .bodyValue(new FeedbackResponseController.FeedbackAnswerRequestDTO(FeedbackResolution.DISAGREE, null))
                 .exchange()
-                .expectStatus();
+                .returnResult(Void.class)
+                .getStatus();
+        if (!answer.is2xxSuccessful()) return answer;
+        return client.post()
+                .uri(path(UUID.fromString(onWork)) + "/comment-removal")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .returnResult(Void.class)
+                .getStatus();
     }
 
     /** The person closed the card long ago, but its copy is still on the work, so the card stays. */

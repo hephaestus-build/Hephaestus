@@ -84,9 +84,6 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
-			HttpResponse.json([]),
-		),
 		http.get("*/workspaces/:workspaceSlug/practice-groups/:groupSlug/reviews", () =>
 			HttpResponse.json({
 				content: [],
@@ -161,7 +158,7 @@ describe("going between the Practice profile and Workspace practices", () => {
 
 		// Each page read its data once; coming back asks for nothing again.
 		expect(readsOf("/practices/workspace-overview")).toBe(1);
-		expect(readsOf("/practices/feedback/practice-page")).toBe(1);
+		expect(readsOf("/practices/feedback/practice-page")).toBe(0);
 		expect(readsOf("/practice-profile/overview")).toBe(1);
 
 		// Back leaves the pair in one step, to where the reader stood before the first switch.

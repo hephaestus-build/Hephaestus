@@ -107,7 +107,7 @@ function FeedbackWhere({
 			<p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
 				{urls.map((url, index) => (
 					<InlineLink key={url} href={url} external tone="prose">
-						{urls.length === 1 ? "Read the comment on the work" : `Read comment ${index + 1}`}
+						{urls.length === 1 ? "Read the original comment" : `Read comment ${index + 1}`}
 					</InlineLink>
 				))}
 			</p>

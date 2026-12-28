@@ -13,6 +13,8 @@ const disclosure = {
 	headline: card.headline,
 	practice: card.practiceName,
 	workspace: "Orbit Labs",
+	preparedAt: card.preparedAt,
+	progress: <span>1 of 3 clean pieces of work</span>,
 	state: "new",
 	open: true,
 	onOpenChange: fn(),
@@ -61,6 +63,42 @@ export const Opening = meta.story({
 	render: () => (
 		<PracticeFeedbackDisclosure disclosure={{ ...disclosure, detail: { status: "loading" } }} />
 	),
+});
+
+export const CopyOnlyPreview = meta.story({
+	args: {
+		disclosure: {
+			...disclosure,
+			headline: "This page no longer shows this feedback",
+			practice: "#223",
+			progress: undefined,
+			open: false,
+			state: undefined,
+			detail: { status: "loading" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("button", { name: /no longer shows this feedback/u }),
+		).toBeVisible();
+		await expect(canvas.queryByText("Closed", { exact: true })).toBeNull();
+	},
+});
+
+export const WorkFinished = meta.story({
+	args: {
+		disclosure: {
+			...disclosure,
+			statusDetail: "Work finished",
+			progress: undefined,
+			open: false,
+			state: "closed",
+			detail: { status: "loading" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /Work finished/u })).toBeVisible();
+	},
 });
 
 export const Unavailable = meta.story({

@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, linkOptions } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 
 import { XIcon } from "lucide-react";
@@ -54,6 +54,8 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
+	homeUnread?: boolean;
+	showWorkspaceEmptyState?: boolean;
 	context: SidebarContext;
 	workspaces: WorkspaceListItem[];
 	activeWorkspace?: WorkspaceListItem;
@@ -77,6 +79,8 @@ export function AppSidebar({
 	overviewNeedsAttention,
 	showConversation,
 	conversationUnread = false,
+	homeUnread = false,
+	showWorkspaceEmptyState = true,
 	context,
 	workspaces,
 	activeWorkspace,
@@ -205,11 +209,21 @@ export function AppSidebar({
 		);
 	} else {
 		sidebarContent = (
-			<div className="group-data-[collapsible=icon]:hidden">
+			<div hidden={!showWorkspaceEmptyState} className="group-data-[collapsible=icon]:hidden">
 				<NoWorkspace headingLevel={2} creation={workspaceCreation} />
 			</div>
 		);
 	}
+
+	const homeLink = linkOptions({
+		to: "/home",
+		search: { chromeWorkspace: activeWorkspace?.workspaceSlug },
+	});
+	const homeEntry: NavigationEntry = {
+		id: "home",
+		link: homeLink,
+		pages: [{ id: "home", link: homeLink }],
+	};
 
 	return (
 		<Sidebar collapsible={context === "main" ? "icon" : "offcanvas"} {...props}>
@@ -228,6 +242,15 @@ export function AppSidebar({
 						<XIcon aria-hidden />
 					</SheetClose>
 				)}
+				{context === "main" && administrationWorkspaceSlug === undefined && (
+					<NavEntries
+						label="Home"
+						labelHidden
+						entries={[homeEntry]}
+						mark={homeUnread ? { id: "home", label: "new feedback or plans" } : undefined}
+					/>
+				)}
+
 				{context !== "admin" &&
 					administrationWorkspaceSlug === undefined &&
 					(workspacesLoading || workspaces.length > 0 || (!isMobile && state === "collapsed")) && (
@@ -235,6 +258,7 @@ export function AppSidebar({
 							loading={workspacesLoading}
 							workspaces={workspaces}
 							activeWorkspace={activeWorkspace}
+							showEmpty={showWorkspaceEmptyState}
 							onWorkspaceChange={onWorkspaceChange}
 							onAddWorkspace={
 								workspaces.length > 0 || workspaceCreation === "allowed"

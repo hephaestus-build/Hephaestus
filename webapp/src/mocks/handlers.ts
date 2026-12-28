@@ -11,6 +11,9 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
+	HomeActivity,
+	HomeFeedbackList,
+	HomePlans,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
@@ -177,6 +180,19 @@ export const handlers = [
 		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
+	http.get("*/user/home/activity", () =>
+		HttpResponse.json({ hasNew: false, unavailable: [] } satisfies HomeActivity),
+	),
+	http.get("*/user/home/feedback", () =>
+		HttpResponse.json({
+			scopes: [],
+			page: { content: [] },
+			unavailable: [],
+		} satisfies HomeFeedbackList),
+	),
+	http.get("*/user/home/plans", () =>
+		HttpResponse.json({ plans: [], unavailable: [] } satisfies HomePlans),
+	),
 	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
 	// Never restored: every signed-in page reads the notice, and no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),

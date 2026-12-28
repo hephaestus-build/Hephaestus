@@ -38,7 +38,9 @@ export const ACCOUNT_ROUTES = {
 		url: "/product-feedback",
 		heading: "Product feedback you sent",
 	},
-	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
+	"/_authenticated/home/": { url: "/home", heading: "Home" },
+	"/_authenticated/home/feedback": { url: "/home/feedback", heading: "All feedback" },
+	"/_authenticated/home/plans": { url: "/home/plans", heading: "All plans" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",
@@ -259,9 +261,9 @@ export const PRACTICE_ADMIN_ROUTES = {
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const MEMBER_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
-		url: "/w/acme/mentoring-plans",
-		heading: "Mentoring plans",
+	"/_authenticated/w/$workspaceSlug/plans/$planId": {
+		url: `/w/acme/plans/${MENTORING_PLAN_ID}`,
+		heading: "Final project plan",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",

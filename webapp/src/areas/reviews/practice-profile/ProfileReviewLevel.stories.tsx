@@ -171,7 +171,7 @@ export const ObservationsKept = meta.story({
 		await expect(panel.getByText("Kept from the last review")).toBeVisible();
 		await expect(
 			panel.getByText(
-				/kept these observations because the sources these practices use have not changed/u,
+				/reused these observations because the sources for these practices haven’t changed/u,
 			),
 		).toBeVisible();
 	},
@@ -223,7 +223,7 @@ export const PartialReview = meta.story({
 	play: async () => {
 		const panel = within(await settledReviewPanel());
 		await expect(panel.getByRole("button", { name: "Partial" })).toHaveAccessibleDescription(
-			"The review’s observations cover only the work it reached.",
+			"The review’s results cover only the work it reached.",
 		);
 		await expect(panel.queryByText(/did not finish|stopped before/iu)).toBeNull();
 		await expect(
@@ -303,7 +303,7 @@ export const LoadFailed = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args }) => {
 		await settledReviewPanel();
-		await expect(screen.getByText("We could not load this review")).toBeVisible();
+		await expect(screen.getByText("Couldn’t load this review")).toBeVisible();
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		if (args.state.status !== "error") {
 			throw new Error("This story renders the error state.");

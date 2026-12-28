@@ -1,26 +1,26 @@
 import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
+import { getRouteApi, Link, Navigate, useLocation, useNavigate } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
-import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
+import type { GroupRef, HomeFeedback, ResultDetail, ResultList } from "@/api/types.gen";
 import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
-import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
-import type { FeedbackTab, PracticeTab } from "@/areas/mentor/feedback/feedback-search";
+import type { PracticeTab } from "@/areas/mentor/feedback/feedback-search";
 import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
+import { isResolvedOrClosedPreview } from "@/areas/mentor/feedback/practice-feedback-cards";
+import { NoFeedbackShown } from "@/areas/mentor/feedback/PracticeDetailLevel";
 import {
 	PracticeGroupDetailDrawer,
 	type PracticeLevelParts,
 } from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
-import {
-	PracticeProfilePage,
-	type PracticeProfilePageProps,
-} from "@/areas/mentor/feedback/PracticeProfilePage";
-import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
+import { PracticePatternLine } from "@/areas/mentor/feedback/PracticePatternLine";
+import { homeFeedbackOptions } from "@/areas/mentor/hooks/home-feedback-options";
+import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
+
 import {
 	type PracticeGroupDetail,
 	usePracticeGroupDetail,
 } from "@/areas/mentor/hooks/use-practice-group-detail";
-import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
 import { usePracticeProfileOverview } from "@/areas/mentor/hooks/use-practice-profile-overview";
 import {
 	offersGuide,
@@ -54,11 +54,16 @@ import {
 } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
 import {
-	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,
 	PracticeProfilePageHeader,
 } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
 import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
+import {
+	PracticeReviewExamples,
+	PracticeStandingList,
+} from "@/areas/reviews/practice-profile/PracticeStandingList";
+
+import type { ReactNode } from "react";
 import {
 	AiChoiceStopsReviews,
 	firstRunApplies,
@@ -78,16 +83,21 @@ import { parseDetailStack } from "@/components/patterns/details/drawer/detail-st
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 import {
 	PRACTICE_PROFILE_LEVEL_KINDS,
+	REVIEWS_LEVEL,
 	openLevelId,
 	practiceGroupLevel,
 	practiceLevel,
 	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
-import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
@@ -95,17 +105,20 @@ import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { combinePanelStates, panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
-import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
-
 import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
+const NO_FEEDBACK: HomeFeedback[] = [];
 
 /** The reader's own practices: feedback for them, their standing, and the reviews behind both. */
 export function YourPractices() {
 	// From the reader's own membership: an admin read here would ask an admin for a passkey step-up.
-	const { isAdmin } = useWorkspaceAccess();
+
 	const { workspaceSlug } = Route.useParams();
+	const navigate = useNavigate();
+	const href = useLocation({ select: (location) => location.href });
+	const { isAdmin } = useWorkspaceAccess();
+	const { chromeWorkspace } = useActiveWorkspaceSlug();
 	const search = Route.useSearch();
 
 	const detailStack = parseDetailStack(search.detail, PRACTICE_PROFILE_LEVEL_KINDS);
@@ -128,18 +141,7 @@ export function YourPractices() {
 		...standings
 	} = usePracticeStandings(workspaceSlug);
 	const { overview, ...overviewQuery } = usePracticeProfileOverview(workspaceSlug);
-	const workspace = useActiveWorkspaceSlug().workspaces.find(
-		(each) => each.workspaceSlug === workspaceSlug,
-	);
-	const workspaceName = workspace?.displayName ?? workspaceSlug;
-	// The cards: read here, which is also what delivers the unread ones — so the read waits for a
-	// definite "this workspace reviews practices", or it would mark feedback delivered for a reader
-	// the answer below is about to send away.
-	const feedback = usePracticePageFeedback({
-		workspaceSlug,
-		groups,
-		enabled: featureState.practicesEnabled === true,
-	});
+
 	const openReviewId = openLevelId(detailStack, "review");
 	const openPracticeSlug = openLevelId(detailStack, "practice");
 	// The practice level's filter. The observation a link asked for is read on its own, because its
@@ -195,8 +197,27 @@ export function YourPractices() {
 		queryLoadState({ ...featureState, isPending: featureState.isLoading }),
 		standings.state,
 		overviewQuery.state,
-		feedback.state,
 	]);
+
+	const feedbackRead = useQuery({
+		...homeFeedbackOptions(),
+		enabled: featureState.practicesEnabled === true,
+	});
+	const workspaceFeedback = feedbackRead.isSuccess
+		? feedbackRead.data.feedback.filter((row) => row.workspace.slug === workspaceSlug)
+		: NO_FEEDBACK;
+	const feedbackUnavailable =
+		feedbackRead.data?.unavailable.some(({ slug }) => slug === workspaceSlug) === true;
+	const practicesWithFeedback = new Set(
+		workspaceFeedback
+			.filter(({ feedback }) => feedback.open)
+			.map(({ feedback }) => feedback.practiceSlug),
+	);
+	const patterns = new Map(
+		workspaceFeedback.flatMap(({ feedback }) =>
+			feedback.pattern === undefined ? [] : [[feedback.practiceSlug, feedback.pattern] as const],
+		),
+	);
 
 	// Only a definite "off" redirects: the surface exists only where practices review the work, and
 	// sending someone away before the answer arrives would bounce them out of a workspace that does.
@@ -205,6 +226,21 @@ export function YourPractices() {
 	}
 
 	const composed = composeOverview(overview);
+	const firstRun =
+		overview.reviewReadiness === null
+			? undefined
+			: {
+					workspaceName: chromeWorkspace?.displayName ?? workspaceSlug,
+					readiness: overview.reviewReadiness,
+					activeReview: overview.activeReview ?? undefined,
+					finishedWithoutObservations: overview.finishedWithoutObservations ?? undefined,
+					...firstReviewLinks({
+						workspaceSlug,
+						isAdmin,
+						returnTo: `/w/${workspaceSlug}/practices?view=yours`,
+					}),
+				};
+	const reviewed = composed.latestReview !== undefined;
 	const { onReviewNow, accepted } = reviews;
 	// The new review opens over the list, without the tab and filters chosen on a review.
 	const requestedReview = accepted && (
@@ -236,80 +272,78 @@ export function YourPractices() {
 	};
 	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) =>
 		pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
-	// A card's piece of work opens the observation that recorded it, as a review row's "Open
-	// observation" does. The own result read checks it again when it opens.
-	const openObservation = (practiceSlug: string, work: WorkObservation) =>
-		pushPractice(practiceSlug, {
-			practiceTab: "results",
-			...observationLinkSearch({ id: work.observationId, item: work.ref }),
-		});
-
-	// The copy of a card on the work is the card owner's alone, and this page lists only their own
-	// feedback. The read says so too: any card that is not theirs answers 404. A card draws
-	// this only once the reader opens it, so the page reads no card before that.
-	const renderCopy = (feedbackId: string, copyOnly = false) => (
-		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} copyOnly={copyOnly} />
-	);
-
-	const firstRun =
-		overview.reviewReadiness === null
-			? undefined
-			: {
-					workspaceName,
-					readiness: overview.reviewReadiness,
-					activeReview: overview.activeReview ?? undefined,
-					finishedWithoutObservations: overview.finishedWithoutObservations ?? undefined,
-					...firstReviewLinks({
-						workspaceSlug,
-						isAdmin,
-						returnTo: `/w/${workspaceSlug}/practices?view=yours`,
-					}),
-				};
-	const reviewed = composed.latestReview !== undefined;
 	// The open review's row in the list under it, which knows its place among the work's reviews.
 	const openListed =
 		reviews.list.status === "ready"
 			? reviews.list.reviews.find((entry) => entry.review.id === openReviewId)
 			: undefined;
 
-	const pageProps = {
-		header: (
-			<PracticeProfilePageHeader
-				latestReview={composed.latestReview}
-				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
-				counts={countPracticeStandings(practiceStandings)}
-				practiceCount={practiceStandings.length}
-				groupCount={groups.length}
-				loading={page.status === "loading"}
-			/>
-		),
-		failedHeader: (
-			<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
-		),
-		groups,
-		feedbackCards: feedback.cards,
-		copyOnlyCards: feedback.copyOnlyCards,
-		removalProps: feedback.removalProps,
-		ratingProps: feedback.ratingProps,
-		renderCopy,
-		onOpenGroup: openGroup,
-		onOpenPractice: openPractice,
-		onOpenObservation: openObservation,
-		feedbackTab: search.feedback,
-		onFeedbackTabChange: (tab: FeedbackTab) => setView({ feedback: tab }),
-		firstRun:
-			firstRun !== undefined &&
-			firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview) ? (
-				<ProfileFirstRun {...firstRun} reviewed={reviewed} />
-			) : undefined,
-		aiChoiceNotice: firstRun && <AiChoiceStopsReviews {...firstRun} reviewed={reviewed} />,
-		state: page,
-	} satisfies PracticeProfilePageProps;
+	const cards = workspaceFeedback.filter(
+		({ feedback }) => feedback.practiceSlug === openPracticeSlug,
+	);
+	const timeframe = practiceTimeframe(now, search.observationSince, (observationSince) =>
+		setView({ observationSince }),
+	);
+	const visibleCards = cards.filter(
+		({ feedback }) =>
+			feedback.open ||
+			feedback.id === search.feedbackCard ||
+			timeframe.since === undefined ||
+			feedback.preparedAt >= timeframe.since,
+	);
+	const openObservation = (observation: string) =>
+		setView({
+			practiceTab: "results",
+			observation,
+			observationQuery: undefined,
+			observationOutcome: undefined,
+			observationSince: undefined,
+			observationWork: undefined,
+		});
+	const feedbackProblem = feedbackRead.isError || feedbackUnavailable;
+	const feedbackError = feedbackProblem && (
+		<QueryErrorAlert
+			title="We could not load your feedback"
+			error={feedbackRead.error}
+			{...readRetry(feedbackRead)}
+		/>
+	);
+	const renderCards = (rows: HomeFeedback[]) => (
+		<HomeFeedbackList
+			rows={rows}
+			showWorkspace={false}
+			selected={search.feedbackCard}
+			onSelect={(feedbackCard) => setView({ feedbackCard })}
+			onOpenObservation={openObservation}
+			onDiscuss={(row, label) => {
+				void navigate({
+					to: "/w/$workspaceSlug/conversation",
+					params: { workspaceSlug },
+					state: { feedbackDiscussion: { id: row.feedback.id, label, returnTo: href } },
+				});
+			}}
+		/>
+	);
 
 	// The practice level's parts that the route draws: the standing and guidance, the Observations
 	// tab from the review history, and the timeframe over both tabs.
 	const practiceParts: PracticeLevelParts = {
 		...practiceLevelParts(detail),
+		feedbackCount: feedbackRead.isSuccess && !feedbackUnavailable ? visibleCards.length : undefined,
+		feedbackContent: (
+			<>
+				{feedbackError}
+				{feedbackRead.isPending && <Skeleton className="h-24 w-full" />}
+				{feedbackRead.isSuccess && !feedbackUnavailable && (
+					<PracticeFeedbackSections
+						rows={visibleCards}
+						selected={search.feedbackCard}
+						onShowAllTime={visibleCards.length < cards.length ? timeframe.onShowAllTime : undefined}
+						renderCards={renderCards}
+					/>
+				)}
+			</>
+		),
 		observations: practiceObservationsTab({
 			practice: detail.practice,
 			feed: reviewHistory,
@@ -338,14 +372,124 @@ export function YourPractices() {
 		}),
 		// The timeframe keeps the observation a link asked for open while the server reads
 		// another range.
-		timeframe: practiceTimeframe(now, search.observationSince, (observationSince) =>
-			setView({ observationSince }),
-		),
+		timeframe,
 	};
 
 	return (
 		<>
-			<PracticeProfilePage {...pageProps} />
+			<PageLayout>
+				{page.status === "error" ? (
+					<PageHeader title={PRACTICE_PROFILE_TITLE} />
+				) : (
+					<PracticeProfilePageHeader
+						latestReview={composed.latestReview}
+						attempt={overview.activeReview ?? overview.finishedWithoutObservations ?? undefined}
+						counts={countPracticeStandings(practiceStandings)}
+						practiceCount={practiceStandings.length}
+						groupCount={groups.length}
+						loading={page.status === "loading"}
+						directLatest
+						standingFilter={{
+							selected: search.standing,
+							onSelect: (standing) =>
+								setView({
+									standing:
+										standing === search.standing || standing === "NO_OPPORTUNITY"
+											? undefined
+											: standing,
+								}),
+						}}
+					/>
+				)}
+				{page.status === "loading" && <Skeleton className="h-24 w-full" />}
+				{page.status === "error" && (
+					<QueryErrorAlert
+						title="We could not load your practices"
+						error={page.error}
+						pending={page.pending}
+						onRetry={page.onRetry}
+					/>
+				)}
+				{page.status === "ready" && (
+					<>
+						<div className="flex flex-wrap gap-4">
+							<InlineLink tone="action" render={<DetailStackLink entry={REVIEWS_LEVEL} />}>
+								Reviews of your work <RowLinkArrow />
+							</InlineLink>
+							<InlineLink
+								tone="action"
+								render={
+									<Link to="/home/feedback" search={{ workspace: workspaceSlug, view: "all" }} />
+								}
+							>
+								All feedback in this workspace <RowLinkArrow />
+							</InlineLink>
+						</div>
+						{firstRun &&
+							(reviewed ? (
+								<AiChoiceStopsReviews {...firstRun} reviewed={reviewed} />
+							) : (
+								firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview) && (
+									<ProfileFirstRun {...firstRun} reviewed={reviewed} />
+								)
+							))}
+						<PracticeReviewExamples
+							practices={practiceStandings}
+							onOpen={(slug, resultId) =>
+								pushPractice(slug, { practiceTab: "results", observation: resultId })
+							}
+						/>
+						<Section
+							title="Your practices"
+							actions={
+								search.standing && (
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => setView({ standing: undefined })}
+									>
+										Clear standing filter
+									</Button>
+								)
+							}
+						>
+							{feedbackError}
+							<PracticeStandingList
+								groups={groups}
+								practices={practiceStandings}
+								practicesByGroup={practicesByGroup}
+								standings={groupStandings}
+								sentences={composed.groupSentences}
+								filter={search.standing}
+								onOpenGroup={openGroup}
+								onOpenPractice={openPractice}
+								feedbackLink={(slug) => {
+									const pattern = patterns.get(slug);
+									return (
+										practicesWithFeedback.has(slug) && (
+											<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+												{pattern && <PracticePatternLine pattern={pattern} />}
+												<InlineLink
+													tone="action"
+													size="sm"
+													render={
+														<Link
+															to="/home/feedback"
+															search={{ workspace: workspaceSlug, practice: slug }}
+														/>
+													}
+												>
+													Open feedback <ArrowRight className="size-3.5" aria-hidden />
+												</InlineLink>
+											</div>
+										)
+									);
+								}}
+							/>
+						</Section>
+					</>
+				)}
+			</PageLayout>
 			<PracticeGroupDetailDrawer
 				detail={detail}
 				detailStack={detailStack}
@@ -371,12 +515,9 @@ export function YourPractices() {
 				emptyGroups={emptyGroups}
 				groupStandings={groupStandings}
 				state={page}
-				feedbackCards={feedback.cards}
 				practiceParts={practiceParts}
+				patternFor={(slug) => patterns.get(slug)}
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
-				ratingProps={feedback.ratingProps}
-				renderCopy={renderCopy}
-				onOpenObservation={openObservation}
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
 				markedFeedbackId={search.feedbackCard}
@@ -469,6 +610,50 @@ export function YourPractices() {
 	);
 }
 
+function PracticeFeedbackSections({
+	rows,
+	selected,
+	onShowAllTime,
+	renderCards,
+}: {
+	rows: HomeFeedback[];
+	selected?: string;
+	onShowAllTime?: () => void;
+	renderCards: (rows: HomeFeedback[]) => ReactNode;
+}) {
+	const current = rows.filter(({ feedback }) => feedback.open);
+	const closed = rows.filter(({ feedback }) => isResolvedOrClosedPreview(feedback));
+	const withdrawn = rows.filter(({ feedback }) => feedback.closedState === "WITHDRAWN");
+	return (
+		<div className="space-y-4">
+			{selected !== undefined && !rows.some(({ feedback }) => feedback.id === selected) && (
+				<p className="text-sm text-muted-foreground">This feedback is no longer listed.</p>
+			)}
+			{rows.length === 0 && <NoFeedbackShown onShowAllTime={onShowAllTime} />}
+			{current.length > 0 && (
+				<Section size="label" level={3} title="Current feedback">
+					{renderCards(current)}
+				</Section>
+			)}
+			{closed.length > 0 && (
+				<Section size="label" level={3} title="Resolved and closed feedback">
+					{renderCards(closed)}
+				</Section>
+			)}
+			{withdrawn.length > 0 && (
+				<Section size="label" level={3} title="Withdrawn feedback">
+					{renderCards(withdrawn)}
+				</Section>
+			)}
+			{rows.length > 0 && onShowAllTime !== undefined && (
+				<Button variant="outline" size="sm" onClick={onShowAllTime}>
+					Show all time
+				</Button>
+			)}
+		</div>
+	);
+}
+
 const NO_WORDS = { whyItMatters: null, whatGoodLooksLike: null };
 
 /**
@@ -490,27 +675,6 @@ function practiceLevelParts({
 		) : undefined,
 		guidanceOnly: <PracticeGuidanceOnly words={words} guidance={guidance} />,
 	};
-}
-
-/**
- * One open card's copy on the work, which its own read feeds. A card that shows only
- * its copy says nothing of the page keeping its feedback.
- */
-function OwnCopy({
-	workspaceSlug,
-	feedbackId,
-	copyOnly,
-}: {
-	workspaceSlug: string;
-	feedbackId: string;
-	copyOnly: boolean;
-}) {
-	const state = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
-	return state === undefined ? (
-		<NoCopyOnTheWork />
-	) : (
-		<CopyOnTheWork state={state} copyOnly={copyOnly} />
-	);
 }
 
 /**

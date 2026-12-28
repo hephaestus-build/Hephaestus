@@ -79,6 +79,16 @@ export const Default = meta.story({
 	},
 });
 
+export const VisiblePattern = meta.story({
+	args: {
+		patternFor: (slug) =>
+			slug === "scope-one-reviewable-change" ? { cleanCount: 1, cleanNeeded: 3 } : undefined,
+	},
+	play: async () => {
+		await expectSettledVisible(await screen.findByText("Has open feedback"));
+	},
+});
+
 /** The page's standings are on their way, so the open level draws its shape and claims nothing. */
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
@@ -93,7 +103,7 @@ export const LoadFailed = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args }) => {
 		await expectSettledVisible(
-			await screen.findByText("We could not load your standing for Packaging work for review"),
+			await screen.findByText("Couldn’t load your standing for Packaging work for review"),
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		if (args.state.status !== "error") {

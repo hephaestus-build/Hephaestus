@@ -122,8 +122,6 @@ export function memberEntries({
 					view: "yours",
 					link: linkOptions({ ...practices, search: { view: "yours" } }),
 					keywords: ["practice profile", "feedback", "observations", "standing"],
-					// Loading feedback records the first read.
-					loadWrites: true,
 				},
 				{
 					id: "practices-across-the-workspace",
@@ -190,23 +188,6 @@ export function accountPages(workspaceSlug?: string) {
 				"privacy",
 			],
 		},
-		{
-			id: "personal-goal",
-			link: linkOptions({ to: "/our-work", search }),
-			keywords: ["our work", "learning goal"],
-		},
-		...(workspaceSlug === undefined
-			? []
-			: [
-					{
-						id: "your-mentoring-plans" as const,
-						link: linkOptions({
-							to: "/w/$workspaceSlug/mentoring-plans",
-							params: { workspaceSlug },
-						}),
-						keywords: ["milestones"],
-					},
-				]),
 		{
 			id: "feedback-history",
 			link: linkOptions({ to: "/product-feedback", search }),

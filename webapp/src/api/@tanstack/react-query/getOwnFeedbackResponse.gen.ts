@@ -15,7 +15,7 @@ export const getOwnFeedbackResponseQueryKey = (options: Options<GetOwnFeedbackRe
 	createQueryKey("getOwnFeedbackResponse", options, false, ["Feedback Response"]);
 
 /**
- * Get the current feedback response
+ * Get your current response to feedback
  */
 export const getOwnFeedbackResponseOptions = (options: Options<GetOwnFeedbackResponseData>) =>
 	queryOptions<

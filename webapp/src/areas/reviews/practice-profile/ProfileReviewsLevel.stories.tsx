@@ -103,7 +103,7 @@ export const Default = meta.story({
 		await expect(time).toBeDefined();
 		await expect(status.bottom).toBeLessThanOrEqual((time?.top ?? 0) + 1);
 		await expect(corner.bottom).toBeLessThanOrEqual(status.top);
-		// "What it saw" counts the practices and their outcomes, and says nothing else.
+		// "Practice results" counts the practices and their outcomes, and says nothing else.
 		const table = within(screen.getByRole("table", { name: "Reviews of your work" }));
 		await expect(table.queryByRole("columnheader", { name: "Status" })).toBeNull();
 		// The count of practices on its line, the outcomes on the line under it.
@@ -466,13 +466,8 @@ export const FilteredByStatus = meta.story({
 		await settledDrawerPanel();
 		const filters = within(screen.getByRole("group", { name: "Filters" }));
 		await expect(filters.getAllByText(/Partial/u)[0]).toBeVisible();
-		await expect(screen.getByText("No reviews match your filters.")).toBeVisible();
+		await expect(screen.getByText("No reviews match your filters")).toBeVisible();
 		await expect(screen.queryByText("No reviews of your work yet")).toBeNull();
-		// An empty Failed list does not say that nothing failed: the list holds only reviews that
-		// recorded something.
-		await expect(
-			screen.getByText("Only reviews that recorded something about your work appear here."),
-		).toBeVisible();
 		await userEvent.click(screen.getByRole("button", { name: /^Reset/u }));
 		await expect(args.onStatusChange).toHaveBeenCalledWith(undefined);
 		await expect(args.onTrack).toHaveBeenCalledWith(undefined);
@@ -613,12 +608,12 @@ export const PartialReview = meta.story({
 		// The status is the label the workspace admin's list of reviews shows, with its sentence.
 		const badge = screen.getByRole("button", { name: "Partial" });
 		await expect(badge).toHaveAccessibleDescription(
-			"The review’s observations cover only the work it reached.",
+			"The review’s results cover only the work it reached.",
 		);
 		// A tap on it opens the sentence, not the review.
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		await expect(await settledPopup()).toHaveTextContent(
-			"The review’s observations cover only the work it reached.",
+			"The review’s results cover only the work it reached.",
 		);
 		await expect(args.onOpenReview).not.toHaveBeenCalled();
 		await expect(screen.queryByText("Stopped before it finished")).toBeNull();
@@ -675,7 +670,7 @@ export const Failed = meta.story({
 	args: { feed: { status: "error", pending: false, error: new Error("offline"), onRetry: fn() } },
 	play: async () => {
 		await settledDrawerPanel();
-		await expect(screen.getByText("We could not load reviews of your work")).toBeVisible();
+		await expect(screen.getByText("Couldn’t load reviews of your work")).toBeVisible();
 		await expect(screen.queryByRole("table")).toBeNull();
 	},
 });

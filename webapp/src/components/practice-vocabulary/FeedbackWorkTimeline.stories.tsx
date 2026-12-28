@@ -101,6 +101,13 @@ export const WorkSinceTheFeedback = meta.story({
 
 /** Work with no link and no button: the pieces themselves take the tab stop and the arrow keys. */
 export const WorkWithoutLinks = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="w-56">
+				<Story />
+			</div>
+		),
+	],
 	args: {
 		pieces: pieces.map((piece) => ({ ...piece, ref: { ...piece.ref, url: undefined } })),
 	},

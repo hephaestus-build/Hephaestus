@@ -19,7 +19,7 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
         SELECT w.slug AS workspace, f.id AS feedbackId, f.destination AS destination, f.body AS body,
-          f.created_at AS createdAt, f.delivered_at AS deliveredAt,
+          f.created_at AS createdAt, f.delivered_at AS deliveredAt, f.seen_at AS seenAt,
           (SELECT CASE WHEN d.action='WITHDRAW' THEN d.decided_at END FROM (""" + FeedbackVisibilitySql.LATEST + """
           ) d) AS withdrawnAt
         FROM feedback f JOIN workspace w ON w.id=f.workspace_id
@@ -56,7 +56,9 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
         SELECT w.slug AS workspace, r.feedback_id AS feedbackId, r.resolution AS resolution,
-          r.usefulness AS usefulness, r.comment AS comment, r.created_at AS createdAt
+          r.usefulness AS usefulness, r.comment AS comment, r.created_at AS createdAt,
+          r.answered_at AS answeredAt, r.rated_at AS ratedAt,
+          coalesce(r.rating_note, CASE WHEN r.resolution IS NULL THEN r.comment END) AS ratingNote
         FROM feedback_response r
         JOIN feedback f ON f.id=r.feedback_id AND f.workspace_id=r.workspace_id
         JOIN workspace w ON w.id=r.workspace_id
@@ -78,6 +80,9 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
         Instant getCreatedAt();
 
         Instant getDeliveredAt();
+
+        @Nullable
+        Instant getSeenAt();
 
         @Nullable
         Instant getWithdrawnAt();
@@ -122,5 +127,14 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
         String getComment();
 
         Instant getCreatedAt();
+
+        @Nullable
+        Instant getAnsweredAt();
+
+        @Nullable
+        Instant getRatedAt();
+
+        @Nullable
+        String getRatingNote();
     }
 }

@@ -3,23 +3,36 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { ProfileReview } from "@/api/types.gen";
+import type {
+	FeedbackResponse,
+	HomeFeedback,
+	PracticePageCopyOnly,
+	PracticePageFeedback,
+	ProfileReview,
+} from "@/api/types.gen";
 import { server } from "@/mocks/server";
 import { detailFeedback, detailReview } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/w/acme/feedback/1902"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/w/acme/feedback/1902", "/home/feedback"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const REVIEWS_PATH = "*/workspaces/:workspaceSlug/practices/items/:itemId/reviews";
-const RESPONSE_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response";
+const ANSWER_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/answer";
+const RATING_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/rating";
+const READ_PATH = "*/workspaces/:workspaceSlug/practices/feedback/practice-page/:feedbackId/read";
+const FEEDBACK_ID = "00000000-0000-4000-8000-000000000103";
 
 const ratedReview: ProfileReview = {
 	...detailReview,
 	feedback: [
 		{
 			...detailFeedback,
+			id: FEEDBACK_ID,
 			response: {
 				usefulness: "HELPFUL",
 				createdAt: daysBefore(1),
@@ -28,11 +41,82 @@ const ratedReview: ProfileReview = {
 	],
 };
 
+const row: HomeFeedback = {
+	workspace: { slug: "acme", name: "Acme" },
+	feedback: {
+		id: FEEDBACK_ID,
+		headline: "Check the empty page",
+		practice: "Test boundaries",
+		practiceSlug: "test-boundaries",
+		preparedAt: daysBefore(1),
+		open: true,
+		isNew: false,
+		workItemId: "1902",
+	},
+};
+
+function serveCard(
+	response: () => FeedbackResponse | null,
+	evidence: PracticePageFeedback["evidence"] = [],
+	preview = row,
+) {
+	const card: Omit<PracticePageFeedback, "response"> = {
+		id: preview.feedback.id,
+		kind: "FEEDBACK",
+		headline: preview.feedback.headline,
+		practiceName: preview.feedback.practice,
+		practiceSlug: preview.feedback.practiceSlug,
+		body: "Test the empty page.",
+		nextStep: null,
+		groupName: null,
+		groupSlug: null,
+		whyItMatters: null,
+		whatGoodLooksLike: null,
+		evidence,
+		cleanNeeded: 3,
+		cleanWork: [],
+		preparedAt: daysBefore(1),
+		readAt: daysBefore(1),
+		closedAt: null,
+		closedBy: null,
+		copy: null,
+		withdrawn: false,
+		unverifiedHistory: false,
+	};
+	server.use(
+		http.get("*/user/home/feedback", () =>
+			HttpResponse.json({ scopes: [], page: { content: [preview] }, unavailable: [] }),
+		),
+		http.post(READ_PATH, () => HttpResponse.json({ ...card, response: response() })),
+	);
+}
+
+function archivePage(query: URLSearchParams, other: HomeFeedback, newer: HomeFeedback[]) {
+	const filtered = query.get("workspace") === other.workspace.slug;
+	const page =
+		filtered || query.has("cursor") ? { content: [other] } : { content: newer, nextCursor: "more" };
+	return { page, selected: query.has("selected") ? other.feedback : undefined };
+}
+
+function archiveView(
+	request: Request,
+	resolved: HomeFeedback["feedback"],
+	...others: HomeFeedback["feedback"][]
+) {
+	return (
+		new URL(request.url).searchParams.get("view") === "CLOSED" ? [resolved] : [resolved, ...others]
+	).map((feedback) => ({ workspace: row.workspace, feedback }));
+}
+
 let reads: { workspaceSlug: string; itemId: string }[] = [];
 
 beforeEach(() => {
 	reads = [];
 	server.use(
+		http.get("*/user/home/feedback", () =>
+			HttpResponse.json({ scopes: [], page: { content: [] }, unavailable: [] }),
+		),
+		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 		http.get(REVIEWS_PATH, ({ params }) => {
 			reads.push({ workspaceSlug: String(params.workspaceSlug), itemId: String(params.itemId) });
 			return HttpResponse.json({
@@ -93,8 +177,7 @@ describe("the page a comment on the work links to", () => {
 		await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		screen.getByRole("heading", { name: "Your feedback on pull request #902" });
 		// The page takes its reviews and the feedback under them from the route, with the controls.
-		screen.getByText(/Only you see your answers and notes/u);
-		screen.getByRole("group", { name: /^Your response to the feedback/u });
+		screen.getByRole("button", { name: "What happens if I disagree?" });
 		expect(reads[0]).toStrictEqual({ workspaceSlug: "acme", itemId: "1902" });
 	});
 
@@ -119,7 +202,6 @@ describe("the page a comment on the work links to", () => {
 		);
 		renderRouteAt("/w/acme/feedback/1902");
 		await screen.findByText(heading, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText(/Only you see your answers and notes/u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
 	});
 
@@ -146,67 +228,13 @@ describe("the page a comment on the work links to", () => {
 		);
 	});
 
-	it("writes a disagreement with its reason, keeps the rating, and reads the reviews again", async () => {
+	it("saves a disagreement independently of the rating and keeps the note after a failed write", async () => {
 		const written: unknown[] = [];
-		server.use(
-			http.put(RESPONSE_PATH, async ({ request }) => {
-				const body = await request.json();
-				written.push(body);
-				return HttpResponse.json(body);
-			}),
-		);
-		renderRouteAt("/w/acme/feedback/1902");
-
-		await userEvent.click(
-			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
-		);
-		const field = screen.getByRole("textbox", { name: "Why do you disagree?" });
-		expect(field.hasAttribute("required")).toBe(false);
-		expect(field.getAttribute("aria-required")).not.toBe("true");
-		expect(screen.queryByRole("textbox", { description: /admin/iu })).toBeNull();
-		await userEvent.type(field, "The loader never ran on this path.");
-		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
-
-		await waitFor(() => {
-			expect(written).toHaveLength(1);
-		});
-		expect(written[0]).toStrictEqual({
-			usefulness: "HELPFUL",
-			resolution: "DISAGREE",
-			comment: "The loader never ran on this path.",
-		});
-		await waitFor(() => {
-			expect(reads.length).toBeGreaterThan(1);
-		});
-	});
-
-	it("writes a disagreement with no reason when the reader sends an empty note", async () => {
-		const written: unknown[] = [];
-		server.use(
-			http.put(RESPONSE_PATH, async ({ request }) => {
-				const body = await request.json();
-				written.push(body);
-				return HttpResponse.json(body);
-			}),
-		);
-		renderRouteAt("/w/acme/feedback/1902");
-
-		await userEvent.click(
-			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
-		);
-		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
-
-		await waitFor(() => {
-			expect(written).toHaveLength(1);
-		});
-		expect(written[0]).toStrictEqual({ usefulness: "HELPFUL", resolution: "DISAGREE" });
-	});
-
-	it("keeps the note that did not save, and sends it on the next try", async () => {
-		const written: unknown[] = [];
+		let response: FeedbackResponse = { usefulness: "HELPFUL" };
+		serveCard(() => response);
 		server.use(
 			http.put(
-				RESPONSE_PATH,
+				ANSWER_PATH,
 				async ({ request }) => {
 					written.push(await request.json());
 					return HttpResponse.json(
@@ -216,50 +244,418 @@ describe("the page a comment on the work links to", () => {
 				},
 				{ once: true },
 			),
-			http.put(RESPONSE_PATH, async ({ request }) => {
-				const body = await request.json();
-				written.push(body);
-				return HttpResponse.json(body);
+			http.put(ANSWER_PATH, async ({ request }) => {
+				written.push(await request.json());
+				response = { usefulness: "HELPFUL", resolution: "DISAGREE", answerId: "first-answer" };
+				return HttpResponse.json(response);
 			}),
 		);
 		renderRouteAt("/w/acme/feedback/1902");
 		await userEvent.click(
-			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: /Check the empty page/u }, ROUTE_RENDER_WAIT),
 		);
+		await userEvent.click(await screen.findByRole("button", { name: "Disagree" }));
 		const note = "The loader never ran on this path.";
 		await userEvent.type(screen.getByRole("textbox", { name: "Why do you disagree?" }), note);
-
 		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 		await screen.findByText("The server is restarting.");
 		expect(
-			screen.getByRole<HTMLInputElement>("textbox", { name: "Why do you disagree?" }).value,
+			screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Why do you disagree?" }).value,
 		).toBe(note);
-
-		await userEvent.click(await screen.findByRole("button", { name: "Save disagreement" }));
-		await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
+		await screen.findByRole("button", { name: "Undo disagreement" });
+		expect(screen.getByRole("button", { name: "Helpful" }).getAttribute("aria-pressed")).toBe(
+			"true",
+		);
 		expect(written).toStrictEqual([
-			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
-			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
+			{ resolution: "DISAGREE", note },
+			{ resolution: "DISAGREE", note },
 		]);
 	});
 
-	it("clears the response through the endpoint's delete", async () => {
-		const cleared: string[] = [];
+	it("clears the rating on Home and keeps the answer", async () => {
+		const answer = {
+			resolution: "ADDRESSED",
+			answerId: "first-answer",
+			comment: "I added the test.",
+		};
+		let response: FeedbackResponse = { ...answer, usefulness: "HELPFUL" };
+		serveCard(() => response);
 		server.use(
-			http.delete(RESPONSE_PATH, ({ params }) => {
-				cleared.push(String(params.feedbackId));
-				return HttpResponse.json({});
+			http.delete(RATING_PATH, () => {
+				response = answer;
+				return HttpResponse.json(response);
 			}),
 		);
-		renderRouteAt("/w/acme/feedback/1902");
-
+		renderRouteAt("/home/feedback");
 		await userEvent.click(
-			await screen.findByRole("button", { name: "Clear response" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: /Check the empty page/u }, ROUTE_RENDER_WAIT),
 		);
-
+		const helpful = await screen.findByRole("button", { name: "Helpful" });
+		expect(helpful.getAttribute("aria-pressed")).toBe("true");
+		await userEvent.click(helpful);
 		await waitFor(() => {
-			expect(cleared).toStrictEqual([detailFeedback.id]);
+			expect(screen.getByRole("button", { name: "Helpful" }).getAttribute("aria-pressed")).toBe(
+				"false",
+			);
 		});
+		expect(screen.getByText(answer.comment).textContent).toBe(answer.comment);
+		expect(screen.queryByText("Your rating")).toBeNull();
+	});
+
+	it.each([
+		{ button: "I fixed this", resolution: "ADDRESSED", label: "What did you change?" },
+		{
+			button: "Does not fit my work",
+			resolution: "NOT_APPLICABLE",
+			label: "Why does this not fit your work?",
+		},
+	])(
+		"accepts a private note with $button and keeps the rating",
+		async ({ button, resolution, label }) => {
+			const written: unknown[] = [];
+			const note = "The change does not add a new empty state.";
+			let response: FeedbackResponse = { usefulness: "HELPFUL" };
+			serveCard(() => response);
+			server.use(
+				http.put(ANSWER_PATH, async ({ request }) => {
+					written.push(await request.json());
+					response = { ...response, resolution, answerId: "first-answer", comment: note };
+					return HttpResponse.json(response);
+				}),
+			);
+			renderRouteAt(`/home/feedback?view=all&feedback=${FEEDBACK_ID}`);
+			await userEvent.click(await screen.findByRole("button", { name: button }, ROUTE_RENDER_WAIT));
+			const field = await screen.findByRole("textbox", { name: label });
+			expect(written).toStrictEqual([]);
+			await userEvent.type(field, note);
+			await userEvent.click(screen.getByRole("button", { name: "Save answer" }));
+			await screen.findByText(note);
+			expect(written).toStrictEqual([{ resolution, note }]);
+			expect(screen.getByRole("button", { name: "Helpful" }).getAttribute("aria-pressed")).toBe(
+				"true",
+			);
+		},
+	);
+
+	it("opens a linked card beyond the first 25 and keeps identical practice names scoped to their workspaces", async () => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		const other = {
+			workspace: { slug: "harbour", name: "Harbour Course" },
+			feedback: {
+				...row.feedback,
+				headline: "A Harbour boundary case",
+				preparedAt: daysBefore(30),
+			},
+		};
+		const newer = Array.from({ length: 25 }, (_, position) => ({
+			workspace: row.workspace,
+			feedback: {
+				...row.feedback,
+				id: `00000000-0000-4000-8000-${String(position + 200).padStart(12, "0")}`,
+				headline: `Acme boundary case ${position + 1}`,
+				preparedAt: daysBefore(position + 1),
+			},
+		}));
+		serveCard(() => null, [], other);
+		server.use(
+			http.get("*/user/home/feedback", ({ request }) => {
+				const query = new URL(request.url).searchParams;
+				const { page, selected } = archivePage(query, other, newer);
+				const summary = {
+					practices: [{ name: row.feedback.practice, slug: row.feedback.practiceSlug }],
+					work: [],
+					closed: 0,
+				};
+				return HttpResponse.json({
+					page,
+					unavailable: [],
+					scopes: [
+						{ workspace: row.workspace, summary: { ...summary, open: 25, total: 25 } },
+						{
+							workspace: other.workspace,
+							summary: {
+								...summary,
+								open: 1,
+								total: 1,
+								selected,
+							},
+						},
+					],
+				});
+			}),
+		);
+		renderRouteAt(`/home/feedback?feedback=${FEEDBACK_ID}`);
+		const direct = await screen.findByRole(
+			"button",
+			{ name: /^A Harbour boundary case/u },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(direct.getAttribute("aria-expanded")).toBe("true");
+		await screen.findByRole("button", { name: "I fixed this" });
+		await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Show more" })).toBeNull());
+		expect(screen.getAllByRole("button", { name: /^A Harbour boundary case/u })).toHaveLength(1);
+		const practice = screen.getByRole("combobox", { name: "Practice" });
+		await userEvent.click(practice);
+		await screen.findByRole("option", { name: "Test boundaries · Acme" });
+		await userEvent.click(screen.getByRole("option", { name: "Test boundaries · Harbour Course" }));
+		await screen.findByRole("radio", { name: "Open 1" });
+		expect(screen.queryByText("Acme boundary case 1")).toBeNull();
+		expect(screen.getByText("A Harbour boundary case").textContent).toBe(other.feedback.headline);
+	});
+
+	it("sends the archive filters together and resets them without changing the view", async () => {
+		let latest = new URLSearchParams();
+		server.use(
+			http.get("*/user/home/feedback", ({ request }) => {
+				latest = new URL(request.url).searchParams;
+				return HttpResponse.json({
+					page: { content: [] },
+					unavailable: [],
+					scopes: [
+						{
+							workspace: row.workspace,
+							summary: {
+								open: 0,
+								closed: 0,
+								total: 0,
+								practices: [],
+								work: [{ id: "1902", kind: "scm.pull_request", label: "#81" }],
+							},
+						},
+					],
+				});
+			}),
+		);
+		renderRouteAt(
+			"/home/feedback?view=all&work=1902&response=HELPFUL&destination=ON_WORK&period=90&responded=30",
+		);
+		await screen.findByText("No feedback matches this view", undefined, ROUTE_RENDER_WAIT);
+		const first = Object.fromEntries(latest);
+		expect(first.view).toBe("ALL");
+		expect(first.work).toBe("1902");
+		expect(first.response).toBe("HELPFUL");
+		expect(first.destination).toBe("ON_WORK");
+		const prepared = Date.parse(String(first.preparedSince));
+		const responded = Date.parse(String(first.respondedSince));
+		expect(responded - prepared).toBe(60 * 86_400_000);
+		await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+		await waitFor(() =>
+			expect(Object.fromEntries(latest)).toStrictEqual({ size: "25", view: "ALL" }),
+		);
+	});
+
+	it("keeps copies and withdrawn feedback out of the resolved count", async () => {
+		const resolved = {
+			...row.feedback,
+			headline: "The tests now cover the empty list",
+			open: false,
+			closedState: "RESOLVED",
+		} as const;
+		const withdrawn = {
+			...resolved,
+			id: "00000000-0000-4000-8000-000000000104",
+			headline: "Tests for a condition that does not apply",
+			closedState: "WITHDRAWN",
+		} as const;
+		const copy = {
+			...resolved,
+			id: "00000000-0000-4000-8000-000000000105",
+			headline: "This page no longer shows this feedback",
+			practiceSlug: "",
+			closedState: "COPY_ONLY",
+		} as const;
+		server.use(
+			http.get("*/user/home/feedback", ({ request }) =>
+				HttpResponse.json({
+					scopes: [
+						{
+							workspace: row.workspace,
+							summary: { practices: [], work: [], closed: 1, total: 3, open: 0 },
+						},
+					],
+					page: {
+						content: archiveView(request, resolved, withdrawn, copy),
+					},
+					unavailable: [],
+				}),
+			),
+		);
+		renderRouteAt("/home/feedback?view=closed");
+		await screen.findByRole("radio", { name: "Resolved and closed 1" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("button", { name: /The tests now cover the empty list.*Resolved/u });
+		expect(screen.queryByText(withdrawn.headline)).toBeNull();
+		expect(screen.queryByText(copy.headline)).toBeNull();
+		await userEvent.click(screen.getByRole("radio", { name: "All 3" }));
+		await screen.findByRole("button", {
+			name: /Tests for a condition that does not apply.*Withdrawn/u,
+		});
+		const remainingCopy = screen.getByRole("button", {
+			name: /This page no longer shows this feedback/u,
+		});
+		expect(remainingCopy.textContent).not.toContain("Closed");
+	});
+
+	it("requests a review of the chosen work even when two repositories use the same number", async () => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		const submissions: unknown[] = [];
+		const evidence = ["alpha", "beta"].map((container, index) => ({
+			item: {
+				...ratedReview.review.item,
+				kind: "scm.pull_request",
+				provider: "GITHUB" as const,
+				id: String(100 + index),
+				label: "#81",
+				container,
+				title: "Handle retries",
+			},
+			reviewId: ratedReview.review.id,
+			resultId: `00000000-0000-4000-8000-00000000010${index}`,
+			recordedAt: daysBefore(index + 1),
+			summary: "The retry needs a test.",
+		}));
+		serveCard(() => ({ resolution: "ADDRESSED", createdAt: daysBefore(1) }), evidence);
+		server.use(
+			http.get("*/workspaces/acme/work-options", () =>
+				HttpResponse.json({
+					kinds: [
+						{
+							kind: "scm.pull_request",
+							provider: "GITHUB",
+							roles: ["AUTHOR"],
+							events: [],
+							name: { one: "pull request", many: "pull requests" },
+						},
+					],
+				}),
+			),
+			http.post("*/workspaces/acme/practices/review-requests", async ({ request }) => {
+				submissions.push(await request.json());
+				return HttpResponse.json({ status: "SUBMITTED", reviewId: ratedReview.review.id });
+			}),
+		);
+		renderRouteAt(`/home/feedback?feedback=${FEEDBACK_ID}`);
+		await userEvent.click(
+			await screen.findByRole("combobox", { name: "Work to review again" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(await screen.findByRole("option", { name: /beta/u }));
+		await userEvent.click(screen.getByRole("button", { name: "Review again" }));
+		await screen.findByRole("link", { name: "Review requested" });
+		expect(submissions).toStrictEqual([{ itemId: "101" }]);
+	});
+
+	it("links Why to the exact observation on the most recent cited work", async () => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		const { item } = ratedReview.review;
+		const latest = {
+			item,
+			reviewId: ratedReview.review.id,
+			resultId: "00000000-0000-4000-8000-000000000107",
+			recordedAt: daysBefore(1),
+			summary: "The result names the missing test.",
+		};
+		serveCard(
+			() => null,
+			[
+				{ ...latest, resultId: "00000000-0000-4000-8000-000000000106", recordedAt: daysBefore(3) },
+				latest,
+			],
+		);
+		renderRouteAt(`/home/feedback?feedback=${FEEDBACK_ID}`);
+		const why = await screen.findByRole<HTMLAnchorElement>(
+			"link",
+			{ name: "Why?" },
+			ROUTE_RENDER_WAIT,
+		);
+		const address = new URL(why.href);
+		expect(address.searchParams.get("observation")).toBe(latest.resultId);
+		expect(address.searchParams.get("practiceTab")).toBe("results");
+	});
+
+	it.each([
+		{
+			name: "saves a disagreement before removing a copy",
+			response: {},
+			answers: [[FEEDBACK_ID, { resolution: "DISAGREE" }]],
+		},
+		{
+			name: "keeps a saved disagreement and private note when retrying removal",
+			response: {
+				resolution: "DISAGREE" as const,
+				comment: "This work already covers the edge case.",
+			},
+			answers: [],
+		},
+	])("$name", async ({ response, answers }) => {
+		const copyId = "00000000-0000-4000-8000-000000000404";
+		const headline = "This page no longer shows this feedback";
+		const calls: unknown[] = [];
+		const copy: PracticePageCopyOnly = {
+			kind: "COPY_ONLY",
+			id: copyId,
+			item: ratedReview.review.item,
+			preparedAt: row.feedback.preparedAt,
+			copy: { state: "POSTED", deadline: null, removable: true },
+			disagreeWith: row.feedback.id,
+		};
+		server.use(
+			http.get(`*/workspaces/acme/practices/feedback/${row.feedback.id}/response`, () =>
+				HttpResponse.json(response),
+			),
+			http.post(
+				READ_PATH.replace(":feedbackId", row.feedback.id),
+				() => new HttpResponse(null, { status: 404 }),
+			),
+			http.get("*/user/home/feedback", () =>
+				HttpResponse.json({
+					scopes: [],
+					page: {
+						content: [{ ...row, feedback: { ...row.feedback, id: copyId, headline, open: false } }],
+					},
+					unavailable: [],
+				}),
+			),
+			http.post(READ_PATH.replace(":feedbackId", copyId), () => HttpResponse.json(copy)),
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", () =>
+				HttpResponse.json({
+					copyState: "POSTED",
+					item: copy.item,
+					copies: [],
+					problems: [],
+					postedAt: copy.preparedAt,
+				}),
+			),
+			http.put(ANSWER_PATH, async ({ request, params }) => {
+				calls.push([params.feedbackId, await request.json()]);
+				return HttpResponse.json({ resolution: "DISAGREE" } satisfies FeedbackResponse);
+			}),
+			http.post(
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/comment-removal",
+				({ params }) => {
+					calls.push([params.feedbackId, "remove"]);
+					return new HttpResponse(null, { status: 204 });
+				},
+			),
+		);
+		renderRouteAt("/w/acme/feedback/1902");
+		await userEvent.click(
+			await screen.findByRole("button", { name: new RegExp(`^${headline}`, "u") }),
+		);
+		await userEvent.click(await screen.findByRole("button", { name: "Disagree" }));
+		await screen.findByRole("alertdialog", { name: "Disagree and remove the comments?" });
+		expect(calls).toStrictEqual([]);
+		await userEvent.click(screen.getByRole("button", { name: "Disagree and remove" }));
+		await waitFor(() => expect(calls).toStrictEqual([...answers, [row.feedback.id, "remove"]]));
 	});
 
 	it("does not ask for anything when the address names no item", async () => {

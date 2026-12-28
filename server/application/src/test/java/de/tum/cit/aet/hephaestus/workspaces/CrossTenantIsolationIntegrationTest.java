@@ -370,11 +370,21 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void reactionsAreScopedToWorkspace() {
-            expectDetailStatus("/practices/feedback/{key}/response", tenantA.feedbackId())
-                    .isOk();
-            expectDetailStatus("/practices/feedback/{key}/response", tenantB.feedbackId())
-                    .isNotFound()
-                    .expectBody(Void.class);
+            answer(tenantA.feedbackId()).isOk();
+            answer(tenantB.feedbackId()).isNotFound().expectBody(Void.class);
+        }
+
+        private StatusAssertions answer(UUID id) {
+            return webTestClient
+                    .put()
+                    .uri(
+                            "/workspaces/{workspaceSlug}/practices/feedback/{id}/answer",
+                            workspaceA.getWorkspaceSlug(),
+                            id)
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .bodyValue(Map.of("resolution", "ADDRESSED"))
+                    .exchange()
+                    .expectStatus();
         }
     }
 

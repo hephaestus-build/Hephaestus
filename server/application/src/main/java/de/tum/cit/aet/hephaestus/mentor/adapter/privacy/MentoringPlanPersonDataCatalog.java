@@ -28,7 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"mentoring_plan_person", "mentoring_plan_person_milestone"})
+@PersonDataStores({"mentoring_plan_person", "mentoring_plan_person_milestone", "mentoring_plan_seen"})
 @ErasesColumns("mentoring_plan_person.account_id")
 public class MentoringPlanPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
@@ -48,7 +48,17 @@ public class MentoringPlanPersonDataCatalog implements PersonDataCatalog.MentorS
                         "plan_id,milestone,workspace_id,days_later,left_out,done_at",
                         "account_id,plan_id,milestone,workspace_id",
                         "",
-                        388));
+                        388),
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "mentoring_plan_seen",
+                        "mentoring_plan_seen",
+                        "t.account_id=:account",
+                        "plan_id,version,workspace_id",
+                        "account_id,plan_id,workspace_id",
+                        "",
+                        389));
     }
 
     private record Names(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) implements PersonDataCatalog.Store {

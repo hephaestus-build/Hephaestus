@@ -164,6 +164,8 @@ export interface PracticeFeedbackCardEntry {
 	 */
 	cleanWork: CleanWork[];
 	cleanNeeded: number;
+	/** A comment on a single work has no clean run to complete. */
+	onWork?: boolean;
 	nextStep: string;
 	/**
 	 * How the feedback resolves, or how it did: on an open card the meter's tooltip and
@@ -322,8 +324,9 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
-	/** A `FeedbackPoint` in place of the explanation and the next step, for feedback stored as points. */
+	/** A `FeedbackPoint` in place of the card's explanation. It can also contain the next step. */
 	point?: ReactNode;
+	showNextStepWithPoint?: boolean;
 	why?: ReactNode;
 	discuss?: ReactNode;
 	reviewAgain?: ReactNode;
@@ -348,17 +351,17 @@ const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
 
 const DISAGREE = {
 	label: "Disagree",
-	description: "Closes this card. Only you can see your disagreement.",
+	description: "Closes this card without changing your practice standing.",
 } as const;
 
 /**
  * The rule behind the (i) beside the zone's title on an open card, with the card's own number:
- * "Resolves when three pieces of reviewed work come back clean." The meter's line above its track
+ * "Resolves when three pieces of reviewed work meet this practice." The meter's line above its track
  * says the same in numbers, so the rule waits until asked for.
  */
 function resolveRule(cleanNeeded: number): string {
 	const pieces = count(cleanNeeded, "piece of reviewed work", "pieces of reviewed work");
-	return `Resolves when ${pieces} ${cleanNeeded === 1 ? "comes" : "come"} back clean.`;
+	return `Resolves when ${pieces} ${cleanNeeded === 1 ? "meets" : "meet"} this practice.`;
 }
 
 /**
@@ -405,17 +408,7 @@ function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
 	) : null;
 }
 
-/**
- * One piece of practice feedback in zones a reader takes in at a glance. The top says what it is
- * about, its explanation under "Why this was raised"; the tinted band under it, what to do next;
- * "Work reviewed for this practice", where the practice was seen on the left, and on the right how close
- * the clean work is to resolving it and the reader's own way to close it; and the footer, when it
- * was written and how the reader rates it. Thin rules separate
- * them: above and below the band, and above the footer. Students in the first interview round found
- * the earlier card dense and its parts hard to tell apart; these zones answer that. A withdrawn card
- * keeps the head and the footer only, with the notice in between. A card whose words the page
- * cannot show keeps only its work, its copy on the work and the footer.
- */
+/** The next step and answers stay together. The work history shows what led to the feedback. */
 export function PracticeFeedbackCard(
 	props: PracticeFeedbackCardProps & { insideDisclosure?: boolean },
 ) {
@@ -520,6 +513,7 @@ function WordedCard({
 		reviewedWork,
 		cleanWork,
 		cleanNeeded,
+		onWork = false,
 		nextStep,
 		condition,
 		state,
@@ -545,6 +539,7 @@ function WordedCard({
 	onOpenObservation,
 	copy,
 	point,
+	showNextStepWithPoint,
 	why,
 	discuss,
 	reviewAgain,
@@ -553,13 +548,13 @@ function WordedCard({
 	insideDisclosure = false,
 }: PracticeFeedbackCardProps & { card: PracticeFeedbackCardEntry; insideDisclosure?: boolean }) {
 	const headingId = useId();
-	const responseId = useId();
+
 	const shownTimestamp = formatTimestamp(timestamp, state, new Date(useNow()));
 	const resolved = state === "resolved";
 	const closed = state === "closed";
 	const open = isOpenFeedback(state);
 	const answerable = open || state === "marked";
-	const showsAnswers = onResolve !== undefined && answerable;
+	const showProgress = !onWork && !closed;
 	const edge = insideDisclosure ? undefined : CARD_EDGE;
 	const GroupIcon = group?.icon ?? PackageIcon;
 	const groupPill = hasText(group?.color) ? pillClasses(group.color) : undefined;
@@ -571,7 +566,7 @@ function WordedCard({
 	const shown = timelinePieces(reviewedWork, cleanWork);
 	const earlier = reviewedWork.length + cleanWork.length - shown.length;
 	const cleanKeys = new Set(cleanWork.map((piece) => `${workKey(piece.ref)} clean`));
-	const missing = resolved || closed ? 0 : Math.max(cleanNeeded - cleanCount, 0);
+	const missing = onWork || resolved || closed ? 0 : Math.max(cleanNeeded - cleanCount, 0);
 	// The kind and number of the work it was seen on, from the work itself; a withdrawn card says
 	// nothing about the work.
 	const options = useWorkOptions();
@@ -627,6 +622,7 @@ function WordedCard({
 				<StatusBadge
 					def={FEEDBACK_STATE_DEFS[state]}
 					className={FEEDBACK_STATE_DEFS[state].className}
+					hidden={insideDisclosure}
 				/>
 			</span>
 		</div>
@@ -665,6 +661,16 @@ function WordedCard({
 		);
 	}
 
+	const timeline = (
+		<FeedbackWorkTimeline
+			pieces={shown}
+			createdAt={preparedAt}
+			cleanKeys={cleanKeys}
+			earlier={earlier}
+			missing={missing}
+			onOpenObservation={onOpenObservation}
+		/>
+	);
 	return (
 		<article
 			aria-labelledby={headingId}
@@ -681,21 +687,15 @@ function WordedCard({
 			{/* What it is about. */}
 			<div className="flex flex-col gap-3 p-4">
 				{head}
-				<h3
-					id={headingId}
-					className={cn(
-						"max-w-3xl text-lg leading-snug font-semibold",
-						point !== undefined && "sr-only",
-					)}
-				>
-					{headline}
-				</h3>
-				<UnverifiedHistoryNotice unverified={unverifiedHistory} />
-				{/*
-				 * The whole explanation under a heading that names it: it is short, and a clamp only hid the
-				 * reason behind a click.
-				 */}
-				<CardExplanation point={point} body={body} knownWork={knownWork} />
+				<CardWords
+					headingId={headingId}
+					headline={headline}
+					insideDisclosure={insideDisclosure}
+					unverifiedHistory={unverifiedHistory}
+					point={point}
+					body={body}
+					knownWork={knownWork}
+				/>
 				{onLearnMore && (
 					// Muted at rest; while the card is hovered or this link focused it is a link as the app draws
 					// one everywhere (`InlineLink`): in the accent and underlined, one pixel thick at the
@@ -717,22 +717,21 @@ function WordedCard({
 				)}
 			</div>
 
-			{point === undefined && <NextStepBand tone={nextStepTone(state)} nextStep={nextStep} />}
+			{(point === undefined || showNextStepWithPoint === true) && (
+				<NextStepBand tone={nextStepTone(state)} nextStep={nextStep} />
+			)}
 
 			<CardLinks
 				why={why}
 				discuss={discuss}
 				reviewAgain={reviewAgain}
 				pending={pending}
+				pendingControl={pendingControl}
+				resolution={resolution}
+				onResolve={answerable ? onResolve : undefined}
+				onDisagree={onDisagree}
 				onUndoDisagreement={onUndoDisagreement}
 			/>
-
-			{/*
-			 * Work reviewed for this practice: on the left, where the practice was seen, along the timeline; on the
-			 * right, one compact block for the status and the action: how close the clean work is to
-			 * resolving it, then the reader's own way to close it, left-aligned inside the block and the
-			 * block set to the right. A narrow card stacks the block under the timeline, full width.
-			 */}
 			<div className="@container/progress p-4">
 				<div className="grid gap-x-10 gap-y-4 @xl/progress:grid-cols-[minmax(0,1fr)_auto]">
 					<div className="flex min-w-0 flex-col gap-2.5">
@@ -740,7 +739,7 @@ function WordedCard({
 							{/* The rule behind an (i) on an open card; once it no longer holds, the closing sentence in sight. */}
 							<div className="flex items-center gap-1">
 								<h4 className={ZONE_HEADING}>Work reviewed for this practice</h4>
-								{open && (
+								{open && !onWork && (
 									// One (i) per card on a page of cards: the headline tells the buttons apart.
 									<InfoTip label="How this feedback resolves" nameContext={headline}>
 										<p data-progress-rule="">{resolveRule(cleanNeeded)}</p>
@@ -753,62 +752,16 @@ function WordedCard({
 								</p>
 							)}
 						</div>
-						<FeedbackWorkTimeline
-							pieces={shown}
-							createdAt={preparedAt}
-							cleanKeys={cleanKeys}
-							earlier={earlier}
-							missing={missing}
-							onOpenObservation={onOpenObservation}
-						/>
+						{timeline}
 					</div>
-					{(!closed || showsAnswers) && (
-						// One compact block: the meter with its count on one line, then the reader's own way to
-						// close the card. Its left edges align; on a wide card it stands right of the timeline,
-						// as wide as its answers, and on a narrow one it takes the full width under it.
-						<div
-							data-progress-status=""
-							className="flex w-full flex-col gap-3 @xl/progress:w-max @xl/progress:min-w-56 @xl/progress:self-start @xl/progress:justify-self-end"
-						>
-							{!closed && (
-								<CleanMeter
-									cleanCount={cleanCount}
-									cleanNeeded={cleanNeeded}
-									label={cleanProgress({ cleanCount, cleanNeeded })}
-									description={open ? <FeedbackText segments={condition} /> : undefined}
-								/>
-							)}
-							{showsAnswers && (
-								<div className="flex flex-col gap-1.5">
-									<span id={responseId} className="text-xs text-muted-foreground">
-										Or mark it yourself
-									</span>
-									<ToggleGroup
-										aria-labelledby={responseId}
-										className="flex-wrap"
-										spacing={2}
-										value={resolution === undefined ? [] : [resolution]}
-										pending={pending}
-										// An answer saves at once, so it is the person's to give, not a page tool's.
-										data-agent-confirm="Saves your answer to this feedback."
-									>
-										{RESOLVING_ANSWERS.map((value) => {
-											const { label, effect } = ANSWER_WORDS[value];
-											const pressed = resolution === value;
-											return (
-												<FeedbackAction
-													key={value}
-													value={value}
-													label={label}
-													description={pressed ? `${effect} Select again to undo.` : effect}
-													pending={pressed && pendingControl === "answer"}
-													onPress={() => onResolve(value)}
-												/>
-											);
-										})}
-									</ToggleGroup>
-								</div>
-							)}
+					{showProgress && (
+						<div data-progress-status="" className="w-full @xl/progress:w-56">
+							<CleanMeter
+								cleanCount={cleanCount}
+								cleanNeeded={cleanNeeded}
+								label={cleanProgress({ cleanCount, cleanNeeded })}
+								description={open ? <FeedbackText segments={condition} /> : undefined}
+							/>
 						</div>
 					)}
 				</div>
@@ -828,46 +781,34 @@ function WordedCard({
 						<ClockIcon className="size-3.5 shrink-0" aria-hidden />
 						<time dateTime={timestamp.toISOString()}>{shownTimestamp}</time>
 					</span>
+					{hasText(body) && <WrittenByHephaestusNote />}
 				</div>
-				{(onRate !== undefined || onDisagree !== undefined) && (
+				{onRate && (
 					<ToggleGroup
 						aria-label="Rate this feedback"
 						className="ml-auto"
 						spacing={0.5}
-						// A rating and a disagreement can stand together; the caller keeps one rating at a time.
-						multiple
-						value={[usefulness, resolution === "DISAGREE" ? resolution : undefined].filter(
-							(value) => value !== undefined,
-						)}
+						value={usefulness === undefined ? [] : [usefulness]}
 						pending={pending}
 						// A rating saves at once, so it is the person's to give, not a page tool's.
 						data-agent-confirm="Saves your rating of this feedback."
 					>
-						{onRate &&
-							statusValues(FEEDBACK_USEFULNESS_DEFS).map((value) => {
-								const def = FEEDBACK_USEFULNESS_DEFS[value];
-								return (
-									<FeedbackAction
-										iconOnly
-										key={value}
-										value={value}
-										label={def.label}
-										description={def.description}
-										pending={usefulness === value && pendingControl === "rating"}
-										onPress={() => onRate(value)}
-									/>
-								);
-							})}
-						{onDisagree && (
-							<FeedbackAction
-								value="DISAGREE"
-								label={DISAGREE.label}
-								description={DISAGREE.description}
-								pending={pendingControl === "disagree"}
-								// Disagree stays unpressed until the reader saves the disagreement.
-								onPress={onDisagree}
-							/>
-						)}
+						{statusValues(FEEDBACK_USEFULNESS_DEFS).map((value) => {
+							const def = FEEDBACK_USEFULNESS_DEFS[value];
+							return (
+								<FeedbackAction
+									iconOnly
+									key={value}
+									value={value}
+									label={def.label}
+									description={
+										usefulness === value ? "Select again to clear your rating." : def.description
+									}
+									pending={usefulness === value && pendingControl === "rating"}
+									onPress={() => onRate(value)}
+								/>
+							);
+						})}
 					</ToggleGroup>
 				)}
 			</div>
@@ -888,33 +829,52 @@ function WordedCard({
 	);
 }
 
-function CardExplanation({
+function CardWords({
+	headingId,
+	headline,
+	insideDisclosure,
+	unverifiedHistory,
 	point,
 	body,
 	knownWork,
 }: {
+	headingId: string;
+	headline: string;
+	insideDisclosure: boolean;
+	unverifiedHistory?: boolean;
 	point?: ReactNode;
 	body: string;
 	knownWork: ItemRef[];
 }) {
 	return (
-		<div className="flex flex-col gap-1">
-			{point === undefined ? (
-				<>
-					<h4 className={ZONE_HEADING}>Why this was raised</h4>
-					<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
-						<UntrustedMarkdown
-							renderText={(value) => <FeedbackText segments={linkWork(value, knownWork)} />}
-						>
-							{body}
-						</UntrustedMarkdown>
-					</div>
-				</>
-			) : (
-				point
-			)}
-			<WrittenByHephaestusNote />
-		</div>
+		<>
+			<h3
+				id={headingId}
+				className={cn(
+					"max-w-3xl text-lg leading-snug font-semibold",
+					insideDisclosure && "sr-only",
+				)}
+			>
+				{headline}
+			</h3>
+			<UnverifiedHistoryNotice unverified={unverifiedHistory} />
+			<div className="flex flex-col gap-1">
+				{point === undefined ? (
+					<>
+						<h4 className={ZONE_HEADING}>Why this was raised</h4>
+						<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
+							<UntrustedMarkdown
+								renderText={(value) => <FeedbackText segments={linkWork(value, knownWork)} />}
+							>
+								{body}
+							</UntrustedMarkdown>
+						</div>
+					</>
+				) : (
+					point
+				)}
+			</div>
+		</>
 	);
 }
 
@@ -923,33 +883,77 @@ function CardLinks({
 	discuss,
 	reviewAgain,
 	pending,
+	pendingControl,
+	resolution,
+	onResolve,
+	onDisagree,
 	onUndoDisagreement,
 }: Pick<
 	PracticeFeedbackCardProps,
-	"why" | "discuss" | "reviewAgain" | "pending" | "onUndoDisagreement"
+	| "why"
+	| "discuss"
+	| "reviewAgain"
+	| "pending"
+	| "pendingControl"
+	| "resolution"
+	| "onResolve"
+	| "onDisagree"
+	| "onUndoDisagreement"
 >) {
-	if (
-		[why, discuss, reviewAgain, onUndoDisagreement].every(
-			(action) => action == null || action === false,
-		)
-	) {
+	const disagree = resolution === "DISAGREE" ? (onUndoDisagreement ?? onDisagree) : onDisagree;
+	const hasLinks = [why, discuss, reviewAgain].some((action) => action != null && action !== false);
+	if (onResolve === undefined && disagree === undefined && !hasLinks) {
 		return null;
 	}
 	return (
-		<div className="flex flex-wrap items-center gap-2 px-4">
-			{why}
-			{discuss}
-			{reviewAgain}
-			{onUndoDisagreement && (
-				<Button
-					type="button"
-					size="sm"
-					variant="ghost"
+		<div className="@container/answers flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+			{(onResolve !== undefined || disagree !== undefined) && (
+				<ToggleGroup
+					aria-label="Your answer"
+					className="max-sm:w-full max-sm:items-stretch"
+					spacing={1}
+					value={resolution === undefined ? [] : [resolution]}
 					pending={pending}
-					onClick={onUndoDisagreement}
+					data-agent-confirm="Saves your answer to this feedback."
 				>
-					Undo disagreement
-				</Button>
+					{onResolve &&
+						RESOLVING_ANSWERS.map((value) => {
+							const { label, effect } = ANSWER_WORDS[value];
+							const pressed = resolution === value;
+							return (
+								<FeedbackAction
+									key={value}
+									value={value}
+									label={label}
+									description={pressed ? `${effect} Select again to undo.` : effect}
+									pending={pressed && pendingControl === "answer"}
+									onPress={() => onResolve(value)}
+								/>
+							);
+						})}
+					{disagree && (
+						<FeedbackAction
+							value="DISAGREE"
+							label={
+								onUndoDisagreement && resolution === "DISAGREE"
+									? "Undo disagreement"
+									: DISAGREE.label
+							}
+							description={
+								resolution === "DISAGREE" ? "Select again to undo." : DISAGREE.description
+							}
+							pending={pendingControl === "disagree"}
+							onPress={disagree}
+						/>
+					)}
+				</ToggleGroup>
+			)}
+			{hasLinks && (
+				<div className="flex min-w-0 flex-wrap items-center gap-1">
+					{reviewAgain}
+					{why}
+					{discuss}
+				</div>
 			)}
 		</div>
 	);
@@ -982,7 +986,7 @@ function CardResponseForms({
 					name="Why you disagree"
 					label="Why do you disagree?"
 					submitLabel="Save disagreement"
-					placeholder="Private note (optional)"
+					placeholder="Optional note"
 					removal={removalChoice(copySummary)}
 					disabled={pending}
 					pending={pendingControl === "send"}
@@ -1021,7 +1025,10 @@ function nextStepTone(state: FeedbackState): NextStepTone {
 	return isOpenFeedback(state) ? "open" : "closed";
 }
 
-function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string }) {
+function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string | null }) {
+	if (!hasText(nextStep)) {
+		return null;
+	}
 	return (
 		<div
 			data-next-step={tone}
@@ -1105,8 +1112,7 @@ export function PracticeFeedbackCardSkeleton({ className }: { className?: string
 
 /**
  * The clean work in a row: one muted line in words above a segment bar that takes the block's
- * width, set like "Or mark it yourself" above the answers, so the block reads as label and control
- * twice. On an open card its tooltip carries
+ * width. On an open card its tooltip carries
  * the sentence on how the feedback resolves, which stays the meter's description for a screen
  * reader; the meter then takes focus, so a keyboard opens the tooltip too.
  */
@@ -1182,17 +1188,21 @@ function FeedbackAction({
 					render={
 						<ToggleGroupItem
 							variant={iconOnly ? "quiet" : "button"}
-							size={iconOnly ? "icon-sm" : "default"}
+							size={iconOnly ? "icon-sm" : "sm"}
+							className={iconOnly ? undefined : "min-h-9 @max-sm/answers:[&_svg]:hidden"}
 							value={value}
 							pressedTone={RESPONSE_TONE[badgeVariant]}
 							pending={pending}
 							aria-label={iconOnly ? label : undefined}
 							aria-describedby={descriptionId}
-							onPressedChange={onPress}
+							onPressedChange={(_pressed, details) => {
+								details.cancel();
+								onPress();
+							}}
 						/>
 					}
 				>
-					<Icon aria-hidden />
+					<Icon aria-hidden className={iconOnly ? undefined : "me-1.5"} />
 					{!iconOnly && label}
 				</TooltipTrigger>
 				<TooltipContent className="max-w-xs">
@@ -1242,7 +1252,9 @@ function RecurringWorks({
 	const works = [...seenIn.pieces].sort((a, b) => lastSeen(b) - lastSeen(a));
 	return (
 		<div className="flex min-w-0 flex-col gap-1.5">
-			<p className="font-semibold text-foreground">Recurring in {seenIn.these}</p>
+			<p className="font-semibold text-foreground">
+				{seenIn.pieces.length === 1 ? "Seen on" : "Recurring in"} {seenIn.these}
+			</p>
 			<ul className="flex min-w-0 flex-col divide-y divide-border/60 text-sm">
 				{works.map((ref) => {
 					const seen = lastSeen(ref);

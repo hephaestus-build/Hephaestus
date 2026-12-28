@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Get the current feedback response
+ * Get your current response to feedback
  */
 export const getOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnFeedbackResponseData, ThrowOnError>,

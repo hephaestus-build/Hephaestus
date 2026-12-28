@@ -36,7 +36,7 @@ export const Default = meta.story({
 			"Next: First demo, 22 January 2027",
 		);
 		await expect(canvas.getByText(/Ask Grace Hopper/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Mark as done (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Done (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith({
 			planId: OWN_PLAN.id,
 			milestone: "first-demo",
@@ -53,8 +53,9 @@ export const MilestoneDone = meta.story({
 	args: { state: ready({ plans: [ownPlanWith({ status: "DONE", doneAt: DONE_AT })] }) },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
-		await expect(canvas.getByText("Marked as done on 20 January 2027.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Mark as not done (First demo)" }));
+		await expect(canvas.getByText("Marked done")).toBeVisible();
+		await expect(canvas.getByText(/20 January 2027 at /u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Undo (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ milestone: "first-demo", status: "OPEN" }),
 		);
@@ -64,8 +65,8 @@ export const MilestoneDone = meta.story({
 export const MilestoneLeftOut = meta.story({
 	args: { state: ready({ plans: [ownPlanWith({ status: "LEFT_OUT" })] }) },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("Left out")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Bring back (First demo)" }));
+		await expect(canvas.getByText("Skipped")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Reopen (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ milestone: "first-demo", status: "OPEN" }),
 		);
@@ -76,12 +77,11 @@ export const MilestoneLeftOut = meta.story({
 export const MilestoneMoved = meta.story({
 	args: { state: ready({ plans: [ownPlanWith({ daysLater: 20, date: "2027-02-11" })] }) },
 	play: async ({ canvas, userEvent }) => {
-		const [first] = within(canvas.getByRole("list", { name: /^Milestones of/u })).getAllByRole(
-			"listitem",
-		);
-		await expect(first).toHaveTextContent(
-			"11 February 2027, 20 days later than the plan’s 22 January 2027",
-		);
+		const milestones = within(canvas.getByRole("list", { name: /^Milestones for/u }));
+		const [first] = milestones.getAllByRole("listitem");
+		await expect(first).toHaveTextContent("First demo");
+		await expect(milestones.getByText("11 February 2027 · 20 days later")).toBeVisible();
+		await expect(milestones.getAllByText("Plan date")).toHaveLength(3);
 		// The move put another milestone in front of it.
 		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
 		await userEvent.click(canvas.getByRole("button", { name: "Use the plan’s date (First demo)" }));
@@ -104,7 +104,7 @@ export const NothingOpen = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No open milestones.")).toBeVisible();
+		await expect(canvas.getByText("No open milestones")).toBeVisible();
 	},
 });
 
@@ -114,11 +114,11 @@ export const YouAreTheContact = meta.story({
 		state: ready({ plans: [{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }] }),
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/sees your name as the person to ask/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Take my name off" }));
+		await expect(canvas.getByText(/can see your name as the contact/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Remove myself" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(onLeaveContact).not.toHaveBeenCalled();
-		await userEvent.click(dialog.getByRole("button", { name: "Take my name off" }));
+		await userEvent.click(dialog.getByRole("button", { name: "Remove myself" }));
 		await expect(onLeaveContact).toHaveBeenCalledWith(OWN_PLAN.id);
 	},
 });
@@ -161,9 +161,9 @@ export const SavingAChange = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		onChange.mockClear();
 		await userEvent.click(canvas.getByRole("button", { name: "Saving… (First demo)" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Leave out (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Skip (First demo)" }));
 		await expect(onChange).not.toHaveBeenCalled();
-		await userEvent.click(canvas.getByRole("button", { name: "Leave out (Final talk)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Skip (Final talk)" }));
 		await expect(onChange).toHaveBeenCalledOnce();
 	},
 });
@@ -175,5 +175,29 @@ export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const LoadFailed = meta.story({
 	args: {
 		state: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() },
+	},
+});
+
+export const MemberPlan = meta.story({
+	args: { detail: true },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Final project plan", level: 1 }),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Done (First demo)" })).toBeVisible();
+	},
+});
+
+export const ContactOnly = meta.story({
+	args: {
+		detail: true,
+		state: ready({
+			plans: [{ ...OWN_PLAN, inAudience: false, youAreContact: true, ownMilestones: [] }],
+		}),
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Remove myself" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Done/u })).toBeNull();
 	},
 });

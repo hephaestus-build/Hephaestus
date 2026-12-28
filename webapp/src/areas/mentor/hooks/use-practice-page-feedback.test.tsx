@@ -21,7 +21,12 @@ describe("nextRating", () => {
 				{ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: "Fixed it" },
 				"UNHELPFUL",
 			),
-		).toStrictEqual({ usefulness: "UNHELPFUL", resolution: "ADDRESSED", comment: "Fixed it" });
+		).toStrictEqual({
+			usefulness: "UNHELPFUL",
+			resolution: "ADDRESSED",
+			comment: "Fixed it",
+			ratingNote: undefined,
+		});
 	});
 
 	it("keeps a disagreement and its reason when the rating is withdrawn", () => {
@@ -34,6 +39,7 @@ describe("nextRating", () => {
 			usefulness: undefined,
 			resolution: "DISAGREE",
 			comment: "This is not what happened",
+			ratingNote: undefined,
 		});
 	});
 
@@ -43,15 +49,20 @@ describe("nextRating", () => {
 				{ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: "Fixed it" },
 				"HELPFUL",
 			),
-		).toStrictEqual({ usefulness: undefined, resolution: "ADDRESSED", comment: undefined });
+		).toStrictEqual({
+			usefulness: undefined,
+			resolution: "ADDRESSED",
+			comment: "Fixed it",
+			ratingNote: undefined,
+		});
 	});
 });
 
 describe("nextResolution", () => {
-	it("keeps the rating and the comment when an answer is chosen", () => {
+	it("keeps the rating when an answer is chosen", () => {
 		expect(
 			nextResolution({ usefulness: "HELPFUL", comment: "Split it in two" }, "ADDRESSED"),
-		).toStrictEqual({ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: "Split it in two" });
+		).toStrictEqual({ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: undefined });
 	});
 
 	it("replaces a disagreement, so the card closes on the answer the reader gave last", () => {
@@ -63,7 +74,7 @@ describe("nextResolution", () => {
 		).toStrictEqual({
 			usefulness: "UNHELPFUL",
 			resolution: "NOT_APPLICABLE",
-			comment: "The rename was its own PR",
+			comment: undefined,
 		});
 	});
 
@@ -73,7 +84,7 @@ describe("nextResolution", () => {
 				{ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: "Split it in two" },
 				"ADDRESSED",
 			),
-		).toStrictEqual({ usefulness: "HELPFUL", resolution: undefined, comment: "Split it in two" });
+		).toStrictEqual({ usefulness: "HELPFUL", resolution: undefined, comment: undefined });
 	});
 });
 
@@ -129,16 +140,24 @@ function renderFeedback(
 				return HttpResponse.json([practicePageFeedback(response, kind)]);
 			},
 		),
-		http.put(
-			"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response",
-			async ({ request }) => {
-				written.push({ method: "PUT", body: await request.json() });
-				return HttpResponse.json({});
-			},
+		...["answer", "rating"].map((operation) =>
+			http.put(
+				`*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/${operation}`,
+				async ({ request }) => {
+					written.push({ method: "PUT", body: await request.json() });
+					return HttpResponse.json({});
+				},
+			),
 		),
-		http.delete("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response", () => {
-			written.push({ method: "DELETE", body: undefined });
-			return HttpResponse.json({});
+		...["answer/:answerId", "rating"].map((operation) =>
+			http.delete(`*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/${operation}`, () => {
+				written.push({ method: "DELETE", body: undefined });
+				return HttpResponse.json({});
+			}),
+		),
+		http.post("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/comment-removal", () => {
+			written.push({ method: "POST", body: undefined });
+			return new HttpResponse(null, { status: 204 });
 		}),
 	);
 	const client = new QueryClient({
@@ -228,11 +247,7 @@ describe("usePracticePageFeedback", () => {
 		expect(written).toStrictEqual([
 			{
 				method: "PUT",
-				body: {
-					usefulness: "UNHELPFUL",
-					resolution: "ADDRESSED",
-					comment: "The rename was its own PR",
-				},
+				body: { resolution: "ADDRESSED" },
 			},
 		]);
 		expect(result.current.ratingProps(feedbackId)).toMatchObject({
@@ -245,7 +260,10 @@ describe("usePracticePageFeedback", () => {
 	});
 
 	it("withdraws the response when the answer standing alone is pressed again", async () => {
-		const { result, written } = renderFeedback({ resolution: "NOT_APPLICABLE" });
+		const { result, written } = renderFeedback({
+			resolution: "NOT_APPLICABLE",
+			answerId: feedbackId,
+		});
 		await waitFor(() => expect(result.current.cards).toHaveLength(1));
 
 		act(() => {
@@ -291,11 +309,11 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "UNHELPFUL", comment: "Already do this" },
+			body: { usefulness: "UNHELPFUL", note: "Already do this" },
 		});
 	});
 
-	it("opens no note form for a rating while a disagreement stands, so the reason stays the comment", async () => {
+	it("can open a rating note without replacing the reason for a disagreement", async () => {
 		const { result, written } = renderFeedback({
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
@@ -310,13 +328,9 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: {
-				usefulness: "UNHELPFUL",
-				resolution: "DISAGREE",
-				comment: "The rename was its own PR",
-			},
+			body: { usefulness: "UNHELPFUL" },
 		});
-		expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined();
+		expect(result.current.ratingProps(feedbackId).openForm).toBe("comment");
 	});
 
 	it("opens the disagreement form on Disagree and writes the disagreement with its reason on Send", async () => {
@@ -338,7 +352,7 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL", resolution: "DISAGREE", comment: "#17 already split it" },
+			body: { resolution: "DISAGREE", note: "#17 already split it" },
 		});
 		await waitFor(() => expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined());
 	});
@@ -349,7 +363,7 @@ describe("usePracticePageFeedback", () => {
 		let failures = 0;
 		server.use(
 			http.put(
-				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response",
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/answer",
 				() => {
 					failures += 1;
 					return HttpResponse.json({ status: 500 }, { status: 500 });
@@ -416,15 +430,16 @@ describe("usePracticePageFeedback", () => {
 			result.current.ratingProps(feedbackId).onSaveDisagreement?.("   ", true);
 		});
 
-		await waitFor(() => expect(written).toHaveLength(1));
-		expect(written[0]).toStrictEqual({
-			method: "PUT",
-			body: { usefulness: "HELPFUL", resolution: "DISAGREE", removeComment: true },
-		});
+		await waitFor(() => expect(written).toHaveLength(2));
+		expect(written).toStrictEqual([
+			{ method: "PUT", body: { resolution: "DISAGREE" } },
+			{ method: "POST", body: undefined },
+		]);
 	});
 
 	it("takes a standing disagreement back on Disagree, keeping the rating", async () => {
 		const { result, written } = renderFeedback({
+			answerId: feedbackId,
 			usefulness: "UNHELPFUL",
 			resolution: "DISAGREE",
 			comment: "The rename was its own PR",
@@ -436,6 +451,6 @@ describe("usePracticePageFeedback", () => {
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
-		expect(written[0]).toStrictEqual({ method: "PUT", body: { usefulness: "UNHELPFUL" } });
+		expect(written[0]).toStrictEqual({ method: "DELETE", body: undefined });
 	});
 });

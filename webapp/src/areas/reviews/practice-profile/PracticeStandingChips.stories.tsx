@@ -73,6 +73,17 @@ export const NotReviewedYet = meta.story({
 	},
 });
 
+export const CompactWithoutTrend = meta.story({
+	args: {
+		compact: true,
+		practice: { ...focusedChanges, standing: "MIXED", direction: null, trendSupport: null },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Mixed feedback" })).toBeVisible();
+		await expect(canvas.queryByText("Not enough to compare")).toBeNull();
+	},
+});
+
 /**
  * The observations that count did not settle the question, and not all of them say that the
  * practice did not apply: the badge gives the standing's own sentence, not "This is not a gap".

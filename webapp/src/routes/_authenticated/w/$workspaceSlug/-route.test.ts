@@ -104,7 +104,7 @@ describe("workspace route gate", () => {
 	it("returns to the home page when no workspace is accessible", async () => {
 		listWorkspaces();
 		const location = await land(DEEP_LINK);
-		expect(location.href).toBe("/");
+		expect(location.href).toBe("/home");
 	});
 
 	it("keeps the route when the workspace list cannot be fetched", async () => {

@@ -4,18 +4,17 @@ description: Read your feedback cards, respond to them, ask for another review, 
 page_type: feature
 ---
 
-Your Practices page shows the feedback that Hephaestus gives you about patterns in your work, and how your work stands on each practice.
-It is private to you.
-Other developers see your observations only inside the counts on the [**Workspace** tab](./practices-across-the-workspace.mdx).
+**Home** shows feedback, your goal, and plan steps across your workspaces.
+**Practices > Yours** shows how your work stands on each practice in the current workspace.
 
 <Screenshot
   src="practice-profile/overview"
-  alt="Practice profile with a standing ring of four practices and an open feedback card that names the practice and why it was raised."
+  alt="Your practice standing and examples from reviews."
 />
 
 To act on feedback:
 
-1. Open a card under **Recurring feedback**.
+1. On **Home**, open a card under **Your feedback**.
 2. Read **Why this was raised** and **Next step**.
 3. Change your next piece of work, or [respond to the feedback](#respond-to-feedback).
 
@@ -24,7 +23,7 @@ To act on feedback:
 1. Select a workspace.
 2. Select **Practices** in the sidebar, then the **Yours** tab.
 
-A workspace that reviews practices opens on this page.
+On **Home**, select a practice under **Your progress** to open it.
 A workspace that does not review practices does not show this page. It opens on the **Yours** tab of [Work](./activity.mdx).
 
 Each part of the page explains itself.
@@ -32,6 +31,9 @@ Select the **(i)** beside a part to read what it means, such as who can see the 
 Select a standing or a trend label to read its meaning.
 
 ## Get started
+
+**First steps** on **Home** shows your progress in each workspace.
+Select **Hide** to take the list off Home.
 
 While a setup step is still open, **Get started** shows on your workspace pages.
 On a wide window it is a button at the foot of the sidebar, with a count such as **1 of 3**. Select it to open the list.
@@ -81,7 +83,7 @@ To leave, select **Leave the example**, or use your browser's Back button.
 Hephaestus reviews your pull requests, merge requests, issues, conversations, documents, and the reviews that you write.
 A review can record observations against the practices of your workspace.
 [Where feedback appears](./ai-code-review.mdx#where-feedback-appears) shows where feedback about each kind of work goes.
-Feedback about your reviewing stays on your own Practices page or in your own conversation.
+Feedback about your reviewing appears on Home or in your own conversation.
 The profile never compares you with other developers.
 
 Hephaestus writes the observations and the feedback cards, so a standing or a card can be wrong.
@@ -96,8 +98,8 @@ It is not a card.
 
 ## Feedback cards
 
-Each card describes one problem that recurs in your work on one practice.
-Each practice has at most one open card.
+A card can describe one piece of work or a problem that recurs across several pieces of work.
+Each practice has at most one open card for a recurring problem.
 A newer card for the same practice replaces the open card.
 The replaced card stays on the page only for the answer that you gave it before, or for its copy on the work.
 It shows no answer buttons, except to remove that copy.
@@ -108,7 +110,7 @@ A card has these parts:
   **Why this was raised** explains it.
 - **Next step** says what to try.
 - **Work reviewed for this practice** shows your recent reviewed work, oldest to newest.
-  It counts how many more clean pieces of work resolve the card.
+  For a recurring problem, it shows how many more reviews must meet the practice to resolve the card.
 - **Copy on the work** is on a card that has a copy for the reviewed work.
   Feedback about a pull request, a merge request, or a review that you write can get one.
   A card without a copy does not show this part.
@@ -120,11 +122,14 @@ A card has these parts:
   To take the comment off your work, use [**Disagree**](#disagree-with-feedback).
   A later review of the same work can update the copy.
   The older card then says so, and the cards of the newer review show the copy.
-- The bottom gives the date, your rating, and **Disagree**.
+- The bottom gives the date and your rating.
 
-To open the practice, select the card or **Learn more about this practice**.
+Select **Why?** to see the observation behind the card.
+Select **Discuss** to ask about it in the workspace conversation.
 
-The tabs list cards newest first:
+Select **All feedback** on Home to find earlier cards.
+You can filter by workspace, practice, work, destination, response, and date.
+The list shows the newest cards first.
 
 - **Open** shows open cards. The page opens on this tab.
 - **Resolved and closed** shows resolved and closed cards.
@@ -266,23 +271,22 @@ Other people who follow the link see no feedback of their own.
 
 ### Mark feedback as fixed or not applicable
 
-1. Open the card on your Practices page, or follow the **Hephaestus** link in the comment footer.
-2. Under **Or mark it yourself**, select **I fixed this** or **Does not fit my work**.
+1. Open the card on Home, or follow the **Hephaestus** link in the comment footer.
+2. Select **I fixed this** or **Does not fit my work**.
 
 The card moves to **Marked by you**.
 After **Does not fit my work**, feedback from later reviews of the same work skips that point.
-This applies to comments on the work, your Practices page, and conversation.
+This applies to comments on the work, feedback on Home, and conversation.
 In a conversation, Hephaestus does not raise that point unless you ask about it.
 To undo your answer, select it again. The card opens again.
 
 ### Disagree with feedback
 
 1. On the card, select **Disagree**.
-2. Optional: In **Why do you disagree?**, enter a note for yourself.
+2. Optional: In **Why do you disagree?**, enter a note.
 3. Optional: If Hephaestus also commented on your work about this point, select **Remove all comments about this feedback**.
 4. Select **Save disagreement** or, to remove the comments, **Disagree and remove**.
 
-Only you see your disagreement and its note. Workspace admins do not see it, or that you disagreed.
 The card closes and moves to **Resolved and closed**.
 A disagreement does not change the observation, your standing, or your trend by itself.
 
@@ -297,13 +301,13 @@ GitHub cannot delete the text of a submitted review.
 Hephaestus then replaces the text with "This feedback was withdrawn." The old words stay in the edit history on GitHub.
 
 **Copy on the work** on the card shows whether the removal is confirmed.
-If the comment stays, take your disagreement back and select **Disagree** again. If the card offers the choice again, select it, and Hephaestus tries again.
+If the comment stays and the card still offers **Remove the comment**, select it to try again.
 
 While your disagreement stands, feedback from later reviews of the same work skips that point everywhere you receive feedback.
 A review that already started preparing feedback can still send it once more.
 In a conversation, Hephaestus does not raise that point unless you ask about it.
 
-To take your disagreement back, select **Disagree** again on the closed card. The card opens again, unless something else also closed it.
+To take your disagreement back, select **Undo disagreement** on the closed card. The card opens again, unless something else also closed it.
 A removed comment does not come back, and reviews of the same work still skip that point.
 
 A closed card leaves the page after 30 days. After that, take your disagreement back on **Your feedback on this work**.
@@ -317,23 +321,21 @@ If newer feedback replaces the card, the card leaves earlier and your disagreeme
 
 A rating says whether the feedback helped you.
 It is separate from a disagreement, so removing your rating does not remove a disagreement.
-While a disagreement stands, its note is the only note on the card.
+The rating and the answer each keep their own note.
 
 ### Who sees your response
 
-Only you see your disagreements and your notes.
-Workspace admins do not see your other answers or your ratings either.
-If you [allow research use](./privacy.mdx#signing-in-and-choosing-research-participation), a research dataset holds those answers and ratings with a code instead of your name.
+Before you save a note, check the notice on the form.
+It tells you when your workspace admins can read the note.
 
-On the feedback screens, workspace admins see that feedback was not sent.
-That can mean an earlier answer, one of your settings or another cause, and the screen does not say which.
-Your answer keeps that point out of later comments on the work, feedback on your Practices page, and conversations.
+Your answer keeps that point out of later comments on the work, feedback on Home, and conversations.
 Feedback can still cover other points.
 A comment that was held back while the answer stood stays held back.
 
 ## Request another review
 
 Ask for another review after you change your work.
+If a card offers **Review again** after **I fixed this**, choose the work to review and select **Review again**.
 You can ask as the author or an assignee of the work, or as a workspace admin.
 
 1. Select the chip beside the title to open **Reviews of your work**.

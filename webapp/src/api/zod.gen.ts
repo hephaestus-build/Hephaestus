@@ -1238,7 +1238,13 @@ export const zFeedbackCheckFacts = z.object({
 
 export const zFeedbackCheckStage = z.enum(["COMPOSITION", "AUTOMATIC", "APPROVED", "EGRESS"]);
 
-export const zFeedbackClosedBy = z.enum(["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"]);
+export const zFeedbackClosedBy = z.enum([
+	"WORK",
+	"WORK_FINISHED",
+	"DEVELOPER",
+	"PRACTICE_CHANGED",
+	"DISAGREED",
+]);
 
 export const zFeedbackCopyCounts = z.object({
 	failed: z
@@ -1383,6 +1389,11 @@ export const zFeedbackOfResultsState = z.enum([
  */
 export const zFeedbackResolution = z.string();
 
+export const zFeedbackAnswerRequest = z.object({
+	note: z.string().min(0).max(2000).optional(),
+	resolution: zFeedbackResolution,
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -1518,19 +1529,18 @@ export const zFeedbackTriage = z.object({
  */
 export const zFeedbackUsefulness = z.string();
 
-export const zFeedbackResponse = z.object({
-	comment: z.string().optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	resolution: zFeedbackResolution.optional(),
-	usefulness: zFeedbackUsefulness.optional(),
+export const zFeedbackRatingRequest = z.object({
+	note: z.string().min(0).max(2000).optional(),
+	usefulness: zFeedbackUsefulness,
 });
 
-/**
- * The complete response to delivered feedback
- */
-export const zFeedbackResponseRequest = z.object({
-	comment: z.string().min(0).max(2000).optional(),
-	removeComment: z.boolean().optional(),
+export const zFeedbackResponse = z.object({
+	answerId: z.uuid().optional(),
+	answeredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	comment: z.string().optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	ratedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	ratingNote: z.string().optional(),
 	resolution: zFeedbackResolution.optional(),
 	usefulness: zFeedbackUsefulness.optional(),
 });
@@ -1827,6 +1837,47 @@ export const zHiddenContributor = z.object({
 export const zHoldRestoreSendsRequest = z.object({
 	heldSince: z.string(),
 	liftedAt: z.string().optional(),
+});
+
+export const zHomeFeedbackPattern = z.object({
+	cleanCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	cleanNeeded: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zHomeFeedbackPractice = z.object({
+	name: z.string(),
+	slug: z.string(),
+});
+
+export const zHomeFeedbackSearchDestination = z.enum(["ON_WORK", "PRACTICE_PAGE"]);
+
+export const zHomeFeedbackSearchResponse = z.enum([
+	"UNANSWERED",
+	"ADDRESSED",
+	"NOT_APPLICABLE",
+	"DISAGREE",
+	"HELPFUL",
+	"UNHELPFUL",
+]);
+
+export const zHomeFeedbackSearchView = z.enum(["OPEN", "CLOSED", "ALL"]);
+
+export const zHomeReadsHomePlanState = z.enum(["RUNNING", "FINISHED", "PAST"]);
+
+export const zHomeWorkspace = z.object({
+	name: z.string(),
+	slug: z.string(),
+});
+
+export const zHomeActivity = z.object({
+	hasNew: z.boolean(),
+	unavailable: z.array(zHomeWorkspace),
 });
 
 /**
@@ -3680,6 +3731,71 @@ export const zPracticePageCard = z.discriminatedUnion("kind", [
 	zPracticePageFeedback.extend({ kind: z.literal("REPLACED") }),
 	zPracticePageCopyOnly.extend({ kind: z.literal("COPY_ONLY") }),
 ]);
+
+export const zPracticePageFeedbackServiceHomeFeedbackClosedState = z.enum([
+	"RESOLVED",
+	"MARKED",
+	"CLOSED",
+	"WORK_FINISHED",
+	"REMOVED",
+	"WITHDRAWN",
+	"COPY_ONLY",
+]);
+
+export const zHomeFeedbackPreview = z.object({
+	closedState: zPracticePageFeedbackServiceHomeFeedbackClosedState.optional(),
+	headline: z.string(),
+	id: z.uuid(),
+	isNew: z.boolean(),
+	open: z.boolean(),
+	pattern: zHomeFeedbackPattern.optional(),
+	practice: z.string(),
+	practiceSlug: z.string(),
+	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workItemId: z.string().optional(),
+});
+
+export const zHomeFeedback = z.object({
+	feedback: zHomeFeedbackPreview,
+	workspace: zHomeWorkspace,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoHomeFeedback = z.object({
+	content: z.array(zHomeFeedback),
+	nextCursor: z.string().optional(),
+});
+
+export const zHomeFeedbackSummary = z.object({
+	closed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	open: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	practices: z.array(zHomeFeedbackPractice),
+	selected: zHomeFeedbackPreview.optional(),
+	total: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	work: z.array(zItemRef),
+});
+
+export const zHomeFeedbackScope = z.object({
+	summary: zHomeFeedbackSummary,
+	workspace: zHomeWorkspace,
+});
+
+export const zHomeFeedbackList = z.object({
+	page: zCursorPageDtoHomeFeedback,
+	scopes: z.array(zHomeFeedbackScope),
+	unavailable: z.array(zHomeWorkspace),
+});
 
 export const zPracticeReleaseChoice = z.enum(["CURRENT", "OFFERED"]);
 
@@ -6753,6 +6869,10 @@ export const zResultEvidence = z.object({
 	search: zSearchWarrant.nullable(),
 });
 
+export const zSeenFeedbackRequest = z.object({
+	ids: z.array(z.uuid()).min(1).max(25),
+});
+
 export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 export const zSessionView = z.object({
@@ -8568,10 +8688,29 @@ export const zMentoringPlanVersion = z.object({
  */
 export const zOwnMentoringPlan = z.object({
 	contactName: z.string().optional(),
+	homeNew: z.boolean(),
 	id: z.uuid(),
+	inAudience: z.boolean(),
 	ownMilestones: z.array(zOwnMilestone),
 	plan: zMentoringPlanDocument,
+	publishedVersion: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	youAreContact: z.boolean(),
+});
+
+export const zHomePlan = z.object({
+	nextDueAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	nextMilestone: z.string().optional(),
+	plan: zOwnMentoringPlan,
+	state: zHomeReadsHomePlanState,
+	workspace: zHomeWorkspace,
+});
+
+export const zHomePlans = z.object({
+	plans: z.array(zHomePlan),
+	unavailable: z.array(zHomeWorkspace),
 });
 
 export const zSaveMentoringPlanDraftRequest = z.object({

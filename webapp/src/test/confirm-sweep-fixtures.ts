@@ -909,8 +909,8 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
 			HttpResponse.json(page(profileReviews)),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans`, () =>
-			HttpResponse.json([{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }]),
+		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans/${MENTORING_PLAN_ID}`, () =>
+			HttpResponse.json({ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
 			HttpResponse.json(PLAN_SUMMARIES),
@@ -955,6 +955,9 @@ export function workspaceHandlers() {
 			HttpResponse.json(Object.values(groupStandings)),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/practices/results", () =>
+			HttpResponse.json({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 }),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
 			HttpResponse.json([]),
 		),

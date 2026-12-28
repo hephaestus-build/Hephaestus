@@ -6,10 +6,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
@@ -41,6 +45,12 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     private RepositoryReadAccess access;
 
     @Autowired
+    private RecipientWork recipientWork;
+
+    @Autowired
+    private ItemIndexService index;
+
+    @Autowired
     private RepositorySyncTargets syncTargets;
 
     @Autowired
@@ -69,13 +79,27 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         connect(type);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
+        var item =
+                index.upsert(new ItemRegistration(id(workspace), ScmItemEvents.REPOSITORY, id(repository), null, null));
         assertThat(confirmed()).as("no listing yet").isEmpty();
+        assertThat(recipientWork
+                        .read(id(workspace), accountId(reader), List.of(item.itemId()))
+                        .readable())
+                .isEmpty();
 
         listed(workspace, repository, reader);
         assertThat(confirmed()).as("a listing that names the reader").containsExactly(repository.getId());
+        assertThat(recipientWork
+                        .read(id(workspace), accountId(reader), List.of(item.itemId()))
+                        .readable())
+                .containsExactly(item.itemId());
 
         listed(workspace, repository);
         assertThat(confirmed()).as("the next listing, without the reader").isEmpty();
+        assertThat(recipientWork
+                        .read(id(workspace), accountId(reader), List.of(item.itemId()))
+                        .readable())
+                .isEmpty();
     }
 
     /** An invited group's member is no collaborator and has no mirrored role, but GitLab lets them read the work. */

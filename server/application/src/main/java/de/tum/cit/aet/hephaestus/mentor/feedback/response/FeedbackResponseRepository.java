@@ -16,16 +16,28 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
 
     @Modifying
     @Query(value = """
-        INSERT INTO feedback_response (id, workspace_id, feedback_id, resolution, usefulness, comment, created_at)
-        VALUES (:id, :workspaceId, :feedbackId, :resolution, :usefulness, :comment, clock_timestamp())
+        INSERT INTO feedback_response
+            (id, workspace_id, feedback_id, resolution, usefulness, comment, created_at,
+             answer_id, answered_at, rated_at, rating_note)
+        VALUES (:id, :workspaceId, :feedbackId, :resolution, :usefulness, :comment, clock_timestamp(),
+                :answerId,
+                CASE WHEN :answerChanged THEN clock_timestamp() ELSE CAST(:answeredAt AS timestamptz) END,
+                CASE WHEN :ratingChanged THEN clock_timestamp() ELSE CAST(:ratedAt AS timestamptz) END,
+                :ratingNote)
         """, nativeQuery = true)
-    void append(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("resolution") @Nullable String resolution,
-            @Param("usefulness") @Nullable String usefulness,
-            @Param("comment") @Nullable String comment);
+    void appendActs(
+            UUID id,
+            long workspaceId,
+            UUID feedbackId,
+            @Nullable String resolution,
+            @Nullable String usefulness,
+            @Nullable String comment,
+            @Nullable UUID answerId,
+            @Nullable Instant answeredAt,
+            boolean answerChanged,
+            @Nullable Instant ratedAt,
+            boolean ratingChanged,
+            @Nullable String ratingNote);
 
     Optional<FeedbackResponse> findByIdAndWorkspaceId(UUID id, long workspaceId);
 

@@ -43,8 +43,8 @@ function DisagreementGuide() {
 			<CollapsibleContent>
 				<ul className="max-w-prose list-disc space-y-2 ps-4 text-muted-foreground">
 					<li>
-						Your feedback card closes. Taking back your disagreement reopens the card unless
-						something else closed it.
+						Disagreeing closes the card. If you undo your disagreement, the card reopens unless
+						another reason keeps it closed.
 					</li>
 					<li>
 						While you disagree, later reviews of this work omit that point from private feedback. If
@@ -96,7 +96,6 @@ export function ItemFeedbackPage({
 				/>
 				{answerable && (
 					<div className="max-w-prose space-y-1 text-sm">
-						<p>Only you see your answers and notes.</p>
 						<DisagreementGuide />
 					</div>
 				)}

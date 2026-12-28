@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -481,6 +482,110 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
+    void shouldGiveTheDatabaseTheAudienceAndKeepOneSeenVersionPerMember() {
+        var plan = ok(publish(ok(contact(ok(audience(create(PLAN), PlanAudience.NAMED_PEOPLE, ada)), bo))));
+        String audience = "SELECT in_audience FROM public.own_mentoring_plans(?, NULL) WHERE plan_id = ?";
+        assertThat(asOwner(ada, () -> jdbc.queryForList(audience, Boolean.class, workspace, plan.id())))
+                .containsExactly(true);
+        assertThat(asOwner(bo, () -> jdbc.queryForList(audience, Boolean.class, workspace, plan.id())))
+                .containsExactly(false);
+        assertThat(asOwner(cy, () -> jdbc.queryForList(audience, Boolean.class, workspace, plan.id())))
+                .isEmpty();
+        var both = ok(audience(plan, PlanAudience.NAMED_PEOPLE, ada, bo));
+        assertThat(asOwner(bo, () -> jdbc.queryForList(audience, Boolean.class, workspace, both.id())))
+                .containsExactly(true);
+
+        var before = own(ada).getFirst();
+        assertThat(before.homeNew()).isTrue();
+        ownPlans.markSeen(workspace, both.id(), before.publishedVersion(), ada);
+        assertThat(own(ada).getFirst().homeNew()).isFalse();
+        assertThat(own(bo).getFirst().homeNew()).isTrue();
+        var next = ok(publish(ok(save(both, OTHER))));
+        var changed = own(ada).getFirst();
+        assertThat(changed.homeNew()).isTrue();
+        ownPlans.markSeen(workspace, next.id(), changed.publishedVersion(), ada);
+        ownPlans.markSeen(workspace, next.id(), before.publishedVersion(), ada);
+        assertThat(own(ada).getFirst().homeNew()).isFalse();
+        workspaceMembershipService.leave(workspace, ada);
+        assertThat(asOwner(ada, () -> jdbc.queryForList(audience, Boolean.class, workspace, next.id())))
+                .isEmpty();
+
+        var receipts = personStore.contributors().getLast();
+        var scope = new PersonScope(ada, List.of(), List.of());
+        assertThat(asOwner(ada, () -> PersonDataBundles.records(receipts, receipts.select(scope), scope)))
+                .extracting(row -> row.path("version").asInt())
+                .containsExactly(changed.publishedVersion());
+        personData.eraseForAccount(ada);
+        assertThat(owner.queryForList(
+                        "SELECT account_id FROM mentoring_plan_seen WHERE account_id = ?", Long.class, ada))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldTakeBackOnlyTheSameCompletionAndKeepTheMembersMovedDate() {
+        var plan = published();
+        var moved = milestone(ada, plan, "merged", OwnMilestoneStatus.OPEN, 3);
+        var path = "/mentoring-plans/" + plan.id() + "/milestones/merged/done";
+        var first = homeMilestone(ask(HttpMethod.PUT, ada, path, null));
+        assertThat(first.status()).isEqualTo(OwnMilestoneStatus.DONE);
+        assertThat(first.date()).isEqualTo(moved.date());
+        assertThat(homeMilestone(ask(HttpMethod.PUT, ada, path, null))).isEqualTo(first);
+
+        assertThat(homeMilestone(ask(HttpMethod.DELETE, ada, path + "?doneAt=" + first.doneAt(), null)))
+                .isEqualTo(moved);
+        var next = homeMilestone(ask(HttpMethod.PUT, ada, path, null));
+        assertThat(next.doneAt()).isAfter(first.doneAt());
+        assertThat(homeMilestone(ask(HttpMethod.DELETE, ada, path + "?doneAt=" + first.doneAt(), null)))
+                .isEqualTo(next);
+        var leftOut = milestone(ada, plan, "merged", OwnMilestoneStatus.LEFT_OUT, 3);
+        assertThat(homeMilestone(ask(HttpMethod.PUT, ada, path, null))).isEqualTo(leftOut);
+    }
+
+    private static OwnMilestoneDTO homeMilestone(WebTestClient.ResponseSpec response) {
+        return body(response.expectStatus().isOk(), OwnMentoringPlanDTO.class).ownMilestones().stream()
+                .filter(row -> row.milestone().equals("merged"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void shouldReadOnlyPlansOfCurrentActiveTeamMembershipsFromHome() {
+        var first = published();
+        var other = workspace("other-home");
+        workspaceMembershipService.createMembership(other, admin, WorkspaceRole.ADMIN);
+        workspaceMembershipService.createMembership(other, ada, WorkspaceRole.MEMBER);
+        var draft = body(
+                ask(HttpMethod.POST, admin, other, "/admin/mentoring-plans", new CreateMentoringPlanRequestDTO(OTHER))
+                        .expectStatus()
+                        .isCreated(),
+                MentoringPlanDTO.class);
+        var second = ok(ask(
+                HttpMethod.PATCH,
+                admin,
+                other,
+                at(draft, "/status"),
+                new SetMentoringPlanStatusRequestDTO(draft.revision(), MentoringPlanStatus.PUBLISHED)));
+
+        assertThat(homePlans(ada)).containsExactlyInAnyOrder(first.id(), second.id());
+        workspaceMembershipService.leave(other.getId(), ada);
+        assertThat(homePlans(ada)).containsExactly(first.id());
+        workspaceMembershipService.createMembership(other, ada, WorkspaceRole.MEMBER);
+        assertThat(homePlans(ada)).containsExactlyInAnyOrder(first.id(), second.id());
+        workspaces.saveAndFlush(WorkspaceStatusFixture.withStatus(other, Workspace.WorkspaceStatus.SUSPENDED));
+        assertThat(homePlans(ada)).containsExactly(first.id());
+    }
+
+    private List<UUID> homePlans(long account) {
+        var response = client.get()
+                .uri("/user/home/plans")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange();
+        return body(response.expectStatus().isOk(), HomeReads.HomePlansDTO.class).plans().stream()
+                .map(row -> row.plan().id())
+                .toList();
+    }
+
+    @Test
     void shouldMoveThePersonsDateAlongWhenTheDateOfThePlanMoves() {
         var plan = published();
         assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.OPEN, 3).date())
@@ -550,6 +655,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEqualTo(OwnMilestoneStatus.DONE);
         assertThat(milestone(bo, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
                 .isEqualTo(OwnMilestoneStatus.DONE);
+        ask(HttpMethod.PUT, bo, "/mentoring-plans/" + plan.id() + "/milestones/merged/done", null)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
 
         ok(status(plan, MentoringPlanStatus.WITHDRAWN));
         assertThat(problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.OPEN, 0), 404))
@@ -616,7 +725,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                                 course.getWorkspaceSlug(), here.id(), "merged", 3, false, done.doneAt()),
                         new MentoringPlanExportAdapter.Milestone(
                                 other.getWorkspaceSlug(), there, "release", 0, true, null));
-        var store = personStore.contributors().getLast();
+        var store = personStore.contributors().stream()
+                .filter(contributor -> contributor.store().equals("mentoring_plan_person_milestone"))
+                .findFirst()
+                .orElseThrow();
         var scope = new PersonScope(ada, List.of(), List.of());
         assertThat(asOwner(ada, () -> PersonDataBundles.records(store, store.select(scope), scope)))
                 .extracting(row -> row.path("milestone").asString())

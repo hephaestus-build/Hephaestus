@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatal
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
-import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
@@ -102,6 +102,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Autowired
     FeedbackResponseService answers;
+
+    @Autowired
+    FeedbackResponseRepository feedbackResponses;
 
     @Autowired
     FeedbackReadService staff;
@@ -630,14 +633,21 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     private void disagree(UUID card, boolean removeComment) {
-        asDeveloper(() -> answers.replaceResponse(
-                WorkspaceContext.fromWorkspace(workspace, null, null),
-                card,
-                new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, removeComment)));
+        asDeveloper(() -> {
+            var scope = WorkspaceContext.fromWorkspace(workspace, null, null);
+            answers.answer(scope, card, FeedbackResolution.DISAGREE, null);
+            if (removeComment) answers.removeComment(scope, card);
+        });
     }
 
     private void undo(UUID card) {
-        asDeveloper(() -> answers.deleteResponse(WorkspaceContext.fromWorkspace(workspace, null, null), card));
+        asDeveloper(() -> {
+            var answer = feedbackResponses.findCurrent(workspace.getId(), card).orElseThrow();
+            answers.undo(
+                    WorkspaceContext.fromWorkspace(workspace, null, null),
+                    card,
+                    Objects.requireNonNull(answer.getAnswerId()));
+        });
     }
 
     private void asDeveloper(Runnable answer) {

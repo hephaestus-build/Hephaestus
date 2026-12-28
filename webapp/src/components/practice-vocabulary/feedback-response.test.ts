@@ -26,18 +26,20 @@ describe("isEmptyFeedbackResponse", () => {
 });
 
 describe("responseRequestOf", () => {
-	it("writes a recorded response again with both dimensions and the comment", () => {
+	it("keeps separate notes for the answer and rating", () => {
 		expect(
 			responseRequestOf({
 				usefulness: "HELPFUL",
 				resolution: "DISAGREE",
 				comment: "The rename was its own pull request.",
+				ratingNote: "The example helped.",
 				createdAt: new Date("2026-09-09T14:10:00Z"),
 			}),
 		).toStrictEqual({
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
 			comment: "The rename was its own pull request.",
+			ratingNote: "The example helped.",
 		});
 	});
 

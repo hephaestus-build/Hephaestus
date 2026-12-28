@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
@@ -10,6 +10,18 @@ const meta = preview.meta({
 	args: {
 		counts: { DEVELOPING: 12, MIXED: 14, STRENGTH: 18, NOT_OBSERVED: 10 },
 		"aria-label": "Practices by standing",
+	},
+});
+
+export const Filterable = meta.story({
+	args: { filter: { selected: "MIXED", onSelect: fn() } },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("button", { name: /Mixed/u })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: /No standing yet/u }));
+		await expect(args.filter?.onSelect).toHaveBeenCalledWith("NOT_OBSERVED");
 	},
 });
 

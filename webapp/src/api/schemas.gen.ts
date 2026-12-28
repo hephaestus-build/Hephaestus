@@ -4557,6 +4557,24 @@ export const CursorPageDTOGitLabProjectSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOHomeFeedbackSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeFeedback",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOMyReviewSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -5294,6 +5312,21 @@ export const FeedbackAfterReviewSchema = {
 	required: ["work"],
 } as const;
 
+export const FeedbackAnswerRequestSchema = {
+	type: "object",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 2000,
+			minLength: 0,
+		},
+		resolution: {
+			$ref: "#/components/schemas/FeedbackResolution",
+		},
+	},
+	required: ["resolution"],
+} as const;
+
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
@@ -5452,7 +5485,7 @@ export const FeedbackCheckStageSchema = {
 
 export const FeedbackClosedBySchema = {
 	type: "string",
-	enum: ["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"],
+	enum: ["WORK", "WORK_FINISHED", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"],
 } as const;
 
 export const FeedbackCopySchema = {
@@ -5953,6 +5986,21 @@ export const FeedbackOfResultsStateSchema = {
 	],
 } as const;
 
+export const FeedbackRatingRequestSchema = {
+	type: "object",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 2000,
+			minLength: 0,
+		},
+		usefulness: {
+			$ref: "#/components/schemas/FeedbackUsefulness",
+		},
+	},
+	required: ["usefulness"],
+} as const;
+
 export const FeedbackReceiptSchema = {
 	type: "object",
 	properties: {
@@ -6010,6 +6058,14 @@ export const FeedbackResolutionSchema = {
 export const FeedbackResponseSchema = {
 	type: "object",
 	properties: {
+		answerId: {
+			type: "string",
+			format: "uuid",
+		},
+		answeredAt: {
+			type: "string",
+			format: "date-time",
+		},
 		comment: {
 			type: "string",
 		},
@@ -6017,37 +6073,18 @@ export const FeedbackResponseSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		resolution: {
-			$ref: "#/components/schemas/FeedbackResolution",
-		},
-		usefulness: {
-			$ref: "#/components/schemas/FeedbackUsefulness",
-		},
-	},
-} as const;
-
-export const FeedbackResponseRequestSchema = {
-	type: "object",
-	description: "The complete response to delivered feedback",
-	properties: {
-		comment: {
+		ratedAt: {
 			type: "string",
-			description: "Optional note. Only the recipient reads it, a disagreement's included.",
-			maxLength: 2000,
-			minLength: 0,
+			format: "date-time",
 		},
-		removeComment: {
-			type: "boolean",
-			description:
-				"With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.",
+		ratingNote: {
+			type: "string",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
-			description: "What the recipient decided to do with the feedback",
 		},
 		usefulness: {
 			$ref: "#/components/schemas/FeedbackUsefulness",
-			description: "How useful the feedback was",
 		},
 	},
 } as const;
@@ -6845,6 +6882,246 @@ export const HoldRestoreSendsRequestSchema = {
 		},
 	},
 	required: ["heldSince"],
+} as const;
+
+export const HomeActivitySchema = {
+	type: "object",
+	properties: {
+		hasNew: {
+			type: "boolean",
+		},
+		unavailable: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeWorkspace",
+			},
+		},
+	},
+	required: ["hasNew", "unavailable"],
+} as const;
+
+export const HomeFeedbackSchema = {
+	type: "object",
+	properties: {
+		feedback: {
+			$ref: "#/components/schemas/HomeFeedbackPreview",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HomeWorkspace",
+		},
+	},
+	required: ["feedback", "workspace"],
+} as const;
+
+export const HomeFeedbackListSchema = {
+	type: "object",
+	properties: {
+		page: {
+			$ref: "#/components/schemas/CursorPageDTOHomeFeedback",
+		},
+		scopes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeFeedbackScope",
+			},
+		},
+		unavailable: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeWorkspace",
+			},
+		},
+	},
+	required: ["page", "scopes", "unavailable"],
+} as const;
+
+export const HomeFeedbackPatternSchema = {
+	type: "object",
+	properties: {
+		cleanCount: {
+			type: "integer",
+			format: "int32",
+		},
+		cleanNeeded: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["cleanCount", "cleanNeeded"],
+} as const;
+
+export const HomeFeedbackPracticeSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "slug"],
+} as const;
+
+export const HomeFeedbackPreviewSchema = {
+	type: "object",
+	properties: {
+		closedState: {
+			$ref: "#/components/schemas/PracticePageFeedbackServiceHomeFeedbackClosedState",
+		},
+		headline: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		isNew: {
+			type: "boolean",
+		},
+		open: {
+			type: "boolean",
+		},
+		pattern: {
+			$ref: "#/components/schemas/HomeFeedbackPattern",
+		},
+		practice: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		preparedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		workItemId: {
+			type: "string",
+		},
+	},
+	required: ["headline", "id", "isNew", "open", "practice", "practiceSlug", "preparedAt"],
+} as const;
+
+export const HomeFeedbackScopeSchema = {
+	type: "object",
+	properties: {
+		summary: {
+			$ref: "#/components/schemas/HomeFeedbackSummary",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HomeWorkspace",
+		},
+	},
+	required: ["summary", "workspace"],
+} as const;
+
+export const HomeFeedbackSearchDestinationSchema = {
+	type: "string",
+	enum: ["ON_WORK", "PRACTICE_PAGE"],
+} as const;
+
+export const HomeFeedbackSearchResponseSchema = {
+	type: "string",
+	enum: ["UNANSWERED", "ADDRESSED", "NOT_APPLICABLE", "DISAGREE", "HELPFUL", "UNHELPFUL"],
+} as const;
+
+export const HomeFeedbackSearchViewSchema = {
+	type: "string",
+	enum: ["OPEN", "CLOSED", "ALL"],
+} as const;
+
+export const HomeFeedbackSummarySchema = {
+	type: "object",
+	properties: {
+		closed: {
+			type: "integer",
+			format: "int32",
+		},
+		open: {
+			type: "integer",
+			format: "int32",
+		},
+		practices: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeFeedbackPractice",
+			},
+		},
+		selected: {
+			$ref: "#/components/schemas/HomeFeedbackPreview",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+		work: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ItemRef",
+			},
+		},
+	},
+	required: ["closed", "open", "practices", "total", "work"],
+} as const;
+
+export const HomePlanSchema = {
+	type: "object",
+	properties: {
+		nextDueAt: {
+			type: "string",
+			format: "date-time",
+		},
+		nextMilestone: {
+			type: "string",
+		},
+		plan: {
+			$ref: "#/components/schemas/OwnMentoringPlan",
+		},
+		state: {
+			$ref: "#/components/schemas/HomeReadsHomePlanState",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HomeWorkspace",
+		},
+	},
+	required: ["plan", "state", "workspace"],
+} as const;
+
+export const HomePlansSchema = {
+	type: "object",
+	properties: {
+		plans: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomePlan",
+			},
+		},
+		unavailable: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeWorkspace",
+			},
+		},
+	},
+	required: ["plans", "unavailable"],
+} as const;
+
+export const HomeReadsHomePlanStateSchema = {
+	type: "string",
+	enum: ["RUNNING", "FINISHED", "PAST"],
+} as const;
+
+export const HomeWorkspaceSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "slug"],
 } as const;
 
 export const HostBoardCitationSchema = {
@@ -10932,9 +11209,15 @@ export const OwnMentoringPlanSchema = {
 			type: "string",
 			description: "The person whom you can ask about the plan",
 		},
+		homeNew: {
+			type: "boolean",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
+		},
+		inAudience: {
+			type: "boolean",
 		},
 		ownMilestones: {
 			type: "array",
@@ -10947,12 +11230,24 @@ export const OwnMentoringPlanSchema = {
 		plan: {
 			$ref: "#/components/schemas/MentoringPlanDocument",
 		},
+		publishedVersion: {
+			type: "integer",
+			format: "int32",
+		},
 		youAreContact: {
 			type: "boolean",
 			description: "True when you are that person",
 		},
 	},
-	required: ["id", "ownMilestones", "plan", "youAreContact"],
+	required: [
+		"homeNew",
+		"id",
+		"inAudience",
+		"ownMilestones",
+		"plan",
+		"publishedVersion",
+		"youAreContact",
+	],
 } as const;
 
 export const OwnMilestoneSchema = {
@@ -12751,6 +13046,11 @@ export const PracticePageFeedbackSchema = {
 		"whyItMatters",
 		"withdrawn",
 	],
+} as const;
+
+export const PracticePageFeedbackServiceHomeFeedbackClosedStateSchema = {
+	type: "string",
+	enum: ["RESOLVED", "MARKED", "CLOSED", "WORK_FINISHED", "REMOVED", "WITHDRAWN", "COPY_ONLY"],
 } as const;
 
 export const PracticeProfileOverviewSchema = {
@@ -22213,6 +22513,22 @@ export const SearchWarrantSchema = {
 			type: "string",
 		},
 	},
+} as const;
+
+export const SeenFeedbackRequestSchema = {
+	type: "object",
+	properties: {
+		ids: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+			maxItems: 25,
+			minItems: 1,
+		},
+	},
+	required: ["ids"],
 } as const;
 
 export const SessionClientSchema = {

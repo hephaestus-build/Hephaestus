@@ -54,7 +54,7 @@ export function CopyOnTheWork({ state, copyOnly = false }: CopyOnTheWorkProps) {
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the copy on the work"
+					title="Couldn’t load the copy on the work"
 					onRetry={state.onRetry}
 					pending={state.pending}
 				/>
@@ -131,12 +131,14 @@ function CopyBody({ copy, copyOnly }: { copy: CopyOnTheWorkData; copyOnly: boole
 			);
 		}
 		case "WITHDRAWN": {
-			const taken = `Taken off ${at(copy.withdrawnAt)}.`;
+			const taken = `Removed ${at(copy.withdrawnAt)}.`;
 			return (
 				<>
 					<Lead
 						text={withdrawnText(copy.withdrawnBy)}
-						detail={copyOnly ? taken : `${taken} Your practice page keeps this feedback.`}
+						detail={
+							copyOnly ? taken : `${taken} You can still read this feedback on your practice page.`
+						}
 					/>
 					{!copyOnly && <Words words={copy.words} />}
 				</>
@@ -150,7 +152,7 @@ function CopyBody({ copy, copyOnly }: { copy: CopyOnTheWorkData; copyOnly: boole
 				<>
 					<Lead
 						text={COPY_STATE_TEXT.DEADLINE_PASSED}
-						detail="It was ready, and its words are kept."
+						detail="Hephaestus saved the prepared text."
 					/>
 					<Words words={copy.words} />
 				</>

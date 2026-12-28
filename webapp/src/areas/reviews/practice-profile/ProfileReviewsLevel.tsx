@@ -169,7 +169,7 @@ export function ProfileReviewsLevel({
 			body = (
 				<QueryErrorAlert
 					error={feed.error}
-					title="We could not load reviews of your work"
+					title="Couldn’t load reviews of your work"
 					pending={feed.pending}
 					onRetry={feed.onRetry}
 				/>

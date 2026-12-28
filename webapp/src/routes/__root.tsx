@@ -1,4 +1,6 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { rememberStartPage } from "@/areas/mentor/home/start-page";
+
 import {
 	CatchBoundary,
 	createRootRouteWithContext,
@@ -25,7 +27,10 @@ import {
 	useState,
 } from "react";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getMemberOnboardingOptions,
+	getMyHomeActivityOptions,
+} from "@/api/@tanstack/react-query.gen";
 import { getWorkspaceOverviewAttentionOptions } from "@/api/@tanstack/react-query/getWorkspaceOverviewAttention.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
@@ -325,7 +330,7 @@ function useGetStartedOffer(pathname: string): {
 } {
 	const { isAuthenticated, isLoading } = useAuth();
 	const { workspaceSlug } = useActiveWorkspaceSlug();
-	const { role } = useWorkspaceAccess();
+	const { role, isAdmin } = useWorkspaceAccess();
 	const narrow = useIsMobile();
 	const available =
 		!isLoading &&
@@ -344,6 +349,7 @@ function useGetStartedOffer(pathname: string): {
 		mount:
 			// Not on the pages that Get started itself leads to: its own page and the example.
 			available &&
+			isAdmin &&
 			onboarding.data?.getStartedHidden === false &&
 			pathname !== `/w/${workspaceSlug}/onboarding` &&
 			pathname !== `/w/${workspaceSlug}/example`
@@ -787,8 +793,14 @@ function sidebarContextOf(pathname: string): SidebarContext {
 }
 
 function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
-	const { pathname } = useLocation();
-	const { isAuthenticated, username, isAppAdmin } = useAuth();
+	const { pathname, searchStr } = useLocation();
+	const { isAuthenticated, username, isAppAdmin, getUserId } = useAuth();
+	const account = getUserId();
+	useEffect(() => {
+		if (account !== undefined) {
+			rememberStartPage(account, pathname, searchStr);
+		}
+	}, [account, pathname, searchStr]);
 	const waitingReports = useWaitingProductFeedback(isAppAdmin);
 	const navigate = useNavigate();
 	const switchWorkspace = useWorkspaceSwitcher();
@@ -807,6 +819,14 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			workspaceAccess.isAdmin &&
 			(administrationWorkspace ?? chromeWorkspace)?.status === "ACTIVE",
 		refetchInterval: BACKGROUND_POLL_MS,
+	});
+	const homeActivity = useQuery({
+		...getMyHomeActivityOptions(),
+		enabled:
+			isAuthenticated &&
+			sidebarContext === "main" &&
+			workspaces.some(({ status }) => status === "ACTIVE"),
+		staleTime: 30_000,
 	});
 	const showConversation = useConversationInNavigation();
 	const conversationUnread = useConversationUnread(usePageConversation());
@@ -840,6 +860,8 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			waitingReports={waitingReports}
 			showConversation={showConversation}
 			conversationUnread={conversationUnread}
+			homeUnread={homeActivity.isSuccess && homeActivity.data.hasNew}
+			showWorkspaceEmptyState={pathname !== "/home"}
 			context={sidebarContext}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}

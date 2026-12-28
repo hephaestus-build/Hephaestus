@@ -832,9 +832,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .tag("resolution", "other")
                 .counter()
                 .count();
-        responseWriter.respond(ws, draft.id(), developerId, FeedbackResolution.DISAGREE, null, null);
-        responseWriter.respond(ws, draft.id(), developerId, FeedbackResolution.DISAGREE, null, "More context.");
-        responseWriter.respond(ws, draft.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
+        responseWriter.answer(ws, draft.id(), developerId, FeedbackResolution.DISAGREE, null);
+        responseWriter.answer(ws, draft.id(), developerId, FeedbackResolution.DISAGREE, "More context.");
+        responseWriter.answer(ws, draft.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null);
         assertThat(prometheus
                         .get("practice.feedback.response")
                         .tag("resolution", "other")
@@ -897,7 +897,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var cutoff = Instant.now().plusSeconds(120);
         var before = cardStaffRead(card, new PageAnswerWindow(all), all, all, answered, problem, firstRead);
 
-        responseWriter.respond(ws, note.id(), developerId, FeedbackResolution.DISAGREE, null, null);
+        responseWriter.answer(ws, note.id(), developerId, FeedbackResolution.DISAGREE, null);
         var excluded = answeredProblems.answered(ws, developerId, List.of(problem), cutoff, reviewId);
         assertThat(excluded).containsExactly(problem);
         var excludedResults = excluded.stream().map(ignored -> answered.getId()).collect(Collectors.toSet());
@@ -923,7 +923,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var card = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
         store.prepareAll(ws, newest.getReviewId(), List.of(card), new PageAnswerWindow(shown));
         assertThat(ownCardIds()).contains(card.id());
-        var closed = responseWriter.respond(ws, card.id(), developerId, FeedbackResolution.ADDRESSED, null, null);
+        var closed = responseWriter.answer(ws, card.id(), developerId, FeedbackResolution.ADDRESSED, null);
         var window = new OverviewWindow(
                 now.minusSeconds(20), Objects.requireNonNull(closed.createdAt()).plusSeconds(1));
         var changes = profileChanges.changes(ws, developerId, window).stream()
@@ -955,14 +955,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 Objects.requireNonNull(page.countOpen(ws, Set.of(developerId)).get(developerId));
         var before = whatTheAnswerMustNotChange(result, card.id());
 
-        var answer = responseWriter.respond(ws, card.id(), developerId, FeedbackResolution.DISAGREE, null, null);
+        var answer = responseWriter.answer(ws, card.id(), developerId, FeedbackResolution.DISAGREE, null);
 
         assertThat(cardOf(card.id()).closedBy()).isEqualTo(FeedbackClosedBy.DISAGREED);
         assertThat(cardOf(card.id()).closedAt()).isEqualTo(answer.createdAt());
         assertThat(page.countOpen(ws, Set.of(developerId))).containsEntry(developerId, open - 1);
         assertThat(whatTheAnswerMustNotChange(result, card.id())).isEqualTo(before);
 
-        responseWriter.deleteResponse(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), card.id());
+        responseWriter.undo(
+                WorkspaceContext.fromWorkspace(workspace, Set.of(), null),
+                card.id(),
+                Objects.requireNonNull(answer.answerId()));
 
         assertThat(cardOf(card.id()).closedBy()).isNull();
         assertThat(cardOf(card.id()).closedAt()).isNull();
@@ -1567,7 +1570,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         configureCardReads(cutoff, all);
         var first = readReplacement(oldCard, next, new PageAnswerWindow(all), beforeAnswer, false);
         var originalAnswer =
-                responseWriter.respond(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
+                responseWriter.answer(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null);
         var previous = previousCard
                 .find(ws, developerId, practice.getId(), practice.getStoppedAt(), cutoff, cutoff)
                 .orElseThrow();
@@ -1582,13 +1585,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var answeredAt = Objects.requireNonNull(originalAnswer.createdAt());
         configureCardReads(answeredAt.plus(1, ChronoUnit.MICROS), all);
         store.prepareAll(ws, next.reviewId(), List.of(next), new PageAnswerWindow(delivered));
-        var edited = responseWriter.respond(
-                ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, "More context.");
-        assertThat(edited.createdAt()).isAfter(current(next.id()).getCreatedAt());
-        assertRetainedClosure(oldCard.id(), answeredAt, edited);
-        var cleared =
-                responseWriter.deleteResponse(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), oldCard.id());
-        assertRetainedClosure(oldCard.id(), answeredAt, cleared);
+        assertThatThrownBy(() -> responseWriter.answer(
+                        ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, "More context."))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("This feedback is closed.");
+        assertThatThrownBy(() -> responseWriter.undo(
+                        WorkspaceContext.fromWorkspace(workspace, Set.of(), null),
+                        oldCard.id(),
+                        Objects.requireNonNull(originalAnswer.answerId())))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("This feedback is closed.");
+        assertRetainedClosure(oldCard.id(), answeredAt, originalAnswer);
     }
 
     private void assertRetainedClosure(UUID cardId, Instant answeredAt, FeedbackResponseDTO currentResponse) {

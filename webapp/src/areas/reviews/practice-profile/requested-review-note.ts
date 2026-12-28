@@ -1,6 +1,6 @@
 import type { PracticeStanding, ResultList, TrendSupport } from "@/api/types.gen";
 
-const NOTE = "A requested review is evidence only and does not change your standing.";
+const NOTE = "Requested reviews provide evidence but don’t change your standing.";
 
 // Requested reviews are evidence only; their clean result cannot replace a live standing.
 export function requestedReviewNote(

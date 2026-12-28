@@ -67,7 +67,11 @@ export const Default = meta.story({
 				.getAllByRole("listitem")
 				.map((item) => item.textContent),
 		);
-		await expect(breakdowns[0]).toStrictEqual(["2Needs attention", "1Mixed", "2Going well"]);
+		await expect(breakdowns[0]).toStrictEqual([
+			"2Needs attention",
+			"1Mixed feedback",
+			"2Going well",
+		]);
 		// A group with no event shows its name and nothing beneath it.
 		await expect(canvas.queryByText("Nothing new since the latest review.")).toBeNull();
 		await expect(canvas.getByText("Acting on review feedback").closest("td")?.textContent).toBe(
@@ -256,7 +260,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async ({ args: { state }, canvas }) => {
-		await expect(canvas.getByText("We could not load your practice groups")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load your practice groups")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},

@@ -1,5 +1,13 @@
-import type { FeedbackResponse, FeedbackResponseRequest } from "@/api/types.gen";
+import type { FeedbackResolution, FeedbackResponse, FeedbackUsefulness } from "@/api/types.gen";
 import { hasText } from "@/lib/text";
+
+export interface FeedbackResponseRequest {
+	resolution?: FeedbackResolution;
+	usefulness?: FeedbackUsefulness;
+	comment?: string;
+	ratingNote?: string;
+	removeComment?: boolean;
+}
 
 /**
  * The reader's response to each piece of their feedback, as a route wires it: one object handed
@@ -8,18 +16,15 @@ import { hasText } from "@/lib/text";
  */
 export interface FeedbackResponseControls {
 	/**
-	 * Applies `change` over the response that stands — the one being written, else `recorded` — and
-	 * writes the complete result, so a new resolution keeps the usefulness and a new usefulness
-	 * keeps the resolution. A key present with no value removes that dimension. A response with nothing
-	 * left in it is cleared. Settles with whether the response was saved, so that a surface keeps what
-	 * the reader typed until it was.
+	 * Applies `change` over the pending or recorded response. A key present with no value takes back
+	 * that part of the response. The result tells the form whether to keep what the reader typed.
 	 */
 	write: (
 		feedbackId: string,
 		recorded: FeedbackResponse | undefined,
 		change: FeedbackResponseRequest,
 	) => Promise<boolean>;
-	clear: (feedbackId: string) => void;
+	clear: (feedbackId: string, recorded: FeedbackResponse | undefined) => void;
 	responseOf: (
 		feedbackId: string,
 		recorded: FeedbackResponse | undefined,
@@ -36,7 +41,8 @@ export function isEmptyFeedbackResponse(response: FeedbackResponseRequest): bool
 	return (
 		response.usefulness === undefined &&
 		response.resolution === undefined &&
-		!hasText(response.comment?.trim())
+		!hasText(response.comment?.trim()) &&
+		!hasText(response.ratingNote?.trim())
 	);
 }
 
@@ -45,5 +51,6 @@ export function responseRequestOf(response: FeedbackResponse | undefined): Feedb
 		usefulness: response?.usefulness ?? undefined,
 		resolution: response?.resolution ?? undefined,
 		comment: response?.comment ?? undefined,
+		ratingNote: response?.ratingNote ?? undefined,
 	};
 }

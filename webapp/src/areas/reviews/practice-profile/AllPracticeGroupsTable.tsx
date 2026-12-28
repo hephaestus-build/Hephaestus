@@ -178,7 +178,7 @@ const PRACTICE_GROUP_INFO = (
 		lead="A practice group is a named set of related practices."
 		className="font-normal @max-[38rem]:hidden"
 	>
-		<p>Its row sums up your standing on them.</p>
+		<p>Each row summarizes your standing across the practices in that group.</p>
 	</InfoTip>
 );
 
@@ -209,7 +209,7 @@ export function AllPracticeGroupsTable({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load your practice groups"
+				title="Couldn’t load your practice groups"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>

@@ -137,10 +137,15 @@ function entriesIn(commands: Command[], groups: readonly Command["group"][]): st
 		.map(({ label }) => ENTRY_OF[label] ?? label.split(": ")[0] ?? label);
 }
 
-/** The account's pages in Search. Your AI choice opens from Your settings and the conversation instead. */
+/** Home is above the workspace switcher. The goal and plans open from Home. */
 function accountEntries(commands: Command[], isAppAdmin: boolean): string[] {
 	return [
-		...entriesIn(commands, ["Your account"]).filter((name) => name !== "Your AI choice"),
+		...entriesIn(
+			commands.filter(
+				({ id }) => !["home", "ai-choice", "personal-goal", "your-mentoring-plans"].includes(id),
+			),
+			["Your account"],
+		),
 		...(isAppAdmin ? ["Instance administration"] : []),
 	];
 }
@@ -156,7 +161,13 @@ describe("the palette, the sidebar and the account menu", () => {
 				returnTo: initialPath,
 			});
 			expect(new Set(await sidebarEntries("main", role, practicesEnabled))).toStrictEqual(
-				new Set(entriesIn(commands, SIDEBAR_GROUPS)),
+				new Set([
+					...entriesIn(commands, SIDEBAR_GROUPS),
+					...entriesIn(
+						commands.filter(({ id }) => id === "home"),
+						["Your account"],
+					),
+				]),
 			);
 			for (const context of contexts.filter((each) => each === "admin")) {
 				expect(new Set(await sidebarEntries(context, role, practicesEnabled))).toStrictEqual(
@@ -178,6 +189,8 @@ const OPENED_ELSEWHERE = new Set([
 	"/pair",
 	"/verify-passkey",
 	"/w/$workspaceSlug/feedback/$itemId",
+	// An individual plan opens from Home or All plans.
+	"/w/$workspaceSlug/plans/$planId",
 	// The workspace switcher.
 	"/workspaces/new",
 	"/workspaces/new/github",

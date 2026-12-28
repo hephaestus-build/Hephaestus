@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
@@ -155,6 +155,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -1245,11 +1246,25 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         more.run();
         long few = cost.get();
+        var snapshot = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Supplier<Long> snapshotCost = () -> {
+            var measured = reads.measure(() -> Objects.requireNonNull(
+                    snapshot.execute(status -> sourceAccess.prepareChecks(refs, purpose, audience).values().stream()
+                            .map(BooleanSupplier::getAsBoolean)
+                            .toList())));
+            assertThat(measured.value()).hasSize(refs.size()).contains(true, false);
+            return measured.cost().statements();
+        };
+        long fewInSnapshot = snapshotCost.get();
         more.run();
         more.run();
 
         // Each additional item reads its work row and checks the current monitor and connection.
         assertThat(cost.get()).isEqualTo(few + 18);
+        assertThat(snapshotCost.get()).isEqualTo(fewInSnapshot);
 
         var later = refs.get(1);
         var transferred = reads.measure(() -> {
@@ -1391,14 +1406,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var withdrawn = new AtomicBoolean();
         doAnswer(call -> {
                     var work = call.callRealMethod();
-                    // Whichever work the read checks first, the other is checked after the withdrawal commits.
+                    // Finish the withdrawal while this snapshot is still checking the works.
                     if (withdrawn.compareAndSet(false, true))
                         CompletableFuture.runAsync(() -> monitors.deleteById(monitorId))
                                 .join();
                     return work;
                 })
                 .when(itemAccess)
-                .work(eq(ScmItemEvents.ISSUE), longThat(id -> id == first || id == next));
+                .workIdentities(eq(ScmItemEvents.ISSUE), argThat(ids -> ids.containsAll(List.of(first, next))));
         String slug = scenario.practice().getSlug();
         var developer = Jwt.withTokenValue("one-snapshot")
                 .header("alg", "none")

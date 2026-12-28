@@ -86,6 +86,8 @@ export interface PracticeDetailLevelProps {
 	 * alike. Without it the level shows every card and offers no timeframe.
 	 */
 	timeframe?: PracticeTimeframe;
+	feedbackContent?: ReactNode;
+	feedbackCount?: number;
 	/** The developer's practice feedback; the level shows the cards written about this practice. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
 	/**
@@ -158,6 +160,8 @@ export function PracticeDetailLevel({
 	onTabChange,
 	observations,
 	timeframe,
+	feedbackContent,
+	feedbackCount,
 	feedbackCards = NO_CARDS,
 	ratingProps,
 	renderCopy,
@@ -170,12 +174,14 @@ export function PracticeDetailLevel({
 		timeframe?.since,
 		keptCard,
 	);
-	const feedbackCount = (feedback.open ? 1 : 0) + feedback.resolved.length;
 	// Each tab counts what it shows, its filters and the timeframe applied, so the number beside a
 	// tab's name is the one count. Feedback arrives whole; the Observations tab brings its own count.
 	const counts: Partial<Record<PracticeTab, number>> = {
 		results: observations.count,
-		feedback: feedbackCount,
+		feedback:
+			feedbackContent === undefined
+				? (feedback.open ? 1 : 0) + feedback.resolved.length
+				: feedbackCount,
 	};
 	// The Guide tab holds the introduction, its picture and any guide, so the feedback and the
 	// observations each lead their own tab. A practice with none of them has no Guide tab, and a link
@@ -206,8 +212,8 @@ export function PracticeDetailLevel({
 				{...state}
 				title={
 					practice
-						? `We could not load your standing for ${practice.name}`
-						: "We could not load this practice"
+						? `Couldn’t load your practice standing for ${practice.name}`
+						: "Couldn’t load this practice"
 				}
 			/>
 		);
@@ -240,16 +246,18 @@ export function PracticeDetailLevel({
 					)}
 				</LineTabsRail>
 				<TabsContent value="feedback">
-					<PracticeFeedbackSection
-						feedback={feedback}
-						onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
-						ratingProps={ratingProps}
-						renderCopy={renderCopy}
-						onOpenObservation={onOpenObservation}
-						onOpenGroup={onOpenGroup}
-						markedFeedbackId={markedFeedbackId}
-						onFeedbackArrivalShown={onFeedbackArrivalShown}
-					/>
+					{feedbackContent ?? (
+						<PracticeFeedbackSection
+							feedback={feedback}
+							onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
+							ratingProps={ratingProps}
+							renderCopy={renderCopy}
+							onOpenObservation={onOpenObservation}
+							onOpenGroup={onOpenGroup}
+							markedFeedbackId={markedFeedbackId}
+							onFeedbackArrivalShown={onFeedbackArrivalShown}
+						/>
+					)}
 				</TabsContent>
 				<TabsContent value="results">{observations.content}</TabsContent>
 				{hasGuide && <TabsContent value="guide">{guide}</TabsContent>}
@@ -435,15 +443,15 @@ type TimeframedFeedback = ReturnType<typeof feedbackCardsOf> & { hiddenByTime: b
  * The Feedback tab with no card to show: "No feedback yet", or, where the timeframe hid every card,
  * that none falls in it, with a way back to all time.
  */
-function NoFeedbackShown({ onShowAllTime }: { onShowAllTime?: () => void }) {
+export function NoFeedbackShown({ onShowAllTime }: { onShowAllTime?: () => void }) {
 	return (
 		<EmptyState
 			variant="plain"
 			icon={<MessageSquareTextIcon />}
-			title={onShowAllTime ? "No feedback in this timeframe" : "No feedback yet"}
+			title={onShowAllTime ? "No feedback in this period" : "No feedback yet"}
 			description={
 				onShowAllTime
-					? "Choose a longer timeframe to see earlier feedback."
+					? "Choose a longer period to see earlier feedback."
 					: `${CARD_GUIDANCE} Open an observation to find links to comments.`
 			}
 			action={

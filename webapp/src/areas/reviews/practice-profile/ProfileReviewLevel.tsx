@@ -94,7 +94,7 @@ export function ProfileReviewLevel({
 		body = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load this review"
+				title="Couldn’t load this review"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -117,7 +117,7 @@ export function ProfileReviewLevel({
 					<Alert role="note">
 						<AlertTitle>Kept from the last review</AlertTitle>
 						<AlertDescription>
-							Hephaestus kept these observations because the sources these practices use have not
+							Hephaestus reused these observations because the sources for these practices haven’t
 							changed.
 						</AlertDescription>
 					</Alert>

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -125,7 +127,9 @@ class PracticePageWordsTest {
                 practices,
                 mock(FeedbackPractices.class),
                 mock(ResultVisibilityPolicy.class),
-                mock(FeedbackViews.class));
+                mock(FeedbackViews.class),
+                mock(Removals.class),
+                mock(RecipientWork.class));
     }
 
     private static ResultFacts result(int versionId) {

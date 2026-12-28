@@ -3,11 +3,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 import { REMOVE_COMMENTS_CONFIRMATION } from "./comment-removal";
 
-/** The limit on FeedbackResponseRequest.comment. */
+/** The server accepts up to this many characters in a feedback note. */
 const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
 
 export interface FeedbackResponseFormProps {
@@ -15,6 +15,7 @@ export interface FeedbackResponseFormProps {
 	label: string;
 	placeholder: string;
 	submitLabel: string;
+	initialComment?: string;
 	/** A rating can still be saving when its note opens. */
 	disabled?: boolean;
 	pending?: boolean;
@@ -24,19 +25,20 @@ export interface FeedbackResponseFormProps {
 	onCancel?: () => void;
 }
 
-/** Save a private note or a response. Cancel discards the draft and keeps the previous response. */
+/** Save a note or a response. Cancel discards the draft and keeps the previous response. */
 export function FeedbackResponseForm({
 	name,
 	label,
 	placeholder,
 	submitLabel,
+	initialComment = "",
 	pending = false,
 	disabled = false,
 	removal,
 	onSave,
 	onCancel,
 }: FeedbackResponseFormProps) {
-	const [comment, setComment] = useState("");
+	const [comment, setComment] = useState(initialComment);
 	const [removeComment, setRemoveComment] = useState(false);
 	const locked = disabled || pending;
 	const removing = removal !== undefined && removeComment;
@@ -54,14 +56,16 @@ export function FeedbackResponseForm({
 		>
 			<Field>
 				<FieldLabel>{label}</FieldLabel>
-				<Input
+				<Textarea
+					rows={2}
 					value={comment}
-					onChange={(event) => setComment(event.target.value.trimStart())}
+					onValueChange={(value) => setComment(value.trimStart())}
 					disabled={locked}
 					maxLength={FEEDBACK_COMMENT_MAX_LENGTH}
 					placeholder={placeholder}
 					autoComplete="off"
 				/>
+				<FieldDescription>Your workspace admins can read this.</FieldDescription>
 			</Field>
 			{removal !== undefined && (
 				<Field orientation="horizontal">

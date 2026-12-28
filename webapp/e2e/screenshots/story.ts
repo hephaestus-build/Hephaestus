@@ -4,7 +4,7 @@
  * facts, which it imports as `#screenshot-story`. Its handlers go before the ones of `workspace.ts`, because the first match answers.
  */
 import type { FeedbackStopReason, ItemRef, ResultOutcome } from "@/api/types.gen";
-import type { Wire } from "@/lib/dates";
+
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { SMALLEST_COUNT } from "@/lib/small-counts";
 
@@ -18,7 +18,11 @@ export const WORKSPACE = "orbit";
 const telemetryService = "orbit-labs/telemetry-service";
 const dashboard = "orbit-labs/dashboard";
 
-function pullRequest(number: number, title: string, repository = telemetryService): Wire<ItemRef> {
+function pullRequest(
+	number: number,
+	title: string,
+	repository = telemetryService,
+): Omit<ItemRef, "removedAt"> {
 	return {
 		container: repository,
 		id: `pr-${number}`,
@@ -30,7 +34,11 @@ function pullRequest(number: number, title: string, repository = telemetryServic
 	};
 }
 
-function issue(number: number, title: string, repository = telemetryService): Wire<ItemRef> {
+function issue(
+	number: number,
+	title: string,
+	repository = telemetryService,
+): Omit<ItemRef, "removedAt"> {
 	return {
 		container: repository,
 		id: `issue-${number}`,
@@ -43,7 +51,7 @@ function issue(number: number, title: string, repository = telemetryService): Wi
 }
 
 /** Documents, conversations and boards have no number: their label is their name. */
-function document(id: string, title: string, container: string): Wire<ItemRef> {
+function document(id: string, title: string, container: string): Omit<ItemRef, "removedAt"> {
 	return {
 		container,
 		id: `document-${id}`,
@@ -55,7 +63,7 @@ function document(id: string, title: string, container: string): Wire<ItemRef> {
 	};
 }
 
-function conversation(id: string, title: string, channel: string): Wire<ItemRef> {
+function conversation(id: string, title: string, channel: string): Omit<ItemRef, "removedAt"> {
 	return {
 		container: channel,
 		id: `conversation-${id}`,
@@ -67,7 +75,7 @@ function conversation(id: string, title: string, channel: string): Wire<ItemRef>
 	};
 }
 
-function board(id: string, title: string, team: string): Wire<ItemRef> {
+function board(id: string, title: string, team: string): Omit<ItemRef, "removedAt"> {
 	return {
 		container: team,
 		id: `board-${id}`,
@@ -128,14 +136,26 @@ export const story = {
 	/** Alex's open feedback. */
 	feedback: {
 		verify: {
-			id: "feedback-verify",
-			practice: { slug: "states-how-to-verify-the-change", name: "State how to verify the change" },
+			id: "01aaae34-28c2-7ac0-b404-000000000002",
+			practice: {
+				slug: "states-how-to-verify-the-change",
+				name: "State how to verify the change",
+			},
 			headline: "Reviewers cannot see how to check your change",
+			body: "The dashboard change gives reviewers no steps to check the second page.",
+			nextStep: "Describe how to open the second page and what its result should contain.",
+			isNew: true,
 		},
 		tests: {
-			id: "feedback-tests",
-			practice: { slug: "ships-tests-with-the-change", name: "Include tests with the change" },
+			id: "01aaae34-28c2-7ac0-b404-000000000003",
+			practice: {
+				slug: "ships-tests-with-the-change",
+				name: "Include tests with the change",
+			},
 			headline: "New behavior arrives without a test",
+			body: "The ingest retry and the cache expiry each add behavior that has no test.",
+			nextStep: "Add a test for the last retry and a test for an expired cache entry.",
+			isNew: false,
 		},
 	},
 	/** Alex's mentoring plan with Theo. The step is due on the Friday after `NOW`. */
@@ -185,7 +205,7 @@ const courseTeams = [
 	{ id: 26, name: "Access", people: classmates.slice(13) },
 ];
 
-const courseGroups = {
+export const courseGroups = {
 	packaging: {
 		slug: "review-ready-work",
 		name: "Packaging work for review",
@@ -397,7 +417,7 @@ const recentReviewDays = [
 	16, 17, 20, 20, 23, 24, 26, 28, 29,
 ];
 const previousReviewDays = [
-	30, 31, 31, 34, 36, 36, 37, 40, 41, 41, 44, 46, 46, 46, 48, 52, 53, 56, 59,
+	30, 31, 31, 34, 36, 36, 37, 40, 41, 41, 51, 52, 52, 52, 53, 54, 55, 56, 59,
 ];
 
 function courseId(kind: 1 | 2 | 3 | 4, number: number): string {
@@ -421,7 +441,7 @@ function courseStatus(index: number) {
 }
 
 interface CourseWork {
-	item: Wire<ItemRef>;
+	item: Omit<ItemRef, "removedAt">;
 	person: { id: number; login: string; name: string };
 }
 
@@ -431,7 +451,8 @@ function reviewsOf(work: readonly [CourseWork, ...CourseWork[]], days: number[],
 		const index = first + position;
 		const status = courseStatus(index);
 		const minutes = day * 1440 + (index < 2 ? 6 + index * 2 : 30 + (index % 6) * 13);
-		const duration = 4 + ((index * 7) % 17);
+		// The review of the cache finished after the review of the metric.
+		const duration = index === 3 ? 40 : 4 + ((index * 7) % 17);
 		return {
 			...(work[position % work.length] ?? work[0]),
 			id: courseId(1, index),
@@ -464,6 +485,20 @@ function courseOutcome(index: number, practice: number): ResultOutcome {
 	return spot < 3 ? "NOT_MET" : "MET";
 }
 
+const alexCardReviews = [
+	{ card: story.feedback.verify, evidence: [13, 2], cleanWork: [3] },
+	{ card: story.feedback.tests, evidence: [15, 12], cleanWork: [] },
+] as const;
+
+const alexCardResults = new Map<string, ResultOutcome>(
+	alexCardReviews.flatMap(({ card, evidence, cleanWork }) => [
+		...evidence.map(
+			(review) => [`${courseId(1, review)}/${card.practice.slug}`, "NOT_MET"] as const,
+		),
+		...cleanWork.map((review) => [`${courseId(1, review)}/${card.practice.slug}`, "MET"] as const),
+	]),
+);
+
 function observationsOf(
 	reviews: ReturnType<typeof reviewsOf>,
 	practices: readonly CoursePractice[],
@@ -487,12 +522,29 @@ function observationsOfReview(
 		}
 		// A review of a pull request leaves some of its many practices out.
 		const leftOut = practice.itemKind === ITEM_KIND.pullRequest && (index + position) % 3 === 0;
-		if (leftOut || (!practice.active && index < 19)) {
+		const featured = alexCardResults.get(`${review.id}/${practice.slug}`);
+		if (featured === undefined && (leftOut || (!practice.active && index < 19))) {
 			return [];
 		}
 		const number = index * pullRequestPractices.length + position;
-		const outcome = courseOutcome(index, position);
-		const markedIncorrect = outcome === "NOT_MET" && number % 13 === 1;
+		const earlyPage =
+			review.id === courseId(1, 49) && practice.slug === story.feedback.verify.practice.slug;
+		const outcome = earlyPage ? "NOT_MET" : (featured ?? courseOutcome(index, position));
+		let summary: string | undefined;
+		if (earlyPage) {
+			summary =
+				"The description says the query supports paging. It gives no steps for checking the second page.";
+		} else if (featured === "MET") {
+			summary =
+				"The description asks the reviewer to change the tenant name, wait for the cache to expire and check that the new name appears.";
+		} else if (review.id === courseId(1, 3011)) {
+			summary =
+				"The method compares the two archives by year and explains why the third archive was excluded.";
+		} else if (outcome === "NOT_MET") {
+			summary = practice.problem;
+		}
+		const markedIncorrect =
+			!earlyPage && featured === undefined && outcome === "NOT_MET" && number % 13 === 1;
 		return [
 			{
 				id: courseId(2, number),
@@ -500,6 +552,7 @@ function observationsOfReview(
 				practice,
 				outcome,
 				recordedAt: completedAt,
+				summary,
 				markedIncorrectAt: markedIncorrect ? minutesAgo(1).toISOString() : null,
 				problem:
 					outcome === "NOT_MET" ? { id: courseId(3, number), summary: practice.problem } : null,
@@ -547,19 +600,28 @@ const judged = ({ outcome }: CourseObservation) => outcome === "MET" || outcome 
  * on its own day, so the calendar and its links show the same readings for any whole-day window.
  */
 function courseFeedback(observations: readonly CourseObservation[]) {
-	const byPractice = Map.groupBy(
-		observations.filter(
-			(row) =>
-				judged(row) &&
-				(row.practice.itemKind === ITEM_KIND.pullRequest ||
-					row.practice.itemKind === ITEM_KIND.issue ||
-					row.practice.itemKind === ITEM_KIND.thread),
-		),
-		({ practice }) => practice,
-	);
+	const byPractice = new Map<CoursePractice, CourseObservation[]>();
+	for (const row of observations) {
+		if (
+			!judged(row) ||
+			!(
+				row.practice.itemKind === ITEM_KIND.pullRequest ||
+				row.practice.itemKind === ITEM_KIND.issue ||
+				row.practice.itemKind === ITEM_KIND.thread
+			)
+		) {
+			continue;
+		}
+		const batch = byPractice.get(row.practice);
+		if (batch) {
+			batch.push(row);
+		} else {
+			byPractice.set(row.practice, [row]);
+		}
+	}
 	return [...byPractice].flatMap(([practice, rows], practiceIndex) => {
 		const onPullRequest = practice.itemKind === ITEM_KIND.pullRequest;
-		const ordered = rows.toSorted((left, right) => left.recordedAt.localeCompare(right.recordedAt));
+		const ordered = rows.sort((left, right) => left.recordedAt.localeCompare(right.recordedAt));
 		const batches = Math.floor(ordered.length / SMALLEST_COUNT);
 		return Array.from({ length: batches }, (_, batch) => {
 			const first = batch * SMALLEST_COUNT;
@@ -567,27 +629,37 @@ function courseFeedback(observations: readonly CourseObservation[]) {
 			const selected = ordered.slice(first, last);
 			const createdAt = selected.at(-1)?.recordedAt ?? NOW.toISOString();
 			const newerBatch = batches - batch - 1;
-			const state = onPullRequest
+			const batchState = onPullRequest
 				? (feedbackStates[(practiceIndex + newerBatch) % feedbackStates.length] ?? "DELIVERED")
 				: "DELIVERED";
 			return selected.map((observation, index) => {
+				const featured = alexCardReviews.find(
+					({ card, evidence }) =>
+						card.practice.slug === observation.practice.slug &&
+						courseId(1, evidence[1]) === observation.reviewId,
+				);
+				const state = featured ? "DELIVERED" : batchState;
+				const at = featured
+					? new Date(Date.parse(observation.recordedAt) + 30_000).toISOString()
+					: createdAt;
 				const destination =
-					onPullRequest && (state === "FAILED" || state === "UNCONFIRMED" || index % 3 !== 0)
+					!featured &&
+					onPullRequest &&
+					(state === "FAILED" || state === "UNCONFIRMED" || index % 3 !== 0)
 						? "ON_WORK"
 						: "PRACTICE_PAGE";
 				return {
-					id: observation.id.replace(/^2/u, "4"),
+					id: featured?.card.id ?? observation.id.replace(/^2/u, "4"),
 					reviewId: observation.reviewId,
 					resultId: observation.id,
-					createdAt,
+					createdAt: at,
 					deliveredAt:
-						state === "DELIVERED" || (state === "UNCONFIRMED" && index % 2 === 0)
-							? createdAt
-							: null,
+						state === "DELIVERED" || (state === "UNCONFIRMED" && index % 2 === 0) ? at : null,
 					destination,
 					state,
 					stopReason: courseStopReason(state, index),
 					body:
+						featured?.card.body ??
 						observation.problem?.summary ??
 						"The evidence shows how this work follows the practice.",
 				} as const;
@@ -596,10 +668,13 @@ function courseFeedback(observations: readonly CourseObservation[]) {
 	});
 }
 
-const pullRequestReviews = reviewsOf(pullRequestWork, [
-	...recentReviewDays,
-	...previousReviewDays,
-]).toSorted(newestFirst);
+const earlyDashboard = {
+	item: pullRequest(181, "Add pages to the list of alerts", dashboard),
+	person: story.people.alex,
+};
+const pullRequestReviews = reviewsOf(pullRequestWork, [...recentReviewDays, ...previousReviewDays])
+	.map((review, index) => (index === 49 ? { ...review, ...earlyDashboard } : review))
+	.sort(newestFirst);
 const pullRequestObservations = observationsOf(pullRequestReviews, pullRequestPractices);
 
 /** The first number of the reviews of other work in Orbit Labs; pull requests stay below it. */
@@ -608,7 +683,7 @@ const otherReviews = reviewsOf(
 	otherWork,
 	[1, 1, 2, 3, 4, 5, 8, 8, 10, 13, 15, 18, 22, 27, 32, 35, 39, 43, 47, 55],
 	OTHER,
-).toSorted(newestFirst);
+).sort(newestFirst);
 const otherObservations = observationsOf(otherReviews, otherPractices, OTHER);
 
 const byRecordedAt = (left: { recordedAt: string }, right: { recordedAt: string }) =>
@@ -621,14 +696,79 @@ export const orbitCourse = {
 	teams: courseTeams,
 	groups: courseGroups,
 	practices: coursePractices,
-	work: [...pullRequestWork, ...otherWork],
-	reviews: [...pullRequestReviews, ...otherReviews].toSorted(newestFirst),
-	observations: [...pullRequestObservations, ...otherObservations].toSorted(byRecordedAt),
-	feedback: courseFeedback([...pullRequestObservations, ...otherObservations]).toSorted(
-		newestFirst,
-	),
+	work: [...pullRequestWork, earlyDashboard, ...otherWork],
+	reviews: [...pullRequestReviews, ...otherReviews].sort(newestFirst),
+	observations: [...pullRequestObservations, ...otherObservations].sort(byRecordedAt),
+	feedback: courseFeedback([...pullRequestObservations, ...otherObservations]).sort(newestFirst),
 	models: { review: "GPT-4o mini", chat: "GPT-4o mini", sharedCapUsd: 100 },
 };
+
+export const orbitPersonalLatestReview = orbitCourse.reviews
+	.filter(
+		({ person, completedAt, status }) =>
+			person.id === story.people.alex.id && completedAt !== null && status === "COMPLETE",
+	)
+	.sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))[0];
+
+const alexReviewsById = new Map(
+	orbitCourse.reviews
+		.filter(({ person }) => person.id === story.people.alex.id)
+		.map((review) => [review.id, review]),
+);
+export const orbitPersonalResults = orbitCourse.observations
+	.flatMap((observation) => {
+		const review = alexReviewsById.get(observation.reviewId);
+		return review === undefined
+			? []
+			: [{ ...observation, recordedAt: observation.recordedAt, review }];
+	})
+	.sort(
+		(left, right) =>
+			right.recordedAt.localeCompare(left.recordedAt) || right.id.localeCompare(left.id),
+	);
+
+const releaseTeamLogins = new Set([
+	...orbitCourse.teams.slice(0, 2).flatMap(({ people }) => people.map(({ login }) => login)),
+	"amara-diallo",
+]);
+export const orbitPlanAudience = orbitCourse.people.filter(({ login }) =>
+	releaseTeamLogins.has(login),
+);
+
+function alexWorkFor(practice: string, number: number) {
+	const review = orbitCourse.reviews.find(({ id }) => id === courseId(1, number));
+	const result = orbitCourse.observations.find(
+		({ reviewId, practice: checked }) => reviewId === review?.id && checked.slug === practice,
+	);
+	if (review === undefined || result === undefined) {
+		throw new Error(`Missing Orbit Labs result for ${practice} in review ${number}`);
+	}
+	return {
+		item: review.item,
+		resultId: result.id,
+		reviewId: review.id,
+		recordedAt: result.recordedAt,
+	};
+}
+
+/** The two personal cards refer to the same observations and deliveries as the course lists. */
+export const orbitPersonalFeedback = alexCardReviews.map(({ card, evidence, cleanWork }) => {
+	const delivery = orbitCourse.feedback.find(({ id }) => id === card.id);
+	if (delivery?.deliveredAt == null) {
+		throw new Error(`Missing Orbit Labs delivery for ${card.id}`);
+	}
+	return {
+		...card,
+		practice: {
+			...card.practice,
+			group: card.id === story.feedback.verify.id ? courseGroups.packaging : courseGroups.testing,
+		},
+		preparedAt: delivery.deliveredAt,
+		evidence: evidence.map((review) => alexWorkFor(card.practice.slug, review)),
+		cleanWork: cleanWork.map((review) => alexWorkFor(card.practice.slug, review)),
+		cleanNeeded: 3,
+	};
+});
 
 /** A workspace that has yet to connect a repository or start its first review. */
 export const harbourCourse = story.workspaces.harbour;
@@ -645,7 +785,7 @@ function courseOfOneKind(
 		work,
 		[1, 2, 2, 4, 6, 7, 9, 13, 16, 21, 26, 33, 38, 45, 52],
 		first,
-	).toSorted(newestFirst);
+	).sort(newestFirst);
 	const observations = observationsOf(reviews, practices, first);
 	return {
 		...workspace,

@@ -28,7 +28,7 @@ const meta = preview.meta({
 /** No goal yet: the person writes one, and Save sends the words at revision 0 for the workspace that is open. */
 export const Empty = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText(/No review or answer to a team contains it/u)).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: PLACE })).toHaveTextContent("Garden planner");
 		await expect(canvas.queryByRole("button", { name: "Forget goal" })).toBeNull();
 		const save = canvas.getByRole("button", { name: "Save goal" });
 		await expect(save).toBeDisabled();
@@ -81,6 +81,19 @@ export const Saved = meta.story({
 			`${WORDS} Ask for an example first.`,
 			"garden",
 		);
+	},
+});
+
+export const CancelEdit = meta.story({
+	args: {
+		state: { status: "ready", goal: { revision: 3, words: WORDS, usedIn: GARDEN }, ...PLACES },
+		onCancel: fn(),
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.type(canvas.getByRole("textbox", { name: FIELD }), " Today.");
+		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+		await expect(args.onCancel).toHaveBeenCalledOnce();
+		await expect(args.onSave).not.toHaveBeenCalled();
 	},
 });
 

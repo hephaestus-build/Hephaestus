@@ -55,6 +55,6 @@ it("says it on the home page when the reader has no workspace to open", async ()
 	await screen.findByText(NOTICE, {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText(/^This is /u)).toBeNull();
 	await waitFor(() => {
-		expect(router.state.location.pathname).toBe("/");
+		expect(router.state.location.pathname).toBe("/home");
 	}, ROUTE_RENDER_WAIT);
 });

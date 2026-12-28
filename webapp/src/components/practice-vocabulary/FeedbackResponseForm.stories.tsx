@@ -30,23 +30,40 @@ export const Optional = meta.story({
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: args.label });
 		await expect(field).not.toBeRequired();
+		await expect(field).toHaveAccessibleDescription("Your workspace admins can read this.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
 		await expect(args.onSave).toHaveBeenCalledWith("", false);
 		await userEvent.click(field);
 		await userEvent.paste("   The split was the right call.");
 		// Leading blanks never reach the comment.
 		await expect(field).toHaveValue("The split was the right call.");
+		await userEvent.type(field, "{Enter}The test now covers both cases.");
+		await expect(args.onSave).toHaveBeenCalledOnce();
+		await expect(field).toHaveValue(
+			"The split was the right call.\nThe test now covers both cases.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
 		await expect(args.onCancel).toHaveBeenCalledOnce();
 	},
 });
 
 /** A disagreement leaves the comment in place unless the reader opts in to permanent removal. */
+export const EditSavedNote = meta.story({
+	args: { initialComment: "The test now covers the empty list." },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("textbox", { name: args.label })).toHaveValue(
+			args.initialComment,
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
+		await expect(args.onSave).toHaveBeenCalledWith(args.initialComment, false);
+	},
+});
+
 export const RemoveComment = meta.story({
 	args: {
 		label: "Why do you disagree?",
 		name: "Why you disagree",
-		placeholder: "Private note (optional)",
+		placeholder: "Optional note",
 		submitLabel: "Save disagreement",
 		removal: REMOVE_COMMENT_CHOICE,
 	},

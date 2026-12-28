@@ -331,10 +331,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             + " probed on /conversation/entries."),
             Map.entry(
                     W + "/practices/reviewed",
-                    "ReviewedPracticeDTO: the practice definition's name, group and authored text."),
-            Map.entry(
-                    W + "/practices/feedback/{feedbackId}/response",
-                    "FeedbackResponseDTO: the person's own response to a piece of feedback, never its body."));
+                    "ReviewedPracticeDTO: the practice definition's name, group and authored text."));
 
     /** The routes that show a board review: they, and the sender's own copies, hold its marker. */
     private static final Set<String> BOARD_ROUTES =

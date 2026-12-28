@@ -47,7 +47,15 @@ class ResultFeedbackQuery implements ResultFeedback {
             var responded = row.getRespondedAt();
             var response = responded == null
                     ? null
-                    : new FeedbackResponseDTO(row.getResolution(), row.getUsefulness(), row.getComment(), responded);
+                    : new FeedbackResponseDTO(
+                            row.getResolution(),
+                            row.getUsefulness(),
+                            row.getResolution() == null ? null : row.getComment(),
+                            responded,
+                            row.getAnswerId(),
+                            row.getAnsweredAt(),
+                            row.getRatedAt(),
+                            row.getRatingNote());
             byResult.computeIfAbsent(row.getResultId(), ignored -> new ArrayList<>())
                     .add(new OwnFeedbackRefDTO(
                             row.getId(),

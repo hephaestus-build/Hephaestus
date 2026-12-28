@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
-import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -28,6 +26,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -118,6 +117,14 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
         respond(scenario, withdrawn, FeedbackResolution.ADDRESSED)
                 .expectStatus()
                 .isOk();
+        http.put()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/feedback/" + withdrawn
+                        + "/rating")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .bodyValue(Map.of("usefulness", "HELPFUL", "note", "This gave me a next step."))
+                .exchange()
+                .expectStatus()
+                .isOk();
 
         EarlierDecisions.withdraw(context, scenario.workspace().getId(), withdrawn, admin());
         // What the queued correction records once the provider confirms it (PostedCopyCorrector): the summary and
@@ -145,7 +152,15 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                         .asInstanceOf(InstanceOfAssertFactories.list(String.class))
                         .containsExactly(summary.toString()))
                 .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.resolution")
-                .isEqualTo("ADDRESSED");
+                .isEqualTo("ADDRESSED")
+                .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.ratingNote")
+                .isEqualTo("This gave me a next step.")
+                .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.answerId")
+                .exists()
+                .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.answeredAt")
+                .exists()
+                .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.ratedAt")
+                .exists();
         respond(scenario, withdrawn, FeedbackResolution.NOT_APPLICABLE)
                 .expectStatus()
                 .isOk();
@@ -299,9 +314,9 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
     private WebTestClient.ResponseSpec respond(Scenario owner, UUID feedback, FeedbackResolution resolution) {
         return http.put()
                 .uri("/workspaces/" + owner.workspace().getWorkspaceSlug() + "/practices/feedback/" + feedback
-                        + "/response")
+                        + "/answer")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(owner)))
-                .bodyValue(new FeedbackResponseRequestDTO(FeedbackUsefulness.HELPFUL, resolution, null, null))
+                .bodyValue(Map.of("resolution", resolution))
                 .exchange();
     }
 }

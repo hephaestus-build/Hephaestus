@@ -18,7 +18,7 @@ export const FEEDBACK_RESOLUTION_DEFS = {
 		label: "Disagree",
 		icon: MessageCircleQuestionMarkIcon,
 		badgeVariant: "warning",
-		description: "You think this feedback is wrong. Only you see your answer.",
+		description: "You think this feedback is wrong.",
 	},
 	NOT_APPLICABLE: {
 		label: "Not applicable",

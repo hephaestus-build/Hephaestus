@@ -183,7 +183,7 @@ function ObservationHistory({
 							className="w-72 max-w-full"
 							value={filter.query ?? ""}
 							maxLength={REVIEW_FILTER_MAX_LENGTH}
-							placeholder="Search words or work, such as #15"
+							placeholder="Search by keyword or work number, such as #15"
 							onChange={(event) =>
 								onFilterChange(
 									changedObservationFilter(filter, {
@@ -212,7 +212,7 @@ function ObservationHistory({
 			{pending?.status === "error" && (
 				<QueryErrorAlert
 					error={pending.error}
-					title="We could not load this observation"
+					title="Couldn’t load this observation"
 					pending={pending.pending}
 					onRetry={pending.onRetry}
 				/>

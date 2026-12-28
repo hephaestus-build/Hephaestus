@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type DefaultBodyType, HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -27,6 +27,7 @@ import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import {
 	groups,
 	groupStandings,
+	LATEST_REVIEW,
 	OVERVIEW_FIXTURE,
 	packagingGroup,
 	practiceStandings,
@@ -38,7 +39,6 @@ import {
 	profileReviews,
 } from "@/stories/profile-reviews-story-mock-data";
 import { STORY_NOW } from "@/stories/story-clock";
-import { deferred } from "@/test/async";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
@@ -51,6 +51,7 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			PAGE,
+			"/home",
 			"/w/acme/work?view=yours",
 			"/w/acme/example",
 			"/w/acme/onboarding",
@@ -151,6 +152,8 @@ const RESULT = "*/workspaces/:workspaceSlug/practices/results/:resultId";
 const GUIDANCE = "*/workspaces/:workspaceSlug/practices/:practiceSlug/guidance";
 const STANDINGS = "*/workspaces/:workspaceSlug/practices/standings";
 const FEEDBACK_CARDS = "*/workspaces/:workspaceSlug/practices/feedback/practice-page";
+const HOME_FEEDBACK = "*/user/home/feedback";
+const HOME_CARD = `${FEEDBACK_CARDS}/:feedbackId/read`;
 
 /** The reader's own membership in the workspace, with the given role. */
 const membership = (role: WorkspaceMembership["role"]) =>
@@ -179,6 +182,9 @@ beforeEach(() => {
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
 		http.get(FEEDBACK_CARDS, () => HttpResponse.json([])),
+		http.get(HOME_FEEDBACK, () =>
+			HttpResponse.json({ scopes: [], page: { content: [] }, unavailable: [] }),
+		),
 		http.get(GROUP_REVIEWS, () => HttpResponse.json(pageOf([groupReview]))),
 		http.get(GUIDANCE, () =>
 			HttpResponse.json({
@@ -274,6 +280,34 @@ const feedback: PracticePageFeedback = {
 	copy: null,
 };
 
+function servePracticeCard(card: PracticePageFeedback) {
+	server.use(
+		http.get(HOME_FEEDBACK, () =>
+			HttpResponse.json({
+				scopes: [],
+				page: {
+					content: [
+						{
+							workspace: { slug: "acme", name: "Acme" },
+							feedback: {
+								id: card.id,
+								headline: card.headline,
+								practice: card.practiceName,
+								practiceSlug: card.practiceSlug,
+								isNew: false,
+								open: true,
+								preparedAt: card.preparedAt,
+							},
+						},
+					],
+				},
+				unavailable: [],
+			}),
+		),
+		http.post(HOME_CARD, () => HttpResponse.json({ ...card, readAt: card.preparedAt })),
+	);
+}
+
 /**
  * What the route owns and no story can see: which reads and writes the page makes, and how its
  * levels, tabs and filters are spelled in the address. What each level draws from its props is in
@@ -311,9 +345,9 @@ describe("practice profile route", () => {
 		fireEvent.click(
 			await screen.findByRole("link", { name: "See all practice groups" }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByText("Unassigned", {}, ROUTE_RENDER_WAIT);
+		const unassigned = await screen.findByRole("region", { name: "Unassigned" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No practices set up yet")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: practice.name }));
+		fireEvent.click(within(unassigned).getByRole("button", { name: practice.name }));
 		await waitFor(() =>
 			expect(stack(router)).toStrictEqual(["practice-groups:all", practiceEntry]),
 		);
@@ -361,13 +395,12 @@ describe("practice profile route", () => {
 			levelsOpenedBy(
 				await screen.findByRole("link", { name: /^Latest review/u }, ROUTE_RENDER_WAIT),
 			),
+		).toStrictEqual([`review:${LATEST_REVIEW.reviewId}`]);
+		expect(
+			levelsOpenedBy(screen.getByRole("link", { name: "Reviews of your work" })),
 		).toStrictEqual(["reviews:all"]);
 
-		// The address names every tab but the default one.
-		fireEvent.click(await screen.findByRole("tab", { name: /^Resolved/u }));
-		await waitFor(() => expect(router.state.location.search.feedback).toBe("resolved"));
-		fireEvent.click(await screen.findByRole("tab", { name: /^Open/u, selected: false }));
-		await waitFor(() => expect(router.state.location.searchStr).toBe("?view=yours"));
+		expect(screen.queryByRole("tab", { name: /^Resolved/u })).toBeNull();
 
 		fireEvent.click(await screen.findByRole("link", { name: "See all practice groups" }));
 		await waitFor(() => expect(stack(router)).toStrictEqual(["practice-groups:all"]));
@@ -670,31 +703,21 @@ describe("practice profile route", () => {
 
 	it("goes from a card to its observation past the filters, back to the card, and Back to the observation", async () => {
 		const conversationFeedbackId = "00000000-0000-4000-8000-000000000202";
-		const scrolledTo: string[] = [];
-		using _scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
-			this: Element,
-		) {
-			scrolledTo.push(this.textContent);
+		servePracticeCard({
+			...feedback,
+			evidence: [
+				{
+					resultId: observation.id,
+					reviewId: observation.reviewId,
+					item: observation.item,
+					recordedAt: observation.recordedAt,
+					summary: observation.summary,
+				},
+			],
 		});
 		server.use(
 			http.get(STANDINGS, () =>
 				HttpResponse.json([{ ...practice, groupSlug: null, groupName: null }]),
-			),
-			http.get(FEEDBACK_CARDS, () =>
-				HttpResponse.json([
-					{
-						...feedback,
-						evidence: [
-							{
-								resultId: observation.id,
-								reviewId: observation.reviewId,
-								item: observation.item,
-								recordedAt: observation.recordedAt,
-								summary: observation.summary,
-							},
-						],
-					},
-				]),
 			),
 			http.get(RESULT, () =>
 				HttpResponse.json({
@@ -718,6 +741,7 @@ describe("practice profile route", () => {
 		await screen.findByText("No observations match your filters", undefined, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		const cards = await screen.findByRole("tabpanel", { name: /^Feedback/u });
+		fireEvent.click(await within(cards).findByRole("button", { name: /^Pull requests bundle/u }));
 		fireEvent.click(
 			await within(cards).findByRole("button", { name: /^Open the observation on /u }),
 		);
@@ -731,7 +755,6 @@ describe("practice profile route", () => {
 			screen.getByRole("link", { name: "Read it in your conversation" }).getAttribute("href"),
 		).toBe("/w/acme/conversation");
 
-		scrolledTo.length = 0;
 		fireEvent.click(screen.getByRole("link", { name: "Read it on this practice’s Feedback tab" }));
 		await waitFor(
 			() =>
@@ -740,9 +763,9 @@ describe("practice profile route", () => {
 				),
 			SETTLE_WAIT,
 		);
-		await waitFor(() => expect(scrolledTo.join("\n")).toContain(feedback.headline), SETTLE_WAIT);
-		// The address lets go of the card on arrival, so a reload does not mark it again.
-		await waitFor(() => expect(router.state.location.search.feedbackCard).toBeUndefined());
+		await waitFor(() => expect(router.state.location.search.feedbackCard).toBe(feedback.id));
+		const card = await screen.findByRole("button", { name: /^Pull requests bundle/u });
+		expect(card.getAttribute("aria-expanded")).toBe("true");
 
 		router.history.back();
 		await waitFor(() => expect(router.state.location.search.practiceTab).toBe("results"));
@@ -832,60 +855,18 @@ describe("practice profile route", () => {
 });
 
 describe("a feedback card", () => {
-	it("saves one rating for two presses, and opens the practice's guide from Learn more", async () => {
-		const written: unknown[] = [];
-		const held = deferred();
-		server.use(
-			http.get(FEEDBACK_CARDS, () => HttpResponse.json([feedback])),
-			http.get(GUIDANCE, () => HttpResponse.json(bundledGuidance)),
-			http.put(
-				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response",
-				async ({ request, params }) => {
-					const body = await request.json();
-					written.push([params.feedbackId, body]);
-					await held.promise;
-					return HttpResponse.json(body);
-				},
-			),
-		);
-		const { router } = await renderProfile();
-		const helpful = await screen.findByRole("button", { name: "Helpful" }, ROUTE_RENDER_WAIT);
-		await userEvent.click(helpful);
-
-		// Pressed and held before the server answers: a second press sends nothing.
-		await waitFor(() => expect(helpful.getAttribute("aria-pressed")).toBe("true"));
-		await waitFor(() => expect(helpful.getAttribute("aria-disabled")).toBe("true"));
-		await userEvent.click(helpful);
-		held.resolve();
-		await waitFor(() => expect(helpful.getAttribute("aria-disabled")).not.toBe("true"));
-		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL" }]]);
-
-		fireEvent.click(screen.getByRole("button", { name: "Learn more about this practice" }));
-		const guide = await screen.findByRole("tab", { name: "Guide" }, ROUTE_RENDER_WAIT);
-		expect(guide.getAttribute("aria-selected")).toBe("true");
-		await waitFor(() => expect(router.state.location.search.practiceTab).toBe("guide"));
-		expect(stack(router)).toStrictEqual([group, practiceEntry]);
-	});
-
-	it("reads a copy only when its card is opened, and shows it without a command", async () => {
-		const COPY_ONLY = "00000000-0000-4000-8000-000000000403";
-		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
-		const summary = { state: "WITHDRAWN", deadline: null, removable: false };
+	it("reads the copy only when opened and keeps the practice guide reachable", async () => {
+		const summary = { state: "WITHDRAWN", deadline: null, removable: false } as const;
+		const item = {
+			id: "pr-42",
+			kind: "scm.pull_request",
+			label: "#42",
+			provider: "GITHUB",
+		} as const;
 		const cardReads: string[] = [];
+		servePracticeCard({ ...feedback, copy: summary });
 		server.use(
-			http.get(FEEDBACK_CARDS, () =>
-				HttpResponse.json([
-					{ ...feedback, copy: summary },
-					{
-						kind: "COPY_ONLY",
-						id: COPY_ONLY,
-						item,
-						preparedAt: feedback.preparedAt,
-						copy: summary,
-						disagreeWith: null,
-					},
-				]),
-			),
+			http.get(GUIDANCE, () => HttpResponse.json(bundledGuidance)),
 			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", ({ params }) => {
 				cardReads.push(String(params.feedbackId));
 				return HttpResponse.json({
@@ -897,100 +878,24 @@ describe("a feedback card", () => {
 				});
 			}),
 		);
-		const copyOnlyHeading = "This page no longer shows this feedback";
-
-		const { queryClient } = await renderProfile();
-		// Closed, a card says the state from the page's own read, and reads nothing of the copy.
+		const { router } = await renderProfile(
+			pageWith([group, practiceEntry], `&feedbackCard=${feedback.id}`),
+		);
 		await screen.findByRole("button", { name: "Copy on the work" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		expect(cardReads).toStrictEqual([]);
-		expect(screen.queryByRole("article", { name: copyOnlyHeading })).toBeNull();
-
-		const onCard = await openCopyOf(feedback.headline);
-		await onCard.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
+		const copy = await openCopyOf(feedback.headline);
+		await copy.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
 		expect(cardReads).toStrictEqual([feedback.id]);
-		expect(onCard.queryByRole("button")).toBeNull();
+		expect(copy.queryByRole("button")).toBeNull();
 
-		// A card whose feedback the page no longer shows is under All only.
-		await userEvent.click(screen.getByRole("tab", { name: /^All/u }));
-		const onCopyOnly = await openCopyOf(copyOnlyHeading);
-		await onCopyOnly.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
-		expect(onCopyOnly.queryByRole("button")).toBeNull();
-	});
-
-	it("answers the feedback on the work from a card that shows only its copy", async () => {
-		const ON_WORK = "00000000-0000-4000-8000-000000000404";
-		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
-		const recorded = { usefulness: "HELPFUL", comment: "Said before" };
-		const written: unknown[] = [];
-		const answerWrites = (reply: () => HttpResponse<DefaultBodyType>) => {
-			server.use(
-				http.put(
-					"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response",
-					async ({ request, params }) => {
-						written.push([params.feedbackId, await request.json()]);
-						return reply();
-					},
-				),
-			);
-		};
-		server.use(
-			http.get(FEEDBACK_CARDS, () =>
-				HttpResponse.json([
-					{
-						kind: "COPY_ONLY",
-						id: "00000000-0000-4000-8000-000000000403",
-						item,
-						preparedAt: feedback.preparedAt,
-						copy: { state: "POSTED", deadline: null, removable: true },
-						disagreeWith: ON_WORK,
-					},
-				]),
-			),
-			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", () =>
-				HttpResponse.json({
-					copyState: "POSTED",
-					item,
-					postedAt: feedback.preparedAt,
-					copies: [
-						{
-							id: "copy-1",
-							kind: "SUMMARY",
-							externalUrl: "https://github.com/acme/app/pull/42#issuecomment-1",
-							postedAt: feedback.preparedAt,
-						},
-					],
-					problems: [],
-				}),
-			),
-			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response", () =>
-				HttpResponse.json(recorded),
-			),
-		);
-		await renderProfile();
-		await userEvent.click(await screen.findByRole("tab", { name: /^All/u }, ROUTE_RENDER_WAIT));
-		const confirm = async () => {
-			await userEvent.click(await screen.findByRole("button", { name: "Disagree" }));
-			const dialog = within(await screen.findByRole("alertdialog"));
-			await dialog.findByRole("link", { name: /View it on the work/u }, SETTLE_WAIT);
-			await userEvent.click(dialog.getByRole("button", { name: "Disagree and remove" }));
-		};
-
-		answerWrites(() =>
-			HttpResponse.json({ detail: "This feedback was withdrawn." }, { status: 409 }),
-		);
-		await confirm();
-		await screen.findByText("This feedback was withdrawn.", undefined, SETTLE_WAIT);
-		answerWrites(() => HttpResponse.json({ ...recorded, resolution: "DISAGREE" }));
-		await confirm();
-
-		// The answer that stands keeps its rating and note: the write replaces the whole response.
-		const answer = [ON_WORK, { ...recorded, resolution: "DISAGREE", removeComment: true }];
-		await waitFor(() => expect(written).toStrictEqual([answer, answer]), SETTLE_WAIT);
+		fireEvent.click(screen.getByRole("button", { name: "Learn more about this practice" }));
+		const guide = await screen.findByRole("tab", { name: "Guide" }, ROUTE_RENDER_WAIT);
+		expect(guide.getAttribute("aria-selected")).toBe("true");
+		await waitFor(() => expect(router.state.location.search.practiceTab).toBe("guide"));
+		expect(stack(router)).toStrictEqual([group, practiceEntry]);
 	});
 });
 
-/** The overview of a member who has no recorded review yet, with the server's word on readiness. */
 const dayOneOverview = (blocker: ReviewReadinessBlocker | null) =>
 	http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 		HttpResponse.json({
@@ -1000,7 +905,6 @@ const dayOneOverview = (blocker: ReviewReadinessBlocker | null) =>
 		}),
 	);
 
-/** The member onboarding read, with the reader's AI choice and accounts as the server reports them. */
 const onboardingAnswers = (overrides: Partial<WorkspaceOnboarding>) =>
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json({ ...workspaceOnboarding(), ...overrides }),
@@ -1033,80 +937,39 @@ function keepGetStartedChoice(overrides: Partial<WorkspaceOnboarding>) {
 const addressOf = (link: HTMLElement) =>
 	new URL(String(link.getAttribute("href")), "https://app.invalid");
 
-/** The sidebar button, by the count it names. */
-const getStartedPill = async (count: string) =>
-	screen.findByRole("button", { name: `Get started ${count} done` }, ROUTE_RENDER_WAIT);
-
-/** Opens the popover from the sidebar button, as a reader does. */
-async function openGetStarted(count: string) {
-	fireEvent.click(await getStartedPill(count));
-	return screen.findByRole("dialog", { name: "Get started" }, ROUTE_RENDER_WAIT);
-}
-
 describe("Get started", () => {
 	beforeEach(() => server.use(onboardingAnswers({})));
 
-	it("waits in the sidebar, leads to the AI choice and back, and hides until the reader shows it again", async () => {
+	it("hides the first steps on Home until the reader shows them again", async () => {
 		server.use(dayOneOverview("NO_AI"));
 		const kept = keepGetStartedChoice({
 			aiOptions: [
 				{ choice: "CLOUD", conversationReady: true, practiceReviewsReady: true, models: [] },
 			],
 		});
-		const { router, queryClient } = await renderProfile();
+		const { router } = renderRouteAtWithRouter("/home");
+		const steps = await screen.findByRole("region", { name: "First steps" }, ROUTE_RENDER_WAIT);
 		const choice = addressOf(
-			await screen.findByRole("link", { name: "Change your AI choice" }, ROUTE_RENDER_WAIT),
+			await within(steps).findByRole("link", {
+				name: "Choose your AI",
+			}),
 		);
 		expect([choice.pathname, choice.searchParams.get("returnTo")]).toStrictEqual([
 			"/w/acme/onboarding",
-			PAGE,
+			"/home",
 		]);
-		await getStartedPill("0 of 1");
-		expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
-
-		const card = await openGetStarted("0 of 1");
-		const next = addressOf(
-			within(card).getByRole("link", {
-				name: "Continue: Choose which AI may answer your questions",
-			}),
-		);
-		expect([next.pathname, next.searchParams.get("returnTo")]).toStrictEqual([
-			"/w/acme/onboarding",
-			PAGE,
-		]);
-		const hide = within(card).getByRole("button", { name: "Hide" });
-		act(() => hide.focus());
-		fireEvent.click(hide);
-		const undo = await screen.findByRole("button", { name: "Undo" });
-		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
+		fireEvent.click(within(steps).getByRole("button", { name: "Hide" }));
+		await waitFor(() => expect(screen.queryByRole("region", { name: "First steps" })).toBeNull());
 		expect(kept.hidden).toBe(true);
-		await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
-		fireEvent.click(undo);
-		await getStartedPill("0 of 1");
+		fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+		await screen.findByRole("region", { name: "First steps" });
 		expect(kept.hidden).toBe(false);
 
-		// An update from another device must leave focus on the reader's current task.
-		const changeChoice = screen.getByRole("link", { name: "Change your AI choice" });
-		act(() => changeChoice.focus());
-		kept.hidden = true;
-		await act(async () => queryClient.invalidateQueries());
-		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
-		expect(document.activeElement).toBe(changeChoice);
 		await router.navigate({
 			to: "/w/$workspaceSlug/onboarding",
 			params: { workspaceSlug: "acme" },
 		});
-		const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
-		fireEvent.click(within(section).getByRole("button", { name: "Show it again" }));
-		await waitFor(() =>
-			expect(within(section).queryByRole("button", { name: "Show it again" })).toBeNull(),
-		);
-		expect(kept.hidden).toBe(false);
-		await router.navigate({
-			to: "/w/$workspaceSlug/practices",
-			params: { workspaceSlug: "acme" },
-		});
-		await getStartedPill("0 of 1");
+		await screen.findByRole("heading", { name: "Get started" }, ROUTE_RENDER_WAIT);
 	});
 
 	it("moves from the account menu to the Get started heading", async () => {
@@ -1120,36 +983,6 @@ describe("Get started", () => {
 			{ level: 2, name: "Get started" },
 			ROUTE_RENDER_WAIT,
 		);
-		await waitFor(() => expect(document.activeElement).toBe(heading));
-	});
-
-	it("is one line in the page on a narrow window, and its link moves focus to the Get started page", async () => {
-		const media = window.matchMedia.bind(window);
-		using _narrow = vi
-			.spyOn(window, "matchMedia")
-			.mockImplementation((query) =>
-				Object.assign(media(query), { matches: query === "(max-width: 767px)" }),
-			);
-		server.use(dayOneOverview(null));
-		const { router } = renderRouteAtWithRouter(PAGE);
-		const entry = await screen.findByRole(
-			"link",
-			{ name: /^Get started 0 of 1 done/u },
-			ROUTE_RENDER_WAIT,
-		);
-		// The line is in the main content, before the page; the sidebar has no button, and nothing floats.
-		expect(screen.getByRole("main").contains(entry)).toBe(true);
-		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
-		expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
-
-		fireEvent.click(entry);
-		const heading = await screen.findByRole(
-			"heading",
-			{ level: 2, name: "Get started" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(router.state.location.pathname).toBe("/w/acme/onboarding");
-		expect(router.state.location.hash).toBe("get-started");
 		await waitFor(() => expect(document.activeElement).toBe(heading));
 	});
 
@@ -1169,14 +1002,17 @@ describe("Get started", () => {
 		};
 		server.events.on("request:start", record);
 		try {
-			const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&range=all");
-			// The first review waits for the member's own work, so Continue offers the example.
-			const enter = within(await openGetStarted("0 of 1")).getByRole("link", {
-				name: "Continue: Follow an example of feedback",
-			});
-			expect(addressOf(enter).searchParams.get("returnTo")).toBe(
-				"/w/acme/work?view=yours&range=all",
+			const { router } = renderRouteAtWithRouter("/home");
+			const [steps] = await screen.findAllByRole(
+				"region",
+				{ name: /^First steps/u },
+				ROUTE_RENDER_WAIT,
 			);
+			assert(steps);
+			const enter = await within(steps).findByRole("link", {
+				name: "Follow an example of feedback",
+			});
+			expect(addressOf(enter).searchParams.get("returnTo")).toBe("/home");
 			fireEvent.click(enter);
 			await screen.findByRole(
 				"heading",
@@ -1220,10 +1056,13 @@ describe("Get started", () => {
 			await screen.findByRole("heading", { level: 2, name: /^The revised work/u });
 			screen.getByRole("region", { name: "This is an example, not your work" });
 			fireEvent.click(screen.getByRole("link", { name: "Leave the example" }));
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
-			expect(router.state.location.search).toMatchObject({ range: "all" });
-			// The first review is still the step to take.
-			const again = await openGetStarted("0 of 1");
+			await waitFor(() => expect(router.state.location.pathname).toBe("/home"));
+			const [again] = await screen.findAllByRole(
+				"region",
+				{ name: /^First steps/u },
+				ROUTE_RENDER_WAIT,
+			);
+			assert(again);
 			expect(
 				within(again).getByText("Your first practice review").closest("li")?.textContent,
 			).toMatch(/To do/u);
@@ -1241,12 +1080,14 @@ describe("Get started", () => {
 	it("links a workspace admin to Overview when practice reviews are off", async () => {
 		server.use(dayOneOverview("REVIEWS_OFF"), membership("ADMIN"));
 		await renderProfile();
-		const overview = await within(screen.getByRole("main")).findByRole(
+		const overview = await within(screen.getByRole("navigation", { name: "Primary" })).findByRole(
 			"link",
 			{ name: "Overview" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(overview.getAttribute("href")).toBe("/w/acme/overview");
+		const setup = within(screen.getByRole("main")).getByRole("link", { name: "Practice setup" });
+		expect(setup.getAttribute("href")).toBe("/w/acme/admin/practices");
 		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
 	});
 });

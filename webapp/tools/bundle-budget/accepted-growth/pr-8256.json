@@ -1,0 +1,118 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"growthBytes": 4701,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/home/feedback.tsx?tsr-split=component",
+			"growthBytes": 122533,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/home/index.tsx?tsr-split=component",
+			"growthBytes": 160852,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/home/plans.tsx?tsr-split=component",
+			"growthBytes": 14401,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
+			"growthBytes": 12018,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
+			"growthBytes": 6455,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
+			"growthBytes": 12206,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 15511,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 1122,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"growthBytes": 1042,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
+			"growthBytes": 225767,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 3668,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"growthBytes": 2612,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
+			"growthBytes": 4149,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 133394,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/plans/$planId.tsx?tsr-split=component",
+			"growthBytes": 43738,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 1323,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/example.tsx?tsr-split=component",
+			"growthBytes": 2594,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"growthBytes": 12036,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home shows feedback and plan steps across workspaces. Its feedback card links to evidence, past results and the comment on the work."
+		}
+	]
+}

@@ -346,7 +346,7 @@ describe("a suspended workspace", () => {
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/admin/settings");
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe("/");
+			expect(router.state.location.pathname).toBe("/home");
 		}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("Acme is suspended", { exact: false })).toBeNull();
 	});

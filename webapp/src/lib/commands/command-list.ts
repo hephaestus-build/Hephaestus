@@ -158,9 +158,31 @@ export function commandList({
 			);
 		}
 	}
+	page(
+		"home",
+		"Your account",
+		linkOptions({ to: "/home", search: { chromeWorkspace } }),
+		["your feedback"],
+		{ loadWrites: true },
+	);
+
 	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
 		page(id, "Your account", link, keywords);
 	}
+	page(
+		"personal-goal",
+		"Your account",
+		linkOptions({ to: "/home", search: { chromeWorkspace }, hash: "goal" }),
+		["your goal", "our work"],
+		{ loadWrites: true },
+	);
+	page(
+		"your-mentoring-plans",
+		"Your account",
+		linkOptions({ to: "/home/plans" }),
+		["mentoring plans", "milestones"],
+		{ loadWrites: true },
+	);
 	if (chromeWorkspace !== undefined) {
 		page(
 			"ai-choice",

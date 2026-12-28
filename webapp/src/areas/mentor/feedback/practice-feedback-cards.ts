@@ -1,4 +1,9 @@
-import type { GroupRef, PracticePageCopyOnly, PracticePageFeedback } from "@/api/types.gen";
+import type {
+	GroupRef,
+	HomeFeedbackPreview,
+	PracticePageCopyOnly,
+	PracticePageFeedback,
+} from "@/api/types.gen";
 import { toCopySummary } from "@/areas/mentor/feedback/own-copy-on-the-work";
 import {
 	count,
@@ -19,6 +24,16 @@ export const CARD_TRIGGER =
 	"A card appears when reviews find the same problem in at least two pieces of your work.";
 export const CARD_GUIDANCE = `${CARD_TRIGGER} Comments stay on the original work.`;
 
+/** A withdrawn card or a remaining copy has no resolution. */
+export function isResolvedOrClosedPreview(feedback: HomeFeedbackPreview): boolean {
+	return (
+		!feedback.open &&
+		feedback.practiceSlug !== "" &&
+		feedback.closedState !== "COPY_ONLY" &&
+		feedback.closedState !== "WITHDRAWN"
+	);
+}
+
 /** Newest first, by the timestamp the card shows. */
 export function newestFirst<T extends { timestamp: Date }>(cards: T[]): T[] {
 	return [...cards].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
@@ -27,7 +42,7 @@ export function newestFirst<T extends { timestamp: Date }>(cards: T[]): T[] {
 /** The line under an open card's next step, with the wire's own count. */
 const cleanCondition = (needed: number): FeedbackTextSegment[] => [
 	text(
-		`Resolves on its own once ${count(needed, "piece", "pieces")} of work in a row ${needed === 1 ? "comes" : "come"} back clean`,
+		`This card resolves automatically after ${count(needed, "piece", "pieces")} of work in a row ${needed === 1 ? "shows" : "show"} no repeat of the problem.`,
 	),
 ];
 
@@ -55,11 +70,10 @@ function closureOf(feedback: PracticePageFeedback):
 				condition:
 					feedback.cleanWork.length > 0
 						? [
-								text(`Resolved by the work on ${day} · `),
+								text(`Resolved on ${day} · No repeat in `),
 								...refs(feedback.cleanWork.map((clean) => clean.item)),
-								text(" came back clean"),
 							]
-						: [text(`Resolved by the work on ${day}`)],
+						: [text(`Resolved on ${day} based on later work`)],
 			};
 		}
 		case "DEVELOPER": {
@@ -70,7 +84,9 @@ function closureOf(feedback: PracticePageFeedback):
 			return {
 				at,
 				state: "marked",
-				condition: [text(`Marked as ${answer} on ${day}. Your next work confirms it.`)],
+				condition: [
+					text(`Marked as ${answer} on ${day}. Later reviews check whether the problem recurs.`),
+				],
 			};
 		}
 		case "PRACTICE_CHANGED": {
@@ -79,6 +95,9 @@ function closureOf(feedback: PracticePageFeedback):
 				state: "closed",
 				condition: [text(`Closed on ${day} · the practice’s review rules changed`)],
 			};
+		}
+		case "WORK_FINISHED": {
+			return { at, state: "closed", condition: [text(`Work finished on ${day}`)] };
 		}
 		case "DISAGREED": {
 			return {
@@ -99,6 +118,10 @@ export function toFeedbackCard(
 	const group = groups.find((candidate) => candidate.slug === feedback.groupSlug);
 	const { withdrawn } = feedback;
 	const closure = withdrawn ? undefined : closureOf(feedback);
+	const replaced = feedback.kind === "REPLACED";
+	const readState = feedback.readAt ? "open" : "new";
+	const removed = feedback.body === null && feedback.copy?.state === "REMOVED";
+	const availableState = replaced || removed ? "closed" : readState;
 	// Practice-page feedback rests only on Not met observations (the server's
 	// `PracticePageFeedbackRouter`), so every piece of its evidence needed attention.
 	const reviewedWork: ReviewedWorkOutcome[] = feedback.evidence.map((evidence) => ({
@@ -128,14 +151,18 @@ export function toFeedbackCard(
 		reviewedWork,
 		// The composer writes the step as a clause; the card shows it as a sentence.
 		nextStep: capitalise(feedback.nextStep ?? ""),
-		condition: closure?.condition ?? cleanCondition(feedback.cleanNeeded),
+		condition:
+			(removed ? [text("Comment removed from the work.")] : closure?.condition) ??
+			(replaced
+				? [text("Newer feedback replaced this card.")]
+				: cleanCondition(feedback.cleanNeeded)),
 		cleanWork: feedback.cleanWork.map((clean) => ({
 			ref: clean.item,
 			date: clean.recordedAt,
 			observationId: clean.resultId,
 		})),
 		cleanNeeded: feedback.cleanNeeded,
-		state: withdrawn ? "withdrawn" : (closure?.state ?? (feedback.readAt ? "open" : "new")),
+		state: withdrawn ? "withdrawn" : (closure?.state ?? availableState),
 		// The wire does not say when feedback was withdrawn, so a withdrawn card keeps its own day.
 		timestamp: closure?.at ?? feedback.preparedAt,
 		preparedAt: feedback.preparedAt,

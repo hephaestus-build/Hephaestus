@@ -50,7 +50,7 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 		practicesTitle: "Practices needing attention",
 	},
 	MIXED: {
-		shortLabel: "Mixed",
+		shortLabel: STANDING_LABEL.MIXED,
 		label: STANDING_LABEL.MIXED,
 		icon: CircleMinusIcon,
 		badgeVariant: "warning",

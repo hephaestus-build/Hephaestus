@@ -54,7 +54,7 @@ export interface ReviewsTableProps {
 }
 
 const COLUMNS: readonly RecordTableColumn[] = [
-	{ label: "What it saw" },
+	{ label: "Practice results" },
 	{ label: "Actions", srOnly: true, className: "w-0" },
 	{ label: "Open", srOnly: true, className: "w-40" },
 ];
@@ -134,10 +134,7 @@ export function ReviewsTable({
 				)}
 				empty={
 					filtered ? (
-						<div className="space-y-1 text-sm text-muted-foreground">
-							<p>No reviews match your filters.</p>
-							<p>Only reviews that recorded something about your work appear here.</p>
-						</div>
+						<p className="text-sm text-muted-foreground">No reviews match your filters</p>
 					) : (
 						<EmptyState
 							variant="plain"

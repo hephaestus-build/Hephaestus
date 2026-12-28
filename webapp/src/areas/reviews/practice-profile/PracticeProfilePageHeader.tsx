@@ -6,7 +6,10 @@ import { cn } from "cn";
 
 import type { ProfileReviewRef } from "@/api/types.gen";
 import type { StandingCounts } from "@/areas/reviews/vocabulary/standing-counts";
-import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
+import {
+	StandingSummaryBox,
+	type StandingSummaryBoxProps,
+} from "@/areas/reviews/vocabulary/StandingSummaryBox";
 
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -15,6 +18,7 @@ import { countsTogether } from "@/components/practice-vocabulary/feedback-text";
 import {
 	ALL_PRACTICE_GROUPS_LEVEL,
 	REVIEWS_LEVEL,
+	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	COMPLETED_WITHOUT_TEXT,
@@ -47,23 +51,15 @@ export interface PracticeProfilePageHeaderProps {
 	practiceCount: number;
 	groupCount: number;
 	loading?: boolean;
+	standingFilter?: StandingSummaryBoxProps["filter"];
+	directLatest?: boolean;
 }
 
 export const PRACTICE_PROFILE_TITLE = entryLabel("practice-profile");
 
-/**
- * What a first visit needs to know, in the page's own voice: what is reviewed. Each part of the page
- * explains itself in an (i) beside it.
- */
-export const PRACTICE_PROFILE_INTRO = "See how your recent work meets your workspace’s practices.";
-
-/**
- * Who can see what on the Practice profile. The (i) beside the intro says it, from here.
- */
 export const PROFILE_AUDIENCE =
 	"Only you can open your Practices page and read your responses, including disagreements. Workspace admins see practice results without your name. Anyone with access to the work can read feedback posted there.";
 
-/** Who can see the page: a fact the reader keeps, so it stays beside the intro (onboarding rule 9). */
 const AUDIENCE_INFO = (
 	<InfoTip label="Who can see this page">
 		<p>{PROFILE_AUDIENCE}</p>
@@ -100,16 +96,14 @@ export function PracticeProfilePageHeader({
 	practiceCount,
 	groupCount,
 	loading = false,
+	standingFilter,
+	directLatest,
 }: PracticeProfilePageHeaderProps) {
 	return (
 		<div className="flex min-w-0 flex-col gap-5">
 			<PageHeader
 				title={PRACTICE_PROFILE_TITLE}
-				description={
-					<>
-						{PRACTICE_PROFILE_INTRO} {AUDIENCE_INFO}
-					</>
-				}
+				actions={AUDIENCE_INFO}
 				status={
 					loading ? (
 						<Skeleton className="h-6 w-64 max-w-full @max-md/page-header:h-11" />
@@ -117,7 +111,7 @@ export function PracticeProfilePageHeader({
 						<div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
 							{attempt !== undefined && <LatestReviewChip attempt={attempt} />}
 							{(latestReview !== undefined || attempt === undefined) && (
-								<LatestReviewChip review={latestReview} />
+								<LatestReviewChip review={latestReview} direct={directLatest} />
 							)}
 						</div>
 					)
@@ -134,6 +128,7 @@ export function PracticeProfilePageHeader({
 						practiceCount === 0 ? "No practices set up yet" : countLabel(practiceCount, groupCount)
 					}
 					counts={counts}
+					filter={standingFilter}
 					loading={loading}
 					info={STANDING_INFO}
 					className="group/panel group/link relative transition-colors duration-150 focus-within:bg-accent/50 hover:bg-accent/50 motion-reduce:transition-none"
@@ -142,7 +137,10 @@ export function PracticeProfilePageHeader({
 						render={<DetailStackLink entry={ALL_PRACTICE_GROUPS_LEVEL} />}
 						tone="action"
 						size="sm"
-						className="w-full whitespace-nowrap after:absolute after:inset-0 sm:w-auto sm:shrink-0 sm:self-center"
+						className={cn(
+							"w-full whitespace-nowrap sm:w-auto sm:shrink-0 sm:self-center",
+							standingFilter === undefined && "after:absolute after:inset-0",
+						)}
 					>
 						See all practice groups
 						<ArrowRightIcon
@@ -159,12 +157,14 @@ export function PracticeProfilePageHeader({
 const { RUNNING } = OWN_REVIEW_STATUS_DEFS;
 
 /** An attempt without a recorded observation has no review to open yet. */
-function LatestReviewChip({
+export function LatestReviewChip({
 	review,
 	attempt,
+	direct,
 }: {
 	review?: ProfileReviewRef;
 	attempt?: ProfileReviewRef;
+	direct?: boolean;
 }) {
 	const today = new Date(useNow());
 	const entry = attempt ?? review;
@@ -226,7 +226,7 @@ function LatestReviewChip({
 	}
 	return (
 		<DetailStackLink
-			entry={REVIEWS_LEVEL}
+			entry={direct === true && review !== undefined ? reviewLevel(review.reviewId) : REVIEWS_LEVEL}
 			className={cn(
 				buttonVariants({ variant: "outline", size: "xs" }),
 				"max-w-full gap-1.5 py-1 font-normal",

@@ -24,7 +24,7 @@ import { hasText } from "@/lib/text";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 import type { PracticeTab } from "./feedback-search";
-import { practicePatternOf } from "./practice-pattern";
+import { type PracticePattern, practicePatternOf } from "./practice-pattern";
 import { PracticeDetailLevel, type PracticeDetailLevelProps } from "./PracticeDetailLevel";
 import { PracticePatternLine } from "./PracticePatternLine";
 
@@ -72,7 +72,13 @@ export interface GroupLevel extends DrawerLevel, GroupLevelOverview {
  */
 export type PracticeLevelParts = Pick<
 	PracticeDetailLevelProps,
-	"chips" | "guide" | "guidanceOnly" | "observations" | "timeframe"
+	| "chips"
+	| "guide"
+	| "guidanceOnly"
+	| "observations"
+	| "timeframe"
+	| "feedbackContent"
+	| "feedbackCount"
 >;
 
 export interface PracticeGroupDetailDrawerProps {
@@ -106,6 +112,7 @@ export interface PracticeGroupDetailDrawerProps {
 	state: LoadState;
 	/** The developer's practice feedback, for the practice level's Feedback tab. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
+	patternFor?: (practiceSlug: string) => PracticePattern | undefined;
 	/** The practice level's parts that the route draws, for the practice open in `detail`. */
 	practiceParts: PracticeLevelParts;
 	/**
@@ -162,6 +169,7 @@ export function PracticeGroupDetailDrawer({
 	groupStandings,
 	state,
 	feedbackCards,
+	patternFor,
 	practiceParts,
 	groupOverview,
 	ratingProps,
@@ -184,7 +192,8 @@ export function PracticeGroupDetailDrawer({
 	const openStanding = hasText(openGroupSlug) ? groupStandings[openGroupSlug] : undefined;
 	// The label beside each practice of the group: the pattern of its open card.
 	const practiceLabel = (practiceSlug: string) => {
-		const pattern = practicePatternOf(feedbackCards ?? [], practiceSlug);
+		const pattern =
+			patternFor?.(practiceSlug) ?? practicePatternOf(feedbackCards ?? [], practiceSlug);
 		return pattern && <PracticePatternLine pattern={pattern} />;
 	};
 	// A level behind is named by what it shows. The practice level is the deepest, so it is never

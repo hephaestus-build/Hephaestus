@@ -153,15 +153,11 @@ export const NoWorkspace = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /^Account/u }));
 		const menu = within(await screen.findByRole("menu"));
 		await expect(menu.queryByRole("menuitem", { name: "Mentoring plans" })).toBeNull();
-		await expect(menu.getByRole("menuitem", { name: "Personal goal" })).toHaveAttribute(
-			"href",
-			"/our-work",
-		);
+		await expect(menu.queryByRole("menuitem", { name: "Personal goal" })).toBeNull();
 		await userEvent.keyboard("{Escape}");
 	},
 });
 
-/** The personal goal belongs to the account. Mentoring plans belong to the selected workspace. */
 export const AccountMenu = meta.story({
 	args: {
 		session: "signed-in",
@@ -172,25 +168,16 @@ export const AccountMenu = meta.story({
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /^Account/u }));
 		const menu = within(await screen.findByRole("menu"));
-		await expect(menu.getByRole("menuitem", { name: "Mentoring plans" })).toHaveAttribute(
-			"href",
-			"/w/demo-workspace/mentoring-plans",
-		);
+
 		const settings = menu.getByRole("menuitem", { name: "Your settings" });
 		await expectSettledVisible(settings);
 		await expect(settings).toHaveAttribute("href", "/settings?chromeWorkspace=demo-workspace");
-		await expect(menu.getByRole("menuitem", { name: "Personal goal" })).toHaveAttribute(
-			"href",
-			"/our-work?chromeWorkspace=demo-workspace",
-		);
 		await expect(menu.getByRole("menuitem", { name: "Product feedback you sent" })).toHaveAttribute(
 			"href",
 			"/product-feedback?chromeWorkspace=demo-workspace",
 		);
 		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
 			"Your settings",
-			"Personal goal",
-			"Mentoring plans",
 			"Product feedback you sent",
 			"Theme",
 			"Sign out",
@@ -244,8 +231,6 @@ export const GetStartedInMenu = meta.story({
 		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
 			"Get started",
 			"Your settings",
-			"Personal goal",
-			"Mentoring plans",
 			"Product feedback you sent",
 			"Theme",
 			"Sign out",

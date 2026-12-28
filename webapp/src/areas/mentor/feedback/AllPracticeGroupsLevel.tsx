@@ -31,9 +31,9 @@ export function AllPracticeGroupsLevel({ nested, path, children }: AllPracticeGr
 				current={ALL_PRACTICE_GROUPS}
 				info={levelInfo({
 					label: "About this level",
-					lead: "Every practice this workspace reviews, sorted into its group.",
+					lead: "Practices reviewed in this workspace, by group",
 					content: (
-						<p>Open a group to see which practices need attention and the work behind them.</p>
+						<p>Open a group to see which practices need attention and examples from your work.</p>
 					),
 				})}
 			/>

@@ -20,7 +20,7 @@ export const readyToSend = async () => {
 		project,
 		feedback: `${place}/practices/reviews/feedback/${review.onWorkId}`,
 		/** Where the developer answers the feedback. */
-		response: `${place}/practices/feedback/${review.onWorkId}/response`,
+		response: `${place}/practices/feedback/${review.onWorkId}`,
 	};
 };
 

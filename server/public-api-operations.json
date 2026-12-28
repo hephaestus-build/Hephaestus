@@ -120,6 +120,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}/done",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/model-assignments/{purpose}",
 		"access": "internal"
 	},
@@ -148,7 +152,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
+		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/answer/{answerId}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating",
 		"access": "internal"
 	},
 	{
@@ -514,6 +522,18 @@
 	},
 	{
 		"operation": "GET /user/exports/{id}/download",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /user/home/activity",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /user/home/feedback",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /user/home/plans",
 		"access": "internal"
 	},
 	{
@@ -1747,6 +1767,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/mentoring-plans/{planId}/versions/{version}/seen",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/outline/collections",
 		"access": "internal"
 	},
@@ -1784,6 +1808,18 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/practice-page/seen",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/practice-page/{feedbackId}/read",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/comment-removal",
 		"access": "internal"
 	},
 	{
@@ -2034,6 +2070,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}/done",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/model-assignments/{purpose}",
 		"access": "internal"
 	},
@@ -2062,7 +2102,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
+		"operation": "PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/answer",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating",
 		"access": "internal"
 	},
 	{

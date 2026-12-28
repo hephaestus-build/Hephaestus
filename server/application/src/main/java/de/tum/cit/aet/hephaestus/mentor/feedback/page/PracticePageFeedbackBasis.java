@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDisplayEvidence;
@@ -20,11 +21,13 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +52,8 @@ public class PracticePageFeedbackBasis {
     private final FeedbackPractices feedbackPractices;
     private final ResultVisibilityPolicy visibility;
     private final FeedbackViews views;
+    private final Removals removals;
+    private final RecipientWork recipientWork;
 
     /** The feedback mode of a practice that sets none of its own. */
     public FeedbackMode workspaceFeedbackMode(long workspaceId) {
@@ -69,7 +74,10 @@ public class PracticePageFeedbackBasis {
         if (feedbackIds.isEmpty()) {
             return Map.of();
         }
-        List<TextSource> edges = basis.findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(workspaceId, feedbackIds);
+        var held = removals.heldInSnapshot(Removals.Held.FEEDBACK, feedbackIds);
+        var shownIds = feedbackIds.stream().filter(id -> !held.contains(id)).toList();
+        if (shownIds.isEmpty()) return Map.of();
+        List<TextSource> edges = basis.findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(workspaceId, shownIds);
         var rows = results.facts(
                 workspaceId,
                 edges.stream().map(TextSource::getResultId).distinct().toList());
@@ -77,11 +85,35 @@ public class PracticePageFeedbackBasis {
         Map<UUID, ResultFacts> byId = rows.stream().collect(Collectors.toMap(ResultFacts::id, Function.identity()));
         Map<UUID, List<TextSource>> byFeedback =
                 edges.stream().collect(Collectors.groupingBy(TextSource::getFeedbackId));
+        Map<Long, Set<Long>> itemsByRecipient = new HashMap<>();
+        cardViews.values().forEach(card -> {
+            var items = itemsByRecipient.computeIfAbsent(card.getDeveloperId(), ignored -> new HashSet<>());
+            items.add(card.getReviewedItemId());
+            byFeedback.getOrDefault(card.getId(), List.of()).stream()
+                    .map(edge -> byId.get(edge.getResultId()))
+                    .filter(Objects::nonNull)
+                    .map(ResultFacts::itemId)
+                    .forEach(items::add);
+        });
+        var readable = itemsByRecipient.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> recipientWork
+                                .read(workspaceId, entry.getKey(), entry.getValue())
+                                .readable()));
         Map<UUID, List<ResultFacts>> visible = new LinkedHashMap<>();
         byFeedback.forEach((feedbackId, support) -> {
             // Permission still covers the full basis when the card shows only some of its evidence.
+            var card = cardViews.get(feedbackId);
+            if (card != null) {
+                var allowed = readable.getOrDefault(card.getDeveloperId(), Set.of());
+                if (!allowed.contains(card.getReviewedItemId())
+                        || support.stream().anyMatch(edge -> {
+                            var row = byId.get(edge.getResultId());
+                            return row == null || !allowed.contains(row.itemId());
+                        })) return;
+            }
             if (support.stream().allMatch(edge -> permitted.contains(edge.getResultId()))) {
-                var card = cardViews.get(feedbackId);
                 var shown = support.stream()
                         .filter(edge -> card == null || !FeedbackDisplayEvidence.excludes(card, edge.getOrdinal()))
                         .map(edge -> Objects.requireNonNull(byId.get(edge.getResultId())))
@@ -144,7 +176,7 @@ public class PracticePageFeedbackBasis {
         }
         return response.resolution() == FeedbackResolution.ADDRESSED
                         || response.resolution() == FeedbackResolution.NOT_APPLICABLE
-                ? response.createdAt()
+                ? response.answeredAt() == null ? response.createdAt() : response.answeredAt()
                 : null;
     }
 
@@ -153,7 +185,9 @@ public class PracticePageFeedbackBasis {
      * decides what a later review may send.
      */
     static @Nullable Instant disagreedAt(@Nullable FeedbackResponseDTO response) {
-        return response != null && response.resolution() == FeedbackResolution.DISAGREE ? response.createdAt() : null;
+        return response != null && response.resolution() == FeedbackResolution.DISAGREE
+                ? response.answeredAt() == null ? response.createdAt() : response.answeredAt()
+                : null;
     }
 
     public Map<UUID, WorkResolution> workResolutions(
@@ -177,6 +211,17 @@ public class PracticePageFeedbackBasis {
                 .collect(Collectors.toSet());
         var later = pageResults.later(workspaceId, developers, practiceIds, oldest.get(), now);
         var allowed = visibility.permitsAll(workspaceId, later, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var byDeveloper = later.stream()
+                .filter(row -> row.developerId() != null)
+                .collect(Collectors.groupingBy(
+                        row -> Objects.requireNonNull(row.developerId()),
+                        Collectors.mapping(ResultFacts::itemId, Collectors.toSet())));
+        var readable = byDeveloper.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> recipientWork
+                                .read(workspaceId, entry.getKey(), entry.getValue())
+                                .readable()));
         List<OpportunityRequest> requests = new ArrayList<>();
         for (Feedback piece : withEvidence) {
             List<ResultFacts> support = evidence.get(piece.getId());
@@ -189,7 +234,12 @@ public class PracticePageFeedbackBasis {
         // The check above already required current sources; the resolution reads no freshness of its own.
         return views.opportunities(
                 workspaceId,
-                later.stream().filter(row -> allowed.contains(row.id())).toList(),
+                later.stream()
+                        .filter(row -> allowed.contains(row.id())
+                                && row.developerId() != null
+                                && readable.getOrDefault(row.developerId(), Set.of())
+                                        .contains(row.itemId()))
+                        .toList(),
                 requests);
     }
 
