@@ -291,7 +291,7 @@ export function WorkspacePracticeReviewScopeSettings({
 						{repositories.status === "error" ? (
 							<QueryErrorAlert
 								error={repositories.error}
-								title="We could not load repositories"
+								title="Couldn’t load repositories"
 								pending={repositories.pending}
 								onRetry={repositories.onRetry}
 							/>
@@ -361,7 +361,7 @@ export function WorkspacePracticeReviewScopeSettings({
 					summary={`${String(selectedPeople)} of ${String(settings.scopeSummary.eligiblePeople)} eligible people`}
 				/>
 				<FieldDescription id={`${personScopeId}-description`}>
-					Only eligible human members can be selected, including members who have not signed in yet.
+					Only eligible human members can be selected, including members who haven’t signed in yet.
 					Outside contributors, unlinked reviewers, and bots stay out of scope.
 				</FieldDescription>
 				<RadioGroup
@@ -385,7 +385,7 @@ export function WorkspacePracticeReviewScopeSettings({
 						{people.status === "error" ? (
 							<QueryErrorAlert
 								error={people.error}
-								title="We could not load eligible members"
+								title="Couldn’t load eligible members"
 								pending={people.pending}
 								onRetry={people.onRetry}
 							/>
@@ -468,7 +468,7 @@ export function WorkspacePracticeReviewScopeSettings({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Widen the review scope?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Hephaestus can review more work. This does not review earlier work again or release
+							Hephaestus can review more work. This doesn’t review earlier work again or release
 							existing feedback. Feedback mode, developer preferences, and workspace delivery still
 							apply.
 						</AlertDialogDescription>
@@ -514,8 +514,8 @@ function ScopeWorkflowStatus({ workflow, dirty }: { workflow: Workflow; dirty: b
 		return (
 			<p role="alert" className="max-w-md text-sm text-destructive">
 				{workflow.action === "preview"
-					? "We could not estimate the impact. Your draft is unchanged. Try again."
-					: "We could not save the review scope. Your draft is unchanged. Try again."}
+					? "Couldn’t estimate the impact. Your draft is unchanged. Try again."
+					: "Couldn’t save the review scope. Your draft is unchanged. Try again."}
 			</p>
 		);
 	}
@@ -562,8 +562,8 @@ function EmptySelection({ noun, allLabel }: { noun: "repositories" | "people"; a
 			<AlertTitle>No {noun} are selected</AlertTitle>
 			<AlertDescription>
 				{noun === "people"
-					? "With no people selected, Hephaestus reviews nobody’s work."
-					: "With no repositories selected, Hephaestus reviews no repository work."}{" "}
+					? "Select at least one person to include anyone’s work in reviews."
+					: "Select at least one repository to include repository work in reviews."}{" "}
 				Choose {noun === "people" ? "a person" : "a repository"} or select {allLabel}.
 			</AlertDescription>
 		</Alert>

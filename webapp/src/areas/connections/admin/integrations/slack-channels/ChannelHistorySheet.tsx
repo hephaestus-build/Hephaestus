@@ -55,7 +55,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 					{history.status === "error" && (
 						<QueryErrorAlert
 							error={history.error}
-							title="We could not load the consent history"
+							title="Couldn’t load the consent history"
 							pending={history.pending}
 							onRetry={history.onRetry}
 						/>
@@ -66,7 +66,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 							variant="plain"
 							icon={<HistoryIcon />}
 							title="No consent changes recorded yet"
-							description="Each activation, pause, resume, and removal is recorded here. Entries cannot be edited."
+							description="Each activation, pause, resume, and removal is recorded here. Entries can’t be edited."
 						/>
 					)}
 

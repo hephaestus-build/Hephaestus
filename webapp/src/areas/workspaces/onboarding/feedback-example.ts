@@ -110,7 +110,7 @@ export function feedbackExample(now: Date, provider?: ItemProvider): FeedbackExa
 		severity: "MAJOR",
 		summary: "No test covers a discounted total",
 		explanation:
-			"The bug report's case, 15% off 9.99, appears in no test. If the old rounding comes back, nothing fails.",
+			"No test covers the reported case of 15% off 9.99. The tests would still pass if the old rounding bug returned.",
 		nextStep: "Add a test that takes 15% off 9.99 and expects 8.49.",
 		citations: [
 			cited({

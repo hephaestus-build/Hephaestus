@@ -325,8 +325,8 @@ export function WorkspaceSyncStatusHeader({
 			error={state.error}
 			title={
 				state.failedQuery === "connection"
-					? `We could not load the ${label} connection`
-					: `We could not load ${label} sync status`
+					? `Couldn’t load the ${label} connection`
+					: `Couldn’t load ${label} sync status`
 			}
 			pending={state.pending}
 			onRetry={state.onRetry}

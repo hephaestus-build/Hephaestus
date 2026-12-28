@@ -941,7 +941,7 @@ describe("review route", () => {
 
 		renderRouteAt("/w/acme/admin/practices/review?section=automated-review");
 
-		await screen.findByText("We could not load eligible members", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load eligible members", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /retry/iu })).not.toBeNull();
 	});
 
@@ -1065,7 +1065,7 @@ describe("review route", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Delete recurring check" }));
 
 		await waitFor(() => expect(deletes).toStrictEqual(['"5"']));
-		await screen.findByText("Nothing is checked on a schedule", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No recurring checks", undefined, ROUTE_RENDER_WAIT);
 	});
 
 	it("saves and clears generated patterns through the settings API with its ETag", async () => {

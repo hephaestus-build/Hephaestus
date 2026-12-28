@@ -48,8 +48,8 @@ export const EnterToConfirm = meta.story({
 			args.deletion.status === "ready" && args.deletion.onConfirm,
 		).not.toHaveBeenCalled();
 		await waitFor(async () => expect(gate).toHaveAttribute("aria-invalid", "true"));
-		await expect(gate).toHaveAccessibleDescription(/does not match/iu);
-		dialog.getByText(/that does not match/iu);
+		await expect(gate).toHaveAccessibleDescription(/doesn’t match/iu);
+		dialog.getByText(/that doesn’t match/iu);
 
 		await userEvent.clear(gate);
 		await userEvent.type(gate, "acme-corp");
@@ -79,11 +79,11 @@ export const SaysWhatHappensToAccessTokens = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(
-			dialog.getByText(/each GitLab access token that Hephaestus does not revoke/u),
+			dialog.getByText(/each GitLab access token that Hephaestus doesn’t revoke/u),
 		).toBeVisible();
 		await expect(
 			dialog.getByText(
-				/only if it is a group or project access token that no other workspace uses\. Everything else that uses a revoked token loses access\./u,
+				/only if it’s a group or project access token that no other workspace uses\. Everything else that uses a revoked token loses access\./u,
 			),
 		).toBeVisible();
 	},

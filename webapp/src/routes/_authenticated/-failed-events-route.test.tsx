@@ -107,8 +107,8 @@ describe("workspace failed events route", () => {
 		await screen.findByRole("row", { name: /GitHub event 4907/u });
 		const row = screen.getByRole("row", { name: /GitHub event 4821/u });
 		expect(within(row).queryByRole("button", { name: /^Replay event/u })).toBeNull();
-		expect(toast.success).toHaveBeenCalledWith("Event 4821 waits to be handled again", {
-			description: "If it fails again, this page says so.",
+		expect(toast.success).toHaveBeenCalledWith("Event 4821 queued for replay", {
+			description: "Any new failure will appear here.",
 		});
 		expect(document.activeElement?.textContent).toMatch(/^Replayed/u);
 	});
@@ -262,8 +262,8 @@ describe("workspace failed events route", () => {
 		await userEvent.setup().click(await replayButton(4821));
 
 		await screen.findByRole("heading", { name: "No failed events" });
-		expect(toast.error).toHaveBeenCalledWith("We could not replay event 4821", {
-			description: "It is no longer a failed event, or you no longer have access to it.",
+		expect(toast.error).toHaveBeenCalledWith("Couldn’t replay event 4821", {
+			description: "It’s no longer a failed event, or you no longer have access to it.",
 		});
 	});
 
@@ -308,12 +308,12 @@ describe("integrations overview", () => {
 		server.use(http.get(WORKSPACE_API, () => HttpResponse.json({ status: 503 }, { status: 503 })));
 		renderRouteAt(OVERVIEW_PAGE);
 
-		await screen.findByText("We could not check for failed events", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t check for failed events", {}, ROUTE_RENDER_WAIT);
 		serveEvents(WORKSPACE_API, { first: { content: [event] } });
 		await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
 
 		await screen.findByRole("link", { name: "Review failed events" });
-		expect(screen.queryByText("We could not check for failed events")).toBeNull();
+		expect(screen.queryByText("Couldn’t check for failed events")).toBeNull();
 	});
 
 	it("keeps the warning through an outage, but not after a refusal", async () => {
@@ -341,7 +341,7 @@ describe("integrations overview", () => {
 		);
 
 		await readAgainWith(503);
-		await screen.findByText("We could not check for failed events");
+		await screen.findByText("Couldn’t check for failed events");
 		expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull();
 	});
 
@@ -417,7 +417,7 @@ describe("instance failed events route", () => {
 		await userEvent.setup().click(await replayButton(4821));
 
 		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith("We could not replay event 4821", {
+			expect(toast.error).toHaveBeenCalledWith("Couldn’t replay event 4821", {
 				description: "The replay could not be recorded.",
 			}),
 		);

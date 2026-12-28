@@ -39,7 +39,7 @@ const systemCreate: ConfigAuditEntryView = {
 	workspaceId: 12,
 };
 
-/** An instance admin changing a setting in a workspace they are not a member of. */
+/** An instance admin changing a setting in a workspace they are Access through the instance admin role. */
 const elevatedUpdate: ConfigAuditEntryView = {
 	id: 5,
 	elevatedViaInstanceAdmin: true,
@@ -229,7 +229,7 @@ export const Loading = meta.story({
 export const ErrorState = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/We could not load the audit log/iu);
+		canvas.getByText(/Couldn’t load the audit log/iu);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No settings changes yet")).toBeNull();
 	},
@@ -254,7 +254,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not refresh the audit log");
+		canvas.getByText("Couldn’t refresh the audit log");
 		await expect(canvas.getByRole("button", { name: /Retrying/u })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -311,7 +311,7 @@ export const ElevatedRowDetail = meta.story({
 		await userEvent.click(details);
 		const dialog = within(await screen.findByRole("dialog"));
 		dialog.getByText("Access");
-		await expectSettledVisible(dialog.getByText(/not a member of/iu));
+		await expectSettledVisible(dialog.getByText(/Access through the instance admin role/iu));
 	},
 });
 

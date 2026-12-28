@@ -749,7 +749,7 @@ export const RefreshFailed = meta.story({
 		await userEvent.type(canvas.getByRole("searchbox"), "Artemis");
 		canvas.getByText(/1 of 5 repositories/iu);
 		await expect(
-			canvas.queryByText("We could not load the repository sync state"),
+			canvas.queryByText("Couldn’t load the repository sync state"),
 		).not.toBeInTheDocument();
 
 		await userEvent.type(canvas.getByRole("searchbox"), "-missing");

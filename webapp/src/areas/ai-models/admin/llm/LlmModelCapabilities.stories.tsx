@@ -15,7 +15,7 @@ export const Default = meta.story({
 	name: "Not tested",
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
-			"Not tested. No test has finished, so reviews let the model decide when to call the tool.",
+			"Not tested. Until a test finishes, the model decides when to call the tool.",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Test tool choice" }));
 		await expect(args.onProbe).toHaveBeenCalledOnce();
@@ -49,13 +49,13 @@ export const Testing = meta.story({
 });
 export const TestFailed = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("The provider did not answer.");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("The provider didn’t respond.");
 		await expect(canvas.getByRole("button", { name: "Test tool choice" })).toBeEnabled();
 	},
 	args: {
 		test: {
 			status: "failed",
-			message: "The provider did not answer. The previous result is kept.",
+			message: "The provider didn’t respond. The previous test result is still available.",
 		},
 	},
 });
@@ -65,13 +65,13 @@ export const SupportedAfterUnfinishedTest = meta.story({
 		supported: true,
 		test: {
 			status: "failed",
-			message: "The provider did not accept the key. The previous result is kept.",
+			message: "The provider didn’t accept the key. The previous test result is still available.",
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Reviews require the tool.");
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"The provider did not accept the key. The previous result is kept.",
+			"The provider didn’t accept the key. The previous test result is still available.",
 		);
 	},
 });

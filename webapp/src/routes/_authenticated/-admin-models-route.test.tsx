@@ -101,7 +101,7 @@ function connection(id: number, displayName: string): LlmConnection {
 }
 
 /** Every refusal that asks for a fresh sign-in says so without a dialog, whether or not the ask appears. */
-const STEP_UP_NOTICE = "Changes were not saved. Confirm access and try again.";
+const STEP_UP_NOTICE = "Changes weren’t saved. Confirm access and try again.";
 
 async function confirmTurnOff(name: string) {
 	fireEvent.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));

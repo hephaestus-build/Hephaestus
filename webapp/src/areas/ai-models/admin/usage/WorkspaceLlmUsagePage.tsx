@@ -69,7 +69,7 @@ export function WorkspaceLlmUsagePage({
 			{view.status === "error" && (
 				<QueryErrorAlert
 					error={view.error}
-					title="We could not load AI usage"
+					title="Couldn’t load AI usage"
 					pending={view.pending}
 					onRetry={view.onRetry}
 				/>

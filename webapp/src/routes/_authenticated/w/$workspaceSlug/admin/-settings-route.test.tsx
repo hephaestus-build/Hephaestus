@@ -379,7 +379,7 @@ describe("the public activity page setting", () => {
 				HttpResponse.json([workspaceListItem("acme", { publishesPublicActivity: true })]),
 			);
 			await page.findByText("On. Anyone can see it at https://hephaestus.build/w/acme.");
-			expect(page.queryByText(/Public availability is not confirmed/u)).toBeNull();
+			expect(page.queryByText(/Public availability isn’t confirmed/u)).toBeNull();
 		} finally {
 			listed.resolve(HttpResponse.json([workspaceListItem("acme")]));
 		}
@@ -558,7 +558,7 @@ describe("the public activity page setting", () => {
 			await waitFor(() => expect(publish.getAttribute("aria-checked")).toBe("true"));
 			expect(page.queryByText(/^On\. Anyone can see it at/u)).toBeNull();
 			expect(page.queryByText(/An instance administrator has not allowed/u)).toBeNull();
-			await page.findByText(/Public availability is not confirmed/u);
+			await page.findByText(/Public availability isn’t confirmed/u);
 			expect(
 				page.getByRole("switch", { name: "Allow search engines" }).getAttribute("aria-checked"),
 			).toBe(String(allowSearchEngines));
@@ -587,14 +587,14 @@ describe("the public activity page setting", () => {
 		await waitFor(() => expect(reads).toBe(1));
 		expect(page.querySelector("[data-slot='skeleton']")).not.toBeNull();
 		expect(within(page).queryByRole("button", { name: "Show again" })).toBeNull();
-		expect(within(page).queryByText("No hidden nonmembers.")).toBeNull();
+		expect(within(page).queryByText("No hidden nonmembers")).toBeNull();
 
 		first.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
-		await within(page).findByText("We could not load hidden people");
+		await within(page).findByText("Couldn’t load hidden people");
 		expect(control.getAttribute("aria-checked")).toBe("true");
 		await user.click(screen.getByRole("switch", { name: "Allow search engines" }));
 		await waitFor(() => expect(changes).toStrictEqual([{ allowSearchEngines: true }]));
-		within(page).getByText("We could not load hidden people");
+		within(page).getByText("Couldn’t load hidden people");
 		server.use(
 			http.get("*/workspaces/acme/activity/hidden-contributors", async () => {
 				reads += 1;
@@ -616,7 +616,7 @@ describe("the public activity page setting", () => {
 			);
 		}
 		await within(page).findByRole("button", { name: "Show again" });
-		expect(within(page).queryByText("We could not load hidden people")).toBeNull();
+		expect(within(page).queryByText("Couldn’t load hidden people")).toBeNull();
 		expect(reads).toBe(2);
 	});
 
@@ -667,7 +667,7 @@ describe("the public activity page setting", () => {
 		contributors.answer = { status: 503 };
 		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
 		expect(contributors.count).toBe(3);
-		await page.findByText("We could not load hidden people");
+		await page.findByText("Couldn’t load hidden people");
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
 		expect(page.queryByText("Hidden people may be out of date")).toBeNull();
 
@@ -738,7 +738,7 @@ describe("the public activity page setting", () => {
 		settingsRead.answer = { status: 503 };
 		await reread(queryClient, getWorkspacePublicActivitySettingsQueryKey(ACME));
 		expect(settingsRead.count).toBe(3);
-		await page.findByText("We could not load the public activity page settings");
+		await page.findByText("Couldn’t load the public activity page settings");
 		expect(page.queryByRole("switch")).toBeNull();
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 
@@ -788,7 +788,7 @@ describe("the public activity page setting", () => {
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 			settingsRead.answer = { status: 503 };
 			await reread(queryClient, getWorkspacePublicActivitySettingsQueryKey(ACME));
-			await page.findByText("We could not load the public activity page settings");
+			await page.findByText("Couldn’t load the public activity page settings");
 			expect(page.queryByRole("switch")).toBeNull();
 			expect(page.queryByText("These settings may be out of date")).toBeNull();
 
@@ -1268,7 +1268,7 @@ describe("instance administrator workspace settings", () => {
 		const section = within(
 			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
 		);
-		await section.findByText("We could not load the public activity page settings");
+		await section.findByText("Couldn’t load the public activity page settings");
 
 		const settingsKey = getWorkspacePublicActivitySettingsQueryKey({
 			path: { workspaceSlug: "tutors" },
@@ -1584,11 +1584,11 @@ describe("the connected MCP clients", () => {
 		);
 		await within(section).findByText("claude.ai");
 		within(section).getByText(
-			/Calls itself Claude Code\. Allowed by Octo Cat on 15 November 2026\./u,
+			/Name supplied by the client Claude Code\. Allowed by Octo Cat on 15 November 2026\./u,
 		);
 		within(section).getByText("Reads the practice configuration");
 		await userEvent.click(within(section).getByRole("button", { name: "Disconnect claude.ai" }));
-		await within(section).findByText("No client is connected.");
+		await within(section).findByText("No connected clients");
 		expect(revoked).toStrictEqual(["8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b"]);
 	});
 });
@@ -1630,10 +1630,10 @@ describe("the support resources that a workspace saved", () => {
 		);
 		within(section).getByText("Ask Dana, phone 123.");
 
-		await user.click(within(section).getByRole("button", { name: "Remove text" }));
+		await user.click(within(section).getByRole("button", { name: "Delete text" }));
 		const dialog = await screen.findByRole("alertdialog");
 		expect(saved).toStrictEqual([]);
-		await user.click(within(dialog).getByRole("button", { name: "Remove text" }));
+		await user.click(within(dialog).getByRole("button", { name: "Delete text" }));
 
 		await waitFor(() =>
 			expect(screen.queryByRole("heading", { name: "Support resources" })).toBeNull(),
@@ -1656,13 +1656,13 @@ describe("the support resources that a workspace saved", () => {
 			http.put(SUPPORT, () => new HttpResponse(null, { status: 503 })),
 		);
 		renderSettingsRoute(true);
-		await user.click(await screen.findByRole("button", { name: "Remove text" }, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("button", { name: "Delete text" }, ROUTE_RENDER_WAIT));
 		await user.click(
-			within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove text" }),
+			within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete text" }),
 		);
 		await screen.findByText("We could not remove the support resources. Try again.");
 		screen.getByText("Ask Dana, phone 123.");
-		screen.getByRole("button", { name: "Remove text" });
+		screen.getByRole("button", { name: "Delete text" });
 	});
 });
 

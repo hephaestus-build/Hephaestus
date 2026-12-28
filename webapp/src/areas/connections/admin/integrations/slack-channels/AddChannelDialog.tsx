@@ -136,8 +136,8 @@ export function AddChannelDialog({
 				<DialogHeader>
 					<DialogTitle>Add a channel to monitor</DialogTitle>
 					<DialogDescription>
-						Select a Slack channel. Hephaestus stores the stable channel ID. Nothing is read until
-						you activate monitoring and the channel announcement is posted.
+						Select a Slack channel. Hephaestus stores its channel ID. It won’t read messages until
+						you activate monitoring and the announcement is posted.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -150,7 +150,7 @@ export function AddChannelDialog({
 					<FieldGroup>
 						{candidatesFailure !== undefined && (
 							<QueryErrorAlert
-								title="We could not load the channels from Slack"
+								title="Couldn’t load the channels from Slack"
 								{...candidatesFailure}
 							/>
 						)}
@@ -203,7 +203,7 @@ export function AddChannelDialog({
 								disabled={submitting}
 								invalid={referenceInvalid}
 								description={
-									hasCandidates ? "For a channel that is not in the list yet." : undefined
+									hasCandidates ? "For a channel that’s not in the list yet." : undefined
 								}
 								onChange={(value) => {
 									setChannelReference(value);

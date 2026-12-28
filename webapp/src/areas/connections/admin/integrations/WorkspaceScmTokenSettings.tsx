@@ -18,9 +18,9 @@ export const SCM_CONNECTION_HEADING_ID = "scm-connection-heading";
 
 const RECONNECT_DESCRIPTION = {
 	GITHUB: (account: string) =>
-		`Reconnect this workspace to the GitHub account ${account} with a new token. Then add each repository to monitor again, and Hephaestus syncs its work again.`,
+		`Reconnect to the GitHub account ${account} with a new token. Add each repository again to resume syncing.`,
 	GITLAB: (group: string) =>
-		`Reconnect this workspace to the GitLab group ${group} with a new token. Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.`,
+		`Reconnect to the GitLab group ${group} with a new token to resume syncing. If you selected individual projects, select them again.`,
 };
 
 interface WorkspaceScmTokenSettingsProps {
@@ -58,8 +58,8 @@ export function WorkspaceScmTokenSettings({
 	const expiresAt = asDate(tokenExpiresAt);
 	// Only GitLab records a checked expiry, so a missing date proves "no expiry" for GitLab alone.
 	let expiryDescription = isGitLab
-		? "The token expiry is not available yet."
-		: `The token expiry is not available for this connection. Check the token in ${providerLabel} and replace it below if it has expired or been revoked.`;
+		? "Token expiration date unavailable"
+		: `The token expiry isn’t available for this connection. Check the token in ${providerLabel} and replace it below if it has expired or been revoked.`;
 	if (isGitLab && tokenExpiryCheckedAt && tokenExpiresAt == null) {
 		expiryDescription = "The token has no expiry.";
 	}
@@ -67,7 +67,7 @@ export function WorkspaceScmTokenSettings({
 		expiryDescription = `The token expires on ${formatCalendarDate(expiresAt)}.`;
 	}
 	if (tokenMetadataError != null) {
-		expiryDescription = "We could not load the token expiry.";
+		expiryDescription = "Couldn’t load the token expiry.";
 	}
 
 	const [token, setToken] = useState("");
@@ -91,7 +91,7 @@ export function WorkspaceScmTokenSettings({
 				<CardDescription>
 					{reconnect
 						? RECONNECT_DESCRIPTION[isGitLab ? "GITLAB" : "GITHUB"](reconnectAccount)
-						: `Replace the token used for this workspace’s ${providerLabel} connection. Existing repositories and synced work are kept.`}
+						: `Replace the token for this workspace’s ${providerLabel} connection. Existing repositories and synced work won’t change.`}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -131,8 +131,8 @@ export function WorkspaceScmTokenSettings({
 								{problemDetailOf(
 									error,
 									reconnect
-										? `We could not reconnect ${providerLabel}. Try again.`
-										: "We could not replace the token. Try again.",
+										? `Couldn’t reconnect ${providerLabel}. Try again.`
+										: "Couldn’t replace the token. Try again.",
 								)}
 							</FieldError>
 						)}

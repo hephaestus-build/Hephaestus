@@ -307,9 +307,9 @@ export const UnmeasuredCalls = meta.story({
 		const row = within(await canvas.findByRole("row", { name: /^Hephaestus Dev/u }));
 		await expect(row.getByText("$13.48")).toBeVisible();
 		await expect(
-			row.getByText("Up to $1.50 more from 2 calls whose usage was not measured"),
+			row.getByText("Up to $1.50 more from 2 calls whose usage wasn’t measured"),
 		).toBeVisible();
-		await expect(row.queryAllByText(/whose usage was not measured$/u)).toHaveLength(1);
+		await expect(row.queryAllByText(/whose usage wasn’t measured$/u)).toHaveLength(1);
 	},
 });
 
@@ -323,7 +323,7 @@ export const BudgetsNobodyChose = meta.story({
 		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
 		for (const [workspace, shared, own, action] of [
 			["Fresh Start", "Not chosen", "—", "Choose budget"],
-			["Legacy Lab", "No limit (not chosen by a person)", "Not chosen", "Choose budget"],
+			["Legacy Lab", "No limit (inherited on upgrade)", "Not chosen", "Choose budget"],
 			["Sandbox", "No limit", "—", "Change budget"],
 		] as const) {
 			await expect(capCellOf(canvas, workspace, "SHARED").textContent).toBe(shared);
@@ -333,7 +333,7 @@ export const BudgetsNobodyChose = meta.story({
 			).toBeVisible();
 		}
 		const badge = within(capCellOf(canvas, "Legacy Lab", "SHARED")).getByText(
-			"No limit (not chosen by a person)",
+			"No limit (inherited on upgrade)",
 		);
 		await expect(badge.scrollWidth).toBeLessThanOrEqual(badge.clientWidth);
 	},
@@ -474,7 +474,7 @@ export const ExpandedBudgetNotChosen = meta.story({
 		const alert = panel.getByRole("status");
 		await expect(alert).toHaveTextContent("Fresh Start has no shared-model budget yet");
 		await expect(alert).toHaveTextContent(
-			"Its paid shared models wait. Choose a monthly amount or No limit.",
+			"Paid shared models are paused. Choose a monthly budget or No limit.",
 		);
 	},
 });
@@ -491,7 +491,7 @@ export const ExpandedProviderCapNotChosen = meta.story({
 		const alert = panel.getByRole("status");
 		await expect(alert).toHaveTextContent("Legacy Lab has no provider cap yet");
 		await expect(alert).toHaveTextContent(
-			"Paid models on its own provider wait until Legacy Lab’s admins choose a monthly amount or No limit.",
+			"Paid models on this workspace’s provider are paused until Legacy Lab’s admins set a monthly cap or select No limit.",
 		);
 	},
 });

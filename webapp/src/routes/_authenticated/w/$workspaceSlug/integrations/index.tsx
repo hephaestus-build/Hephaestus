@@ -133,7 +133,7 @@ function IntegrationsOverview() {
 		catalog = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the integration catalog"
+				title="Couldn’t load the integration catalog"
 				onRetry={state.onRetry}
 				pending={state.pending}
 				retryRef={retryRef}
@@ -180,7 +180,7 @@ function IntegrationsOverview() {
 			)}
 			{noticesQuery.isError && !noticesQuery.data && (
 				<QueryErrorAlert
-					title="We could not load connection notices"
+					title="Couldn’t load connection notices"
 					error={noticesQuery.error}
 					retryRef={noticesRetryRef}
 					retrySubject="connection notices"
@@ -189,14 +189,14 @@ function IntegrationsOverview() {
 			)}
 			{checkFailure !== undefined && state.status === "ready" && (
 				<QueryErrorAlert
-					title="We could not check for failed events"
+					title="Couldn’t check for failed events"
 					retryRef={checkRetryRef}
 					{...checkFailure}
 				/>
 			)}
 			{canReadPosts && posts.isError && (
 				<QueryErrorAlert
-					title="We could not load recent feedback posts"
+					title="Couldn’t load recent feedback posts"
 					error={posts.error}
 					{...readRetry(posts)}
 				/>
@@ -250,7 +250,7 @@ function IntegrationOverviewCardContainer({
 			});
 		},
 		onError: (e) => {
-			toast.error(`We could not start the ${entry.displayName} sync`, {
+			toast.error(`Couldn’t start the ${entry.displayName} sync`, {
 				description: problemDetailOf(e),
 			});
 		},

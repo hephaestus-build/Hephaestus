@@ -128,7 +128,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 				return;
 			}
 			if (!connectFormRef.current || variables.path.workspaceSlug !== workspaceSlug) {
-				toast.error("We could not connect Outline", { description: problemDetailOf(e) });
+				toast.error("Couldn’t connect Outline", { description: problemDetailOf(e) });
 			}
 		},
 	});
@@ -139,7 +139,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			toast.success("Outline disconnected");
 		},
 		onError: (e) => {
-			toast.error("We could not disconnect Outline", { description: problemDetailOf(e) });
+			toast.error("Couldn’t disconnect Outline", { description: problemDetailOf(e) });
 		},
 		// After an error too: the connection can have changed or ended, and a second try needs its current version.
 		// The button waits for the read, so the next confirm uses its answer.
@@ -173,7 +173,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			sync.invalidateSyncActivity();
 		},
 		onError: (e) => {
-			toast.error("We could not add the collection", { description: problemDetailOf(e) });
+			toast.error("Couldn’t add the collection", { description: problemDetailOf(e) });
 		},
 	});
 
@@ -184,7 +184,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			sync.invalidateSyncActivity();
 		},
 		onError: (e) => {
-			toast.error("We could not update the collection", { description: problemDetailOf(e) });
+			toast.error("Couldn’t update the collection", { description: problemDetailOf(e) });
 		},
 	});
 
@@ -195,7 +195,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			sync.invalidateSyncActivity();
 		},
 		onError: (e) => {
-			toast.error("We could not remove the collection", { description: problemDetailOf(e) });
+			toast.error("Couldn’t remove the collection", { description: problemDetailOf(e) });
 		},
 	});
 

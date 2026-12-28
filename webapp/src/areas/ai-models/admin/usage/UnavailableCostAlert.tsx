@@ -22,9 +22,8 @@ export function UnavailableCostAlert({ uses, children }: UnavailableCostAlertPro
 			</AlertTitle>
 			<AlertDescription>
 				<p>
-					Usage with unavailable cost is not counted in these totals. A rate may be missing or a
-					measurement unverified. Real spend may be higher. Adding rates repairs only verified
-					usage. {children}
+					Totals exclude unconfirmed costs, so actual spending may be higher. Rates may be missing
+					or measurements unverified. Adding rates only reprices verified usage. {children}
 				</p>
 			</AlertDescription>
 		</Alert>

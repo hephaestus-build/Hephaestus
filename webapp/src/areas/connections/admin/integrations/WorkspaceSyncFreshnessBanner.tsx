@@ -24,11 +24,8 @@ export function WorkspaceSyncFreshnessBanner() {
 			{!isOnline && (
 				<Alert variant="warning">
 					<WifiOffIcon />
-					<AlertTitle>You’re offline</AlertTitle>
-					<AlertDescription>
-						Everything below is a snapshot. Sync status stopped updating when the connection
-						dropped. It will catch up once you’re back online.
-					</AlertDescription>
+					<AlertTitle>You’re offline.</AlertTitle>
+					<AlertDescription>Sync status will update when you reconnect.</AlertDescription>
 				</Alert>
 			)}
 		</AlertRegion>

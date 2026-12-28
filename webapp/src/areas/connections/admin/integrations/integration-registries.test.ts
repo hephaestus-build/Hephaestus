@@ -39,18 +39,18 @@ describe("integration registries", () => {
 	it.each([
 		[
 			["acme/api"],
-			"Hephaestus could not confirm the webhook of 1 project: acme/api.",
+			"Couldn’t confirm the webhook of 1 project: acme/api.",
 			"on this project, or stop monitoring it.",
 		],
 		[
 			["acme/api", "acme/web"],
-			"Hephaestus could not confirm the webhooks of 2 projects: acme/api and acme/web.",
+			"Couldn’t confirm the webhooks of 2 projects: acme/api and acme/web.",
 			"on these projects, or stop monitoring them.",
 		],
 		// The admin stopped monitoring the only project, and the next check has not run yet.
 		[
 			[],
-			"Hephaestus could not confirm the webhooks of some projects.",
+			"Couldn’t confirm the webhooks of some projects.",
 			"on these projects, or stop monitoring them.",
 		],
 	])("says which projects have no webhook: %j", (projects, happened, repair) => {

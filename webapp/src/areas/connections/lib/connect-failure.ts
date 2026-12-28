@@ -1,4 +1,4 @@
-const UNFINISHED = "The connection did not finish. Start it again.";
+const UNFINISHED = "The connection didn’t finish. Start it again.";
 
 /**
  * Why a connection did not finish, by the reason code that the server adds to the address. The address
@@ -8,12 +8,12 @@ export const CONNECT_FAILURES = new Map([
 	["missing_state", UNFINISHED],
 	["strategy_error", UNFINISHED],
 	["finalize_failed", UNFINISHED],
-	["unknown_kind", "This integration is not available on this instance."],
+	["unknown_kind", "This integration isn’t available on this instance."],
 	["access_denied", "You cancelled the connection. Start it again to connect."],
 	["provider_error", "The provider refused the connection. Start it again."],
 	[
 		"browser_unconfirmed",
-		"Hephaestus could not confirm that this browser started the connection. Start it again from Hephaestus in this browser.",
+		"Couldn’t confirm that this browser started the connection. Start it again from Hephaestus in this browser.",
 	],
 	[
 		"invalid_state",
@@ -25,30 +25,30 @@ export const CONNECT_FAILURES = new Map([
 	],
 	[
 		"maintenance",
-		"Hephaestus was updating, so the connection did not finish. Start it again in a few minutes.",
+		"Hephaestus was updating, so the connection didn’t finish. Start it again in a few minutes.",
 	],
 	["workspace_not_found", "The workspace was deleted or is being deleted."],
 	["superseded", "The connection changed after you started. Start a new one."],
 	[
 		"public_address_not_confirmed",
-		"The connection did not finish. An instance admin must confirm this server's address first. Then start it again.",
+		"The connection didn’t finish. An instance admin must confirm this server's address first. Then start it again.",
 	],
 	[
 		"provider_resource_pending",
-		"Hephaestus still has to remove an earlier connection at the provider. Ask an instance admin to review the removal.",
+		"An earlier connection still needs to be removed at the provider. Ask an instance admin to check the removal.",
 	],
 	[
 		"not_allowed",
 		"You can no longer connect integrations in this workspace. Ask a workspace admin to connect it.",
 	],
-	["busy", "The workspace was busy, so nothing was connected. Start the connection again."],
+	["busy", "The workspace was busy. No connection was made. Try connecting again."],
 	[
 		"connected_elsewhere",
 		"This is already connected to another workspace in Hephaestus. Disconnect it there first, or ask an instance admin.",
 	],
 	[
 		"removed_data_kept",
-		"This workspace still stores data from an earlier connection. Connect that one again, or erase its data on the page of the integration. If the erasure already runs, try again in a few minutes.",
+		"This workspace still has data from a previous connection. Reconnect it or delete the data on the integration page. If deletion is underway, try again in a few minutes.",
 	],
 	[
 		"transition_conflict",
@@ -60,7 +60,7 @@ export const CONNECT_FAILURES = new Map([
 	],
 	[
 		"token_rotation_on",
-		"The Slack app uses token rotation, which Hephaestus does not support. Ask your instance operator to turn it off in the Slack app settings.",
+		"The Slack app uses token rotation, which Hephaestus doesn’t support. Ask your instance operator to turn it off in the Slack app settings.",
 	],
 	[
 		"owner_approval_needed",
@@ -68,21 +68,21 @@ export const CONNECT_FAILURES = new Map([
 	],
 	[
 		"authorization_missing",
-		"GitHub did not confirm who installed the app. Ask your instance operator to let the GitHub App request user authorization during installation.",
+		"GitHub didn’t confirm who installed the app. Ask your instance operator to let the GitHub App request user authorization during installation.",
 	],
-	["no_access", "Your GitHub account cannot access this installation of the app."],
+	["no_access", "Your GitHub account can’t access this installation of the app."],
 	["not_owner", "Only an owner of the GitHub account can connect its installation."],
 	[
 		"not_confirmed",
-		"GitHub could not confirm your access to this installation. Connect GitHub again.",
+		"GitHub couldn’t confirm your access to this installation. Connect GitHub again.",
 	],
 	[
 		"other_account",
-		"Hephaestus could not confirm that the app is installed on the GitHub organization or account that this workspace used before. Install it on that one.",
+		"Couldn’t confirm that the app is installed on the GitHub organization or account that this workspace used before. Install it on that one.",
 	],
 	[
 		"installation_unusable",
-		"Hephaestus cannot use this installation. On GitHub, check that the app is still installed, that it is not suspended, and that it belongs to a user or an organization.",
+		"Can’t use this installation. On GitHub, check that the app is still installed, that it’s not suspended, and that it belongs to a user or an organization.",
 	],
 ]);
 

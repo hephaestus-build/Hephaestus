@@ -53,7 +53,7 @@ const live = {
 export const Off = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
-			canvas.getByText("Off. This workspace is not set to publish a public activity page."),
+			canvas.getByText("Off. This workspace isn’t set to publish a public activity page."),
 		).toBeVisible();
 		await expect(canvas.queryByRole("switch", { name: "Allow search engines" })).toBeNull();
 		await userEvent.click(canvas.getByRole("switch", { name: PAGE }));
@@ -136,7 +136,7 @@ export const OffWhileStatusCatchesUp = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: PAGE })).not.toBeChecked();
 		await expect(
-			canvas.getByText("Off. This workspace is not set to publish a public activity page."),
+			canvas.getByText("Off. This workspace isn’t set to publish a public activity page."),
 		).toBeVisible();
 		await expect(canvas.queryByRole("switch", { name: "Allow search engines" })).toBeNull();
 		await expect(canvas.queryByRole("switch", { name: WITHOUT_ACCOUNT })).toBeNull();
@@ -182,20 +182,20 @@ export const OnPublicationUnconfirmed = meta.story({
 		</ApplyAlertUpdate>
 	),
 	play: async ({ canvas, userEvent }) => {
-		await expectAlertUpdate(canvas, /Public availability is not confirmed/u, async () =>
+		await expectAlertUpdate(canvas, /Public availability isn’t confirmed/u, async () =>
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
 		await expect(canvas.getByRole("switch", { name: PAGE })).toBeChecked();
 		await expect(canvas.getByText("On for this workspace.")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"Public availability is not confirmed. Public pages also require instance permission and an active workspace.",
+				"Public availability isn’t confirmed. Public pages also require instance permission and an active workspace.",
 			),
 		).toBeVisible();
 		await expect(canvas.getByRole("switch", { name: "Allow search engines" })).not.toBeChecked();
 		await expect(
 			canvas.getByText(
-				"Off. A public page asks search engines not to list it. This is a request, not an access restriction.",
+				"Off. Search engines are asked not to list the page. Anyone with the link can still open a public page.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByText(/Anyone can see it/u)).toBeNull();
@@ -210,7 +210,7 @@ export const OnPublicationUnconfirmedSearchAllowed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Allow search engines" })).toBeChecked();
 		await expect(
-			canvas.getByText("On. Search engines are allowed to list the page when it is public."),
+			canvas.getByText("On. Search engines are allowed to list the page when it’s public."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/Anyone can see it/u)).toBeNull();
 	},

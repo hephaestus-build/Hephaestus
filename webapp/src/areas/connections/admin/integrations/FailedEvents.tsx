@@ -77,7 +77,7 @@ export function FailedEvents({
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				title="We could not load failed events"
+				title="Couldn’t load failed events"
 				error={state.error}
 				pending={state.pending}
 				onRetry={state.onRetry}
@@ -108,9 +108,9 @@ export function FailedEvents({
 			) : (
 				<>
 					<p className="max-w-prose text-sm text-muted-foreground">
-						A replay handles the stored event again, without the steps that already finished. It
-						does not undo later events. If the cause is still there, the event fails again. By
-						default, Hephaestus deletes a failed event 30 days after it failed.
+						Replay retries unfinished steps for the stored event. It doesn’t undo later events. Fix
+						the cause first or the event may fail again. By default, failed events are deleted after
+						30 days.
 					</p>
 					<Table bordered aria-label="Failed events" aria-busy={more.isLoadingMore || undefined}>
 						<FailedEventsHeader showErrorClass={showErrorClass} />
@@ -240,10 +240,10 @@ function problemOf(errorClass: string): string {
 			return "Timed out";
 		}
 		case "MismatchedInputException": {
-			return "Could not read the event";
+			return "Couldn’t read the event";
 		}
 		default: {
-			return "Could not handle the event";
+			return "Couldn’t handle the event";
 		}
 	}
 }

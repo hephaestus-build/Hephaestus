@@ -138,9 +138,7 @@ export function UsageExplorer({
 					)}
 				</div>
 			</div>
-			{state.status === "error" && (
-				<QueryErrorAlert title="We could not load resources" {...state} />
-			)}
+			{state.status === "error" && <QueryErrorAlert title="Couldn’t load resources" {...state} />}
 			{state.status === "loading" && <Skeleton className="h-64 w-full" />}
 			{state.status === "ready" && (
 				<ResourceDetails

@@ -54,7 +54,7 @@ function SlackIntegrationPage() {
 			{slack.isLoading && <Skeleton className="h-48 w-full" />}
 
 			{slack.loadFailure !== undefined && (
-				<QueryErrorAlert title="We could not load the Slack connection" {...slack.loadFailure} />
+				<QueryErrorAlert title="Couldn’t load the Slack connection" {...slack.loadFailure} />
 			)}
 
 			{ready && hasConnection && (

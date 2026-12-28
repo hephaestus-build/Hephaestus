@@ -62,7 +62,7 @@ const LEARN: GetStartedLearnRow[] = [
 		id: "feedback-example",
 		title: "Follow an example of feedback",
 		summary:
-			"A made-up pull request: its feedback card, the lines the review cites, and the revised work.",
+			"Explore an example pull request, its feedback, the cited lines and the author’s changes.",
 		render: <a href="#example" />,
 	},
 	{
@@ -320,7 +320,7 @@ export const RetryPending = meta.story({
 
 /**
  * Invitation, failure: the member's latest review failed. The step stays open and says that the
- * review did not finish; it never says that Hephaestus reviewed their work.
+ * review didn’t finish; it never says that Hephaestus reviewed their work.
  */
 export const ReviewDidNotFinish = meta.story({
 	args: { state: derived({ latestStatus: "FAILED" }) },
@@ -331,7 +331,7 @@ export const ReviewDidNotFinish = meta.story({
 		if (!(review instanceof HTMLElement)) {
 			throw new Error("The review step is not a list item.");
 		}
-		await expect(within(review).getByText("Your latest review did not finish")).toBeVisible();
+		await expect(within(review).getByText("Your latest review didn’t finish")).toBeVisible();
 		await expect(within(review).getByText("To do")).toBeVisible();
 		await expect(opened.queryByText(/has reviewed your work/u)).toBeNull();
 	},
@@ -343,7 +343,7 @@ export const RequestOnlyAfterFailedReview = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 1 done/u }));
 		const opened = await card();
 		await expect(opened.getByText("Reviews here start only on request")).toBeVisible();
-		await expect(opened.queryByText(/did not finish/u)).toBeNull();
+		await expect(opened.queryByText(/didn’t finish/u)).toBeNull();
 		await expect(
 			opened.getByRole("link", { name: "Continue: Your first practice review" }),
 		).toHaveAttribute("href", "#activity");

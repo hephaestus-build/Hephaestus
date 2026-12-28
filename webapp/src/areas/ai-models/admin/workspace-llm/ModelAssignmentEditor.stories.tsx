@@ -139,7 +139,7 @@ export const CompareRates = meta.story({
 		await expect(canvas.getByRole("columnheader", { name: "Now" })).toBeVisible();
 		await expect(canvas.getByText("$2.10")).toBeVisible();
 		await expect(
-			canvas.getByText(/Currently serves In-house, Cloud, and No choice yet/u),
+			canvas.getByText(/Currently serves In-house, Cloud, and No selection/u),
 		).toBeVisible();
 	},
 });

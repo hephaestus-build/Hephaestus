@@ -306,7 +306,7 @@ describe("workspace AI usage route, the report", () => {
 		);
 		renderRouteAt("/w/acme/models/usage");
 
-		await screen.findByText("We could not load AI usage", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load AI usage", undefined, ROUTE_RENDER_WAIT);
 		screen.getByRole("button", { name: /retry/iu });
 	});
 });

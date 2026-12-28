@@ -307,7 +307,7 @@ function ChannelsContent({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the monitored channels"
+				title="Couldn’t load the monitored channels"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>

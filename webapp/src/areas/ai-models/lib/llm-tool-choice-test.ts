@@ -12,12 +12,12 @@ export type ToolChoiceTestState =
  * answer. A test that does not finish never changes the saved result.
  */
 const TOOL_CHOICE_TEST_ERRORS: Record<ToolChoiceTestError, string> = {
-	PROBE_UNAVAILABLE: "The test could not be sent.",
-	BUDGET: "The AI budget is used up, so the test was not sent.",
-	AUTH: "The provider did not accept the key.",
-	TIMEOUT: "The provider did not answer in time.",
+	PROBE_UNAVAILABLE: "The test couldn’t be sent.",
+	BUDGET: "The AI budget is used up, so the test wasn’t sent.",
+	AUTH: "The provider didn’t accept the key.",
+	TIMEOUT: "The provider didn’t answer in time.",
 	PROVIDER_ERROR: "The provider answered with an error.",
-	NO_CALL: "The model answered without the tool call, which does not settle the test.",
+	NO_CALL: "The model answered without the tool call, which doesn’t settle the test.",
 };
 
 /** A newer server can name a class that this build does not know. */
@@ -42,7 +42,7 @@ function testErrorMessage(error: string | undefined, catalog: Catalog): string {
 export function warnUntestedToolChoice(error: ToolChoiceTestError | undefined, catalog: Catalog) {
 	if (error !== undefined) {
 		toast.warning("Tool choice not tested", {
-			description: `${testErrorMessage(error, catalog)} The model is saved and stays not tested.`,
+			description: `${testErrorMessage(error, catalog)} The model is saved but untested.`,
 		});
 	}
 }
@@ -70,7 +70,7 @@ export function toolChoiceTestState(
 				status: "failed",
 				message: problemDetailOf(
 					probe.error,
-					"The provider did not answer. The previous result is kept.",
+					"The provider didn’t respond. The previous test result is still available.",
 				),
 			};
 		}
@@ -78,7 +78,7 @@ export function toolChoiceTestState(
 			if (probe.data?.forcedToolChoice === undefined) {
 				return {
 					status: "failed",
-					message: `${testErrorMessage(probe.data?.error, catalog)} The previous result is kept.`,
+					message: `${testErrorMessage(probe.data?.error, catalog)} The previous test result is still available.`,
 				};
 			}
 			return { status: "idle" };

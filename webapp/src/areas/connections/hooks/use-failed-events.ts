@@ -116,16 +116,16 @@ function useReplays(idlePoll: number | false) {
 		},
 		onSuccess: (event: FailedEvent) => {
 			setReplayed((current) => [...current.filter(({ id }) => id !== event.id), event]);
-			toast.success(`Event ${event.id} waits to be handled again`, {
-				description: "If it fails again, this page says so.",
+			toast.success(`Event ${event.id} queued for replay`, {
+				description: "Any new failure will appear here.",
 			});
 		},
 		onError: (error: unknown, id: number) => {
-			toast.error(`We could not replay event ${id}`, {
+			toast.error(`Couldn’t replay event ${id}`, {
 				// The server gives the same answer to a reader who lost access to the workspace.
 				description:
 					problemStatusOf(error) === 404
-						? "It is no longer a failed event, or you no longer have access to it."
+						? "It’s no longer a failed event, or you no longer have access to it."
 						: problemDetailOf(error),
 			});
 		},

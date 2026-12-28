@@ -24,7 +24,7 @@ export function WorkspaceIntegrationNotEnabled({
 			<TriangleAlertIcon />
 			<AlertTitle>{displayName} is not enabled on this instance</AlertTitle>
 			<AlertDescription>
-				You cannot connect or use it until an instance operator{" "}
+				You can’t connect or use it until an instance operator{" "}
 				<DocLink doc={doc}>enables the {displayName} integration</DocLink>.
 			</AlertDescription>
 		</Alert>

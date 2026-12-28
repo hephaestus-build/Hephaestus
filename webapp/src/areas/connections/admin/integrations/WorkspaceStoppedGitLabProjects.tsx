@@ -101,14 +101,14 @@ function StoppedProjectRow({
 							</AlertDialogTitle>
 							<AlertDialogDescription>
 								Hephaestus removes the work it synced from this project from this workspace. The
-								project on GitLab is not affected. Practice reviews, feedback and conversations
-								about that work keep their usual retention. The project stays stopped. To sync it
-								again, add it with its current path.
+								project on GitLab isn’t affected. Practice reviews, feedback and conversations about
+								that work keep their usual retention. The project stays stopped. To sync it again,
+								add it with its current path.
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						{failure != null && (
 							<Alert variant="destructive">
-								<AlertTitle>The synced work was not removed</AlertTitle>
+								<AlertTitle>The synced work wasn’t removed</AlertTitle>
 								<AlertDescription>{problemDetailOf(failure)}</AlertDescription>
 							</Alert>
 						)}
@@ -162,7 +162,7 @@ export function WorkspaceStoppedGitLabProjects({
 		list = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the stopped projects"
+				title="Couldn’t load the stopped projects"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -185,7 +185,7 @@ export function WorkspaceStoppedGitLabProjects({
 				variant="plain"
 				icon={<ArchiveIcon />}
 				title="No stopped projects"
-				description="When you stop syncing a project, the work Hephaestus synced from it stays here until you remove it."
+				description="When you stop syncing a project, previously synced work stays here until you remove it."
 			/>
 		);
 	}

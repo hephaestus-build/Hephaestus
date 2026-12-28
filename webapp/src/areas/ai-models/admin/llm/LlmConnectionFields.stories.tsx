@@ -75,7 +75,7 @@ export const ChatCompletionsApi = meta.story({
 	args: { value: { ...connectionFieldsValueOf(null), apiProtocol: "openai-completions" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "API" })).toHaveAccessibleDescription(
-			"Use only if the endpoint does not serve the Responses API.",
+			"Use only if the endpoint doesn’t serve the Responses API.",
 		);
 	},
 });
@@ -123,7 +123,7 @@ export const EditReadOnlyApi = meta.story({
 		await expectGenuinelyDisabled(api);
 		await expect(
 			canvas.getByText(
-				"Endpoint, API and authentication cannot change. Add another provider instead.",
+				"Endpoint, API and authentication can’t change. Add another provider instead.",
 			),
 		).toBeVisible();
 		await expectGenuinelyDisabled(canvas.getByLabelText("Base URL"));

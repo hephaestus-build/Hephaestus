@@ -82,7 +82,7 @@ it("names the saved choice when no conversation model is set up for it", async (
 	const { queryClient } = renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByRole(
 		"heading",
-		{ name: "Ask Hephaestus is not set up for your AI choice yet" },
+		{ name: "Ask Hephaestus isn’t set up for your AI choice yet" },
 		ROUTE_RENDER_WAIT,
 	);
 	expect(screen.getByText("Cloud", { selector: "em" }).parentElement?.textContent).toBe(
@@ -121,7 +121,7 @@ it("says Hephaestus is not set up, and offers no choice to change, to a member w
 	renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByRole(
 		"heading",
-		{ name: "Ask Hephaestus is not set up in this workspace yet" },
+		{ name: "Ask Hephaestus isn’t set up in this workspace yet" },
 		ROUTE_RENDER_WAIT,
 	);
 	expect(screen.queryByRole("link", { name: /^(?:Change|Make) your AI choice$/u })).toBeNull();
@@ -180,7 +180,7 @@ it("offers Hephaestus to a member who has not chosen, whom the workspace's undec
 	);
 	renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByText("Ask Hephaestus is not set up in this workspace yet")).toBeNull();
+	expect(screen.queryByText("Ask Hephaestus isn’t set up in this workspace yet")).toBeNull();
 });
 
 it("lists Hephaestus in the navigation for a member who has not chosen", async () => {

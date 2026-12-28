@@ -114,7 +114,7 @@ export function PriceModeEditor({
 					{numberField("per1mCacheReadUsd", "Cache read (USD)", false)}
 					{numberField("per1mCacheWriteUsd", "Cache write (USD)", false)}
 					<FieldDescription className="sm:col-span-2">
-						Reasoning tokens are included in output tokens and are not priced a second time.
+						Reasoning tokens are included in output tokens and aren’t priced a second time.
 					</FieldDescription>
 				</FieldGroup>
 			)}

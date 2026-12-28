@@ -252,7 +252,7 @@ export function OutlineConnectCard({
 									{hasText(errorMessage) && (
 										<Alert variant="destructive">
 											<CircleAlertIcon aria-hidden />
-											<AlertTitle>We could not connect Outline</AlertTitle>
+											<AlertTitle>Couldn’t connect Outline</AlertTitle>
 											<AlertDescription>{errorMessage}</AlertDescription>
 										</Alert>
 									)}
@@ -380,7 +380,7 @@ function OutlineTokenPanel({ apiKeyStatus, loading }: OutlineTokenPanelProps) {
 							: `This API key expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"} (on ${format(expiresAt, "d MMM yyyy")})`}
 					</AlertTitle>
 					<AlertDescription>
-						Outline API keys cannot be rotated through the API. Create a new key in Outline under{" "}
+						Outline API keys can’t be rotated through the API. Create a new key in Outline under{" "}
 						<strong>Settings → API keys</strong> and enter it under <strong>Replace API key</strong>{" "}
 						before this one expires. The mirror stops the moment it expires.
 					</AlertDescription>

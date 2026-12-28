@@ -36,7 +36,7 @@ export const ReconnectGitLab = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Access token" })).toBeVisible();
 		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Reconnect GitLab" })).toBeDisabled();
-		await expect(canvas.queryByText("The token expiry is not available yet.")).toBeNull();
+		await expect(canvas.queryByText("Token expiration date unavailable")).toBeNull();
 	},
 });
 
@@ -46,7 +46,7 @@ export const ReconnectGitHub = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Personal access token" })).toBeVisible();
 		await expect(canvas.getByText(/to the GitHub account acme with/u)).toBeVisible();
-		await expect(canvas.getByText(/add each repository to monitor again/u)).toBeVisible();
+		await expect(canvas.getByText(/Add each repository again to resume syncing/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Reconnect GitHub" })).toBeDisabled();
 	},
 });
@@ -54,7 +54,7 @@ export const ReconnectGitHub = meta.story({
 export const ReconnectGitHubError = meta.story({
 	args: { reconnectAccount: "acme", error: {} },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not reconnect GitHub. Try again.")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t reconnect GitHub. Try again.")).toBeVisible();
 	},
 });
 
@@ -99,13 +99,13 @@ export const UnreadableGitLabToken = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		canvas.getByText("The stored token cannot be read");
+		canvas.getByText("The stored token can’t be read");
 		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 	},
 });
 
 const GITHUB_EXPIRY_UNKNOWN =
-	"The token expiry is not available for this connection. Check the token in GitHub and replace it below if it has expired or been revoked.";
+	"The token expiry isn’t available for this connection. Check the token in GitHub and replace it below if it has expired or been revoked.";
 
 /** A check time without an expiry date proves "no expiry" only for GitLab. */
 export const GitHubExpiryUnknown = meta.story({
@@ -128,7 +128,7 @@ export const GitHubExpiryDate = meta.story({
 export const GitHubExpiryError = meta.story({
 	args: { tokenMetadataError: new Error("Unavailable") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the token expiry.")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the token expiry.")).toBeVisible();
 		await expect(canvas.queryByText(GITHUB_EXPIRY_UNKNOWN)).toBeNull();
 		await expect(canvas.getByLabelText("New personal access token")).toBeEnabled();
 	},
@@ -147,7 +147,7 @@ export const UnreadableGitHubToken = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The stored token cannot be read")).toBeVisible();
+		await expect(canvas.getByText("The stored token can’t be read")).toBeVisible();
 		await expect(canvas.getByText(GITHUB_EXPIRY_UNKNOWN)).toBeVisible();
 		await expect(canvas.getByLabelText("New personal access token")).toBeEnabled();
 	},
@@ -213,7 +213,7 @@ export const LoadingGitLabExpiry = meta.story({
 export const GitLabExpiryError = meta.story({
 	args: { providerLabel: "GitLab", tokenMetadataError: new Error("Unavailable") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the token expiry.")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the token expiry.")).toBeVisible();
 		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 	},
 });

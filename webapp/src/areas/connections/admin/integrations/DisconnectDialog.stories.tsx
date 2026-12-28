@@ -44,7 +44,7 @@ export const GitLab = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByText("Still to do in GitLab")).toBeVisible();
+		await expect(within(dialog).getByText("Remaining steps in GitLab")).toBeVisible();
 		await expect(within(dialog).queryByText(/revokes its access token/u)).toBeNull();
 	},
 });
@@ -58,7 +58,7 @@ export const GitLabTokenThatEnds = meta.story({
 		await expect(dialog).toHaveAccessibleDescription(
 			/revokes its access token in GitLab, but not while silent mode is on\. Everything else that uses a revoked token loses access\./u,
 		);
-		await expect(within(dialog).queryByText("Still to do in GitLab")).toBeNull();
+		await expect(within(dialog).queryByText("Remaining steps in GitLab")).toBeNull();
 	},
 });
 
@@ -69,7 +69,7 @@ export const GitHubApp = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(/removes its app installation from GitHub/u);
-		await expect(within(dialog).queryByText("Still to do in GitHub")).toBeNull();
+		await expect(within(dialog).queryByText("Remaining steps in GitHub")).toBeNull();
 	},
 });
 
@@ -108,7 +108,7 @@ export const DataOfAnEndedConnection = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Erase Slack data now?" });
 		await expectSettledVisible(dialog);
 		await expect(within(dialog).queryByText(/stops reading/u)).toBeNull();
-		await expect(within(dialog).queryByText("Still to do in Slack")).toBeNull();
+		await expect(within(dialog).queryByText("Remaining steps in Slack")).toBeNull();
 		await expect(within(dialog).getByText(/connect the same Slack workspace again/u)).toBeVisible();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Erase Slack data" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
@@ -160,7 +160,7 @@ export const UnknownCategory = meta.story({
 		await expectSettledVisible(dialog);
 		await expect(within(dialog).getByText(/^More data than this page can name\./u)).toBeVisible();
 		await expect(
-			within(dialog).getByText(/^Another step that this page cannot name/u),
+			within(dialog).getByText(/^Another step that this page can’t name/u),
 		).toBeVisible();
 	},
 });
@@ -201,7 +201,7 @@ function Caller({
 					void standInRequest().then(() => {
 						setPending(false);
 						if (fails) {
-							toast.error("We could not disconnect GitLab", {
+							toast.error("Couldn’t disconnect GitLab", {
 								description: "GitLab did not answer.",
 							});
 						}
@@ -264,7 +264,7 @@ export const Failed = meta.story({
 		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitLab" }));
 		await expectDismissed("alertdialog");
 		endStandInRequests();
-		await expect(await screen.findByText("We could not disconnect GitLab")).toBeVisible();
+		await expect(await screen.findByText("Couldn’t disconnect GitLab")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Disconnect GitLab…" })).toBeEnabled();
 	},
 });

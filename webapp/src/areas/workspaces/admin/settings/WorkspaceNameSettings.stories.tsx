@@ -30,6 +30,6 @@ export const Saving = meta.story({
 export const SaveFailed = meta.story({
 	args: { error: new Error("Connection unavailable") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not save the workspace name")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t save the workspace name")).toBeVisible();
 	},
 });

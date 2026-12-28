@@ -297,7 +297,7 @@ export function AdminInstanceLlmUsageTable({
 		return (
 			<QueryErrorAlert
 				error={usage.error}
-				title="We could not load AI usage"
+				title="Couldn’t load AI usage"
 				pending={usage.pending}
 				onRetry={usage.onRetry}
 			/>
@@ -485,7 +485,7 @@ function WorkspaceUsageDetails({
 			{detail.status === "error" ? (
 				<QueryErrorAlert
 					error={detail.error}
-					title={`We could not load usage details for ${workspace.displayName}`}
+					title={`Couldn’t load usage details for ${workspace.displayName}`}
 					pending={detail.pending}
 					onRetry={detail.onRetry}
 				/>

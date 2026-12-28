@@ -102,7 +102,7 @@ export const ConnectError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not connect Outline");
+		await expect(alert).toHaveTextContent("Couldn’t connect Outline");
 		await expect(alert).toHaveTextContent(/rejected the key/iu);
 	},
 });
@@ -206,12 +206,12 @@ export const TokenNeverExpires = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/never expires/iu);
-		await expect(canvas.queryByText(/cannot be rotated/iu)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/can’t be rotated/iu)).not.toBeInTheDocument();
 	},
 });
 
 /**
- * Inside the 14-day window: Outline keys cannot be rotated through the API, so the only fix is a
+ * Inside the 14-day window: Outline keys can’t be rotated through the API, so the only fix is a
  * human creating a fresh key and re-entering it. The UI says exactly that.
  */
 export const TokenExpiringSoon = meta.story({
@@ -224,7 +224,7 @@ export const TokenExpiringSoon = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/this api key expires in [45] days/iu)).toBeVisible();
-		const instructions = canvas.getByText(/cannot be rotated through the api/iu);
+		const instructions = canvas.getByText(/can’t be rotated through the api/iu);
 		await expect(instructions).toBeVisible();
 		await expect(within(instructions).getByText("Settings → API keys")).toBeVisible();
 	},

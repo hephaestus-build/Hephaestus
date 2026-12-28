@@ -81,7 +81,7 @@ export const ElevatedAccess = meta.story({
 	play: async () => {
 		const body = within(document.body);
 		await expectSettledVisible(await body.findByText("Access"));
-		await expectSettledVisible(await body.findByText(/not a member of/iu));
+		await expectSettledVisible(await body.findByText(/Access through the instance admin role/iu));
 	},
 });
 

@@ -272,7 +272,7 @@ export const StatusError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/could not load sync status/iu);
+		canvas.getByText(/couldn’t load sync status/iu);
 		canvas.getByText(/github api is unavailable/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(retryStatus).toHaveBeenCalledTimes(1);
@@ -312,7 +312,7 @@ export const CredentialUnreadable = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent: user }) => {
-		await expect(canvas.getByText("The stored token cannot be read")).toBeVisible();
+		await expect(canvas.getByText("The stored token can’t be read")).toBeVisible();
 		await expect(canvas.getByLabelText(/connection health/iu)).toHaveTextContent("Degraded");
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
 		canvas.getByRole("button", { name: /1 minute ago/iu }).focus();
@@ -445,7 +445,7 @@ export const SlackTokenRefused = meta.story({
 		],
 	},
 	play: async ({ canvas, userEvent: user }) => {
-		await expect(canvas.getByText("Slack did not accept the token")).toBeVisible();
+		await expect(canvas.getByText("Slack didn’t accept the token")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Reconnect Slack" })).toBeVisible();
 		await expect(canvas.queryByText(/IP address/iu)).not.toBeInTheDocument();
 		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
@@ -614,7 +614,7 @@ export const TokenRefusedWhileNotEnabled = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent: user }) => {
 		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
-		await expect(canvas.getByText("Slack did not accept the token")).toBeVisible();
+		await expect(canvas.getByText("Slack didn’t accept the token")).toBeVisible();
 		await expect(
 			canvas.getByText(/the connection can be repaired after slack is enabled/iu),
 		).toBeVisible();
@@ -641,7 +641,7 @@ export const StillErasing = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Hephaestus is still erasing the data. It tries again every few minutes."),
+			canvas.getByText("Data deletion is still in progress. Hephaestus retries every few minutes."),
 		).toBeVisible();
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},

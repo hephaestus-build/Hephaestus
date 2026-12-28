@@ -19,7 +19,7 @@ const meta = preview.meta({
 		title: "No syncs yet",
 		headingLevel: 2,
 		description:
-			"You’ll see the first sync here, along with automatic checks for changes and any syncs you start.",
+			"Sync history includes the initial sync, automatic checks for changes and syncs you start.",
 	},
 });
 

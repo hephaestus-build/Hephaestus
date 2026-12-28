@@ -66,7 +66,7 @@ export function WorkspaceDangerZoneSettings({
 						</AlertRegion>
 						{ownerCheck.status === "failed" && (
 							<p className="text-sm text-destructive" role="alert">
-								We could not verify that you are the workspace owner.
+								Couldn’t verify that you’re the workspace owner.
 							</p>
 						)}
 						{ownerCheck.status === "known" && !ownerCheck.owner && (

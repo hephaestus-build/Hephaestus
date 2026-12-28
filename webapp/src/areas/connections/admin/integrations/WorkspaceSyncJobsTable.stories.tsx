@@ -280,7 +280,7 @@ export const Empty = meta.story({
 		await expect(canvas.getByText("No syncs yet")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"You’ll see the first sync here, along with automatic checks for changes and any syncs you start.",
+				"Sync history includes the initial sync, automatic checks for changes and syncs you start.",
 			),
 		).toBeVisible();
 	},
@@ -299,7 +299,7 @@ export const RefreshFailed = meta.story({
 		canvas.getByText("The sync history may be out of date");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		canvas.getByRole("button", { name: "Show error for sync 30" });
-		await expect(canvas.queryByText("We could not load the sync history")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Couldn’t load the sync history")).not.toBeInTheDocument();
 	},
 });
 

@@ -41,7 +41,9 @@ async function renderPage(
 	);
 	await screen.findByRole("heading", { name: PAGE_LABELS["workspace-ai-usage"] });
 	const numbers = screen.queryByRole("button", { name: "All numbers" });
-	if (numbers) {fireEvent.click(numbers);}
+	if (numbers) {
+		fireEvent.click(numbers);
+	}
 }
 
 /** The banner's fix link, or null where the reader is not the one who can apply it. */
@@ -112,7 +114,7 @@ describe("WorkspaceLlmUsagePage", () => {
 		screen.getByText("2 runs have unavailable cost");
 		screen.getByText(
 			paragraphContaining(
-				"Adding rates repairs only verified usage. Set rates for your own models in AI models. For shared models, ask an instance admin.",
+				"Adding rates only reprices verified usage. Set rates for your own models in AI models. For shared models, ask an instance admin.",
 			),
 		);
 	});
@@ -162,15 +164,15 @@ describe("WorkspaceLlmUsagePage", () => {
 					ownProviderBudgetVerdict: "EXHAUSTED",
 					ownProviderTotalCostUsd: 10,
 				},
-				"Your provider cap is reached",
+				"Provider spending cap reached",
 				"Paused until 1 August (UTC), or until you raise the cap or choose No limit.",
 				null,
 			],
 			[
 				"an unenforceable provider cap",
 				{ ownProviderPaused: true, ownProviderBudgetVerdict: "UNVERIFIABLE" },
-				"Your provider cap cannot be enforced",
-				"Your provider is paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Adding rates repairs only verified usage; choosing No limit also resumes calls.",
+				"Your provider cap can’t be enforced",
+				"Calls are paused because some costs are unconfirmed. Rates may be missing or measurements unverified. Adding rates only reprices verified usage. You can also select No limit to resume calls.",
 				"/w/acme/models",
 			],
 			[
@@ -183,7 +185,7 @@ describe("WorkspaceLlmUsagePage", () => {
 			[
 				"an unverifiable shared budget",
 				{ instancePaused: true, instanceBudgetVerdict: "UNVERIFIABLE" },
-				"Shared-model spend cannot be verified",
+				"Shared-model spend can’t be verified",
 				"Shared models are paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Only an instance admin can add shared-model rates, and only verified usage can be repriced.",
 				null,
 			],
@@ -211,7 +213,7 @@ describe("WorkspaceLlmUsagePage", () => {
 				{ onEditOwnProviderCap },
 			);
 
-			const banner = screen.getByText("Your provider cap is reached").closest("[role='alert']");
+			const banner = screen.getByText("Provider spending cap reached").closest("[role='alert']");
 			assert(banner instanceof HTMLElement, "Provider pause banner not found");
 			const adjust = within(banner).getByRole("button", { name: "Adjust cap" });
 
@@ -227,7 +229,7 @@ describe("WorkspaceLlmUsagePage", () => {
 				{ month: "2026-06", isCurrentMonth: false },
 			);
 
-			expect(screen.queryByText("Your provider cap is reached")).toBeNull();
+			expect(screen.queryByText("Provider spending cap reached")).toBeNull();
 		});
 	});
 

@@ -100,6 +100,6 @@ export const OneSourceFails = meta.story({
 		const integrations = within(canvas.getByRole("region", { name: "Integrations" }));
 		await expect(integrations.getByText(/Last synced/u)).toBeVisible();
 		await expect(integrations.getByRole("link", { name: /replace/iu })).toBeVisible();
-		await expect(integrations.getByText("We could not check sync status")).toBeVisible();
+		await expect(integrations.getByText("Couldn’t check sync status")).toBeVisible();
 	},
 });

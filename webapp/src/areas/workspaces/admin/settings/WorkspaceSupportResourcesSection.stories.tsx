@@ -21,12 +21,12 @@ const meta = preview.meta({
 export const SavedText = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/Ask the trusted contact of the team/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Remove text" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Delete text" }));
 		const dialog = await screen.findByRole("alertdialog", {
-			name: "Remove the support resources of this workspace?",
+			name: "Delete this workspace’s saved support text?",
 		});
 		await expect(args.onRemove).not.toHaveBeenCalled();
-		await userEvent.click(within(dialog).getByRole("button", { name: "Remove text" }));
+		await userEvent.click(within(dialog).getByRole("button", { name: "Delete text" }));
 		await expect(args.onRemove).toHaveBeenCalledOnce();
 	},
 });
@@ -34,7 +34,7 @@ export const SavedText = meta.story({
 export const Removing = meta.story({
 	args: { state: { status: "saved", text: "Ask the trusted contact.", removing: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Removing…" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Deleting…" })).toBeVisible();
 	},
 });
 
@@ -45,7 +45,7 @@ export const Failed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Remove text" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Delete text" })).not.toBeInTheDocument();
 	},
 });
 

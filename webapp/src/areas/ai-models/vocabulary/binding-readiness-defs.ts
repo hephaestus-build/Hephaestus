@@ -17,7 +17,7 @@ export const BINDING_READINESS_DEFS: StatusDefs<BindingReadiness> = {
 		icon: CircleAlertIcon,
 		badgeVariant: "destructive",
 		description:
-			"This model cannot run: it or its provider is off, or it is no longer declared as this assignment’s tier.",
+			"This model can’t run: it or its provider is off, or it’s no longer declared as this assignment’s tier.",
 	},
 };
 

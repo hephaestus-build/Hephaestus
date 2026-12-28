@@ -76,22 +76,19 @@ export function WorkspaceMcpClientGrantsSection({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the connected clients"
+					title="Couldn’t load the connected clients"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
 			{revokeError !== undefined && (
-				<QueryErrorAlert error={revokeError} title="We could not disconnect the client" />
+				<QueryErrorAlert error={revokeError} title="Couldn’t disconnect the client" />
 			)}
 			{state.status === "ready" && state.refreshFailure && (
-				<QueryErrorAlert
-					title="We could not refresh the connected clients"
-					{...state.refreshFailure}
-				/>
+				<QueryErrorAlert title="Couldn’t refresh the connected clients" {...state.refreshFailure} />
 			)}
 			{state.status === "ready" && grants.length === 0 && (
-				<p className="text-sm text-muted-foreground">No client is connected.</p>
+				<p className="text-sm text-muted-foreground">No connected clients</p>
 			)}
 			{address !== undefined && (
 				<SettingRow
@@ -112,13 +109,13 @@ export function WorkspaceMcpClientGrantsSection({
 								<>
 									<p>{allowedWords(grant.scopes)}</p>
 									<p>
-										Calls itself {grant.clientName}. Allowed by {grant.approvedBy}
+										Name supplied by the client {grant.clientName}. Allowed by {grant.approvedBy}
 										{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.
 									</p>
 									<p className="text-sm text-muted-foreground">
 										{grant.lastUsedAt !== undefined &&
 											`Last used ${formatDateTime(grant.lastUsedAt)}. `}
-										Lapses on {formatDate(grant.expiresAt)} if unused.
+										Access expires on {formatDate(grant.expiresAt)} if unused.
 										{grant.passkeyBacked && " Confirmed with a passkey."}
 									</p>
 								</>

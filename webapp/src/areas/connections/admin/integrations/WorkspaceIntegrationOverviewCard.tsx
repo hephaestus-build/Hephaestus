@@ -367,7 +367,7 @@ function CardConnectionProblem({
 }) {
 	const copy = connectionProblemCopy(problem, entry.kind, entry.displayName, notEnabled);
 	const slackRefused = entry.kind === "SLACK" && problem.type === "CREDENTIAL_REFUSED";
-	const title = slackRefused ? "Slack did not accept the token" : copy.title;
+	const title = slackRefused ? "Slack didn’t accept the token" : copy.title;
 	const found = asDate(problem.since);
 	const opened = asDate(openedAt);
 	return (
@@ -417,7 +417,7 @@ interface NextStepProps {
 
 /** A problem needs no words here: the notice above explains it. */
 const NO_ACTION_COPY = {
-	ERASING: "Hephaestus is still erasing the data. It tries again every few minutes.",
+	ERASING: "Data deletion is still in progress. Hephaestus retries every few minutes.",
 	NOT_ENABLED: "Not enabled on this instance. Ask your instance operator to enable it.",
 	CHOSEN_WITH_WORKSPACE: "A workspace keeps the source control that it was created with.",
 	PROBLEM: undefined,
@@ -484,7 +484,7 @@ function SyncSummary({
 		return (
 			<QueryErrorAlert
 				error={statusState.error}
-				title="We could not load sync status"
+				title="Couldn’t load sync status"
 				pending={statusState.pending}
 				onRetry={statusState.onRetry}
 			/>

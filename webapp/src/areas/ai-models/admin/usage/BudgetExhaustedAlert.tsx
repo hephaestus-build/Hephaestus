@@ -20,14 +20,14 @@ const PAUSE_COPY: Record<
 > = {
 	own: {
 		CAP_REACHED: {
-			title: "Your provider cap is reached",
+			title: "Provider spending cap reached",
 			body: ({ resetDay }) =>
 				`Paused until ${resetDay} (UTC), or until you raise the cap or choose No limit.`,
 		},
 		UNVERIFIABLE: {
-			title: "Your provider cap cannot be enforced",
+			title: "Your provider cap can’t be enforced",
 			body: () =>
-				"Your provider is paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Adding rates repairs only verified usage; choosing No limit also resumes calls.",
+				"Calls are paused because some costs are unconfirmed. Rates may be missing or measurements unverified. Adding rates only reprices verified usage. You can also select No limit to resume calls.",
 		},
 	},
 	shared: {
@@ -37,7 +37,7 @@ const PAUSE_COPY: Record<
 				`Paused until ${resetDay} (UTC), or until an instance admin raises the budget. Practice reviews and conversations can keep running on your own models.`,
 		},
 		UNVERIFIABLE: {
-			title: "Shared-model spend cannot be verified",
+			title: "Shared-model spend can’t be verified",
 			body: () =>
 				"Shared models are paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Only an instance admin can add shared-model rates, and only verified usage can be repriced.",
 		},

@@ -80,7 +80,7 @@ export function WorkspaceOnboardingSettingsPage({
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load onboarding settings"
+					title="Couldn’t load onboarding settings"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -190,7 +190,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 				>
 					<SettingField
 						label="Ask members to set up on their first visit"
-						description="Members can finish later in Your settings. Their AI choice applies to all workspaces. Reviews do not wait for an answer."
+						description="Members can choose later in Settings. Their AI choice applies to all workspaces. Reviews can run before they choose."
 					>
 						<Switch
 							ref={enabledRef}
@@ -217,7 +217,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						<SettingGroup
 							level={3}
 							title="Required account links"
-							description="Members connect these accounts to finish setup. Unavailable links do not block setup."
+							description="Members connect these accounts to finish setup. Unavailable links don’t block setup."
 						>
 							{links.map((link) => {
 								const required = draft.requiredConnectionIds.includes(link.connectionId);
@@ -283,7 +283,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 				</AlertRegion>
 				{submission.status === "error" && edits?.refused && (
 					<Alert variant="destructive">
-						<AlertTitle>We could not save onboarding settings</AlertTitle>
+						<AlertTitle>Couldn’t save onboarding settings</AlertTitle>
 						<AlertDescription>{submission.message}</AlertDescription>
 					</Alert>
 				)}

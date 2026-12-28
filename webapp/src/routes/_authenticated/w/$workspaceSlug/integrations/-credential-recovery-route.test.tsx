@@ -390,7 +390,7 @@ describe("GitLab", () => {
 			requests.push(`${request.method} ${apiPathOf(request.url)}`);
 		};
 		const { queryClient } = renderRouteAtWithRouter(gitlabUrl);
-		const outage = "We could not load the GitLab connection";
+		const outage = "Couldn’t load the GitLab connection";
 		await screen.findByText(outage, undefined, ROUTE_RENDER_WAIT);
 		server.events.on("request:start", record);
 		try {
@@ -516,7 +516,7 @@ describe("GitLab", () => {
 		await screen.findByRole("alertdialog");
 		stop();
 		await press(user, "Remove synced work");
-		await screen.findByText("We could not remove the synced work");
+		await screen.findByText("Couldn’t remove the synced work");
 		await confirmationCloses();
 		const removed = "DELETE /workspaces/acme/repositories/stopped/9001";
 		expect(writes).toStrictEqual([stopped, `${removed} ${stopReceipt(2)}`]);
@@ -528,7 +528,7 @@ describe("GitLab", () => {
 		const input = screen.getByLabelText("Add a repository");
 		await user.type(input, project);
 		await press(user, "Add repository");
-		await screen.findByText("We could not add the repository");
+		await screen.findByText("Couldn’t add the repository");
 		expect(input).toHaveProperty("value", project);
 		await press(user, "Add repository");
 		await screen.findByRole("button", { name: `Stop monitoring ${project}` });
@@ -665,7 +665,7 @@ describe("GitLab", () => {
 
 		await press(user, "Disconnect GitLab…");
 		await press(user, "Disconnect GitLab");
-		await screen.findByText("We could not disconnect GitLab");
+		await screen.findByText("Couldn’t disconnect GitLab");
 		await screen.findByRole("button", { name: "Disconnecting…" });
 		changedRead.resolve();
 		await press(user, "Disconnect GitLab…");
@@ -797,7 +797,7 @@ describe("GitHub", () => {
 		);
 		const { queryClient, router } = renderRouteAtWithRouter(githubUrl);
 		const user = userEvent.setup();
-		await screen.findByText("The stored token cannot be read", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("The stored token can’t be read", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 		await press(user, "Disconnect GitHub…");
 		const dialog = within(await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" }));
@@ -929,7 +929,7 @@ describe("a sync", () => {
 
 			state.statusFailure = 503;
 			await refreshSync(queryClient);
-			await screen.findByText("Details could not load. Status unconfirmed.");
+			await screen.findByText("Details couldn’t load. Status unconfirmed.");
 			state.statusFailure = undefined;
 			state.job = runningJob;
 			await press(user, "Retry");
@@ -942,7 +942,7 @@ describe("a sync", () => {
 			await user.click(cancel);
 			await expect(screen.findByRole("button", { name: "Canceling…" })).resolves.toBe(cancel);
 			cancelReply.resolve();
-			const stopping = "Still stopping; no new sync started";
+			const stopping = "Stopping… No new sync started";
 			await screen.findByText(stopping);
 			expect(state.commands.at(-1)).toStrictEqual({ id: "51", body: { cancelRequested: true } });
 
@@ -1179,7 +1179,7 @@ describe("Slack", () => {
 			showsNoChannel();
 			channels.fail(503);
 			await reread(queryClient, channelsKey);
-			await screen.findByText("We could not load the monitored channels");
+			await screen.findByText("Couldn’t load the monitored channels");
 			showsNoChannel();
 
 			channels.answer([standupChannel, designChannel]);
@@ -1214,7 +1214,7 @@ describe("Slack", () => {
 		expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
 		catalog.fail(503);
 		await reread(queryClient, catalogKey);
-		await screen.findByText("We could not load the Slack connection");
+		await screen.findByText("Couldn’t load the Slack connection");
 		showsNoChannel();
 
 		catalog.answer([entry]);

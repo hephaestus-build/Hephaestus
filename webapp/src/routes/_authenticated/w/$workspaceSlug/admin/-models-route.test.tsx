@@ -372,7 +372,7 @@ describe("the assignments of the workspace", () => {
 		await user.click(await screen.findByRole("option", { name: /GPT Other/u }));
 		setTimeoutTo(row("Practice reviews"), "900");
 		await readAgain(workspaceListAvailableLlmModelsQueryKey(ACME));
-		await screen.findByText("We could not refresh AI models");
+		await screen.findByText("Couldn’t refresh AI models");
 		expect(timeoutInput(row("Practice reviews")).value).toBe("900");
 		expect(pickerOf(row("Practice reviews")).textContent).toContain("GPT Other");
 		const assignmentReads = assignments.requests.length;
@@ -417,7 +417,7 @@ describe("the assignments of the workspace", () => {
 		expect(settings.requests).toHaveLength(1);
 		await screen.findByText(refusal);
 		expect(screen.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
-		expect(screen.queryByText("We could not refresh AI models")).toBeNull();
+		expect(screen.queryByText("Couldn’t refresh AI models")).toBeNull();
 	});
 
 	it("keep Retry focused while the first read runs again, and while another read is refused", async () => {
@@ -575,7 +575,7 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 		await act(async () => router.navigate({ href: "/w/acme/conversation" }));
 		await screen.findByRole(
 			"heading",
-			{ name: "Ask Hephaestus is not set up for your AI choice yet" },
+			{ name: "Ask Hephaestus isn’t set up for your AI choice yet" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
@@ -867,14 +867,14 @@ describe("the workspace's own providers", () => {
 			await within(ask).findByRole("button", { name: "Continue with GitLab" });
 			// The ask replaces the form it came from rather than stacking on top of it.
 			expect(screen.queryByRole("dialog", { name: title })).toBeNull();
-			await screen.findByText("Changes were not saved. Confirm access and try again.");
+			await screen.findByText("Changes weren’t saved. Confirm access and try again.");
 			// The refusal is about this session, not about the instance's registration switch.
 			expect(screen.queryByText("New workspace providers and models are disabled")).toBeNull();
 			await dismissConfirmAccess();
 			toast.dismiss();
 			await waitFor(() =>
 				expect(
-					screen.queryByText("Changes were not saved. Confirm access and try again."),
+					screen.queryByText("Changes weren’t saved. Confirm access and try again."),
 				).toBeNull(),
 			);
 		}
@@ -1002,9 +1002,7 @@ describe("the workspace's own models", () => {
 		await user.click(dialog.getByRole("button", { name: "Add inactive model" }));
 
 		await screen.findByText("Tool choice not tested");
-		screen.getByText(
-			"The provider did not accept the key. The model is saved and stays not tested.",
-		);
+		screen.getByText("The provider didn’t accept the key. The model is saved but untested.");
 		const added = await screen.findByRole("row", { name: /Own chat/u });
 		within(added).getByText("Not tested");
 		const other = screen.getByRole("row", { name: /Tested model/u });

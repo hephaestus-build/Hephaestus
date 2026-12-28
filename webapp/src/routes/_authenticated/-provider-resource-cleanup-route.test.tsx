@@ -85,7 +85,7 @@ describe("provider resource cleanup routes", () => {
 		);
 		renderRouteAt("/admin/provider-resource-cleanup");
 		await confirm();
-		await screen.findByText("No resources are waiting for cleanup.");
+		await screen.findByText("No resources pending cleanup");
 		expect(target).toBe(cleanup.id);
 		expect(body).toStrictEqual({ confirmedGone: true, identityHash: cleanup.identityHash });
 		expect(screen.queryByRole("dialog")).toBeNull();
@@ -132,9 +132,7 @@ describe("provider resource cleanup routes", () => {
 		await screen.findByText("still-held", { exact: false });
 		await waitFor(() => expect(screen.queryByText(/Page \d of/u)).toBeNull());
 		observer.disconnect();
-		expect(
-			shown.filter((text) => text.includes("No resources are waiting for cleanup.")),
-		).toStrictEqual([]);
+		expect(shown.filter((text) => text.includes("No resources pending cleanup"))).toStrictEqual([]);
 	});
 
 	it.each([
@@ -215,7 +213,7 @@ describe("provider resource cleanup routes", () => {
 			</QueryClientProvider>,
 		);
 		await confirm();
-		await screen.findByText("No resources are waiting for cleanup.");
+		await screen.findByText("No resources pending cleanup");
 		expect(submitted).toStrictEqual({
 			workspaceSlug: "own",
 			connectionId: "7",
@@ -249,9 +247,9 @@ describe("provider resource cleanup routes", () => {
 		);
 		renderRouteAt("/admin/provider-resource-cleanup");
 		await confirm();
-		await screen.findByText("We could not release this block");
+		await screen.findByText("Couldn’t release this block");
 		expect(screen.getByRole("dialog")).not.toBeNull();
-		expect(screen.queryByText("No resources are waiting for cleanup.")).toBeNull();
+		expect(screen.queryByText("No resources pending cleanup")).toBeNull();
 	});
 
 	it("follows an old connection's removal link and releases it while a replacement is active", async () => {
@@ -314,7 +312,7 @@ describe("provider resource cleanup routes", () => {
 			),
 		);
 		await confirm();
-		await screen.findByText("No resources are waiting for cleanup.");
+		await screen.findByText("No resources pending cleanup");
 		expect(releasedConnection).toBe("7");
 	});
 

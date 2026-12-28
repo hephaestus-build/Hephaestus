@@ -32,7 +32,7 @@ export function WorkspaceBudgetSnapshot({
 		return <Skeleton className="h-16 w-full" />;
 	}
 	if (budget.status === "error") {
-		return <QueryErrorAlert title="We could not load this month’s budget" {...budget} />;
+		return <QueryErrorAlert title="Couldn’t load this month’s budget" {...budget} />;
 	}
 	const { report } = budget;
 	const title = (

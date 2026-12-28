@@ -75,7 +75,7 @@ export function getStartedRows(
 						id: "feedback-example",
 						title: "Follow an example of feedback",
 						summary:
-							"A made-up pull request: its feedback card, the lines the review cites, and the revised work.",
+							"Explore an example pull request, its feedback, the cited lines and the author’s changes.",
 						render: links.example,
 					},
 				];
@@ -191,7 +191,7 @@ function integrationRows(
 				status: "to-do",
 				summary: removed
 					? "Member onboarding asks for an integration that this workspace no longer has."
-					: `Members cannot connect their ${link.displayName} account here until the connection works again.`,
+					: `Members can’t connect their ${link.displayName} account here until the connection works again.`,
 				action: (
 					<InlineLink render={fix}>
 						{removed ? "Open member onboarding" : `Open ${link.displayName}`}
@@ -258,7 +258,7 @@ function reviewRow(
 			summary: (
 				<>
 					<span className="block font-medium text-foreground">
-						{unfinished ? "Your latest review did not finish" : content.title}
+						{unfinished ? "Your latest review didn’t finish" : content.title}
 					</span>
 					{content.description}
 				</>

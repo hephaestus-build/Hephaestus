@@ -83,7 +83,7 @@ export interface WorkspaceSetupRow {
 	summary: string;
 }
 
-const UNKNOWN_SUMMARY = "We could not check the status.";
+const UNKNOWN_SUMMARY = "Couldn’t check the status.";
 
 function row(
 	id: WorkspaceSetupRowId,
@@ -194,7 +194,7 @@ function reviewModelRow(fact: ReviewModelFact): WorkspaceSetupRow {
 				"reviewModel",
 				title,
 				"to-do",
-				"Only practices that need no model can run until a review model is ready.",
+				"Until a review model is available, only practices that don’t require one can run.",
 			);
 }
 
@@ -256,13 +256,13 @@ function workCopySentence(
 		}
 		return fact.defaultWorkCopyEnabled
 			? " Hephaestus posts copies on the work."
-			: " Hephaestus posts no copies on the work.";
+			: " Hephaestus doesn’t post feedback on the work.";
 	}
 	if (fact.automaticWorkCopyOff === 0) {
 		return " Hephaestus posts copies on the work.";
 	}
 	if (fact.automatic === 0) {
-		return " Hephaestus posts no copies on the work.";
+		return " Hephaestus doesn’t post feedback on the work.";
 	}
 	return ` Hephaestus posts copies on the work for ${fact.automatic} of ${automatic} Automatic practices.`;
 }

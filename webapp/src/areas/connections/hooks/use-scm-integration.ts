@@ -212,7 +212,7 @@ export function useScmIntegration(
 		...addRepositoryToMonitorMutation(),
 		onSuccess: invalidateRepositorySet,
 		onError: (e) => {
-			toast.error("We could not add the repository", { description: problemDetailOf(e) });
+			toast.error("Couldn’t add the repository", { description: problemDetailOf(e) });
 		},
 	});
 	const removeRepository = useMutation({
@@ -224,7 +224,7 @@ export function useScmIntegration(
 				toast.info("Monitoring stopped. The recovery copy is pending.");
 				return;
 			}
-			toast.error("We could not stop monitoring the repository", {
+			toast.error("Couldn’t stop monitoring the repository", {
 				description: problemDetailOf(e),
 			});
 		},
@@ -235,7 +235,7 @@ export function useScmIntegration(
 	const removeStoppedProject = useMutation({
 		...removeStoppedGitLabProjectMutation(),
 		onError: (e) => {
-			toast.error("We could not remove the synced work", { description: problemDetailOf(e) });
+			toast.error("Couldn’t remove the synced work", { description: problemDetailOf(e) });
 		},
 		onSettled: invalidateRepositorySet,
 	});
@@ -430,7 +430,7 @@ function useScmDisconnect(
 			toast.success(`${label} disconnected`);
 		},
 		onError: (e) => {
-			toast.error(`We could not disconnect ${label}`, { description: problemDetailOf(e) });
+			toast.error(`Couldn’t disconnect ${label}`, { description: problemDetailOf(e) });
 		},
 		// After an error too: the connection can have changed or ended, and a second try needs its current version.
 		// The button waits for the read, so the next confirm uses its answer.
@@ -467,7 +467,7 @@ function useGitHubReconnect(
 			window.location.assign(result.nextAction.url);
 		},
 		onError: (e) => {
-			toast.error("We could not reconnect GitHub", { description: problemDetailOf(e) });
+			toast.error("Couldn’t reconnect GitHub", { description: problemDetailOf(e) });
 		},
 	});
 	if (

@@ -95,7 +95,7 @@ export const BothCapsHealthy = meta.story({
 		await expect(own.getByText("of $10")).toBeVisible();
 		await expect(own.getByText("Billed to you by your provider")).toBeVisible();
 		await expect(canvas.queryByText(/^Near the /u)).toBeNull();
-		await expect(canvas.queryByText(/whose usage was not measured$/u)).toBeNull();
+		await expect(canvas.queryByText(/whose usage wasn’t measured$/u)).toBeNull();
 		const sharedTile = await tileOf(canvas, "Shared models");
 		const ownTile = await tileOf(canvas, "Own provider");
 		await expect(sharedTile.getBoundingClientRect().height).toBe(
@@ -117,11 +117,11 @@ export const UnmeasuredCalls = meta.story({
 		const shared = within(await tileOf(canvas, "Shared models"));
 		await expect(shared.getByText("$13.48")).toBeVisible();
 		await expect(
-			shared.getByText("Up to $0.42 more from 3 calls whose usage was not measured"),
+			shared.getByText("Up to $0.42 more from 3 calls whose usage wasn’t measured"),
 		).toBeVisible();
 		const own = within(await tileOf(canvas, "Own provider"));
 		await expect(
-			own.getByText("Up to $0.05 more from 1 call whose usage was not measured"),
+			own.getByText("Up to $0.05 more from 1 call whose usage wasn’t measured"),
 		).toBeVisible();
 	},
 });
@@ -167,13 +167,11 @@ export const ConnectedBeforeFirstSpend = meta.story({
 		await expect(own.getByText("$0.00")).toBeVisible();
 		await expect(own.getByText("Not chosen")).toBeVisible();
 		own.getByText(
-			"Nobody has chosen this cap yet, so paid models wait. A workspace admin chooses an amount or No limit.",
+			"No cap is set. Paid models are paused until a workspace admin selects an amount or No limit.",
 		);
 		const alert = within(canvas.getByRole("status"));
 		alert.getByText("Choose a cap for your own provider");
-		alert.getByText(
-			"Nobody has chosen this cap yet, so paid models on your own provider wait. Choose a monthly amount or No limit.",
-		);
+		alert.getByText("Paid models on your provider are paused. Choose a monthly cap or No limit.");
 		await expect(canvas.getByRole("button", { name: "Choose provider cap" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
 		const runTypes = within(canvas.getByRole("table", { name: "AI spend by run type" }));
@@ -192,9 +190,9 @@ export const ProviderNoLimitNotChosenByPerson = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
-		await expect(own.getByText("No limit (not chosen by a person)")).toBeVisible();
+		await expect(own.getByText("No limit (inherited on upgrade)")).toBeVisible();
 		own.getByText(
-			"An upgrade kept this cap without a limit. A workspace admin confirms No limit or sets an amount.",
+			"An upgrade left this cap uncapped. A workspace admin must confirm No limit or set an amount.",
 		);
 		await expect(canvas.queryByRole("status")).toBeNull();
 		canvas.getByRole("button", { name: "Choose provider cap" });
@@ -224,13 +222,13 @@ export const SharedBudgetNotChosen = meta.story({
 		const shared = within(await tileOf(canvas, "Shared models"));
 		await expect(shared.getByText("Not chosen")).toBeVisible();
 		shared.getByText(
-			"Nobody has chosen this budget yet, so paid models wait. An instance admin chooses an amount or No limit.",
+			"No budget is set. Paid models are paused until an instance admin selects an amount or No limit.",
 		);
 		await expect(shared.queryByText("Set by an instance admin")).toBeNull();
 		const alert = within(canvas.getByRole("status"));
-		alert.getByText("No shared-model budget is chosen yet");
+		alert.getByText("No shared-model budget set");
 		alert.getByText(
-			"Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
+			"Paid shared models are paused until an instance admin sets a monthly budget or selects No limit for this workspace.",
 		);
 		await expect(canvas.queryByRole("button", { name: /budget/u })).toBeNull();
 	},
@@ -246,9 +244,9 @@ export const SharedNoLimitNotChosenByPerson = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const shared = within(await tileOf(canvas, "Shared models"));
-		await expect(shared.getByText("No limit (not chosen by a person)")).toBeVisible();
+		await expect(shared.getByText("No limit (inherited on upgrade)")).toBeVisible();
 		shared.getByText(
-			"An upgrade kept this budget without a limit. An instance admin confirms No limit or sets an amount.",
+			"An upgrade left this budget uncapped. An instance admin must confirm No limit or set an amount.",
 		);
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
@@ -351,7 +349,7 @@ export const ProviderCapUnenforceable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Your provider cap cannot be enforced");
+		canvas.getByText("Your provider cap can’t be enforced");
 		const own = within(await tileOf(canvas, "Own provider"));
 		own.getByText("Paused");
 		own.getByText("Unavailable cost");
@@ -367,7 +365,7 @@ export const SharedBudgetUnverifiable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Shared-model spend cannot be verified");
+		canvas.getByText("Shared-model spend can’t be verified");
 	},
 });
 
@@ -383,8 +381,8 @@ export const BothCapsUnverifiable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Your provider cap cannot be enforced");
-		canvas.getByText("Shared-model spend cannot be verified");
+		canvas.getByText("Your provider cap can’t be enforced");
+		canvas.getByText("Shared-model spend can’t be verified");
 		canvas.getByText("7 runs have unavailable cost");
 		const banners = canvas.getAllByRole("alert");
 		await expect(banners).toHaveLength(2);
@@ -406,7 +404,7 @@ export const BothPaused = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const own = await canvas.findByText("Your provider cap is reached");
+		const own = await canvas.findByText("Provider spending cap reached");
 		const shared = canvas.getByText("Shared-model budget reached");
 		await expect(own.getBoundingClientRect().top).toBeLessThan(shared.getBoundingClientRect().top);
 		await expect(within(await tileOf(canvas, "Shared models")).getByText("Paused")).toBeVisible();
@@ -443,7 +441,7 @@ export const ZeroProviderCapNotInUse = meta.story({
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
 		own.getByText(/^Work on a provider you connect in/u);
-		await expect(canvas.queryByText("Your provider cap is reached")).toBeNull();
+		await expect(canvas.queryByText("Provider spending cap reached")).toBeNull();
 		await expect(canvas.queryByText("Paused")).toBeNull();
 		await expect(canvas.queryByText(/^Near the /u)).toBeNull();
 		await expect(canvas.queryByRole("alert")).toBeNull();

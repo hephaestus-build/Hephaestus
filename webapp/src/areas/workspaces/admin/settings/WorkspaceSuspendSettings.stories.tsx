@@ -32,6 +32,6 @@ export const Suspending = meta.story({
 export const SuspendFailed = meta.story({
 	args: { error: new Error("Connection unavailable") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not suspend the workspace")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t suspend the workspace")).toBeVisible();
 	},
 });

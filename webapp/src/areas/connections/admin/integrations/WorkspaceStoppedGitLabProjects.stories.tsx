@@ -50,7 +50,7 @@ export const Default = meta.story({
 export const ConfirmRemoval = meta.story({
 	play: async ({ canvas }) => {
 		const dialog = await openRemove(canvas, "acme/platform/api");
-		const description = within(dialog).getByText(/project on GitLab is not affected/iu);
+		const description = within(dialog).getByText(/project on GitLab isn’t affected/iu);
 		await expect(description).toHaveTextContent(
 			/removes the work it synced from this project from this workspace/iu,
 		);
@@ -113,7 +113,7 @@ export const RemoveRefused = meta.story({
 		const dialog = await openRemove(canvas, "acme/platform/api");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Remove synced work" }));
 
-		await within(dialog).findByText("The synced work was not removed");
+		await within(dialog).findByText("The synced work wasn’t removed");
 		within(dialog).getByText(/added or stopped again after the list was loaded/iu);
 		await expect(within(dialog).getByRole("button", { name: "Remove synced work" })).toBeEnabled();
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
@@ -154,7 +154,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load the stopped projects");
+		canvas.getByText("Couldn’t load the stopped projects");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No stopped projects")).not.toBeInTheDocument();
 	},
@@ -203,9 +203,7 @@ export const RefreshFailed = meta.story({
 		await expect(
 			canvas.getByRole("button", { name: "Remove synced work from acme/platform/api" }),
 		).toBeEnabled();
-		await expect(
-			canvas.queryByText("We could not load the stopped projects"),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Couldn’t load the stopped projects")).not.toBeInTheDocument();
 	},
 });
 

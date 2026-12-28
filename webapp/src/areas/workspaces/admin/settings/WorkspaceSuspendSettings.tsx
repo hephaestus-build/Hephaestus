@@ -28,7 +28,7 @@ export function WorkspaceSuspendSettings({
 			description="Pause sync, reviews, and feedback. An admin can resume the workspace."
 		>
 			{error !== undefined && (
-				<QueryErrorAlert title="We could not suspend the workspace" error={error} />
+				<QueryErrorAlert title="Couldn’t suspend the workspace" error={error} />
 			)}
 			<Button variant="outline" pending={pending} onClick={() => setConfirming(true)}>
 				{pending ? "Suspending…" : "Suspend workspace"}

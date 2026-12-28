@@ -150,7 +150,7 @@ export function OutlineCollectionsSection({
 		content = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the mirrored collections"
+				title="Couldn’t load the mirrored collections"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>

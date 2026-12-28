@@ -164,7 +164,7 @@ export const ElevatedRowDetail = meta.story({
 		}
 		await userEvent.click(details);
 		await expectSettledVisible(await screen.findByText("Access"));
-		screen.getByText(/not a member of/iu);
+		screen.getByText(/Access through the instance admin role/iu);
 	},
 });
 
@@ -196,7 +196,7 @@ export const EmptyWithFilter = meta.story({
 export const ErrorState = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/We could not load the audit log/iu);
+		canvas.getByText(/Couldn’t load the audit log/iu);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No events yet")).toBeNull();
 	},
@@ -221,7 +221,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not refresh the audit log");
+		canvas.getByText("Couldn’t refresh the audit log");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.getAllByRole("button", { name: /^View details for/iu })).toHaveLength(3);
 	},

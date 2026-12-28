@@ -251,11 +251,11 @@ export const RevokeTypeToConfirm = meta.story({
 		const confirm = within(dialog).getByRole("button", { name: /remove and erase/iu });
 		await expect(confirm).toBeEnabled();
 		await userEvent.click(confirm);
-		within(dialog).getByText(/that does not match/iu);
+		within(dialog).getByText(/that doesn’t match/iu);
 		await expect(args.onRemoveChannel).not.toHaveBeenCalled();
 
 		await userEvent.type(within(dialog).getByLabelText(/to confirm/iu), active.slackChannelId);
-		await expect(within(dialog).queryByText(/that does not match/iu)).not.toBeInTheDocument();
+		await expect(within(dialog).queryByText(/that doesn’t match/iu)).not.toBeInTheDocument();
 
 		await userEvent.click(within(dialog).getByLabelText(/reason/iu));
 		await userEvent.paste("left the course");
@@ -286,7 +286,7 @@ export const LoadError = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.queryByText(/no channels monitored yet/iu)).not.toBeInTheDocument();
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			/could not load the monitored channels/iu,
+			/couldn’t load the monitored channels/iu,
 		);
 
 		// Retry is wired, not decorative.
@@ -356,7 +356,7 @@ export const CandidatesFailed = meta.story({
 
 		await userEvent.click(canvas.getByRole("button", { name: /add channel/iu }));
 		const dialog = await screen.findByRole("dialog");
-		within(dialog).getByText("We could not load the channels from Slack");
+		within(dialog).getByText("Couldn’t load the channels from Slack");
 		within(dialog).getByLabelText(/paste a channel link or id/iu);
 	},
 });

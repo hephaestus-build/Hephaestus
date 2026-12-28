@@ -116,7 +116,7 @@ export const Empty = meta.story({
 export const LoadError = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load failed events")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load failed events")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });

@@ -38,7 +38,7 @@ export function WorkspaceSetOwnProviderBudgetDialog({
 		<BudgetAmountDialog
 			open={open}
 			title="Set your provider cap"
-			description="The most this workspace can spend on its own provider each month. At the cap, work on your provider pauses until the month resets. Enter $0 to pause now."
+			description="Set a monthly spending cap for this workspace’s provider. Calls pause at the cap until the next month. Enter $0 to pause now."
 			fieldLabel="Monthly cap (USD)"
 			submitLabel="Save cap"
 			currentValueUsd={currentCapUsd ?? null}

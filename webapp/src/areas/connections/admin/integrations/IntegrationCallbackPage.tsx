@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
 const TITLES = {
-	success: "Open your integrations to see whether it is connected",
-	error: "We could not connect the integration",
+	success: "Open your integrations to see whether it’s connected",
+	error: "Couldn’t connect the integration",
 	none: "Open an integration from workspace administration",
 };
 

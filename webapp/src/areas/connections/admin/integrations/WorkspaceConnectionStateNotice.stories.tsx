@@ -240,7 +240,7 @@ export const CredentialExpiring = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The GitLab token is about to expire")).toBeVisible();
-		await expect(canvas.getByText(/could not renew it/iu)).toBeVisible();
+		await expect(canvas.getByText(/couldn’t renew it/iu)).toBeVisible();
 	},
 });
 
@@ -263,7 +263,7 @@ export const CredentialUnreadable = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("The stored token cannot be read")).toBeVisible();
+		await expect(canvas.getByText("The stored token can’t be read")).toBeVisible();
 		await expect(canvas.getByText(/reconnect slack to get a new token/iu)).toBeVisible();
 		// Restoring a key is the operator's work, so the notice opens the procedure in the admin guide.
 		const guide = canvas.getByRole("link", {
@@ -306,7 +306,7 @@ export const CredentialRefusedWhileNotEnabled = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const notice = canvas.getByRole("status");
-		await expect(notice).toHaveTextContent("Slack did not confirm this token");
+		await expect(notice).toHaveTextContent("Slack didn’t confirm this token");
 		await expect(notice).toHaveTextContent(
 			"The connection can be repaired after Slack is enabled on this instance.",
 		);
@@ -323,7 +323,7 @@ export const CredentialUnreadableWhileNotEnabled = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const notice = canvas.getByRole("status");
-		await expect(notice).toHaveTextContent("The stored token cannot be read");
+		await expect(notice).toHaveTextContent("The stored token can’t be read");
 		await expect(notice).toHaveTextContent("after Slack is enabled on this instance");
 		await expect(notice).not.toHaveTextContent(/instance operator|reconnect/iu);
 	},

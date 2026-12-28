@@ -162,7 +162,7 @@ describe("audit detail follows the read it was opened from", () => {
 				exact: true,
 			});
 		});
-		await screen.findByText("We could not refresh the audit log");
+		await screen.findByText("Couldn’t refresh the audit log");
 		within(screen.getByRole("dialog")).getByText("192.0.2.17");
 		// The open detail is modal, so the retained rows sit behind it, out of the accessibility tree.
 		within(screen.getByRole("table", { hidden: true })).getByText("Identity Ada");

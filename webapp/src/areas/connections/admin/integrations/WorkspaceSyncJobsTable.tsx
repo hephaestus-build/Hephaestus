@@ -220,7 +220,7 @@ export function WorkspaceSyncJobsTable({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the sync history"
+				title="Couldn’t load the sync history"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -248,7 +248,7 @@ export function WorkspaceSyncJobsTable({
 				<EmptyState
 					icon={<HistoryIcon />}
 					title="No syncs yet"
-					description="You’ll see the first sync here, along with automatic checks for changes and any syncs you start."
+					description="Sync history includes the initial sync, automatic checks for changes and syncs you start."
 				/>
 			</div>
 		);

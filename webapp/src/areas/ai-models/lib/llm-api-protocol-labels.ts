@@ -10,7 +10,7 @@ export const LLM_API_PROTOCOL_LABELS = {
 	"openai-responses": { label: "Responses API" },
 	"openai-completions": {
 		label: "Chat Completions API",
-		description: "Use only if the endpoint does not serve the Responses API.",
+		description: "Use only if the endpoint doesn’t serve the Responses API.",
 	},
 	"anthropic-messages": {
 		label: "Messages API (Anthropic)",

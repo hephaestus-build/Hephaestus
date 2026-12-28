@@ -93,11 +93,11 @@ export const RemoveConfirmGitLab = meta.story({
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
-		const description = within(dialog).getByText(/project on GitLab is not affected/iu);
+		const description = within(dialog).getByText(/GitLab project won’t change/iu);
 		await expect(description).toHaveTextContent(
-			/keeps the work Hephaestus already synced from it, under Stopped projects/iu,
+			/Previously synced work stays under Stopped projects/iu,
 		);
-		await expect(description).toHaveTextContent(/add it below with its current path/iu);
+		await expect(description).toHaveTextContent(/add the project below using its current path/iu);
 		// A GitLab Stop keeps the work, so it neither promises nor threatens to erase it.
 		await expect(description).not.toHaveTextContent(/erases|if no other workspace/iu);
 		await expect(within(dialog).getByRole("button", { name: "Stop monitoring" })).toBeEnabled();
@@ -177,7 +177,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ args, canvas }) => {
-		canvas.getByText(/could not load the monitored repositories/iu);
+		canvas.getByText(/couldn’t load the monitored repositories/iu);
 		canvas.getByText(/repositories service is unavailable/iu);
 		await expect(canvas.queryByLabelText("Add a repository")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
@@ -212,7 +212,7 @@ export const RefreshFailed = meta.story({
 		).toBeEnabled();
 		await expect(canvas.getByLabelText("Add a repository")).toBeVisible();
 		await expect(
-			canvas.queryByText(/could not load the monitored repositories/iu),
+			canvas.queryByText(/couldn’t load the monitored repositories/iu),
 		).not.toBeInTheDocument();
 	},
 });

@@ -45,10 +45,9 @@ function StopDescription({
 	if (provider === "GITLAB") {
 		return (
 			<>
-				Hephaestus stops syncing this project and leaves it out when it finds new projects in the
-				group. The project on GitLab is not affected. This workspace keeps the work Hephaestus
-				already synced from it, under Stopped projects, until you remove it there. To sync it again,
-				add it below with its current path.
+				This stops syncing the project and excludes it from automatic discovery. The GitLab project
+				won’t change. Previously synced work stays under Stopped projects until you remove it. To
+				resume syncing, add the project below using its current path.
 			</>
 		);
 	}
@@ -199,7 +198,7 @@ export function WorkspaceRepositoriesSettings({
 		list = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the monitored repositories"
+				title="Couldn’t load the monitored repositories"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -238,8 +237,8 @@ export function WorkspaceRepositoriesSettings({
 				<CardHeader>
 					<CardTitle render={<h2>Manage repositories</h2>} />
 					<CardDescription>
-						Add or remove the repositories that Hephaestus watches for practice reviews and
-						conversations. The sync table above shows how recently each one synced.
+						Choose which repositories to monitor for practice reviews and conversations. The sync
+						table shows when each repository last synced.
 					</CardDescription>
 				</CardHeader>
 

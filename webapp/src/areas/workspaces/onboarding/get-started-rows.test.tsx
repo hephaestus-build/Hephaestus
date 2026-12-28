@@ -183,7 +183,7 @@ describe("Get started's rows", () => {
 				(each) => each.id === "first-review",
 			);
 			expect(row?.status).toBe("to-do");
-			expect(words(row?.summary)).toMatch(/^Your latest review did not finish/u);
+			expect(words(row?.summary)).toMatch(/^Your latest review didn’t finish/u);
 			expect(words(row?.summary)).not.toMatch(/has reviewed your work/u);
 		},
 	);

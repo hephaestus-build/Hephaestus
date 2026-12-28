@@ -197,7 +197,7 @@ function CollectionPicker({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not reach Outline"
+				title="Couldn’t reach Outline"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -207,7 +207,7 @@ function CollectionPicker({
 		return (
 			<EmptyState
 				icon={<LockIcon />}
-				title="This token cannot see any collections"
+				title="This token can’t see any collections"
 				description={
 					<>
 						Outline only returns the collections its API key’s user is a member of. In Outline, open

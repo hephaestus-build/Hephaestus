@@ -125,7 +125,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", {
-				name: "How a member’s AI choice limits which model serves them (opens in a new tab)",
+				name: "How a member’s AI choice affects model selection (opens in a new tab)",
 			}),
 		).toHaveAttribute(
 			"href",
@@ -176,7 +176,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load AI models")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load AI models")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryLoad).toHaveBeenCalledOnce();
@@ -415,7 +415,7 @@ export const ProjectReviewsDisabled = meta.story({
 		}
 		await expect(within(summary).getAllByText(unused)).toHaveLength(3);
 		await expect(
-			canvas.getByText(/Practice reviews are off, so their model is not used\./u),
+			canvas.getByText(/Practice reviews are off, so their model isn’t used\./u),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Open review settings" })).toHaveAttribute(
 			"href",
@@ -583,7 +583,7 @@ export const RefreshFailed = meta.story({
 		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not refresh AI models")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t refresh AI models")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		const inHouse = row(await openPurpose(canvas, "Practice reviews"), "In-house");
 		await expect(inHouse.getByRole("combobox", { name: /In-house/u })).toHaveTextContent(
@@ -691,6 +691,6 @@ export const RecentModels = meta.story({
 export const HistoryFailure = meta.story({
 	args: { historyFailure: { error: { status: 503 }, pending: false, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load recent model activity")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load recent model activity")).toBeVisible();
 	},
 });

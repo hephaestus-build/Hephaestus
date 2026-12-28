@@ -54,7 +54,7 @@ export function WorkspaceHiddenPeopleSettings({
 			list={state.status === "ready" && state.people.length > 0}
 			description={
 				<>
-					Hidden nonmembers stay out of Work and the public activity page until you show them again.
+					Hidden nonmembers won’t appear in Work or public activity until you show them again.
 					Manage members in{" "}
 					<InlineLink
 						render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
@@ -79,14 +79,14 @@ export function WorkspaceHiddenPeopleSettings({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load hidden people"
+					title="Couldn’t load hidden people"
 					onRetry={state.onRetry}
 					pending={state.pending}
 				/>
 			)}
 
 			{state.status === "ready" && state.people.length === 0 && (
-				<p className="text-sm text-muted-foreground">No hidden nonmembers.</p>
+				<p className="text-sm text-muted-foreground">No hidden nonmembers</p>
 			)}
 			{state.status === "ready" && state.people.length > 0 && (
 				<>

@@ -31,7 +31,7 @@ const meta = preview.meta({
 					id: "feedback-example",
 					title: "Follow an example of feedback",
 					summary:
-						"A made-up pull request: its feedback card, the lines the review cites, and the revised work.",
+						"Explore an example pull request, its feedback, the cited lines and the author’s changes.",
 					render: <a href="#example" />,
 				},
 			],
@@ -73,7 +73,7 @@ export const Hidden = meta.story({
 export const Empty = meta.story({
 	args: { state: { status: "ready", setup: [], learn: [] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing to set up here.")).toBeVisible();
+		await expect(canvas.getByText("No setup needed")).toBeVisible();
 	},
 });
 

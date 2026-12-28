@@ -123,7 +123,7 @@ function ModelReadiness({
 		return (
 			<Alert variant="warning" role="status">
 				<AlertCircle />
-				<AlertTitle>We could not check the review model</AlertTitle>
+				<AlertTitle>Couldn’t check the review model</AlertTitle>
 				<AlertDescription>
 					<Button variant="outline" size="sm" onClick={model.onRetry}>
 						Retry
@@ -154,7 +154,7 @@ function ModelReadiness({
 				{model.binding ? "The review model is unavailable" : "No review model selected"}
 			</AlertTitle>
 			<AlertDescription>
-				<p>Only practices that need no model can run until a review model is ready.</p>
+				<p>Until a review model is available, only practices that don’t require one can run.</p>
 				<InlineLink render={modelLink}>Choose a review model</InlineLink>
 			</AlertDescription>
 		</Alert>
@@ -171,7 +171,7 @@ function ReviewTimingSection({
 			{noWayIn ? (
 				<Alert variant="warning" role="status">
 					<AlertCircle />
-					<AlertTitle>Nothing can start a review</AlertTitle>
+					<AlertTitle>No review triggers enabled</AlertTitle>
 					<AlertDescription>
 						Practice reviews are on, but both ways to start one are turned off.
 					</AlertDescription>

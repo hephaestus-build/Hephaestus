@@ -177,7 +177,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load your AI providers")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load your AI providers")).toBeVisible();
 		await expect(canvas.queryByText("Connect your own provider")).toBeNull();
 	},
 });
@@ -256,7 +256,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not refresh your AI providers")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t refresh your AI providers")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.getByRole("table", { name: "Models on My OpenAI account" })).toBeVisible();
 	},

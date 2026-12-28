@@ -212,7 +212,7 @@ it("puts open problems before healthy services and resolved problems below them"
 	const replay = screen.getByRole("link", { name: "Review failed events" });
 	expect(github.closest("section")?.contains(replay)).toBe(true);
 	expect(screen.getAllByRole("link", { name: "Review failed events" })).toHaveLength(1);
-	expect(screen.getByText("Slack did not accept the token")).not.toBeNull();
+	expect(screen.getByText("Slack didn’t accept the token")).not.toBeNull();
 	expect(screen.getByRole("link", { name: "Reconnect Slack" }).getAttribute("href")).toBe(
 		"/w/intro-course/integrations/slack",
 	);
@@ -312,7 +312,7 @@ describe("integration connection outcome", () => {
 
 		await screen.findByRole(
 			"heading",
-			{ name: "Open your integrations to see whether it is connected" },
+			{ name: "Open your integrations to see whether it’s connected" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.queryByText("Integration connected")).toBeNull();
@@ -325,7 +325,7 @@ describe("integration connection outcome", () => {
 		const { router } = renderRouteAtWithRouter(`${failureRedirect()}&workspaceSlug=intro-course`);
 
 		await screen.findByText(CONFLICT, undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("We could not connect Slack");
+		screen.getByText("Couldn’t connect Slack");
 		expect(screen.queryByText(ADDRESS_TEXT)).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/intro-course/integrations/slack");
 	});
@@ -358,7 +358,7 @@ describe("integration connection outcome", () => {
 
 		await screen.findByRole(
 			"heading",
-			{ name: "We could not connect the integration" },
+			{ name: "Couldn’t connect the integration" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.getAllByText(CONFLICT).length).toBeGreaterThan(0);
@@ -372,7 +372,7 @@ describe("integration connection outcome", () => {
 			renderRouteAtWithRouter(failureRedirect(reason));
 
 			const texts = await screen.findAllByText(
-				"The connection did not finish. Start it again.",
+				"The connection didn’t finish. Start it again.",
 				undefined,
 				ROUTE_RENDER_WAIT,
 			);

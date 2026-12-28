@@ -32,7 +32,7 @@ export function WorkspacePasskeyPolicySection({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the passkey policy"
+					title="Couldn’t load the passkey policy"
 					pending={state.pending}
 					onRetry={state.onRetry}
 					retrySubject="admin passkeys"

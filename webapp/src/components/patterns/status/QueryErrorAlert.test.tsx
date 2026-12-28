@@ -3,7 +3,6 @@ import { expect, it } from "vitest";
 
 import { QueryErrorAlert } from "./QueryErrorAlert";
 
-// A test, not a story: the lint rule for UI text does not accept this contraction in a story.
 it.each([
 	[403, "You do not have access to the sync history"],
 	[404, "We could not find the sync history"],

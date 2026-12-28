@@ -168,7 +168,7 @@ export function ModelAssignmentsPage({
 				description={
 					<>
 						<DocLink doc="membersAiChoices">
-							How a member’s AI choice limits which model serves them
+							How a member’s AI choice affects model selection
 						</DocLink>
 						.
 					</>
@@ -201,9 +201,7 @@ export function ModelAssignmentsPage({
 					<QueryErrorAlert
 						error={failure.error}
 						title={
-							state.status === "error"
-								? "We could not load AI models"
-								: "We could not refresh AI models"
+							state.status === "error" ? "Couldn’t load AI models" : "Couldn’t refresh AI models"
 						}
 						pending={failure.pending}
 						onRetry={failure.onRetry}
@@ -230,10 +228,7 @@ export function ModelAssignmentsPage({
 							</p>
 						)}
 						{historyFailure && (
-							<QueryErrorAlert
-								title="We could not load recent model activity"
-								{...historyFailure}
-							/>
+							<QueryErrorAlert title="Couldn’t load recent model activity" {...historyFailure} />
 						)}
 						{recentUsage && recentUsage.length > 0 && (
 							<Section title="Last 7 days">
@@ -477,7 +472,7 @@ function PurposeGroups({
 			description={
 				<>
 					{REVIEWS_GROUP.rule}
-					{off && <> Practice reviews are off, so their model is not used. {reviewsOffLink}</>}
+					{off && <> Practice reviews are off, so their model isn’t used. {reviewsOffLink}</>}
 				</>
 			}
 			views={views}

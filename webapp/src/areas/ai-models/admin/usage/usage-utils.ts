@@ -84,7 +84,7 @@ export function unmeasuredSpendText(unmeasured: LlmUnmeasuredUsage): string | un
 		return undefined;
 	}
 	const calls = unmeasured.calls === 1 ? "1 call" : `${formatNumber(unmeasured.calls)} calls`;
-	return `Up to ${formatCostUsd(unmeasured.upperBoundUsd)} more from ${calls} whose usage was not measured`;
+	return `Up to ${formatCostUsd(unmeasured.upperBoundUsd)} more from ${calls} whose usage wasn’t measured`;
 }
 
 export type PurseCaps = Pick<

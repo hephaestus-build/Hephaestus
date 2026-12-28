@@ -87,7 +87,7 @@ export function WorkspaceSettingsPage({
 					{boardReviews.status === "loading" && <SettingSkeleton />}
 					{boardReviews.status === "error" && (
 						<QueryErrorAlert
-							title="We could not load board review settings"
+							title="Couldn’t load board review settings"
 							retrySubject="board reviews"
 							{...boardReviews}
 						/>

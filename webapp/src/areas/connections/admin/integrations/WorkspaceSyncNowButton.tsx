@@ -73,7 +73,7 @@ export function WorkspaceSyncNowButton({
 				size="sm"
 				data-agent-confirm={
 					canRecover
-						? "Asks the server to run the sync that is stopping again."
+						? "Requests another sync while the current one is stopping."
 						: "Starts a sync of this connection now."
 				}
 				onClick={canRecover ? onRecover : onClick}

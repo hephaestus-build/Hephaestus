@@ -38,7 +38,7 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/nothing is reviewed until you confirm/iu)).toBeVisible();
 		await expectClosedSelectShows(canvas, /Kind of work/u, "Pull or merge requests");
-		await expectClosedSelectShows(canvas, /How far back/u, "The last 30 days");
+		await expectClosedSelectShows(canvas, /Lookback period/u, "The last 30 days");
 		await expect(canvas.getByText("No past work reviewed yet")).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -80,7 +80,7 @@ export const NothingInRange = meta.story({
 	args: { batches: [batch({ estimatedItems: 0, estimatedCostUsd: "0" })] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /nothing to review/iu })).toBeDisabled();
-		await expect(canvas.getByText(/discard this estimate and try a longer one/iu)).toBeVisible();
+		await expect(canvas.getByText(/discard the estimate and try a longer period/iu)).toBeVisible();
 	},
 });
 
@@ -134,7 +134,7 @@ export const PausedOnBudget = meta.story({
 		await expectAlertUpdate(canvas, "Paused, not skipping", async () =>
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
-		await expect(canvas.getByText(/nothing has been skipped/iu)).toBeVisible();
+		await expect(canvas.getByText(/No work was skipped/iu)).toBeVisible();
 		await expect(canvas.queryByText(/\d+ skipped\./u)).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Resume" }));
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "RUNNING");
@@ -208,8 +208,8 @@ export const Loading = meta.story({
 export const Error = meta.story({
 	args: { load: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/could not load reviews of past work/iu)).toBeVisible();
-		await expect(canvas.getByText(/running review is not affected/iu)).toBeVisible();
+		await expect(canvas.getByText(/couldn’t load reviews of past work/iu)).toBeVisible();
+		await expect(canvas.getByText(/running review isn’t affected/iu)).toBeVisible();
 		// A failed read knows nothing of the history or of a running review.
 		await expect(canvas.queryByText("No past work reviewed yet")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Estimate this review" })).toBeDisabled();

@@ -129,7 +129,7 @@ export function useSlackIntegration(
 			invalidateSlackChannels();
 		},
 		onError: (e) => {
-			toast.error("We could not add the channel", { description: problemDetailOf(e) });
+			toast.error("Couldn’t add the channel", { description: problemDetailOf(e) });
 		},
 	});
 
@@ -152,9 +152,9 @@ export function useSlackIntegration(
 		},
 		onError: (e, variables) => {
 			if (variables.body.consentState === "REVOKED") {
-				toast.error("We could not remove the channel", { description: problemDetailOf(e) });
+				toast.error("Couldn’t remove the channel", { description: problemDetailOf(e) });
 			} else {
-				toast.error("We could not update the channel", { description: problemDetailOf(e) });
+				toast.error("Couldn’t update the channel", { description: problemDetailOf(e) });
 			}
 		},
 	});
@@ -170,7 +170,7 @@ export function useSlackIntegration(
 			throw new Error("The answer to connecting Slack has no page to open.");
 		},
 		onError: (e) => {
-			toast.error("We could not connect Slack", { description: problemDetailOf(e) });
+			toast.error("Couldn’t connect Slack", { description: problemDetailOf(e) });
 		},
 	});
 
@@ -180,7 +180,7 @@ export function useSlackIntegration(
 			toast.success("Slack disconnected");
 		},
 		onError: (e) => {
-			toast.error("We could not disconnect Slack", { description: problemDetailOf(e) });
+			toast.error("Couldn’t disconnect Slack", { description: problemDetailOf(e) });
 		},
 		// After an error too: the connection can have changed or ended, and a second try needs its current version.
 		// The button waits for the read, so the next confirm uses its answer.
@@ -197,7 +197,7 @@ export function useSlackIntegration(
 			toast.success("Erasing the Slack data");
 		},
 		onError: (e) => {
-			toast.error("We could not erase the Slack data", { description: problemDetailOf(e) });
+			toast.error("Couldn’t erase the Slack data", { description: problemDetailOf(e) });
 		},
 		// As after a disconnect: the button waits for the read, so a second try sends the current version.
 		onSettled: async () =>

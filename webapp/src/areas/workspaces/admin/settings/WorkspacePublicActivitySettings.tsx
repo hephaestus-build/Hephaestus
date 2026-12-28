@@ -77,7 +77,7 @@ export function WorkspacePublicActivitySettings({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the public activity page settings"
+					title="Couldn’t load the public activity page settings"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -137,8 +137,8 @@ function ReadySettingsBody({
 					data-agent-confirm="Asks search engines to list or not to list the public activity page of this workspace."
 					description={
 						state.allowSearchEngines
-							? "On. Search engines are allowed to list the page when it is public."
-							: "Off. A public page asks search engines not to list it. This is a request, not an access restriction."
+							? "On. Search engines are allowed to list the page when it’s public."
+							: "Off. Search engines are asked not to list the page. Anyone with the link can still open a public page."
 					}
 					checked={state.allowSearchEngines}
 					pending={state.pending === "search-engines"}
@@ -171,8 +171,8 @@ function ReadySettingsBody({
 					<Alert variant="warning">
 						<InfoIcon />
 						<AlertDescription>
-							Public availability is not confirmed. Public pages also require instance permission
-							and an active workspace.
+							Public availability isn’t confirmed. Public pages also require instance permission and
+							an active workspace.
 						</AlertDescription>
 					</Alert>
 				)}
@@ -211,7 +211,7 @@ function ReadySettingsBody({
  */
 function publishDescription(enabled: boolean, live: boolean, address: string): string {
 	if (!enabled) {
-		return "Off. This workspace is not set to publish a public activity page.";
+		return "Off. This workspace isn’t set to publish a public activity page.";
 	}
 	return live ? `On. Anyone can see it at ${address}.` : "On for this workspace.";
 }

@@ -219,7 +219,7 @@ describe("AdminLlmModelFormDialog", () => {
 		rerender(
 			<AdminLlmModelFormDialog {...props} editing={{ ...editing, limits: { bounded: false } }} />,
 		);
-		const limitsWarning = screen.getByText("This model cannot run yet");
+		const limitsWarning = screen.getByText("This model can’t run yet");
 		expect(regions).toContain(limitsWarning.closest('[role="status"]'));
 
 		fireEvent.click(screen.getByRole("radio", { name: "No price set" }));

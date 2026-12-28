@@ -33,14 +33,14 @@ export function WorkspaceSupportResourcesSection({
 			className="max-w-2xl"
 			description={
 				state.status === "saved"
-					? "Members see the instance’s support resources in Your settings → Who runs this server. They cannot see this saved text."
+					? "Members see the server’s support resources in Settings under Privacy. They can’t see this saved workspace text."
 					: undefined
 			}
 		>
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not check if this workspace has saved support resources"
+					title="Couldn’t check if this workspace has saved support resources"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -55,15 +55,15 @@ export function WorkspaceSupportResourcesSection({
 						pending={state.removing}
 						onClick={() => setConfirming(true)}
 					>
-						{state.removing ? "Removing…" : "Remove text"}
+						{state.removing ? "Deleting…" : "Delete text"}
 					</Button>
 				</>
 			)}
 			<ConfirmDialog
 				subject={confirming}
-				title={() => "Remove the support resources of this workspace?"}
-				description="This deletes the saved text. You cannot undo this."
-				confirmLabel="Remove text"
+				title={() => "Delete this workspace’s saved support text?"}
+				description="This deletes the saved text. You can’t undo this."
+				confirmLabel="Delete text"
 				onConfirm={onRemove}
 				onClose={() => setConfirming(null)}
 			/>

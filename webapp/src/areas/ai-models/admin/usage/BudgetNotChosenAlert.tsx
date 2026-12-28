@@ -24,21 +24,21 @@ function copyFor(purse: Purse, subjectName: string | null): Copy {
 		return purse === "OWN_PROVIDER"
 			? {
 					title: "Choose a cap for your own provider",
-					body: "Nobody has chosen this cap yet, so paid models on your own provider wait. Choose a monthly amount or No limit.",
+					body: "Paid models on your provider are paused. Choose a monthly cap or No limit.",
 				}
 			: {
-					title: "No shared-model budget is chosen yet",
-					body: "Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
+					title: "No shared-model budget set",
+					body: "Paid shared models are paused until an instance admin sets a monthly budget or selects No limit for this workspace.",
 				};
 	}
 	return purse === "SHARED"
 		? {
 				title: `${subjectName} has no shared-model budget yet`,
-				body: "Its paid shared models wait. Choose a monthly amount or No limit.",
+				body: "Paid shared models are paused. Choose a monthly budget or No limit.",
 			}
 		: {
 				title: `${subjectName} has no provider cap yet`,
-				body: `Paid models on its own provider wait until ${subjectName}’s admins choose a monthly amount or No limit.`,
+				body: `Paid models on this workspace’s provider are paused until ${subjectName}’s admins set a monthly cap or select No limit.`,
 			};
 }
 

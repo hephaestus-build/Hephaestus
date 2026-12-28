@@ -183,7 +183,7 @@ export function ModelAssignmentEditor({
 	const changedModel = selected !== undefined && selected !== boundModel;
 	const affected = binding?.servedTiers.map((served) =>
 		served === "UNDECLARED"
-			? "No choice yet"
+			? "No selection"
 			: definitionFor(DATA_HANDLING_DEFS, served, UNKNOWN_DATA_HANDLING_DEF).label,
 	);
 	const modelLabelId = `${rowId}-model-label`;
@@ -464,7 +464,7 @@ function bindingAudience(
 	}
 	switch (tier) {
 		case "IN_HOUSE": {
-			return "Every review uses this one when it is ready.";
+			return "Every review uses this one when it’s ready.";
 		}
 		case "CLOUD": {
 			return "Reviews use this one when no In-house assignment is ready. Members who chose In-house then get no review.";

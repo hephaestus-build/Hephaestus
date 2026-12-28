@@ -119,9 +119,9 @@ export function ScmIntegrationPage({
 	let runDetails: string | undefined;
 	if (followedJob) {
 		if (header.state.status === "error") {
-			runDetails = "Details could not load. Status unconfirmed.";
+			runDetails = "Details couldn’t load. Status unconfirmed.";
 		} else if (retainedReadFailure(history.state)) {
-			runDetails = "Details could not load.";
+			runDetails = "Details couldn’t load.";
 		} else if (
 			history.state.status === "ready" &&
 			(header.pendingCommand == null || header.pendingCommand === "CANCEL") &&

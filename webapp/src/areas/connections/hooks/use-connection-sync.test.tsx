@@ -42,7 +42,7 @@ const stoppingBackfill = {
 } satisfies Wire<SyncJob>;
 
 it.each([
-	{ returned: stoppingBackfill, message: "Still stopping; no new backfill started" },
+	{ returned: stoppingBackfill, message: "Stopping… No new backfill started" },
 	{
 		returned: { ...stoppingBackfill, id: 8, status: "PENDING", cancelRequested: false },
 		message: "Backfill queued",

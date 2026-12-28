@@ -72,7 +72,7 @@ export function WorkspaceConnectionSnapshot({
 			)}
 			{view.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load integrations"
+					title="Couldn’t load integrations"
 					error={view.error}
 					onRetry={view.onRetry}
 					pending={view.pending}
@@ -140,7 +140,7 @@ export function WorkspaceConnectionSnapshot({
 											)}
 											{sync?.status === "error" && (
 												<QueryErrorAlert
-													title="We could not check sync status"
+													title="Couldn’t check sync status"
 													error={sync.error}
 													onRetry={sync.onRetry}
 													pending={sync.pending}

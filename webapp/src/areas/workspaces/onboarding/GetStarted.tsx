@@ -265,7 +265,7 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 	if (state.status === "error") {
 		return (
 			<ReadFailure failure={state}>
-				Your next steps could not load. Your pages work as before.
+				Your next steps couldn’t load. Your pages work as before.
 			</ReadFailure>
 		);
 	}
@@ -275,7 +275,7 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 		<div className="flex flex-col gap-3">
 			{getStartedDone(state) && (
 				<p className="text-muted-foreground">
-					{setup.length === 0 ? "Nothing to set up here." : "Every step is done."}
+					{setup.length === 0 ? "No setup needed" : "Every step is done."}
 				</p>
 			)}
 			{setup.length > 0 && (
@@ -287,7 +287,7 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 			)}
 			{failure !== undefined && (
 				<ReadFailure failure={failure}>
-					One of your steps could not load. The others work as before.
+					One of your steps couldn’t load. The others work as before.
 				</ReadFailure>
 			)}
 			{learn.length > 0 && (

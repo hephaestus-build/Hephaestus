@@ -62,7 +62,7 @@ export function AuditTable<Entry extends AuditRecord>({
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				title="We could not load the audit log"
+				title="Couldn’t load the audit log"
 				error={state.error}
 				pending={state.pending}
 				onRetry={state.onRetry}
@@ -73,7 +73,7 @@ export function AuditTable<Entry extends AuditRecord>({
 	return (
 		<div className="space-y-4">
 			{state.status === "ready" && state.refreshFailure !== undefined && (
-				<QueryErrorAlert title="We could not refresh the audit log" {...state.refreshFailure} />
+				<QueryErrorAlert title="Couldn’t refresh the audit log" {...state.refreshFailure} />
 			)}
 			{state.status === "ready" && state.rows.length === 0 ? (
 				<EmptyState

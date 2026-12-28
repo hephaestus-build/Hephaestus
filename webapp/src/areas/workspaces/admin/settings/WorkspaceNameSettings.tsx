@@ -52,7 +52,7 @@ export function WorkspaceNameSettings({
 					</Button>
 				</SettingField>
 				{error !== undefined && (
-					<QueryErrorAlert title="We could not save the workspace name" error={error} />
+					<QueryErrorAlert title="Couldn’t save the workspace name" error={error} />
 				)}
 			</form>
 		</SettingGroup>
