@@ -1,16 +1,14 @@
 import { Link, useMatches, useMatchRoute, useParams, useSearch } from "@tanstack/react-router";
-import { ListChecks } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
-import { Button } from "@/components/ui/button";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import { currentPage, type NavigationEntry, routeOf } from "@/lib/commands/navigation-entry";
 import { rememberPageView } from "@/lib/commands/page-view";
-import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
+import { entryLabel } from "@/lib/navigation-labels";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
 function useNavigationEntries(): NavigationEntry[] {
@@ -76,7 +74,6 @@ function sectionOf(
 		return undefined;
 	}
 	const title = entryLabel(entry.id);
-	const setup = entry.pages.find(({ id }) => id === "practice-setup");
 	return {
 		title,
 		tabs: (
@@ -102,12 +99,6 @@ function sectionOf(
 					</PageTabLink>
 				))}
 			</LineTabsRail>
-		),
-		actions: setup && (
-			<Button variant="outline" size="sm" render={<Link {...setup.link} />}>
-				<ListChecks aria-hidden />
-				{PAGE_LABELS["practice-setup"]}
-			</Button>
 		),
 	};
 }

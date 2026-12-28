@@ -140,10 +140,7 @@ export function workspaceWorkCopy(
 	};
 }
 
-export function practiceWorkCopy(
-	practice: Practice,
-	workspace: WorkCopyState,
-): WorkCopyState {
+export function practiceWorkCopy(practice: Practice, workspace: WorkCopyState): WorkCopyState {
 	const allowed = workspace.allowed && levelAllows(practice.feedbackMode);
 	if (!workspace.allowed) {
 		return { allowed, lock: "workspace" };

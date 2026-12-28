@@ -69,7 +69,10 @@ function testView(
 		title,
 		name,
 		reason: reason === undefined ? undefined : reasonText(reason),
-		steps: state === "queued" || !inDrawer ? undefined : <CalibrationSteps path={{ workspaceSlug, reviewId }} />,
+		steps:
+			state === "queued" || !inDrawer ? undefined : (
+				<CalibrationSteps path={{ workspaceSlug, reviewId }} />
+			),
 		onCancel: open ? () => cancel(reviewId) : undefined,
 		cancelling: cancelling === reviewId,
 	};

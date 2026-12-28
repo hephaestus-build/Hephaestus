@@ -33,7 +33,7 @@ export function PracticePage({ back, state }: PracticePageProps) {
 				/>
 			</div>
 			{state.status === "loading" && (
-				<div aria-busy="true" aria-label="Loading practice" className="space-y-4">
+				<div role="status" aria-busy="true" aria-label="Loading practice" className="space-y-4">
 					<Skeleton className="h-8 w-64 max-w-full" />
 					<Skeleton className="h-5 w-full" />
 					<Skeleton className="h-5 w-3/4" />

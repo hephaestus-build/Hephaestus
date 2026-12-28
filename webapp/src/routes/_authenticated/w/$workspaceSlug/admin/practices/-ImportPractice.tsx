@@ -8,7 +8,10 @@ import { toast } from "@/lib/toast";
 import { useRefreshPractices } from "./-refresh-practices";
 import { folderRefusal } from "./-workflow-refusal";
 
-export function ImportPractice({ workspaceSlug, onSaved }: {
+export function ImportPractice({
+	workspaceSlug,
+	onSaved,
+}: {
 	workspaceSlug: string;
 	onSaved?: (slug: string, version: string) => Promise<void>;
 }) {

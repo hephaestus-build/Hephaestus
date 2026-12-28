@@ -4,20 +4,26 @@ import {
 	getAdminPracticePageOptions,
 	getPracticeDefinitionOptionsOptions,
 	getFeedbackModeRollupOptions,
+	getFeedbackSettingsOptions,
 	getMemberPracticePageOptions,
 	getPracticePageFilesOptions,
 	getPracticeTrialOptions,
 	getPracticeWorkflowOptions,
 	getPracticeWorkspaceOverviewOptions,
+	getPracticeWorkspaceTilesOptions,
+	getReviewOverviewOptions,
 	listMemberPracticesOptions,
 	listPracticeTestsOptions,
 	listAdminPracticePagesOptions,
 	listPracticeGroupsOptions,
+	listPracticeProposalsOptions,
 	listPracticeReleasesOptions,
 	listPracticeVersionsOptions,
 } from "@/api/@tanstack/react-query.gen";
+import type { AcrossWorkspaceWindow } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { isProblemType } from "@/lib/problem-detail";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
+import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const WORKSPACE_STALE_MS = 5 * 60 * 1000;
@@ -27,13 +33,14 @@ export const overviewRead = (workspaceSlug: string) => ({
 	staleTime: WORKSPACE_STALE_MS,
 });
 
-export function usePracticeListReads(workspaceSlug: string, isAdmin: boolean) {
+export function usePracticeListReads(workspaceSlug: string, isAdmin: boolean, canReadOwn: boolean) {
 	const path = { workspaceSlug };
 	const adminOptions = listAdminPracticePagesOptions({ path, ...inlinePasskey });
 	const admin = useQuery({ ...adminOptions, enabled: isAdmin });
 	const members = useQuery({
 		...listMemberPracticesOptions({ path }),
-		enabled: !isAdmin || (admin.isError && isProblemType(admin.error, "passkey-required")),
+		enabled:
+			canReadOwn && (!isAdmin || (admin.isError && isProblemType(admin.error, "passkey-required"))),
 	});
 	const groups = useQuery({
 		...listPracticeGroupsOptions({ path, ...inlinePasskey }),
@@ -43,21 +50,26 @@ export function usePracticeListReads(workspaceSlug: string, isAdmin: boolean) {
 		...listPracticeReleasesOptions({ path, ...inlinePasskey }),
 		enabled: isAdmin,
 	});
-	const standings = useQuery(overviewRead(workspaceSlug));
+	const standings = useQuery({ ...overviewRead(workspaceSlug), enabled: canReadOwn });
+	const proposals = useQuery({
+		...listPracticeProposalsOptions({ path, ...inlinePasskey }),
+		enabled: isAdmin,
+	});
 	useQueryReadRefusal(adminOptions.queryKey, admin.isError, admin.error);
-	return { members, admin, groups, releases, standings };
+	return { members, admin, groups, releases, proposals, standings };
 }
 
 export function usePracticePageReads(
 	workspaceSlug: string,
 	practiceId: string,
 	isAdmin: boolean,
+	canReadOwn: boolean,
 	tab: string,
 	testPage: number,
 	trialId: string | undefined,
 ) {
 	const path = { workspaceSlug, practiceId };
-	const member = useQuery(getMemberPracticePageOptions({ path }));
+	const member = useQuery({ ...getMemberPracticePageOptions({ path }), enabled: canReadOwn });
 	const adminOptions = getAdminPracticePageOptions({ path, ...inlinePasskey });
 	const admin = useQuery({ ...adminOptions, enabled: isAdmin });
 	useQueryReadRefusal(adminOptions.queryKey, admin.isError, admin.error);
@@ -73,22 +85,100 @@ export function usePracticePageReads(
 	});
 	const standings = useQuery({
 		...overviewRead(workspaceSlug),
-		enabled: !member.isError && member.data !== undefined,
+		enabled: canReadOwn && !member.isError && member.data !== undefined,
 	});
 	const feedbackMode = useQuery({
 		...getFeedbackModeRollupOptions({ path: { workspaceSlug }, ...inlinePasskey }),
 		enabled: isAdmin,
 	});
-	const files = useQuery({ ...getPracticePageFilesOptions({ path, ...inlinePasskey }), enabled: practiceSlug !== undefined && tab === "workflow" });
-	const tests = useQuery({ ...listPracticeTestsOptions({ path: { workspaceSlug }, query: { practiceId: Number(practiceId), page: testPage }, ...inlinePasskey }), enabled: practiceSlug !== undefined && tab === "tests" });
-	const trial = useQuery({ ...getPracticeTrialOptions({ path: { workspaceSlug, trialId: trialId ?? "" }, ...inlinePasskey }), enabled: practiceSlug !== undefined && tab === "tests" && trialId !== undefined });
-	return { member, admin, workflow, versions, standings, feedbackMode, files, tests, trial };
-}
+	const settings = useQuery({
+		...getFeedbackSettingsOptions({ path: { workspaceSlug }, ...inlinePasskey }),
+		enabled: practiceSlug !== undefined,
+	});
 
+	const files = useQuery({
+		...getPracticePageFilesOptions({ path, ...inlinePasskey }),
+		enabled: practiceSlug !== undefined && tab === "workflow",
+	});
+	const tests = useQuery({
+		...listPracticeTestsOptions({
+			path: { workspaceSlug },
+			query: { practiceId, page: testPage },
+			...inlinePasskey,
+		}),
+		enabled: practiceSlug !== undefined && tab === "tests",
+	});
+	const trial = useOwnPracticeTest(
+		workspaceSlug,
+		tab === "tests" && practiceSlug !== undefined ? trialId : undefined,
+	);
+
+	return {
+		member,
+		admin,
+		workflow,
+		versions,
+		standings,
+		feedbackMode,
+		settings,
+		files,
+		tests,
+		trial,
+	};
+}
 
 export function usePracticeEditorReads(workspaceSlug: string, enabled: boolean) {
 	const path = { workspaceSlug };
-	const definition = useQuery({ ...getPracticeDefinitionOptionsOptions({ path, ...inlinePasskey }), enabled });
+	const definition = useQuery({
+		...getPracticeDefinitionOptionsOptions({ path, ...inlinePasskey }),
+		enabled,
+	});
 	const groups = useQuery({ ...listPracticeGroupsOptions({ path, ...inlinePasskey }), enabled });
 	return { definition, groups };
 }
+
+export function useMemberPracticeList(workspaceSlug: string) {
+	return useQuery(listMemberPracticesOptions({ path: { workspaceSlug } }));
+}
+
+export function useOwnPracticeTest(workspaceSlug: string, trialId: string | undefined) {
+	return useQuery({
+		...getPracticeTrialOptions({
+			path: { workspaceSlug, trialId: trialId ?? "" },
+			...inlinePasskey,
+		}),
+		enabled: trialId !== undefined,
+	});
+}
+
+export function useWorkspacePracticeComparison(
+	workspaceSlug: string,
+	window: AcrossWorkspaceWindow,
+) {
+	const overview = useQuery(overviewRead(workspaceSlug));
+	const figures = useQuery({
+		...getPracticeWorkspaceTilesOptions({ path: { workspaceSlug }, query: { window } }),
+		staleTime: WORKSPACE_STALE_MS,
+		placeholderData: keepSameSubject({ workspaceSlug }),
+	});
+	return { overview, figures };
+}
+
+export function usePracticeReviewPeriods(
+	workspaceSlug: string,
+	windows: readonly [ReviewPeriod, ReviewPeriod],
+) {
+	const [earlier, latest] = windows;
+	const path = { workspaceSlug };
+	const previous = useQuery({
+		...getReviewOverviewOptions({ path, query: earlier, ...inlinePasskey }),
+		staleTime: WORKSPACE_STALE_MS,
+	});
+	const current = useQuery({
+		...getReviewOverviewOptions({ path, query: latest, ...inlinePasskey }),
+		staleTime: WORKSPACE_STALE_MS,
+	});
+	return { previous, current };
+}
+
+type ReviewPeriod = { from: Date; to: Date };

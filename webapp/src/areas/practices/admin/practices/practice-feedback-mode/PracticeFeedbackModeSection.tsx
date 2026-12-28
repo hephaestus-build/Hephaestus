@@ -402,9 +402,7 @@ function applyAutomaticPromotion(
 	promotion: AutomaticPromotion,
 	actions: Pick<
 		PracticeFeedbackModeSectionProps,
-		| "onSetWorkspaceDefault"
-		| "onSetPracticeFeedbackMode"
-		| "onBulkSetFeedbackMode"
+		"onSetWorkspaceDefault" | "onSetPracticeFeedbackMode" | "onBulkSetFeedbackMode"
 	>,
 ) {
 	switch (promotion.scope) {
@@ -504,7 +502,9 @@ function FeedbackModeSummary({
 }
 
 function byHandSentence(overrides: number): string {
-	return overrides === 0 ? "" : `${overrides} ${overrides === 1 ? "practice" : "practices"} set by hand.`;
+	return overrides === 0
+		? ""
+		: `${overrides} ${overrides === 1 ? "practice" : "practices"} set by hand.`;
 }
 
 function ScopeFilter({ value, onChange }: { value: boolean; onChange: (next: boolean) => void }) {
@@ -777,7 +777,7 @@ function PracticeFeedbackModeRow({
 					confirm={`Lets Hephaestus post a copy of its feedback on the work for ${name}.`}
 					checked={workCopy.allowed}
 					lockedBecause={workCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[workCopy.lock]}
-										alsoSets={alsoSetsSentence(name, practice.feedbackMode, "PRACTICE")}
+					alsoSets={alsoSetsSentence(name, practice.feedbackMode, "PRACTICE")}
 					pending={pending}
 					onChange={(enabled) => onSetWorkCopy(practice, enabled)}
 				/>

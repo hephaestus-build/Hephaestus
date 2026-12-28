@@ -12,14 +12,17 @@ import type {
 	PreviewPracticeReleaseRequest,
 } from "@/api/types.gen";
 import { PracticeReleaseReview } from "@/areas/practices/admin/practices/PracticeReleaseReview";
-import { WorkspaceReleaseDecision, type WorkspaceReleaseActions } from "@/areas/practices/admin/practices/WorkspaceReleaseDecision";
+import {
+	WorkspaceReleaseDecision,
+	type WorkspaceReleaseActions,
+} from "@/areas/practices/admin/practices/WorkspaceReleaseDecision";
+import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
-import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { useRefreshPractices } from "./admin/practices/-refresh-practices";
 
@@ -28,7 +31,13 @@ type Decision = { proposal: PracticeReleaseProposal } & (
 	| { action: "decline" }
 );
 
-export function PracticeCatalogUpdate({ workspaceSlug, practiceSlug }: { workspaceSlug: string; practiceSlug: string }) {
+export function PracticeCatalogUpdate({
+	workspaceSlug,
+	practiceSlug,
+}: {
+	workspaceSlug: string;
+	practiceSlug: string;
+}) {
 	const [revision, bump] = useState(0);
 	const [includeDeclined, showAgain] = useState(false);
 	const options = listPracticeReleasesOptions({
@@ -52,7 +61,8 @@ export function PracticeCatalogUpdate({ workspaceSlug, practiceSlug }: { workspa
 		}) => {
 			const { data } = await previewPracticeRelease({
 				path: { workspaceSlug, slug },
-				...inlinePasskey,				body,
+				...inlinePasskey,
+				body,
 				throwOnError: true,
 			});
 			return data;
@@ -143,12 +153,23 @@ export function PracticeCatalogUpdate({ workspaceSlug, practiceSlug }: { workspa
 	}
 	const offer = query.data?.find((item) => item.practiceSlug === practiceSlug);
 	if (query.isError) {
-		return <QueryErrorAlert error={query.error} title="We could not load catalog updates" pending={query.isFetching} onRetry={reload} />;
+		return (
+			<QueryErrorAlert
+				error={query.error}
+				title="We could not load catalog updates"
+				pending={query.isFetching}
+				onRetry={reload}
+			/>
+		);
 	}
 	if (offer === undefined) {
 		return (
 			<Section title="Catalog updates">
-				<Button variant="outline" pending={query.isFetching} onClick={() => showAgain(!includeDeclined)}>
+				<Button
+					variant="outline"
+					pending={query.isFetching}
+					onClick={() => showAgain(!includeDeclined)}
+				>
 					{includeDeclined ? "Show pending updates" : "Look for declined updates"}
 				</Button>
 			</Section>
@@ -161,7 +182,8 @@ export function PracticeCatalogUpdate({ workspaceSlug, practiceSlug }: { workspa
 		revision,
 		preview,
 		onPreview: (key, slug, body) => read.mutate({ key, slug, body }),
-		onAccept: (proposal, { etag }, body) => decide.mutate({ action: "accept", proposal, previewTag: etag, body }),
+		onAccept: (proposal, { etag }, body) =>
+			decide.mutate({ action: "accept", proposal, previewTag: etag, body }),
 	};
 	return (
 		<PracticeReleaseReview

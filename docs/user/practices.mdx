@@ -4,11 +4,10 @@ description: Add practices from the instance catalog, write your own, organize t
 page_type: feature
 ---
 
-Practices are the engineering practices that Hephaestus checks your workspace's work against.
-Workspace admins and owners choose and edit them in **Practice setup**, under **Administration → Practices**.
-Members see the practices on their practice profiles.
-
-<Screenshot src="practices/setup" alt="Practice setup with practices grouped by the work they cover." />
+Practices describe the work that your team wants to do well.
+Open **Practices**, select **Workspace**, and choose a practice to read its guide.
+**Your feedback** shows the feedback that Hephaestus prepared for you.
+Workspace admins can also open **Workflow**, **Tests**, and **Versions**.
 
 ## Your practices and the instance catalog
 
@@ -23,29 +22,17 @@ Groups organize the practices on practice profiles.
 When you change a practice and save it, Hephaestus keeps the earlier version.
 Earlier observations keep the version that judged them, so your edits never rewrite history.
 
-A badge on each practice tells you how it compares with the catalog:
+## Add a practice from the catalog
 
-| Badge | What it means |
-| --- | --- |
-| **Same as the catalog** | Your copy matches the catalog. |
-| **Edited here** | Your workspace changed the practice. |
-| **Catalog update waiting** | The catalog has a newer version. Your copy stays as it is until you decide in **Catalog updates**. |
-| **No longer in the catalog** | New workspaces cannot add it. Your copy keeps working as it is. |
+1. In **Practices** > **Workspace**, select **Add practice**.
+2. Select **From the catalog**.
+3. Select **Add** beside the practice.
 
-## Add practices from the catalog
-
-1. Under **Administration → Practices**, open **Practice setup**.
-2. Select **Show catalog**.
-3. Select a practice, or select **Add group** on a group that your workspace does not have yet.
-4. Read what adding it does.
-5. Select **Add practice**. For a group, select **Add** with the number of practices.
-
-The practice appears in its group, ready for review.
-[Practice reviews and feedback mode](./practice-reviews.mdx) explains how to turn on reviews and choose who reviews.
+The practice waits for a sending decision.
 
 ## Create a practice
 
-1. In **Practice setup**, select **Create practice**.
+1. In **Practices** > **Workspace**, select **Add practice**, then **Write a practice**.
 2. Enter **Name \*** and choose a **Practice group**.
 3. Under **Reviews**, choose the kind of work. You cannot change it later.
 4. Under **Review guidance**, write **What to look for \***.
@@ -54,7 +41,7 @@ The practice appears in its group, ready for review.
 7. Optional: add conditions under **Applies when**, and write **Otherwise \***.
 8. Select **Create practice**.
 
-To see what decides an outcome, open the practice and select **How it decides**.
+To see how a practice checks the work, open **Workflow**.
 It shows the criteria and, if the practice has them, its [questions](./practice-files.mdx#ask-questions).
 
 To change a practice later, open **More actions** on the practice, then select **Edit practice**.
@@ -155,10 +142,9 @@ Issues have no conditions.
 
 ### Workflow
 
-The practice tells people what good work looks like. The workflow tells Hephaestus how to check it.
-Choose **Standard** to write instructions under **What to look for**.
-Choose a compatible workflow to use a different check, or [write one as files](./practice-files.mdx#the-folder).
-If the workflow cannot run, the practice gets no result. Hephaestus does not switch to Standard.
+Open **Workflow** to read the check or its files.
+For a practice that uses the standard check, select **Edit instructions**.
+For a practice folder, see [Practice files](./practice-files.mdx#the-folder).
 
 ### Practices for one technology
 
@@ -169,29 +155,18 @@ Do not create one copy of a practice for each technology. The copies drift apart
 
 ## Review drafts
 
-1. In **Practice setup**, open the practice. Change the instructions or choose a workflow and save a draft.
-   Reviews keep using the current version. A new draft practice reviews nothing.
-2. Check the differences for each practice that shares the workflow. Select only the practices you want to change.
-   If someone saved another version, compare it with your edits before you save again.
-3. Select **Test workflow**. [Check the result](#test-a-workflow) for each selected practice.
-4. If asked whether the expectation is the same, give a reason for each answer.
-   Choose **Yes** if the same work still counts as good. For example, you fixed a missed read.
-   Choose **No** if you now require something more, or if you are unsure. This starts a new expectation.
-5. Select **Publish**. This makes the version available in your workspace. Reviews still use the previous version.
-   To proceed without a matching test, confirm the practices and version with **Publish without testing**. The version stays **Not tested**.
-6. Check the selection again and select **Use this version**. Check the version in use for each practice.
-   Future reviews use it. On first use, feedback starts **Off**.
+1. Open the practice. To edit its text, select **Edit guide and details**. To edit its check, open **Workflow**.
+2. Save the change and open **Versions**. Reviews keep using the current version.
+3. Select **Test version** to run the check on a piece of work. Select **Test both versions** to run the current version and the proposed version on the same saved work.
+4. If Hephaestus asks about the expectation, say whether it changed and give a reason.
+5. Select **Publish version**. If the check has no test, you can confirm **Publish without a test**.
+6. Select **Use this version**. New reviews use it.
 
-When a new expectation takes effect, earlier observations from the previous expectation show **Historical observation**.
-Hephaestus withholds any unsent feedback based on those observations.
+If the practice has no sending decision, choose **Start sending** or **Keep it so** after it is in use.
+Open **Tests** in the sending dialog to see the test history or preview your latest test.
 
-To undo a switch, select **Go back to** for the previous version. Check the changes and select **Use this version**.
-This restores the practice and its workflow together. The previous version is the one you used last, even if its number is higher.
-
-To remove a proposal from the list for all admins, open it and select **Dismiss**.
-The version and its trials stay. To bring the proposal back, have your MCP client save the same definition again with `save_practice_draft`.
-
-<Screenshot src="practices/drafts" alt="The draft list shows which practices have a saved version to review." />
+When a new expectation takes effect, earlier observations for the previous expectation stay as history.
+To return to a published version, select **Use again** beside it in **Version history**.
 
 ## Test a workflow
 
@@ -212,7 +187,7 @@ If a read fails or stops early, or the case exceeds 16 MiB, Hephaestus refuses t
 You can write down what you expect as a note, and change it later. Only you see this note. The workflow never receives it.
 Check the source limits, models, scope and estimated cost before you start. A missing estimate does not mean the test is free.
 
-Each version runs once. You see both results side by side with their steps, so you can check what each version read.
+Each version runs once. You see both results side by side.
 The same check can answer differently on another run. A change of model or scope can also explain a difference.
 
 If the budget runs out, the finished tests remain, but the comparison is incomplete.
@@ -222,16 +197,16 @@ A comparison never publishes a version or puts it in use.
 ## Keep a practice as files
 
 You can keep a copy of a practice, or review a change to it as a file.
-Open **More actions** on the practice's row in **Practices**, and select **Download as files**.
+Open **Workflow** and select **Download files**.
 [Practice files](./practice-files.mdx) describes the folder and its front matter.
 
 ## Add a visual
 
 A visual is one SVG picture and its description.
-The developer's practice panel shows it between **Why it matters** and **What good looks like**.
+The practice page shows it between **Why it matters** and **What good looks like**.
 Add one only when it shows the idea better than a sentence.
 
-1. Open the practice with **Edit practice**.
+1. Open the practice and select **Edit guide and details**.
 2. In **Visual**, select **Upload SVG** and choose a file. You can also paste the markup into **SVG markup**.
 3. In **Description \***, say what the picture means. Do not describe its shapes or colors.
 4. Check the **Light theme** and **Dark theme** previews.
@@ -246,7 +221,7 @@ Thus, the description must give the full meaning.
 ## Add a guide
 
 A guide is a longer explanation in Markdown, with up to 4 figures.
-The developer opens it in the **Guide** tab of the practice panel.
+Members can read it in **Guide** on the practice page.
 
 1. In **Guide**, write the text in **Guide text**.
 2. To add a figure, put the cursor where the figure goes.
@@ -261,48 +236,29 @@ A link in a guide opens in a new tab.
 
 ## Organize groups
 
-1. In **Practice setup**, select **Create group** to add a group.
-2. To change a group, open **More actions** on it. Select **Rename**, **Move up**, **Move down**, or **Delete group**.
-3. To move a practice, open **More actions** on it, then choose a group under **Move to**.
+1. In **Practices** > **Workspace**, select **Edit list**.
+2. Select **Add group**, or use the actions beside an existing group.
+3. To move practices, select their rows and choose a group under **Move to group**.
 
-The switch on a group shows or hides it on practice profiles.
+**Hide group** removes a group from the member list. **Show group** restores it.
 
 ## Review catalog updates
 
-When the catalog changes a practice that you added, the change waits for you.
-Each workspace decides for itself.
+Open a practice marked **Update** and select **Versions**.
+Compare **Base**, **Current**, and **Proposed** for the fields that changed.
+**Conflict** marks a field that both your workspace and the catalog changed.
 
-1. In **Practice setup**, select **Catalog updates**.
-2. Open an update.
-3. For each changed field, compare **Base**, **Current**, and **Proposed**.
-   **Conflict** marks a field that both your workspace and the catalog changed.
-4. Review the guide and the check separately. For Standard, choose instructions and engine separately.
-   Take or keep a workflow package as a whole. Check which local edits or files you would lose.
-5. For the exact offer, select **Use this version** for the practices you want to change.
-   If you combine changes, check the preview and test the combined check or confirm that it has no test.
-
-<Screenshot src="practices/updates" alt="A catalog update compares the base, current and proposed values for a practice." />
-
-To keep your version, decline the update. You can reopen it later and compare it with your latest changes.
-If the offer changed, review the new preview before you decide.
-
-## Reset a practice to the catalog
-
-1. Open the practice.
-2. Select **Reset to catalog**.
-3. Read **What the reset changes**.
-4. Select **Reset to catalog**.
-
-The catalog's version is saved as a new version of your practice.
-Earlier versions and their observations stay. To undo the reset, [go back to the previous version](#review-drafts).
-On a group, **Reset to catalog** under **More actions** brings back the catalog's name, description, icon, and color.
+Select **Save selected changes** to save a version for your workspace.
+Use the version when you are ready for new reviews to pick it up.
+To keep your version, select **Decline this update**.
+To reconsider it later, select **Look for declined updates** on the same page.
 
 ## Stop a practice
 
 Stop a practice when Hephaestus should not review it for a while.
 You need the workspace admin role.
 
-1. Open **More actions** on the practice, or open the practice.
+1. Open the practice.
 2. Select **Stop practice**, and confirm.
 
 The practice shows **Stopped**. It keeps its version, observations, feedback mode, and group.
@@ -324,7 +280,7 @@ If only a part of the feedback was already posted, the rest is not sent.
 If a practice, draft or group changes while you confirm, Hephaestus keeps it and refreshes the list.
 Review the changes before you try again.
 
-In **Practice setup**, open the draft practice you want to delete.
+Open the draft practice and select **Versions**.
 Select **Delete draft** and confirm. This also deletes all versions and trials of the draft.
 
 If a practice in use has a review or a trial, you cannot delete it.
@@ -332,5 +288,5 @@ You can [stop the practice](#stop-a-practice) instead.
 
 If the practice has no reviews or trials, follow these steps to delete it.
 
-1. Open **More actions** on the practice.
-2. Select **Delete practice**, and confirm. You cannot undo this.
+1. Open the practice and select **Versions**.
+2. Select **Delete practice** and confirm. You cannot undo this.

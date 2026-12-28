@@ -1,12 +1,12 @@
 import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
+import { getRouteApi, Link, Navigate, useLocation } from "@tanstack/react-router";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
 import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
-import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
 import type { FeedbackTab, PracticeTab } from "@/areas/mentor/feedback/feedback-search";
 import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
+import { OwnFeedbackCopy } from "@/areas/mentor/feedback/OwnFeedbackCopy";
 import {
 	PracticeGroupDetailDrawer,
 	type PracticeLevelParts,
@@ -15,7 +15,6 @@ import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
 } from "@/areas/mentor/feedback/PracticeProfilePage";
-import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import {
 	type PracticeGroupDetail,
 	usePracticeGroupDetail,
@@ -99,6 +98,8 @@ import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-
 
 import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
 
+import { useMemberPracticeList } from "./-workspace-practices-reads";
+
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 
 /** The reader's own practices: feedback for them, their standing, and the reviews behind both. */
@@ -107,6 +108,9 @@ export function YourPractices() {
 	const { isAdmin } = useWorkspaceAccess();
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
+	const navigate = Route.useNavigate();
+	const href = useLocation({ select: (location) => location.href });
+	const practicePages = useMemberPracticeList(workspaceSlug);
 
 	const detailStack = parseDetailStack(search.detail, PRACTICE_PROFILE_LEVEL_KINDS);
 	const stackControls = useDetailStack({
@@ -234,8 +238,22 @@ export function YourPractices() {
 			levelSearch,
 		);
 	};
-	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) =>
-		pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
+	const openPractice = async (practiceSlug: string, practiceTab?: PracticeTab) => {
+		const practice = practicePages.data?.find(({ slug }) => slug === practiceSlug);
+		if (practice === undefined || practiceTab !== "guide") {
+			pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
+			return;
+		}
+		await navigate({
+			to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
+			params: {
+				workspaceSlug,
+				practiceId: practice.id,
+				practiceTab: undefined,
+			},
+			search: { returnTo: href },
+		});
+	};
 	// A card's piece of work opens the observation that recorded it, as a review row's "Open
 	// observation" does. The own result read checks it again when it opens.
 	const openObservation = (practiceSlug: string, work: WorkObservation) =>
@@ -248,7 +266,7 @@ export function YourPractices() {
 	// feedback. The read says so too: any card that is not theirs answers 404. A card draws
 	// this only once the reader opens it, so the page reads no card before that.
 	const renderCopy = (feedbackId: string, copyOnly = false) => (
-		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} copyOnly={copyOnly} />
+		<OwnFeedbackCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} copyOnly={copyOnly} />
 	);
 
 	const firstRun =
@@ -490,27 +508,6 @@ function practiceLevelParts({
 		) : undefined,
 		guidanceOnly: <PracticeGuidanceOnly words={words} guidance={guidance} />,
 	};
-}
-
-/**
- * One open card's copy on the work, which its own read feeds. A card that shows only
- * its copy says nothing of the page keeping its feedback.
- */
-function OwnCopy({
-	workspaceSlug,
-	feedbackId,
-	copyOnly,
-}: {
-	workspaceSlug: string;
-	feedbackId: string;
-	copyOnly: boolean;
-}) {
-	const state = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
-	return state === undefined ? (
-		<NoCopyOnTheWork />
-	) : (
-		<CopyOnTheWork state={state} copyOnly={copyOnly} />
-	);
 }
 
 /**

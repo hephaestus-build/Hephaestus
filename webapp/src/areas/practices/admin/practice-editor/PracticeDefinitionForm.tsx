@@ -277,22 +277,22 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									/>
 
 									{props.lockGroup !== true && (
-									<Field>
-										<FieldLabel id="practice-group-label">Practice group</FieldLabel>
-										<Select
-											items={groupItems}
-											value={draft.groupSlug}
-											onValueChange={(value) => update({ groupSlug: value ?? undefined })}
-										>
-											<SelectTrigger id="practice-group">
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent aria-labelledby="practice-group-label" />
-										</Select>
-										<FieldDescription>
-											Optional. A group collects related practices.
-										</FieldDescription>
-									</Field>
+										<Field>
+											<FieldLabel id="practice-group-label">Practice group</FieldLabel>
+											<Select
+												items={groupItems}
+												value={draft.groupSlug}
+												onValueChange={(value) => update({ groupSlug: value ?? undefined })}
+											>
+												<SelectTrigger id="practice-group">
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent aria-labelledby="practice-group-label" />
+											</Select>
+											<FieldDescription>
+												Optional. A group collects related practices.
+											</FieldDescription>
+										</Field>
 									)}
 
 									{mode === "create" ? (

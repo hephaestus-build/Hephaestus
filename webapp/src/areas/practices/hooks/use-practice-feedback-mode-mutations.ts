@@ -2,9 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 
-import {
-	setPracticeFeedbackModeMutation,
-} from "@/api/@tanstack/react-query.gen";
+import { setPracticeFeedbackModeMutation } from "@/api/@tanstack/react-query.gen";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { problemDetailOf } from "@/lib/problem-detail";

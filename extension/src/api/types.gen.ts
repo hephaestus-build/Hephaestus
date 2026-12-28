@@ -5114,6 +5114,14 @@ export type McpTokenResponse = {
 	token_type?: string;
 };
 
+/**
+ * What a purse's measured calls cost this month, and its cap.
+ */
+export type MeasuredSpend = {
+	budgetUsd?: number;
+	spentUsd?: number;
+};
+
 export type MemberPractice = {
 	description: string | null;
 	group: GroupRef | null;
@@ -5124,14 +5132,6 @@ export type MemberPractice = {
 	sendsFeedback: boolean;
 	slug: string;
 	version: number;
-};
-
-/**
- * What a purse's measured calls cost this month, and its cap.
- */
-export type MeasuredSpend = {
-	budgetUsd?: number;
-	spentUsd?: number;
 };
 
 /**
@@ -28008,7 +28008,7 @@ export type ListPracticeTestsData = {
 		workspaceSlug: string;
 	};
 	query: {
-		practiceId: number;
+		practiceId: string;
 		page?: number;
 	};
 	url: "/workspaces/{workspaceSlug}/practice-trials";
@@ -28571,7 +28571,9 @@ export type GetOwnPracticePageFeedbackData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		practiceId?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page";
 };
 

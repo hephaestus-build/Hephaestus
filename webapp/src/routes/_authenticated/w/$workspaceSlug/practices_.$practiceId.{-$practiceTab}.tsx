@@ -1,10 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { ClipboardCheckIcon, SendIcon } from "lucide-react";
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
+import { SendIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
 
 import {
+	deletePractice,
+	deletePracticeDraft,
 	dismissPracticeProposal,
 	downloadPracticeFiles,
 	publishPracticeVersions,
@@ -14,25 +16,54 @@ import {
 	setPracticeState,
 } from "@/api/sdk.gen";
 import type { FeedbackMode, Practice, PracticeVersion } from "@/api/types.gen";
+import { OwnFeedbackCopy } from "@/areas/mentor/feedback/OwnFeedbackCopy";
+import {
+	feedbackCardsOf,
+	PracticeFeedbackSection,
+	withinTimeframe,
+} from "@/areas/mentor/feedback/PracticeDetailLevel";
 import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
+import { PracticeChange } from "@/areas/practices/admin/practices/PracticeChange";
+import { PracticeReviewPeriods } from "@/areas/practices/admin/practices/PracticeReviewPeriods";
+import { TrialResult } from "@/areas/practices/admin/practices/TrialResult";
+import { testStatus, versionStatus } from "@/areas/practices/admin/practices/workflow-status";
+import {
+	canResetToCatalog,
+	CatalogOriginNote,
+} from "@/areas/practices/admin/practices/WorkspaceCatalogOriginBadge";
+import {
+	WorkspaceExpectation,
+	type Answer,
+} from "@/areas/practices/admin/practices/WorkspaceExpectation";
 import { WorkspacePracticeFiles } from "@/areas/practices/admin/practices/WorkspacePracticeFiles";
 import { WorkspacePracticeForm } from "@/areas/practices/admin/practices/WorkspacePracticeForm";
 import { WorkspacePracticeInstructions } from "@/areas/practices/admin/practices/WorkspacePracticeInstructions";
-import { TrialResult } from "@/areas/practices/admin/practices/WorkspacePracticeProposals";
 import { WorkspacePracticeTests } from "@/areas/practices/admin/practices/WorkspacePracticeTests";
+import { WorkspaceResetToCatalogDialog } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
+import { usePracticeCatalogMutations } from "@/areas/practices/hooks/use-practice-catalog-mutations";
+import { usePracticeCatalogReset } from "@/areas/practices/hooks/use-practice-catalog-reset";
 import { PracticeGuidance } from "@/areas/practices/practice-guidance/PracticeGuidance";
 import { PracticePage } from "@/areas/practices/practice-guidance/PracticePage";
+import { observationLinkFilter } from "@/areas/reviews/practice-profile/observation-filter";
+import { practiceTimeframe } from "@/areas/reviews/practice-profile/practice-level-slots";
+import { REVIEW_TIMEFRAMES } from "@/areas/reviews/practice-profile/practice-profile-search";
 import {
 	SplitLegend,
 	WorkspaceSplitBar,
 } from "@/areas/reviews/practices-across-the-workspace/WorkspaceSplitBar";
+import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Section } from "@/components/patterns/page/Section";
-import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
+import {
+	practiceGroupLevel,
+	practiceLevel,
+} from "@/components/practice-vocabulary/practice-profile-address";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -45,22 +76,31 @@ import {
 	ItemGroup,
 	ItemTitle,
 } from "@/components/ui/item";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
+import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { saveBlobFile } from "@/lib/download";
 import { formatDate } from "@/lib/dates";
+import { saveBlobFile } from "@/lib/download";
 import { itemKindLabel } from "@/lib/item-kinds";
 import { pageTitle } from "@/lib/page-title";
-import { type LoadState, panelState, queryLoadState } from "@/lib/panel-state";
+import { combinePanelStates, type LoadState, panelState, queryLoadState } from "@/lib/panel-state";
+import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
+import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
 import { PracticeCatalogUpdate } from "./-PracticeCatalogUpdate";
-import { usePracticeEditorReads, usePracticePageReads } from "./-workspace-practices-reads";
+import {
+	useOwnPracticeTest,
+	usePracticeEditorReads,
+	usePracticePageReads,
+	usePracticeReviewPeriods,
+} from "./-workspace-practices-reads";
 import { Calibration } from "./admin/practices/-Calibration";
 import { useRefreshPractices } from "./admin/practices/-refresh-practices";
 
@@ -86,6 +126,10 @@ const practiceSearch = z.object({
 		.regex(/^[1-9][0-9]{0,18}$/u)
 		.optional()
 		.catch(undefined),
+	feedbackSince: z.enum(REVIEW_TIMEFRAMES).optional().catch(undefined),
+	feedbackCard: z.uuid().optional().catch(undefined),
+	editGuide: z.boolean().optional().catch(undefined),
+	compare: z.boolean().optional().catch(undefined),
 	startTest: z.boolean().optional().catch(undefined),
 	testPage: z.number().int().min(0).optional().catch(undefined),
 	trial: z.uuid().optional().catch(undefined),
@@ -107,7 +151,29 @@ export const Route = createFileRoute(
 		stringify: (params) => params,
 	},
 	validateSearch: practiceSearch,
-	staticData: { workspaceAccess: { role: "MEMBER", instanceAdmin: false } },
+	beforeLoad: async ({ context, params }) => {
+		const tab = params.practiceTab;
+		if (tab === undefined) {
+			return;
+		}
+		const instanceAdmin = context.administrationWorkspace !== undefined;
+		const allowed =
+			tab === "feedback"
+				? !instanceAdmin
+				: instanceAdmin ||
+					hasMinimumWorkspaceRole(
+						(await resolveWorkspaceMembership(context.queryClient, params.workspaceSlug))?.role,
+						"ADMIN",
+					);
+		if (!allowed) {
+			throw redirect({
+				to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
+				params: { workspaceSlug: params.workspaceSlug, practiceId: params.practiceId },
+				replace: true,
+			});
+		}
+	},
+	staticData: { workspaceAccess: { role: "MEMBER", instanceAdmin: true } },
 	remountDeps: ({ params }) => [params.workspaceSlug, params.practiceId],
 	head: () => ({ meta: [{ title: pageTitle("Practice") }] }),
 	component: PracticeRoute,
@@ -122,10 +188,14 @@ function PracticeRoute() {
 	const tab = practiceTab ?? "guide";
 	const navigate = Route.useNavigate();
 	const { isAdmin } = useWorkspaceAccess();
+	const canReadOwn = Route.useRouteContext({
+		select: (context) => context.workspace !== undefined,
+	});
 	const reads = usePracticePageReads(
 		workspaceSlug,
 		practiceId,
 		isAdmin,
+		canReadOwn,
 		tab,
 		search.testPage ?? 0,
 		search.trial,
@@ -174,47 +244,61 @@ function PracticeRoute() {
 	const tabs = (
 		<LineTabsRail render={<nav aria-label="Practice" />}>
 			<div className="flex flex-wrap gap-x-5 gap-y-1">
-				{TABS.filter(({ key }) => key === "guide" || key === "feedback" || isAdmin).map(
-					({ key, label }) => (
-						<LineTabsLink
-							key={key}
-							render={
-								<Link
-									to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
-									params={{
-										workspaceSlug,
-										practiceId,
-										practiceTab: key === "guide" ? undefined : key,
-									}}
-									search={{ returnTo: search.returnTo }}
-									activeOptions={{ exact: true }}
-									replace
-								/>
-							}
-						>
-							{label}
-						</LineTabsLink>
-					),
-				)}
+				{TABS.filter(
+					({ key }) => key === "guide" || (key === "feedback" ? canReadOwn : isAdmin),
+				).map(({ key, label }) => (
+					<LineTabsLink
+						key={key}
+						render={
+							<Link
+								to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
+								params={{
+									workspaceSlug,
+									practiceId,
+									practiceTab: key === "guide" ? undefined : key,
+								}}
+								search={{ returnTo: search.returnTo }}
+								activeOptions={{ exact: true }}
+								replace
+							/>
+						}
+					>
+						{label}
+					</LineTabsLink>
+				))}
 			</div>
 		</LineTabsRail>
 	);
 
 	let content: ReactNode = prompt;
 	if (tab === "guide") {
-		content = <>
+		content = (
+			<>
 				<PracticeGuidePanel admin={admin} member={member} standings={reads.standings.data} />
-				{admin && <PracticeGuideEditor admin={admin} workspaceSlug={workspaceSlug} workflow={reads.workflow.data} go={go} />}
-			</>;
-	} else if (tab === "feedback" && (admin || member)) {
+				{admin && canReadOwn && admin.state !== "DRAFT" && (
+					<PracticeReviewHistory workspaceSlug={workspaceSlug} practiceSlug={admin.slug} />
+				)}
+				{admin && (
+					<PracticeGuideEditor
+						admin={admin}
+						workspaceSlug={workspaceSlug}
+						workflow={reads.workflow.data}
+						startEditing={search.editGuide === true}
+						go={go}
+					/>
+				)}
+			</>
+		);
+	} else if (tab === "feedback" && canReadOwn && (admin || member)) {
 		content = (
 			<PracticeFeedbackPanel
 				workspaceSlug={workspaceSlug}
+				practiceId={practiceId}
 				practiceSlug={admin?.slug ?? member?.practice.slug ?? ""}
 				member={member}
 			/>
 		);
-	} else if (admin !== undefined) {
+	} else if (tab !== "feedback" && admin !== undefined) {
 		content = (
 			<PracticeAdminPanel
 				admin={admin}
@@ -266,9 +350,10 @@ function PracticeGuidePanel({
 	const practiceSlug = admin?.slug ?? member?.practice.slug;
 	const reviewedBy = definition?.reviewedBy.by ?? member?.practice.reviewedBy;
 	const kind = admin?.kind ?? member?.practice.kind;
-	const split = standings?.groups
+	const standing = standings?.groups
 		.flatMap((group) => group.practices)
-		.find((practice) => practice.practiceSlug === practiceSlug)?.split;
+		.find((practice) => practice.practiceSlug === practiceSlug);
+	const split = standing?.split;
 
 	return (
 		<>
@@ -307,31 +392,87 @@ function PracticeGuidePanel({
 			{split && (split.people ?? 0) >= 5 && (
 				<Section title="In this workspace">
 					<div className="max-w-sm">
-						<WorkspaceSplitBar split={split} />
+						<WorkspaceSplitBar split={split} yourStanding={standing?.yourStanding ?? undefined} />
 					</div>
 					<SplitLegend scope="practice" />
+					{standing?.yourBasis && <StandingBasisNote basis={standing.yourBasis} />}
 				</Section>
 			)}
 		</>
 	);
 }
 
-function PracticeGuideEditor({ admin, workspaceSlug, workflow, go }: {
+function PracticeReviewHistory({
+	workspaceSlug,
+	practiceSlug,
+}: {
+	workspaceSlug: string;
+	practiceSlug: string;
+}) {
+	const day = 24 * 60 * 60 * 1000;
+	const midnight = Math.floor(useNow() / day) * day;
+	const cut = midnight - 7 * day;
+	const { previous, current } = usePracticeReviewPeriods(workspaceSlug, [
+		{ from: new Date(cut - 7 * day), to: new Date(cut) },
+		{ from: new Date(cut), to: new Date(midnight) },
+	]);
+	const load = combinePanelStates([queryLoadState(previous), queryLoadState(current)]);
+	return (
+		<PracticeReviewPeriods
+			workspaceSlug={workspaceSlug}
+			practiceSlug={practiceSlug}
+			state={
+				load.status === "ready" && previous.data && current.data
+					? {
+							status: "ready",
+							previous: {
+								from: previous.data.from,
+								to: previous.data.to,
+								reviews: previous.data.practices.find((row) => row.practiceSlug === practiceSlug),
+							},
+							current: {
+								from: current.data.from,
+								to: current.data.to,
+								reviews: current.data.practices.find((row) => row.practiceSlug === practiceSlug),
+							},
+						}
+					: load.status === "ready"
+						? { status: "loading" }
+						: load
+			}
+		/>
+	);
+}
+
+function PracticeGuideEditor({
+	admin,
+	workspaceSlug,
+	workflow,
+	startEditing,
+	go,
+}: {
 	admin: Practice;
 	workspaceSlug: string;
 	workflow: PracticeReads["workflow"]["data"];
+	startEditing: boolean;
 	go: GoToTab;
 }) {
-	const [editing, setEditing] = useState(false);
+	const [editing, setEditing] = useState(startEditing);
 	const reads = usePracticeEditorReads(workspaceSlug, editing);
 	const change = usePracticeChange(workspaceSlug);
 	if (!editing) {
-		return <Button variant="outline" className="self-start" onClick={() => setEditing(true)}>Edit guide and details</Button>;
+		return (
+			<Button variant="outline" className="self-start" onClick={() => setEditing(true)}>
+				Edit guide and details
+			</Button>
+		);
 	}
 	const { definition, groups } = reads;
 	const failure = [definition, groups].find((query) => query.isError);
 	if (failure) {
-		return <PracticePartState state={queryLoadState(failure)} title="We could not load the editor" />;
+		return (
+			<PracticePartState state={queryLoadState(failure)} title="We could not load the editor" />
+		);
 	}
 	if (definition.data === undefined || groups.data === undefined || workflow === undefined) {
 		return <Skeleton className="h-28 w-full" />;
@@ -349,7 +490,11 @@ function PracticeGuideEditor({ admin, workspaceSlug, workflow, go }: {
 				groups={groups.data}
 				definitionOptions={definition.data}
 				pending={change.isPending}
-				cancel={<Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>}
+				cancel={
+					<Button variant="ghost" onClick={() => setEditing(false)}>
+						Cancel
+					</Button>
+				}
 				onSubmit={async (request) => {
 					await change.mutateAsync(async () => {
 						await savePracticeDraft({
@@ -373,33 +518,82 @@ function PracticeGuideEditor({ admin, workspaceSlug, workflow, go }: {
 
 function PracticeFeedbackPanel({
 	workspaceSlug,
+	practiceId,
 	practiceSlug,
 	member,
 }: {
 	workspaceSlug: string;
+	practiceId: string;
 	practiceSlug: string;
 	member: MemberPracticePage | undefined;
 }) {
+	const navigate = Route.useNavigate();
+	const { feedbackSince, feedbackCard } = Route.useSearch();
+	const now = useNow();
+	const group = member?.practice.group;
 	const feedback = usePracticePageFeedback({
 		workspaceSlug,
-		groups: member?.practice.group ? [member.practice.group] : [],
+		practiceId,
+		groups: group ? [group] : [],
 	});
-	const cards = feedback.cards.filter((card) => card.practiceSlug === practiceSlug);
-	let body: ReactNode = <EmptyState icon={<ClipboardCheckIcon />} title="No feedback yet" />;
-	if (feedback.state.status !== "ready") {
-		body = <PracticePartState state={feedback.state} title="We could not load your feedback" />;
-	} else if (cards.length > 0) {
-		body = cards.map((card) => (
-			<PracticeFeedbackCard
-				key={card.feedbackId}
-				card={card}
-				{...feedback.ratingProps(card.feedbackId)}
-			/>
-		));
-	}
+	const timeframe = practiceTimeframe(now, feedbackSince, async (value) => {
+		await navigate({
+			search: (previous) => ({ ...previous, feedbackSince: value }),
+			replace: true,
+			resetScroll: false,
+		});
+	});
+	const shown = withinTimeframe(
+		feedbackCardsOf(feedback.cards, practiceSlug),
+		timeframe.since,
+		feedbackCard,
+	);
 	return (
 		<Section title="Your feedback" description="Only you">
-			{body}
+			{feedback.state.status === "ready" ? (
+				<>
+					{timeframe.control}
+					<PracticeFeedbackSection
+						feedback={shown}
+						ratingProps={feedback.ratingProps}
+						renderCopy={(feedbackId) => (
+							<OwnFeedbackCopy
+								workspaceSlug={workspaceSlug}
+								feedbackId={feedbackId}
+								practiceId={practiceId}
+							/>
+						)}
+						markedFeedbackId={feedbackCard}
+						onFeedbackArrivalShown={async () => {
+							await navigate({
+								search: (previous) => ({ ...previous, feedbackCard: undefined }),
+								replace: true,
+								resetScroll: false,
+							});
+						}}
+						onShowAllTime={shown.hiddenByTime ? timeframe.onShowAllTime : undefined}
+						onOpenObservation={async (_slug, work) => {
+							const filter = observationLinkFilter({ id: work.observationId, item: work.ref });
+							await navigate({
+								to: "/w/$workspaceSlug/practices",
+								params: { workspaceSlug },
+								search: {
+									view: "yours",
+									detail: [
+										...(group ? [detailStackKey(practiceGroupLevel(group.slug))] : []),
+										detailStackKey(practiceLevel(practiceSlug)),
+									],
+									practiceTab: "results",
+									observation: filter.observationId,
+									observationWork: filter.workId,
+								},
+							});
+						}}
+					/>
+				</>
+			) : (
+				<PracticePartState state={feedback.state} title="We could not load your feedback" />
+			)}
 		</Section>
 	);
 }
@@ -432,15 +626,18 @@ function PracticeSending({
 	go: GoToTab;
 }) {
 	const [sending, setSending] = useState(false);
+	const [choice, setChoice] = useState<"follow" | "send">("follow");
 	const [stop, setStop] = useState(false);
+	const [deleting, setDeleting] = useState(false);
+	const navigate = Route.useNavigate();
 	const change = usePracticeChange(workspaceSlug);
 	const path = { workspaceSlug, practiceSlug: admin.slug };
-	const setMode = (mode: FeedbackMode | null) =>
+	const setMode = (mode: FeedbackMode | null, workCopyEnabled?: boolean) =>
 		change.mutate(async () =>
 			setPracticeFeedbackMode({
 				path,
 				...inlinePasskey,
-				body: { feedbackMode: mode },
+				body: { feedbackMode: mode, workCopyEnabled },
 				throwOnError: true,
 			}),
 		);
@@ -460,7 +657,33 @@ function PracticeSending({
 	if (!admin.sendingDecided) {
 		sendingLabel = "Not sending yet";
 	}
-	const workspaceSends = reads.feedbackMode.data?.defaultMode === "AUTOMATIC";
+	const defaults = reads.feedbackMode.data;
+	const deliveryStatus = reads.settings.data?.deliveryStatus;
+	const workspaceSends = defaults?.defaultMode === "AUTOMATIC";
+	const latestTrialId =
+		admin.currentVersion.status?.lastTrialId ?? reads.workflow.data?.current?.status?.lastTrialId;
+	const mayStart = defaults !== undefined && deliveryStatus !== undefined;
+	const preview = useOwnPracticeTest(workspaceSlug, sending ? latestTrialId : undefined);
+	const startSending = () => {
+		setChoice(workspaceSends ? "follow" : "send");
+		setSending(true);
+	};
+	const deleteSelected = () => {
+		const remove = admin.state === "DRAFT" ? deletePracticeDraft : deletePractice;
+		change.mutate(async () => {
+			await remove({
+				path,
+				headers: { ...inlinePasskey.headers, "If-Match": admin.etag },
+				throwOnError: true,
+			});
+			await navigate({
+				to: "/w/$workspaceSlug/practices",
+				params: { workspaceSlug },
+				search: { view: "workspace" },
+				replace: true,
+			});
+		});
+	};
 	let actions: ReactNode = null;
 	if (candidate?.status && candidate.status.state !== "IN_USE" && tab !== "versions") {
 		actions = <Button onClick={() => go("versions")}>Compare version {candidate.number}</Button>;
@@ -476,10 +699,10 @@ function PracticeSending({
 				Stop sending
 			</Button>
 		);
-	} else if (admin.state === "ACTIVE" && tab !== "versions") {
+	} else if (admin.state === "ACTIVE") {
 		actions = (
 			<>
-				<Button pending={change.isPending} onClick={() => setSending(true)}>
+				<Button disabled={!mayStart} pending={change.isPending} onClick={startSending}>
 					<SendIcon aria-hidden />
 					Start sending
 				</Button>
@@ -500,6 +723,19 @@ function PracticeSending({
 				Sending <strong className="text-foreground">{sendingLabel}</strong>
 			</span>
 			{actions}
+			{deliveryStatus !== undefined && defaults !== undefined && admin.state === "ACTIVE" && (
+				<span className="basis-full">
+					<FeedbackSendingStatus
+						deliveryStatus={deliveryStatus}
+						settings={{
+							defaultFeedbackMode: defaults.defaultMode,
+							workCopyEnabled: defaults.defaultWorkCopyEnabled,
+						}}
+						practice={admin.feedbackMode}
+						sendingDecided={admin.sendingDecided}
+					/>
+				</span>
+			)}
 			{admin.state === "ACTIVE" && (
 				<Button size="sm" variant="ghost" onClick={() => setStop(true)}>
 					Stop practice
@@ -509,24 +745,49 @@ function PracticeSending({
 				subject={sending ? name : null}
 				title={(practice) => `Start sending for ${practice}?`}
 				description={
-					workspaceSends
-						? "New reviews can send feedback after this change."
-						: "This practice will send feedback after new reviews."
+					deliveryStatus === "PAUSED"
+						? "This practice can send once the workspace resumes sending feedback."
+						: "Feedback can go out after new reviews."
 				}
+
 				details={() => (
-					<Button
-						variant="outline"
-						onClick={async () => {
-							setSending(false);
-							await go("tests");
-						}}
-					>
-						Preview in Tests
-					</Button>
+					<div className="space-y-3">
+						{latestTrialId === undefined ? (
+							<p className="text-sm text-muted-foreground">No test of this version to preview.</p>
+						) : (
+							<TrialResult
+								title="Preview from your test"
+								result={panelState(preview, (trial) => ({ status: "ready" as const, trial }))}
+							/>
+						)}
+						<Button
+							variant="outline"
+							onClick={async () => {
+								setSending(false);
+								await go("tests", { trial: latestTrialId });
+							}}
+						>
+							Open tests
+						</Button>
+						<RadioGroup
+							aria-label="Sending mode"
+							value={choice}
+							onValueChange={(value) => {
+								if (value === "follow" || value === "send") {
+									setChoice(value);
+								}
+							}}
+						>
+							<RadioGroupCard value="follow" disabled={!workspaceSends}>
+								Follow the workspace
+							</RadioGroupCard>
+							<RadioGroupCard value="send">Send after reviews of this practice</RadioGroupCard>
+						</RadioGroup>
+					</div>
 				)}
 				confirmLabel="Start sending"
 				confirmVariant="default"
-				onConfirm={() => setMode(workspaceSends ? null : "AUTOMATIC")}
+				onConfirm={() => setMode(choice === "follow" ? null : "AUTOMATIC")}
 				onClose={() => setSending(false)}
 			/>
 			<ConfirmDialog
@@ -536,6 +797,49 @@ function PracticeSending({
 				confirmLabel="Stop practice"
 				onConfirm={() => setState("STOPPED")}
 				onClose={() => setStop(false)}
+			/>
+			{admin.state === "ACTIVE" &&
+				admin.feedbackMode.effective === "AUTOMATIC" &&
+				!follows &&
+				defaults?.defaultMode === "AUTOMATIC" && (
+					<Button
+						size="sm"
+						variant="ghost"
+						pending={change.isPending}
+						onClick={() => setMode(null)}
+					>
+						Follow the workspace
+					</Button>
+				)}
+			{admin.state === "ACTIVE" &&
+				admin.feedbackMode.override === "AUTOMATIC" &&
+				defaults?.defaultWorkCopyEnabled === true && (
+					<Button
+						size="sm"
+						variant="ghost"
+						pending={change.isPending}
+						onClick={() => setMode("AUTOMATIC", !admin.feedbackMode.workCopyEnabled)}
+					>
+						{admin.feedbackMode.workCopyEnabled ? "Stop posting on work" : "Post on the work"}
+					</Button>
+				)}
+
+			{tab === "versions" && (
+				<Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
+					{admin.state === "DRAFT" ? "Delete draft" : "Delete practice"}
+				</Button>
+			)}
+			<ConfirmDialog
+				subject={deleting ? name : null}
+				title={(practice) => `Delete ${practice}?`}
+				description={
+					admin.state === "DRAFT"
+						? "This deletes the saved draft and its tests."
+						: "You can delete a practice that has no reviews or tests."
+				}
+				confirmLabel={admin.state === "DRAFT" ? "Delete draft" : "Delete practice"}
+				onConfirm={deleteSelected}
+				onClose={() => setDeleting(false)}
 			/>
 		</div>
 	);
@@ -575,6 +879,7 @@ function PracticeAdminPanel({
 				reads={reads}
 				search={search}
 				target={target}
+				current={current}
 				go={go}
 			/>
 		);
@@ -622,27 +927,47 @@ function PracticeAdminPanel({
 					<WorkspacePracticeFiles
 						files={reads.files.data}
 						pending={change.isPending}
-						onSave={candidate === undefined ? async (filename, source) => {
-							try {
-								await change.mutateAsync(async () => savePracticeDraft({
-									path,
-									...inlinePasskey,
-									body: { expectedVersionId: workflow.expectedVersionId, files: { ...reads.files.data, [filename]: source } },
-									throwOnError: true,
-								}));
-								await go("versions");
-								return true;
-							} catch {
-								return false;
-							}
-						} : undefined}
-						onDownload={admin.state === "DRAFT" ? undefined : () => {
-							change.mutate(async () => {
-								const { data } = await downloadPracticeFiles({ path, ...inlinePasskey, parseAs: "blob", throwOnError: true });
-								if (!(data instanceof Blob)) { throw new Error("The download did not return a ZIP archive."); }
-								saveBlobFile(data, `${admin.slug}.zip`);
-							});
-						}}
+						onSave={
+							candidate === undefined
+								? async (filename, source) => {
+										try {
+											await change.mutateAsync(async () =>
+												savePracticeDraft({
+													path,
+													...inlinePasskey,
+													body: {
+														expectedVersionId: workflow.expectedVersionId,
+														files: { ...reads.files.data, [filename]: source },
+													},
+													throwOnError: true,
+												}),
+											);
+											await go("versions");
+											return true;
+										} catch {
+											return false;
+										}
+									}
+								: undefined
+						}
+						onDownload={
+							admin.state === "DRAFT"
+								? undefined
+								: () => {
+										change.mutate(async () => {
+											const { data } = await downloadPracticeFiles({
+												path,
+												...inlinePasskey,
+												parseAs: "blob",
+												throwOnError: true,
+											});
+											if (!(data instanceof Blob)) {
+												throw new Error("The download did not return a ZIP archive.");
+											}
+											saveBlobFile(data, `${admin.slug}.zip`);
+										});
+									}
+						}
 					/>
 				) : (
 					<PracticePartState
@@ -676,6 +1001,57 @@ function PracticeAdminPanel({
 				go={go}
 			/>
 			<PracticeCatalogUpdate workspaceSlug={workspaceSlug} practiceSlug={admin.slug} />
+			<PracticeCatalogOrigin workspaceSlug={workspaceSlug} practice={admin} />
+		</>
+	);
+}
+
+function PracticeCatalogOrigin({
+	workspaceSlug,
+	practice,
+}: {
+	workspaceSlug: string;
+	practice: Practice;
+}) {
+	const catalog = usePracticeCatalogMutations(workspaceSlug);
+	const refresh = useRefreshPractices(workspaceSlug);
+	const reset = usePracticeCatalogReset({
+		workspaceSlug,
+		groups: undefined,
+		practices: [practice],
+		mutations: catalog,
+		onReset: refresh,
+	});
+	return (
+		<>
+			<CatalogOriginNote
+				origin={practice.catalogOrigin}
+				kind="practice"
+				action={
+					canResetToCatalog(practice.catalogOrigin) && (
+						<Button
+							size="sm"
+							variant="outline"
+							onClick={() => reset.open({ kind: "practice", slug: practice.slug })}
+						>
+							Reset to catalog
+						</Button>
+					)
+				}
+			/>
+			<WorkspaceResetToCatalogDialog
+				open={reset.target !== null}
+				onOpenChange={(open) => {
+					if (!open) {
+						reset.close();
+					}
+				}}
+				name={reset.name}
+				state={reset.state}
+				pending={catalog.resetPractice.isPending}
+				stale={reset.stale}
+				onConfirm={reset.confirm}
+			/>
 		</>
 	);
 }
@@ -687,18 +1063,27 @@ function PracticeTestsPanel({
 	target,
 	reads,
 	search,
+	current,
 	go,
 }: {
 	workspaceSlug: string;
 	slug: string;
 	name: string;
 	target: PracticeVersion;
+	current: PracticeVersion;
 	reads: PracticeReads;
 	search: TabSearch;
 	go: GoToTab;
 }) {
 	const page = search.testPage ?? 0;
 	if (search.startTest === true) {
+		const selectionOf = ({ id, number }: PracticeVersion) => ({
+			title: `Version ${number}`,
+			versionId: id,
+			practiceSlug: slug,
+			name,
+		});
+		const selection = selectionOf(target);
 		return (
 			<>
 				<Button variant="ghost" onClick={() => go("tests")}>
@@ -706,9 +1091,11 @@ function PracticeTestsPanel({
 				</Button>
 				<Calibration
 					workspaceSlug={workspaceSlug}
-					versions={[
-						{ title: `Version ${target.number}`, versionId: target.id, practiceSlug: slug, name },
-					]}
+					versions={
+						search.compare === true && target.id !== current.id
+							? [selectionOf(current), selection]
+							: [selection]
+					}
 				/>
 			</>
 		);
@@ -753,8 +1140,7 @@ function PracticeVersionsPanel({
 	workflow: NonNullable<PracticeReads["workflow"]["data"]>;
 	go: GoToTab;
 }) {
-	const [reason, setReason] = useState("");
-	const [newExpectation, setNewExpectation] = useState(false);
+	const [answer, setAnswer] = useState<Answer>({ reason: "" });
 	const [confirmNotTested, setConfirmNotTested] = useState(false);
 	const change = usePracticeChange(workspaceSlug);
 	const path = { workspaceSlug, practiceSlug: admin.slug };
@@ -784,8 +1170,8 @@ function PracticeVersionsPanel({
 					targets: [
 						{
 							...target(version),
-							expectation: newExpectation ? "NEW" : "SAME",
-							reason: reason.trim() || undefined,
+							expectation: answer.expectation,
+							reason: answer.reason.trim() || undefined,
 						},
 					],
 				},
@@ -799,32 +1185,32 @@ function PracticeVersionsPanel({
 					title={`Version ${candidate.number}`}
 					description={status.state === "DRAFT" ? "Draft" : "Waits to be used"}
 				>
-					{workflow.changedFields.map(({ field, before, after }) => (
-						<div key={field} className="grid gap-3 text-sm sm:grid-cols-2">
-							<div className="min-w-0 wrap-anywhere">
-								<p className="font-medium">In use</p>
-								{before ?? "—"}
-							</div>
-							<div className="min-w-0 wrap-anywhere">
-								<p className="font-medium">Proposed</p>
-								{after ?? "—"}
-							</div>
-						</div>
-					))}
-					{status.needsExpectation && status.state === "DRAFT" && (
-						<div className="space-y-2">
-							<Field orientation="horizontal">
-								<Checkbox checked={newExpectation} onCheckedChange={setNewExpectation} />
-								<FieldLabel>Changes the expectation</FieldLabel>
-							</Field>
-							<Textarea
-								aria-label="Reason for the expectation"
-								placeholder="Reason for the expectation"
-								value={reason}
-								onChange={(event) => setReason(event.currentTarget.value)}
-								maxLength={1000}
+					<div className="flex flex-wrap gap-2">
+						<StatusBadge def={versionStatus[status.state]} />
+						<StatusBadge def={testStatus[status.testState]} />
+					</div>
+					{workflow.changedFields.map(({ field, before, after }) => {
+						const label =
+							Object.entries(PRACTICE_DEFINITION_FIELDS).find(([key]) => key === field)?.[1]
+								.label ?? "Workflow";
+						return (
+							<PracticeChange
+								key={field}
+								label={label}
+								versions={[
+									{ label: `In use · Version ${current.number}`, value: before ?? "—" },
+									{ label: `Proposed · Version ${candidate.number}`, value: after ?? "—" },
+								]}
 							/>
-						</div>
+						);
+					})}
+					{status.needsExpectation && status.state === "DRAFT" && (
+						<WorkspaceExpectation
+							name={candidate.name ?? admin.slug}
+							disabled={change.isPending}
+							answer={answer}
+							onChange={setAnswer}
+						/>
 					)}
 					{status.testState === "NOT_TESTED" && status.state === "DRAFT" && (
 						<Field orientation="horizontal">
@@ -841,7 +1227,10 @@ function PracticeVersionsPanel({
 								pending={change.isPending}
 								disabled={
 									status.blockedReason !== undefined ||
-									(status.needsExpectation && reason.trim() === "") ||
+									(status.needsExpectation &&
+										(answer.expectation === undefined ||
+											answer.reason.trim() === "" ||
+											answer.reason.trim().length > 1000)) ||
 									(status.testState === "NOT_TESTED" && !confirmNotTested)
 								}
 								onClick={() => publish(candidate)}
@@ -863,6 +1252,16 @@ function PracticeVersionsPanel({
 						>
 							Test version
 						</Button>
+						{candidate.id !== current.id && admin.state !== "DRAFT" && (
+							<Button
+								variant="outline"
+								onClick={() =>
+									go("tests", { version: candidate.id, startTest: true, compare: true })
+								}
+							>
+								Test both versions
+							</Button>
+						)}
 						{admin.state !== "DRAFT" && (
 							<Button
 								variant="ghost"
@@ -896,8 +1295,10 @@ function PracticeVersionsPanel({
 									<ItemDescription>{`Saved ${formatDate(entry.createdAt)}`}</ItemDescription>
 								</ItemContent>
 								{entry.id !== current.id &&
-									entry.status?.state === "IN_USE" &&
-									!entry.status.removed && (
+									entry.id !== candidate?.id &&
+									entry.status?.state === "PUBLISHED" &&
+									!entry.status.removed &&
+									entry.status.blockedReason === undefined && (
 										<ItemActions>
 											<Button
 												variant="outline"

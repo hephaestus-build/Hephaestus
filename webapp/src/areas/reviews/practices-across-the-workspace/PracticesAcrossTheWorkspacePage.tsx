@@ -40,6 +40,7 @@ import { SplitLegend } from "./WorkspaceSplitBar";
 import { WorkspaceTiles } from "./WorkspaceTiles";
 
 export interface PracticesAcrossTheWorkspacePageProps {
+	embedded?: boolean;
 	/** The splits and the open feedback, which read no window. */
 	state: PanelState<{ overview: PracticesAcrossWorkspace }>;
 	/** `stale` while the tiles shown are the previous window's and the chosen window's are on their way. */
@@ -59,6 +60,7 @@ export interface PracticesAcrossTheWorkspacePageProps {
  * with the reader only as the You bracket. Only the tiles read the window.
  */
 export function PracticesAcrossTheWorkspacePage({
+	embedded = false,
 	state,
 	tiles,
 	window,
@@ -73,20 +75,16 @@ export function PracticesAcrossTheWorkspacePage({
 	const loading = state.status === "loading" || tiles.status === "loading";
 	const earlierReviews =
 		overview?.includesEarlierReviews === true || windowTiles?.includesEarlierReviews === true;
-	return (
-		<PageLayout>
-			<PageHeader
-				title={entryLabel("practices-across-the-workspace")}
-				description={
-					<>
-						{PAGE_INTRO_SHORT}{" "}
-						<InfoTip label="About this page" lead={PAGE_INTRO_LEAD}>
-							<InfoLines lines={PAGE_INTRO} />
-						</InfoTip>
-					</>
-				}
-			/>
-
+	const description = (
+		<>
+			{PAGE_INTRO_SHORT}{" "}
+			<InfoTip label="About this comparison" lead={PAGE_INTRO_LEAD}>
+				<InfoLines lines={PAGE_INTRO} />
+			</InfoTip>
+		</>
+	);
+	const content = (
+		<>
 			{state.status === "error" ? (
 				// Every region reads the overview, so no control on the page can fix this but Retry.
 				<QueryErrorAlert
@@ -157,6 +155,21 @@ export function PracticesAcrossTheWorkspacePage({
 					</Section>
 				</>
 			)}
+		</>
+	);
+	return embedded ? (
+		<Section
+			id="workspace-comparison"
+			size="lg"
+			title="Compare workspace practices"
+			description={description}
+		>
+			{content}
+		</Section>
+	) : (
+		<PageLayout>
+			<PageHeader title={entryLabel("practices-across-the-workspace")} description={description} />
+			{content}
 		</PageLayout>
 	);
 }

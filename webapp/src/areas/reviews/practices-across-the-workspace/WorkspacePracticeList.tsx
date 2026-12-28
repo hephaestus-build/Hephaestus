@@ -36,6 +36,7 @@ interface WorkspacePracticeListProps {
 	filters?: ReactNode;
 	actions?: ReactElement;
 	editing?: ReactNode;
+	comparison?: ReactNode;
 }
 
 export function WorkspacePracticeList({
@@ -47,6 +48,7 @@ export function WorkspacePracticeList({
 	filters,
 	actions,
 	editing,
+	comparison,
 }: WorkspacePracticeListProps) {
 	const groups = state.status === "ready" ? state.groups : [];
 	const hasBars = groups.some(({ rows }) => rows.some(({ split }) => (split?.people ?? 0) >= 5));
@@ -65,7 +67,7 @@ export function WorkspacePracticeList({
 			</FilterToolbar>
 			{editing}
 			{state.status === "loading" && (
-				<div aria-busy="true" aria-label="Loading practices" className="space-y-2">
+				<div role="status" aria-busy="true" aria-label="Loading practices" className="space-y-2">
 					<Skeleton className="h-5 w-36" />
 					<Skeleton className="h-32 w-full" />
 				</div>
@@ -91,13 +93,7 @@ export function WorkspacePracticeList({
 					}
 				/>
 			)}
-			{groups.length > 0 &&
-				editing === undefined &&
-				(hasBars ? (
-					<SplitLegend scope="practice" />
-				) : (
-					<p className="text-sm text-muted-foreground">Bars appear from five people on.</p>
-				))}
+			{editing === undefined && hasBars && <SplitLegend scope="practice" />}
 			{groups.map(({ group, rows, split, hidden, actions: groupActions }) => {
 				const name = group?.name ?? "Ungrouped";
 				const visual = group ? getGroupVisual(group.icon, group.color) : undefined;
@@ -110,19 +106,25 @@ export function WorkspacePracticeList({
 						{hidden === true && (
 							<p className="text-sm text-muted-foreground">Hidden from members</p>
 						)}
-						{editing === undefined && (split?.people ?? 0) >= 5 && split && (
-							<div className="max-w-sm">
-								<WorkspaceSplitBar split={split} />
+						{editing === undefined && split && (
+							<div className="max-w-sm space-y-1">
+								{hasFilters && <p className="text-xs text-muted-foreground">Whole group</p>}
+								{(split.people ?? 0) >= 5 ? (
+									<WorkspaceSplitBar split={split} />
+								) : (
+									<p className="text-xs text-muted-foreground">Fewer than 5 people</p>
+								)}
 							</div>
 						)}
 						<ItemGroup variant="outline" aria-label={name}>
 							{rows.map(({ id, ...row }) => (
-								<WorkspacePracticeRow key={id} {...row} split={hasBars ? row.split : undefined} />
+								<WorkspacePracticeRow key={id} {...row} split={row.split} />
 							))}
 						</ItemGroup>
 					</Section>
 				);
 			})}
+			{comparison}
 		</PageLayout>
 	);
 }
