@@ -405,7 +405,7 @@ export const Withdrawn = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		await expectHeaderChip(panelElement, "Withdrawn");
-		panel.getByText(/It’s off the developer’s practice pages/u);
+		panel.getByText(/Hephaestus removed the feedback from the developer’s practice pages/u);
 		await expect(panel.queryByRole("alert")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
 		const events = history(panelElement);
@@ -455,7 +455,7 @@ export const WithdrawalNotConfirmed = meta.story({
 		await expectHeaderChip(panelElement, "Delivered");
 		await expectHeaderChip(panelElement, "Withdrawn");
 		panel.getByText(
-			/2 copies may still be on the work\. At least one removal is unconfirmed\. Check each copy above for details\./u,
+			/At least one removal is unconfirmed, so 2 copies may still be visible\. Check each copy above for details\./u,
 		);
 		const events = history(panelElement);
 		events.getByText("Retraction incomplete");
@@ -488,7 +488,7 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		panel.getByText(
-			"It’s withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus couldn’t remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The results behind it are unchanged.",
+			"Feedback withdrawn. 2 copies may still be visible. A different account posted them, so Hephaestus couldn’t remove them. Ask someone with permission to delete other people’s comments to remove them. Or reconnect the original account and select Retry removal. The review results haven’t changed.",
 		);
 		const events = history(panelElement);
 		events.getByText("Retraction incomplete");

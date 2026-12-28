@@ -219,47 +219,51 @@ export function sendWords(
 		: undefined;
 }
 
+const WITHDRAWN = "Feedback withdrawn. The review results haven’t changed.";
+
 export const WITHDRAWN_NOW = {
 	ON_WORK:
-		"It’s withdrawn. Copies it posted on the work are retracted there, and their receipts stay in this history. The results behind it are unchanged.",
+		"Feedback withdrawn. Hephaestus retracted the posted copies. Their delivery records remain in this history. The review results haven’t changed.",
 	PRACTICE_PAGE:
-		"It’s off the developer’s practice pages and out of the feedback given to later reviews and conversations. The results behind it are unchanged.",
+		"Hephaestus removed the feedback from the developer’s practice pages and excluded it from future reviews and conversations. The review results haven’t changed.",
 	CONVERSATION:
-		"It’s withdrawn, so Hephaestus doesn’t raise it in a conversation. The results behind it are unchanged.",
+		"Feedback withdrawn. Hephaestus won’t mention it in conversation. The review results haven’t changed.",
 } satisfies Record<string, string>;
 
 /** Where removing withdrawn feedback from the work stands; the copy counts come from their receipts. */
 function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {
 	const remaining = copiesStillOnWork(feedback.copies).length;
 	const one = remaining === 1;
-	const copies = one ? "one copy" : `${String(remaining)} copies`;
+	const copies = one ? "One copy" : `${String(remaining)} copies`;
 	// An unknown write is settled by reading the work again, not by a removal.
 	const check = deliveryCheck(feedback);
 	if (check === "available") {
-		return `It’s withdrawn, but ${copies} may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The results behind it are unchanged.`;
+		return `Feedback withdrawn. The provider hasn’t confirmed the post, so ${copies.toLowerCase()} may still be visible. Check delivery. Hephaestus will retract any comment it finds. The review results haven’t changed.`;
 	}
 	if (check === "checking") {
-		return "It’s withdrawn. Hephaestus is confirming whether a comment it began writing appeared on the work. A comment found there is then retracted. The results behind it are unchanged.";
+		return "Feedback withdrawn. Hephaestus is checking whether the comment was posted and will retract it if found. The review results haven’t changed.";
 	}
 	switch (withdrawalCorrection(feedback)) {
 		case "pending": {
-			return "It’s withdrawn. Hephaestus is still removing the copies it posted on the work. The results behind it are unchanged.";
+			return "Feedback withdrawn. Hephaestus is still removing posted copies. The review results haven’t changed.";
 		}
 		case "retryable": {
 			const kept = copiesStillOnWork(feedback.copies).filter(writtenByAnotherAccount).length;
 			if (kept > 0) {
 				const them = kept === 1 ? "it" : "them";
 				const which = kept === remaining ? them : `${String(kept)} of them`;
-				return `It’s withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus couldn’t remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry removal. The results behind it are unchanged.`;
+				return `Feedback withdrawn. ${copies} may still be visible. A different account posted ${which}, so Hephaestus couldn’t remove ${them}. Ask someone with permission to delete other people’s comments to remove ${them}. Or reconnect the original account and select Retry removal. The review results haven’t changed.`;
 			}
-			return `It’s withdrawn, but ${copies} may still be on the work. At least one removal is unconfirmed. Check each copy above for details. The results behind it are unchanged.`;
+			return `Feedback withdrawn. At least one removal is unconfirmed, so ${copies.toLowerCase()} may still be visible. Check each copy above for details. The review results haven’t changed.`;
 		}
 		case "needsAttention": {
-			return `It’s withdrawn, but ${copies} may still be on the work, and Hephaestus can’t remove ${one ? "it" : "them"}. The results behind it are unchanged.`;
+			return `Feedback withdrawn. ${copies} may still be visible, and Hephaestus can’t remove ${one ? "it" : "them"}. The review results haven’t changed.`;
 		}
 		case "complete":
 		case undefined: {
-			return WITHDRAWN_NOW.ON_WORK;
+			return feedback.copies.some((copy) => copy.state === "RETRACTED")
+				? WITHDRAWN_NOW.ON_WORK
+				: WITHDRAWN;
 		}
 	}
 }
@@ -293,11 +297,7 @@ function stateNow(feedback: ReviewFeedbackDetail): string | undefined {
 	if (feedback.withdrawn) {
 		return feedback.destination === "ON_WORK"
 			? withdrawnOnWorkNow(feedback)
-			: definitionFor(
-					WITHDRAWN_NOW,
-					feedback.destination,
-					"It’s withdrawn. The results behind it are unchanged.",
-				);
+			: definitionFor(WITHDRAWN_NOW, feedback.destination, WITHDRAWN);
 	}
 	switch (feedback.state) {
 		case "AWAITING_APPROVAL": {
