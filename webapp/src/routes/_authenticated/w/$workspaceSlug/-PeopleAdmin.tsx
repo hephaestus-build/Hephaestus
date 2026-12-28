@@ -38,7 +38,6 @@ import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/Wo
 import { useHiddenContributors } from "@/areas/workspaces/hooks/use-hidden-contributors";
 import { HiddenContributors } from "@/areas/workspaces/people/HiddenContributors";
 import { PeopleTeams } from "@/areas/workspaces/people/PeopleTeams";
-import { OwnTeamProjects } from "@/areas/workspaces/team-projects/OwnTeamProjects";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -60,6 +59,7 @@ import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibil
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { membersRead, viewOf } from "./-members-read";
+import { OwnTeamProjects } from "./-OwnTeamProjects";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/people");
 

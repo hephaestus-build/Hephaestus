@@ -5,8 +5,11 @@ import { getWorkspaceOptions, listMyTeamProjectsOptions } from "@/api/@tanstack/
 import { useLeaveTeamProject } from "@/areas/workspaces/hooks/use-leave-team-project";
 import { panelState } from "@/lib/panel-state";
 
-import { LeaveTeamProject } from "./LeaveTeamProject";
-import { type OwnTeamProject, YourTeamProjects } from "./YourTeamProjects";
+import { LeaveTeamProject } from "@/areas/workspaces/team-projects/LeaveTeamProject";
+import {
+	type OwnTeamProject,
+	YourTeamProjects,
+} from "@/areas/workspaces/team-projects/YourTeamProjects";
 
 /** While the team mentor is off, the reader can open none of their team projects, but can still leave one. */
 export function OwnTeamProjects({ workspaceSlug }: { workspaceSlug: string }) {

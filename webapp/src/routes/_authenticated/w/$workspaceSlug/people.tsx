@@ -4,7 +4,6 @@ import { z } from "zod";
 
 import { getAllTeamsOptions, listWorkspacePeopleOptions } from "@/api/@tanstack/react-query.gen";
 import { PeopleDirectoryPage } from "@/areas/workspaces/people/PeopleDirectoryPage";
-import { OwnTeamProjects } from "@/areas/workspaces/team-projects/OwnTeamProjects";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
 import { queryLoadState } from "@/lib/panel-state";
@@ -14,6 +13,7 @@ import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { membersRead, viewOf } from "./-members-read";
+import { OwnTeamProjects } from "./-OwnTeamProjects";
 import { PeopleAdmin } from "./-PeopleAdmin";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")({
