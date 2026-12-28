@@ -32,13 +32,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -68,8 +64,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         lenient().when(event.bindableForAuthoring()).thenReturn(true);
         lenient()
                 .when(descriptor.reviewCapabilities())
-                .thenReturn(
-                        new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(), false));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), false));
         validator = new PracticeDefinitionValidator(sources, options);
     }
 
@@ -129,8 +124,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 null,
                 true,
-                original.guidance(),
-                null);
+                original.guidance());
         validator.validate(new ItemKind("scm.pull_request"), nobody);
         assertThat(nobody.about()).isNull();
     }
@@ -149,8 +143,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 null,
                 true,
-                original.guidance(),
-                null);
+                original.guidance());
         assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), unsupported))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -217,8 +210,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 null,
                 false,
-                original.guidance(),
-                null);
+                original.guidance());
         // Every reviewer keeps the reads, so choosing Hephaestus again restores them.
         assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), people));
     }
@@ -273,72 +265,12 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAcceptOrderedQuestionsThatEachAskOneThing() {
-        var definition = DefinitionTestFixtures.withQuestions(
-                DefinitionTestFixtures.definition(),
-                List.of(
-                        new PracticeQuestion("names-change", "Does the description name the change?"),
-                        new PracticeQuestion("names-risk", "Does it name a risk of the change?")));
-        assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("refusedQuestions")
-    void shouldRefuseQuestionsThatCannotEachBeAskedOnTheirOwn(
-            String why, List<PracticeQuestion> questions, String message) {
-        var definition = DefinitionTestFixtures.withQuestions(DefinitionTestFixtures.definition(), questions);
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(message);
-    }
-
-    static Stream<Arguments> refusedQuestions() {
-        var ask = "Does the description name the change?";
-        return Stream.of(
-                Arguments.of(
-                        "more than three",
-                        List.of(
-                                new PracticeQuestion("a", ask),
-                                new PracticeQuestion("b", ask),
-                                new PracticeQuestion("c", ask),
-                                new PracticeQuestion("d", ask)),
-                        "at most 3"),
-                Arguments.of("a key with capitals", List.of(new PracticeQuestion("Names", ask)), "key of lowercase"),
-                Arguments.of(
-                        "two questions with one key",
-                        List.of(new PracticeQuestion("names", ask), new PracticeQuestion("names", ask)),
-                        "its own key"),
-                Arguments.of("a blank question", List.of(new PracticeQuestion("names", " ")), "for the question"),
-                Arguments.of(
-                        "a question of no-break spaces",
-                        List.of(new PracticeQuestion("names", "\u00a0")),
-                        "for the question"),
-                Arguments.of(
-                        "a question on two lines",
-                        List.of(new PracticeQuestion("names", "Does it name the change?\nAnd why?")),
-                        "on one line"));
-    }
-
-    @Test
-    void shouldRefuseQuestionsOnAPracticeThatScansFiles() {
-        enableScan(true);
-        var definition = DefinitionTestFixtures.withQuestions(
-                withScan(scanReads("3.2.0", ReadNeed.COMPLETE)),
-                List.of(new PracticeQuestion("names", "Does the file name its purpose?")));
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("scans files cannot have questions");
-    }
-
-    /** A question session answers from the brief alone, and no brief holds what a session reads only with tools. */
-    @Test
-    void shouldRefuseQuestionsOnAPracticeThatReadsASourceThatOnlyToolsRead() {
+    void shouldAllowARepositorySource() {
         var checkout = new SourceKind("scm.repository.tree");
         when(catalog.sourcesFor("scm.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core"), checkout));
         when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(
-                        List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(checkout), false));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), false));
         var readsCheckout = withReads(
                 DefinitionTestFixtures.definition(),
                 new PracticeReads(
@@ -346,15 +278,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         List.of(
                                 new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
                                 new PracticeReadSource(checkout, ReadNeed.OPTIONAL))));
-        var question = List.of(new PracticeQuestion("names-change", "Does the description name the change?"));
 
         assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), readsCheckout));
-        assertThatThrownBy(() -> validator.validate(
-                        new ItemKind("scm.pull_request"),
-                        DefinitionTestFixtures.withQuestions(readsCheckout, question)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(
-                        "A practice that reads the repository files cannot have questions. Remove the questions or the repository files.");
     }
 
     @Test
@@ -372,7 +297,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     private void enableScan(boolean supportsComplete) {
         when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(
-                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file")), Set.of(), false));
+                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file")), false));
         lenient().when(catalog.sourcesFor("scm.file")).thenReturn(Set.of(new SourceKind("scm.repository.tree")));
         var source = mock(SourceContract.class);
         lenient()
@@ -398,8 +323,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 
     private static PracticeDefinition withScan(PracticeReads reads) {
@@ -415,7 +339,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 original.script(),
                 new ScanDefinition(new ItemKind("scm.file"), List.of("**/*.ts"), List.of(), List.of("**/*"), reads),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
     }
 }

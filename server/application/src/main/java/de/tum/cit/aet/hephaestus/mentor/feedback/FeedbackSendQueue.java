@@ -22,7 +22,6 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -54,7 +53,6 @@ public class FeedbackSendQueue {
     private final AgentActions actions;
     private final ActionRevisions revisions;
     private final ObjectMapper mapper;
-    private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
     private final CommentWishes wishes;
     private final FeedbackVisibilityService visibility;
@@ -73,7 +71,7 @@ public class FeedbackSendQueue {
      * {@link #current} for a caller that may replace the send. A send that waits cannot start until the caller's
      * transaction ends, so what the caller decides on this read still holds when it queues the next send.
      */
-    Optional<FeedbackSend> holdCurrent(long workspaceId, UUID feedbackId) {
+    private Optional<FeedbackSend> holdCurrent(long workspaceId, UUID feedbackId) {
         // The read comes after the lock, because it has to see an attempt that took the send before.
         revisions.lockLiveByKeyPrefix(workspaceId, ownerPrefix(feedbackId));
         return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
@@ -155,14 +153,6 @@ public class FeedbackSendQueue {
     }
 
     /**
-     * Queues the send of copies that a removed mark planned, for the work that was read before they changed. It takes
-     * the place of a send that waits, because a send marks its copies when it is queued.
-     */
-    void queueForMarkRestoration(Feedback row, FeedbackSendAction action, String target, @Nullable Instant deadline) {
-        enqueue(row, action, deadline, Optional.of(target));
-    }
-
-    /**
      * Whether a later send took the lane of this send before its first write. The generation of the lane stays locked
      * until the caller's transaction ends, so no later send can take the lane while the caller admits a write.
      */
@@ -176,27 +166,6 @@ public class FeedbackSendQueue {
                         workspaceId,
                         lane.asString(),
                         send.payload().path("copyGeneration").asInt());
-    }
-
-    /**
-     * Whether newer feedback took a later generation of the lane that the copies of {@code row} have. A send of a
-     * newer review holds the lane until it commits, so this waits for the lane first and then sees its copies (G26).
-     * Copies that were withheld before their first queue have no lane, so newer feedback does not show for them.
-     */
-    public boolean superseded(Feedback row) {
-        long workspaceId = row.getWorkspaceId();
-        var lanes = new TreeSet<String>();
-        for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, row.getId())) {
-            String marker = copy.getWriteMarker();
-            if (marker == null) continue;
-            String lane = DeliveryKeys.workMarkerOf(marker)
-                    .map(DeliveryKeys.WorkMarker::lane)
-                    .orElse(null);
-            if (lane != null) lanes.add(lane);
-        }
-        lanes.forEach(lane -> generations.lockLane(workspaceId, lane));
-        return feedback.findSuperseding(workspaceId, row.getId(), row.getDeveloperId())
-                .isPresent();
     }
 
     Optional<String> workTarget(Feedback row) {

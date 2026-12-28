@@ -67,6 +67,32 @@ class LlmModelResolverTest extends BaseUnitTest {
         lenient().when(instanceModels.findById(20L)).thenReturn(Optional.of(model));
     }
 
+    @Test
+    void shouldNameTheExactVisibleModelInTheReview() {
+        model.setDisplayName("Shared review model");
+        when(instanceModels.findVisibleById(20L, 30L)).thenReturn(Optional.of(model));
+
+        assertThat(resolver.recordedModelName(30L, "instance:20", "gpt-test")).isEqualTo("Shared review model");
+        assertThat(resolver.recordedModelName(30L, "instance:20", "older-model"))
+                .isEqualTo("older-model");
+    }
+
+    @Test
+    void shouldUseTheRecordedNameOrPlainTextWhenTheModelWasDeleted() {
+        assertThat(resolver.recordedModelName(30L, "instance:21", "former-model"))
+                .isEqualTo("former-model");
+        assertThat(resolver.recordedModelName(30L, "instance:21", null)).isEqualTo("Model is no longer set up");
+    }
+
+    @Test
+    void shouldKeepTheRecordedNameWhenARenamedModelIsNoLongerShared() {
+        model.setDisplayName("New private name");
+        model.setVisibility(ModelVisibility.GRANTED);
+
+        assertThat(resolver.recordedModelName(30L, "instance:20", "gpt-test")).isEqualTo("gpt-test");
+        assertThat(resolver.recordedModelName(30L, "instance:20", null)).isEqualTo("Model is no longer set up");
+    }
+
     private static WorkspaceModelAssignment binding() {
         Workspace workspace = new Workspace();
         workspace.setId(30L);
