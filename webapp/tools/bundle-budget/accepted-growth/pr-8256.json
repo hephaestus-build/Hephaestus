@@ -8,15 +8,15 @@
 		},
 		{
 			"load": "src/routes/_authenticated/home/feedback.tsx?tsr-split=component",
-			"growthBytes": 89015,
+			"growthBytes": 92692,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+			"reason": "The feedback list groups the same cards by date or practice and shows a saved answer and rating separately."
 		},
 		{
 			"load": "src/routes/_authenticated/home/index.tsx?tsr-split=component",
-			"growthBytes": 139864,
+			"growthBytes": 149138,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "Home gives members their feedback, plan steps, and private goal. Plan contacts can see how many people a plan names when they can read its audience."
+			"reason": "Home shows the last review and unfinished setup for each workspace, beside feedback, plan steps, and the private goal."
 		},
 		{
 			"load": "src/routes/_authenticated/home/plans.tsx?tsr-split=component",
@@ -25,10 +25,16 @@
 			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 238365,
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
+			"growthBytes": 90345,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+			"reason": "Workspace practices use the shared standing legend and practice drawer."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 247790,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "The personal practice view shows each group's breakdown, examples from reviews, and open pattern progress."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
@@ -50,9 +56,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/plans/$planId.tsx?tsr-split=component",
-			"growthBytes": 31661,
+			"growthBytes": 34166,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+			"reason": "The plan timeline shows published, personal, and completion dates."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
