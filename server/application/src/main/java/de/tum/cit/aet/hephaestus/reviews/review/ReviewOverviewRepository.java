@@ -89,6 +89,19 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             nativeQuery = true)
     List<StatusCount> statuses(long ws, Instant from, Instant to, String readableTeams);
 
+    @Query(
+            value = "SELECT q.item_kind AS kind,count(*) AS count FROM review q WHERE q.workspace_id=:ws AND q."
+                    + ReviewRepository.REVIEWED_WORK + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW
+                    + " GROUP BY 1 ORDER BY 2 DESC, 1",
+            nativeQuery = true)
+    List<WorkKindCount> workKinds(long ws, Instant from, Instant to, String readableTeams);
+
+    interface WorkKindCount {
+        String getKind();
+
+        int getCount();
+    }
+
     /**
      * The distinct reviews that the cells of an overview are read from: the observation counts, the feedback counts, and
      * each practice row, which holds both.

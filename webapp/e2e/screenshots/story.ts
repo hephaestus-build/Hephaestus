@@ -593,8 +593,8 @@ function pullRequestFeedback(observations: readonly CourseObservation[]) {
 }
 
 /**
- * Hephaestus writes on an issue, but never in a channel. A review of a document ends with its results,
- * and the feedback on a board stands in the Figma plugin, for everyone who opens the board there.
+ * Hephaestus posts nothing on an issue, in a channel or in a document. A review of a document ends with
+ * its results, and the feedback on a board stands in the Figma plugin, for everyone who opens it there.
  */
 function otherFeedback(observations: readonly CourseObservation[], first: number) {
 	return observations
@@ -605,15 +605,13 @@ function otherFeedback(observations: readonly CourseObservation[], first: number
 		)
 		.map((observation, position) => {
 			const withheld = position % 4 === 3;
-			const onWork = observation.practice.itemKind === ITEM_KIND.issue && position % 2 === 0;
-			const privately = position % 3 === 0 ? "CONVERSATION" : "PRACTICE_PAGE";
 			return {
 				id: courseId(4, first + position),
 				reviewId: observation.reviewId,
 				resultId: observation.id,
 				createdAt: observation.recordedAt,
 				deliveredAt: withheld ? null : observation.recordedAt,
-				destination: onWork ? "ON_WORK" : privately,
+				destination: position % 3 === 0 ? "CONVERSATION" : "PRACTICE_PAGE",
 				state: withheld ? "WITHHELD" : "DELIVERED",
 				stopReason: withheld ? "WORK_CHANGED" : null,
 				body:

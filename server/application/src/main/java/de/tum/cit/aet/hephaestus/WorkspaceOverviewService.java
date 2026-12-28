@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCatalog;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticesPurgeContributor;
@@ -23,18 +21,22 @@ import de.tum.cit.aet.hephaestus.practices.catalog.PracticeReleaseService;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeRollupService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewHealthService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
-import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -48,10 +50,23 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class WorkspaceOverviewService {
 
+    private static final ReviewFilterParams FIRST_WORKSPACE_REVIEW = new ReviewFilterParams(
+            List.of(ReviewStatus.COMPLETE, ReviewStatus.PARTIAL),
+            ReviewKind.ITEM,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+
     private final WorkspaceQueries workspaces;
     private final WorkspaceReviewRepositories sources;
     private final ReviewHealthService reviewHealth;
     private final ReviewOverviewService reviewOverview;
+    private final ReviewSummaryQueryService reviewSummaries;
     private final ReviewPracticeQueries practices;
     private final PracticeReleaseService releases;
     private final FeedbackSending sending;
@@ -70,7 +85,7 @@ class WorkspaceOverviewService {
     WorkspaceOverviewDTO overview(WorkspaceContext workspace, long reader) {
         long id = workspace.id();
         var now = clock.instant();
-        var since = now.minus(Duration.ofDays(30));
+        var since = now.truncatedTo(ChronoUnit.DAYS).minus(29, ChronoUnit.DAYS);
         return new WorkspaceOverviewDTO(
                 now,
                 check("reviews", () -> reviews(workspace, reader)),
@@ -80,9 +95,7 @@ class WorkspaceOverviewService {
                 check("silent_mode", silentMode::isSilentModeEngaged),
                 check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(id)),
                 check("practices", () -> !practices.inUse(id).isEmpty()),
-                WorkspaceElevationContext.isElevated(id)
-                        ? Boolean.FALSE
-                        : check("first_review", () -> reviewHealth.hasFinishedOwnReview(id, reader)),
+                check("first_review", () -> reviewSummaries.count(id, FIRST_WORKSPACE_REVIEW, reader) > 0),
                 check("practice_updates", () -> practiceUpdates(workspace)),
                 check("reviews", () -> {
                     var activity = reviewOverview.recent(id, since, now);
@@ -169,8 +182,7 @@ class WorkspaceOverviewService {
                 .map(entry -> entry.kind())
                 .toList();
         List<WorkspaceNoticeDTO> open = notices.list(workspaceId).stream()
-                .filter(notice ->
-                        notice.closedAt() == null && notice.cause() != ConnectionProblemType.CREDENTIAL_EXPIRING)
+                .filter(notice -> notice.closedAt() == null)
                 .toList();
         return new WorkspaceOverviewDTO.OverviewIntegrationState(connected, open);
     }

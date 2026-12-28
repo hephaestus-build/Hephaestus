@@ -1,6 +1,7 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { type ReactElement, useId } from "react";
 import { Section } from "@/components/patterns/page/Section";
+import { useSectionOpen } from "@/components/patterns/page/section-folds";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -17,8 +18,8 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { integrationDetail } from "@/lib/provider/integration-details";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
+import { isScmProvider } from "@/lib/provider/provider-terms";
 
 import {
 	type WorkspaceSetupFacts,
@@ -38,14 +39,15 @@ export interface WorkspaceSetupSummaryProps {
 function rowLink(
 	id: WorkspaceSetupRowId,
 	workspaceSlug: string,
-	source: WorkspaceSetupFacts["source"],
+	sourceKind?: string,
 ): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
 		case "repositories": {
-			const detail =
-				source === undefined ? undefined : definitionFor(DETAIL_ROUTE, source, undefined);
-			const to = detail ?? "/w/$workspaceSlug/integrations";
+			const to =
+				(sourceKind === undefined
+					? undefined
+					: definitionFor(DETAIL_ROUTE, sourceKind, undefined)) ?? "/w/$workspaceSlug/integrations";
 			return <Link to={to} params={params} />;
 		}
 		case "practiceReviews": {
@@ -73,7 +75,7 @@ function rowLink(
 			return <Link to="/w/$workspaceSlug/admin/practices/review" params={params} />;
 		}
 		case "firstReview": {
-			return <Link to="/w/$workspaceSlug/admin/practices/reviews" params={params} />;
+			return <Link to="/w/$workspaceSlug/admin/practices/reviews/overview" params={params} />;
 		}
 	}
 }
@@ -81,8 +83,30 @@ function rowLink(
 /** Links each setup step to its settings. The server state determines which steps are complete. */
 export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
 	const id = "setup-summary";
+	const linked = useLocation({ select: ({ hash }) => hash === id });
+	const navigate = useNavigate();
+	const facts = state.status === "ready" ? workspaceSetupRows(state.facts) : [];
+	const sourceKind = state.status === "ready" ? state.facts.source?.kind : undefined;
+	const complete = facts.length > 0 && facts.every(({ status }) => status === "done");
+	const [open, onOpenChange] = useSectionOpen(
+		state.status === "ready" ? `setup-details:${workspaceSlug}` : undefined,
+		{ defaultOpen: !complete },
+	);
 	return (
-		<Section size="lg" title="Setup summary" id={id}>
+		<Section
+			size="lg"
+			title="Setup summary"
+			id={id}
+			fold={{
+				open: linked || open,
+				onOpenChange: (next) => {
+					onOpenChange(next);
+					if (linked && !next) {
+						void navigate({ hash: undefined, replace: true });
+					}
+				},
+			}}
+		>
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					error={state.error}
@@ -101,12 +125,12 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 						? Array.from({ length: SETUP_ROW_COUNT }, (_, index) => (
 								<SetupRowSkeleton key={index} />
 							))
-						: workspaceSetupRows(state.facts).map((setupRow) => (
+						: facts.map((setupRow) => (
 								<SetupRow
 									key={setupRow.id}
 									row={setupRow}
 									workspaceSlug={workspaceSlug}
-									source={state.facts.source}
+									sourceKind={sourceKind}
 								/>
 							))}
 				</ItemGroup>
@@ -120,11 +144,11 @@ const SETUP_ROW_COUNT = 6;
 function SetupRow({
 	row,
 	workspaceSlug,
-	source,
+	sourceKind,
 }: {
 	row: WorkspaceSetupRow;
 	workspaceSlug: string;
-	source?: WorkspaceSetupFacts["source"];
+	sourceKind?: string;
 }) {
 	const summaryId = useId();
 	const statusId = useId();
@@ -133,7 +157,7 @@ function SetupRow({
 			<ItemContent>
 				<ItemTitle>
 					<InlineLink
-						render={rowLink(row.id, workspaceSlug, source)}
+						render={rowLink(row.id, workspaceSlug, sourceKind)}
 						className="inline-flex min-h-6 items-center"
 						aria-describedby={`${summaryId} ${statusId}`}
 					>
@@ -141,11 +165,9 @@ function SetupRow({
 					</InlineLink>
 				</ItemTitle>
 				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
-				{row.id === "firstReview" &&
-					row.status === "to-do" &&
-					integrationDetail(source).repositorySettings === true && (
-						<RecentWorkNote workspaceSlug={workspaceSlug} />
-					)}
+				{row.id === "firstReview" && isScmProvider(sourceKind) && (
+					<RecentWorkNote workspaceSlug={workspaceSlug} />
+				)}
 			</ItemContent>
 			<ItemActions>
 				<StatusBadge id={statusId} def={WORKSPACE_SETUP_STATUS_DEFS[row.status]} />
@@ -171,8 +193,7 @@ function RecentWorkNote({ workspaceSlug }: { workspaceSlug: string }) {
 			>
 				Review recent work
 			</InlineLink>
-			. Members see results on their Practice profiles. Hephaestus withholds feedback on merged
-			work.
+			. Members see results on their Practices pages. Hephaestus withholds feedback on merged work.
 		</ItemDescription>
 	);
 }

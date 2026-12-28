@@ -81,7 +81,6 @@ export interface SettingsPageProps {
 	showSlackPreferencesSection?: boolean;
 	sessionsProps: SessionsSectionProps;
 	leaveWorkspaceProps: LeaveWorkspaceSectionProps;
-	workspaceIntroduction?: ReactNode;
 	operatorStatementProps: OperatorStatementSectionProps;
 	dangerZoneProps: DangerZoneSectionProps;
 	settingsError?: boolean;
@@ -105,7 +104,6 @@ export function SettingsPage({
 	showSlackPreferencesSection = true,
 	sessionsProps,
 	leaveWorkspaceProps,
-	workspaceIntroduction,
 	operatorStatementProps,
 	dangerZoneProps,
 	settingsError = false,
@@ -156,12 +154,7 @@ export function SettingsPage({
 			id: "workspaces",
 			label: "Workspaces",
 			icon: <Boxes aria-hidden />,
-			content: (
-				<>
-					<LeaveWorkspaceSection {...leaveWorkspaceProps} />
-					{workspaceIntroduction}
-				</>
-			),
+			content: <LeaveWorkspaceSection {...leaveWorkspaceProps} />,
 		},
 		{
 			id: "preferences",

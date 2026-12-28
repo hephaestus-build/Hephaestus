@@ -867,6 +867,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabIntegrations : integrations),
 		),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		// All projects: choosing only the listed ones saves at once, and widening asks first.
 		http.get("*/workspaces/:workspaceSlug/repositories/selection", () =>
 			HttpResponse.json({ repositorySelection: "ALL" }),

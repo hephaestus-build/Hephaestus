@@ -1,6 +1,3 @@
-import type { ReactNode } from "react";
-import { Rectangle } from "recharts";
-
 /**
  * Each bucket's count and the rest of the way to the top of the scale, stacked so every bucket
  * draws a full-height track — Recharts draws nothing, not even a background, for a zero.
@@ -22,12 +19,6 @@ export const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
 
 /** The widest a column gets: past it, the band's leftover is air, not ink. */
 export const MAX_BAR_SIZE = 24;
-
-/**
- * The faint full-height track behind every bucket's column, so an empty day reads as present and
- * zero, and the grid of days shows.
- */
-export const TRACK_FILL = "var(--color-muted)";
 
 interface BarTooltipProps {
 	/** Injected by Recharts. */
@@ -76,76 +67,8 @@ export function BarTooltip({
 	);
 }
 
-interface PeakLabelProps {
-	/** Injected by Recharts: the bar the label belongs to. */
-	viewBox?: { x?: number; y?: number; width?: number };
-	/** Injected by Recharts: the value, left out for every bar but the peak. */
-	value?: unknown;
-}
-
-/** The peak's value on its cap, in the text colour; every other bar is given no value to write. */
-export function PeakLabel({ viewBox, value }: PeakLabelProps): ReactNode {
-	if (typeof value !== "number" || viewBox === undefined) {
-		return null;
-	}
-	const { x = 0, y = 0, width = 0 } = viewBox;
-	return (
-		<text
-			x={x + width / 2}
-			y={y - 4}
-			textAnchor="middle"
-			className="fill-foreground text-xs font-medium tabular-nums"
-		>
-			{value}
-		</text>
-	);
-}
-
-/** The value a bar's label writes: its count on the peak bucket, nothing on any other. */
-export function peakValue(
-	rows: readonly { start: number; count: number }[],
-): (entry: { payload?: unknown }) => number | undefined {
-	const peak = peakIndex(rows.map((row) => row.count));
-	const at = peak === undefined ? undefined : rows[peak];
-	return (entry) => {
-		const payload: unknown = entry.payload;
-		const start: unknown =
-			typeof payload === "object" && payload !== null ? Reflect.get(payload, "start") : undefined;
-		return at !== undefined && start === at.start ? at.count : undefined;
-	};
-}
-
 /** The first bucket with the most, or none when nothing happened: where the peak label goes. */
 export function peakIndex(values: readonly number[]): number | undefined {
 	const peak = Math.max(0, ...values);
 	return peak === 0 ? undefined : values.indexOf(peak);
-}
-
-interface CountShapeProps {
-	/** Injected by Recharts: the bar's box and paint, and the row it draws. */
-	x?: number;
-	y?: number;
-	width?: number;
-	height?: number;
-	fill?: string;
-	payload?: unknown;
-}
-
-/**
- * A count's column in its track: its data end rounded where it is the top of the track, square
- * where the rest of the track sits on it, so the two read as one column without a notch between.
- */
-export function CountShape({ x, y, width, height, fill, payload }: CountShapeProps) {
-	const rest: unknown =
-		typeof payload === "object" && payload !== null ? Reflect.get(payload, "rest") : 0;
-	return (
-		<Rectangle
-			x={x}
-			y={y}
-			width={width}
-			height={height}
-			fill={fill}
-			radius={rest === 0 ? BAR_RADIUS : 0}
-		/>
-	);
 }

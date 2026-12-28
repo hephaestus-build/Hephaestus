@@ -73,6 +73,10 @@ export function getProviderSlug(provider: ProviderType): ProviderSlug {
 	return SLUGS[provider];
 }
 
+export function isScmProvider(provider: string | null | undefined): provider is ProviderType {
+	return provider === "GITHUB" || provider === "GITLAB";
+}
+
 /**
  * Narrows a workspace's provider (which may be a non-SCM identity provider such as SLACK) to an SCM
  * {@link ProviderType} for SCM-only UI (repo terminology, PR/MR state icons, provider palette).

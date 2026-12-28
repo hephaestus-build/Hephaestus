@@ -16,7 +16,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("On")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Review settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Reviews: Settings" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/review",
 		);
@@ -30,15 +30,15 @@ export const Default = meta.story({
 /** Activity has no switch, so it names where each kind of subject is hidden and where it is shown again. */
 export const WhereToShowPeopleAgain = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Members" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "People: Members" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/members",
 		);
-		await expect(canvas.getByRole("link", { name: "Team setup" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "People: Team setup" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/teams",
 		);
-		await expect(canvas.getByRole("link", { name: "Workspace activity" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Work: Workspace" })).toHaveAttribute(
 			"href",
 			"/w/ase/work?view=workspace",
 		);
@@ -59,11 +59,11 @@ export const PracticeReviewsOff = meta.story({
 export const StudioCourse = meta.story({
 	args: { workspaceSlug: studioCourse.slug, provider: "FIGMA" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Workspace activity" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Work: Workspace" })).toHaveAttribute(
 			"href",
 			`/w/${studioCourse.slug}/work?view=workspace`,
 		);
-		await expect(canvas.queryByRole("link", { name: "Team setup" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "People: Team setup" })).toBeNull();
 		await expect(canvas.queryByText(/repositories/iu)).toBeNull();
 	},
 });
@@ -71,11 +71,11 @@ export const StudioCourse = meta.story({
 export const ThesisSeminar = meta.story({
 	args: { workspaceSlug: seminarCourse.slug, provider: "OUTLINE" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Workspace activity" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Work: Workspace" })).toHaveAttribute(
 			"href",
 			`/w/${seminarCourse.slug}/work?view=workspace`,
 		);
-		await expect(canvas.queryByRole("link", { name: "Team setup" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "People: Team setup" })).toBeNull();
 		await expect(canvas.queryByText(/repositories/iu)).toBeNull();
 	},
 });

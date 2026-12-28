@@ -170,7 +170,19 @@ public class ReviewOverviewService {
                         ? null
                         : feedback(feedback, null, cellReviews(cells, "FEEDBACK"), withheldStates),
                 timeline,
-                byPractice);
+                byPractice,
+                withheldReviewBucket || withheldStatus ? Map.of() : workKinds(ws, range, content.teamsParameter()));
+    }
+
+    private Map<String, Integer> workKinds(long ws, TimeRange range, String readableTeams) {
+        var countsByKind = counts.workKinds(ws, range.from(), range.to(), readableTeams);
+        if (countsByKind.stream().anyMatch(row -> ReviewFloor.withholds(row.getCount()))) {
+            return Map.of();
+        }
+        return countsByKind.stream()
+                .collect(Collectors.toMap(
+                        ReviewOverviewRepository.WorkKindCount::getKind,
+                        ReviewOverviewRepository.WorkKindCount::getCount));
     }
 
     /**

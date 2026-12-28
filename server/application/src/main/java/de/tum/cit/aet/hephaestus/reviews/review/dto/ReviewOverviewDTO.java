@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.TimeBucketSize;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -29,9 +30,13 @@ public record ReviewOverviewDTO(
         ReviewOverviewFeedbackCountsDTO feedback,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewBucketDTO> buckets,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeCountsDTO> practices) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeCountsDTO> practices,
+
+        @Schema(description = "Review requests by kind of work. Empty if any part is withheld.")
+        Map<String, Integer> workKinds) {
     public ReviewOverviewDTO {
         buckets = List.copyOf(buckets);
         practices = List.copyOf(practices);
+        workKinds = Map.copyOf(workKinds);
     }
 }

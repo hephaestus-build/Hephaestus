@@ -79,9 +79,7 @@ export function WorkspaceIntegrationOverviewCard({
 	const { personalSetup } = integrationDetail(entry.kind);
 
 	return (
-		// `h-full` so a grid of these stretches to one row height and the footer controls line up
-		// across the row instead of tracking each card's own content height.
-		<Card className="h-full">
+		<Card>
 			<CardHeader>
 				<CardTitle
 					className="flex items-center gap-2"

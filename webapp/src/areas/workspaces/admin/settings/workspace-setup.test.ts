@@ -10,7 +10,6 @@ import {
 } from "./workspace-setup";
 
 const ready: WorkspaceSetupFacts = {
-	source: "GITHUB",
 	repositories: { status: "synced", repositories: 1 },
 	practiceReviews: { status: "on", automatic: true, onRequest: false },
 	practices: { status: "known", chosen: 3 },

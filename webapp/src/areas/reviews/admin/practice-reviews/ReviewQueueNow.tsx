@@ -1,9 +1,8 @@
 import { ClockIcon, ListOrderedIcon, LoaderIcon, PauseIcon, TriangleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewQueue, ReviewQueueItem, ServerActivityQueue } from "@/api/types.gen";
-import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -23,6 +22,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { asDate, durationText } from "@/lib/dates";
+import { itemKindIcon, itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
 import { FEWER_THAN_SMALLEST } from "@/lib/small-counts";
 
@@ -48,7 +48,10 @@ export type ReviewQueueState = PanelState<{ queue: ReviewQueue }>;
 export interface ReviewQueueNowProps {
 	workspaceSlug: string;
 	state: ReviewQueueState;
+	openReview?: (reviewId: string) => ReactElement;
 }
+
+const reviewDrawer = (reviewId: string) => <DetailStackLink entry={reviewLevel(reviewId)} single />;
 
 interface ServerReviewQueueNowProps {
 	state: PanelState<{ queue: ServerActivityQueue; asOf: Date }>;
@@ -111,7 +114,13 @@ function QueueNow(props: ReviewQueueNowProps | ServerReviewQueueNowProps) {
 			</div>
 		);
 	} else if ("workspaceSlug" in props && props.state.status === "ready") {
-		body = <WorkspaceQueueFigures workspaceSlug={props.workspaceSlug} queue={props.state.queue} />;
+		body = (
+			<WorkspaceQueueFigures
+				workspaceSlug={props.workspaceSlug}
+				queue={props.state.queue}
+				openReview={props.openReview ?? reviewDrawer}
+			/>
+		);
 	} else if ("asOf" in state) {
 		const since = asDate(state.queue.oldestWaitingSince);
 		const oldest = since && Math.max(0, (state.asOf.getTime() - since.getTime()) / 1000);
@@ -181,13 +190,16 @@ const SERVER_QUEUE_INFO: readonly InfoLine[] = [
 function WorkspaceQueueFigures({
 	workspaceSlug,
 	queue,
+	openReview,
 }: {
 	workspaceSlug: string;
 	queue: ReviewQueue;
+	openReview: typeof reviewDrawer;
 }) {
 	const total = queueTotal(queue);
 	const rows = queue.head.slice(0, QUEUE_ROWS);
 	const oldest = oldestWaitSeconds(queue);
+	const longest = longestWaiting(queue);
 	return (
 		<>
 			<QueueFigures
@@ -195,9 +207,9 @@ function WorkspaceQueueFigures({
 				workspaceSlug={workspaceSlug}
 				oldest={oldest}
 				longWait={waitsLong(queue)}
-				longest={longestWaiting(queue)}
+				oldestLink={longest && openReview(longest.reviewId)}
 			/>
-			{rows.length > 0 && <QueueTable queue={queue} rows={rows} />}
+			{rows.length > 0 && <QueueTable queue={queue} rows={rows} openReview={openReview} />}
 			{total > rows.length && (
 				<p className="text-sm">
 					<InlineLink
@@ -222,13 +234,13 @@ function QueueFigures({
 	workspaceSlug,
 	oldest,
 	longWait,
-	longest,
+	oldestLink,
 }: {
 	queue: ServerActivityQueue;
 	workspaceSlug?: string;
 	oldest: number | undefined;
 	longWait: boolean;
-	longest?: ReviewQueueItem;
+	oldestLink?: ReactElement;
 }) {
 	const withheld = FEWER_THAN_SMALLEST;
 	const figures: CardFigure[] = [
@@ -268,10 +280,10 @@ function QueueFigures({
 			// It counts no rows but times one review: the whole figure opens that review, so it reads
 			// as the other figures that open something. Not among the head, it opens nothing.
 			link:
-				longest === undefined
+				oldestLink === undefined
 					? undefined
 					: {
-							render: <DetailStackLink entry={reviewLevel(longest.reviewId)} single />,
+							render: oldestLink,
 							// The name says the figure too: the link's own name hides the hold's words.
 							label: `${durationText(oldest)} oldest wait${longWait ? ", needs a look" : ""}: open that review`,
 						},
@@ -358,7 +370,15 @@ const QUEUE_CELL = "px-0 py-0.5";
  * the work takes what room is left and truncates first, so the time is never cut off. A held
  * review's time runs from its request, since its hold points at the next check of the cap.
  */
-function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly ReviewQueueItem[] }) {
+function QueueTable({
+	queue,
+	rows,
+	openReview,
+}: {
+	queue: ReviewQueue;
+	rows: readonly ReviewQueueItem[];
+	openReview: typeof reviewDrawer;
+}) {
 	return (
 		<Table aria-label="First in the queue">
 			<TableHeader>
@@ -376,14 +396,22 @@ function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly Review
 			</TableHeader>
 			<TableBody>
 				{rows.map((item) => (
-					<QueueRow key={item.jobId} queue={queue} item={item} />
+					<QueueRow key={item.jobId} queue={queue} item={item} openReview={openReview} />
 				))}
 			</TableBody>
 		</Table>
 	);
 }
 
-function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }) {
+function QueueRow({
+	queue,
+	item,
+	openReview,
+}: {
+	queue: ReviewQueue;
+	item: ReviewQueueItem;
+	openReview: typeof reviewDrawer;
+}) {
 	const state = queueItemState(item);
 	// A review between attempts waits like any other, but it moved on: saying only "Waiting" reads as stuck.
 	const def =
@@ -391,20 +419,30 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 			? { ...REVIEW_CONTINUING_DEF, short: REVIEW_CONTINUING_DEF.label }
 			: QUEUE_ITEM_DEFS[state];
 	const progress = reviewProgressWords(item.progress);
-	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
+	const Icon = itemKindIcon(item.item.kind);
+	const name = itemName(item.item);
+	const title = item.item.title ?? item.item.label;
 	const StateIcon = def.icon;
 	return (
 		<TableRow variant="static" divider="none">
-			{/* `max-w-0` lets the cell shrink below its words, so the work truncates, not the row. */}
+			{/* The work wraps within its column so the state and time stay visible. */}
 			<TableCell className={cn(QUEUE_CELL, "max-w-0 pr-4")}>
 				<InlineLink
 					tone="action"
-					className="max-w-full"
-					title={item.item.title ?? undefined}
-					render={<DetailStackLink entry={reviewLevel(item.reviewId)} single />}
+					className="max-w-full items-start text-start"
+					title={title}
+					render={openReview(item.reviewId)}
 				>
-					<Icon className="size-3.5 shrink-0" />
-					<span className="truncate">{item.item.label}</span>
+					<Icon className="size-3.5 shrink-0" aria-hidden />
+					<span className="min-w-0 wrap-anywhere whitespace-normal">
+						<span>{name}</span>
+						{name !== title && (
+							<>
+								<span className="hidden sm:inline"> · </span>
+								<span className="block sm:inline">{title}</span>
+							</>
+						)}
+					</span>
 				</InlineLink>
 			</TableCell>
 			<TableCell className={cn(QUEUE_CELL, "pr-4", OVERVIEW_TYPE.label)}>

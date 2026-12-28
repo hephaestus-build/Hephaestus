@@ -2,13 +2,14 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { seminarCourse, studioCourse } from "#screenshot-story";
 
+import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { withStandardPage } from "@/stories/decorators";
 
 import type { WorkspaceSetupFacts } from "./workspace-setup";
 import { WorkspaceSetupSummary } from "./WorkspaceSetupSummary";
 
 const ready: WorkspaceSetupFacts = {
-	source: "GITHUB",
+	source: { kind: "GITHUB", name: "GitHub" },
 	repositories: { status: "synced", repositories: 12 },
 	practiceReviews: { status: "on", automatic: true, onRequest: true },
 	practices: { status: "known", chosen: 9 },
@@ -27,7 +28,7 @@ const ready: WorkspaceSetupFacts = {
 };
 
 const fresh: WorkspaceSetupFacts = {
-	source: "GITHUB",
+	source: { kind: "GITHUB", name: "GitHub" },
 	repositories: { status: "not-connected" },
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
@@ -57,28 +58,36 @@ function rowOf(link: HTMLElement): HTMLElement {
 const meta = preview.meta({
 	component: WorkspaceSetupSummary,
 	decorators: [withStandardPage],
+	beforeEach: () => {
+		forgetSectionFold("setup-details:ase");
+		forgetSectionFold("setup-details:ase-complete");
+	},
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	args: { workspaceSlug: "ase", state: { status: "ready", facts: ready } },
 });
 
 /** Everything a member needs is in place. Each row links to the page that changes it. */
 export const Default = meta.story({
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Setup summary" })).toBeVisible();
+	args: { workspaceSlug: "ase-complete" },
+	play: async ({ canvas, userEvent }) => {
+		const setup = canvas.getByRole("button", { name: "Setup summary" });
+		await expect(setup).toHaveAttribute("aria-expanded", "false");
+		await userEvent.click(setup);
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
 		await expect(canvas.getByRole("link", { name: "Repositories" })).toHaveAttribute(
 			"href",
-			"/w/ase/integrations/github",
+			"/w/ase-complete/integrations/github",
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
-			"/w/ase/models?purpose=PRACTICE_REVIEW",
+			"/w/ase-complete/models?purpose=PRACTICE_REVIEW",
 		);
 		await expect(canvas.getByRole("link", { name: "Practice reviews" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/practices/review?section=automated-review",
+			"/w/ase-complete/admin/practices/review?section=automated-review",
 		);
 		await expect(canvas.getByText("12 repositories synced.")).toBeVisible();
+		await userEvent.click(setup);
 	},
 });
 
@@ -89,13 +98,17 @@ export const StudioCourse = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				source: "FIGMA",
+				source: { kind: "FIGMA", name: "FigJam plugin" },
 				repositories: { status: "paired", reviewed: true },
 				practices: { status: "known", chosen: studioCourse.practices.length },
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		const section = canvas.getByRole("button", { name: "Setup summary" });
+		if (section.getAttribute("aria-expanded") === "false") {
+			await userEvent.click(section);
+		}
 		const boards = canvas.getByRole("link", { name: "Boards" });
 		await expect(boards).toHaveAttribute("href", `/w/${studioCourse.slug}/integrations`);
 		await expect(rowOf(boards)).toHaveTextContent("Done");
@@ -110,7 +123,7 @@ export const ThesisSeminar = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				source: "OUTLINE",
+				source: { kind: "OUTLINE", name: "Outline" },
 				repositories: {
 					status: "synced",
 					repositories: new Set(seminarCourse.work.map(({ item }) => item.container)).size,
@@ -119,7 +132,11 @@ export const ThesisSeminar = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		const section = canvas.getByRole("button", { name: "Setup summary" });
+		if (section.getAttribute("aria-expanded") === "false") {
+			await userEvent.click(section);
+		}
 		const collections = canvas.getByRole("link", { name: "Collections" });
 		await expect(collections).toHaveAttribute(
 			"href",
@@ -132,7 +149,7 @@ export const ThesisSeminar = meta.story({
 
 /** A workspace just created: nothing is set up, and the first review waits for an admin. */
 export const FreshWorkspace = meta.story({
-	args: { state: { status: "ready", facts: fresh } },
+	args: { workspaceSlug: "ase-new", state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
 			"To do",
@@ -144,7 +161,7 @@ export const FreshWorkspace = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review recent work" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/practices/review?section=past-work",
+			"/w/ase-new/admin/practices/review?section=past-work",
 		);
 		await expect(canvas.getByText(/Only an admin can start/u)).toBeVisible();
 	},
@@ -254,7 +271,8 @@ export const MixedFeedbackModes = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
 		await expect(
 			canvas.getByText(
 				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Hephaestus posts copies on the work.",
@@ -313,7 +331,8 @@ export const FeedbackOff = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -341,7 +360,8 @@ export const FeedbackAutomatic = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -373,7 +393,8 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup summary" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);

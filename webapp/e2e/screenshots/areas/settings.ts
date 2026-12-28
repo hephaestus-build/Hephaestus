@@ -6,7 +6,6 @@ import {
 	harbourCourse,
 	minutesAgo,
 	orbitCourse,
-	orbitWorkspace,
 	seminarCourse,
 	story,
 } from "#screenshot-story";
@@ -50,6 +49,7 @@ import type {
 	WorkspaceLlmUsageReport,
 	WorkspaceMembership,
 	WorkspaceNotice,
+	WorkspaceOnboardingLink,
 	WorkspaceOnboardingSettings,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
@@ -66,6 +66,25 @@ const harbourAddress = `*/workspaces/${harbourSlug}`;
 const seminarAddress = `*/workspaces/${seminarCourse.slug}`;
 const githubSyncedAt = minutesAgo(4).toISOString();
 const outlineSyncedAt = minutesAgo(38).toISOString();
+const outlineAccount = {
+	providerType: "OUTLINE",
+	registrationId: "outline",
+	displayName: "Outline",
+	baseUrl: "https://outline.example",
+} satisfies IdentityProviderView;
+
+function outlineOnboardingLink(connectionId: number, teamName: string): WorkspaceOnboardingLink {
+	return {
+		providerType: outlineAccount.providerType,
+		registrationId: outlineAccount.registrationId,
+		displayName: outlineAccount.displayName,
+		teamName,
+		connectionId,
+		available: true,
+		linked: false,
+		required: false,
+	};
+}
 
 const integrations: Wire<IntegrationCatalogEntry>[] = [
 	{
@@ -97,6 +116,15 @@ const integrations: Wire<IntegrationCatalogEntry>[] = [
 		nextAction: "SYNC",
 	},
 ];
+if (orbitCourse.work.some(({ item }) => item.provider === "FIGMA")) {
+	integrations.push({
+		kind: "FIGMA",
+		displayName: "Figma",
+		credentialsStored: false,
+		managedAtProvider: false,
+		nextAction: "NONE",
+	});
+}
 
 const githubConnection: Wire<ConnectionDetail> = {
 	id: 1,
@@ -142,11 +170,13 @@ const harbourWorkspace = workspaceListItem(harbourSlug, {
 });
 
 const seminarWorkspace = workspaceListItem(seminarCourse.slug, {
-	id: 4,
+	id: 2,
+	accountLogin: "thesis-seminar",
 	displayName: seminarCourse.name,
 	providerType: undefined,
 	createdAt: new Date(daysAgo(60)),
 	practicesEnabled: true,
+	workspaceAddress: `https://hephaestus.example/w/${seminarCourse.slug}`,
 });
 
 function outlineCollection(
@@ -430,6 +460,7 @@ const accountSettings = [
 				displayName: "GitHub",
 				baseUrl: "https://github.com",
 			},
+			outlineAccount,
 		] satisfies IdentityProviderView[]),
 	),
 	http.get("*/operator", () =>
@@ -690,6 +721,7 @@ function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyTy
 		),
 		http.get(`${seminarAddress}/connections/21/sync/resources`, () => reply(seminarResources)),
 		http.get(`${seminarAddress}/connections/21/sync/jobs`, () => reply(emptyJobs)),
+		http.get(`${seminarAddress}/connections/21/provider-resource-cleanup`, () => reply(emptyJobs)),
 		http.get(`${seminarAddress}/outline/collections`, () => reply(seminarCollections)),
 		http.get(`${seminarAddress}/outline/collections/candidates`, () => reply([])),
 		http.get(`${seminarAddress}/connections/outline/api-key`, () =>
@@ -723,7 +755,9 @@ function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyTy
 				revision: 1,
 			} satisfies WorkspaceOnboardingSettings),
 		),
-		http.get(`${seminarAddress}/onboarding/settings/links`, () => reply([])),
+		http.get(`${seminarAddress}/onboarding/settings/links`, () =>
+			reply([outlineOnboardingLink(seminarConnection.id, seminarCourse.name)]),
+		),
 		http.get(`${seminarAddress}/activity/hidden-contributors`, () => reply([])),
 		http.get(`${seminarAddress}/public-activity`, () =>
 			reply({
@@ -794,9 +828,6 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		canAdminister ? HttpResponse.json(value) : HttpResponse.json(null, { status: 403 });
 	return [
 		...accountSettings,
-		http.get("*/workspaces", () =>
-			HttpResponse.json([orbitWorkspace, harbourWorkspace, seminarWorkspace]),
-		),
 		...seminarHandlers(reply),
 		http.get(harbourAddress, () =>
 			reply({
@@ -840,7 +871,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			reply({ ...emptyJobs, content: recentJobs, totalElements: recentJobs.length, totalPages: 1 }),
 		),
 		http.get(`${ws}/connections/:id/sync/jobs`, () => reply(emptyJobs)),
-		http.get(`${ws}/connections/2/provider-resource-cleanup`, () => reply(emptyJobs)),
+		http.get(`${ws}/connections/:id/provider-resource-cleanup`, () => reply(emptyJobs)),
 		http.get(`${ws}/notices`, () => reply(notices)),
 		http.get(`${ws}/failed-events`, ({ request }) => {
 			const provider = new URL(request.url).searchParams.get("provider");
@@ -891,7 +922,20 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				revision: 1,
 			} satisfies WorkspaceOnboardingSettings),
 		),
-		http.get(`${ws}/onboarding/settings/links`, () => reply([])),
+		http.get(`${ws}/onboarding/settings/links`, () =>
+			reply([
+				{
+					connectionId: 2,
+					displayName: "Slack",
+					providerType: "SLACK",
+					teamName: orbitCourse.name,
+					available: false,
+					linked: false,
+					required: false,
+				} satisfies WorkspaceOnboardingLink,
+				outlineOnboardingLink(3, orbitCourse.name),
+			]),
+		),
 		http.get(`${ws}/passkey-policy`, () =>
 			reply({
 				required: false,

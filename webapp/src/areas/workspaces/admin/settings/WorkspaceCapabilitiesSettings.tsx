@@ -11,6 +11,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Section } from "@/components/patterns/page/Section";
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { integrationDetail } from "@/lib/provider/integration-details";
 
 import { InlineLink } from "@/components/ui/inline-link";
@@ -36,7 +37,7 @@ const CAPABILITY_STATUS = {
 		label: "Always on",
 		icon: Activity,
 		badgeVariant: "secondary",
-		description: "Members can see their own activity and Workspace activity.",
+		description: "Members can see their own work and work across the workspace.",
 	},
 	ENABLED: {
 		label: "On",
@@ -74,7 +75,7 @@ export function WorkspaceCapabilitiesSettings({
 				/>
 			}
 		>
-			Workspace activity
+			{PAGE_LABELS["workspace-activity"]}
 		</InlineLink>
 	);
 	return (
@@ -94,14 +95,14 @@ export function WorkspaceCapabilitiesSettings({
 									tone="prose"
 									render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
 								>
-									Members
+									{PAGE_LABELS.members}
 								</InlineLink>
 								, and teams or {service.resource.many} in{" "}
 								<InlineLink
 									tone="prose"
 									render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
 								>
-									Team setup
+									{PAGE_LABELS["team-setup"]}
 								</InlineLink>
 								.
 							</div>
@@ -137,7 +138,7 @@ export function WorkspaceCapabilitiesSettings({
 								<Link to="/w/$workspaceSlug/admin/practices/review" params={{ workspaceSlug }} />
 							}
 						>
-							Review settings
+							{PAGE_LABELS["review-settings"]}
 						</CapabilityLink>
 					}
 				/>

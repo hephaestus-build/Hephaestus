@@ -232,7 +232,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						<EmptyState
 							icon={<Link2Icon />}
 							title="No integrations to require"
-							description="Connect Slack or Outline under Integrations. If an integration is active but still unavailable here, ask your instance admin to allow connecting accounts for it."
+							description="An instance admin must enable account linking before you can require a Slack or Outline account. The workspace also needs an active connection."
 							action={
 								<Link
 									to="/w/$workspaceSlug/integrations"
