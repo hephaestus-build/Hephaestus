@@ -22,6 +22,7 @@ import type {
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
+	WorkspaceSetup,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 

@@ -2,7 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType, type PathParams } from "msw";
-import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
 	getWorkspaceQueryKey,

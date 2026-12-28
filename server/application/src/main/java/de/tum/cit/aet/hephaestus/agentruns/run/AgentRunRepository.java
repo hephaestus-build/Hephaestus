@@ -148,11 +148,11 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation,
           a.stop_reason AS outcome, a.state, COUNT(*) AS amount,
           COUNT(*) FILTER (WHERE a.lease_epoch>1) AS retried,
-          SUM(EXTRACT(EPOCH FROM a.started_at-a.created_at)) AS waiting,
-          SUM(EXTRACT(EPOCH FROM a.ended_at-a.started_at)) AS elapsed,
-          SUM(EXTRACT(EPOCH FROM a.ended_at-a.created_at)) FILTER (WHERE a.stop_reason='COMPLETED') AS "completionSeconds"
+          SUM(EXTRACT(EPOCH FROM a.started_at-a.created_at)) FILTER (WHERE q.audience IS DISTINCT FROM 'BOARD') AS waiting,
+          SUM(EXTRACT(EPOCH FROM a.ended_at-a.started_at)) FILTER (WHERE q.audience IS DISTINCT FROM 'BOARD') AS elapsed,
+          SUM(EXTRACT(EPOCH FROM a.ended_at-a.created_at)) FILTER (WHERE a.stop_reason='COMPLETED' AND q.audience IS DISTINCT FROM 'BOARD') AS "completionSeconds"
         FROM agent_run a
-        LEFT JOIN review_job j ON j.workspace_id=a.workspace_id AND j.run_id=a.id
+        LEFT JOIN review_job j ON j.workspace_id=a.workspace_id AND (j.run_id=a.id OR j.handed_off_run_id=a.id)
         LEFT JOIN review q ON q.workspace_id=a.workspace_id AND q.id=coalesce(j.review_id,
             CASE WHEN a.kind='REVIEW' THEN (SELECT e.review_id FROM llm_usage_event e
                 WHERE e.workspace_id=a.workspace_id AND e.run_id=a.id AND e.review_id IS NOT NULL LIMIT 1) END)

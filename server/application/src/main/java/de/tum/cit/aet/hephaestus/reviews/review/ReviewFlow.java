@@ -91,7 +91,12 @@ record ReviewFlow(
     }
 
     ReviewFlowDTO describe(
-            Instant now, @Nullable Instant oldest, long waiting, long held, Map<UUID, ReviewQueueItemDTO> items) {
+            Instant now,
+            @Nullable Instant oldest,
+            long waiting,
+            long running,
+            long held,
+            Map<UUID, ReviewQueueItemDTO> items) {
         var active = preview.stream()
                 .filter(r -> items.containsKey(r.getJob()))
                 .map(r -> new ReviewFlowDTO.Active(
@@ -120,7 +125,7 @@ record ReviewFlow(
             verdict = Verdict.RECOVERING;
             if (clean && finished >= 10 && last.open() > 0 && last.open() <= net * 6)
                 estimate = Math.round(last.open() * 7200.0 / net);
-        } else if (waiting == 0 && last.open() == 0 && preview.isEmpty()) verdict = Verdict.IDLE;
+        } else if (waiting == 0 && running == 0 && last.open() == 0 && preview.isEmpty()) verdict = Verdict.IDLE;
         else if (finished > 0 && clean && net >= 0) verdict = Verdict.KEEPING_UP;
         else verdict = Verdict.ACTIVE;
         return new ReviewFlowDTO(verdict, pace, stages, holds, active, timeouts, growing, estimate);

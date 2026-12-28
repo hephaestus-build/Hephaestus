@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO.Operation;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
@@ -68,13 +68,7 @@ public class ReviewQueueService {
         var now = snapshot.asOf();
         var next = profile ? runtime.nextJobs(workspaceId, now, readable, 3) : List.<ReviewQueueJob>of();
         if (profile) owners.ofWorkspaceJob(workspaceId);
-        var flow = profile
-                ? ReviewFlow.read(
-                        reviews,
-                        workspaceId,
-                        readable.toArray(UUID[]::new),
-                        now)
-                : null;
+        var flow = profile ? ReviewFlow.read(reviews, workspaceId, readable.toArray(UUID[]::new), now) : null;
         var jobs = Stream.concat(
                         Stream.concat(snapshot.head().stream(), next.stream()),
                         flow == null ? Stream.empty() : flow.jobs().stream())
@@ -93,7 +87,8 @@ public class ReviewQueueService {
                                 (first, second) -> first)));
         var page = reviews.findByWorkspaceIdAndIdIn(
                 workspaceId, jobs.stream().map(job -> job.reviewId()).collect(Collectors.toSet()));
-        var shown = page.stream().filter(BoardAudience::shown).map(Review::getId).collect(Collectors.toSet());
+        var shown =
+                page.stream().filter(BoardAudience::shown).map(Review::getId).collect(Collectors.toSet());
         var trials = page.stream()
                 .filter(review -> review.getKind() == ReviewKind.TRIAL)
                 .map(review -> review.getId())
@@ -134,8 +129,8 @@ public class ReviewQueueService {
                             job.since(),
                             progress.get(job.reviewId()),
                             trials.contains(job.reviewId())
-                                            ? Operation.CALIBRATION
-                                            : job.composing() ? Operation.MENTORING : Operation.REVIEW,
+                                    ? Operation.CALIBRATION
+                                    : job.composing() ? Operation.MENTORING : Operation.REVIEW,
                             people.get(job.reviewId()),
                             job.delayReason(),
                             details == null ? null : details.getAttempt(),
@@ -149,6 +144,7 @@ public class ReviewQueueService {
                 .toList();
         Instant oldest = snapshot.oldestWaitingSince();
         ReviewQueueDTO.Profile details = null;
+        long running = count(workspaceId, readerAccountId, ReviewQueueState.RUNNING);
         long waiting = count(workspaceId, readerAccountId, ReviewQueueState.WAITING);
         long held = count(workspaceId, readerAccountId, ReviewQueueState.HELD);
         if (flow != null) {
@@ -176,11 +172,11 @@ public class ReviewQueueService {
                             .map(job -> rows.get(job.jobId()))
                             .filter(Objects::nonNull)
                             .toList(),
-                    flow.describe(now, oldest, waiting, held, rows));
+                    flow.describe(now, oldest, waiting, running, held, rows));
         }
         return new ReviewQueueDTO(
                 snapshot.asOf(),
-                count(workspaceId, readerAccountId, ReviewQueueState.RUNNING),
+                running,
                 waiting,
                 oldest,
                 held,

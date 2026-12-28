@@ -342,13 +342,17 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     void shouldCountAHiddenReviewsWaitButGiveItNoPlaceInTheQueue() {
         var queued = data.queuedReviewOfOnePerson(board(), developer);
         new BoardReviewRows(jdbc).asBoardReview(queued.getId());
-        var twin = data.queuedReviewOfOnePerson(scm, developer);
+        var twin = data.queuedReviewOfOnePerson(data.onOtherWork(scm, new ItemKind("chat.thread"), 10L), developer);
         waitSince(queued.getId(), HIDDEN_AT);
         waitSince(twin.getId(), LATER_AT);
 
         var outside = body("/practices/reviews/queue");
-        assertThat(headReviews(outside)).doesNotContain(queued.getId());
-        assertThat(body("/practices/reviews?queueState=WAITING").get("totalElements").asLong()).isEqualTo(2);
+        assertThat(headReviews(outside)).contains(twin.getId()).doesNotContain(queued.getId());
+        assertThat(time(byReview(outside.get("head"), twin.getId()), "since")).isEqualTo(LATER_AT);
+        assertThat(body("/practices/reviews?queueState=WAITING")
+                        .get("totalElements")
+                        .asLong())
+                .isEqualTo(2);
         assertThat(time(outside, "oldestWaitingSince")).isEqualTo(LATER_AT);
         assertThat(outside.get("waiting").asLong()).isEqualTo(2);
     }

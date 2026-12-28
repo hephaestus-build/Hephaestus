@@ -78,12 +78,12 @@ describe("workspace setup summary", () => {
 		},
 	);
 
-	it("marks a fact incomplete where only some members or some work miss out", () => {
+	it("completes setup when reviews start on request", () => {
 		const partial: WorkspaceSetupFacts = {
 			...ready,
 			practiceReviews: { status: "on", automatic: false, onRequest: true },
 		};
-		expect(statusOf(partial)).toMatchObject({ practiceReviews: "incomplete" });
+		expect(statusOf(partial)).toMatchObject({ practiceReviews: "done" });
 	});
 
 	it("never reads an unknown fact as set up", () => {

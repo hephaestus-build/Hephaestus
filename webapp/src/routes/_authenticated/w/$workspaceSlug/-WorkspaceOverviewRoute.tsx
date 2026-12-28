@@ -49,7 +49,7 @@ import { useNow } from "@/hooks/use-now";
 import { utcDayWindow } from "@/lib/date-range-search";
 import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { panelState } from "@/lib/panel-state";
+import { combinePanelStates, panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { isScmProvider } from "@/lib/provider/provider-terms";
 import { useSearchState } from "@/lib/search-params";
@@ -199,7 +199,9 @@ function OverviewDetails(
 	const feedbackSupported =
 		practiceStatus.status === "ready" &&
 		(practiceStatus.active.length === 0 ||
-			practiceStatus.active.some(({ kind }) => supportsPracticeFeedback(kind)));
+			practiceStatus.active.some(({ kind }) => supportsPracticeFeedback(kind)) ||
+			(overview.status === "ready" &&
+				overview.overview.buckets.some((day) => (day.feedback ?? 0) > 0)));
 	const deliveredQuery = { ...utcDayWindow(scope), state: ["DELIVERED"] };
 	const hasDeliveries =
 		feedbackSupported &&
@@ -239,10 +241,10 @@ function OverviewDetails(
 		["mentoring", mentoring],
 		["Calibration", comparisons],
 		["the integration catalog", integrationStatus],
-		["connection sync status", syncStates.find(({ status }) => status === "error")],
+		["connection sync status", combinePanelStates(syncStates)],
 		["setup details", setup],
 	] as const;
-	const unchecked = checks.flatMap(([label, check]) => (check?.status === "error" ? [label] : []));
+	const unchecked = checks.flatMap(([label, check]) => (check.status === "error" ? [label] : []));
 	if (
 		integrationStatus.status === "ready" &&
 		integrationStatus.connections.some(
@@ -260,8 +262,11 @@ function OverviewDetails(
 				{...props}
 				onRetry={() => {
 					onRetry();
+					if (setup.status === "ready") {
+						setup.onRetry?.();
+					}
 					for (const [, check] of checks) {
-						if (check?.status === "error") {
+						if (check.status === "error") {
 							check.onRetry();
 						}
 					}
@@ -272,7 +277,7 @@ function OverviewDetails(
 					integrationStatus.connections.some(connectionNeedsAttention)
 				}
 				checkingDetails={
-					checks.some(([, check]) => check?.status === "loading") ||
+					checks.some(([, check]) => check.status === "loading") ||
 					syncStates.some(({ status }) => status === "loading")
 				}
 				feedbackSupported={feedbackSupported}

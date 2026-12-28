@@ -159,7 +159,7 @@ function practiceReviewsRow(fact: PracticeReviewsFact): WorkspaceSetupRow {
 		);
 	}
 	return fact.onRequest
-		? row("practiceReviews", title, "incomplete", "Reviews start only on request.")
+		? row("practiceReviews", title, "done", "Reviews start only on request.")
 		: row(
 				"practiceReviews",
 				title,

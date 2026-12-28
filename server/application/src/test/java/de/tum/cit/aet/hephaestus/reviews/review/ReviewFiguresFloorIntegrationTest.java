@@ -88,7 +88,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                 .forEach(i ->
                         reviewWithFeedback(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
         var privateResult = review(scenario, ResultOutcome.MET, DAY.plusSeconds(3700));
-        new TeamReviewRows(jdbc)
+        new BoardReviewRows(jdbc)
                 .feedback(privateResult.getReviewId(), privateResult, "CONVERSATION", "DELIVERED", null, true);
 
         var overview = body("/overview" + ONE_DAY);

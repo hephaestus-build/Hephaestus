@@ -425,6 +425,9 @@ import type {
 	GetAccountAiChoiceData,
 	GetAccountAiChoiceErrors,
 	GetAccountAiChoiceResponses,
+	GetActivePracticeComparisonsData,
+	GetActivePracticeComparisonsErrors,
+	GetActivePracticeComparisonsResponses,
 	GetActivityFacetsData,
 	GetActivityFacetsErrors,
 	GetActivityFacetsResponses,
@@ -539,6 +542,9 @@ import type {
 	GetMemberOnboardingSettingsData,
 	GetMemberOnboardingSettingsErrors,
 	GetMemberOnboardingSettingsResponses,
+	GetMentoringActivityData,
+	GetMentoringActivityErrors,
+	GetMentoringActivityResponses,
 	GetMentoringPlanData,
 	GetMentoringPlanErrors,
 	GetMentoringPlanResponses,
@@ -608,6 +614,9 @@ import type {
 	GetPasskeyVerificationOptionsData,
 	GetPasskeyVerificationOptionsErrors,
 	GetPasskeyVerificationOptionsResponses,
+	GetPeriodUsageData,
+	GetPeriodUsageErrors,
+	GetPeriodUsageResponses,
 	GetPersonalAiReadinessData,
 	GetPersonalAiReadinessErrors,
 	GetPersonalAiReadinessResponses,
@@ -760,6 +769,12 @@ import type {
 	GetWorkOptionsResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
+	GetWorkspaceOverviewAttentionData,
+	GetWorkspaceOverviewAttentionErrors,
+	GetWorkspaceOverviewAttentionResponses,
+	GetWorkspaceOverviewData,
+	GetWorkspaceOverviewErrors,
+	GetWorkspaceOverviewResponses,
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
@@ -8271,6 +8286,24 @@ export const getLlmUsageReport = <ThrowOnError extends boolean = false>(
 	);
 
 /**
+ * Read confirmed workspace AI spend by model and payer for whole UTC days
+ */
+export const getPeriodUsage = <ThrowOnError extends boolean = false>(
+	options: Options<GetPeriodUsageData, ThrowOnError>,
+): RequestResult<GetPeriodUsageResponses, GetPeriodUsageErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetPeriodUsageResponses, GetPeriodUsageErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/llm/usage/period",
+		...options,
+	});
+
+/**
  * List the MCP clients connected to the workspace
  */
 export const listMcpClientGrants = <ThrowOnError extends boolean = false>(
@@ -9014,6 +9047,76 @@ export const updateOutlineCollectionState = <ThrowOnError extends boolean = fals
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Read the workspace overview
+ */
+export const getWorkspaceOverview = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceOverviewData, ThrowOnError>,
+): RequestResult<GetWorkspaceOverviewResponses, GetWorkspaceOverviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspaceOverviewResponses,
+		GetWorkspaceOverviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview",
+		...options,
+	});
+
+/**
+ * Check if a workspace needs an admin
+ */
+export const getWorkspaceOverviewAttention = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceOverviewAttentionData, ThrowOnError>,
+): RequestResult<
+	GetWorkspaceOverviewAttentionResponses,
+	GetWorkspaceOverviewAttentionErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetWorkspaceOverviewAttentionResponses,
+		GetWorkspaceOverviewAttentionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview/attention",
+		...options,
+	});
+
+/**
+ * Read workspace runs, mentoring activity and practice tests for the period
+ */
+export const getMentoringActivity = <ThrowOnError extends boolean = false>(
+	options: Options<GetMentoringActivityData, ThrowOnError>,
+): RequestResult<GetMentoringActivityResponses, GetMentoringActivityErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetMentoringActivityResponses,
+		GetMentoringActivityErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview/mentoring",
+		...options,
 	});
 
 /**
@@ -9788,6 +9891,32 @@ export const startPracticeComparison = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Read the workspace’s running and queued comparison tests
+ */
+export const getActivePracticeComparisons = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivePracticeComparisonsData, ThrowOnError>,
+): RequestResult<
+	GetActivePracticeComparisonsResponses,
+	GetActivePracticeComparisonsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetActivePracticeComparisonsResponses,
+		GetActivePracticeComparisonsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/active",
+		...options,
 	});
 
 /**
@@ -10811,7 +10940,7 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 /**
  * Count practice reviews, results and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. Results and the counts by practice leave out personal reviews. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. Review and result counts are exact. Results exclude board reviews and Calibration. Feedback counts include only readable pieces. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverview = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewOverviewData, ThrowOnError>,
@@ -10875,7 +11004,7 @@ export const getReviewProblem = <ThrowOnError extends boolean = false>(
 /**
  * Show the practice review queue as it stands now
  *
- * How many practice reviews run, wait and are held for budget now, the oldest wait, the reviews at the head of the queue, and how many reviews finished in the last hour and the last 24 hours.
+ * How many practice reviews run, wait and are held for budget now, the oldest wait, the reviews at the head of the queue, and how many jobs finished in the last hour and the last 24 hours. Set profile to true for live review counts, wait times and eligible jobs in dispatch order.
  */
 export const getReviewQueue = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewQueueData, ThrowOnError>,
@@ -11021,7 +11150,7 @@ export const getReviewTabCounts = <ThrowOnError extends boolean = false>(
 /**
  * Measure how long each stage of the practice reviews in a time range took
  *
- * The median and 90th percentile of each stage, over the reviews created in the range, and the reviews that need a look. A board review is left out, as its stage times are exact. A stage measured on 1 to 4 reviews is null. Queue waits and budget holds are counted as they stand now, whenever the review was requested. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * The median and 90th percentile of each stage, over the reviews created in the range, and the reviews that need a look. A board review is left out, as its stage times are exact. Queue waits and budget holds are counted as they stand now, whenever the review was requested. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewTiming = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewTimingData, ThrowOnError>,

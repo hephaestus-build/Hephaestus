@@ -165,5 +165,5 @@ export function useWorkspaceSetup(
 	if (failure !== undefined && setupUnreadable(facts)) {
 		return failure;
 	}
-	return { status: "ready", facts };
+	return { status: "ready", facts, onRetry: failure?.onRetry };
 }
