@@ -21,12 +21,10 @@ import type { WorkspaceSlackChannelsSettingsProps } from "@/areas/connections/ad
 import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import { useSlackConsentHistory } from "@/areas/connections/hooks/use-slack-consent-history";
-import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import {
 	type DisconnectTarget,
 	disconnectTargetOf,
 } from "@/areas/connections/lib/disconnect-target";
-import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -38,12 +36,10 @@ export function useSlackIntegration(
 	{ confirmsConnect = false }: { confirmsConnect?: boolean } = {},
 ) {
 	const queryClient = useQueryClient();
-	const livePushUnavailable = useLivePushUnavailable();
 
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
 	const catalogQuery = useQuery({
 		...catalogQueryOptions,
-		refetchInterval: erasingPollInterval,
 		// The menu reads this list too, and an answer that is still fresh would otherwise stop the read below.
 		refetchOnMount: confirmsConnect ? "always" : true,
 	});
@@ -81,16 +77,18 @@ export function useSlackIntegration(
 	const slackScopesQuery = useQuery({
 		...getSlackScopesOptions({ path: { workspaceSlug } }),
 		enabled: isConnectionActive,
+		refetchInterval: syncPollInterval(false),
 	});
 
 	const slackChannelsQueryOptions = listSlackChannelsOptions({ path: { workspaceSlug } });
 	const slackChannelsQuery = useQuery({
 		...slackChannelsQueryOptions,
 		enabled: isConnectionActive,
-		refetchInterval: (query) => {
-			const hasActivating = (query.state.data ?? []).some((c) => c.consentState === "ACTIVATING");
-			return hasActivating ? 5000 : syncPollInterval(sync.hasActiveJob, livePushUnavailable);
-		},
+		refetchInterval: ({ state }) =>
+			syncPollInterval(
+				sync.hasActiveJob ||
+					(state.data?.some((channel) => channel.consentState === "ACTIVATING") ?? false),
+			),
 	});
 	useQueryReadRefusal(
 		slackChannelsQueryOptions.queryKey,
@@ -109,6 +107,7 @@ export function useSlackIntegration(
 	const candidatesQuery = useQuery({
 		...slackChannelCandidatesQueryOptions,
 		enabled: isConnectionActive,
+		refetchInterval: syncPollInterval(false),
 	});
 	useQueryReadRefusal(
 		slackChannelCandidatesQueryOptions.queryKey,

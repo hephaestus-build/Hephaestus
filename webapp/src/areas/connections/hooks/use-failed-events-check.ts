@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listFailedEventsOptions } from "@/api/@tanstack/react-query.gen";
+import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import { readRetry } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -14,7 +15,7 @@ export function useFailedEventsCheck(workspaceSlug: string) {
 		path: { workspaceSlug },
 		query: { size: 1 },
 	});
-	const query = useQuery(options);
+	const query = useQuery({ ...options, refetchInterval: syncPollInterval(false) });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const hasFailedEvents = (query.data?.content.length ?? 0) > 0;
 	const isUnknown = query.isError && problemIsRetryable(query.error) && !hasFailedEvents;

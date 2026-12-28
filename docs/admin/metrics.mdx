@@ -1140,13 +1140,3 @@ A page of a running review keeps a stream open to one server.
 | `practice_review_stream_wakes_total` | Counter | `outcome` | Notifications from PostgreSQL. `received`: the server got one. `failed`: the listener lost its connection, or a notification named no review. |
 
 `HephaestusReviewStreamsFailing` reads `failed` and `check_failed`.
-
-## Sync-status notifications
-
-`integration_sync_push_messages_total` counts `postgres_publish` and `postgres_receive` by `outcome` (`success` or `failure`).
-A receive failure includes a listener disconnect or a refused malformed routing hint. It carries no content label.
-The sync SSE counters record subscriptions and local delivery separately.
-`HephaestusSyncNotificationsFailing` reports failures that persist for five minutes. REST polling continues while hints are lost.
-
-`integration_sync_sse_events_total` with `outcome="access_unreadable"` counts failed access checks, not events.
-Such a failure ends the live update streams that share the check. The browsers then connect again.

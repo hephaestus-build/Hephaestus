@@ -1121,7 +1121,8 @@ The full overlap budget also reserves optional monitoring and backup sessions wh
 {{- end -}}
 {{- end -}}
 {{- $pooled := mul $servers $pool -}}
-{{- /* Run wakeups, conversation ledger, evidence erasure, model pools, sync hints and running reviews each own one LISTEN connection. */ -}}
+{{- /* Run wakeups, conversation ledger, evidence erasure, model pools and running reviews each own one LISTEN connection.
+The sixth slot stays free: a lower max_connections stops the WAL replay of a backup from an older chart. */ -}}
 {{- $listeners := mul 6 $servers -}}
 {{- $migration := int .Values.migration.databasePool.maximumPoolSize -}}
 {{- /* database-monitor.sql bounds the monitor role to two sessions across old and new exporters. */ -}}

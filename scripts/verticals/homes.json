@@ -385,7 +385,6 @@
 		"work.integration.core.sync": "work.sync",
 		"work.integration.core.sync.activity": "work.sync.activity",
 		"work.integration.core.sync.api": "work.sync.api",
-		"work.integration.core.sync.push": "work.sync.push",
 		"work.integration.docs.item": "work.docs.item",
 		"work.integration.submission": "work.submission",
 		"work.integration.submission.adapter": "work.submission.adapter",
@@ -1270,7 +1269,6 @@
 		"workspaces.spi.WorkspaceRepositoryMonitors": "work.spi",
 		"workspaces.event.MonitoredRepositoriesConfirmedEvent": "work.spi",
 		"workspaces.event.RepositoryMonitoringChangedEvent": "work.spi",
-		"workspaces.event.StoppedRepositoriesChangedEvent": "work.spi",
 		"workspaces.metrics.MonitoredRepositoryMetrics": "work.workspace.metrics"
 	},
 	"interfaces": {

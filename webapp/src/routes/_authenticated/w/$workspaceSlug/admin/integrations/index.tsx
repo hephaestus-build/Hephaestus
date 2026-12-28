@@ -14,8 +14,6 @@ import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrati
 import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
 import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync-status";
 import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-events-check";
-import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
-import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -39,7 +37,7 @@ function IntegrationsOverview() {
 	const { workspaceSlug: slug } = Route.useParams();
 
 	const catalogOptions = getIntegrationCatalogOptions({ path: { workspaceSlug: slug } });
-	const catalogQuery = useQuery({ ...catalogOptions, refetchInterval: erasingPollInterval });
+	const catalogQuery = useQuery(catalogOptions);
 	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	const { hasFailedEvents, failure: checkFailure } = useFailedEventsCheck(slug);
 	const state = queryLoadState(catalogQuery);
@@ -109,13 +107,8 @@ function IntegrationOverviewCardContainer({
 }) {
 	const queryClient = useQueryClient();
 	const { connectionId } = entry;
-	const livePushUnavailable = useLivePushUnavailable();
 
-	const { statusQuery, status } = useConnectionSyncStatus(
-		workspaceSlug,
-		liveConnectionId(entry),
-		livePushUnavailable,
-	);
+	const { statusQuery, status } = useConnectionSyncStatus(workspaceSlug, liveConnectionId(entry));
 
 	const triggerSync = useMutation({
 		...triggerSyncJobMutation(),

@@ -14,6 +14,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationNextAction, SyncJob, TriggerSyncJobData } from "@/api/types.gen";
 import {
+	isActiveSyncJob,
 	returnedJobMessage,
 	type SyncTriggerType,
 	syncPollInterval,
@@ -21,7 +22,6 @@ import {
 import type { WorkspaceSyncJobsTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncJobsTable";
 import type { WorkspaceSyncResourcesTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import type { WorkspaceSyncStatusHeaderProps } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
-import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -68,7 +68,6 @@ export function useConnectionSync({
 	invalidateAlso,
 }: ConnectionSyncOptions) {
 	const queryClient = useQueryClient();
-	const livePushUnavailable = useLivePushUnavailable();
 	const [pagination, setPagination] = useState({ connectionId, page: 0 });
 	const jobsPage = pagination.connectionId === connectionId ? pagination.page : 0;
 	if (pagination.connectionId !== connectionId) {
@@ -77,18 +76,14 @@ export function useConnectionSync({
 	const hasConnection = connectionId != null;
 	const path = { workspaceSlug, connectionId: connectionId ?? -1 };
 
-	const { statusQuery, status } = useConnectionSyncStatus(
-		workspaceSlug,
-		connectionId,
-		livePushUnavailable,
-	);
+	const { statusQuery, status } = useConnectionSyncStatus(workspaceSlug, connectionId);
 	const hasActiveJob = status?.activeJob != null;
 
 	const resourcesOptions = listConnectionSyncResourcesOptions({ path });
 	const resourcesQuery = useQuery({
 		...resourcesOptions,
 		enabled: hasConnection,
-		refetchInterval: syncPollInterval(hasActiveJob, livePushUnavailable),
+		refetchInterval: syncPollInterval(hasActiveJob),
 	});
 	useQueryReadRefusal(resourcesOptions.queryKey, resourcesQuery.isError, resourcesQuery.error);
 	const resources = retainedRead(resourcesQuery);
@@ -100,7 +95,9 @@ export function useConnectionSync({
 	const jobsQuery = useQuery({
 		...jobsOptions,
 		enabled: hasConnection,
-		refetchInterval: syncPollInterval(hasActiveJob, livePushUnavailable),
+		// The status read beside this one can already know the end of a job that this list still shows as active.
+		refetchInterval: ({ state }) =>
+			syncPollInterval(hasActiveJob || (state.data?.content.some(isActiveSyncJob) ?? false)),
 	});
 	useQueryReadRefusal(jobsOptions.queryKey, jobsQuery.isError, jobsQuery.error);
 	const jobs = retainedRead(jobsQuery);

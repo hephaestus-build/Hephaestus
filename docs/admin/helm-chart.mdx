@@ -107,8 +107,6 @@ These facts complete the view:
 - The egress policies allow the Kubernetes API only at `networkPolicy.kubernetesApi.cidr` and `.port`: the endpoint after address translation, not the Service port.
 - The nodes that run sandboxes need the agent image before the first claim.
 
-Sync-status hints use PostgreSQL notifications.
-
 The sandbox namespace enforces the restricted Pod Security Standard. The runtime class decides the rest of the isolation ([Sandbox prerequisites](./sandboxes#sandbox-prerequisites)):
 
 | Runtime | Isolation of a sandbox |

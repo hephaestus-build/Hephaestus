@@ -15,8 +15,6 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
-
 function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 	return {
 		kind,
