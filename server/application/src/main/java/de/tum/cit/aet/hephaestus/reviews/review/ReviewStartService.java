@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -38,7 +37,6 @@ public class ReviewStartService implements ReviewStart {
     private final ItemDescriptorRegistry itemOptions;
     private final ReviewOccasions events;
     private final Clock clock;
-    private final ReviewFeedbackRepairs repairs;
     private final ReviewFreshness membership;
     private final ReviewClosure closure;
     private final ReviewItemRepository memberships;
@@ -50,10 +48,6 @@ public class ReviewStartService implements ReviewStart {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean start(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        return startLocked(review);
-    }
-
-    private boolean startLocked(Review review) {
         return review.start(clock.instant());
     }
 
@@ -68,10 +62,7 @@ public class ReviewStartService implements ReviewStart {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean compose(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (!review.getStatus().isTerminal()) return startLocked(review);
-        return (review.getStatus() == ReviewStatus.COMPLETE || review.getStatus() == ReviewStatus.PARTIAL)
-                && !review.isCancelRequested()
-                && repairs.pending(workspaceId, reviewId);
+        return review.start(clock.instant());
     }
 
     // A person's request stays. Only a newer waiting occasion with changed readable sources replaces an event review.

@@ -22,15 +22,11 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
-import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -55,11 +51,7 @@ public final class CompositionEndFixture {
     public final ReviewJobTerminal terminal;
     public final ProviderOutages outages;
 
-    public CompositionEndFixture(
-            ReviewJob job,
-            AgentCapacityProperties capacity,
-            PracticeReviewProperties properties,
-            FeedbackRepair repairs) {
+    public CompositionEndFixture(ReviewJob job, AgentCapacityProperties capacity, PracticeReviewProperties properties) {
         this.job = job;
         this.fence = new AgentRunFence(job.getRunId(), job.getWorkspaceId(), ReviewRunKind.epoch(job.getAttempt()));
         successor = new AgentRunRef(UUID.randomUUID(), fence.workspaceId());
@@ -74,22 +66,12 @@ public final class CompositionEndFixture {
                 mock(ReviewJobAssignments.class),
                 receipts,
                 reviewStart,
-                forReviews(repairs),
                 meters,
                 events,
                 mock(ReviewJobLifecycleService.class),
                 mock(ReviewPermission.class));
         var continuation = new ReviewCompositionContinuation(
-                bases,
-                mock(JobEvidenceFiles.class),
-                receipts,
-                mapper,
-                mock(ReviewAssignmentStore.class),
-                repairs,
-                capacity,
-                runs,
-                new ReviewCompositionResume(
-                        receipts, jobs, mock(ReviewProducerPin.class), capacity, runs, reviewStart));
+                bases, mock(JobEvidenceFiles.class), receipts, mapper, mock(ReviewAssignmentStore.class));
         var release = new CompositionInputsRelease(jobs, continuation);
         doAnswer(call -> {
                     release.ended(call.getArgument(0));
@@ -155,20 +137,5 @@ public final class CompositionEndFixture {
         verify(reviewStart).requeue(job.getWorkspaceId(), job.getReviewId());
         verify(events, never()).publishEvent(any(CompositionAttemptEnded.class));
         verify(bases, never()).deleteForJob(anyLong(), any());
-    }
-
-    /** The review run's view of the repair that the composer uses: production serves both from one service. */
-    static ReviewFeedbackRepairs forReviews(FeedbackRepair repairs) {
-        return new ReviewFeedbackRepairs() {
-            @Override
-            public boolean pending(long workspaceId, UUID reviewId) {
-                return repairs.pending(workspaceId, reviewId);
-            }
-
-            @Override
-            public void stop(long workspaceId, UUID reviewId, String reason) {
-                repairs.stop(workspaceId, reviewId, reason);
-            }
-        };
     }
 }

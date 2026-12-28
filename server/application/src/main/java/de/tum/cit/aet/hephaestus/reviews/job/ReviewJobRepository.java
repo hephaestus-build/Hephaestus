@@ -565,12 +565,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("SELECT j.id FROM ReviewJob j WHERE j.runId = :runId AND j.workspaceId = :workspaceId")
     Optional<UUID> findIdByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
-    /** The review locked before finding a completed job whose composition can resume. */
-    @Query(value = """
-            SELECT r.id FROM review r WHERE r.workspace_id=:workspaceId AND r.id=:reviewId FOR UPDATE
-            """, nativeQuery = true)
-    Optional<UUID> lockParentByReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
     /**
      * The parent of a run's job, locked before the job, as every writer of the review and its job takes them. A new row
      * below the review does not wait for it: the row of a model call comes after the lock of its run, which the caller
@@ -754,39 +748,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @WorkspaceAgnostic("Reads the database clock")
     @Query(value = "SELECT now()", nativeQuery = true)
     Instant databaseNow();
-
-    /**
-     * The ended composition that delivery proof can resume, while its original, unerased capsule is retained: the
-     * completed job, locked, with the run it ended on. The caller asks the run whether a retry is left.
-     */
-    interface Resumable {
-        UUID getId();
-
-        UUID getRunId();
-    }
-
-    @Query(value = """
-        SELECT j.id, j.run_id AS "runId" FROM review_job j
-        WHERE j.workspace_id=:workspaceId AND j.review_id=:reviewId AND j.status='COMPLETED' AND j.admission_digest IS NOT NULL
-          AND COALESCE(j.feedback_producer,'LEGACY')='LEGACY'
-          AND EXISTS(SELECT 1 FROM review_composition_basis b WHERE b.workspace_id=j.workspace_id AND b.job_id=j.id
-            AND b.expires_at>clock_timestamp())
-          AND EXISTS(SELECT 1 FROM feedback f WHERE f.workspace_id=j.workspace_id AND f.review_id=j.review_id
-            AND f.destination='ON_WORK' AND jsonb_exists(f.composition,'readback') AND NOT jsonb_exists(f.composition,'stop')
-            AND NOT EXISTS(SELECT 1 FROM feedback newer WHERE newer.workspace_id=f.workspace_id AND newer.replaces_id=f.id))
-        FOR UPDATE OF j
-        """, nativeQuery = true)
-    Optional<Resumable> lockResumableComposition(
-            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    /** Queues the resumed composition on the run that continues the ended one. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = """
-        UPDATE review_job SET status='QUEUED', run_id=:runId, started_at=NULL, completed_at=NULL,
-          execution_started_at=NULL
-        WHERE id=:id AND workspace_id=:workspaceId AND status='COMPLETED'
-        """, nativeQuery = true)
-    int queueOnRun(@Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("runId") UUID runId);
 
     /**
      * Hands the running attempt back to the queue, keeping what it admitted and staged; its run is requeued in the same

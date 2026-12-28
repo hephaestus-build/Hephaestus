@@ -88,7 +88,7 @@ public class ReviewJob {
     private ReviewJobStatus status = ReviewJobStatus.QUEUED;
 
     /**
-     * The run that leases this job. A job's run changes only when ended work goes on ({@code resumeFeedbackRepair}).
+     * The run that leases this job. A job's run changes only when a new run continues the ended one.
      */
     @RawObservationAccess.Metadata
     @Column(name = "run_id", nullable = false)

@@ -69,8 +69,6 @@ delivery.spi.FeedbackCopyKind	Mentor
 delivery.spi.FeedbackCopyState	Mentor
 delivery.spi.FeedbackDecisionAction	Mentor
 delivery.spi.FeedbackDecisionReason	Mentor
-delivery.spi.FeedbackReadbackObservedEvent	Mentor
-delivery.spi.FeedbackRepairStatus	Mentor
 delivery.spi.FeedbackSendState	Mentor
 delivery.spi.NoteThreadState	Mentor
 delivery.spi.OnWorkCopyDeadline	Mentor
@@ -123,7 +121,6 @@ reviews.spi.FeedbackProducer	Mentor
 reviews.spi.FeedbackResolution	Mentor
 reviews.spi.FeedbackState	Mentor
 reviews.spi.FeedbackUsefulness	Mentor
-reviews.spi.ReviewFeedbackRepairs	Mentor
 reviews.spi.ReviewFeedbackSort	Mentor
 reviews.spi.SealedTeamReviewHandoff	Mentor
 reviews.spi.TeamFeedbackPort	Mentor

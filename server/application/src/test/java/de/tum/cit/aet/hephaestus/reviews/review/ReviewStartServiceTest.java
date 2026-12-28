@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -162,7 +161,6 @@ class ReviewStartServiceTest extends BaseUnitTest {
                 mock(ItemDescriptorRegistry.class),
                 mock(ReviewOccasions.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                mock(ReviewFeedbackRepairs.class),
                 mock(ReviewFreshness.class),
                 mock(ReviewClosure.class),
                 mock(ReviewItemRepository.class),

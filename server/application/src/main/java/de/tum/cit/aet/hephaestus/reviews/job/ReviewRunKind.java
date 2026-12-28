@@ -15,12 +15,9 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -79,7 +76,6 @@ public class ReviewRunKind implements RunOwner {
     private final ReviewJobAssignments assignments;
     private final AttemptCopyReceipts receipts;
     private final ReviewStart reviewStart;
-    private final ReviewFeedbackRepairs repairs;
     private final MeterRegistry meters;
     private final Meter.MeterProvider<Counter> compositionUnconfirmed;
     private final ApplicationEventPublisher events;
@@ -94,7 +90,6 @@ public class ReviewRunKind implements RunOwner {
             ReviewJobAssignments assignments,
             AttemptCopyReceipts receipts,
             ReviewStart reviewStart,
-            ReviewFeedbackRepairs repairs,
             MeterRegistry meters,
             ApplicationEventPublisher events,
             ReviewJobLifecycleService lifecycle,
@@ -106,7 +101,6 @@ public class ReviewRunKind implements RunOwner {
         this.assignments = assignments;
         this.receipts = receipts;
         this.reviewStart = reviewStart;
-        this.repairs = repairs;
         this.meters = meters;
         this.events = events;
         this.lifecycle = lifecycle;
@@ -253,10 +247,6 @@ public class ReviewRunKind implements RunOwner {
                     default -> AUTHORITY_CHANGED;
                 },
                 outcome);
-        // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
-        // repair was for stops waiting for it.
-        if (job.getProcessingStatus() == ProcessingStatus.DONE)
-            repairs.stop(job.getWorkspaceId(), job.getReviewId(), outcome.name());
         log.info("Review run ended because it may no longer go on: jobId={}, outcome={}", job.getId(), outcome);
     }
 
@@ -415,7 +405,6 @@ public class ReviewRunKind implements RunOwner {
                         Instant.now(),
                         RefusalOutcome.PROVIDER_UNAVAILABLE)
                 == 0) return false;
-        repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.PROVIDER.name());
         ReviewJobTerminal.endRun(runs, fence, ReviewJobStatus.FAILED);
         events.publishEvent(new CompositionAttemptEnded(job.getWorkspaceId(), jobId));
         log.warn("The model provider stayed unavailable past the review's outage window: jobId={}", jobId);

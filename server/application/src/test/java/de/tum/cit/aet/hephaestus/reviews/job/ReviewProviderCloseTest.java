@@ -14,15 +14,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
-import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -58,7 +55,6 @@ class ReviewProviderCloseTest {
         when(runs.end(fence, AgentRunStopReason.FAILED)).thenReturn(AgentRuns.EndOutcome.ENDED);
         var bases = mock(ReviewCompositionBasisRepository.class);
         when(bases.findTrace(workspaceId, jobId)).thenReturn(Optional.of("[{}]"));
-        var repairs = mock(FeedbackRepair.class);
         var events = mock(ApplicationEventPublisher.class);
         var receipts = mock(AttemptCopyReceipts.class);
         var capacity = mock(AgentCapacityProperties.class);
@@ -71,22 +67,12 @@ class ReviewProviderCloseTest {
                 mock(ReviewJobAssignments.class),
                 receipts,
                 mock(ReviewStart.class),
-                CompositionEndFixture.forReviews(repairs),
                 new SimpleMeterRegistry(),
                 events,
                 mock(ReviewJobLifecycleService.class),
                 mock(ReviewPermission.class));
         var continuation = new ReviewCompositionContinuation(
-                bases,
-                mock(JobEvidenceFiles.class),
-                receipts,
-                mapper,
-                mock(ReviewAssignmentStore.class),
-                repairs,
-                capacity,
-                runs,
-                new ReviewCompositionResume(
-                        receipts, jobs, mock(ReviewProducerPin.class), capacity, runs, mock(ReviewStart.class)));
+                bases, mock(JobEvidenceFiles.class), receipts, mapper, mock(ReviewAssignmentStore.class));
         var release = new CompositionInputsRelease(jobs, continuation);
         doAnswer(call -> {
                     release.ended(call.getArgument(0));
@@ -98,7 +84,6 @@ class ReviewProviderCloseTest {
         assertThat(reviewRuns.endProviderUnavailable(jobId, fence)).isTrue();
 
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        verify(repairs).stop(workspaceId, job.getReviewId(), "PROVIDER");
         verify(bases).deleteForJob(workspaceId, jobId);
     }
 }
