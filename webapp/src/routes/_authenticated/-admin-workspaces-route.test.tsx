@@ -17,6 +17,7 @@ import type {
 } from "@/api/types.gen";
 import { zAppointOwnerRequest } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { orbitDetails } from "@/stories/server-fixtures";
 import { deferred } from "@/test/async";
@@ -270,6 +271,27 @@ describe("instance workspaces route", () => {
 			"/admin/workspaces/3",
 		);
 		expect(screen.queryByRole("link", { name: "Fixture Workshop" })).toBeNull();
+	});
+
+	it("offers to hand over the workspace only to its own sole owner", async () => {
+		serveWorkspaces([aet, designLab]);
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem(aet.workspaceSlug, { id: aet.id, onlyOwner: true })]),
+			),
+		);
+		renderRouteAt("/admin/workspaces/1");
+		const handOver = await screen.findByRole(
+			"link",
+			{ name: "Make someone else the owner" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(handOver.getAttribute("href")).toBe("/w/aet/admin/members");
+
+		cleanup();
+		renderRouteAt("/admin/workspaces/3");
+		await screen.findByRole("heading", { name: "Design Lab" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("link", { name: "Make someone else the owner" })).toBeNull();
 	});
 
 	it("appoints a current member with an active account as the owner, then reads the list again", async () => {

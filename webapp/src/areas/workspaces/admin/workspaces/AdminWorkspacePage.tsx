@@ -57,6 +57,7 @@ function integrationStatus(integration: AdminWorkspaceDetails["integrations"][nu
 
 export function AdminWorkspacePage({
 	state,
+	canHandOver,
 	onChangeBudget,
 	onAppointOwner,
 	budget,
@@ -64,6 +65,7 @@ export function AdminWorkspacePage({
 	audit,
 }: {
 	state: PanelState<{ details: AdminWorkspaceDetails }>;
+	canHandOver?: boolean;
 	onChangeBudget: (details: AdminWorkspaceDetails) => void;
 	onAppointOwner?: () => void;
 	budget?: ReactNode;
@@ -129,6 +131,19 @@ export function AdminWorkspacePage({
 						<DescriptionList>
 							<DescriptionListRow label="Owner">
 								{details.workspace.ownerLogin ?? "No active owner"}
+								{canHandOver && (
+									<InlineLink
+										className="block w-fit"
+										render={
+											<Link
+												to="/w/$workspaceSlug/admin/members"
+												params={{ workspaceSlug: details.workspace.workspaceSlug }}
+											/>
+										}
+									>
+										Make someone else the owner
+									</InlineLink>
+								)}
 							</DescriptionListRow>
 							<DescriptionListRow label="Short name">
 								{details.workspace.workspaceSlug}

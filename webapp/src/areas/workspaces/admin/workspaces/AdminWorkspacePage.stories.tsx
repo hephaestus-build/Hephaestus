@@ -55,6 +55,15 @@ export const WithoutBudget = meta.story({
 });
 
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const AfterAdoption = meta.story({
+	args: { canHandOver: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Make someone else the owner" })).toHaveAttribute(
+			"href",
+			"/w/orbit/admin/members",
+		);
+	},
+});
 export const Unavailable = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
 });

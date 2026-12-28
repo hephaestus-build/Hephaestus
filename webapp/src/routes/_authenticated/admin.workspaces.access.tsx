@@ -12,6 +12,7 @@ import {
 	declineGitHubInstallationMutation,
 	getProvidersOptions,
 	listGitHubInstallationsOptions,
+	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { GitHubInstallation, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
 import { AdminGitHubInstallationsTable } from "@/areas/connections/admin/github-installations/AdminGitHubInstallationsTable";
@@ -77,6 +78,7 @@ function GitHubInstallationDecisions() {
 			queryClient.invalidateQueries({ queryKey: listOptions.queryKey }),
 			queryClient.invalidateQueries({ queryKey: adminGetInstanceOverviewQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminListWorkspacesQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
 		]);
 	const workspaces = useQuery({ ...adminListWorkspacesOptions(), enabled: adopted !== undefined });
 	const adoptedWorkspace = workspaces.isError

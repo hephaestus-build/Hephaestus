@@ -10,6 +10,7 @@ import {
 	adminGetWorkspaceHealthQueryKey,
 	adminGetLlmUsageReportQueryKey,
 	adminUpdateWorkspaceLlmBudgetMutation,
+	listWorkspacesOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceDetails, AdminWorkspaceLlmUsage } from "@/api/types.gen";
 import { AdminSetBudgetDialog } from "@/areas/ai-models/admin/usage/AdminSetBudgetDialog";
@@ -64,6 +65,12 @@ function AdminWorkspaceContents({
 }) {
 	const queryClient = useQueryClient();
 	const { id } = Route.useRouteContext();
+	const myWorkspaces = useQuery({ ...listWorkspacesOptions(), enabled: state.status === "ready" });
+	const canHandOver =
+		myWorkspaces.isSuccess &&
+		myWorkspaces.data.some(
+			(workspace) => workspace.id === id && workspace.status === "ACTIVE" && workspace.onlyOwner,
+		);
 	const detailsKey = adminGetWorkspaceDetailsOptions({ path: { workspaceId: id } }).queryKey;
 	const appoint = useAppointOwner(() => {
 		void queryClient.invalidateQueries({ queryKey: detailsKey });
@@ -93,6 +100,7 @@ function AdminWorkspaceContents({
 		<>
 			<AdminWorkspacePage
 				state={state}
+				canHandOver={canHandOver}
 				onChangeBudget={openBudget}
 				onAppointOwner={
 					state.status === "ready" && canAppointWorkspaceOwner(state.details.workspace)
