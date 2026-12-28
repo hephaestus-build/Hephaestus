@@ -19,7 +19,12 @@ it("includes tests requested before any run exists", () => {
 	const day = new Date("2025-01-01T00:00:00Z");
 	const timeline = runTimeline(
 		overview,
-		{ ...activity, testDays: [{ day, amount: 1, failed: 0, partial: 0 }] },
+		{
+			...activity,
+			testDays: [
+				{ day, amount: 1, queued: 1, running: 0, complete: 0, cancelled: 0, failed: 0, partial: 0 },
+			],
+		},
 		undefined,
 		{},
 	);

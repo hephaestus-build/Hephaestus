@@ -1,12 +1,14 @@
 import { noop, useQueries, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import { currentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
 
 import {
 	countReviewFeedbackByLocationOptions,
 	getConnectionSyncStatusOptions,
 	getIntegrationCatalogOptions,
 	getPeriodUsageOptions,
+	getLlmUsageReportOptions,
 	getActivePracticeComparisonsOptions,
 	getMentoringActivityOptions,
 	getWorkspaceOverviewOptions,
@@ -16,7 +18,7 @@ import { connectionNeedsAttention } from "@/areas/connections/admin/integrations
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { recordLevel } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import { parsePracticeReviewLevels } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { rangeScope, scopeSearch } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import {
 	ALL_TIME,
 	REVIEW_RANGE_DEFS,
@@ -29,7 +31,6 @@ import {
 	usePreviousReviewPeriod,
 	useSettleWhenReviewsFinish,
 } from "@/areas/reviews/hooks/use-practice-review-overview";
-import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { workspaceSetupPreferenceKey } from "@/areas/workspaces/admin/overview/workspace-setup-preference";
 import { WorkspaceNow } from "@/areas/workspaces/admin/overview/WorkspaceNow";
 import {
@@ -118,7 +119,6 @@ function OverviewDetails(
 	const path = { workspaceSlug };
 	const from = range === ALL_TIME ? undefined : reviewRangeStart(nowMs, range);
 	const scope = { ...(from === undefined ? {} : rangeScope(from, nowMs)), liveOnly: true as const };
-	const { problems } = useReviewTabCounts(workspaceSlug, scopeSearch(scope));
 	const overview = usePracticeReviewOverview(workspaceSlug, from, true);
 	const previous = usePreviousReviewPeriod(workspaceSlug, from, range, true);
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
@@ -126,6 +126,11 @@ function OverviewDetails(
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
 	const practices = useQuery(listPracticesOptions({ path }));
 	const period = from === undefined ? { allTime: true } : { from };
+	const month = useQuery({
+		...getLlmUsageReportOptions({ path, query: { month: currentMonthUtc() } }),
+		refetchInterval: BACKGROUND_POLL_MS,
+	});
+	const budget = panelState(month, (report) => ({ status: "ready" as const, report }));
 	const usage = useQuery({
 		...getPeriodUsageOptions({ path, query: period }),
 		refetchInterval: BACKGROUND_POLL_MS,
@@ -183,7 +188,7 @@ function OverviewDetails(
 			};
 		}),
 	}));
-	const budgetStatus = panelState(usage, (data) => ({ status: "ready" as const, usage: data }));
+	const periodUsage = panelState(usage, (data) => ({ status: "ready" as const, usage: data }));
 	const setup = useWorkspaceSetup(workspaceSlug);
 	const setupRows = setup.status === "ready" ? workspaceSetupRows(setup.facts) : [];
 	const practiceStatus = panelState(practices, (configured) => ({
@@ -228,7 +233,8 @@ function OverviewDetails(
 		["the review queue", queue],
 		["review time", timing],
 		["active practices", practiceStatus],
-		["AI spending", budgetStatus],
+		["AI spending", periodUsage],
+		["monthly budget", budget],
 		["mentoring", mentoring],
 		["Calibration", comparisons],
 		["the integration catalog", integrationStatus],
@@ -308,10 +314,10 @@ function OverviewDetails(
 							});
 						}}
 						scope={scope}
-						problems={problems}
 						overview={overview}
 						previous={previous}
-						usage={budgetStatus}
+						usage={periodUsage}
+						budget={budget}
 						previousActivity={before ? previousActivity.data : undefined}
 						previousUsage={before ? previousUsage.data : undefined}
 						mentoring={mentoring}

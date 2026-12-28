@@ -10,7 +10,8 @@ Conversation text stays in the conversation.
 Each workspace admin can inspect the status of the tests in a running Calibration comparison.
 
 The same period covers live reviews, all their recorded results, feedback, turns and resources.
-Expand a run to see its attempts and usage. Check failure and withholding reasons in Activity.
-Open the problems from the selected period or check how many tests people requested for each practice.
-Compare spend and run time across reviews, mentoring and Calibration.
+See running, waiting and held work together with the reason for a delay when Hephaestus knows it.
+Compare outcomes by date and check where review feedback arrived or why it was withheld.
+See how many versions people tested and how many comparisons they made on saved work.
+Check spend by model, token use, run time and the current monthly budget.
 Feedback counts and timing include a single review.

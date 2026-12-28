@@ -1,5 +1,6 @@
 import { fn, expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { practiceReviewTiming } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { withStandardPage } from "@/stories/decorators";
 import { activityPeriod } from "./overview-activity-fixtures";
@@ -13,6 +14,9 @@ const model = {
 	confirmedUsd: 17.43,
 	unmeasured: 0,
 	inputTokens: 110_200,
+	cacheReadTokens: 50_100,
+	cacheWriteTokens: 10_500,
+	reasoningTokens: 4000,
 	outputTokens: 19_200,
 };
 const usage = {
@@ -30,14 +34,13 @@ const meta = preview.meta({
 		usage: { status: "ready", usage },
 	},
 });
-/** Open the model breakdown to inspect input and output tokens. */
+/** Cache reads and writes count once. Reasoning is part of output. */
 export const Measured = meta.story({
 	args: {
 		activity: {
 			asOf: practiceReviewTiming.to,
 			turns: 0,
 			knownParticipants: 0,
-			calibration: [],
 			testDays: [],
 			active: [],
 			days: [
@@ -55,24 +58,29 @@ export const Measured = meta.story({
 			],
 		},
 	},
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("meter", { name: "Reviews share of measured spend" }),
 		).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Models and tokens" }));
-		await expect(await canvas.findByText(/GPT-4o mini/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Timing and retries" }));
-		await expect(await canvas.findByText(/1 retried/u)).toBeVisible();
-		await expect(canvas.getByText("Average time to finish, including wait 3 min")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Timing and retries" }));
-		await expect(canvas.getByRole("button", { name: "Timing and retries" })).toHaveAttribute(
-			"aria-expanded",
-			"false",
-		);
+		await expect(canvas.getByText("GPT-4o mini")).toBeVisible();
+		await expect(canvas.getByText(/1 retried/u)).toBeVisible();
+		await expect(canvas.getByText((190_000).toLocaleString())).toBeVisible();
+		await expect(canvas.getByText(/reasoning tokens/u)).toBeVisible();
 	},
 });
+const monthly = {
+	status: "ready" as const,
+	report: {
+		...usageReport(),
+		ownProviderInUse: true,
+		ownProviderBudgetChoice: "LIMIT" as const,
+		ownProviderTotalCostUsd: 8.88,
+		ownProviderMonthlyBudgetUsd: 20,
+	},
+};
 export const TwoPayers = meta.story({
 	args: {
+		budget: monthly,
 		usage: {
 			status: "ready",
 			usage: {
@@ -103,15 +111,23 @@ export const Unavailable = meta.story({
 });
 
 const week = activityPeriod("busy", "7d");
-/** The two charts share the same days. A charge belongs to its call date, time belongs to the run start. */
+/** The charts share the same days. A charge belongs to its call date, time belongs to the run start. */
 export const Trends = meta.story({
 	args: {
 		timeline: week.overview,
+		budget: monthly,
 		activity: week.activity,
 		usage: { status: "ready", usage: week.usage },
 		timing: { status: "ready", timing: week.timing, stale: false },
 	},
 	play: async ({ canvas }) => {
+		const tokens = canvas.getByRole("slider", { name: "Date for tokens" });
+		await expect(tokens).toHaveValue("6");
+		tokens.focus();
+		await expect(
+			await canvas.findByText(/Uncached input .*Cache reads .*Cache writes .*Output/u),
+		).toBeVisible();
+		tokens.blur();
 		await expect(canvas.getByRole("slider", { name: "Date for ai spend" })).toHaveValue("6");
 		await expect(canvas.getByRole("slider", { name: "Date for run time" })).toHaveValue("6");
 		await expect(canvas.getByText("Median review wait 3 s")).toBeVisible();

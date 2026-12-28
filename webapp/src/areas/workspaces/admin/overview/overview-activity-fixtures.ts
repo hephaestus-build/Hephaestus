@@ -5,6 +5,7 @@ import type {
 	WorkspaceRunDay,
 	PeriodModelUsage,
 } from "@/api/types.gen";
+import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import {
 	practiceReviewOverview,
 	practiceReviewTiming,
@@ -42,7 +43,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 	};
 	let total = 0;
 	let results = 0;
-	let extraProblems = 0;
+
 	let feedback = 0;
 	let turns = 0;
 	let failed = 0;
@@ -81,9 +82,6 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		});
 		total += reviews;
 		results += produced;
-		if (produced > 0) {
-			extraProblems += Number(age % 3 === 0);
-		}
 		feedback += sent;
 		turns += count;
 		failed += broken;
@@ -116,6 +114,9 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 				model: operation === "REVIEW" ? "GPT-4o" : "GPT-4o mini",
 				funding: operation === "REVIEW" ? "WORKSPACE" : "INSTANCE",
 				inputTokens: amount * 3261,
+				cacheReadTokens: amount * 6450,
+				cacheWriteTokens: amount * 510,
+				reasoningTokens: amount * 90,
 				outputTokens: amount * 410,
 				confirmedUsd: amount * (operation === "REVIEW" ? 0.24 : 0.018),
 				unmeasured: 0,
@@ -159,7 +160,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		"chat.thread": threads,
 	};
 	const notMet = Math.floor(results / 3);
-	const problems = notMet + extraProblems;
+
 	const doesNotApply = Math.floor(results / 9);
 	const couldNotDetermine = Math.floor(results / 25);
 	overview.results = {
@@ -206,6 +207,10 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 			([day, rows]) => ({
 				day,
 				amount: rows.reduce((n, r) => n + r.amount, 0),
+				queued: 0,
+				cancelled: 0,
+				running: rows.reduce((n, r) => n + (r.state === "LEASED" ? r.amount : 0), 0),
+				complete: rows.reduce((n, r) => n + (r.state === "ENDED" ? r.amount : 0), 0),
 				failed: 0,
 				partial: 0,
 			}),
@@ -248,7 +253,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		utcDates: true as const,
 	};
 	const { locations, withheldLocations } = destinations(feedback, withheld);
-	return { overview, problems, activity, usage, timing, scope, locations, withheldLocations };
+	return { overview, activity, usage, timing, scope, locations, withheldLocations };
 }
 
 function groupDays(overview: ReviewOverview, length: number) {
@@ -342,19 +347,38 @@ function practiceTests(days: WorkspaceRunDay[]): MentoringActivity["calibration"
 	const testing = runs.filter((day) => day.state === "LEASED").reduce((n, r) => n + r.amount, 0);
 	const pairs = Math.floor(tests / 2);
 	return tests > 0
-		? [
-				{
-					practiceSlug: "thin-controllers",
-					practiceName: "Thin controllers",
-					queued: 0,
-					running: testing,
-					complete: tests - testing,
-					failed: 0,
-					partial: 0,
-					cancelled: 0,
-					savedCases: Math.ceil(pairs / 2),
-					comparisons: pairs,
-				},
-			]
-		: [];
+		? {
+				practices: Math.min(pairs, 2),
+				versions: Math.min(tests, 4),
+				queued: 0,
+				running: testing,
+				complete: tests - testing,
+				failed: 0,
+				partial: 0,
+				cancelled: 0,
+				savedCases: Math.ceil(pairs / 2),
+				comparisons: pairs,
+			}
+		: undefined;
+}
+
+/** The live cap stays on the current month when a reader changes the activity range. */
+export function monthlyBudget(phase: Phase) {
+	const report = usageReport(asOf.toISOString().slice(0, 7));
+	const rows = activityPeriod(phase, "all").usage.models.filter(
+		(r) => r.day.toISOString().slice(0, 7) === report.month,
+	);
+	const spend = (funding: string) =>
+		rows.filter((r) => r.funding === funding).reduce((n, r) => n + r.confirmedUsd, 0);
+	const shared = spend("INSTANCE");
+	const held = phase === "held";
+	report.instanceTotalCostUsd = shared;
+	report.instanceMonthlyBudgetUsd = held ? shared : 3;
+	report.instanceBudgetVerdict = held ? "EXHAUSTED" : "WITHIN";
+	report.instancePaused = held;
+	report.ownProviderInUse = true;
+	report.ownProviderTotalCostUsd = spend("WORKSPACE");
+	report.ownProviderBudgetChoice = "LIMIT";
+	report.ownProviderMonthlyBudgetUsd = 20;
+	return { status: "ready" as const, report };
 }

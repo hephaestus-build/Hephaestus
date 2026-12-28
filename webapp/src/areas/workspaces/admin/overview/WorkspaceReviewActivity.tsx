@@ -1,4 +1,5 @@
 import type { MentoringActivity, PeriodUsage, ReasonCount } from "@/api/types.gen";
+import type { UsageView } from "@/areas/ai-models/admin/usage/WorkspaceLlmUsagePage";
 import type { PanelState } from "@/lib/panel-state";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import type { MentoringState } from "./WorkspaceNow";
@@ -25,7 +26,6 @@ import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 export interface WorkspaceReviewActivityProps {
 	workspaceSlug: string;
-	problems?: number;
 	provider?: ProviderType;
 	range: ReviewRange;
 	onRangeChange: (range: ReviewRange) => void;
@@ -33,6 +33,7 @@ export interface WorkspaceReviewActivityProps {
 	overview: ReviewOverviewState;
 	previous: PreviousReviewPeriodState;
 	usage: UsageState;
+	budget?: UsageView;
 	previousActivity?: MentoringActivity;
 	previousUsage?: PeriodUsage;
 	mentoring: MentoringState;
@@ -45,13 +46,13 @@ export interface WorkspaceReviewActivityProps {
 export function WorkspaceReviewActivity({
 	provider,
 	workspaceSlug,
-	problems,
 	range,
 	onRangeChange,
 	scope,
 	overview,
 	previous,
 	usage,
+	budget,
 	previousActivity,
 	previousUsage,
 	mentoring,
@@ -77,7 +78,7 @@ export function WorkspaceReviewActivity({
 		) &&
 		mentoring.status === "ready" &&
 		mentoring.activity.days.length === 0 &&
-		mentoring.activity.calibration.length === 0 &&
+		mentoring.activity.testDays.length === 0 &&
 		usage.status === "ready" &&
 		usage.usage.models.length === 0 &&
 		!usage.usage.partialHistory;
@@ -106,7 +107,6 @@ export function WorkspaceReviewActivity({
 						/>
 					)}
 					<WorkspaceReviewCalendar
-						problems={problems}
 						timeline={timeline}
 						locations={locations}
 						withheldLocations={withheldLocations}
@@ -130,6 +130,7 @@ export function WorkspaceReviewActivity({
 						workspaceSlug={workspaceSlug}
 						timing={timing}
 						usage={usage}
+						budget={budget}
 						activity={activity}
 						previousActivity={compare ? previousActivity : undefined}
 						previousUsage={compare ? previousUsage : undefined}

@@ -9,7 +9,7 @@ import {
 } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary.stories";
 import { withStandardPage } from "@/stories/decorators";
 import { Stateful } from "@/stories/stateful";
-import { activityPeriod, type Phase } from "./overview-activity-fixtures";
+import { activityPeriod, monthlyBudget, type Phase } from "./overview-activity-fixtures";
 import { healthy } from "./overview-fixtures";
 import { WorkspaceNow } from "./WorkspaceNow";
 import { InProgress, Idle, Held, Delayed } from "./WorkspaceNow.stories";
@@ -46,7 +46,7 @@ function sections(phase: Phase) {
 	};
 	const current = now[phase].composed.args;
 	const first = phase === "first";
-	const queue = first
+	const initialQueue = first
 		? {
 				status: "ready" as const,
 				queue: {
@@ -59,6 +59,20 @@ function sections(phase: Phase) {
 				},
 			}
 		: current.queue;
+	const recent = activityPeriod(phase, "today").overview.reviews.complete ?? 0;
+	const queue =
+		initialQueue.status === "ready"
+			? {
+					...initialQueue,
+					queue: {
+						...initialQueue.queue,
+						finishedLastHour: Math.min(1, recent),
+						finishedLastDay: recent,
+						finishedPerHourLastDay: recent / 24,
+					},
+				}
+			: initialQueue;
+	const budget = monthlyBudget(phase);
 	const active = current.mentoring.status === "ready" ? current.mentoring.activity.active : [];
 	const { state } = setup;
 	return {
@@ -78,16 +92,8 @@ function sections(phase: Phase) {
 		reviewActivity: (
 			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
 				{(range, setRange) => {
-					const {
-						overview,
-						problems,
-						activity,
-						timing,
-						usage,
-						scope,
-						locations,
-						withheldLocations,
-					} = activityPeriod(phase, range);
+					const { overview, activity, timing, usage, scope, locations, withheldLocations } =
+						activityPeriod(phase, range);
 					const before = range === "all" ? undefined : activityPeriod(phase, range, true);
 					return (
 						<WorkspaceReviewActivity
@@ -96,7 +102,6 @@ function sections(phase: Phase) {
 							onRangeChange={setRange}
 							locations={locations}
 							withheldLocations={withheldLocations}
-							problems={problems}
 							scope={range === "all" ? { liveOnly: true } : scope}
 							previous={
 								before
@@ -108,6 +113,7 @@ function sections(phase: Phase) {
 							overview={{ status: "ready", overview, stale: false }}
 							mentoring={{ status: "ready", activity: { ...activity, active } }}
 							usage={{ status: "ready", usage }}
+							budget={budget}
 							timing={{ status: "ready", timing, stale: false }}
 						/>
 					);
@@ -117,20 +123,19 @@ function sections(phase: Phase) {
 	};
 }
 
-/** A review, feedback, a Mentor turn and a Calibration comparison are running. Expand a row to inspect it. */
+/** Read each operation in place. Open a review from its work or follow a chart to the records for that day. */
 export const FullOverview = meta.story({
 	args: { ...sections("busy") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.queryByText("Setup complete")).toBeNull();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "32 problems" })).toBeVisible();
 		await expect(canvas.getByText("63 runs")).toBeVisible();
 		await expect(canvas.getByText("20 after reviews")).toBeVisible();
 		await expect(canvas.getByText("43 from messages")).toBeVisible();
 		await expect(canvas.getByText("11 people")).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: "Date in review activity" })).toBeNull();
-		await expect(canvas.getByRole("link", { name: "7 private cards delivered" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "7 in Hephaestus delivered" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("location=PRACTICE_PAGES"),
 		);
@@ -146,14 +151,9 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("10 tests")).toBeVisible();
 		await expect(canvas.getByText("5 version comparisons")).toBeVisible();
 		await expect(canvas.getByText("3 saved cases")).toBeVisible();
-		const practice = canvas.getByRole<HTMLAnchorElement>("link", { name: "Thin controllers" });
-		await expect(new URL(practice.href).searchParams.get("detail")).toContain(
-			"practice:thin-controllers",
-		);
+		await expect(canvas.getByText("4 versions tested")).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
 		await expect(canvas.getByText(/1,467 tokens|1.467 tokens/u)).toBeVisible();
-
-		turn.blur();
 	},
 });
 /** Start without Git or a model. Each incomplete step links to the place to finish it. */
@@ -205,7 +205,8 @@ export const ReadyAndIdle = meta.story({
 		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
 	},
 });
-/** A budget hold has one route to the budget and keeps past activity visible. */
+const heldBudget = monthlyBudget("held").report;
+/** A budget hold keeps past activity visible and identifies the paused budget. */
 export const BudgetHold = meta.story({
 	args: {
 		...sections("held"),
@@ -216,10 +217,20 @@ export const BudgetHold = meta.story({
 				models: {
 					...healthy.models,
 					budgetReached: true,
-					budget: { spentUsd: 100, budgetUsd: 100 },
+					budget: {
+						spentUsd: heldBudget.instanceTotalCostUsd,
+						budgetUsd: heldBudget.instanceMonthlyBudgetUsd,
+					},
 				},
 			},
 		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Paused")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Monthly budget" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("/admin/usage"),
+		);
 	},
 });
 /** The queue, models and Slack need attention at the same time. */

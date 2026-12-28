@@ -1,24 +1,34 @@
 import { Link } from "@tanstack/react-router";
-import { ClockIcon, CoinsIcon } from "lucide-react";
+import { ClockIcon, CoinsIcon, BlocksIcon, WalletIcon } from "lucide-react";
 import type {
 	PeriodUsage,
 	MentoringActivity,
 	WorkspaceRunDay,
 	PeriodModelUsage,
 } from "@/api/types.gen";
+import { CapMeter } from "@/areas/ai-models/admin/usage/CapMeter";
+import {
+	formatMonthLabel,
+	projectBudget,
+	purseCap,
+	pursesOf,
+	unmeasuredOf,
+	unmeasuredSpendText,
+} from "@/areas/ai-models/admin/usage/usage-utils";
+import type { UsageView } from "@/areas/ai-models/admin/usage/WorkspaceLlmUsagePage";
+import { PURSE_DEFS } from "@/areas/ai-models/vocabulary/purse-defs";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Meter } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNow } from "@/hooks/use-now";
 import { durationText } from "@/lib/dates";
-import { formatCostUsd } from "@/lib/money";
+import { formatCostUsd, formatCapUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
 import { ActivityRow } from "./ActivityRow";
 import { groupsOf } from "./resource-groups";
 import { byDate, type Timeline } from "./review-timeline";
-import { runStopLabel } from "./run-outcomes";
 
 export type UsageState = PanelState<{ usage: PeriodUsage }>;
 
@@ -50,7 +60,10 @@ function seconds(rows: WorkspaceRunDay[], key: "waiting" | "elapsed") {
 		: "—";
 }
 function tokens(models: PeriodModelUsage[]) {
-	return sum(models, (row) => row.inputTokens + row.outputTokens);
+	return sum(
+		models,
+		(row) => row.inputTokens + row.cacheReadTokens + row.cacheWriteTokens + row.outputTokens,
+	);
 }
 function cost(models: Pick<PeriodModelUsage, "confirmedUsd" | "unmeasured">[]) {
 	const amount = sum(models, (row) => row.confirmedUsd);
@@ -66,6 +79,7 @@ function cost(models: Pick<PeriodModelUsage, "confirmedUsd" | "unmeasured">[]) {
 interface ResourceProps {
 	timeline?: Timeline;
 	workspaceSlug?: string;
+	budget?: UsageView;
 	timing: ReviewTimingState;
 	usage: UsageState;
 	activity?: MentoringActivity;
@@ -74,152 +88,205 @@ interface ResourceProps {
 	previousName?: string;
 }
 
-type Operation = (typeof groups)[number];
-
 function Shares({
 	label,
 	rows,
 }: {
 	label: string;
-	rows: { name: Operation; amount: number | undefined; value: string }[];
+	rows: { name: string; amount: number | undefined; value: string; note?: string }[];
 }) {
 	const total = sum(rows, (r) => r.amount ?? 0);
 	return (
 		<ul
 			aria-label={label}
-			className="grid grid-cols-[auto_minmax(2rem,1fr)_minmax(4.5rem,auto)] items-center gap-x-3 gap-y-1.5"
+			className="grid grid-cols-[minmax(0,max-content)_minmax(2rem,1fr)_minmax(4.5rem,max-content)] items-center gap-x-3 gap-y-1.5 @sm:grid-cols-[7.5rem_minmax(2rem,1fr)_6rem]"
 		>
-			{rows.map(({ name, amount, value }) => (
+			{rows.map(({ name, amount, value, note }) => (
 				<li key={name} className="col-span-full grid grid-cols-subgrid items-center">
-					<span>{name}</span>
+					<span className="wrap-anywhere">{name}</span>
 					{total > 0 && amount !== undefined ? (
 						<Meter aria-label={`${name} share of ${label}`} value={amount} max={total} />
 					) : (
 						<span />
 					)}
 					<span className="text-right font-medium wrap-anywhere">{value}</span>
+					{note !== undefined && (
+						<span className="col-span-full text-xs text-muted-foreground">{note}</span>
+					)}
 				</li>
 			))}
 		</ul>
 	);
 }
 
+function measuredTokens(rows: PeriodModelUsage[]) {
+	const count = tokens(rows);
+	return count === 0 && rows.some((r) => r.unmeasured > 0) ? null : count;
+}
 const elapsed = (rows: WorkspaceRunDay[]) => sum(rows, (r) => r.elapsed ?? 0);
 const amount = (rows: WorkspaceRunDay[]) => sum(rows, (r) => r.amount);
 const charges = (rows: PeriodModelUsage[]) => sum(rows, (r) => r.confirmedUsd);
 
-function operationOrder(a: { operation: string }, b: { operation: string }) {
-	return (
-		groups.indexOf(group(a.operation)) - groups.indexOf(group(b.operation)) ||
-		a.operation.localeCompare(b.operation)
+function MonthlyBudget({ budget, workspaceSlug }: { budget: UsageView; workspaceSlug?: string }) {
+	const now = useNow();
+	if (budget.status === "loading") {
+		return <Skeleton className="h-16 w-full" />;
+	}
+	if (budget.status === "error") {
+		return <QueryErrorAlert title="We could not load this month’s budget" {...budget} />;
+	}
+	const { report } = budget;
+	const title = (
+		<>
+			<WalletIcon aria-hidden className="size-4 text-muted-foreground" />
+			Monthly budget
+		</>
 	);
-}
-
-function ModelDetails({ models }: { models: PeriodModelUsage[] }) {
 	return (
-		<CollapsibleContent>
-			<ul className="grid gap-x-8 gap-y-2 pb-5 text-sm @3xl:grid-cols-2">
-				{Array.from(
-					groupsOf([...models].sort(operationOrder), (row) =>
-						JSON.stringify([row.operation, row.funding, row.model]),
-					),
-					([id, rows]) => {
-						const model = rows[0];
-						if (!model) {
-							return null;
-						}
-						return (
-							<li key={id} className="grid content-start gap-1 border-t py-2">
-								<div className="flex items-start justify-between gap-3">
-									<span className="font-medium wrap-anywhere">
-										{model.model ?? "Unknown model"} · {group(model.operation)}
-									</span>
-									<span className="shrink-0">{cost(rows)}</span>
-								</div>
-								<span className="text-xs text-muted-foreground">
-									{model.funding === "INSTANCE" ? "Shared" : "Workspace"} ·{" "}
-									{sum(rows, (r) => r.inputTokens).toLocaleString()} input ·{" "}
-									{sum(rows, (r) => r.outputTokens).toLocaleString()} output tokens
+		<div className="grid items-start gap-x-6 gap-y-3 py-4 text-sm tabular-nums @4xl:grid-cols-[11rem_minmax(0,1fr)]">
+			<div className="flex flex-wrap items-center justify-between gap-1 @4xl:flex-col @4xl:items-start">
+				<h3 className="flex items-center gap-2 font-semibold">
+					{workspaceSlug === undefined ? (
+						title
+					) : (
+						<InlineLink
+							tone="action"
+							render={<Link params={{ workspaceSlug }} to="/w/$workspaceSlug/admin/usage" />}
+						>
+							{title}
+						</InlineLink>
+					)}
+				</h3>
+				<span className="text-xs text-muted-foreground">{formatMonthLabel(report.month)}</span>
+			</div>
+			<div className="grid gap-x-8 gap-y-4 @2xl:grid-cols-2">
+				{pursesOf(report).map((purse) => {
+					const { label } = PURSE_DEFS[purse];
+					const { spendUsd, capUsd, paused, choice, verdict } = purseCap(report, purse);
+					const unmeasured = unmeasuredOf(report, purse);
+					const pace =
+						!paused &&
+						verdict === "WITHIN" &&
+						unmeasured.calls === 0 &&
+						report.unpricedEventCount === 0
+							? projectBudget(spendUsd, capUsd, report.month, new Date(now))
+							: null;
+					const limit = choice === "NOT_CHOSEN" ? "Budget not set" : "No limit";
+					return (
+						<div key={purse} className="space-y-2">
+							<div className="flex flex-wrap items-baseline justify-between gap-x-2">
+								<span>{label}</span>
+								<span>
+									<strong className="font-medium">{formatCostUsd(spendUsd)}</strong>{" "}
+									{capUsd === undefined ? `· ${limit}` : `of ${formatCapUsd(capUsd)}`}
 								</span>
-							</li>
-						);
-					},
-				)}
-			</ul>
-		</CollapsibleContent>
+							</div>
+							{capUsd !== undefined && (
+								<CapMeter
+									label={`${label} budget used`}
+									spendUsd={spendUsd}
+									capUsd={capUsd}
+									paused={paused}
+								/>
+							)}
+							<div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground empty:hidden">
+								{paused && <strong>Paused</strong>}
+								{verdict === "UNVERIFIABLE" && <span>Some costs are unavailable.</span>}
+								{unmeasuredSpendText(unmeasured)}
+								{pace && (
+									<span>At this pace, {formatCostUsd(pace.projectedMonthEndUsd)} by month end</span>
+								)}
+							</div>
+						</div>
+					);
+				})}
+			</div>
+		</div>
 	);
 }
-
-function operationLabel(operation: string) {
-	if (operation === "TURN") {
-		return "Mentoring from messages";
-	}
-	if (operation === "FEEDBACK") {
-		return "Mentoring after reviews";
-	}
-	return group(operation);
+function tokenShares(models: PeriodModelUsage[]) {
+	const kinds = [
+		["Uncached input", "inputTokens"],
+		["Cache reads", "cacheReadTokens"],
+		["Cache writes", "cacheWriteTokens"],
+		["Output", "outputTokens"],
+	] as const;
+	const reasoning = sum(models, (r) => r.reasoningTokens);
+	const measured = measuredTokens(models) !== null;
+	return kinds.map(([name, field]) => {
+		const count = sum(models, (r) => r[field]);
+		return {
+			name,
+			amount: count,
+			value: measured ? count.toLocaleString() : "—",
+			note:
+				field === "outputTokens" && reasoning > 0
+					? `Output includes ${reasoning.toLocaleString()} reasoning tokens`
+					: undefined,
+		};
+	});
 }
-
-function RunDetails({ days }: { days: WorkspaceRunDay[] }) {
-	return (
-		<CollapsibleContent>
-			<ul className="grid gap-x-8 gap-y-2 pb-5 text-sm @3xl:grid-cols-2">
-				{Array.from(
-					groupsOf([...days].sort(operationOrder), (row) => row.operation),
-					([operation, rows]) => {
-						const completed = rows.filter(
-							(r) => r.outcome === "COMPLETED" && r.completionSeconds !== undefined,
-						);
-						const count = amount(rows);
-						const retried = sum(rows, (r) => r.retried);
-						const failed = rows.filter(
-							(r) =>
-								r.outcome !== undefined &&
-								!["COMPLETED", "HANDED_OFF", "CANCELLED"].includes(r.outcome),
-						);
-						const title = operationLabel(operation);
-						return (
-							<li key={operation} className="grid content-start gap-1 border-t py-2">
-								<div className="flex items-start justify-between gap-3">
-									<span className="font-medium">{title}</span>
-									<span>
-										{count} {count === 1 ? "run" : "runs"}
-									</span>
-								</div>
-								<div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-									<span>Total wait {seconds(rows, "waiting")}</span>
-									<span>Run time {seconds(rows, "elapsed")}</span>
-									{completed.length > 0 && (
-										<span>
-											Average time to finish, including wait{" "}
-											{durationText(
-												sum(completed, (r) => r.completionSeconds ?? 0) / amount(completed),
-											)}
-										</span>
-									)}
-									{retried > 0 && <span>{retried} retried</span>}
-									{Array.from(
-										groupsOf(failed, (r) => r.outcome),
-										([reason, items]) => (
-											<span key={reason}>
-												{amount(items)} {runStopLabel(reason)}
-											</span>
-										),
-									)}
-								</div>
-							</li>
-						);
-					},
-				)}
-			</ul>
-		</CollapsibleContent>
+function modelShares(models: PeriodModelUsage[]) {
+	const shares = Array.from(
+		groupsOf(models, (r) => r.model ?? "Unknown model"),
+		([name, items]) => {
+			const payers = [
+				...new Set(
+					items.map((item) => (item.funding === "INSTANCE" ? "Shared models" : "Own provider")),
+				),
+			];
+			return {
+				name,
+				amount: charges(items),
+				value: cost(items),
+				note: `${measuredTokens(items)?.toLocaleString() ?? "—"} tokens · ${payers.join(", ")}`,
+			};
+		},
 	);
+	return shares.sort((a, b) => b.amount - a.amount);
 }
 
+function breakdown<T extends { operation: string }>(rows: T[], format: (group: T[]) => string) {
+	return Array.from(
+		groupsOf(rows, (r) => group(r.operation)),
+		([name, items]) => `${name} ${format(items)}`,
+	).join(" · ");
+}
+function usageSeries(timeline: Timeline, period: PeriodUsage, unit: "usd" | "tokens") {
+	return byDate(timeline, period.models, (rows) => {
+		if (rows.length === 0) {
+			return { count: period.partialHistory ? null : 0 };
+		}
+		if (unit === "tokens") {
+			const summary = tokenShares(rows)
+				.map((r) => `${r.name} ${r.value}`)
+				.join(" · ");
+			return { count: measuredTokens(rows), summary, detail: summary };
+		}
+		const summary = breakdown(rows, cost);
+		return {
+			count: rows.some((r) => r.unmeasured > 0) ? null : charges(rows),
+			summary,
+			detail: summary,
+		};
+	});
+}
+function timeSeries(timeline: Timeline, days: WorkspaceRunDay[]) {
+	return byDate(timeline, days, (rows) => {
+		const summary = breakdown(rows, (items) => seconds(items, "elapsed"));
+		return {
+			count:
+				rows.length > 0 && rows.every((row) => row.elapsed === undefined) ? null : elapsed(rows),
+			summary,
+			detail: summary,
+		};
+	});
+}
 /** Runs count on their creation date. Token use and charges belong to the day of the call. */
 export function WorkspaceResources({
 	timeline,
 	workspaceSlug,
+	budget,
 	timing,
 	usage,
 	activity,
@@ -242,31 +309,34 @@ export function WorkspaceResources({
 		if (rows.length === 0) {
 			return [];
 		}
+		const retried = sum(rows, (r) => r.retried);
+		const completed = rows.filter(
+			(r) => r.outcome === "COMPLETED" && r.completionSeconds !== undefined,
+		);
+		const facts = [
+			amount(rows) === 1 ? "1 run" : `${amount(rows)} runs`,
+			rows.some((r) => r.waiting !== undefined) ? `${seconds(rows, "waiting")} waiting` : undefined,
+			completed.length > 0
+				? `${durationText(sum(completed, (r) => r.completionSeconds ?? 0) / amount(completed))} to finish on average`
+				: undefined,
+			retried > 0 ? `${retried} retried` : undefined,
+		];
 		return [
 			{
 				name,
+				note: facts.filter(Boolean).join(" · "),
 				amount: rows.some((r) => r.elapsed !== undefined) ? elapsed(rows) : undefined,
 				value: seconds(rows, "elapsed"),
 			},
 		];
 	});
-	const priorTime = previousActivity && elapsed(previousActivity.days);
+
 	const hasRunTime = days.some((row) => row.elapsed !== undefined);
 	const period = usage.status === "ready" ? usage.usage : undefined;
 	const measured = timing.status === "ready" && !timing.stale ? timing.timing : undefined;
 	return (
 		<section aria-label="Resources" className="@container">
-			<div className="flex items-center justify-between">
-				<h3 className="font-semibold">Resources</h3>
-				{workspaceSlug !== undefined && (
-					<InlineLink
-						size="sm"
-						render={<Link params={{ workspaceSlug }} to="/w/$workspaceSlug/admin/usage" />}
-					>
-						Usage and budget
-					</InlineLink>
-				)}
-			</div>
+			<h3 className="font-semibold">Resources</h3>
 			<div className="divide-y">
 				{timing.status === "error" && (
 					<QueryErrorAlert title="We could not load review time" {...timing} />
@@ -277,99 +347,88 @@ export function WorkspaceResources({
 				)}
 
 				{period && models.length > 0 && (
-					<Collapsible>
+					<>
 						<ActivityRow
-							accessory={`${tokens(models).toLocaleString()} tokens`}
 							label="AI spend"
 							icon={CoinsIcon}
 							value={cost(period.totals)}
 							comparison={spendChange(period, previousUsage, previousName)}
 							timeline={timeline}
-							rows={
-								timeline &&
-								byDate(timeline, models, (rows) =>
-									rows.some((row) => row.unmeasured > 0) ||
-									(rows.length === 0 && period.partialHistory)
-										? null
-										: sum(rows, (r) => r.confirmedUsd),
-								)
-							}
+							rows={timeline && usageSeries(timeline, period, "usd")}
 							formatValue={formatCostUsd}
 						>
 							<section aria-label="AI spend" className="space-y-2">
 								<Shares label="measured spend" rows={spendShares} />
-								<div className="flex flex-wrap items-center justify-between gap-x-3">
-									<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-										{period.totals.map((row) => (
-											<span key={row.funding}>
-												{row.funding === "INSTANCE" ? "Shared" : "Workspace"} {cost([row])}
-											</span>
-										))}
-									</div>
-									<CollapsibleSummary>Models and tokens</CollapsibleSummary>
+								<div className="space-y-2 border-t pt-2">
+									<h4 className="text-xs font-medium text-muted-foreground">Spend by model</h4>
+									<Shares label="model spend" rows={modelShares(models)} />
 								</div>
 							</section>
 						</ActivityRow>
-						<ModelDetails models={models} />
-					</Collapsible>
+						<ActivityRow
+							label="Tokens"
+							icon={BlocksIcon}
+							timeline={timeline}
+							value={measuredTokens(models)?.toLocaleString() ?? "Unavailable"}
+							formatValue={(n) => n.toLocaleString()}
+							rows={timeline && usageSeries(timeline, period, "tokens")}
+						>
+							<Shares label="tokens" rows={tokenShares(models)} />
+						</ActivityRow>
+					</>
 				)}
 				{(days.length > 0 ||
 					measured?.queue.medianSeconds != null ||
 					measured?.model.medianSeconds != null) && (
-					<Collapsible>
-						<ActivityRow
-							accessory={
-								days.some((row) => row.waiting !== undefined)
-									? `Total wait ${seconds(days, "waiting")}`
-									: undefined
-							}
-							label="Run time"
-							icon={ClockIcon}
-							value={seconds(days, "elapsed")}
-							comparison={
-								previousName !== undefined && priorTime !== undefined && priorTime > 0 && hasRunTime
-									? { current: elapsed(days), prior: priorTime, period: previousName }
-									: undefined
-							}
-							timeline={hasRunTime ? timeline : undefined}
-							rows={
-								timeline &&
-								activity &&
-								byDate(timeline, days, (rows) =>
-									rows.length > 0 && rows.every((row) => row.elapsed === undefined)
-										? null
-										: sum(rows, (row) => row.elapsed ?? 0),
-								)
-							}
-							formatValue={durationText}
-						>
-							<section aria-label="Review time" className="space-y-2">
-								{timeShares.length > 0 && <Shares label="run time" rows={timeShares} />}
-								<div className="flex flex-wrap items-center justify-between gap-x-3">
-									<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-										{measured?.queue.medianSeconds != null && (
-											<span>Median review wait {durationText(measured.queue.medianSeconds)}</span>
-										)}
-										{measured?.model.medianSeconds != null && (
-											<span>Median model time {durationText(measured.model.medianSeconds)}</span>
-										)}
-									</div>
-									{days.length > 0 && <CollapsibleSummary>Timing and retries</CollapsibleSummary>}
+					<ActivityRow
+						accessory={
+							days.some((row) => row.waiting !== undefined)
+								? `Total wait ${seconds(days, "waiting")}`
+								: undefined
+						}
+						label="Run time"
+						icon={ClockIcon}
+						value={seconds(days, "elapsed")}
+						comparison={timeChange(days, previousActivity?.days, previousName)}
+						timeline={hasRunTime ? timeline : undefined}
+						rows={timeline && activity && timeSeries(timeline, days)}
+						formatValue={durationText}
+					>
+						<section aria-label="Review time" className="space-y-2">
+							{timeShares.length > 0 && <Shares label="run time" rows={timeShares} />}
+							<div className="flex flex-wrap items-center justify-between gap-x-3">
+								<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+									{measured?.queue.medianSeconds != null && (
+										<span>Median review wait {durationText(measured.queue.medianSeconds)}</span>
+									)}
+									{measured?.model.medianSeconds != null && (
+										<span>Median model time {durationText(measured.model.medianSeconds)}</span>
+									)}
 								</div>
-							</section>
-						</ActivityRow>
-						<RunDetails days={days} />
-					</Collapsible>
+							</div>
+						</section>
+					</ActivityRow>
 				)}
+				{budget && <MonthlyBudget budget={budget} workspaceSlug={workspaceSlug} />}
 			</div>
-			{usage.status === "ready" && models.length === 0 && (
+			{period && models.length === 0 && (
 				<p className="text-sm text-muted-foreground">No usage recorded.</p>
 			)}
-			{usage.status === "ready" && usage.usage.partialHistory && (
+			{period?.partialHistory === true && (
 				<p className="text-sm text-muted-foreground">Earlier usage may have expired.</p>
 			)}
 		</section>
 	);
+}
+
+function timeChange(days: WorkspaceRunDay[], previous?: WorkspaceRunDay[], period?: string) {
+	const prior = previous && elapsed(previous);
+	return prior !== undefined &&
+		prior > 0 &&
+		period !== undefined &&
+		days.some((row) => row.elapsed !== undefined)
+		? { current: elapsed(days), prior, period }
+		: undefined;
 }
 
 const spend = (data: PeriodUsage) => sum(data.totals, (row) => row.confirmedUsd);

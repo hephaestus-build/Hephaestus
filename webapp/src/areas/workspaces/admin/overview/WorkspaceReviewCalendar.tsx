@@ -1,7 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
-	ListChecksIcon,
 	MessagesSquareIcon,
 	FlaskConicalIcon,
 	MessageCircleIcon,
@@ -21,23 +19,18 @@ import {
 	REVIEW_STAGES,
 	type ReviewPipelineProps,
 } from "@/areas/reviews/admin/practice-reviews/ReviewPipeline";
-import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { practiceSetupLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import {
 	OWN_REVIEW_STATUS_DEFS as statuses,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { hasText } from "@/lib/text";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -53,40 +46,41 @@ import type { WorkspaceReviewActivityProps } from "./WorkspaceReviewActivity";
 type CalendarProps = Pick<ReviewPipelineProps, "previous" | "previousName" | "scope" | "stages"> &
 	Pick<
 		WorkspaceReviewActivityProps,
-		| "problems"
-		| "workspaceSlug"
-		| "provider"
-		| "locations"
-		| "withheldLocations"
-		| "previousActivity"
+		"workspaceSlug" | "provider" | "locations" | "withheldLocations" | "previousActivity"
 	> & {
 		activity?: MentoringActivity;
 		timeline?: Timeline;
 		state: WorkspaceReviewActivityProps["overview"];
 	};
 
-const registries = { reviews: statuses, results: OUTCOME_DEFS, feedback: DELIVERY_STATE_DEFS };
+function outcomeTone({ key, def }: Pick<OutcomeSlot, "key" | "def">) {
+	if (key === "RUNNING" || key === "COULD_NOT_DETERMINE") {
+		return "default";
+	}
+	return def.badgeVariant;
+}
+function segments(slots: OutcomeSlot[]) {
+	return slots
+		.filter((slot) => slot.count > 0)
+		.map(({ key, count, def }) => ({ key, count, tone: outcomeTone({ key, def }) }));
+}
 function dayDetails(
 	bucket: ReviewBucket,
-	key: keyof typeof registries,
+	key: "reviews" | "results" | "feedback",
 	provider: CalendarProps["provider"],
+	slots: OutcomeSlot[],
 ) {
 	const counts = bucket.breakdown?.[key];
 	if (!counts) {
 		return {};
 	}
-	const outcomes = Object.entries(counts)
-		.filter(([, n]) => n > 0)
-		.map(([state, count]) => {
-			const def = definitionFor(registries[key], state);
-			return {
-				key: state,
-				label: def.label.toLowerCase(),
-				def,
-				Icon: state === "RUNNING" ? Spinner : def.icon,
-				count,
-			};
-		});
+	const outcomes = slots
+		.map((slot) => {
+			const code = slot.key === "notMet" ? "NOT_MET" : slot.key.toUpperCase();
+			const count = (counts[code] ?? 0) + (code === "WITHHELD" ? (counts.REJECTED ?? 0) : 0);
+			return { ...slot, count, Icon: code === "RUNNING" ? Spinner : slot.def.icon };
+		})
+		.filter((slot) => slot.count > 0);
 	const kinds =
 		key === "reviews"
 			? Object.entries(bucket.breakdown?.workKinds ?? {}).filter(([, count]) => count > 0)
@@ -97,14 +91,7 @@ function dayDetails(
 		label: `${count} ${itemKindNoun(kind, count, provider)}`,
 	}));
 	return {
-		attention: {
-			failed: counts.FAILED ?? 0,
-			warning:
-				(counts.WITHHELD ?? 0) +
-				(counts.REJECTED ?? 0) +
-				(counts.NOT_MET ?? 0) +
-				(counts.PARTIAL ?? 0),
-		},
+		segments: segments(outcomes),
 		summary: [
 			...outcomes.map((row) => `${row.count} ${row.label}`),
 			...work.map((row) => row.label),
@@ -114,7 +101,10 @@ function dayDetails(
 				<div className="flex flex-wrap gap-x-3 gap-y-1">
 					{outcomes.map(({ key: state, count, label, def, Icon }) => (
 						<span key={state} className="inline-flex items-center gap-1">
-							<Icon aria-hidden className={cn("size-3.5", statusToneClass(def.badgeVariant))} />
+							<Icon
+								aria-hidden
+								className={cn("size-3.5", statusToneClass(outcomeTone({ key: state, def })))}
+							/>
 							{count} {label}
 						</span>
 					))}
@@ -148,7 +138,7 @@ function Outcomes({
 	workspaceSlug?: string;
 }) {
 	return (
-		<ul aria-label={label} className={places ? "grid gap-1" : "flex flex-wrap gap-x-4 gap-y-1"}>
+		<ul aria-label={label} className={places ? "grid divide-y" : "flex flex-wrap gap-x-4 gap-y-1"}>
 			{slots
 				.filter((slot) => slot.count > 0 || (slot.missing ?? 0) > 0)
 				.map(({ key, def, label: word, count, missing, target }) => {
@@ -157,7 +147,7 @@ function Outcomes({
 						<>
 							<Icon
 								aria-hidden
-								className={cn("size-3.5 shrink-0", statusToneClass(def.badgeVariant))}
+								className={cn("size-3.5 shrink-0", statusToneClass(outcomeTone({ key, def })))}
 							/>
 							{(missing ?? 0) > 0 ? "—" : count} {word}
 						</>
@@ -177,7 +167,7 @@ function Outcomes({
 							key={key}
 							className={
 								places
-									? "grid min-h-6 items-center gap-x-2 gap-y-1 @md:grid-cols-[8rem_1fr]"
+									? "grid min-h-6 items-center gap-x-2 gap-y-1 py-1.5 first:pt-0 last:pb-0 @sm:grid-cols-[8rem_1fr]"
 									: "inline-flex min-h-6 items-center gap-1.5"
 							}
 						>
@@ -297,7 +287,7 @@ function Places({
 	const labels = {
 		GITHUB: "GitHub",
 		GITLAB: "GitLab",
-		PRACTICE_PAGES: "private cards",
+		PRACTICE_PAGES: "in Hephaestus",
 		OTHER_WORK: "Other work",
 	} as const;
 	const where = held ? "Withheld" : "Delivered";
@@ -312,8 +302,7 @@ function Places({
 					return null;
 				}
 				const Icon = FEEDBACK_LOCATION_DEFS[location].icon;
-				const destination =
-					location === "PRACTICE_PAGES" && n === 1 ? "private card" : labels[location];
+				const destination = labels[location];
 				return (
 					<li key={location}>
 						<InlineLink
@@ -358,10 +347,7 @@ function runDays(timeline: Timeline, rows: WorkspaceRunDay[]) {
 		return {
 			start: start.getTime(),
 			count,
-			attention: {
-				failed: slots.filter((s) => s.def === statuses.FAILED).reduce((n, s) => n + s.count, 0),
-				warning: 0,
-			},
+			segments: segments(slots),
 			summary: [...kinds, ...slots.map((s) => `${s.count} ${s.label}`)].join(", "),
 			detail: count > 0 && (
 				<div>
@@ -422,80 +408,60 @@ function testSeries(timeline: Timeline, days: MentoringActivity["testDays"]) {
 	return timeline.buckets.map(({ start }) => {
 		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
 		const rows = days.filter(({ day }) => day >= from && day < to);
-		const failed = rows.reduce((n, r) => n + r.failed, 0);
-		const warning = rows.reduce((n, r) => n + r.partial, 0);
-		const detail = [failed > 0 && `${failed} failed`, warning > 0 && `${warning} partial`]
-			.filter(Boolean)
-			.join(" · ");
+		const sum = (field: "queued" | "running" | "complete" | "partial" | "failed" | "cancelled") =>
+			rows.reduce((n, r) => n + r[field], 0);
+		const slots = reviewSlots({
+			queued: sum("queued"),
+			running: sum("running"),
+			complete: sum("complete"),
+			partial: sum("partial"),
+			failed: sum("failed"),
+			cancelled: sum("cancelled"),
+		})
+			.filter((s) => s.count > 0)
+			.map((slot) => ({ ...slot, label: definitionFor(statuses, slot.key).label.toLowerCase() }));
 		return {
 			start: start.getTime(),
 			count: countRuns(rows),
-			attention: { failed, warning },
-			summary: detail,
-			detail,
+			segments: segments(slots),
+			summary: slots.map((s) => `${s.count} ${s.label}`).join(", "),
+			detail: slots.length > 0 && <Outcomes label="Test outcomes" slots={slots} />,
 		};
 	});
 }
-
-function PracticeTests({
-	activity,
-	workspaceSlug,
-}: Pick<CalendarProps, "workspaceSlug"> & { activity: MentoringActivity }) {
+function PracticeTests({ summary: p }: { summary: NonNullable<MentoringActivity["calibration"]> }) {
+	const slots = reviewSlots(p).map((slot) => ({
+		...slot,
+		label: definitionFor(statuses, slot.key).label.toLowerCase(),
+	}));
 	return (
-		<ul aria-label="Practice tests" className="grid gap-3">
-			{activity.calibration.map((p) => {
-				const slots = reviewSlots(p).map((slot) => ({
-					...slot,
-					label: definitionFor(statuses, slot.key).label.toLowerCase(),
-				}));
-				const n = slots.reduce((count, row) => count + row.count, 0);
-				return (
-					<li key={p.practiceSlug ?? "unavailable"} className="min-w-0 space-y-1">
-						<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-							{hasText(p.practiceSlug) ? (
-								<InlineLink
-									tone="action"
-									lines={2}
-									render={
-										<Link
-											to="/w/$workspaceSlug/admin/practices"
-											params={{ workspaceSlug }}
-											search={detailSearch(practiceSetupLevel(p.practiceSlug))}
-										/>
-									}
-								>
-									{p.practiceName ?? p.practiceSlug}
-								</InlineLink>
-							) : (
-								<span>Practice unavailable</span>
-							)}
-							{activity.calibration.length > 1 && (
-								<span>
-									{n} {n === 1 ? "test" : "tests"}
-								</span>
-							)}
-							<Outcomes label="Test outcomes" slots={slots} />
-						</div>
-						<div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground empty:hidden">
-							{p.comparisons > 0 && (
-								<span>
-									{p.comparisons}{" "}
-									{p.comparisons === 1 ? "version comparison" : "version comparisons"}
-								</span>
-							)}
-							{p.savedCases > 0 && (
-								<span>
-									{p.savedCases} {p.savedCases === 1 ? "saved case" : "saved cases"}
-								</span>
-							)}
-						</div>
-					</li>
-				);
-			})}
-		</ul>
+		<>
+			<Outcomes label="Test outcomes" slots={slots} />
+			<div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+				{p.practices > 0 && (
+					<span>
+						{p.practices} {p.practices === 1 ? "practice" : "practices"}
+					</span>
+				)}
+				{p.versions > 0 && (
+					<span>
+						{p.versions} {p.versions === 1 ? "version tested" : "versions tested"}
+					</span>
+				)}
+				{p.savedCases > 0 && (
+					<span>
+						{p.savedCases} {p.savedCases === 1 ? "saved case" : "saved cases"}
+					</span>
+				)}
+				{p.comparisons > 0 && (
+					<span>
+						{p.comparisons} {p.comparisons === 1 ? "version comparison" : "version comparisons"}
+					</span>
+				)}
+			</div>
+		</>
 	);
 }
-
 export function WorkspaceReviewCalendar(props: CalendarProps) {
 	const { state, previous, previousName, scope, stages, workspaceSlug } = props;
 	if (state.status === "loading" || (state.status === "ready" && state.stale)) {
@@ -555,13 +521,13 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 					key === "reviews" ? <WorkKinds {...props} counts={overview.workKinds} /> : undefined
 				}
 				icon={def.icon}
-				label={{ reviews: "Reviews", feedback: "Comments & cards", results: "Results" }[key]}
+				label={{ reviews: "Reviews", feedback: "Review feedback", results: "Results" }[key]}
 				value={sumText(total)}
 				timeline={overview}
 				rows={overview.buckets.map((b) => ({
 					start: b.start.getTime(),
 					count: def.perBucket(b),
-					...dayDetails(b, key, props.provider),
+					...dayDetails(b, key, props.provider, slots),
 				}))}
 				linkFor={(time) => {
 					const { from, to } = utcBucketWindow(new Date(time), overview.bucket, overview);
@@ -589,11 +555,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 			>
 				<Outcomes
 					label={label}
-					slots={
-						key === "results"
-							? [...slots].sort((a, b) => Number(b.key === "notMet") - Number(a.key === "notMet"))
-							: slots
-					}
+					slots={slots}
 					workspaceSlug={workspaceSlug}
 					hints={
 						{
@@ -624,21 +586,6 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 		stage(
 			"results",
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<InlineLink
-					size="sm"
-					tone="action"
-					render={
-						<ReviewListLink
-							workspaceSlug={workspaceSlug}
-							destination={{ list: "problems", search: scopeSearch(scope) }}
-						/>
-					}
-				>
-					<ListChecksIcon className="size-3.5" aria-hidden />
-					{props.problems === undefined
-						? "View problems"
-						: `${props.problems} ${props.problems === 1 ? "problem" : "problems"}`}
-				</InlineLink>
 				{overview.resultsMarkedIncorrect !== null && overview.resultsMarkedIncorrect > 0 && (
 					<Outcomes
 						slots={[markedIncorrectSlot(overview.resultsMarkedIncorrect, scope)]}
@@ -676,7 +623,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 				)}
 				{delivery}
 			</div>
-			{props.activity && totalTests > 0 && (
+			{props.activity?.calibration && totalTests > 0 && (
 				<ActivityRow
 					icon={FlaskConicalIcon}
 					label="Calibration"
@@ -685,7 +632,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 					rows={testRows}
 					scaleMax={scaleMax}
 				>
-					<PracticeTests workspaceSlug={workspaceSlug} activity={props.activity} />
+					<PracticeTests summary={props.activity.calibration} />
 				</ActivityRow>
 			)}
 		</div>

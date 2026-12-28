@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 
 import {
 	busyReviewQueue,
@@ -29,13 +30,14 @@ beforeEach(() => {
 				asOf: new Date(),
 				turns: 1,
 				knownParticipants: 1,
-				calibration: [],
+
 				testDays: [],
 				days: [],
 				active: [],
 			}),
 		),
 		http.get("*/workspaces/acme/practice-trials/comparisons/active", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/llm/usage", () => HttpResponse.json(usageReport())),
 		http.get("*/workspaces/acme/llm/usage/period", () =>
 			HttpResponse.json({
 				from: new Date(),
@@ -63,6 +65,7 @@ it("refuses a member before requesting any admin overview reads", async () => {
 		http.get("*/workspaces/acme/practices/reviews/tab-counts", read),
 		http.get("*/workspaces/acme/practices/reviews/queue", read),
 		http.get("*/workspaces/acme/llm/usage/period", read),
+		http.get("*/workspaces/acme/llm/usage", read),
 		http.get("*/workspaces/acme/overview/mentoring", read),
 		http.get("*/workspaces/acme/practice-trials/comparisons/active", read),
 		http.get("*/workspaces/acme/connections/catalog", read),
@@ -182,7 +185,7 @@ it("reads the same period for turns and spend and opens test statistics without 
 				asOf: startedAt,
 				turns: 1,
 				knownParticipants: 1,
-				calibration: [],
+
 				testDays: [],
 				days: [],
 				active: [
@@ -226,8 +229,9 @@ it("reads the same period for turns and spend and opens test statistics without 
 	expect(tests).not.toHaveBeenCalled();
 });
 
-it("keeps problems and feedback in the same period without loading comments", async () => {
+it("opens deliveries in the selected period without fetching problems or comments", async () => {
 	const reads: URLSearchParams[] = [];
+	const tabs = vi.fn(() => HttpResponse.json({}));
 	const comments = vi.fn(() => HttpResponse.json({ content: [] }));
 	server.use(
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json(workspacePractices)),
@@ -236,10 +240,7 @@ it("keeps problems and feedback in the same period without loading comments", as
 			return HttpResponse.json([{ reason: "GITHUB", count: 1, description: "On GitHub" }]);
 		}),
 		http.get("*/workspaces/acme/practices/reviews/feedback", comments),
-		http.get("*/workspaces/acme/practices/reviews/tab-counts", ({ request }) => {
-			reads.push(new URL(request.url).searchParams);
-			return HttpResponse.json({ reviews: 8, results: 19, problems: 13, feedback: 1 });
-		}),
+		http.get("*/workspaces/acme/practices/reviews/tab-counts", tabs),
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/overview?range=7d");
@@ -249,16 +250,7 @@ it("keeps problems and feedback in the same period without loading comments", as
 		ROUTE_RENDER_WAIT,
 	);
 	const query = new URL(provider.href).searchParams;
-	const problems = await screen.findByRole<HTMLAnchorElement>(
-		"link",
-		{ name: "13 problems" },
-		ROUTE_RENDER_WAIT,
-	);
-	const list = new URL(problems.href);
-	expect(list.pathname).toBe("/w/acme/admin/practices/reviews/problems");
-	for (const key of ["from", "to", "utcDates"]) {
-		expect(list.searchParams.get(key)).toBe(query.get(key));
-	}
+	expect(tabs).not.toHaveBeenCalled();
 	expect(query.get("location")).toBe("GITHUB");
 	expect(query.get("state")).toBe("DELIVERED");
 	expect(query.get("utcDates")).toBe("true");

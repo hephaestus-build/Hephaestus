@@ -20,10 +20,6 @@ const defs = [
 	["AUTHORITY_CHANGED", statuses.CANCELLED, "stopped after access changed"],
 ] as const;
 
-export function runStopLabel(reason?: string) {
-	return defs.find(([key]) => key === reason)?.[2] ?? "Reason unavailable";
-}
-
 export function runSlots(rows: WorkspaceRunDay[]): OutcomeSlot[] {
 	return defs.map(([key, def, word]) => ({
 		key: key === "LEASED" ? "RUNNING" : key,

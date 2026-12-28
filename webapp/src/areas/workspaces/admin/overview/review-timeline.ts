@@ -53,13 +53,13 @@ export function runTimeline(
 export function byDate<T extends { day: Date }>(
 	timeline: Timeline,
 	rows: T[],
-	measure: (rows: T[]) => number | null,
+	measure: (rows: T[]) => { count: number | null; summary?: string; detail?: string },
 ) {
 	return timeline.buckets.map(({ start }) => {
 		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
 		return {
 			start: start.getTime(),
-			count: measure(rows.filter(({ day }) => day >= from && day < to)),
+			...measure(rows.filter(({ day }) => day >= from && day < to)),
 		};
 	});
 }

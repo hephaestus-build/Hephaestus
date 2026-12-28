@@ -13,7 +13,6 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "acme",
-		problems: period.problems,
 		range: "30d",
 		onRangeChange: fn(),
 		scope: period.scope,
@@ -67,7 +66,6 @@ export const Empty = meta.story({
 				active: [],
 				turns: 0,
 				knownParticipants: 0,
-				calibration: [],
 				testDays: [],
 			},
 		},
@@ -169,7 +167,6 @@ export const BeforeFirstReview = meta.story({
 			status: "ready",
 			activity: {
 				...period.activity,
-				calibration: [],
 				testDays: [],
 				days: period.activity.days.filter((d) => d.operation === "TURN"),
 			},
