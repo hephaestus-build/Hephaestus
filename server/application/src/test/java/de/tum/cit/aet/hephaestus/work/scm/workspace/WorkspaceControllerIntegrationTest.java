@@ -488,6 +488,17 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .getResponseBody();
         assertThat(alphaRepositories).isNotNull();
         assertThat(alphaRepositories).containsExactly("acme/demo-repo");
+        User member = persistUser("repository-list-member");
+        ensureMembership(workspaceAlpha, member, Membership.WorkspaceRole.MEMBER);
+        webTestClient
+                .get()
+                .uri("/workspaces/{workspaceSlug}/repositories", workspaceAlpha.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(member)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(String.class)
+                .hasSize(0);
 
         String[] betaRepositories = webTestClient
                 .get()

@@ -18,9 +18,12 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitoredRepositoryRow;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
@@ -31,11 +34,13 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryRe
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import io.micrometer.common.util.StringUtils;
 import java.time.Instant;
 import java.util.Collection;
@@ -55,6 +60,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -72,6 +78,10 @@ public class WorkspaceRepositoryMonitorService {
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceRepositoryMonitors monitors;
+    private final WorkspaceAccessService access;
+    private final RepositoryRepository repositories;
+    private final RepositoryReadAccess repositoryReadAccess;
+    private final WorkspaceMemberships memberships;
     private final RepositoryMonitorSources monitorSources;
     private final RepositoryMonitorCommands monitorCommands;
     private final UnusedRepositories unusedRepositories;
@@ -112,13 +122,21 @@ public class WorkspaceRepositoryMonitorService {
             TransactionTemplate transactionTemplate,
             ManualRepositoryMonitorService manualAdds,
             PrivacyJournal journal,
-            RepositoryObservationStore observations) {
+            RepositoryObservationStore observations,
+            WorkspaceAccessService access,
+            RepositoryRepository repositories,
+            RepositoryReadAccess repositoryReadAccess,
+            WorkspaceMemberships memberships) {
         this.observations = observations;
         this.journal = journal;
         this.manualAdds = manualAdds;
         this.workspaceLocks = workspaceLocks;
         this.workspaceLookup = workspaceLookup;
         this.monitors = monitors;
+        this.access = access;
+        this.repositories = repositories;
+        this.repositoryReadAccess = repositoryReadAccess;
+        this.memberships = memberships;
         this.monitorSources = monitorSources;
         this.monitorCommands = monitorCommands;
         this.unusedRepositories = unusedRepositories;
@@ -152,13 +170,22 @@ public class WorkspaceRepositoryMonitorService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<String> getMonitoredRepositories(WorkspaceContext workspaceContext) {
-        String slug = requireSlug(workspaceContext);
-        SyncedWorkspace workspace = requireWorkspace(slug);
-        log.debug("Retrieved monitored repositories: workspaceId={}", workspace.id());
-        return monitors.monitors(workspace.id()).stream()
-                .map(RepositoryToMonitor::getNameWithOwner)
+        long workspaceId = requireWorkspace(requireSlug(workspaceContext)).id();
+        if (access.isAdmin()) {
+            return monitors.monitors(workspaceId).stream()
+                    .map(RepositoryToMonitor::getNameWithOwner)
+                    .toList();
+        }
+        var monitored = repositories.findMonitoredRepositories(workspaceId);
+        Set<Long> readable = repositoryReadAccess.confirmedForAll(
+                workspaceId,
+                monitored.stream().map(MonitoredRepositoryRow::getId).toList(),
+                () -> memberships.currentAccountIds(workspaceId));
+        return monitored.stream()
+                .filter(row -> readable.contains(row.getId()))
+                .map(MonitoredRepositoryRow::getNameWithOwner)
                 .toList();
     }
 

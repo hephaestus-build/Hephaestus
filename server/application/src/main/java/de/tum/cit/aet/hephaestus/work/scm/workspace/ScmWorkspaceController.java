@@ -55,7 +55,10 @@ public class ScmWorkspaceController {
     private final GitLabStoppedProjectService gitLabStoppedProjectService;
 
     @GetMapping("/repositories")
-    @Operation(summary = "List repositories monitored by a workspace")
+    @Operation(
+            summary = "List repositories monitored by a workspace",
+            description = "Workspace admins can list every monitored repository. Members can list the repositories"
+                    + " that every current workspace member can read on the provider.")
     @ApiResponse(
             responseCode = "200",
             description = "Repository list",
