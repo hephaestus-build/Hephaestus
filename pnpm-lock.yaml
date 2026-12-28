@@ -220,7 +220,7 @@ overrides:
   minimatch@>=10.0.0 <11.0.12: 11.0.23
   brace-expansion@>=5.0.0 <5.1.6: 5.1.6
   postcss-selector-parser@<6.1.5: 6.1.6
-  katex@<0.18.2: 0.19.1
+  katex@<0.18.2: 0.19.2
   cross-spawn@>=7.0.0 <7.1.1: 7.1.2
   ws@>=8.0.0 <8.23.0: 8.23.4
   semver@>=7.0.0 <7.8.6: 7.8.6
@@ -6728,6 +6728,10 @@ packages:
 
   katex@0.19.1:
     resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
+    hasBin: true
+
+  katex@0.19.2:
+    resolution: {integrity: sha512-4r4PIvWU9ocypqm5oshBhZlpaXLcZe0Xij7w8bdryFC0XPpa2iBt6RrojtnrcpeWMQeMKTjscLRzsMnj6LMl3g==}
     hasBin: true
 
   keyv@5.6.0:
@@ -15251,6 +15255,10 @@ snapshots:
     dependencies:
       commander: 15.0.0
 
+  katex@0.19.2:
+    dependencies:
+      commander: 15.0.0
+
   keyv@5.6.0:
     dependencies:
       '@keyv/serialize': 1.1.1
@@ -15666,7 +15674,7 @@ snapshots:
       dompurify: 3.5.2
       elkjs: 0.12.2
       es-toolkit: 1.53.1
-      katex: 0.19.1
+      katex: 0.19.2
       khroma: 2.1.0
       marked: 16.4.2
       roughjs: 4.6.6
@@ -15765,7 +15773,7 @@ snapshots:
     dependencies:
       '@types/katex': 0.16.8
       devlop: 1.1.0
-      katex: 0.19.1
+      katex: 0.19.2
       micromark-factory-space: 2.1.0
       micromark-util-character: 2.1.1
       micromark-util-symbol: 2.0.1
