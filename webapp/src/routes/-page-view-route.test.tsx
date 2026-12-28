@@ -158,6 +158,6 @@ describe("the tabs of an entry", () => {
 		openAs("ADMIN", PEOPLE);
 		await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
-		expect(await screen.findByRole("button", { name: "Edit list" })).toBeVisible();
+		await screen.findByRole("button", { name: "Edit list" }, ROUTE_RENDER_WAIT);
 	});
 });

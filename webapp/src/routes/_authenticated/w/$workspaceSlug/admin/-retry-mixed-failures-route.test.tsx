@@ -102,12 +102,23 @@ function workspaceReads() {
 const slug = { path: { workspaceSlug: "acme" } };
 const primary = {
 	settings: {
+		url: "/w/acme/admin/settings",
 		heading: "Capabilities",
 		read: "membership",
 		key: workspaceMembershipQueryOptions("acme").queryKey,
 	},
-	members: { heading: "People", read: "members", key: membersRead("acme", viewOf({})).queryKey },
-	teams: { heading: "People", read: "teams", key: getAllTeamsQueryKey(slug) },
+	members: {
+		url: "/w/acme/people",
+		heading: "People",
+		read: "members",
+		key: membersRead("acme", viewOf({}), {}).queryKey,
+	},
+	teams: {
+		url: "/w/acme/people",
+		heading: "People",
+		read: "teams",
+		key: getAllTeamsQueryKey(slug),
+	},
 } as const;
 
 const pages = ["settings", "members", "teams"] as const;
@@ -122,12 +133,9 @@ it.each(pages.flatMap((page) => answers.map((answer) => ({ page, ...answer }))))
 	async ({ page, status, keepsRetry, detail }) => {
 		onTestFinished(cleanup);
 		const reads = workspaceReads();
-		const { heading, read, key } = primary[page];
+		const { url, heading, read, key } = primary[page];
 		const slow = reads[read];
-		const client = renderRouteAt(
-			page === "settings" ? "/w/acme/admin/settings" : "/w/acme/people",
-			testQueryClient({ staleTime: 30_000, retryOnMount: false }),
-		);
+		const client = renderRouteAt(url, testQueryClient({ staleTime: 30_000, retryOnMount: false }));
 		const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
 		await within(main).findByRole("heading", { name: heading }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>

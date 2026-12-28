@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { ActivityWorkLog } from "@/areas/work/activity/ActivityWorkLog";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -25,11 +26,21 @@ const meta = preview.meta({
 export const WithWork = meta.story({
 	args: {
 		work: (
-			<ul className="space-y-2">
-				{orbitWork.map(({ id, work }) => (
-					<li key={id}>{work?.title}</li>
-				))}
-			</ul>
+			<ActivityWorkLog
+				providerType="GITHUB"
+				subject={{ people: "one", login: alex.login }}
+				state={{
+					status: "ready",
+					items: orbitWork.map((item) => ({
+						...item,
+						lastOccurredAt: new Date(item.lastOccurredAt),
+					})),
+					stale: false,
+					hasMore: false,
+					isLoadingMore: false,
+					onLoadMore: fn(),
+				}}
+			/>
 		),
 	},
 	play: async ({ canvas }) => {
