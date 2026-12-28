@@ -110,7 +110,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const active = review.completedAt === null;
 		return {
 			activeJobCount: active ? 1 : 0,
-			audience: { kind: "OPERATIONAL", teamProjectId: null },
+			audience: "OPERATIONAL",
 			batchId: null,
 			change: null,
 			completedAt: review.completedAt,
@@ -130,9 +130,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			practices: [],
 			progress: null,
 			results: null,
-			reviewedVersion: null,
 			sealedAt: active ? null : review.createdAt,
-			setup: null,
 			startedBy: null,
 			status: review.status,
 			stopReason: null,
@@ -150,7 +148,6 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		return [
 			{
 				acceptedAt: null,
-				anchors: [],
 				capturedAt: review.createdAt,
 				currentness: "CURRENT",
 				feedback: deliveries(course.feedback.filter(({ resultId }) => resultId === id)),
@@ -221,7 +218,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			places: [],
 		}));
 		return {
-			audience: review.audience.kind,
+			audience: review.audience,
 			contentState: review.contentState,
 			day: `${review.createdAt.slice(0, 10)}T00:00:00.000Z`,
 			reviewId: review.id,
@@ -1110,7 +1107,6 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				HttpResponse.json({
 					reviewId: review.id,
 					status: review.status,
-					contentState: review.contentState,
 					practices: [],
 					files: [],
 					fileCount: 0,

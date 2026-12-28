@@ -586,7 +586,6 @@ const availableModel = {
 	pricingMode: "PRICED",
 	per1mInputUsd: 1,
 	per1mOutputUsd: 3,
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 	scope: "SHARED",
 } satisfies AvailableLlmModel;
 

@@ -109,8 +109,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     void shouldKeepCountsAndCursorTiesWhenFilteringOnePractice() {
         data.repositoryPractice(scenario, scan, true);
         var filter = new ReviewFilterParams(null, null, null, null, slug, null, null, null, null, null, null);
-        assertThat(scans.search(ws, filter, account, PAGE)
-                        .getContent())
+        assertThat(scans.search(ws, filter, account, PAGE).getContent())
                 .extracting(Review::getId)
                 .containsExactly(scan.getId());
         assertThat(scans.countMatching(ws, filter, account)).isOne();

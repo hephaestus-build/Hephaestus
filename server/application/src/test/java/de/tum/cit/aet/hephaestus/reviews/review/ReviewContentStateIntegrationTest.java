@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -144,11 +145,21 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     void shouldKeepABoardJobOutOfTheQueueHead() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.asBoardReview(queued.getId());
-        var twin = data.queuedReviewOfOnePerson(scm, developer);
+        var twin = data.queuedReviewOfOnePerson(data.onOtherWork(scm, new ItemKind("chat.thread"), 10L), developer);
 
         assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
                 .contains(twin.getId().toString())
                 .doesNotContain(queued.getId().toString());
+    }
+
+    @Test
+    void shouldOmitBoardRunDurationsFromDailyTotals() {
+        data.job(ofBoard, at);
+        var day = body("/overview/mentoring?allTime=true").path("days").get(0);
+        assertThat(day.path("amount").asLong()).isOne();
+        for (String field : List.of("waiting", "elapsed", "completionSeconds")) {
+            assertThat(day.hasNonNull(field)).as(field).isFalse();
+        }
     }
 
     @Test

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activityPeriod } from "./overview-activity-fixtures";
+import { activityPeriod } from "@/stories/overview-activity-fixtures";
 import { runTimeline, alignReviewDates, mergeBreakdowns } from "./review-timeline";
 
 it("keeps the dates aligned when conversations started before the first review", () => {

@@ -11,6 +11,7 @@ import { WorkspaceReviewActivity } from "@/areas/reviews/admin/overview/Workspac
 import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { Stateful } from "@/stories/stateful";
 import { activityPeriod, monthlyBudget, type Phase } from "./overview-activity-fixtures";
+
 export function reviewSections(phase: Phase) {
 	const now = {
 		busy: InProgress,

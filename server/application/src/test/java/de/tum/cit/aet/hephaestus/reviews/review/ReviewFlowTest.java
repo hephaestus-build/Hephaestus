@@ -26,7 +26,13 @@ class ReviewFlowTest extends BaseUnitTest {
                         waiting + (6 - i) * (finished + removed - arrived)))
                 .toList();
         return new ReviewFlow(pace, List.of(), List.of(), List.of(), timeouts)
-                .describe(NOW, NOW.minusSeconds(7200), waiting, 0, Map.of());
+                .describe(NOW, NOW.minusSeconds(7200), waiting, 0, 0, Map.of());
+    }
+
+    @Test
+    void hiddenRunningReviewsKeepTheQueueActiveWithoutATimedPreview() {
+        var flow = new ReviewFlow(snapshot(0, 0, 0, 0, 0).pace(), List.of(), List.of(), List.of(), 0);
+        assertThat(flow.describe(NOW, null, 0, 1, 0, Map.of()).verdict()).isEqualTo(Verdict.ACTIVE);
     }
 
     @Test

@@ -28,7 +28,10 @@ import {
 	workspaceSetupRows,
 } from "./workspace-setup";
 
-export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts }>;
+export type WorkspaceSetupSummaryState = PanelState<{
+	facts: WorkspaceSetupFacts;
+	onRetry?: () => void;
+}>;
 
 export interface WorkspaceSetupSummaryProps {
 	workspaceSlug: string;

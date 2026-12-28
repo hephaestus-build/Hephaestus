@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
+import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -20,6 +21,7 @@ public record MentoringActivityDTO(
                 description =
                         "Distinct known participants in the period. Some historical runs have no recorded participant.")
         @NonNull
+        @PeopleCount(exactBecause = "Workspace admins can see who uses the Mentor (ADR 0202).")
         Long knownParticipants,
 
         @Nullable Calibration calibration,

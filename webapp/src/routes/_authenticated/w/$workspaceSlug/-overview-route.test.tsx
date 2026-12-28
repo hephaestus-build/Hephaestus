@@ -80,7 +80,9 @@ it("refuses a member before requesting any admin overview reads", async () => {
 });
 
 it("keeps a known connection fault when another read fails", async () => {
+	const models = vi.fn(() => new HttpResponse(null, { status: 503 }));
 	server.use(
+		http.get("*/workspaces/acme/model-assignments", models),
 		http.get(
 			"*/workspaces/acme/practices/reviews/overview",
 			() => new HttpResponse(null, { status: 503 }),
@@ -112,6 +114,12 @@ it("keeps a known connection fault when another read fails", async () => {
 
 	expect(screen.getByRole("heading", { name: "Now" })).not.toBeNull();
 	expect(screen.queryByText("Nothing needs an admin")).toBeNull();
+	const attention = screen.getByRole("region", { name: "Needs your attention" });
+	await within(attention).findByText(/setup details/u);
+	const attempts = models.mock.calls.length;
+	expect(attempts).toBeGreaterThan(0);
+	await userEvent.click(within(attention).getByRole("button", { name: "Try again" }));
+	await waitFor(() => expect(models.mock.calls.length).toBeGreaterThan(attempts));
 });
 
 it("returns to the selected Overview range when an admin closes a queue review", async () => {
@@ -153,7 +161,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 	}, ROUTE_RENDER_WAIT);
 });
 
-it("keeps feedback figures out while the types of practices are still being checked", async () => {
+it("shows past feedback after confirming that current practices only record results", async () => {
 	const practiceRead = deferred();
 	server.use(
 		http.get("*/workspaces/acme/practices", async () => {
@@ -174,6 +182,7 @@ it("keeps feedback figures out while the types of practices are still being chec
 	} finally {
 		practiceRead.resolve();
 	}
+	await screen.findByRole("list", { name: "Feedback by delivery" }, ROUTE_RENDER_WAIT);
 });
 
 it("reads the same period for turns and spend and shows test counts without loading saved work", async () => {

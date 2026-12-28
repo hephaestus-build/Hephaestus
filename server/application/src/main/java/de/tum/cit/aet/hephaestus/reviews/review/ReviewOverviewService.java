@@ -65,23 +65,14 @@ public class ReviewOverviewService {
         // Run totals count the rows that All reviews shows, including a hidden review on its UTC day.
         // Results are counted at recording time. Feedback is counted at creation time.
         var outcomes = counts.outcomes(ws, range.from(), range.to());
-        var feedback = counts.feedback(
-                ws, range.from(), range.to());
+        var feedback = counts.feedback(ws, range.from(), range.to());
         var incorrect = counts.incorrect(ws, range.from(), range.to());
-        var cells = counts.cellReviews(
-                ws, range.from(), range.to());
+        var cells = counts.cellReviews(ws, range.from(), range.to());
         var status = counts.statuses(ws, reader, range.from(), range.to()).stream()
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
                         ReviewOverviewRepository.StatusCount::getCount));
-        var groupedBuckets = counts
-                .buckets(
-                        ws,
-                        reader,
-                        range.from(),
-                        range.to(),
-                        buckets.epochSeconds())
-                .stream()
+        var groupedBuckets = counts.buckets(ws, reader, range.from(), range.to(), buckets.epochSeconds()).stream()
                 .collect(Collectors.groupingBy(ReviewOverviewRepository.BucketCount::getBucket));
         var timeline = IntStream.range(0, buckets.starts().size())
                 .mapToObj(i -> bucket(buckets.starts().get(i), groupedBuckets.getOrDefault(i + 1, List.of())))
@@ -105,9 +96,7 @@ public class ReviewOverviewService {
                 .sorted(PRACTICE_ORDER)
                 .map(RankedRow::row)
                 .toList();
-        var stops = counts
-                .stops(ws, reader, range.from(), range.to())
-                .stream()
+        var stops = counts.stops(ws, reader, range.from(), range.to()).stream()
                 .collect(Collectors.groupingBy(
                         ReviewOverviewRepository.StopCount::getStage,
                         Collectors.toMap(

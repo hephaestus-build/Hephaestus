@@ -14,12 +14,12 @@ import org.springframework.data.repository.Repository;
 
 /** Stored results for live work. Calibration cannot contribute to a workspace outcome. */
 public interface ReviewOverviewRepository extends Repository<Review, UUID> {
-    String LIVE_RESULT =
-            "EXISTS (SELECT 1 FROM review live WHERE live.id=r.review_id AND live.workspace_id=r.workspace_id AND live.kind IN ('ITEM','SCAN') AND live.audience IS DISTINCT FROM 'BOARD')";
+    String LIVE_RESULT = BoardAudience.RESULT + " AND "
+            + "EXISTS (SELECT 1 FROM review live WHERE live.id=r.review_id AND live.workspace_id=r.workspace_id AND live.kind IN ('ITEM','SCAN'))";
     /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */
     @Query(
-            value = "SELECT min(" + BoardAudience.REVIEW_LISTED_AT + ") FROM review q WHERE q.workspace_id=:ws" + " AND "
-                    + ReviewRepository.IN_REVIEW_HISTORY,
+            value = "SELECT min(" + BoardAudience.REVIEW_LISTED_AT + ") FROM review q WHERE q.workspace_id=:ws"
+                    + " AND " + ReviewRepository.IN_REVIEW_HISTORY,
             nativeQuery = true)
     Optional<Instant> first(long ws, @Nullable Long reader);
 
@@ -99,8 +99,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         GROUP BY 1,2 ORDER BY 1,3 DESC,2
         """,
             nativeQuery = true)
-    List<StopCount> stops(
-            long ws, @Nullable Long reader, Instant from, Instant to);
+    List<StopCount> stops(long ws, @Nullable Long reader, Instant from, Instant to);
 
     interface StopCount {
         String getStage();
@@ -157,12 +156,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     FROM dates GROUP BY 1,2,3,4
                     """,
             nativeQuery = true)
-    List<BucketCount> buckets(
-            long ws,
-            @Nullable Long reader,
-            Instant from,
-            Instant to,
-            Long[] starts);
+    List<BucketCount> buckets(long ws, @Nullable Long reader, Instant from, Instant to, Long[] starts);
 
     interface OutcomeCount {
         @Nullable
