@@ -99,12 +99,11 @@ const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARK
 /** How each column's count is reached, for its (i). */
 const COLUMN_INFO = {
 	results:
-		"Every observation about this practice in the range from operational reviews, such as scans, and from reviews of your teams: met, not met, does not apply and could not determine.",
-	notMet:
-		"The observations of this practice whose outcome was not met, out of all its observations.",
-	doesNotApply: `The observations where the practice did not apply to the work, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
-	couldNotDetermine: `The observations where the review could not decide, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
-	markedIncorrect: `The observations an admin marked incorrect, out of all its observations. They keep their outcome too. ${MARKED_INCORRECT.note}`,
+		"Every result about this practice in the range from operational reviews, such as scans, and from reviews of your teams: met, not met, does not apply and could not determine.",
+	notMet: "The results of this practice whose outcome was not met, out of all its results.",
+	doesNotApply: `The results where the practice did not apply to the work, out of all its results. From ${minimumResults} results, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
+	couldNotDetermine: `The results where the review could not decide, out of all its results. From ${minimumResults} results, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
+	markedIncorrect: `The results an admin marked incorrect, out of all its results. They keep their outcome too. ${MARKED_INCORRECT.note}`,
 	feedbackDelivered:
 		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted, and in a practice's row neither is feedback from personal reviews.",
 } as const;
@@ -173,9 +172,9 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 		{ label: "Practice" },
 		// Six columns of counts, each head at most two lines; the practice's name takes the rest.
 		{
-			label: "Observations",
+			label: "Results",
 			className: COUNT_COLUMN,
-			info: <ColumnInfo label="Observations">{COLUMN_INFO.results}</ColumnInfo>,
+			info: <ColumnInfo label="Results">{COLUMN_INFO.results}</ColumnInfo>,
 		},
 		{
 			label: NOT_MET,
@@ -209,7 +208,7 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 			<EmptyState
 				icon={<ScanSearchIcon />}
 				title="No practice figures in this range"
-				description="Practices appear here once an operational review, such as a scan, or a review of your team records an observation about them. Personal reviews are not counted."
+				description="Practices appear here once an operational review, such as a scan, or a review of your team records a result about them. Personal reviews are not counted."
 			/>
 		);
 	}
@@ -290,7 +289,7 @@ function WithheldCells({ columns }: { columns: number }) {
 	);
 }
 
-/** How many columns count observations, before the one that counts feedback. */
+/** How many columns count results, before the one that counts feedback. */
 const RESULT_COLUMNS = 5;
 
 type CountCell = [label: string, value: ShownSum, of?: ShownSum];
@@ -307,7 +306,7 @@ function CountCells({
 	const cells: CountCell[] = [];
 	if (results !== null) {
 		cells.push(
-			["Observations", results.total],
+			["Results", results.total],
 			[NOT_MET, results.notMet, results.total],
 			[DOES_NOT_APPLY, results.doesNotApply, results.total],
 			[COULD_NOT_DETERMINE, results.couldNotDetermine, results.total],
@@ -370,7 +369,7 @@ function StackedColumnInfo() {
 			<InfoTip label={label}>
 				<InfoLines
 					lines={[
-						{ term: "Observations", text: COLUMN_INFO.results },
+						{ term: "Results", text: COLUMN_INFO.results },
 						{ term: NOT_MET, text: COLUMN_INFO.notMet },
 						{ term: DOES_NOT_APPLY, text: COLUMN_INFO.doesNotApply },
 						{ term: COULD_NOT_DETERMINE, text: COLUMN_INFO.couldNotDetermine },

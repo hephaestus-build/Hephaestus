@@ -6,16 +6,17 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatCalendarDate, formatDateTime } from "@/lib/dates";
+import { useNow } from "@/hooks/use-now";
+import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 import { itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
+import { type OutcomeFilter, outcomeSlots } from "./review-page-outcomes";
 
 const VIEW_NAMES = {
 	evidence: "Evidence",
@@ -24,27 +25,7 @@ const VIEW_NAMES = {
 	changes: "Changes",
 } as const;
 
-const OUTCOMES = [
-	{ key: "met", value: "MET" },
-	{ key: "notMet", value: "NOT_MET" },
-	{ key: "couldNotDetermine", value: "COULD_NOT_DETERMINE" },
-	{ key: "doesNotApply", value: "DOES_NOT_APPLY" },
-] as const;
-
-export function outcomeSlots(
-	counts: ReviewResultCounts,
-	link?: (outcome: OutcomeFilter) => ReactElement | undefined,
-) {
-	return OUTCOMES.map(({ key, value }) => ({
-		key,
-		count: counts[key],
-		def: definitionFor(OUTCOME_DEFS, value),
-		link: link?.(value),
-	}));
-}
-
 export type ReviewView = keyof typeof VIEW_NAMES;
-export type OutcomeFilter = (typeof OUTCOMES)[number]["value"];
 
 export interface ReviewPageProps {
 	state:
@@ -60,6 +41,7 @@ export interface ReviewPageProps {
 				startedBy?: string;
 				elapsed?: string;
 				outcomes?: ReviewResultCounts;
+				practiceProgress?: string;
 		  }>;
 	back: ReactNode;
 	work?: ReactElement;
@@ -95,6 +77,7 @@ export function ReviewPage({
 	const [localView, setLocalView] = useState<ReviewView>("evidence");
 	const view = controlledView ?? localView;
 	const setView = onViewChange ?? setLocalView;
+	const now = useNow();
 	const ready = state.status === "ready" ? state : undefined;
 	const item = ready?.item;
 	const title = item?.title ?? item?.label ?? "Review";
@@ -116,7 +99,7 @@ export function ReviewPage({
 							<time dateTime={ready.createdAt.toISOString()}>
 								{item === undefined
 									? formatCalendarDate(ready.createdAt)
-									: formatDateTime(ready.createdAt)}
+									: formatDayTime(ready.createdAt, new Date(now))}
 							</time>
 							{ready.source !== undefined && <span>{ready.source}</span>}
 							{ready.reviewedVersion !== undefined && <span>Version {ready.reviewedVersion}</span>}
@@ -140,10 +123,15 @@ export function ReviewPage({
 				<QueryErrorAlert {...state} title="We could not load the review" />
 			)}
 			{ready?.outcomes !== undefined && (
-				<OutcomeStrip
-					slots={outcomeSlots(ready.outcomes, renderOutcome)}
-					label="Results by outcome"
-				/>
+				<div className="space-y-2">
+					<OutcomeStrip
+						slots={outcomeSlots(ready.outcomes, renderOutcome)}
+						label="Results by outcome"
+					/>
+					{ready.practiceProgress !== undefined && (
+						<p className="text-sm text-muted-foreground">{ready.practiceProgress}</p>
+					)}
+				</div>
 			)}
 			{ready !== undefined && (
 				<Tabs<ReviewView>

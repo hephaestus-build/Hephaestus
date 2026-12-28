@@ -157,9 +157,7 @@ function Observed({ review }: { review: ReviewSummary }) {
 		));
 	}
 	if (isActiveReview(review.status)) {
-		return "No observations yet";
+		return "No results yet";
 	}
-	return review.stopReason === null
-		? "No observations"
-		: reviewStopReasonSentence(review.stopReason);
+	return review.stopReason === null ? "No results" : reviewStopReasonSentence(review.stopReason);
 }

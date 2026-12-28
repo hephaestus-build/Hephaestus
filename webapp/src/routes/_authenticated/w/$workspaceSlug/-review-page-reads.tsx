@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import {
 	cancelReviewMutation,
 	getMyReviewOptions,
+	getPracticeDefinitionOptionsOptions,
 	getItemTraceOptions,
 	getOwnResultOptions,
 	getReviewOptions,
@@ -14,13 +15,12 @@ import {
 	listReviewStepsOptions,
 	listMyReviewStepsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { EvidencePlace, FollowedItemTrace, ReviewDetail } from "@/api/types.gen";
-import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
-import { ResultMarkActions } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
+import type { FollowedItemTrace, ReviewDetail } from "@/api/types.gen";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useResultController } from "@/areas/reviews/hooks/use-result-controller";
 import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
+import { ReviewEvidenceSlot } from "@/areas/reviews/review-page/ReviewEvidenceSlot";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
@@ -93,6 +93,14 @@ export function useReviewPageReads(
 	const coverageOptions = getReviewFileCoverageOptions({ path, ...inlinePasskey });
 	const coverage = useQuery({ ...coverageOptions, ...PRIVATE_READ, enabled: staffDetail });
 	useQueryReadRefusal(coverageOptions.queryKey, coverage.isError, coverage.error);
+	const startedBy = adminQuery.data?.contentState === "SHOWN" ? adminQuery.data.startedBy : null;
+	const eventOptions = useQuery({
+		...getPracticeDefinitionOptionsOptions({ path: { workspaceSlug: path.workspaceSlug } }),
+		enabled: staff && startedBy !== null,
+	});
+	const trigger = eventOptions.data?.itemTypes
+		.flatMap((type) => type.events)
+		.find((event) => event.name === startedBy?.name);
 	const stepOptions = listReviewStepsOptions({ path, ...inlinePasskey });
 	const steps = useQuery({
 		...stepOptions,
@@ -113,6 +121,8 @@ export function useReviewPageReads(
 			}),
 	});
 	return {
+		startedBy:
+			startedBy === null ? undefined : `Started by ${trigger?.label ?? "an event on the work"}`,
 		fileCount:
 			staffDetail && coverage.data?.contentState === "SHOWN" ? coverage.data.fileCount : null,
 		author: personalItem !== undefined && work.isSuccess ? work.data.author : undefined,
@@ -152,73 +162,64 @@ export function OwnResultRead({
 	if (query.isPending) {
 		return <Skeleton className="h-16 w-full" aria-label="Loading result" aria-busy="true" />;
 	}
+	const detail = query.data;
 	return (
-		<div className="space-y-3">
-			{query.data.practiceVersionNumber !== null && (
-				<p className="text-sm text-muted-foreground">
-					Reviewed with version {query.data.practiceVersionNumber}
-				</p>
-			)}
-			<ReviewResultDetails
-				result={query.data}
-				renderFeedback={(pieces) => (
-					<ul className="space-y-2">
-						{pieces.map((piece) => (
-							<li key={piece.id}>
-								<InlineLink
-									render={
-										<Link
-											to="/w/$workspaceSlug/work/$itemId"
-											params={{ workspaceSlug, itemId }}
-											search={{ feedback: piece.id }}
-										/>
-									}
-								>
-									Open feedback
-								</InlineLink>
-							</li>
-						))}
-					</ul>
+		<>
+			<section aria-labelledby="own-case-evidence" className="min-w-0 space-y-3">
+				<h2 id="own-case-evidence" className="text-base font-semibold">
+					Evidence
+				</h2>
+				<ReviewEvidenceSlot
+					work={detail.item}
+					citations={[
+						...(detail.evidence?.citations ?? []),
+						...detail.problems.flatMap((problem) => problem.citations),
+					]}
+					summary={detail.summary}
+					reason={detail.notRead ?? detail.explanation}
+				/>
+			</section>
+			<section
+				aria-labelledby="own-case-result"
+				className="min-w-0 space-y-3"
+				id={`result-${resultId}`}
+			>
+				<h2 id="own-case-result" className="text-base font-semibold">
+					Result
+				</h2>
+				{detail.practiceVersionNumber !== null && (
+					<p className="text-muted-foreground">Practice version {detail.practiceVersionNumber}</p>
 				)}
-			/>
-		</div>
+				<ReviewResultDetails
+					result={detail}
+					showQuotes={false}
+					renderFeedback={(pieces) => (
+						<ul className="space-y-2">
+							{pieces.map((piece) => (
+								<li key={piece.id}>
+									<InlineLink
+										render={
+											<Link
+												to="/w/$workspaceSlug/work/$itemId"
+												params={{ workspaceSlug, itemId }}
+												search={{ feedback: piece.id }}
+											/>
+										}
+									>
+										Open feedback
+									</InlineLink>
+								</li>
+							))}
+						</ul>
+					)}
+				/>
+			</section>
+		</>
 	);
 }
 
-export function StaffResultRead({
-	workspaceSlug,
-	resultId,
-	place,
-}: {
-	workspaceSlug: string;
-	resultId: string;
-	place: EvidencePlace | undefined;
-}) {
-	const { result, marks } = useResultController(workspaceSlug, resultId, true);
-	if (result.status === "error") {
-		return <QueryErrorAlert {...result} title="We could not load the result" />;
-	}
-	if (result.status === "loading") {
-		return <Skeleton className="h-16 w-full" aria-label="Loading result" aria-busy="true" />;
-	}
-	const detail = result.result;
-	const citations = (detail.evidence?.citations ?? []).filter(
-		(citation) =>
-			place === undefined ||
-			(citation.sourceKind === place.sourceKind &&
-				citation.path === place.path &&
-				citation.startLine === place.startLine &&
-				citation.endLine === place.endLine &&
-				citation.side === place.side),
-	);
-	return (
-		<div className="space-y-3">
-			<ResultEvidence citations={citations} hidden={detail.evidenceHidden} />
-			<div className="flex flex-wrap gap-2">
-				<ResultMarkActions result={detail} marks={marks} />
-			</div>
-		</div>
-	);
+export function useCaseResult(workspaceSlug: string, resultId: string) {
+	return useResultController(workspaceSlug, resultId, true);
 }
 
 export function TraceEntryRead({ path }: { path: ReviewAddress & { stepId: string } }) {

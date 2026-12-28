@@ -1,0 +1,121 @@
+import type { EvidenceCitation, ItemRef, ReviewAnchor } from "@/api/types.gen";
+import {
+	citationLocation,
+	citationSide,
+	ResultEvidence,
+} from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import {
+	CodeBlock,
+	CodeBlockActions,
+	CodeBlockContent,
+	CodeBlockHeader,
+	CodeBlockLine,
+	CodeBlockTitle,
+} from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
+import { itemKindIcon, itemKindLabel } from "@/lib/item-kinds";
+
+import { hasText } from "@/lib/text";
+
+interface ReviewEvidenceSlotProps {
+	work: ItemRef;
+	citations: EvidenceCitation[];
+	summary: string | null;
+	reason?: string | null;
+	hidden?: boolean;
+	anchors?: ReviewAnchor[];
+}
+
+/** Shows the retained evidence in the form that its source supports. */
+export function ReviewEvidenceSlot({
+	work,
+	citations,
+	summary,
+	reason,
+	hidden,
+	anchors,
+}: ReviewEvidenceSlotProps) {
+	if (hidden === true) {
+		return <p className="text-muted-foreground">The quoted evidence is unavailable to you.</p>;
+	}
+	const code = citations.filter(isNumberedPassage);
+	const other = citations.filter((citation) => !isNumberedPassage(citation));
+	const Icon = itemKindIcon(work.kind);
+	return (
+		<div className="min-w-0 space-y-3">
+			<p className="flex items-center gap-2 text-muted-foreground">
+				<Icon aria-hidden className="size-4" />
+				{itemKindLabel(work.kind, 1, work.provider)}
+			</p>
+			{anchors?.some(({ label }) => hasText(label)) === true && (
+				<ul aria-label="Places in the work" className="space-y-2">
+					{anchors.flatMap(({ elementId, label }) =>
+						hasText(label)
+							? [
+									<li
+										key={elementId}
+										className="rounded-md border border-brand/40 bg-marked/20 p-3"
+									>
+										{label}
+									</li>,
+								]
+							: [],
+					)}
+				</ul>
+			)}
+			{citations.length === 0 && (
+				<div className="space-y-2 rounded-md border p-4">
+					{summary !== null && <p className="font-medium">{summary}</p>}
+					<p className="text-muted-foreground">
+						{reason ?? "No passage was quoted for this result."}
+					</p>
+				</div>
+			)}
+			{code.map((citation, index) => (
+				<CodePassage key={`${citation.path}:${citation.startLine}:${index}`} citation={citation} />
+			))}
+			{other.length > 0 && <ResultEvidence citations={other} />}
+		</div>
+	);
+}
+
+type NumberedPassage = EvidenceCitation & { path: string; quote: string; startLine: number };
+
+function isNumberedPassage(citation: EvidenceCitation): citation is NumberedPassage {
+	return (
+		citationLocation(citation) !== undefined &&
+		citation.path !== null &&
+		citation.startLine !== null &&
+		citation.quote !== null
+	);
+}
+
+function CodePassage({ citation }: { citation: NumberedPassage }) {
+	const { path, quote, startLine, endLine } = citation;
+	const lines = quote.replace(/\n$/u, "").split("\n");
+	const numbered = endLine === null || startLine + lines.length - 1 === endLine;
+	const side = citationSide(citation);
+	return (
+		<CodeBlock>
+			<CodeBlockHeader>
+				<CodeBlockTitle>
+					{path} · {side ?? "Quoted lines"}
+				</CodeBlockTitle>
+				<CodeBlockActions>
+					<CopyButton value={quote} aria-label="Copy quoted lines" />
+				</CodeBlockActions>
+			</CodeBlockHeader>
+			<CodeBlockContent
+				lineNumbers={numbered}
+				startLine={startLine}
+				aria-label={citationLocation(citation)}
+			>
+				{lines.map((line, index) => (
+					<CodeBlockLine key={startLine + index} variant="highlighted">
+						{line}
+					</CodeBlockLine>
+				))}
+			</CodeBlockContent>
+		</CodeBlock>
+	);
+}

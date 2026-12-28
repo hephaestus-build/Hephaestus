@@ -56,6 +56,15 @@ function servesOwnReview() {
 				],
 			}),
 		),
+		http.get(`${api}/practices/results/${metOwnResult.id}`, () =>
+			HttpResponse.json({
+				...metOwnResult,
+				explanation: "The reviewer can follow the checks in the description.",
+				practiceVersionNumber: 1,
+				feedback: [],
+				evidence: null,
+			}),
+		),
 		http.get(`${api}/my-reviews/${review.id}`, () =>
 			HttpResponse.json({
 				...ownItemTrace,

@@ -19,7 +19,7 @@ export const TRACE_TERMS: Record<TraceTerm, TraceTermDef> = {
 			"Something that happened on the work, such as opened, new commits or merged. A review starts at an event.",
 	},
 	result: {
-		label: "Observation",
+		label: "Result",
 		description: "The record of reviewing one practice against one piece of reviewed work.",
 	},
 	withheld: {

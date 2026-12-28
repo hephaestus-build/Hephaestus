@@ -101,14 +101,14 @@ export const WithoutCounts = meta.story({
 		const rows = within(canvas.getByRole("list", { name: "Reviews of this work" })).getAllByRole(
 			"listitem",
 		);
-		await expect(rows[0]).toHaveTextContent("No observations yet");
+		await expect(rows[0]).toHaveTextContent("No results yet");
 		await expect(rows[1]).toHaveTextContent("It ran past the time it is allowed and was stopped.");
 		await expect(rows[2]).toHaveTextContent(
-			/^Personal review.*Observations from personal reviews stay private\.$/u,
+			/^Personal review.*Results from personal reviews stay private\.$/u,
 		);
 		await expect(rows[3]).toHaveTextContent(WITHHELD_CONTENT.HIDDEN);
 		await expect(rows[4]).toHaveTextContent(
-			"It ran past the time it is allowed and was stopped. Observations from personal reviews stay private.",
+			"It ran past the time it is allowed and was stopped. Results from personal reviews stay private.",
 		);
 	},
 });

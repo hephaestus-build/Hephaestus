@@ -29,6 +29,10 @@ import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-inte
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
+import {
+	countReviewOutcomes,
+	outcomeSlots,
+} from "@/areas/reviews/review-page/review-page-outcomes";
 import { personLevel } from "@/areas/work/activity/activity-search";
 import { WorkPage, type WorkPageProps } from "@/areas/work/activity/WorkPage";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -37,6 +41,7 @@ import { PeopleLink } from "@/components/patterns/details/PeopleLink";
 import { Section } from "@/components/patterns/page/Section";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -333,54 +338,62 @@ function WorkReviews({
 	const now = useNow();
 	return (
 		<ItemGroup render={<ul />} variant="outline">
-			{reviews.map((review) => (
-				<li key={review.id}>
-					<Item variant="row">
-						<ItemContent>
-							<ItemTitle>
-								<InlineLink
-									render={
+			{reviews.map((review) => {
+				const profile = own.find((entry) => entry.review.id === review.id);
+				return (
+					<li key={review.id}>
+						<Item variant="row">
+							<ItemContent>
+								<ItemTitle>
+									<InlineLink
+										render={
+											<Link
+												to="/w/$workspaceSlug/reviews/$reviewId"
+												params={{ workspaceSlug, reviewId: review.id }}
+											/>
+										}
+									>
+										<time
+											dateTime={review.createdAt.toISOString()}
+											title={formatDayTime(review.createdAt, new Date(now))}
+										>
+											{timeAgo(review.createdAt, now)}
+										</time>
+									</InlineLink>
+								</ItemTitle>
+								<ItemDescription>{reviewSummary(review, profile)}</ItemDescription>
+							</ItemContent>
+							<ItemActions>
+								<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
+							</ItemActions>
+						</Item>
+						{profile !== undefined && profile.results.length > 0 && (
+							<div className="px-4 pb-3">
+								<OutcomeStrip
+									label="Results by outcome"
+									slots={outcomeSlots(countReviewOutcomes(profile.results), (outcome) => (
 										<Link
 											to="/w/$workspaceSlug/reviews/$reviewId"
 											params={{ workspaceSlug, reviewId: review.id }}
+											search={{ outcome }}
 										/>
-									}
-								>
-									<time
-										dateTime={review.createdAt.toISOString()}
-										title={formatDayTime(review.createdAt, new Date(now))}
-									>
-										{timeAgo(review.createdAt, now)}
-									</time>
-								</InlineLink>
-							</ItemTitle>
-							<ItemDescription>
-								{reviewSummary(
-									review,
-									own.find((entry) => entry.review.id === review.id),
-								)}
-							</ItemDescription>
-						</ItemContent>
-						<ItemActions>
-							<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
-						</ItemActions>
-					</Item>
-				</li>
-			))}
+									))}
+								/>
+							</div>
+						)}
+					</li>
+				);
+			})}
 		</ItemGroup>
 	);
 }
 
 function reviewSummary(review: ReviewRef, own: ProfileReview | undefined) {
 	const results = own?.results ?? [];
-	const met = results.filter(({ outcome }) => outcome === "MET").length;
-	const missing = results.filter(({ outcome }) => outcome === "NOT_MET").length;
 	const problems = results.reduce((count, result) => count + result.problems.length, 0);
 	const sent = own?.feedback.filter(({ state }) => state === "DELIVERED").length ?? 0;
 	return [
 		definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label,
-		met > 0 ? `${met} met` : undefined,
-		missing > 0 ? `${missing} not met` : undefined,
 		problems > 0 ? `${problems} ${problems === 1 ? "problem" : "problems"}` : undefined,
 		sent > 0 ? `${sent} feedback delivered` : undefined,
 		review.itemVersion === undefined ? undefined : `Version ${shortVersion(review.itemVersion)}`,

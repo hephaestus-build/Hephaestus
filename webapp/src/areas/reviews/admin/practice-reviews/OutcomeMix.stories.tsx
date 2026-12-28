@@ -10,7 +10,7 @@ import { OutcomeMix } from "./OutcomeMix";
 import { feedbackSlots, markedIncorrectSlot, resultSlots, slotsTotal } from "./review-outcomes";
 import { ReviewListLink } from "./ReviewListLink";
 
-const resultNoun = (total: number): string => (total === 1 ? "observation" : "observations");
+const resultNoun = (total: number): string => (total === 1 ? "result" : "results");
 const feedbackNoun = (total: number): string =>
 	total === 1 ? "piece of feedback" : "pieces of feedback";
 
@@ -33,13 +33,13 @@ const meta = preview.meta({
 		total: slotsTotal(RESULTS),
 		slots: RESULTS,
 		flags: {
-			label: "Observations checked by an admin",
+			label: "Results checked by an admin",
 			slots: [
 				markedIncorrectSlot(practiceReviewOverview.resultsMarkedIncorrect, reviewOverviewScope),
 			],
 		},
 		noun: resultNoun,
-		label: "Observations by outcome",
+		label: "Results by outcome",
 		delta: "12 more than the previous 30 days",
 		children: <p className="text-xs text-muted-foreground">The total over time draws here.</p>,
 	},
@@ -53,7 +53,7 @@ const meta = preview.meta({
 
 export const Results = meta.story({
 	play: async ({ canvas }) => {
-		const legend = within(canvas.getByRole("list", { name: "Observations by outcome" }));
+		const legend = within(canvas.getByRole("list", { name: "Results by outcome" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
 			"35 met results",
 			"27 not met results",
@@ -62,7 +62,7 @@ export const Results = meta.story({
 		]);
 		// The counts are text: the card it sits in has one link, to the list it counts.
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
-		const flags = within(canvas.getByRole("list", { name: "Observations checked by an admin" }));
+		const flags = within(canvas.getByRole("list", { name: "Results checked by an admin" }));
 		flags.getByText("3", { exact: false });
 	},
 });
@@ -143,7 +143,7 @@ export const NothingCounted = meta.story({
 	args: {
 		total: { count: 0, missing: 0 },
 		slots: resultSlots({ met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 }),
-		flags: { label: "Observations checked by an admin", slots: [markedIncorrectSlot(0)] },
+		flags: { label: "Results checked by an admin", slots: [markedIncorrectSlot(0)] },
 		delta: "Same as the previous 30 days",
 		children: undefined,
 	},
@@ -191,7 +191,7 @@ export const PartlyWithheld = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("At least");
 		canvas.getByText("45");
-		const legend = within(canvas.getByRole("list", { name: "Observations by outcome" }));
+		const legend = within(canvas.getByRole("list", { name: "Results by outcome" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
 			"35 met results",
 			"not met results: Not shown",

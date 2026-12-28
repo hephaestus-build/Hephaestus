@@ -79,7 +79,7 @@ export const Open = meta.story({
 			"Stages",
 			"Steps",
 			"Where a path ends",
-			"Observations and feedback",
+			"Results and feedback",
 			"Connections",
 			"Rail",
 			"Icons",

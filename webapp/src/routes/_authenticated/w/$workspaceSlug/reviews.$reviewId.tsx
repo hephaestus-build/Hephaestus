@@ -2,7 +2,6 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
 import type { FollowedItemTrace, ItemRef, ReviewDetail, ReviewTraceContent } from "@/api/types.gen";
-import { eventLabel } from "@/areas/practices/admin/practice-editor/review-events";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import { shortVersion } from "@/areas/reviews/admin/practice-reviews/report/report-display";
 import { reportSearchSchema } from "@/areas/reviews/admin/practice-reviews/report/report-search";
@@ -19,12 +18,12 @@ import {
 import { ReviewSteps } from "@/areas/reviews/admin/practice-reviews/ReviewSteps";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { ReviewResultRow } from "@/areas/reviews/profile/ReviewResultRow";
 import {
+	countReviewOutcomes,
+	hasReviewOutcome,
 	type OutcomeFilter,
-	ReviewPage,
-	type ReviewPageProps,
-} from "@/areas/reviews/review-page/ReviewPage";
+} from "@/areas/reviews/review-page/review-page-outcomes";
+import { ReviewPage, type ReviewPageProps } from "@/areas/reviews/review-page/ReviewPage";
 import { withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageBack } from "@/components/patterns/details/PageBack";
@@ -36,7 +35,6 @@ import {
 	REVIEW_STATUS_DEFS,
 	isActiveReview,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { ReviewPracticeRow } from "@/components/practice-vocabulary/ReviewPracticeRow";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -52,15 +50,13 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
 import { RepositoryReviewReport } from "./-RepositoryReviewReport";
 import {
-	OwnResultRead,
 	OwnReviewFeedback,
 	TraceEntryRead,
 	useReviewChanges,
 	useOwnReviewSteps,
-	StaffResultRead,
 	useReviewPageReads,
 } from "./-review-page-reads";
-import { ReviewCaseEvidence } from "./-ReviewCaseEvidence";
+import { OwnCaseEvidence, ReviewCaseEvidence } from "./-ReviewCaseEvidence";
 import { ReviewLineageRead } from "./-ReviewLineageRead";
 import { StaffReviewFeedback } from "./-StaffReviewFeedback";
 import { PracticeReviewDrawer } from "./admin/practices/reviews/-PracticeReviewDrawer";
@@ -225,7 +221,14 @@ function reviewPageState(
 			reviewStatus: own.live.status,
 			...reviewVersion(own.review.item, own.review.itemVersion),
 			elapsed: elapsed(own.review.createdAt, own.review.completedAt),
-			outcomes: own.results.length === 0 ? undefined : ownOutcomeCounts(own.results),
+			outcomes: own.results.length === 0 ? undefined : countReviewOutcomes(own.results),
+			practiceProgress: planProgress(
+				new Set(own.results.map(({ practiceSlug }) => practiceSlug)).size,
+				new Set([
+					...own.live.practices.map(({ slug }) => slug),
+					...own.results.map(({ practiceSlug }) => practiceSlug),
+				]).size,
+			),
 		};
 	}
 	if (detail !== undefined) {
@@ -240,11 +243,17 @@ function reviewPageState(
 			...(visible ? reviewVersion(detail.item, detail.itemVersion) : {}),
 			reviewedVersion: visible ? staffVersion(detail, version) : undefined,
 			elapsed: visible ? elapsed(detail.createdAt, detail.completedAt) : undefined,
-			startedBy:
-				visible && detail.startedBy !== null ? eventLabel(detail.startedBy.name, []) : undefined,
+			startedBy: visible ? reads.startedBy : undefined,
 			files: fileSummary(reads.fileCount),
 			outcomes:
 				visible && detail.audience.kind !== "PERSONAL" ? (detail.results ?? undefined) : undefined,
+			practiceProgress:
+				visible && detail.audience.kind !== "PERSONAL"
+					? planProgress(
+							detail.practices.filter((entry) => hasReviewOutcome(entry.results)).length,
+							detail.practices.length,
+						)
+					: undefined,
 		};
 	}
 	if (needsPasskey) {
@@ -324,63 +333,6 @@ function AdminTrace({
 	);
 }
 
-function OwnPractices({
-	workspaceSlug,
-	item,
-	selected,
-	outcome,
-}: {
-	workspaceSlug: string;
-	item: FollowedItemTrace;
-	selected: string | undefined;
-	outcome: OutcomeFilter | undefined;
-}) {
-	const results = item.results
-		.filter((result) => outcome === undefined || result.outcome === outcome)
-		.sort((a, b) => Number(b.outcome === "NOT_MET") - Number(a.outcome === "NOT_MET"));
-	const unreported =
-		outcome === undefined
-			? item.live.practices.filter(
-					(practice) => !results.some((result) => result.practiceSlug === practice.slug),
-				)
-			: [];
-	if (results.length === 0 && unreported.length === 0) {
-		return <p className="text-sm text-muted-foreground">There are no results to show.</p>;
-	}
-	return (
-		<ItemGroup render={<ul />} variant="outline">
-			{results.map((result) => (
-				<li
-					key={result.id}
-					id={`result-${result.id}`}
-					data-highlighted={result.id === selected ? "" : undefined}
-					className="data-highlighted:bg-muted/50"
-				>
-					<ReviewResultRow
-						key={`${result.id}:${String(result.id === selected)}`}
-						result={result}
-						defaultOpen={result.id === selected}
-						details={
-							<OwnResultRead
-								workspaceSlug={workspaceSlug}
-								resultId={result.id}
-								itemId={item.item.id}
-							/>
-						}
-					/>
-				</li>
-			))}
-			{unreported.map((practice) => (
-				<ReviewPracticeRow
-					key={practice.slug}
-					name={practice.name}
-					state={{ status: practice.status }}
-				/>
-			))}
-		</ItemGroup>
-	);
-}
-
 interface CasePracticesProps {
 	workspaceSlug: string;
 	own: FollowedItemTrace | undefined;
@@ -402,7 +354,8 @@ function CasePractices({
 }: CasePracticesProps) {
 	if (own !== undefined) {
 		return (
-			<OwnPractices
+			<OwnCaseEvidence
+				key={`${selected ?? ""}:${outcome ?? ""}`}
 				workspaceSlug={workspaceSlug}
 				item={own}
 				selected={selected}
@@ -428,19 +381,17 @@ function CasePractices({
 			total={trace?.results.total}
 			outcome={outcome}
 			selected={selected}
-			renderEvidence={(result, place) => (
-				<StaffResultRead workspaceSlug={workspaceSlug} resultId={result.id} place={place} />
-			)}
+			workspaceSlug={workspaceSlug}
 			renderFeedback={(result) =>
 				trace?.feedback.onWork
 					.filter((piece) => piece.resultIds.includes(result.id))
 					.map((piece) => (
-						<InlineLink
-							key={piece.id}
-							render={<DetailStackLink entry={feedbackLevel(piece.id)} single />}
-						>
-							Feedback on the work
-						</InlineLink>
+						<div key={piece.id} className="space-y-1">
+							{!piece.textHidden && piece.text !== null && <p>{piece.text}</p>}
+							<InlineLink render={<DetailStackLink entry={feedbackLevel(piece.id)} single />}>
+								Feedback on the work
+							</InlineLink>
+						</div>
 					))
 			}
 		/>
@@ -537,7 +488,8 @@ function ReviewChanges({
 						)}
 						{results !== undefined && results.length > 0 && (
 							<span>
-								{ownOutcomeCounts(results).met} met · {ownOutcomeCounts(results).notMet} not met
+								{countReviewOutcomes(results).met} met · {countReviewOutcomes(results).notMet} not
+								met
 							</span>
 						)}
 					</li>
@@ -547,13 +499,13 @@ function ReviewChanges({
 	);
 }
 
-function ownOutcomeCounts(results: FollowedItemTrace["results"]) {
-	return {
-		met: results.filter(({ outcome }) => outcome === "MET").length,
-		notMet: results.filter(({ outcome }) => outcome === "NOT_MET").length,
-		couldNotDetermine: results.filter(({ outcome }) => outcome === "COULD_NOT_DETERMINE").length,
-		doesNotApply: results.filter(({ outcome }) => outcome === "DOES_NOT_APPLY").length,
-	};
+function planProgress(done: number, planned: number) {
+	if (planned === 0) {
+		return;
+	}
+	return planned === 1
+		? `${done} of 1 practice has a result`
+		: `${done} of ${planned} practices have a result`;
 }
 
 function reviewVersion(item: ItemRef, version: string | undefined | null) {

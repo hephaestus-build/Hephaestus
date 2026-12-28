@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw";
+import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import { storyLineage } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 
 import { WORKSPACE, minutesAgo, orbitCourse, story } from "#screenshot-story";
@@ -149,6 +150,7 @@ const staff = {
 	createdAt: minutesAgo(90),
 	completedAt: minutesAgo(88),
 	orderedAt: minutesAgo(90),
+	startedBy: null,
 	feedbackAfterReview: null,
 	item: paging,
 	audience: { kind: "PERSONAL" as const, teamProjectId: null },
@@ -268,6 +270,7 @@ const scanLineage = storyLineage({
 const reviewById = new Map(orbitCourse.reviews.map((entry) => [entry.id, entry]));
 const caseRow = courseReviews.find(
 	(entry) =>
+		entry.item.kind === "scm.pull_request" &&
 		entry.status === "PARTIAL" &&
 		entry.results !== null &&
 		entry.results.notMet > 0 &&
@@ -326,7 +329,7 @@ function asReviewRef(
 }
 
 function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
-	const { item, completedAt, createdAt, orderedAt, sealedAt, ...facts } = entry;
+	const { item, completedAt, createdAt, orderedAt, sealedAt, startedBy, ...facts } = entry;
 	const source = reviewById.get(entry.id);
 	return {
 		...facts,
@@ -335,7 +338,15 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 		createdAt: new Date(createdAt),
 		orderedAt: new Date(orderedAt),
 		sealedAt: sealedAt === null ? null : new Date(sealedAt),
-		startedBy: null,
+		startedBy:
+			startedBy === null
+				? null
+				: {
+						...startedBy,
+						occurredAt: new Date(startedBy.occurredAt),
+						decidedAt: startedBy.decidedAt === null ? null : new Date(startedBy.decidedAt),
+						retryAt: undefined,
+					},
 		cost:
 			source === undefined
 				? { costUsd: null, priced: false, includesUpperBound: false }
@@ -390,9 +401,9 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 							: [
 									{
 										sourceKind: "scm.pull-request.diff",
-										path: "README.md",
+										path: "src/retry.ts",
 										startLine: 14,
-										endLine: 16,
+										endLine: 15,
 										side: "NEW",
 									},
 								],
@@ -478,6 +489,19 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		!/\bas\d+=lea\b/u.test(request.headers.get("cookie") ?? "");
 	const prefix = `*/workspaces/${WORKSPACE}`;
 	return [
+		http.get(`${prefix}/practices/definition-options`, () =>
+			HttpResponse.json({
+				...mockDefinitionOptions,
+				itemTypes: mockDefinitionOptions.itemTypes.map((type) => ({
+					...type,
+					events: type.events.map((event) =>
+						event.name === "scm.pull_request.synchronized"
+							? { ...event, label: "a new commit" }
+							: event,
+					),
+				})),
+			}),
+		),
 		http.get(`${prefix}/my-reviews`, ({ request }) =>
 			HttpResponse.json({
 				content: owner(request)
@@ -528,7 +552,17 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				practiceName,
 				practiceSlug,
 				explanation: summary,
-				problems: [],
+				problems: stored.problems.map((problem, position) => ({
+					...problem,
+					basis: null,
+					key: null,
+					citations: [],
+					position,
+					resultId: stored.id,
+					explanation: "This part of the change needs a separate review.",
+					nextStep:
+						"Keep the queue behavior in this change and move unrelated settings to another change.",
+				})),
 				example: null,
 				marks: [],
 				evidence: {
@@ -539,12 +573,12 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 									{
 										sourceKind: "scm.pull-request.diff",
 										sourcePath: null,
-										path: "README.md",
+										path: "src/retry.ts",
 										startLine: 14,
-										endLine: 16,
+										endLine: 15,
 										side: "NEW",
 										commit: null,
-										quote: "Run the command from the project directory.\nUse the default settings.",
+										quote: "if (request.cancelled) return;\nreturn retryQueue.enqueue(request);",
 										verification: null,
 									},
 								],
@@ -554,9 +588,24 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				},
 			});
 		}),
-		http.get(`${prefix}/practices/results/${resultId}`, ({ request }) =>
-			owner(request) ? HttpResponse.json(ownResult) : unknown(),
-		),
+		http.get(`${prefix}/practices/results/:id`, ({ request, params }) => {
+			if (!owner(request)) {
+				return unknown();
+			}
+			if (params.id === resultId) {
+				return HttpResponse.json(ownResult);
+			}
+			const earlier = ownProfiles.find(({ results }) => results.some(({ id }) => id === params.id));
+			const summary = earlier?.results.find(({ id }) => id === params.id);
+			return summary === undefined
+				? unknown()
+				: HttpResponse.json({
+						...ownResult,
+						...summary,
+						explanation: summary.summary,
+						feedback: earlier?.feedback ?? [],
+					});
+		}),
 		http.get(`${prefix}/practices/feedback/practice-page`, ({ request }) => {
 			const item = new URL(request.url).searchParams.get("itemId");
 			return item === null

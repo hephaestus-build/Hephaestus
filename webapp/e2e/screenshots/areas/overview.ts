@@ -18,9 +18,16 @@ import type {
 	WorkspaceOverview,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { ITEM_KIND } from "@/lib/item-kinds";
 
 const { practices } = orbitCourse;
-const workItem = (item: Wire<ItemRef>) => ({ ...item, id: item.label.slice(1) });
+const workItem = (item: Wire<ItemRef>) => ({
+	...item,
+	id:
+		item.kind === ITEM_KIND.pullRequest
+			? item.label.slice(1)
+			: String(1000 + orbitCourse.work.findIndex((entry) => entry.item.id === item.id)),
+});
 const isPersonal = (item: Wire<ItemRef>) => item.label === "#219";
 const planFor = new Map(orbitCourse.reviews.map((review) => [review.id, review]));
 
@@ -47,7 +54,7 @@ function deliveries(pieces: readonly { state: string }[]): ReviewFeedbackCounts 
 
 export const courseResults = orbitCourse.observations.flatMap((result): Wire<ReviewResult>[] => {
 	const review = planFor.get(result.reviewId);
-	if (review === undefined || result.recordedAt === null) {
+	if (review === undefined) {
 		return [];
 	}
 	const problems =
@@ -81,12 +88,22 @@ export const courseResults = orbitCourse.observations.flatMap((result): Wire<Rev
 
 const results = courseResults.filter(({ item }) => !isPersonal(item));
 
-export const courseReviews: Wire<ReviewSummary>[] = orbitCourse.reviews.map((review) => {
+const REVISIONS = [
+	"8c664fd771239cab97f071ab1ce8a05b3ca75dd4",
+	"1fc843a071d9739a72c00f69780c4921ca362a0b",
+	"d4ab17f40fa91dcac695838e2ae2fe6b9952de75",
+	"b832ef164725462dca71d569c6d1d074a9c51ea3",
+] as const;
+
+export const courseReviews: Wire<ReviewSummary>[] = orbitCourse.reviews.map((review, index) => {
 	const active = review.status === "RUNNING" || review.status === "QUEUED";
+	const revision = REVISIONS[index % REVISIONS.length] ?? REVISIONS[0];
 	const personal = isPersonal(review.item);
 	const recorded = results.filter(({ reviewId }) => reviewId === review.id);
 	const planned = practices.filter((practice) =>
-		personal ? practice.slug === story.feedback.verify.practice.slug : practice.active,
+		personal
+			? practice.slug === story.feedback.verify.practice.slug
+			: practice.active && practice.itemKind === review.item.kind,
 	);
 	return {
 		activeJobCount: active ? 1 : 0,
@@ -103,7 +120,7 @@ export const courseReviews: Wire<ReviewSummary>[] = orbitCourse.reviews.map((rev
 		feedbackAfterReview: null,
 		id: review.id,
 		item: workItem(review.item),
-		itemVersion: review.id.replaceAll("-", ""),
+		itemVersion: review.item.kind === ITEM_KIND.pullRequest ? revision : null,
 		jobCount: 1,
 		kind: "ITEM",
 		model: orbitCourse.models.review,
@@ -127,7 +144,21 @@ export const courseReviews: Wire<ReviewSummary>[] = orbitCourse.reviews.map((rev
 		reviewedVersion: null,
 		sealedAt: recorded[0]?.recordedAt ?? null,
 		setup: null,
-		startedBy: null,
+		startedBy:
+			review.item.kind === ITEM_KIND.pullRequest && review.origin === "EVENT"
+				? {
+						id: review.id.replace(/^1/u, "7"),
+						itemId: workItem(review.item).id,
+						name: "scm.pull_request.synchronized",
+						itemVersion: revision,
+						occurredAt: review.createdAt,
+						decidedAt: review.createdAt,
+						foundBy: "WEBHOOK",
+						reviewId: review.id,
+						reason: null,
+						state: "STARTED",
+					}
+				: null,
 		status: review.status,
 		stopReason: review.status === "FAILED" || review.status === "PARTIAL" ? "TIMED_OUT" : null,
 		versionKind: "ITEM_REVISION",
@@ -199,7 +230,7 @@ const LOCATIONS = {
 export const courseFeedback = orbitCourse.feedback.flatMap((piece) => {
 	const review = planFor.get(piece.reviewId);
 	const onWork = piece.destination === "ON_WORK";
-	if (review === undefined || isPersonal(review.item) || piece.createdAt === null) {
+	if (review === undefined || isPersonal(review.item)) {
 		return [];
 	}
 	const delivered = onWork && piece.state === "DELIVERED";

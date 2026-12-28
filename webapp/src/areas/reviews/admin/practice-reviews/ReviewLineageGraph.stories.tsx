@@ -451,7 +451,7 @@ export const OnlyOneOutcome = meta.story({
 		filter: { kind: "outcome", outcome: "MET" },
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/^It recorded 4 results: /u)).toBeVisible();
+		await expect(canvas.getByText(/recorded 4 results/u)).toBeVisible();
 		await expect(canvas.getByText("The filter shows 1 of them.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Steps" }));
 		await expectSettledVisible(await screen.findByRole("option", { name: "Only met (1)" }));

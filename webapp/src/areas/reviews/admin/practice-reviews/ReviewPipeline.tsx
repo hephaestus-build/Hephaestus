@@ -101,11 +101,11 @@ const STAGES: readonly StageDef[] = [
 	},
 	{
 		key: "results",
-		title: "Observations",
+		title: "Results",
 		icon: ScanSearchIcon,
-		noun: (count) => (count === 1 ? "observation" : "observations"),
+		noun: (count) => (count === 1 ? "result" : "results"),
 		perBucket: (bucket) => bucket.results,
-		note: "Observations from personal reviews stay private and are not counted.",
+		note: "Results from personal reviews stay private and are not counted.",
 		total: ({ results }) => results && slotsTotal(resultSlots(results)),
 		slots: ({ results }, scope) =>
 			results

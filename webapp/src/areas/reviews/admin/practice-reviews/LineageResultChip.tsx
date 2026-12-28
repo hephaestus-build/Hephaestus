@@ -57,7 +57,7 @@ export function LineageResultChip({
 }) {
 	const outcome = definitionFor(OUTCOME_DEFS, result.outcome);
 	const words = [
-		`Observation ${number}, ${outcome.label.toLowerCase()}`,
+		`Result ${number}, ${outcome.label.toLowerCase()}`,
 		withSummary ? `: ${resultSummary(result)}` : "",
 	].join("");
 	return (
@@ -93,7 +93,7 @@ export function LineageSourceChips({
 	fromClassName?: string;
 }) {
 	if (feedback.basis.length === 0) {
-		// The server leaves out the links to a personal review's observations.
+		// The server leaves out the links to a personal review's results.
 		return <span>Results not listed</span>;
 	}
 	const known = feedback.basis
@@ -101,8 +101,7 @@ export function LineageSourceChips({
 		.filter((entry) => entry !== undefined)
 		.sort((a, b) => a.number - b.number);
 	const unknown = feedback.basis.length - known.length;
-	const counted =
-		known.length > 0 ? `+ ${unknown}` : countOf(unknown, "observation", "observations");
+	const counted = known.length > 0 ? `+ ${unknown}` : countOf(unknown, "result", "results");
 	const rest = `${counted} ${elsewhere === undefined ? "not listed" : `of ${elsewhere}`}`;
 	return (
 		<span className="flex flex-wrap items-center gap-1.5">

@@ -131,7 +131,13 @@ function hasReasons(reasons: ResultReasons): boolean {
 	);
 }
 
-function ReasonSections({ reasons }: { reasons: ResultReasons }) {
+function ReasonSections({
+	reasons,
+	showQuotes = true,
+}: {
+	reasons: ResultReasons;
+	showQuotes?: boolean;
+}) {
 	return (
 		<>
 			{hasText(reasons.explanation) && (
@@ -143,7 +149,9 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 				<DetailSection label="Problems" className="gap-1.5">
 					<ProblemList
 						problems={reasons.problems}
-						evidence={(problem) => <CitationBlocks citations={problem.citations} />}
+						evidence={
+							showQuotes ? (problem) => <CitationBlocks citations={problem.citations} /> : undefined
+						}
 						numbered
 						emphasized
 					/>
@@ -164,7 +172,7 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 					<TermList pairs={reasons.checks} />
 				</DetailSection>
 			)}
-			{reasons.locations.length > 0 && (
+			{showQuotes && reasons.locations.length > 0 && (
 				<DetailSection label="Evidence" className="gap-1.5">
 					<EvidenceBlocks locations={reasons.locations} />
 				</DetailSection>
@@ -311,6 +319,7 @@ export function ObservationDetailSkeleton() {
 export function ReviewResultDetails({
 	result,
 	renderFeedback,
+	showQuotes = true,
 }: {
 	result: ResultList | ResultDetail;
 	/**
@@ -318,6 +327,7 @@ export function ReviewResultDetails({
 	 * and the way to read it there. Without it the result lists no feedback.
 	 */
 	renderFeedback?: ObservationFeedbackSlot;
+	showQuotes?: boolean;
 }) {
 	const markedIncorrect = result.markedIncorrectAt != null;
 	const reason = isResultDetail(result) ? result.markedIncorrectReason : null;
@@ -346,7 +356,7 @@ export function ReviewResultDetails({
 			)}
 			<CurrentnessNotice freshness={result} />
 			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
-			<ReasonSections reasons={reasons} />
+			<ReasonSections reasons={reasons} showQuotes={showQuotes} />
 			{hasReasons(reasons) && <WrittenByHephaestusNote />}
 			{feedback.length > 0 && (
 				<DetailSection label="Feedback from this result" className="gap-2">

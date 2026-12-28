@@ -1,25 +1,44 @@
+import { CircleDashedIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import type { EvidencePlace, ReviewPractice, ReviewTraceResult } from "@/api/types.gen";
+import type {
+	EvidencePlace,
+	FollowedItemTrace,
+	ReviewPractice,
+	ReviewTraceResult,
+} from "@/api/types.gen";
 import {
 	citationLocation,
 	citationSide,
 } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
-import { resultLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import type { OutcomeFilter } from "@/areas/reviews/review-page/ReviewPage";
+import { ResultMarkActions } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
+import { problemLevel, resultLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import type { OutcomeFilter } from "@/areas/reviews/review-page/review-page-outcomes";
+import { ReviewEvidenceSlot } from "@/areas/reviews/review-page/ReviewEvidenceSlot";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { ReviewPracticeRow } from "@/components/practice-vocabulary/ReviewPracticeRow";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import {
+	REVIEW_PRACTICE_STATUS_DEFS,
+	type ReviewPracticeStatus,
+	reviewReasonSentence,
+} from "@/components/practice-vocabulary/review-status-defs";
+import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { InlineLink } from "@/components/ui/inline-link";
-import { ItemGroup } from "@/components/ui/item";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
 
+import { OwnResultRead, useCaseResult } from "./-review-page-reads";
+
 interface ReviewCaseEvidenceProps {
+	workspaceSlug: string;
 	practices: ReviewPractice[];
 	results: ReviewTraceResult[];
 	total: number | undefined;
 	outcome: OutcomeFilter | undefined;
 	selected: string | undefined;
-	renderEvidence: (result: ReviewTraceResult, place: EvidencePlace | undefined) => ReactNode;
 	renderFeedback: (result: ReviewTraceResult) => ReactNode;
 }
 
@@ -31,178 +50,355 @@ function placeLabel(place: EvidencePlace) {
 	return [citationLocation(place), citationSide(place)].filter(Boolean).join(" · ");
 }
 
+function resultPriority(result: ReviewTraceResult) {
+	return Number(result.outcome === "NOT_MET") * 2 + Number(result.places.length > 0);
+}
+
 export function ReviewCaseEvidence({
+	workspaceSlug,
 	practices,
 	results,
 	total,
 	outcome,
 	selected,
-	renderEvidence,
 	renderFeedback,
 }: ReviewCaseEvidenceProps) {
-	const displayed =
-		outcome === undefined ? results : results.filter((result) => result.outcome === outcome);
-	const [resultId, selectResult] = useState(selected);
-	const [placeId, selectPlace] = useState<string>();
-	const result = displayed.find(({ id }) => id === resultId) ?? displayed[0];
-	const places = result?.places.filter((place) => placeLabel(place).length > 0) ?? [];
-	const place = places.find((entry) => placeKey(entry) === placeId) ?? places[0];
-	const linked = resultsAtPlace(results, result, place);
+	const displayed = results
+		.filter((result) => outcome === undefined || result.outcome === outcome)
+		.sort((a, b) => resultPriority(b) - resultPriority(a));
+	const selectedPractice =
+		displayed.find(({ id }) => id === selected)?.practiceSlug ?? displayed[0]?.practiceSlug;
+	const [chosenPractice, choosePractice] = useState<string>();
+	const practiceSlug = chosenPractice ?? selectedPractice ?? practices[0]?.practiceSlug;
+	const [resultId, chooseResult] = useState(selected);
+	const practice = practices.find(({ practiceSlug: slug }) => slug === practiceSlug);
+	const answers = displayed.filter(({ practiceSlug: slug }) => slug === practiceSlug);
+	const current = answers.find(({ id }) => id === resultId) ?? answers[0];
 	const planned =
 		outcome === undefined
 			? practices
-			: practices.filter((practice) =>
-					displayed.some((entry) => entry.practiceSlug === practice.practiceSlug),
+			: practices.filter((row) =>
+					displayed.some((answer) => answer.practiceSlug === row.practiceSlug),
 				);
 	return (
 		<div className="space-y-4">
 			{total !== undefined && total > results.length && (
-				<p className="text-sm text-muted-foreground">
+				<p className="text-muted-foreground">
 					Showing {results.length} of {total} results.
 				</p>
 			)}
-			<div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(12rem,1fr)_minmax(0,1.4fr)_minmax(12rem,1fr)]">
+			<div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(12rem,1fr)_minmax(0,1.5fr)_minmax(12rem,1fr)]">
 				<section aria-labelledby="review-evidence-practices" className="min-w-0 space-y-3">
 					<h2 id="review-evidence-practices" className="text-base font-semibold">
 						Practices
 					</h2>
 					{planned.length === 0 && <p className="text-muted-foreground">No practices to show.</p>}
-					<ItemGroup render={<ul />} variant="outline">
-						{planned.map((practice) => {
-							const own = displayed.filter(
-								({ practiceSlug }) => practiceSlug === practice.practiceSlug,
-							);
-							const first = own[0];
+					<ul className="divide-y rounded-md border">
+						{planned.map((row) => {
+							const first = displayed.find(({ practiceSlug: slug }) => slug === row.practiceSlug);
 							return (
-								<ReviewPracticeRow
-									key={practice.practiceSlug}
-									name={
-										first === undefined ? (
-											practice.practiceName
-										) : (
-											<Toggle
-												variant="quiet"
-												size="sm"
-												pressed={result?.practiceSlug === practice.practiceSlug}
-												onPressedChange={() => {
-													selectResult(first.id);
-													selectPlace(undefined);
-												}}
-											>
-												{practice.practiceName}
-											</Toggle>
-										)
-									}
-									version={practice.number}
-									state={
-										own.length === 1 && first !== undefined
-											? { outcome: first.outcome }
-											: { status: practice.status }
-									}
-								>
-									{own.length > 1 && (
-										<ul className="space-y-1 px-4 pb-3">
-											{own.map((entry) => (
-												<li key={entry.id}>
-													<Toggle
-														variant="quiet"
-														size="sm"
-														pressed={result?.id === entry.id}
-														onPressedChange={() => {
-															selectResult(entry.id);
-															selectPlace(undefined);
-														}}
-													>
-														{entry.summary ?? entry.item.label}
-													</Toggle>
-												</li>
-											))}
-										</ul>
-									)}
-								</ReviewPracticeRow>
+								<PracticeChoice
+									key={row.practiceSlug}
+									name={row.practiceName}
+									def={practiceState(row, first)}
+									selected={practiceSlug === row.practiceSlug}
+									onSelect={() => {
+										choosePractice(row.practiceSlug);
+										chooseResult(first?.id);
+									}}
+								/>
 							);
 						})}
-					</ItemGroup>
+					</ul>
 				</section>
-				<section aria-labelledby="review-evidence-places" className="min-w-0 space-y-3">
-					<h2 id="review-evidence-places" className="text-base font-semibold">
-						Quoted evidence
-					</h2>
-					{places.length > 0 && (
-						<ul className="flex flex-wrap gap-2">
-							{places.map((entry) => (
-								<li key={placeKey(entry)}>
-									<Toggle
-										variant="outline"
-										size="sm"
-										pressed={entry === place}
-										onPressedChange={() => selectPlace(placeKey(entry))}
-									>
-										{placeLabel(entry)}
-									</Toggle>
-								</li>
-							))}
-						</ul>
-					)}
-					{result === undefined ? (
-						<p className="text-muted-foreground">There is no result to read yet.</p>
-					) : (
-						<>
-							<p className="text-muted-foreground">
-								This review record shows the passages it quoted. It has no full captured file to
-								open here.
-							</p>
-							{result.evidenceHidden ? (
-								<p>The evidence is unavailable to you.</p>
-							) : (
-								renderEvidence(result, place)
-							)}
-						</>
-					)}
-				</section>
-				<section aria-labelledby="review-evidence-results" className="min-w-0 space-y-3">
-					<h2 id="review-evidence-results" className="text-base font-semibold">
-						Results at this place
-					</h2>
-					{linked.length === 0 && <p className="text-muted-foreground">No results are linked.</p>}
-					<ItemGroup render={<ul />} variant="outline">
-						{linked.map((entry) => (
-							<li className="min-w-0 space-y-2 px-4 py-3" key={entry.id} id={`result-${entry.id}`}>
-								<p>
-									{
-										practices.find((practice) => practice.practiceSlug === entry.practiceSlug)
-											?.practiceName
-									}
-								</p>
-								<InlineLink render={<DetailStackLink entry={resultLevel(entry.id)} single />}>
-									{entry.summary ?? "Open result"}
-								</InlineLink>
-								{entry.problems.length > 0 && (
-									<ul className="list-disc space-y-1 pl-4">
-										{entry.problems.map(({ id, summary }) => (
-											<li key={id}>{summary}</li>
-										))}
-									</ul>
-								)}
-								{renderFeedback(entry)}
-							</li>
-						))}
-					</ItemGroup>
-				</section>
+				{current === undefined ? (
+					<UnansweredPractice practice={practice} />
+				) : (
+					<ResultPanels
+						key={current.id}
+						workspaceSlug={workspaceSlug}
+						practices={practices}
+						current={current}
+						answers={answers}
+						results={results}
+						onChooseResult={chooseResult}
+						renderFeedback={renderFeedback}
+					/>
+				)}
 			</div>
 		</div>
 	);
 }
 
-function resultsAtPlace(
-	results: ReviewTraceResult[],
-	result: ReviewTraceResult | undefined,
-	place: EvidencePlace | undefined,
-) {
-	if (place === undefined) {
-		return result === undefined ? [] : [result];
+function PracticeChoice({
+	name,
+	def,
+	selected,
+	onSelect,
+}: {
+	name: string;
+	def: StatusDef;
+	selected: boolean;
+	onSelect: () => void;
+}) {
+	return (
+		<li className="p-1">
+			<Toggle
+				variant="quiet"
+				pressed={selected}
+				onPressedChange={onSelect}
+				className="h-auto w-full justify-start text-left whitespace-normal"
+			>
+				<span className="flex w-full min-w-0 items-center justify-between gap-3">
+					<span className="min-w-0">{name}</span>
+					<StatusBadge def={def} />
+				</span>
+			</Toggle>
+		</li>
+	);
+}
+
+export function OwnCaseEvidence({
+	workspaceSlug,
+	item,
+	outcome,
+	selected,
+}: {
+	workspaceSlug: string;
+	item: FollowedItemTrace;
+	outcome: OutcomeFilter | undefined;
+	selected: string | undefined;
+}) {
+	const displayed = item.results
+		.filter((entry) => outcome === undefined || entry.outcome === outcome)
+		.sort((a, b) => Number(b.outcome === "NOT_MET") - Number(a.outcome === "NOT_MET"));
+	const [chosenResult, chooseResult] = useState<string>();
+	const preferred = displayed.find(({ id }) => id === selected) ?? displayed[0];
+	const resultId = chosenResult ?? preferred?.id;
+	const current = displayed.find(({ id }) => id === resultId);
+	const pending =
+		outcome === undefined
+			? item.live.practices.filter(
+					(practice) => !displayed.some((entry) => entry.practiceSlug === practice.slug),
+				)
+			: [];
+	return (
+		<div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(12rem,1fr)_minmax(0,1.5fr)_minmax(12rem,1fr)]">
+			<section aria-labelledby="own-case-practices" className="min-w-0 space-y-3">
+				<h2 id="own-case-practices" className="text-base font-semibold">
+					Practices
+				</h2>
+				<ul className="divide-y rounded-md border">
+					{displayed.map((entry) => (
+						<PracticeChoice
+							key={entry.id}
+							name={entry.practiceName}
+							def={definitionFor(OUTCOME_DEFS, entry.outcome)}
+							selected={entry.id === current?.id}
+							onSelect={() => chooseResult(entry.id)}
+						/>
+					))}
+					{pending.map((practice) => (
+						<PracticeChoice
+							key={practice.slug}
+							name={practice.name}
+							def={withoutResult(practice.status)}
+							selected={practice.slug === resultId}
+							onSelect={() => chooseResult(practice.slug)}
+						/>
+					))}
+				</ul>
+			</section>
+			{current === undefined ? (
+				<UnansweredPractice practice={undefined} />
+			) : (
+				<OwnResultRead
+					key={current.id}
+					workspaceSlug={workspaceSlug}
+					resultId={current.id}
+					itemId={item.item.id}
+				/>
+			)}
+		</div>
+	);
+}
+
+function practiceState(practice: ReviewPractice, result: ReviewTraceResult | undefined) {
+	if (result !== undefined) {
+		return definitionFor(OUTCOME_DEFS, result.outcome);
 	}
-	return results.filter((entry) =>
-		entry.places.some((candidate) => placeKey(candidate) === placeKey(place)),
+	return withoutResult(practice.status);
+}
+
+function withoutResult(code: ReviewPracticeStatus) {
+	const status = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, code);
+	return {
+		...status,
+		icon: code === "DONE" ? CircleDashedIcon : status.icon,
+		label: code === "DONE" ? "No result" : status.label,
+		badgeVariant: "warning" as const,
+	};
+}
+
+function UnansweredPractice({ practice }: { practice: ReviewPractice | undefined }) {
+	return (
+		<section className="space-y-3">
+			<h2 className="text-base font-semibold">Evidence</h2>
+			<p className="text-muted-foreground">
+				{reviewReasonSentence(practice?.reason ?? null) ??
+					"This practice has no recorded result yet."}
+			</p>
+		</section>
+	);
+}
+
+interface ResultPanelsProps extends Pick<
+	ReviewCaseEvidenceProps,
+	"workspaceSlug" | "practices" | "results" | "renderFeedback"
+> {
+	current: ReviewTraceResult;
+	answers: ReviewTraceResult[];
+	onChooseResult: (resultId: string) => void;
+}
+
+function ResultPanels({
+	workspaceSlug,
+	practices,
+	current,
+	results,
+	answers,
+	onChooseResult,
+	renderFeedback,
+}: ResultPanelsProps) {
+	const [placeId, selectPlace] = useState<string>();
+	const { result, marks } = useCaseResult(workspaceSlug, current.id);
+	const places = current.places.filter((place) => placeLabel(place).length > 0);
+	const place = places.find((entry) => placeKey(entry) === placeId) ?? places[0];
+	const linked =
+		place === undefined
+			? [current]
+			: results.filter((entry) =>
+					entry.places.some((candidate) => placeKey(candidate) === placeKey(place)),
+				);
+	const record = result.status === "ready" ? result.result : undefined;
+	const citations =
+		record === undefined
+			? []
+			: [
+					...(record.evidence?.citations ?? []),
+					...record.problems.flatMap((problem) => problem.citations),
+				];
+	const distinct = new Map(citations.map((citation) => [placeKey(citation), citation]));
+	const passages =
+		place === undefined
+			? [...distinct.values()]
+			: citations.filter((citation) => placeKey(citation) === placeKey(place)).slice(0, 1);
+	return (
+		<>
+			<section aria-labelledby="review-evidence-places" className="min-w-0 space-y-3">
+				<h2 id="review-evidence-places" className="text-base font-semibold">
+					Evidence
+				</h2>
+				{answers.length > 1 && (
+					<div className="flex flex-wrap gap-2">
+						{answers.map((answer) => (
+							<Toggle
+								key={answer.id}
+								size="sm"
+								variant="outline"
+								pressed={current.id === answer.id}
+								onPressedChange={() => onChooseResult(answer.id)}
+							>
+								{answer.summary ?? answer.item.label}
+							</Toggle>
+						))}
+					</div>
+				)}
+				{places.length > 1 && (
+					<div className="flex flex-wrap gap-2">
+						{places.map((entry) => (
+							<Toggle
+								key={placeKey(entry)}
+								size="sm"
+								variant="outline"
+								pressed={entry === place}
+								onPressedChange={() => selectPlace(placeKey(entry))}
+							>
+								{placeLabel(entry)}
+							</Toggle>
+						))}
+					</div>
+				)}
+				{record !== undefined && (
+					<ReviewEvidenceSlot
+						work={current.item}
+						anchors={current.anchors}
+						citations={passages}
+						summary={current.summary}
+						reason={record.notRead ?? record.explanation}
+						hidden={record.evidenceHidden}
+					/>
+				)}
+				{result.status === "loading" && (
+					<Skeleton className="h-28 w-full" aria-label="Loading evidence" aria-busy="true" />
+				)}
+				{result.status === "error" && (
+					<QueryErrorAlert {...result} title="We could not load the evidence" />
+				)}
+			</section>
+			<section aria-labelledby="review-evidence-results" className="min-w-0 space-y-3">
+				<h2 id="review-evidence-results" className="text-base font-semibold">
+					Results at this place
+				</h2>
+				<ul className="divide-y rounded-md border">
+					{linked.map((entry) => (
+						<li className="min-w-0 space-y-2 p-3" key={entry.id} id={`result-${entry.id}`}>
+							<div className="flex flex-wrap items-center gap-1">
+								<StatusBadge def={definitionFor(OUTCOME_DEFS, entry.outcome)} />
+								{entry.severity !== null && (
+									<StatusBadge def={definitionFor(SEVERITY_DEFS, entry.severity)} />
+								)}
+							</div>
+							<p className="text-muted-foreground">
+								{practices.find((row) => row.practiceSlug === entry.practiceSlug)?.practiceName}
+							</p>
+							<InlineLink render={<DetailStackLink entry={resultLevel(entry.id)} single />}>
+								{entry.summary ?? "Open result"}
+							</InlineLink>
+							{entry.problems.length > 0 && (
+								<ul className="list-disc space-y-1 pl-4">
+									{entry.problems.map(({ id, summary }) => (
+										<li key={id}>
+											<InlineLink render={<DetailStackLink entry={problemLevel(id)} single />}>
+												{summary}
+											</InlineLink>
+										</li>
+									))}
+								</ul>
+							)}
+							{renderFeedback(entry)}
+						</li>
+					))}
+				</ul>
+				{record?.problems
+					.filter((problem) => problem.nextStep !== null)
+					.map((problem) => (
+						<p key={problem.id} className="rounded-md border p-3">
+							{problem.nextStep}
+						</p>
+					))}
+				{record?.evidence?.openQuestions.map((question) => (
+					<div key={question.openQuestion} className="space-y-1 rounded-md border p-3">
+						<p className="font-medium">{question.openQuestion}</p>
+						<p>{question.wouldSettleIt}</p>
+					</div>
+				))}
+				{record !== undefined && (
+					<div className="flex flex-wrap gap-2">
+						<ResultMarkActions result={record} marks={marks} />
+					</div>
+				)}
+			</section>
+		</>
 	);
 }
