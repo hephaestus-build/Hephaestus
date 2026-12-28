@@ -341,7 +341,7 @@ function pageIds(route: unknown): string[] {
 	if (!isRecord(route) || typeof route.id !== "string") {
 		return [];
 	}
-	const options = route.options;
+	const { options } = route;
 	if (
 		isRecord(options) &&
 		isRecord(options.staticData) &&

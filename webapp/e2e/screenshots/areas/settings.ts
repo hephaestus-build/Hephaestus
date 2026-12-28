@@ -13,6 +13,7 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- The area fixtures share the screenshot story in their parent directory.
 import { WORKSPACE, daysAgo, story } from "../story";
 
 const ws = `*/workspaces/${WORKSPACE}`;
