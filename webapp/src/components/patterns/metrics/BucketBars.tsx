@@ -113,6 +113,7 @@ export function BucketBars({
 		>
 			{rows.map(({ start, count, segments }, index) => {
 				const prior = previous?.[index];
+				const color = start === marked ? "var(--color-foreground)" : fill;
 				const stack =
 					segments &&
 					segments.every((s) => s.count >= 0) &&
@@ -138,11 +139,7 @@ export function BucketBars({
 									className="absolute bottom-0 left-0 h-(--bar-height) w-full overflow-hidden rounded-t-sm bg-(--bar-color) motion-safe:transition-colors motion-safe:duration-150"
 									style={{
 										"--bar-height": height(count),
-										"--bar-color": stack
-											? "transparent"
-											: start === marked
-												? "var(--color-foreground)"
-												: fill,
+										"--bar-color": stack ? "transparent" : color,
 									}}
 								>
 									{stack && count > 0 && (
@@ -159,7 +156,7 @@ export function BucketBars({
 																statusToneClass(tone),
 																tone === "outline" && "opacity-55",
 															)}
-															style={{ "--share": String((100 * amount) / count) + "%" }}
+															style={{ "--share": `${(100 * amount) / count}%` }}
 														>
 															{(tone === "destructive" || tone === "warning") && (
 																<span className="text-background">
