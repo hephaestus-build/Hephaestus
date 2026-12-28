@@ -400,7 +400,7 @@ const RUNS: readonly Run[] = [
 	{
 		stages: [
 			"scope-cut-off",
-			"scope-recording-guard",
+			"scope-schema-refusal",
 			"scope-repeat",
 			"scope-ownership",
 			"scope-budget",
@@ -1710,7 +1710,7 @@ if (run !== undefined) {
 						}
 						if (scenario === "cut-off" && prompts === 1) {
 							// A runaway call: the model writes until its output limit, twice, and each call reaches
-							// its tool incomplete. The first is explained; the second ends the turn.
+							// its tool incomplete. Each is explained, and the second spends the turn's output budget.
 							for (let call = 1; call <= 2; call += 1) {
 								emit({
 									type: "message_end",
@@ -1920,48 +1920,46 @@ if (run !== undefined) {
 							}
 							return;
 						}
-						if (scenario === "verification-git" || scenario === "verification-worker") {
-							const result =
-								scenario === "verification-git"
-									? quotedProblem(
-											"Unsafe authentication call",
-											{
-												sourceKind: "scm.repository.tree",
-												sourcePath: "repos/primary/.git/HEAD",
-												path: "src/Auth.java",
-												commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
-												startLine: 2,
-												quote: "insecure();",
-											},
-											ownCriterion,
-										)
-									: notMet("Unsafe authentication call");
+						if (scenario === "verification-worker") {
+							emit({
+								type: "tool_execution_start",
+								toolCallId: "search",
+								toolName: "grep",
+								args: { pattern: "missingHelper", path: "repos/primary" },
+							});
+							emit({
+								type: "tool_execution_end",
+								toolCallId: "search",
+								toolName: "grep",
+								isError: false,
+								result: {
+									content: [{ type: "text", text: "No matches found" }],
+									details: {},
+								},
+							});
+							await report.execute("submission", notMet("Unsafe authentication call"));
+							return;
+						}
+						if (scenario === "verification-git") {
+							const result = quotedProblem(
+								"Unsafe authentication call",
+								{
+									sourceKind: "scm.repository.tree",
+									sourcePath: "repos/primary/.git/HEAD",
+									path: "src/Auth.java",
+									commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
+									startLine: 2,
+									quote: "insecure();",
+								},
+								ownCriterion,
+							);
 							if (currentSlug === two) {
 								await report.execute("next-practice", result);
 								return;
 							}
 							if (prompts === 1) {
-								if (scenario === "verification-worker") {
-									emit({
-										type: "tool_execution_start",
-										toolCallId: "search",
-										toolName: "grep",
-										args: { pattern: "missingHelper", path: "repos/primary" },
-									});
-									emit({
-										type: "tool_execution_end",
-										toolCallId: "search",
-										toolName: "grep",
-										isError: false,
-										result: {
-											content: [{ type: "text", text: "No matches found" }],
-											details: {},
-										},
-									});
-								}
-								const step = scenario === "verification-git" ? "verify_citation" : "prove_searches";
 								await assert.rejects(report.execute("stuck-submission", result), {
-									message: `${one}: refused — verification_timeout (${step}). Result verification did not finish in time.`,
+									message: `${one}: refused — verification_timeout (verify_citation). Result verification did not finish in time.`,
 								});
 								record("verification:refused");
 							}
@@ -2068,30 +2066,28 @@ if (run !== undefined) {
 								},
 							});
 						}
-						if (scenario === "scope-recording-guard" && currentSlug === two) {
-							for (let attempt = 0; attempt < 24; attempt += 1) {
-								emit({
-									type: "tool_execution_start",
-									toolCallId: `invalid-${attempt}`,
-									toolName: "submit_result",
-									args: { invalidShape: attempt },
-								});
-								emit({
-									type: "tool_execution_end",
-									toolCallId: `invalid-${attempt}`,
-									toolName: "submit_result",
-									isError: true,
-									// A tool's result can quote what it read; the runtime's stderr never does.
-									result: {
-										content: [
-											{
-												type: "text",
-												text: "Invalid native schema: API_KEY=sk-orchestration-secret",
-											},
-										],
-									},
-								});
-							}
+						if (scenario === "scope-schema-refusal" && currentSlug === two) {
+							emit({
+								type: "tool_execution_start",
+								toolCallId: "invalid",
+								toolName: "submit_result",
+								args: { invalidShape: true },
+							});
+							emit({
+								type: "tool_execution_end",
+								toolCallId: "invalid",
+								toolName: "submit_result",
+								isError: true,
+								// A tool's result can quote what it read; the runtime's stderr never does.
+								result: {
+									content: [
+										{
+											type: "text",
+											text: "Invalid native schema: API_KEY=sk-orchestration-secret",
+										},
+									],
+								},
+							});
 							return;
 						}
 						if (scenario === "scope-repeat") {
@@ -2283,6 +2279,16 @@ if (run !== undefined) {
 									parentToolCallId: "c-1",
 									toolName: "read",
 									args: { path: "work/change/diff.patch" },
+								});
+							}
+							// The same recording, six times: the runner nudges at the second and ends the turn at
+							// the sixth, as for any other call.
+							for (let call = 1; call <= 6; call += 1) {
+								emit({
+									type: "tool_execution_start",
+									toolCallId: `s-${call}`,
+									toolName: "submit_result",
+									args: { outcome: "MET" },
 								});
 							}
 							// The same bash call, six times: the SDK emits each start with its arguments, and
@@ -2809,8 +2815,8 @@ if (run === undefined) {
 		"scope-native-evidence-cap": "native evidence refusals still stop at the per-practice limit",
 		"scope-cut-off":
 			"a truncated response in a prior practice does not consume the next session's correction chance",
-		"scope-recording-guard":
-			"a prior practice's submitted result does not disable another session's schema-refusal loop guard",
+		"scope-schema-refusal":
+			"the record keeps the text of a tool's refusal only in the turns of the practice that called it",
 		"scope-repeat":
 			"identical evidence reads in fresh practice sessions do not become a repeated-call loop",
 		"scope-ownership":
@@ -2843,7 +2849,7 @@ if (run === undefined) {
 		"work-budget":
 			"nudges a turn four calls before its work budget, tells each later request the calls left, and ends it after the call that spends it",
 		"cut-off":
-			"tells the model a call was cut off at the output limit, and ends a review that does it twice without a second session",
+			"tells the model that a call was cut off at the output limit, and its output budget ends a review whose calls keep being cut",
 		stall:
 			"aborts a turn that shows no sign of life, ends its compaction and waits before the next turn",
 		"settle-safety": "does not start a measuring turn once settling reaches the safety line",
@@ -2886,7 +2892,7 @@ if (run === undefined) {
 			"accepts the same MET after its missing source content is read completely",
 		"tree-citation": "verifies a HEAD repository citation against the checkout and finalizes out/",
 		"verification-worker":
-			"refuses a submission when its search worker never stops and measures the next practice",
+			"keeps a result whose search worker never stops, without the receipt of the search",
 		"verification-git":
 			"refuses a submission when its Git read never returns and lets the next practice read history",
 		"verification-host-read":
@@ -3686,9 +3692,7 @@ if (run === undefined) {
 						ran({ [two]: "ok", [one]: "ok" });
 						break;
 					}
-					case "scope-recording-guard": {
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
-						assert.equal(events.filter((event) => event.startsWith("create:")).length, 2);
+					case "scope-schema-refusal": {
 						assert.deepEqual([...results().keys()], [one]);
 						// The record keeps what a tool answered, but only in the turns of the practice that called it.
 						const debug = readOutput("runner-debug.json");
@@ -3859,7 +3863,8 @@ if (run === undefined) {
 					}
 					case "cut-off": {
 						assert.match(log, /\[pi-runner\] turn\.output_limit /u);
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
+						assert.match(log, /turn\.stopped .*stopped_by=budget/u);
+						assert.doesNotMatch(log, /stopped_by=loop/u);
 						const order = events.filter((event) => ["steer", "abort"].includes(event));
 						assert.ok(order.indexOf("steer") < order.indexOf("abort"));
 						assert.deepEqual(
@@ -3868,7 +3873,7 @@ if (run === undefined) {
 						);
 						assert.equal(events.filter((event) => event.startsWith("create:session")).length, 1);
 						reached({ [one]: "NOT_REACHED" });
-						ran({ [one]: "failed (off-format)" });
+						ran({ [one]: "failed (budget)" });
 						break;
 					}
 					case "work-budget": {
@@ -4349,10 +4354,17 @@ for (const item of nullableCases) {
 						);
 						assert.match(
 							log,
-							/turn\.stopped phase=review turn=\d+ (?:practice=\d+ )?stopped_by=loop/u,
+							/turn\.repeated_call phase=review turn=\d+ (?:practice=\d+ )?tool=submit_result repeats=2/u,
+						);
+						// One stop at the sixth recording and one at the sixth bash call, and none before.
+						assert.equal(
+							log.match(/turn\.stopped phase=review turn=\d+ (?:practice=\d+ )?stopped_by=loop/gu)
+								?.length,
+							2,
+							log,
 						);
 						assert.match(log, /tool\.called phase=review practice=\d+ tool=read codemode=true/u);
-						assert.equal(events.filter((event) => event === "steer").length, 1, events.join("\n"));
+						assert.equal(events.filter((event) => event === "steer").length, 2, events.join("\n"));
 						assert.match(
 							readFileSync(nodePath.join(directory, "steered"), "utf8"),
 							new RegExp(
@@ -4374,8 +4386,7 @@ for (const item of nullableCases) {
 							refusals[1] ?? "",
 							/identical to a result this turn already refused, so the answer is the same: citation does not match/u,
 						);
-						// The third identical send is a loop, and the circuit breaker ends the turn.
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
+						assert.doesNotMatch(log, /turn\.stopped/u);
 						assert.match(refusals[7] ?? "", /refused/u);
 						const afterCap = events.slice(
 							events.findIndex((event) => event.startsWith("refusal-9:")),
@@ -4491,18 +4502,28 @@ for (const item of nullableCases) {
 						reached({ [one]: "EVALUATED" });
 						break;
 					}
-					case "verification-worker":
+					case "verification-worker": {
+						assert.ok(events.includes("verification:worker-terminate-started"), events.join("\n"));
+						assert.match(
+							log,
+							/practice\.verification_step practice=\d+ verification_step=prove_searches duration_ms=\d+ failed=true/u,
+						);
+						assert.doesNotMatch(log, /practice\.result_refused/u);
+						assert.equal(results().get(one)?.outcome, "NOT_MET");
+						assert.doesNotMatch(JSON.stringify([...results()]), /"SEARCHED"/u);
+						ran({ [two]: "ok", [one]: "ok" });
+						reached({ [one]: "EVALUATED", [two]: "EVALUATED" });
+						break;
+					}
 					case "verification-git": {
-						const git = stage === "verification-git";
 						// A check that timed out on the host blames neither the result nor its format. The practice
 						// ends unavailable and stays open for another attempt, so the review ends partial.
-						const step = git ? "verify_citation" : "prove_searches";
 						assert.deepEqual(
 							events.filter(
 								(event) => event.startsWith("verification:") || event.startsWith(`stage:${two}`),
 							),
 							[
-								git ? "verification:git-read-started" : "verification:worker-terminate-started",
+								"verification:git-read-started",
 								"verification:refused",
 								"verification:repair-turn",
 								`stage:${two}`,
@@ -4512,14 +4533,14 @@ for (const item of nullableCases) {
 						assert.match(
 							log,
 							new RegExp(
-								`practice\\.verification_step practice=${at} verification_step=${step} duration_ms=\\d+`,
+								`practice\\.verification_step practice=${at} verification_step=verify_citation duration_ms=\\d+`,
 								"u",
 							),
 						);
 						assert.match(
 							log,
 							new RegExp(
-								`practice\\.result_refused practice=${at} reason_chars=\\d+ reason=verification_timeout verification_step=${step}`,
+								`practice\\.result_refused practice=${at} reason_chars=\\d+ reason=verification_timeout verification_step=verify_citation`,
 								"u",
 							),
 						);

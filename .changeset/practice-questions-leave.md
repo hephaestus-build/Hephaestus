@@ -2,6 +2,6 @@
 "hephaestus": minor
 ---
 
-Use a workflow when a practice needs to check several questions in order. The upgrade stops active practices that used the built-in question review.
+Use a workflow when a practice needs to check several questions in order.
 
-**Operators:** Stop every role before the migration. Ask workspace admins to check for stopped practices after the upgrade.
+**Operators:** Before the upgrade, remove the questions from every practice that has them, or give it a workflow. The upgrade stops with the name of the practice if one is left.

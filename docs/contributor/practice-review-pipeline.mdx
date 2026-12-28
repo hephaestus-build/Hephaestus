@@ -1195,6 +1195,9 @@ Every session can also read the change and the checkout through Git.
 The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. If the host cannot read its own files for a check, the runner returns `host_check_failed`. Neither counts as a refusal of the result, and the session can continue.
 If the session then sends no other result, the practice stops as `unavailable`, not `off-format`. It stays open for another attempt.
 
+A proof of a search that fails or runs out of time refuses nothing.
+The runner keeps the result without the [search receipt](./agent/agent-workspace-abi.mdx#searches-of-the-checkout).
+
 Thus, a session that uses only these tools reads and cites only its declared sources.
 `bash` and code in the session can still read every captured file. So these tools keep a session on its sources, but they are not a boundary.
 Admission refuses an undeclared citation. Freshness records only the sources that decide the practice's result.
@@ -1274,7 +1277,6 @@ The stored detail of a withheld result holds at most 1000 characters of its refu
 
 When a check gets no answer, the runner sends it once more.
 A check that fails leaves the result to staging, and it is no server error of the attempt.
-If the server granted the correction but neither answer arrived, the grant is spent.
 Staging then admits or withholds the original result, as it would without the check.
 
 The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
@@ -1285,14 +1287,15 @@ A correction spends none of the runner's refusal allowance.
 
 Only a review gets the correction. A conversation answer does not use the check.
 
-In an attempt, the server grants a practice at most one correction.
-If the first check gets no answer after its retry, the runner checks the next submission.
-If the lost check used the correction, only the same result gets it again.
+The runner gives a review of a practice at most one correction.
+After a check that got its answer, it checks no other result of that review.
+A workflow can ask for the review of a practice again. That review is a new session, so it can get a correction too.
 
-The server records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
-A repeat of the same check gets the same answer and uses no other grant.
-So an answer that a timeout lost does not cost the correction.
-The runner also records the codes of each correction in `runner-debug.json`, under `corrections`.
+If the first check gets no answer after its retry, the runner checks the next submission.
+A restarted attempt starts a new runner. A practice that the earlier runner did not stage can then get a correction again.
+
+The server stores no correction.
+The runner records the codes of each correction in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
 Every session reads the change and the checkout through Git.

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("database")
 class RetirePracticeReviewModeMigrationTest {
@@ -23,10 +25,11 @@ class RetirePracticeReviewModeMigrationTest {
             SELECT jsonb_build_array(id, number, definition, review_digest, meaning_key, comparability_class, tried)::text
             FROM practice_version WHERE workspace_id = 978001 ORDER BY practice_id, number
             """;
-    private static final String STORED = VERSIONS.replace("ORDER BY", "AND id BETWEEN 978005 AND 978011 ORDER BY");
+    private static final String CATALOG_BASE = "SELECT base::text FROM catalog_entry WHERE slug='catalog-with-history'";
+    private static final String PRACTICE_BASE = "SELECT catalog_base::text FROM practice WHERE id=978004";
 
     @Test
-    void shouldStopTheAffectedPracticeAndKeepStoredVersionsAndOtherDigests() throws Exception {
+    void shouldRefuseCurrentDefinitionsWithQuestionsAndKeepSavedVersionsAndDigests() throws Exception {
         var database = PostgreSQLTestContainer.createDatabase(
                 "retire_review_mode_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
@@ -50,16 +53,36 @@ class RetirePracticeReviewModeMigrationTest {
             WHERE v.id = 978005;
 
             UPDATE practice SET current_version_id = 978010 WHERE id = 978004;
+
+            INSERT INTO catalog_entry (entry_type, slug, kind, definition, base)
+            SELECT 'PRACTICE', 'catalog-with-history', 'scm.pull_request',
+                jsonb_build_object('groupSlug', NULL, 'definition', definition),
+                jsonb_build_object('kind', 'scm.pull_request', 'groupSlug', NULL, 'definition', definition)
+            FROM practice_version WHERE id = 978010;
+
+            UPDATE practice
+            SET catalog_slug = 'catalog-with-history',
+                catalog_base = (SELECT base FROM catalog_entry WHERE slug = 'catalog-with-history')
+            WHERE id = 978004;
             """);
-        var before = PracticeMigrationFixture.column(database, STORED);
+        var before = PracticeMigrationFixture.column(database, VERSIONS);
         assertThat(before).hasSize(6);
-        assertThat(PracticeMigrationFixture.column(database, """
-                SELECT state || ':' || review_digest FROM practice p JOIN practice_version v ON p.current_version_id=v.id
-                WHERE p.id IN (978004,978021) ORDER BY p.id
-                """))
-                .satisfiesExactly(
-                        affected -> assertThat(affected).startsWith("ACTIVE:v8:"),
-                        plain -> assertThat(plain).startsWith("ACTIVE:v7:"));
+        String migration = PracticeMigrationFixture.statement(CHANGELOG, 1);
+        assertThatThrownBy(() -> execute(database, migration))
+                .hasMessageContaining("catalog practice catalog-with-history has questions")
+                .hasMessageContaining("remove the questions or use a workflow");
+        execute(database, """
+            UPDATE catalog_entry SET definition = definition #- '{definition,questions}'
+            WHERE slug = 'catalog-with-history';
+            """);
+        assertThatThrownBy(() -> execute(database, migration))
+                .hasMessageContaining("practice native-practice in workspace native-results has questions")
+                .hasMessageContaining("remove the questions or use a workflow");
+        assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(before);
+
+        execute(database, "UPDATE practice SET current_version_id=978005 WHERE id=978004;");
+        assertThatThrownBy(() -> readBase(database, CATALOG_BASE)).hasMessageContaining("Unknown field: questions");
+        assertThatThrownBy(() -> readBase(database, PRACTICE_BASE)).hasMessageContaining("Unknown field: questions");
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -70,24 +93,29 @@ class RetirePracticeReviewModeMigrationTest {
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
-        assertThat(PracticeMigrationFixture.column(database, STORED)).isEqualTo(before);
+        assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(before);
         assertThat(PracticeMigrationFixture.column(database, """
-                SELECT p.slug || ':' || p.state || ':' || (v.definition#>>'{reviewedBy,by}') || ':'
-                    || public.practice_definition_complete(v.definition)::text
+                SELECT p.slug || ':' || p.state || ':' || v.review_digest
                 FROM practice p JOIN practice_version v ON v.id = p.current_version_id
-                WHERE p.id IN (978004,978021) ORDER BY p.id
+                WHERE p.id IN (978004,978021) AND public.practice_review_digest(v.definition) = v.review_digest
+                ORDER BY p.id
                 """))
-                .containsExactly("native-practice:STOPPED:NOBODY:true", "plain-practice:ACTIVE:HEPHAESTUS:true");
-        assertThat(PracticeMigrationFixture.column(database, """
-                SELECT new_value FROM config_audit_event
-                WHERE workspace_id=978001 AND entity_type='PRACTICE_DEFINITION' AND entity_id='978004' AND actor_kind='SYSTEM'
-                """)).contains("Practice questions were removed");
+                .satisfiesExactly(
+                        original -> assertThat(original).startsWith("native-practice:ACTIVE:v7:"),
+                        plain -> assertThat(plain).startsWith("plain-practice:ACTIVE:v7:"));
+        assertThat(readBase(database, CATALOG_BASE).definition().criteria()).isEqualTo("Explain the purpose.");
+        assertThat(readBase(database, PRACTICE_BASE).definition().criteria()).isEqualTo("Explain the purpose.");
         assertThatThrownBy(() -> execute(database, "UPDATE practice SET current_version_id=978008 WHERE id=978004;"))
                 .hasMessageContaining("current practice definition is incomplete");
 
-        var after = PracticeMigrationFixture.column(database, VERSIONS);
-        execute(database, PracticeMigrationFixture.statement(CHANGELOG, 1));
-        assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(after);
+        execute(database, migration);
+        assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(before);
+    }
+
+    private static CatalogPracticeDocument readBase(TestDatabase database, String sql) {
+        String stored = Objects.requireNonNull(
+                PracticeMigrationFixture.column(database, sql).getFirst());
+        return new JsonMapper().readValue(stored, CatalogPracticeDocument.class);
     }
 
     private static void execute(TestDatabase database, String sql) {
