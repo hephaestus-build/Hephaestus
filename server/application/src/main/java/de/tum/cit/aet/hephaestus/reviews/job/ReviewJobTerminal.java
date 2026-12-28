@@ -77,7 +77,7 @@ public class ReviewJobTerminal {
                 jobId, fence.runId(), ReviewRunKind.attempt(fence.epoch()), Instant.now(), outcome, details);
         if (updated > 0) {
             endRun(runs, fence, ReviewJobStatus.FAILED);
-            jobs.closeCalls(fence.workspaceId(), jobId);
+            closeCalls(fence.workspaceId(), jobId);
         }
         return updated;
     }
@@ -87,9 +87,14 @@ public class ReviewJobTerminal {
                 jobId, status, at, error, fence.runId(), ReviewRunKind.attempt(fence.epoch()));
         if (updated > 0) {
             endRun(runs, fence, status);
-            jobs.closeCalls(fence.workspaceId(), jobId);
+            closeCalls(fence.workspaceId(), jobId);
         }
         return updated;
+    }
+
+    private void closeCalls(long workspaceId, UUID jobId) {
+        var counts = jobs.closeCalls(workspaceId, jobId);
+        if (!counts.isEmpty()) events.publishEvent(new ReviewJobTelemetry.StoppedCalls(counts));
     }
 
     /** The terminal job and run agree, or their transaction rolls back together. */

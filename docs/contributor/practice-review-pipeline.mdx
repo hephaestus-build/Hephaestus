@@ -1,6 +1,7 @@
 ---
 title: Practice review pipeline
 description: The four practice review stages and their refusal vocabulary. The seam between measurement and delivery, and where the work runs.
+page_type: explanation
 ---
 
 A review has four boundaries: selection, capture, result admission and delivery.
@@ -649,7 +650,7 @@ A staff read replaces it with a reason that also has other causes:
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
 | A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage, item traces and `get_review` in AI clients |
 | The usage and the jobs of a personal review: its calls, tokens, attempts, their times, exit codes and errors | No usage and no jobs. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
-| The steps of a personal review | None of them. Which steps ran can show that the review found something | The steps of a review, over HTTP and MCP (`ReviewRunDetails`) |
+| The calls of a personal review | None of them. The calls can disclose what the review checked | The calls of a review, over HTTP and MCP (`ReviewRunDetails`) |
 | `MEMBER_AI_DECLINED` of an event from an earlier release | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
 | `ITEM_NOT_VISIBLE` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
@@ -660,17 +661,9 @@ The facts of a document or a Slack thread come from the stored work. They do not
 
 A trial is no personal review. The admin who started it reads each refusal.
 
-The person whose work a personal review reads can follow its steps on My reviews (`ReviewStepsService.ofOwnReview`).
-The answer has only the steps of practices that this page shows the person.
-A practice in feedback mode Off or a withheld practice has no steps there.
-When the review ended, a practice that is done has no steps if its result is not shown to the person.
-A failed practice keeps its steps, because the page shows the practice with its cause.
-
-A step outside the rounds of the practices is there only if every practice of its run has its steps there.
-Its status, reason or time can come from any of these practices.
-
-A step that serves several practices names none of them. The person cannot open the contents of a step.
-An admin who is also the person reads these steps only there. The route for staff still gives none.
+The person whose work a personal review reads can follow its visible calls on My reviews.
+The server gives access only to calls for practices that the person can see on that page.
+The [call journal](./practice-script-runner.mdx#access-and-retention) gives the journal's access and retention rules.
 
 A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
@@ -1078,15 +1071,35 @@ Captured text is evidence, not instructions that can override the review contrac
 
 ## Admit results
 
-The Reviews module owns result admission.
-In `reviews.practices.review.admission`, `ReviewOutputService` checks each candidate against its assignment.
-`CandidateEvidenceVerifier` checks citations against the captured text and calls the item adapter for checks that depend on the item kind.
-Its run host supplies the reads through `ReviewEvidence`.
-Before it records the decision, `ReviewJobOutput` checks that the job, attempt, run and capture still match.
+The server checks each answer against the captured copy and the practice of the current attempt.
+The workflow host supplies the reads that it observed.
+Only the root review workflow can send a result for the server to store.
 
-Of the review settings, admission asks only the review scope. It withholds a practice with `OUTSIDE_REVIEW_SCOPE` when the scope no longer covers the work or its person.
+While an agent answers, the server verifies its quotes and checks any result in the answer.
+A refusal gives the agent a reason in the answer tool.
+When a workflow returns a result, the server checks all four rules in the transaction that stores it.
+The write checks that the current attempt still owns the review and has authority.
 
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) owns per-practice staging and one seal. Each completed practice is verified and retained privately. A retry measures only open practices, then seals the retained set once. [ADR 0064](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0064-one-evidence-contract-for-every-producer.md) owns the evidence contract.
+| Rule | What the server checks |
+| --- | --- |
+| R1. Quote | An exact quote identifies one place in a captured text of a declared source. A line number can distinguish matching places. |
+| R2. Work | A problem that cites code in a change has at least one added or removed line. In a scan, its evidence is from the assigned file. |
+| R3. Person | Where several people write, the first quote about a person must come from that person's own work. The server checks the account. |
+| R4. Read whole | The workflow read the sources required for its outcome. This check occurs when the server stores the result. |
+
+R1 folds spaces, line breaks, typographic quotes and dashes, HTML entities and the host's line marks before it compares text.
+Give a separate quote for each board element.
+A check run that was still open at capture supplies no outcome to cite.
+
+R2 uses the change from the merge base to the reviewed head.
+A claim that something is missing still needs evidence from the change.
+A problem based only on records can cite those records.
+A review of a person's review activity uses the person rule.
+
+Under R3 the first quote of a problem or a positive result supports its claim.
+An example follows the same rule.
+Other quotes can add context.
+Quoted or forwarded words do not count as the person's own.
 
 ### Submitted versions that end
 
@@ -1109,251 +1122,45 @@ A new result of a submitted version compares its problems with an earlier result
 That result must have read the version of the newest earlier closed review of the same item and review setup that pins the practice.
 That version must still be available, and a trial review does not count.
 
-### Scripts and coverage
+### When work counts as read [#scripts-and-coverage]
 
-Every practice uses the same script contract.
-A null custom script invokes the built-in script.
-An invalid custom script stops its practice without fallback.
-Only the final candidate returned by the script reaches admission.
+A workflow opens a source when it reads it in code or splits it into parts.
+A source split into parts counts as read whole when all its parts reach agents that answer.
+For another source, the host records whether the program read all the captured material.
+Reading the list of changed paths alone does not open the diff.
 
-The host supplies assignment identity and trusted read receipts.
-The host measures the coverage of every candidate. A candidate cannot claim its own coverage.
-A review session's candidate gets the coverage that its session ledger measured.
+| Outcome | What the workflow must read whole |
+| --- | --- |
+| Does not apply | Every opened source, with at least one source opened. |
+| Met, Not met, or Could not determine | Every required source and every opened source. |
 
-A candidate that script code decided gets the coverage of the script's own reads.
-The captured change counts as supplied in full to a script.
-A citation alone does not count as a read, because it returns only the quoted lines.
-A truncated or failed script read makes the coverage incomplete.
-A script that read nothing has incomplete coverage, unless the host supplied the change.
-A Does not apply that script code decided needs complete coverage.
+A tool lookup by an agent does not count as a workflow read.
+When a practice requires a repository search for a missing item, a complete `grep` can satisfy that requirement.
+The search must cover the captured repository and return the complete matches.
+The host records the search pattern.
 
-ITEM coverage includes the practice's required sources and the sources that its result cites.
-A brief-only decision can be complete when the opening brief supplied all these sources.
+If a practice requires complete material, file filters and a cut capture can make it incomplete.
+A practice that permits partial material can use the part that it read.
+The result records gaps and files that a filter left out.
+An optional source with no capture is a gap and stays unopened.
 
-Each review session opens with a brief of only the sources that its practice declares.
-The brief shows them in one order: the change, the core text, linked work, the discussion, then the checks.
-It ends with the practice's own index of those sources.
-Practices that declare the same sources get the same opening, so a prompt cache can share it.
-A question session has its own opening ([Ask a practice's questions](./practice-script-runner.mdx#ask-a-practices-questions)).
+The result check that considers all reads can end a practice as **Not read**.
+The workflow can also report this reason with `notRead()`.
+The reason names the missing read and the practice has no observation.
+The server does not ask an agent to correct a failure of this check.
 
-The server orders item-review practices whose feedback reaches someone first, ahead of practices in feedback mode Off.
-Within each group, practices without a current result come first, then the oldest last verdict.
-The runner preserves that order among practices ready to start.
-The model pool grants the calls of a review's earlier practice sessions first ([Call pools](./agent-runs#call-pools)).
+### End or continue a review
 
-Each declared-source set starts one leader at once.
-Its followers wait for the leader's first streamed response, at most 20 seconds or until the leader ends.
-A different set can start while those followers wait.
-The review deadline still bounds the wait and the work.
+The server keeps the result or stop reason of each completed practice.
+A later attempt on the same captured copy starts with the practices still open.
+Before it continues, the server checks access, authority, budget and the review's time limits.
+If there is no open practice to run, the server needs no capture for those practices.
 
-OpenAI Responses uses explicit cache boundaries at the system prompt and the ends of the change and core layers where the model supports them.
-The provider's implicit session cache keeps its own slot.
-OpenAI keeps its provider-default retention.
-The API does not accept a five-minute TTL.
-The native Anthropic Messages layout sets a five-minute lifetime for explicit cache entries (`pi-assessment-cache.ts`).
-Completions protocols receive no explicit cache markers.
-
-Live cache gain remains unverified until staging measurement after L3 merges.
-
-The native Anthropic Messages protocol serves reviews, script chat calls, composition, and conversations through the gateway.
-Its upstream path is `/v1/messages` relative to the connection's root URL.
-The gateway uses the live connection's key and a fixed API version.
-It permits custom client tools and refuses provider-hosted tools.
-
-The native SDK keeps hosted tool discovery and system updates inside the conversation disabled.
-The gateway serves custom client tools and a top-level system prompt with one fixed API version.
-Known model metadata still supplies its supported thinking mode.
-
-It combines cumulative stream usage without subtracting cache buckets from uncached input.
-
-The catalog stores the nullable `forced_tool_choice` capability from a synthetic probe.
-`LlmModelToolChoiceTests` runs the probe on a create, on an enable of an untested model, after a key change, and at server start.
-Only a finished probe stores a value. Any other outcome keeps NULL and returns a `ToolChoiceTestError` class.
-
-An unknown capability uses automatic tool choice.
-The frozen review configuration carries the capability to Pi and the script host.
-The script host passes it to custom programs through IPC.
-No model-name pattern determines it.
-
-Anthropic sessions use automatic tool choice throughout, so repair turns keep the same cache prefix.
-
-The [admin guide](/admin/ai-providers#test-model-tool-choice) describes the test.
-The system, change and core layers have explicit cache breakpoints with a five-minute TTL.
-The SDK's last-tool breakpoint is removed. Its moving session breakpoint uses the fourth slot.
-A repair keeps the stable layers and the same tool choice.
-Without the original opening after compaction, system and session caching continue.
-
-Native feedback composition uses the provider's defaults for thinking and sampling.
-It does not apply the review runner's effort or temperature overrides.
-This supports opaque model aliases without a second model-capability catalog.
-Pi uses its provider metadata for native model IDs that it recognizes.
-An unknown native alias keeps provider defaults for those options.
-
-The session's read, grep and find tools refuse a captured file that the practice does not declare. A listing still shows its name.
-A result may cite only its declared sources, the change and the checkout. The runner refuses other citations, and the session gets a repair turn.
-Every session can also read the change and the checkout through Git.
-
-The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. If the host cannot read its own files for a check, the runner returns `host_check_failed`. Neither counts as a refusal of the result, and the session can continue.
-If the session then sends no other result, the practice stops as `unavailable`, not `off-format`. It stays open for another attempt.
-
-A proof of a search that fails or runs out of time refuses nothing.
-The runner keeps the result without the [search receipt](./agent/agent-workspace-abi.mdx#searches-of-the-checkout).
-
-Thus, a session that uses only these tools reads and cites only its declared sources.
-`bash` and code in the session can still read every captured file. So these tools keep a session on its sources, but they are not a boundary.
-Admission refuses an undeclared citation. Freshness records only the sources that decide the practice's result.
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-11-17-freshness-reads-a-practices-own-sources) accepts this gap and names its residual risk.
-
-For a practice that reads the diff, the runner estimates how many model calls a full read needs.
-It reserves five calls for the opening and recording, then adds one call per 200 lines or part thereof.
-The estimate allows 256 bytes per annotated line under the read tool's 50 KiB and 2,000-line limits.
-If the estimate fits the configured limit, Met requires the whole diff.
-
-If the full diff does not fit, the first tool call must be `scope_review`.
-The session uses the criteria and the diff index to select the [review scope for a practice](./practice-review-glossary.mdx).
-The host refuses an empty selection, unknown paths and unknown hunk numbers.
-It records the selected ranges, file and line counts inside and outside the scope, and the session's explanation.
-It also records up to 50 excluded paths.
-
-Every practice keeps its full `PI_PRACTICE_MODEL_CALLS` budget.
-The runner also estimates how many calls the selected lines need.
-If the estimate exceeds the limit, the runner tells the session once how many lines fit.
-The session can still submit confirmed problems.
-
-If the remaining calls cannot cover the unread ranges and submission, a Met attempt ends the practice.
-A second Met attempt with unread ranges has the same effect.
-The session must submit or retract drafted problems before it can end without a result.
-
-The coverage ledger records `NOT_REACHED`.
-The script report records the stop reason `too-large`.
-The server records `EVIDENCE_TOO_LARGE` on the assignment.
-If this is the only reason for missing results, the completed run closes the review as Partial with the same reason.
-
-If the host required a scope, admission refuses Met without the stored scope.
-A Met applies only to the selected changes.
-The scope stays in the evidence and does not appear in feedback.
-
-Admission checks that complete read receipts cover every selected range of the same patch.
-A citation outside the scope also requires a read of the cited file.
-Every other omitted source requires continuous reads from line 1 through EOF.
-A failed read or an unread range of a required or cited source prevents complete coverage.
-A later complete read can close the gap.
-
-The same range accounting governs ITEM file reads and SCAN reads.
-Simple literal shell reads receive coverage only when their output matches the pinned source.
-Other shell commands grant no coverage.
-Listings, metadata, history queries and failed reads of optional paths do not prevent complete coverage.
-Session diagnostics retain all observed reads.
-Candidate omissions and failure counts describe only gaps in the sources needed by that result.
-
-A result speaks for what the review read.
-Admission does not withhold it because the capture of a source is partial.
-The server says beside the result what the capture left out ([What was not read](./practice-review-glossary.mdx)).
-A practice that a partial capture cannot support declares that source `COMPLETE`, and readiness then refuses a partial capture.
-
-In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
-Its `criterionQuote` names the words of the criteria that the problem rests on.
-Admission does not compare it with the criteria.
-A practice that asks questions names the question that was not answered yes this way ([Workflow runner](./practice-script-runner.mdx#ask-a-practices-questions)).
-
-Every session can read the diff and the repository tree through Git.
-For other sources, admission refuses a citation or a search if the practice does not declare the source.
-
-A search of the checkout is stored with the result ([Workspace ABI § Searches of the checkout](./agent/agent-workspace-abi.mdx#searches-of-the-checkout)).
-No search is necessary for admission.
-
-A left-out message reads `A message that Hephaestus may not read.`
-Admission refuses a citation that quotes any part of it as `quote_unverified`.
-
-Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
-That check runs the same admission and stores nothing.
-It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified` and `basis_citation_out_of_range`.
-A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
-
-A refusal that a correction can answer names every citation, quote or basis of the result that fails for its reason.
-If they fail for different reasons, the check returns each such refusal, and one correction can answer them all.
-A refusal that no correction can answer is not returned, and staging can still withhold the result for it.
-A refusal of the candidate parser comes alone, because no other check reads such a candidate.
-The stored detail of a withheld result holds at most 1000 characters of its refusal.
-
-When a check gets no answer, the runner sends it once more.
-A check that fails leaves the result to staging, and it is no server error of the attempt.
-Staging then admits or withholds the original result, as it would without the check.
-
-The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
-
-The checked result stays the session's result until the session sends another.
-So a session that sends nothing more is staged with the checked result.
-A correction spends none of the runner's refusal allowance.
-
-Only a review gets the correction. A conversation answer does not use the check.
-
-The runner gives a review of a practice at most one correction.
-After a check that got its answer, it checks no other result of that review.
-A workflow can ask for the review of a practice again. That review is a new session, so it can get a correction too.
-
-If the first check gets no answer after its retry, the runner checks the next submission.
-A restarted attempt starts a new runner. A practice that the earlier runner did not stage can then get a correction again.
-
-The server stores no correction.
-The runner records the codes of each correction in `runner-debug.json`, under `corrections`.
-
-A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
-Every session reads the change and the checkout through Git.
-Otherwise admission withholds the result as `undeclared_source_cited`.
-The runner refuses such a result first and gives the session a repair turn, so this reason guards against a runner defect.
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decision 8, states the admission rule.
-
-The same sources decide later whether a page or a delivery may show the result's text.
-These are the sources that the result cites and the sources that it names as consulted.
-Each result records them when it is written.
-A history read checks the recorded sources and does not load the evidence.
-A result without recorded sources, such as one that an older server wrote during an upgrade, has its evidence read instead.
-A new delivery always checks each citation that it sends.
-
-A Does not apply that an Applies when check proved cites nothing, but it names the source that the check read.
-Thus, it shows its own reason.
-The text is hidden only when one of these sources is refused for the purpose, or when a source is not named.
-A result that rests on no source is hidden.
-
-The server verifies shape, outcome requirements, quotations, source permission and claim basis.
-One invalid problem, example or citation withholds the complete candidate.
-Other valid practice candidates can continue.
-
-An example on the lines of a problem is the exception.
-Admission leaves the example out and judges the rest, because the problem has its own proof.
-Reviews of older servers can have the stored reason `example_overlaps_problem` for it.
-
-A submission can contain candidates for a subset of its frozen assignments.
-Every remaining runtime assignment supplies an explicit [runtime non-result](./practice-review-glossary.mdx#runtime-terms) reason.
-Admission retains these reasons separately from results and candidate refusals.
-When execution ends, settlement records these assignments without an outcome and closes the review as Partial.
-A practice that nothing measured ends withheld ([Practice status](./practice-review-glossary.mdx#review-terms)).
-A malformed owner or unauthorized submission refuses the submission.
-
-Generic quotation checks belong to core and use the captured-text manifest.
-Verifiers never supply the text that establishes a quote.
-Quotation checks first use the supplied canonical file or record coordinates.
-Repeated text at those coordinates is valid.
-Only a unique quote can repair incorrect coordinates.
-
-Domain checks verify side, version and change-basis references through the citation-verifier port.
-An introduced code claim needs a head witness that intersects added lines in the pinned change.
-A worsened code claim needs witnesses from the pinned base and head revisions, with added head evidence that supports the change mechanism.
-The base witness shows the prior state and need not intersect removed lines.
-These checks bound the witnesses. They do not prove the claimed consequence.
-
-Only a change has an introduced or worsened basis: a pull request or a submitted review (`ScmItemEvents.CHANGES`).
-The runner refuses such a basis on other work, such as an issue, a thread or a board.
-It refuses at `submit_result` and at `upsert_problem` with `basis_revision_unsupported`, so that the session can correct it to a duty basis.
-
-A missing domain verifier cannot authorize a version-dependent claim.
-This keeps provider and diff meaning outside core admission.
-
-The [product outcome contract](./practice-feedback-language.mdx#observation-outcomes) owns outcome meanings.
-The [workflow runner](./practice-script-runner.mdx) owns strict candidate fields and limits.
-The [data model](./practice-feedback-schema.mdx) owns current-result identity and ordering.
+A short failure inside a model call can recover in the same attempt.
+When the server or provider stays unavailable, the attempt can hand on and release its sandbox.
+The [review runtime](./practice-review-runtime.mdx#recovery) gives the retry rules.
+When the review can run no further practice, the server closes the remaining practices with a reason.
+Admitted results remain available under the usual access checks.
 
 ### Read a stored result
 
@@ -1424,7 +1231,7 @@ A result can be about a committed key, so its words and its quotes can hold the 
 `CredentialForm` has the known forms of a key, token or password, and masks a value of one of them.
 A secret without a known form stays visible, for example a plain password in a quote.
 
-`ReviewOutputService` first checks the quotes of a candidate against the work.
+The server first checks the quote against the captured work.
 Then it masks the words that it keeps, and the message of a refusal that it stores.
 Staging masks the answers that a trial keeps, and `CompositionToolTrace` masks the arguments and the outcome of a tool call.
 Words that an earlier release stored stay as they are.
@@ -2446,7 +2253,7 @@ A trial holds nothing of the work's own reviews. An event or a request on the sa
 A workflow program sees a trial as origin `REQUEST`, so it runs as it would in production.
 
 Capture, the runner and admission run unchanged.
-Admission keeps an accepted candidate in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
+Admission keeps the accepted result in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
 
 For a practice that asks questions, staging also keeps the answers in the report, but only beside a result that it stages.
 A result that staging withholds, by the team rule or by a refusal, keeps no answer, and nor does a run that stopped.
@@ -2499,7 +2306,7 @@ The reviews module compares them and does not read `practice_version`.
 
 Reuse requires the same composed file version, which includes the assigned blob and declared context inventory.
 Complete read coverage does not establish a complete dependency set.
-The host does not record dependency receipts for script listings, searches or tree citations.
+A workflow read gives no complete list of file dependencies for reuse.
 [ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 14, requires the same item version for scan reuse.
 
 The SCM adapter shares a pinned tree index across file versions and context grants.

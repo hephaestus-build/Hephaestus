@@ -7,7 +7,7 @@ import path from "node:path";
 import type { Failure, WorkflowPackage } from "./contract.ts";
 
 const FILE = /^(?:[\w-]+\/)*[\w.-]+\.ts$/u;
-const DIAGNOSTIC = /^(?<file>.+?)\((?<line>\d+),(?<column>\d+)\): error TS\d+: (?<message>.*)$/gmu;
+const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error TS\d+: (.*)$/gmu;
 const require = createRequire(import.meta.url);
 
 function failed(message: string, at = "workflow.ts:1:1"): Failure {
@@ -16,7 +16,7 @@ function failed(message: string, at = "workflow.ts:1:1"): Failure {
 
 /** Checks saved sources with the release's declarations, without loading or running the program. */
 export function checkTypes(workflow: WorkflowPackage): Failure | undefined {
-	const files = Object.keys(workflow.files).toSorted();
+	const files = Object.keys(workflow.files).sort();
 	if (
 		!files.includes("workflow.ts") ||
 		files.some((file) => !FILE.test(file) || file.includes(".."))
@@ -75,18 +75,9 @@ export function checkTypes(workflow: WorkflowPackage): Failure | undefined {
 		if (checked.status === 0) {
 			return undefined;
 		}
-		if (checked.error === undefined) {
-			for (const { groups } of checked.stdout.matchAll(DIAGNOSTIC)) {
-				const { file, line, column, message } = groups ?? {};
-				if (
-					file !== undefined &&
-					line !== undefined &&
-					column !== undefined &&
-					message !== undefined &&
-					files.includes(file)
-				) {
-					return failed(message, `${file}:${line}:${column}`);
-				}
+		for (const [, file, line, column, message] of (checked.stdout ?? "").matchAll(DIAGNOSTIC)) {
+			if (file !== undefined && message !== undefined && files.includes(file)) {
+				return failed(message, `${file}:${line}:${column}`);
 			}
 		}
 		return failed("The workflow type check could not finish.");

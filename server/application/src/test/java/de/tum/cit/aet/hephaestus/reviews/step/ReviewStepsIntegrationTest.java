@@ -6,12 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -40,6 +44,15 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ReviewJobLifecycleService lifecycle;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private ReviewAdmissionData.Pending pending;
 
@@ -78,6 +91,32 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var next = agent(root());
         assertThat(next.id()).isNotEqualTo(first.id());
         assertThat(next.answer()).isNull();
+    }
+
+    @Test
+    void shouldCountAStoppedCallOnlyOnceAndOnlyAfterCommit() {
+        root();
+        long workspace = pending.review().getWorkspaceId();
+        UUID jobId = pending.jobId();
+        double before = stoppedWorkflows();
+        transactions.executeWithoutResult(status -> {
+            lifecycle.cancel(workspace, jobId);
+            assertThat(stoppedWorkflows()).isEqualTo(before);
+            status.setRollbackOnly();
+        });
+        assertThat(stoppedWorkflows()).isEqualTo(before);
+
+        lifecycle.cancel(workspace, jobId);
+        assertThat(stoppedWorkflows()).isEqualTo(before + 1);
+        lifecycle.cancel(workspace, jobId);
+        assertThat(stoppedWorkflows()).isEqualTo(before + 1);
+    }
+
+    private double stoppedWorkflows() {
+        var counter = meters.find(PracticeMetrics.REVIEW_STEPS_ENDED)
+                .tags("kind", "workflow", "status", "stopped", "reason", "interrupted")
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 
     @Test

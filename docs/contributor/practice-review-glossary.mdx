@@ -93,8 +93,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Applies when**        | The conditions that establish whether a practice applies on every review origin.                                                                              | definition.appliesWhen                              |
 | **Reviewed by**         | Who reviews a practice: Hephaestus, people or nobody.                                                                                                         | definition.reviewedBy                               |
 | **Stopped practice** | A practice in use that an admin stopped. Hephaestus starts no review of it and sends no feedback from it. Its version, results, feedback mode and group stay. An admin can resume it. | practice.state `STOPPED`, practice.stopped_at |
-| **Practice script**     | Code in a version from before workflows. It stays readable, and Hephaestus does not run it. A workflow package replaces it. | definition.script                                   |
-| **Practice question** | One of the one to three ordered questions that a practice asks about the work. Hephaestus asks each in one model call and checks the answer and the lines it cites. The first answer that is not yes decides the outcome, and an answer of no names its question as the duty that the work misses. | definition.questions |
+| **Workflow** | The program that checks a practice on captured work and returns its result. | `workflow.ts` |
 | **Candidate**           | The proposed observation that a review or a workflow program gives before server admission. | Candidate                                           |
 | **Admission**           | The server checks that decide whether a candidate can become an observation.                                                                                  | result admission                                    |
 | **Feedback mode**       | How the workspace permits feedback: Off, On request or Automatic. Approve first ended at the cutover (C8).                                                                              | feedback_mode                                       |
@@ -238,17 +237,13 @@ These two record kinds are planned.
 Reviews of older versions can hold these seven reasons: `duty_quote_unverified`, `consulted_source_unread`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 No check gives them now.
 
-A **correction** lets a review session answer an admission refusal before the runner stages the result.
-The runner gives each review of a practice at most one correction.
-The read-only result check returns the refusal, and the corrected result then goes through admission again.
-[Practice review pipeline](./practice-review-pipeline.mdx) lists the refusals that a correction can answer.
+An **answer refusal** is a reason for an agent to correct its answer.
+The server can refuse evidence or a result in the answer.
+A workflow's own check can also give a reason.
+The [call journal](./practice-script-runner.mdx) records the refusal.
 
-`UNDECLARED_SOURCE_CITED` (`undeclared_source_cited`) marks a withheld candidate that cites or says it consulted a source outside its practice's declared Reads.
-The checkout's diff and tree are always readable through Git.
-A source used only to check Applies when does not become a runtime read source.
-The server records no observation for the refused candidate.
-This refusal establishes neither missing evidence nor a defect in the person's work.
-The [operations guide](/admin/practice-review-operations#the-trace-line) gives the operator's next step.
+A **result refusal** can end the practice with no observation.
+See the [admission rules](./practice-review-pipeline.mdx#admit-results) and the [operations guide](/admin/practice-review-operations#the-trace-line).
 
 ## Review batch skip reasons
 
@@ -452,11 +447,11 @@ The catalog grants no access to the underlying decision.
 | **Job folder**                 | The server's disposable files and repository copies for one execution attempt.                            | workspace ABI                  |
 | **Copy of the work** | What one capture of a review job read: its files, the keys of its checkouts, and the decision of each practice's readiness. Its receipt names it. A new attempt of the job uses it again while its sources, its writers and its access allow that. An assignment and a result name the copy that they were checked on. A withheld assignment, and work staged before the upgrade, name none. | evidence_copy_id, person_evidence_copy, review_attempt_input |
 | **Checkout cache**             | The checkouts that a server built again from its own mirror for attempts that another server captured, kept inside the mirror. Each is verified against the recorded commit, tree and checkout digest. | checkoutKeys, review_attempt_input |
-| **Review step** | One part of the program of a review that is stored on its own, such as one read or one round of a loop. A new attempt gets the stored output of a model step that succeeded with the same input and copy of the work. It runs each other step again. A step is what the program says about itself. It is no proof that the program read a source. | review_step, ReviewSteps |
-| **Runtime non-result**         | An assigned practice that stopped without a candidate. Its stop reason describes execution, not the work. | nonResults                     |
-| **Unknown model call** | A step lost its claim and a model call still had no measurement when the next claim came to the step. The step then runs one more time. If this happens again for the same step on the same copy of the work, the practice ends as not checked. Completed practices keep their results. | CALL_UNKNOWN |
-| **Verification timeout** | A refusal when the runner cannot finish a check on a submitted result in time. It names the check and makes no claim about the work or the available evidence. It does not count toward the refusal limit of the practice. If it answers the last result that the session sends, the practice stops as unavailable. | verification_timeout |
-| **Host check failure** | A refusal when the host cannot read its own files or objects for a check on a submitted result. It names the check, makes no claim about the work. It does not count toward the refusal limit of the practice. If it answers the last result that the session sends, the practice stops as unavailable. | host_check_failed |
+| **Review call** | One execution of a workflow or agent in a review. The [call journal](./practice-script-runner.mdx) records the call and its state. | `review_step`, `ReviewCallDTO` |
+| **Call key** | The identity of a call within one review. The host can use it to find a prior answer. | `call_key` |
+| **Branch** | A position in the program's concurrent work. It records the program order of calls. | `branch` |
+| **Not read** | The reason a practice ends without an observation when the necessary work was not read. | `NOT_READ` |
+| **Runtime non-result** | A practice that stopped before it could return a result. Its reason describes the review process. | `Failure` |
 | **No-fault attempt**           | An attempt that ended for a reason that is not the review's. Examples are a server's drain, no sandbox room, a provider outage and a rate limit. It gets a new number but spends no retry. | drain_count, room_refusals, ProviderOutage, AgentRunFacts.spentAttempts |
 | **Progressed attempt**         | An attempt that ended a practice that no earlier attempt ended, and then ran out of time. It gets a new number but spends no retry.                                                                                                                            | progressed_attempts, AgentRunFacts.spentAttempts        |
 | **No sandbox room**            | History only: the stop reason of a review that an earlier version ended for lack of sandbox room. No code gives it now, and old reviews keep it. It describes capacity, never the work. "Hephaestus had no room to run this review in time." | NO_SANDBOX_ROOM |
@@ -479,7 +474,7 @@ The catalog grants no access to the underlying decision.
 | **Review digest**              | The digest of the definition inputs that can change an observation from the same evidence, with the practice's questions. | practice_version.review_digest |
 | **Meaning key**                | What a practice version expects. Versions of one practice with the same key expect the same, so their results stay current and are compared ([catalog guide](./practice-catalog.mdx#meaning-key)). | practice_version.meaning_key |
 | **Publication of a version** | The record that an admin published a practice version: the answer about its expectation, the reason, and if the version was tested ([catalog guide](./practice-catalog.mdx#save-publish-use)). It is not the publication of feedback. | practice_version_publication |
-| **Workflow package** | A versioned set of files that checks one or more practices ([catalog guide](./practice-catalog.mdx#workflow-packages)). | workflow_version |
+| **Workflow package** | The versioned files of a practice workflow and any child workflows. See the [catalog guide](./practice-catalog.mdx#workflow-packages). | `workflow_version` |
 | **Practice identity**          | The domain-qualified key of a practice, the same in every workspace that adopts it from the catalog. A workspace practice has a local key that never leaves the workspace ([catalog guide](./practice-catalog.mdx#practice-identity)). | practice_version.identity_key |
 | **Comparability class**        | What a practice version judges. Two versions with one identity and one class judge the same thing. A change of the review digest or of the workflow package usually starts a new class ([catalog guide](./practice-catalog.mdx#practice-identity)). | practice_version.comparability_class |
 | **Turn**                       | One run of Hephaestus for one question in a conversation, with its attempts, lease, partial answer and usage.       | conversation_turn                                          |
@@ -496,7 +491,7 @@ The catalog grants no access to the underlying decision.
 | **Sandbox isolation gate** | A platform check of the installed sandbox templates against the required isolation boundary. Operators run it before enabling work. | scripts/sandbox-isolation.ts |
 | **Isolation tier** | The sandbox template's runtime class and enforced security settings. | sandbox.templates.runtimeClassName |
 | **Runtime attempt**            | One attempt of a review job or of a conversation turn, with a run lease and writes fenced on its epoch. A sandbox gateway connection wait stays inside this attempt. | agent_run.lease_epoch |
-| **Proved search**              | A search that the loop confirmed by searching the same files itself. A result stores only proved searches. | pi-verified-search.ts |
+| **Whole repository search** | A search whose full result reached the agent and which covered the captured repository without a path or file filter that reduced its scope. | `searched` |
 | **Subject**                    | The thing that one sandbox serves: a review or a conversation. Its key, such as `review:<id>`, is the concurrency key of its runs. It is not the item that a review covers. | agent_run.concurrency_key, agent_sandbox.subject_key |
 | **Run**                        | One leased unit of agent work for a subject, such as the measurement of a review or one turn. One run of a subject runs at a time, and its sandbox is its only writer. | agent_run |
 | **Run kind**                   | What a run drives. A `REVIEW` run measures a review. A `REVIEW_COMPOSE` run composes the review's feedback after its `REVIEW` run ended, and it continues that run's epochs. | AgentRunKind |

@@ -146,7 +146,7 @@ public class ReviewJobCompletionService {
                 || job.getStatus() == ReviewJobStatus.RUNNING
                 || (job.getProcessingStatus() != ProcessingStatus.NONE
                         && job.getProcessingStatus() != ProcessingStatus.PENDING)) return;
-        jobs.closeCalls(workspaceId, jobId);
+        telemetry.countStoppedAfterCommit(jobs.closeCalls(workspaceId, jobId));
         // Settlement reads no item, so a review whose item was removed ends too.
         var kind = assignments.kindAndOrigin(job).kind();
         if (failOnly) {

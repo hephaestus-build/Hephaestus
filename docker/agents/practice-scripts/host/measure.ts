@@ -11,7 +11,13 @@ import { localServer } from "./local.ts";
 import { runReview } from "./review.ts";
 
 const args = z
-	.object({ input: z.string(), work: z.string(), agent: z.string(), out: z.string() })
+	.object({
+		input: z.string(),
+		work: z.string(),
+		agent: z.string(),
+		out: z.string(),
+		toolSet: z.enum(["four", "six"]).optional(),
+	})
 	.parse(
 		parseArgs({
 			options: {
@@ -19,6 +25,7 @@ const args = z
 				work: { type: "string" },
 				agent: { type: "string" },
 				out: { type: "string" },
+				toolSet: { type: "string" },
 			},
 		}).values,
 	);
@@ -33,6 +40,7 @@ const { runAgent } = z
 	})
 	.parse(mod);
 
+const toolSet = args.toolSet ?? "six";
 const local = await localServer(input, args.work);
 await mkdir(args.out, { recursive: true });
 const calls: Parameters<NonNullable<Outside["record"]>>[0][] = [];
@@ -40,6 +48,7 @@ try {
 	await runReview(input, {
 		server: local.server,
 		runAgent,
+		toolSet,
 		folder: args.work,
 		signal: new AbortController().signal,
 		record: (call) => {
@@ -58,7 +67,7 @@ try {
 	await writeFile(
 		path.join(args.out, "results.json"),
 		`${JSON.stringify(
-			{ finished: local.finished, practices: Object.fromEntries(local.results) },
+			{ toolSet, finished: local.finished, practices: Object.fromEntries(local.results) },
 			null,
 			2,
 		)}\n`,

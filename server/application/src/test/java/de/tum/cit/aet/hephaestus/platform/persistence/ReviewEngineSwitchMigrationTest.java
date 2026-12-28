@@ -182,16 +182,27 @@ class ReviewEngineSwitchMigrationTest {
             connection.setAutoCommit(false);
             statement.execute("SET LOCAL ROLE hephaestus_app");
             statement.execute("SET LOCAL hephaestus.owner_workspace = '978002'");
-            try (var rows = statement.executeQuery("SELECT close_review_steps(978001," + KEPT_JOB + ")")) {
-                assertThat(rows.next()).isTrue();
-                assertThat(rows.getLong(1)).isZero();
+            String close =
+                    "SELECT kind, reason, calls FROM close_review_steps(978001," + KEPT_JOB + ") ORDER BY kind, reason";
+            try (var rows = statement.executeQuery(close)) {
+                assertThat(rows.next()).isFalse();
             }
             connection.rollback();
 
             statement.execute("SET LOCAL ROLE hephaestus_app");
-            try (var rows = statement.executeQuery("SELECT close_review_steps(978001," + KEPT_JOB + ")")) {
+            try (var rows = statement.executeQuery(close)) {
                 assertThat(rows.next()).isTrue();
-                assertThat(rows.getLong(1)).isEqualTo(2);
+                assertThat(rows.getString("kind")).isEqualTo("WORKFLOW");
+                assertThat(rows.getString("reason")).isEqualTo("INTERRUPTED");
+                assertThat(rows.getLong("calls")).isOne();
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString("kind")).isEqualTo("WORKFLOW");
+                assertThat(rows.getString("reason")).isEqualTo("TIME");
+                assertThat(rows.getLong("calls")).isOne();
+                assertThat(rows.next()).isFalse();
+            }
+            try (var rows = statement.executeQuery(close)) {
+                assertThat(rows.next()).isFalse();
             }
             connection.commit();
         }
