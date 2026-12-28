@@ -105,9 +105,11 @@ function staged(_t: TestContext, boardJson: unknown, snapshot: string | null, ki
 		itemEvidence: {
 			path: "context/snapshot/main.txt",
 			line: 1,
+			changed: false,
 			quote: snapshot?.split("\n")[0] ?? "",
 		},
 		diff: null,
+		markChange: () => undefined,
 		mark: (path) => {
 			read.add(path);
 		},
@@ -222,6 +224,7 @@ void test("the team kit reads the board as typed records and cites an element's 
 	assert.deepEqual(note.evidence, {
 		path: "context/snapshot/main.txt",
 		line: 6,
+		changed: false,
 		quote: "Sticky note in Gains × Use: Refunds",
 	});
 	assert.deepEqual([...read], ["context/board.json", "context/snapshot/main.txt"]);

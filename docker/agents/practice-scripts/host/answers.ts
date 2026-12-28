@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.ts";
 import { evidence, result, type Evidence } from "../lib/result.ts";
 import type { Json, Practice } from "../lib/workflow.ts";
-import type { Server, SourcesRead } from "./contract.ts";
+import type { Server } from "./contract.ts";
 import type { PackedPart } from "./parts.ts";
 
 function block(name: string, value: string): string {
@@ -19,7 +19,7 @@ export function promptFor(
 	prompt: string,
 	parts: readonly PackedPart[],
 	data: Json | undefined,
-	about: Practice["about"],
+	about: Practice["person"],
 	schema: boolean,
 	gaps: readonly string[],
 	maxBytes: number,
@@ -117,8 +117,8 @@ export async function verifyEvidence(
 			if (check === undefined || !("place" in check)) {
 				throw new Error("The server returned no evidence place.");
 			}
-			const { path, line, quote, removed } = check.place;
-			return { path, line, quote, ...(removed ? { removed } : {}) };
+			const { path, line, quote, removed, changed } = check.place;
+			return { path, line, quote, changed, ...(removed ? { removed } : {}) };
 		}
 		if ("object" in node) {
 			return Object.fromEntries([...node.object].map(([key, child]) => [key, rewrite(child)]));
@@ -137,10 +137,10 @@ export async function answerTo(options: {
 	practice: string;
 	server: Server;
 	size: number;
-	read: () => SourcesRead;
-	validate: (value: Json) => Promise<AnswerCheck>;
+	searched: readonly string[];
+	validate: (value: Json, normalized?: boolean) => Promise<AnswerCheck>;
 }): Promise<{ accepted: Json } | { refused: string }> {
-	const { value, size, validate, server, practice, read } = options;
+	const { value, size, validate, server, practice, searched } = options;
 	const answer = json.safeParse(value);
 	if (!answer.success) {
 		return { refused: "Give a JSON answer." };
@@ -155,15 +155,16 @@ export async function answerTo(options: {
 		return { refused: author.malformed };
 	}
 	const checked = await verifyEvidence(server, practice, value);
-	const reasons = author.refused === undefined ? [] : [author.refused];
 	if ("refused" in checked) {
-		reasons.push(checked.refused);
-		return { refused: reasons.join("\n") };
+		return checked;
 	}
+	const validated = await validate(checked.accepted, true);
+	const reason = validated.malformed ?? validated.refused;
+	const reasons = reason === undefined ? [] : [reason];
 	if (options.result) {
 		const parsed = result.safeParse(checked.accepted);
 		if (parsed.success) {
-			const refused = await server.check(practice, parsed.data, read());
+			const refused = await server.check(practice, parsed.data, searched);
 			if (refused !== undefined) {
 				reasons.push(refused);
 			}

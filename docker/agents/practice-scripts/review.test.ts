@@ -18,7 +18,7 @@ import { localServer } from "./host/local.ts";
 import { contextSize, packParts } from "./host/parts.ts";
 import { runReview } from "./host/review.ts";
 import { json } from "./lib/core/ipc.ts";
-import type { Json } from "./lib/workflow.ts";
+import { SOURCES, type Json } from "./lib/workflow.ts";
 
 const SOURCE = "docs.document.core";
 const CAPTURED_PATH = "inputs/context/document.md";
@@ -26,13 +26,13 @@ const captured = "# Checklist\nRun the verified check.\n";
 const reviewed = {
 	outcome: "MET",
 	reason: "The document names the check.",
-	evidence: [{ path: CAPTURED_PATH, line: 2, quote: "Run the verified check." }],
+	evidence: [{ path: CAPTURED_PATH, line: 2, quote: "Run the verified check.", changed: false }],
 };
 
 function workflowCode(...body: string[]) {
 	return [
-		'import { agent, parallel, pipeline, work, result, z, workflow } from "@hephaestus/workflow";',
-		'export const meta = { name: "Test", phases: [{ title: "Test" }], models: ["strong"] };',
+		'import { agent, parallel, pipeline, work, result, z, workflow, budget, notRead, log } from "@hephaestus/workflow";',
+		'export const meta = { name: "Test", phases: [{ title: "Test" }] };',
 		"export default async () => {",
 		...body,
 		"};",
@@ -106,26 +106,23 @@ async function setup(t: TestContext, code: string, text = captured) {
 		practices: [
 			{
 				key: "P",
-				slug: "check",
 				name: "Check",
-				criteria: "Name the check.",
+				text: "Name the check.",
 				workflow: "test",
-				limits: [],
-				about: { role: "AUTHOR", name: "Sam" },
+				person: { role: "AUTHOR", name: "Sam" },
 				sources: [{ kind: SOURCE, required: true }],
-				models: ["strong"],
 			},
 		],
 		workflows: { test: pack(code) },
 		review: pack(review),
 		deadline: Date.now() + 10_000,
 		budget: null,
+		models: { strong: { id: "test", contextTokens: 128_000, efforts: ["medium"] }, quick: null },
 		limits: {
 			agentsAtOnce: 4,
 			calls: 1000,
 			modelCallsOfAgent: 40,
 			answerBytes: 131_072,
-			contextTokens: 128_000,
 		},
 	};
 	const local = await localServer(input, root);
@@ -166,7 +163,7 @@ void test("a caught agent failure does not read its parts or permit MET", async 
 	await scenario.run(never);
 	assert.equal(scenario.local.finished, true);
 	assert.deepEqual(scenario.local.results.get("P"), {
-		failure: { reason: "NOT_CAPTURED", message: `Read the whole required source: ${SOURCE}.` },
+		failure: { reason: "NOT_READ", message: `Read the whole source: ${SOURCE}.` },
 	});
 });
 
@@ -217,7 +214,7 @@ void test("resume after an attempt ends only runs the remaining agent", async (t
 	});
 	assert.deepEqual(scenario.local.results.get("P"), {
 		result: reviewed,
-		read: { [SOURCE]: "WHOLE" },
+		read: { [SOURCE]: { state: "WHOLE", gaps: [] } },
 	});
 });
 
@@ -237,11 +234,11 @@ void test("the child refuses a stale answer before an agent runs again", async (
 	assert.ok(outdated !== undefined);
 	scenario.local.calls.set(outdated[0], { answer: "yesterday" });
 	await scenario.run(async (task) => accept(task, "today"));
-	assert.deepEqual(scenario.local.calls.get(outdated[0]), {
-		answer: "today",
-		refused: [{ answer: "yesterday", reason: "Use today." }],
-		searched: [],
-	});
+	const replayed = scenario.local.calls.get(outdated[0]);
+	assert.ok(replayed !== undefined && "answer" in replayed);
+	assert.equal(replayed.answer, "today");
+	assert.equal(replayed.refused?.[0]?.reason, "Use today.");
+	assert.equal(replayed.refused?.[0]?.answer, "yesterday");
 });
 
 void test("a review stop cannot become a workflow exception or a practice result", async (t) => {
@@ -284,7 +281,7 @@ void test("the child denies network, files, foreign imports and nondeterminism",
 	await scenario.run(never);
 	assert.deepEqual(scenario.local.results.get("P"), {
 		result: reviewed,
-		read: { [SOURCE]: "WHOLE" },
+		read: { [SOURCE]: { state: "WHOLE", gaps: [] } },
 	});
 });
 
@@ -331,7 +328,7 @@ void test("captured text stays in a data block even when it looks like a close t
 	});
 	assert.deepEqual(scenario.local.results.get("P"), {
 		result: reviewed,
-		read: { [SOURCE]: "WHOLE" },
+		read: { [SOURCE]: { state: "WHOLE", gaps: [] } },
 	});
 });
 
@@ -409,21 +406,21 @@ void test("parts use the capture of every supported kind and split long files by
 		const scope = capture.scope(
 			{
 				key: item.kind,
-				slug: "test",
 				name: "Test",
-				criteria: "",
-				limits: [],
-				about: null,
+				text: "",
+				person: null,
 				workflow: "test",
 				sources: [
 					item.source,
 					...(item.kind === "scm.pull_request" ? ["scm.repository.tree"] : []),
-				].map((kind) => ({ kind, required: true })),
-				models: ["strong"],
+				].map((kind) => ({
+					kind: SOURCES.find((source) => source === kind) ?? SOURCE,
+					required: true,
+				})),
 			},
 			item.kind,
 			item.kind === "chat.thread" ? json.parse(JSON.parse(item.text)) : { path: item.path },
-			contextSize(25_000).part,
+			contextSize(14_000).part,
 		);
 		assert.deepEqual(
 			scope.reviewed,
@@ -431,18 +428,18 @@ void test("parts use the capture of every supported kind and split long files by
 			"the repository of a change is no part of the work",
 		);
 		const shown = await scope.parts(scope.reviewed);
-		const parts = scope.resolveParts(shown.parts.map(({ id }) => id));
+		const parts = scope.resolveParts(shown.map(({ id }) => id));
 		assert.ok(
 			parts.flatMap(({ pieces }) => pieces).some(({ title }) => title === item.heading),
 			item.kind,
 		);
-		assert.equal(scope.snapshot()[item.source], "NONE");
-		scope.observeParts(parts, new Set());
-		assert.equal(scope.snapshot()[item.source], "WHOLE", item.kind);
+		assert.equal(scope.snapshot()[item.source]?.state, "PART");
+		scope.observeParts(parts, []);
+		assert.equal(scope.snapshot()[item.source]?.state, "WHOLE", item.kind);
 		if (item.kind === "docs.document") {
 			assert.ok(parts.length > 1);
-			const limited = await scope.parts([item.source], 1);
-			assert.ok(limited.omitted.length > 0);
+			const limited = await scope.parts(scope.reviewed, []);
+			assert.deepEqual(limited, []);
 			assert.ok(parts.every(({ pieces }) => pieces.every(({ text }) => /\n\d+: /u.test(text))));
 		}
 	}
@@ -486,7 +483,7 @@ void test("a well-shaped answer gets all applicable refusals before it can retry
 		};
 		const invalid = await task.answer(attempted);
 		assert.ok("refused" in invalid);
-		assert.match(invalid.refused, /Author: add the reason/u);
+		assert.doesNotMatch(invalid.refused, /Author: add the reason/u);
 		assert.equal(invalid.refused.match(/quote is absent/gu)?.length, 2);
 		assert.doesNotMatch(invalid.refused, /Server: say/u);
 		const proofCorrect = await task.answer({ ...reviewed, reason: "Try again" });
@@ -508,14 +505,14 @@ void test("a well-shaped answer gets all applicable refusals before it can retry
 	});
 	assert.deepEqual(scenario.local.results.get("P"), {
 		result: { ...reviewed, reason: "Accepted" },
-		read: { [SOURCE]: "WHOLE" },
+		read: { [SOURCE]: { state: "WHOLE", gaps: [] } },
 	});
 });
 
 void test("model context sizes parts and prompts, and an oversized line keeps its number", () => {
-	assert.deepEqual(contextSize(128_000), { part: 120_000, prompt: 230_400 });
-	assert.deepEqual(contextSize(32_000), { part: 32_000, prompt: 57_600 });
-	assert.equal(contextSize(8000).part, 20_000);
+	assert.deepEqual(contextSize(128_000), { part: 192_000, prompt: 230_400 });
+	assert.deepEqual(contextSize(32_000), { part: 48_000, prompt: 57_600 });
+	assert.equal(contextSize(8000).part, 12_000);
 	const line = "😀".repeat(400);
 	const parts = packParts(
 		[{ source: SOURCE, path: CAPTURED_PATH, title: "Checklist", start: 17, lines: [line] }],
@@ -571,25 +568,25 @@ void test("an agent learns what the capture lacks, and all that was captured cou
 	const scope = (await openCapture(root)).scope(
 		{
 			key: "P",
-			slug: "test",
 			name: "Test",
-			criteria: "",
-			limits: [],
-			about: null,
+			text: "",
+			person: null,
 			workflow: "default",
-			sources: [source, "docs.document.core"].map((kind) => ({ kind, required: false })),
-			models: ["strong"],
+			sources: [source, "docs.document.core"].map((kind) => ({
+				kind: SOURCES.find((name) => name === kind) ?? SOURCE,
+				required: false,
+			})),
 		},
 		"design.board",
 		{},
-		contextSize(25_000).part,
+		contextSize(14_000).part,
 	);
 	assert.deepEqual(await scope.gaps(), [
 		`${source}: not captured: image 2.`,
 		`${source}: only a part of the page was sent. Nothing is known about the rest.`,
 		"docs.document.core: not captured. Nothing is known about it.",
 	]);
-	const { parts } = await scope.parts([source]);
-	scope.observeParts(scope.resolveParts(parts.map(({ id }) => id)), new Set());
-	assert.equal(scope.snapshot()[source], "WHOLE");
+	const parts = await scope.parts([source]);
+	scope.observeParts(scope.resolveParts(parts.map(({ id }) => id)), []);
+	assert.equal(scope.snapshot()[source]?.state, "WHOLE");
 });

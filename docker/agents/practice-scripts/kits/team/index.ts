@@ -259,6 +259,7 @@ export async function readBoard(
 			evidence: {
 				path: pathOf(parsed.data.text),
 				line: element.firstLine,
+				changed: false,
 				quote: lines.slice(element.firstLine - 1, element.lastLine).join("\n"),
 			},
 		})),

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { z } from "zod";
 
 import { runtime } from "./runtime.ts";
 import type {
@@ -29,8 +29,8 @@ export async function agent(
 ) {
 	return runtime().agent(prompt, options);
 }
-export const workflow: CallWorkflow = async (name, args) => runtime().workflow(name, args);
-export const phase = (title: string) => runtime().phase(title);
+export const workflow: CallWorkflow = async (name, args, options) =>
+	runtime().workflow(name, args, options);
 export const log = (message: string) => runtime().log(message);
 export const work: Work = {
 	get kind() {
@@ -51,7 +51,8 @@ export const budget: Budget = {
 };
 
 export const parallel: Parallel = async (thunks) => {
-	const outcomes = await Promise.allSettled(thunks.map(async (run) => run()));
+	const branch = runtime().branch();
+	const outcomes = await Promise.allSettled(thunks.map(async (run, index) => branch(index, run)));
 	return outcomes.map((outcome) => {
 		if (outcome.status === "rejected") {
 			throw outcome.reason;
@@ -94,19 +95,17 @@ export async function pipeline<I>(
 }
 
 export function judge(practice: Practice): string {
-	const person =
-		practice.about === null
-			? ""
-			: `\nPerson of the review (${JSON.stringify(practice.about.role)}): ${JSON.stringify(practice.about.name)}`;
-	const limits =
-		practice.limits.length === 0
-			? ""
-			: `\nLimits:\n${practice.limits.map((limit) => `- ${limit}`).join("\n")}`;
-	return `Judge this practice: ${practice.name}${person}\n\n${practice.criteria}${limits}`;
+	return `Decide whether the work meets this practice.
+MET: The evidence shows that the work meets it.
+NOT_MET: The evidence shows one or more problems.
+DOES_NOT_APPLY: This practice does not apply to the work.
+COULD_NOT_DETERMINE: The work leaves a question open.
+
+${practice.text}`;
 }
 
-/** Convert record and answer values to agent data. JSON omits absent optional fields. */
-export function data(value: unknown) {
-	const text = JSON.stringify(value ?? null);
-	return z.json().parse(JSON.parse(text));
+export function notRead(why: string): never {
+	const error = new Error(why, { cause: { reason: "NOT_READ", message: why } });
+	runtime().notRead(error);
+	throw error;
 }

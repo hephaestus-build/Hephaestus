@@ -9,6 +9,7 @@ export function workflowFailure(error: unknown, fallback?: string): Failure {
 	if (isJsonObject(cause) && typeof cause.message === "string") {
 		switch (cause.reason) {
 			case "NOT_CAPTURED":
+			case "NOT_READ":
 			case "NO_ACCESS":
 			case "MODEL_FAILED":
 			case "TIME":

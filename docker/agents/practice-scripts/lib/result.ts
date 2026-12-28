@@ -15,11 +15,14 @@ export const evidence = z
 		quote: words.describe("Copied exactly. One element of a board for each quote"),
 		removed: z.literal(true).optional().describe("The change removes this line"),
 	})
-	.transform((place) => ({
-		...place,
-		line: place.line ?? 1,
+	.loose()
+	.transform(({ path, quote, line, removed, changed }) => ({
+		path,
+		quote,
+		line: line ?? 1,
+		...(removed === true ? { removed } : {}),
 		/** The change adds or removes a line of the quote. Only the server sets it. */
-		changed: false as boolean,
+		changed: changed === true,
 	}));
 export type Evidence = z.infer<typeof evidence>;
 

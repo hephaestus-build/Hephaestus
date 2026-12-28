@@ -7,7 +7,8 @@ interface Runtime {
 		options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
 	) => Promise<unknown>;
 	workflow: CallWorkflow;
-	phase: (title: string) => void;
+	branch: () => <T>(index: number, run: () => Promise<T>) => Promise<T>;
+	notRead: (error: Error) => void;
 	log: (message: string) => void;
 	budget: Budget;
 	work: Work;

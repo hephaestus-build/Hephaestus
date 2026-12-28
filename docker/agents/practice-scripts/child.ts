@@ -19,9 +19,9 @@ import { MAX_IN_FLIGHT } from "./lib/core/script-run.ts";
 import { errorWith, workflowFailure } from "./lib/core/workflow-failure.ts";
 import { result } from "./lib/result.ts";
 import { bindWorkflow } from "./lib/runtime.ts";
-import { bindSave } from "./lib/save-runtime.ts";
+import { bindReview } from "./lib/save-runtime.ts";
 import { createWork, type WorkPort } from "./lib/work.ts";
-import type { Json } from "./lib/workflow.ts";
+import type { Json, Part } from "./lib/workflow.ts";
 
 const child = process;
 const send = child.send?.bind(child);
@@ -33,7 +33,7 @@ const serialize = JSON.stringify;
 const bytes = (value: string) => Buffer.byteLength(value);
 const first = Promise.withResolvers<HostMessage>();
 const pending = new Map<number, (message: HostMessage) => void>();
-const checks = new Map<number, (value: Json) => Promise<AnswerCheck>>();
+const checks = new Map<number, (value: Json, normalized: boolean) => Promise<AnswerCheck>>();
 const sendLast = promisify((message: WorkflowMessage, sent: (error: Error | null) => void) => {
 	send(serialize(message), undefined, undefined, sent);
 });
@@ -61,7 +61,19 @@ function post(message: WorkflowMessage) {
 
 let spent = 0;
 let nextId = 0;
-let activePhase: string | undefined;
+interface Invocation {
+	session?: string;
+	branch?: string;
+	group: { next: number };
+	meta?: z.infer<typeof metaSchema>;
+	agents: Set<Promise<unknown>>;
+}
+const invocation = new AsyncLocalStorage<Invocation>();
+const initial: Invocation = { group: { next: 0 }, agents: new Set() };
+let notRead: Error | undefined;
+const current = () => invocation.getStore() ?? initial;
+const asJson = (value: unknown) => json.parse(JSON.parse(serialize(value ?? null)));
+
 child.once("message", first.resolve);
 child.once("disconnect", () => exit(0));
 child.on("message", (message: HostMessage) => {
@@ -80,9 +92,10 @@ child.on("message", (message: HostMessage) => {
 					response =
 						validate === undefined
 							? { malformed: "The workflow has no check for this answer." }
-							: await checking.run(true, validate, message.value);
+							: await checking.run(true, validate, message.value, message.normalized);
 				} catch (error) {
-					response = { refused: workflowFailure(error).message };
+					post({ kind: "failed", failure: workflowFailure(error) });
+					return;
 				}
 				post({ kind: "check", id: message.id, check: response });
 			})();
@@ -103,20 +116,21 @@ child.on("message", (message: HostMessage) => {
 
 async function request<T>(
 	value: Request,
-	validate?: (value: Json) => Promise<AnswerCheck>,
+	validate?: (value: Json, normalized: boolean) => Promise<AnswerCheck>,
 ): Promise<T> {
 	forbidReadInCheck();
 	nextId += 1;
 	const id = nextId;
 	const reply = Promise.withResolvers<HostMessage>();
 	const { at } = workflowFailure(new Error("Workflow call"));
+	const { session, branch, meta } = current();
 	return queue(running, async () => {
 		pending.set(id, reply.resolve);
 		if (validate !== undefined) {
 			checks.set(id, validate);
 		}
 		try {
-			post({ kind: "request", id, request: value, at });
+			post({ kind: "request", id, request: value, at, session, branch, meta });
 			const message = await reply.promise;
 			if (message.kind === "rejected") {
 				throw errorWith(message.failure);
@@ -176,6 +190,62 @@ function restrictGlobals() {
 		configurable: false,
 		writable: false,
 	});
+	const blocked = [
+		"setTimeout",
+		"setInterval",
+		"setImmediate",
+		"clearTimeout",
+		"clearInterval",
+		"clearImmediate",
+		"WebSocket",
+		"EventSource",
+	];
+	for (const name of blocked) {
+		Object.defineProperty(globalThis, name, {
+			value: unavailable(name),
+			configurable: false,
+			writable: false,
+		});
+	}
+	if (typeof performance !== "undefined") {
+		const performancePrototype = Reflect.getPrototypeOf(performance);
+		if (performancePrototype !== null) {
+			Object.defineProperty(performancePrototype, "now", {
+				value: unavailable("performance.now()"),
+				configurable: false,
+				writable: false,
+			});
+		}
+		Object.defineProperty(performance, "timeOrigin", {
+			get: unavailable("performance.timeOrigin"),
+			configurable: false,
+		});
+	}
+	const temporal: unknown = Reflect.get(globalThis, "Temporal");
+	if (typeof temporal === "object" && temporal !== null) {
+		const now: unknown = Reflect.get(temporal, "Now");
+		if (typeof now === "object" && now !== null) {
+			for (const name of Object.getOwnPropertyNames(now)) {
+				Object.defineProperty(now, name, {
+					value: unavailable(`Temporal.Now.${name}`),
+					configurable: false,
+					writable: false,
+				});
+			}
+		}
+	}
+	if (typeof crypto !== "undefined") {
+		const prototype = Reflect.getPrototypeOf(crypto);
+		if (prototype !== null) {
+			for (const name of ["getRandomValues", "randomUUID"]) {
+				Object.defineProperty(prototype, name, {
+					value: unavailable(`crypto.${name}`),
+					configurable: false,
+					writable: false,
+				});
+			}
+		}
+	}
 }
 
 const message = await first.promise;
@@ -184,62 +254,154 @@ if (message.kind !== "workflow") {
 }
 const { job } = message;
 spent = job.spent;
+const parts = new WeakMap<object, string>();
+const port: WorkPort = {
+	primary: job.primary,
+	item: job.item,
+	itemEvidence: job.itemEvidence,
+	diff: job.diff,
+	mark: (path) => post({ kind: "mark", path }),
+	markChange: (paths) => post({ kind: "change-read", paths: [...paths] }),
+	record: async (name) => request({ op: "record", name }),
+	file: async (path) => request({ op: "file", path }),
+	grep: async (pattern, flags) => request({ op: "grep", pattern, flags }),
+	parts: async (options) => {
+		const sources = options.sources === undefined ? undefined : [...options.sources];
+		const rule = options.files;
+		const paths =
+			rule === undefined
+				? undefined
+				: (await request<string[]>({ op: "paths", sources })).filter((path) => rule(path));
+		const found = await request<(Part & { id: string })[]>({ op: "parts", sources, files: paths });
+		return found.map(({ id, ...part }) => {
+			const value = Object.freeze(part);
+			parts.set(value, id);
+			return value;
+		});
+	},
+};
+const work = createWork(job.kind, job.name, job.person, port);
+
+async function invoke(file: string, args: Json, context: Invocation, root = false) {
+	return invocation.run(context, async () => {
+		const module: unknown = await import(workflowFile(file));
+		const exported = z
+			.object({
+				meta: metaSchema,
+				default: z.custom<(args: unknown) => unknown>((value) => typeof value === "function"),
+			})
+			.parse(module);
+		context.meta = exported.meta;
+		if (root) {
+			post({ kind: "started", meta: exported.meta });
+		}
+		const value = await exported.default(job.run === true ? { work } : args);
+		if (notRead !== undefined) {
+			throw notRead;
+		}
+		if (context.agents.size > 0) {
+			throw new Error("agent() was called without await.");
+		}
+		return asJson(value);
+	});
+}
+
 try {
-	guardWorkflowImports(job.code, job.root, job.file);
-	const port: WorkPort = {
-		primary: job.primary,
-		item: job.item,
-		itemEvidence: job.itemEvidence,
-		diff: job.diff,
-		mark: (path) => post({ kind: "mark", path }),
-		record: async (name) => request({ op: "record", name }),
-		file: async (path) => request({ op: "file", path }),
-		grep: async (pattern, flags) => request({ op: "grep", pattern, flags }),
-		parts: async (options) =>
-			request({ op: "parts", ...options, sources: options.sources && [...options.sources] }),
-	};
+	guardWorkflowImports(job.code, job.root, job.file, job.run);
 	bindWorkflow({
-		work: createWork(job.kind, job.name, job.about, port),
+		work,
 		budget: {
 			total: job.budget,
 			spent: () => spent,
 			remaining: () => (job.budget === null ? Infinity : Math.max(0, job.budget - spent)),
 		},
-		phase: (title) => {
-			post({ kind: "phase", title });
-			activePhase = title;
+		notRead: (error) => {
+			notRead = error;
 		},
-		log: (text) => post({ kind: "log", text }),
-		workflow: async (name, args) =>
-			request({
+		branch: () => {
+			const parent = current();
+			parent.group.next += 1;
+			const group = parent.group.next;
+			return async (index, run) =>
+				invocation.run(
+					{
+						...parent,
+						branch: [parent.branch, `${group}.${index + 1}`].filter(Boolean).join("/"),
+						group: { next: 0 },
+					},
+					run,
+				);
+		},
+		log: (text) => post({ kind: "log", text, session: current().session }),
+		workflow: async <T>(
+			name: string,
+			args?: Json,
+			options?: { label?: string; phase?: string },
+		) => {
+			if (job.root || job.run === true || current().session !== undefined) {
+				throw new Error("A practice may call a workflow one level deep.");
+			}
+			if (!/^[\w-]+$/u.test(name)) {
+				throw new Error(`Invalid workflow name ${name}.`);
+			}
+			const file = `workflows/${name}/workflow.ts`;
+			if (!Object.hasOwn(job.code, file)) {
+				throw new Error(`The package has no workflow ${name}.`);
+			}
+			const session = await request<string>({
 				op: "workflow",
 				name,
-				args: args === undefined ? undefined : json.parse(args),
-				phase: activePhase,
-			}),
+				args: args === undefined ? undefined : asJson(args),
+				...options,
+			});
+			let value: Json;
+			try {
+				value = await invoke(file, asJson({ practice: job.practice, args }), {
+					session,
+					group: { next: 0 },
+					agents: new Set(),
+				});
+			} catch (error) {
+				await request({ op: "workflow-end", session, failure: workflowFailure(error) });
+				throw error;
+			}
+			await request({ op: "workflow-end", session, result: asJson(value) });
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- A workflow returns the JSON chosen by its caller.
+			return value as T;
+		},
 		agent: async (prompt, options) => {
+			const context = current();
+			if (job.run === true || context.meta?.models !== undefined) {
+				throw new Error("This workflow cannot call an agent.");
+			}
 			const schema = options?.schema;
 			const check = options?.check;
 			const shape = schema ?? z.string();
-			const work = options?.work ?? [];
-			const parts = "id" in work ? [work] : work;
-			const accepted = await request<Json>(
+			const selected = options?.work ?? [];
+			const handles = ("title" in selected ? [selected] : selected).map((part) => {
+				const id = parts.get(part);
+				if (id === undefined) {
+					throw new Error("Use a part returned by work.parts().");
+				}
+				return id;
+			});
+			const pendingAnswer = request<Json>(
 				{
 					op: "agent",
 					prompt,
 					label: options?.label,
-					phase: options?.phase ?? activePhase,
+					phase: options?.phase,
 					model: options?.model,
 					effort: options?.effort,
-					parts: parts.map(({ id }) => id),
-					data: options?.data === undefined ? undefined : json.parse(options.data),
+					parts: handles,
+					data: options?.data === undefined ? undefined : asJson(options.data),
 					schema:
-						schema === undefined ? undefined : json.parse(z.toJSONSchema(schema, { io: "input" })),
+						schema === undefined ? undefined : asJson(z.toJSONSchema(schema, { io: "input" })),
 					result: schema === result,
 					tools: options?.tools ?? true,
 				},
-				async (value) => {
-					const parsed = await shape.safeParseAsync(value);
+				async (value, normalized) => {
+					const parsed = shape.safeParse(value);
 					if (!parsed.success) {
 						return {
 							malformed: parsed.error.issues
@@ -248,37 +410,40 @@ try {
 								.slice(0, 8000),
 						};
 					}
+					if (!normalized || check === undefined) {
+						return {};
+					}
 					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The overload pairs the check with the schema output.
-					const refused = await check?.(parsed.data as never);
-					return { refused: refused?.slice(0, 8000) };
+					return { refused: check(parsed.data as never)?.slice(0, 8000) };
 				},
 			);
-			return shape.parseAsync(accepted);
+			context.agents.add(pendingAnswer);
+			try {
+				return shape.parse(await pendingAnswer);
+			} finally {
+				context.agents.delete(pendingAnswer);
+			}
 		},
 	});
 	if (job.root) {
-		bindSave(async (practice, value) =>
-			request({
-				op: "save",
-				practice: practice.key,
-				...(value instanceof Error
-					? { failure: workflowFailure(value) }
-					: { result: json.parse(value) }),
-			}),
-		);
+		bindReview({
+			review: async (practice, options) =>
+				request({ op: "review", practice: practice.key, ...options }),
+			save: async (practice, value) =>
+				request({
+					op: "save",
+					practice: practice.key,
+					...(value instanceof Error
+						? { failure: workflowFailure(value) }
+						: { result: asJson(value) }),
+				}),
+		});
 	}
 	restrictGlobals();
-	const module: unknown = await import(workflowFile(job.file));
-	const exported = z
-		.object({
-			meta: metaSchema,
-			default: z.custom<(args: Json) => unknown>((value) => typeof value === "function"),
-		})
-		.parse(module);
-	post({ kind: "started", meta: exported.meta });
-	const value = await exported.default(job.args);
-	const final = { kind: "result", value: json.parse(value ?? null) } as const;
-	if (bytes(serialize(final)) > MAX_IPC_MESSAGE_BYTES) {
+	const resultValue = await invoke(job.file, job.args, initial, true);
+	const final = { kind: "result", value: resultValue } as const;
+	const limit = job.run === true ? 32_768 : MAX_IPC_MESSAGE_BYTES;
+	if (bytes(serialize(final)) > limit) {
 		throw errorWith({ reason: "LIMIT", message: "The workflow return value is too large." });
 	}
 	await sendLast(final);

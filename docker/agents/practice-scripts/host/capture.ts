@@ -5,11 +5,12 @@ import paths from "node:path";
 
 import { z } from "zod";
 
+import { parseDiff } from "../kits/scm/diff-parser.ts";
 import { spawnedLines } from "../kits/scm/grep.ts";
 import { DIFF_SOURCE, TREE_SOURCE } from "../kits/scm/sources.ts";
 import type { Evidence } from "../lib/result.ts";
 import { primaryRecord, type CapturedRecord, type WorkFile, type WorkMatch } from "../lib/work.ts";
-import type { Json } from "../lib/workflow.ts";
+import { SOURCES, type Json, type Source } from "../lib/workflow.ts";
 import type { CheckedEvidence, ReviewPractice, SourcesRead } from "./contract.ts";
 import { packParts, type PackedPart, type Section } from "./parts.ts";
 
@@ -76,6 +77,7 @@ const contextName = (name: string) => {
 	const prefix = contextPaths.find((candidate) => name.startsWith(candidate));
 	return prefix === undefined ? name : name.slice(prefix.length);
 };
+const sourceKind = z.enum(SOURCES);
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 const MAX_PROGRAM_READ_BYTES = 245_760;
 const MAX_SEARCH_MATCHES = 1000;
@@ -163,7 +165,7 @@ export async function openCapture(folder: string) {
 		practice: ReviewPractice,
 		evidence: Evidence,
 	): Promise<CheckedEvidence> {
-		const allowed = new Set(practice.sources.map(({ kind }) => kind));
+		const allowed = new Set<string>(practice.sources.map(({ kind }) => kind));
 		const matches = [];
 		for (const entry of all) {
 			if (
@@ -183,6 +185,10 @@ export async function openCapture(folder: string) {
 				const line = text.slice(0, offset).split("\n").length;
 				matches.push({
 					...evidence,
+					changed:
+						entry.source === DIFF_SOURCE &&
+						!entry.path.includes("#/") &&
+						entry.stagedPath.startsWith("context/citable/"),
 					source: entry.source,
 					path: entry.path,
 					line,
@@ -205,7 +211,7 @@ export async function openCapture(folder: string) {
 
 	function scope(practice: ReviewPractice, kind: string, frozenItem: Json, partBytes: number) {
 		const sources = practice.sources.map((source) => source.kind);
-		const declared = new Set(sources);
+		const declared = new Set<string>(sources);
 		const assigned =
 			kind === "scm.file" ? z.object({ path: z.string() }).parse(frozenItem).path : undefined;
 		const allowed = all.filter(
@@ -221,11 +227,6 @@ export async function openCapture(folder: string) {
 		const observations = new Set<string>();
 		const served = new Map<string, TextEntry>();
 		const mark = (entry: TextEntry) => observations.add(entry.path);
-		const whole = (source: string) => {
-			if (declared.has(source) && available(source)) {
-				observations.add(`source:${source}`);
-			}
-		};
 		function assertSource(source: string) {
 			if (!declared.has(source)) {
 				throw new Error(`The practice does not declare the source ${source}.`);
@@ -285,12 +286,18 @@ export async function openCapture(folder: string) {
 		const files = declared.has(TREE_SOURCE) ? trees : newTexts;
 		const readUnits = new Map(allowed.map((entry) => [entry.path, entry.source]));
 		const parts = new Map<string, ReturnType<typeof packParts>[number]>();
-		const emptySources = new Set<string>();
-		const omitted = new Set<string>();
+		const emptySources = new Set<Source>();
+		const opened = new Set<Source>();
+		const omitted = new Map<Source, string>();
+		const changeRead = new Set<string>();
+		let readChange = false;
+		let changePaths: readonly string[] = [];
+		const searches = new Set<string>();
 		async function getSections(entry: TextEntry): Promise<Section[]> {
 			const text = await read(entry);
 			const name = contextName(entry.path);
 			const lines = text.split("\n");
+			const source = sourceKind.parse(entry.source);
 			const message = /conversation_thread\.json#\/messages\/(?<turn>\d+)\/text$/u.exec(name);
 			if (message !== null && primary !== undefined) {
 				const thread = z
@@ -309,19 +316,21 @@ export async function openCapture(folder: string) {
 				return [
 					{
 						path: entry.path,
-						source: entry.source,
+						source,
 						title: `Message by ${writer}`,
 						start: 1,
 						lines,
 					},
 				];
 			}
-			const boundaries: { line: number; title: string }[] = [];
+			const boundaries: { line: number; title: string; file?: string }[] = [];
 			if (entry === patch) {
-				for (const [index, line] of lines.entries()) {
-					if (line.startsWith("diff --git ")) {
-						boundaries.push({ line: index, title: line.slice(11) });
-					}
+				for (const file of parseDiff(text).values()) {
+					boundaries.push({
+						line: file.heading - 1,
+						title: file.header.slice(11),
+						file: file.path,
+					});
 				}
 			} else if (name === "document.md") {
 				let fence: string | undefined;
@@ -371,10 +380,11 @@ export async function openCapture(folder: string) {
 			if (starts[0]?.line !== 0) {
 				starts.unshift({ line: 0, title: name });
 			}
-			return starts.map(({ line, title }, index) => ({
+			return starts.map(({ line, title, file }, index) => ({
 				path: entry.path,
-				source: entry.source,
+				source,
 				title,
+				file,
 				start: line + 1,
 				lines: lines.slice(line, starts[index + 1]?.line),
 			}));
@@ -405,6 +415,22 @@ export async function openCapture(folder: string) {
 		);
 		const answered = new Map<string, Set<string>>();
 		const plannedFiles = new Map<string, Set<string>>();
+
+		async function sectionsFor(wanted?: readonly Source[], signal?: AbortSignal) {
+			const selected =
+				wanted ?? sources.filter((source) => source !== TREE_SOURCE || kind === "scm.file");
+			for (const source of selected) {
+				assertSource(source);
+			}
+			const result: Section[] = [];
+			for (const item of canonical) {
+				signal?.throwIfAborted();
+				if (selected.some((source) => source === item.source)) {
+					result.push(...(await getSections(item)));
+				}
+			}
+			return result;
+		}
 
 		async function programSearch(pattern: string, flags: string, signal: AbortSignal) {
 			if (!declared.has(TREE_SOURCE)) {
@@ -457,7 +483,8 @@ export async function openCapture(folder: string) {
 							path: entry.path,
 							text,
 							number: data.line_number,
-							evidence: { path: entry.path, line: data.line_number, quote: text },
+							evidence: { path: entry.path, line: data.line_number, quote: text, changed: false },
+							mine: false,
 						});
 						return matches.length <= MAX_SEARCH_MATCHES;
 					},
@@ -471,7 +498,7 @@ export async function openCapture(folder: string) {
 				throw new Error("The search answer is too large. Use a narrower search.");
 			}
 			if (declared.has(TREE_SOURCE) && (files.length > 0 || emptySources.has(TREE_SOURCE))) {
-				whole(TREE_SOURCE);
+				searches.add(pattern);
 			}
 			return matches;
 		}
@@ -484,6 +511,8 @@ export async function openCapture(folder: string) {
 			record,
 			async initial() {
 				const witnessText = witness === undefined ? undefined : await read(witness);
+				const diffText = patch === undefined ? undefined : await read(patch);
+				changePaths = diffText === undefined ? [] : [...parseDiff(diffText).keys()];
 				return {
 					primary: primary === undefined ? null : serve(primary, await read(primary)),
 					itemEvidence:
@@ -491,9 +520,11 @@ export async function openCapture(folder: string) {
 							? undefined
 							: {
 									path: witness.path,
+									line: 1,
+									changed: false,
 									quote: witnessText?.split("\n").find((line) => line.trim() !== "") ?? "",
 								},
-					diff: patch === undefined ? null : serve(patch, await read(patch)),
+					diff: patch === undefined || diffText === undefined ? null : serve(patch, diffText),
 				};
 			},
 			/** What the capture lacks, one line for each declared source. */
@@ -537,7 +568,8 @@ export async function openCapture(folder: string) {
 				const lines = text.split("\n").map((line, index) => ({
 					number: index + 1,
 					text: line,
-					evidence: { path: entry.path, line: index + 1, quote: line },
+					mine: false,
+					evidence: { path: entry.path, line: index + 1, quote: line, changed: false },
 				}));
 				if (Buffer.byteLength(JSON.stringify(lines)) > MAX_PROGRAM_READ_BYTES) {
 					throw new Error(`${path} is too large for a program read. Use work.parts().`);
@@ -546,16 +578,55 @@ export async function openCapture(folder: string) {
 				return { path: entry.path, lines };
 			},
 			grep: programSearch,
-			async parts(wanted: readonly string[], atMost?: number, signal?: AbortSignal) {
-				for (const source of wanted) {
-					assertSource(source);
+			async paths(wanted?: readonly Source[]) {
+				return [...new Set((await sectionsFor(wanted)).map((item) => item.file ?? item.path))];
+			},
+			markChange(paths: readonly string[]) {
+				if (patch === undefined) {
+					throw new Error("The capture has no change.");
 				}
-				const requested = new Set(wanted);
-				const assembled: Section[] = [];
-				for (const item of canonical) {
-					signal?.throwIfAborted();
-					if (requested.has(item.source)) {
-						assembled.push(...(await getSections(item)));
+				readChange = true;
+				for (const path of paths) {
+					changeRead.add(path);
+				}
+			},
+			async parts(wanted?: readonly Source[], keep?: readonly string[], signal?: AbortSignal) {
+				const sections = await sectionsFor(wanted, signal);
+				const selection = keep === undefined ? undefined : new Set(keep);
+				const assembled = sections.filter(
+					(item) => selection === undefined || selection.has(item.file ?? item.path),
+				);
+				for (const source of wanted ?? sources) {
+					const allPaths = new Set(
+						sections.filter((item) => item.source === source).map((item) => item.file ?? item.path),
+					);
+					const omittedCount = [...allPaths].filter(
+						(path) => selection !== undefined && !selection.has(path),
+					).length;
+					if (omittedCount > 0) {
+						omitted.set(source, `${omittedCount} of ${allPaths.size} files`);
+					}
+					if (assembled.some((item) => item.source === source)) {
+						opened.add(source);
+					}
+					if (availability.get(source)?.content === "EMPTY") {
+						emptySources.add(source);
+					}
+				}
+				if (assembled.length > 0) {
+					for (const source of emptySources) {
+						if (
+							(wanted ?? sources).includes(source) &&
+							!assembled.some((item) => item.source === source)
+						) {
+							assembled.push({
+								source,
+								path: source,
+								title: source,
+								start: 1,
+								lines: [`${source}: none`],
+							});
+						}
 					}
 				}
 				const planned = packParts(assembled, partBytes);
@@ -567,26 +638,13 @@ export async function openCapture(folder: string) {
 						plannedFiles.set(piece.path, keys);
 					}
 				}
-				for (const source of requested) {
-					if (unitsOf.get(source)?.length === 0 && availability.get(source)?.content === "EMPTY") {
-						emptySources.add(source);
-					}
-				}
-				const shown = atMost === undefined ? planned : planned.slice(0, atMost);
-				for (const part of planned.slice(shown.length)) {
-					for (const source of part.sources) {
-						omitted.add(source);
-					}
-				}
-				return {
-					parts: shown.map((part) => ({
-						id: part.id,
-						title: part.title,
-						sources: part.sources,
-						characters: part.characters,
-					})),
-					omitted: planned.slice(shown.length).map(({ title }) => title),
-				};
+				return planned.map(({ id, title, sources: partSources, paths, characters }) => ({
+					id,
+					title,
+					sources: partSources,
+					paths,
+					characters,
+				}));
 			},
 			resolveParts(ids: readonly string[]) {
 				return ids.map((id) => {
@@ -597,9 +655,9 @@ export async function openCapture(folder: string) {
 					return part;
 				});
 			},
-			observeParts(acceptedParts: ReturnType<typeof packParts>, searched: ReadonlySet<string>) {
-				for (const source of searched) {
-					whole(source);
+			observeParts(acceptedParts: readonly PackedPart[], searched: readonly string[]) {
+				for (const pattern of searched) {
+					searches.add(pattern);
 				}
 				for (const part of acceptedParts) {
 					for (const piece of part.pieces) {
@@ -609,53 +667,57 @@ export async function openCapture(folder: string) {
 					}
 				}
 			},
-			snapshot(
-				proposed: readonly PackedPart[] = [],
-				searched: ReadonlySet<string> = new Set(),
-			): SourcesRead {
-				const prospective = new Map<string, Set<string>>();
-				for (const part of proposed) {
-					for (const piece of part.pieces) {
-						const keys = prospective.get(piece.path) ?? new Set(answered.get(piece.path));
-						keys.add(piece.key);
-						prospective.set(piece.path, keys);
-					}
-				}
-				function readState(entry: TextEntry) {
-					const planned = plannedFiles.get(entry.path);
-					const seen = prospective.get(entry.path) ?? answered.get(entry.path);
+			searches: () => [...searches],
+			snapshot(): SourcesRead {
+				const entries: [Source, SourcesRead[string]][] = [];
+				for (const source of sources) {
+					const units = unitsOf.get(source) ?? [];
+					const cut = opened.has(source);
+					const leftOut = omitted.get(source);
+					const programRead = [...observations].some((entry) => readUnits.get(entry) === source);
+					const searched = source === TREE_SOURCE ? [...searches] : [];
+					const readDiff = source === DIFF_SOURCE && readChange;
 					if (
-						observations.has(entry.path) ||
-						(seen !== undefined && [...(planned ?? [])].every((piece) => seen.has(piece)))
+						!cut &&
+						!programRead &&
+						!readDiff &&
+						searched.length === 0 &&
+						!emptySources.has(source) &&
+						leftOut === undefined
 					) {
-						return "WHOLE";
+						continue;
 					}
-					return seen === undefined ? "NONE" : "PART";
+					const whole =
+						units.length > 0 &&
+						units.every((entry) => {
+							const planned = plannedFiles.get(entry.path);
+							if (cut) {
+								const seen = answered.get(entry.path);
+								return (
+									planned !== undefined &&
+									seen !== undefined &&
+									[...planned].every((piece) => seen.has(piece))
+								);
+							}
+							return (
+								observations.has(entry.path) ||
+								(entry === patch && changePaths.every((path) => changeRead.has(path))) ||
+								(kind === "chat.thread" && primary !== undefined && observations.has(primary.path))
+							);
+						});
+					const gaps = availability.get(source)?.limitations;
+					entries.push([
+						source,
+						{
+							state:
+								(whole && leftOut === undefined) || emptySources.has(source) ? "WHOLE" : "PART",
+							...(leftOut === undefined ? {} : { leftOut }),
+							...(gaps === undefined ? {} : { gaps }),
+							...(searched.length === 0 ? {} : { searched }),
+						},
+					]);
 				}
-				return Object.fromEntries(
-					sources.map((source) => {
-						const units = unitsOf.get(source) ?? [];
-						const states = units.map(readState);
-						const rawRead =
-							observations.has(`source:${source}`) ||
-							searched.has(source) ||
-							emptySources.has(source) ||
-							(states.length > 0 && states.every((state) => state === "WHOLE")) ||
-							(kind === "chat.thread" &&
-								primary?.source === source &&
-								observations.has(primary.path));
-						const anything =
-							omitted.has(source) ||
-							rawRead ||
-							states.some((state) => state !== "NONE") ||
-							[...observations].some((entry) => readUnits.get(entry) === source);
-						// WHOLE is all that was captured. What the capture lacks is in `gaps`, and no agent can read it.
-						if (rawRead && !omitted.has(source)) {
-							return [source, "WHOLE"];
-						}
-						return [source, anything ? "PART" : "NONE"];
-					}),
-				);
+				return Object.fromEntries(entries);
 			},
 		};
 	}

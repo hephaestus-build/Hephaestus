@@ -14,7 +14,24 @@ export type Json =
 	| { readonly [key: string]: Json };
 
 /** A source that a practice can declare, such as "scm.pull-request.diff". */
-export type Source = string;
+export const SOURCES = [
+	"scm.pull-request.core",
+	"scm.pull-request.checks",
+	"scm.pull-request.diff",
+	"scm.pull-request.comments",
+	"scm.repository.tree",
+	"scm.issue.core",
+	"scm.issue.comments",
+	"docs.document.core",
+	"slack.conversation.thread",
+	"scm.linked-work-items",
+	"scm.review-threads",
+	"scm.general-review-comments",
+	"team.work.elements",
+	"team.work.supporting",
+	"design.work.elements",
+] as const;
+export type Source = (typeof SOURCES)[number];
 
 export type ModelChoice = "quick" | "strong";
 export type Effort = "low" | "medium" | "high";

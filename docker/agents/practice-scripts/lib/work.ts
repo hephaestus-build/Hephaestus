@@ -22,7 +22,7 @@ import { readBoard, type Board } from "../kits/team/index.ts";
 import { boardRecordSchema } from "../kits/team/records.ts";
 import type { RecordReader } from "./core/record.ts";
 import type { Evidence } from "./result.ts";
-import type { Json, Part, Practice, Work } from "./workflow.ts";
+import type { Json, Part, Practice, Source, Work } from "./workflow.ts";
 
 export interface CapturedRecord {
 	path: string;
@@ -35,6 +35,7 @@ export interface WorkLine {
 	number: number;
 	text: string;
 	evidence: Evidence;
+	mine: boolean;
 }
 
 export interface WorkFile {
@@ -70,7 +71,11 @@ export interface WorkPort {
 	record: (name: string) => Promise<CapturedRecord | null>;
 	file: (path: string) => Promise<WorkFile | null>;
 	grep: (pattern: string, flags: string) => Promise<WorkMatch[]>;
-	parts: (options: { sources?: readonly string[]; atMost?: number }) => Promise<Part[]>;
+	parts: (options: {
+		sources?: readonly Source[];
+		files?: (path: string) => boolean;
+	}) => Promise<Part[]>;
+	markChange: (paths: readonly string[]) => void;
 }
 
 const parsedRecords = new WeakMap<CapturedRecord, ReturnType<typeof parseTree>>();
@@ -94,7 +99,7 @@ function quote(
 				.split("\n")[0]
 				?.trim();
 			if (snippet !== undefined && snippet !== "") {
-				locationQuote = { path: record.path, line: row, quote: snippet };
+				locationQuote = { path: record.path, line: row, quote: snippet, changed: false };
 			}
 		}
 	}
@@ -106,27 +111,32 @@ function quote(
 		selected !== undefined && selected > 0 && (lines[selected - 1]?.trim() ?? "") !== ""
 			? selected
 			: lines.findIndex((text) => text.trim().length > 2) + 1;
-	return { path: record.path, line: index || 1, quote: (lines[index - 1] ?? record.text).trim() };
+	return {
+		path: record.path,
+		line: index || 1,
+		quote: (lines[index - 1] ?? record.text).trim(),
+		changed: false,
+	};
 }
 
 function linesOf(record: CapturedRecord): WorkLine[] {
 	return record.text.split("\n").map((text, index) => ({
 		number: index + 1,
 		text,
-		evidence: { path: record.path, line: index + 1, quote: text },
+		evidence: { path: record.path, line: index + 1, quote: text, changed: false },
+		mine: false,
 	}));
 }
 
 function atElement(element: Board["elements"][number], evidence: Evidence) {
 	return (
 		evidence.path === element.evidence.path &&
-		evidence.line !== undefined &&
 		evidence.line >= element.firstLine &&
 		evidence.line <= element.lastLine
 	);
 }
 
-function viewOf(port: WorkPort, about: Practice["about"]) {
+function viewOf(port: WorkPort, about: Practice["person"]) {
 	const mine = (writer: unknown) => typeof writer === "string" && writer === about?.name;
 	function primary() {
 		if (port.primary === null) {
@@ -149,7 +159,9 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		return {
 			...value,
 			evidence:
-				captured === null ? (port.itemEvidence ?? { path: "", quote: "" }) : quote(captured),
+				captured === null
+					? (port.itemEvidence ?? { path: "", line: 1, quote: "", changed: false })
+					: quote(captured),
 			mine: writer !== undefined && mine(value[writer]),
 		};
 	}
@@ -192,6 +204,32 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 	}
 	const { file } = port;
 	const grep = async (pattern: RegExp) => port.grep(pattern.source, pattern.flags);
+	const patch = () => {
+		if (port.diff === null) {
+			return null;
+		}
+		const files = parseDiff(port.diff.text);
+		const paths = [...files].map(([path, file]) => ({
+			path,
+			kind: file.kind,
+			generated: file.generated,
+			mine: patchMine(),
+			evidence: {
+				path: port.diff?.path ?? path,
+				line: file.heading,
+				quote: file.header,
+				changed: false,
+			},
+		}));
+		return { files, paths };
+	};
+	function patchMine() {
+		const identity =
+			typeof port.item === "object" && port.item !== null && "author" in port.item
+				? port.item.author
+				: undefined;
+		return mine(identity);
+	}
 	const pr = {
 		get record() {
 			const value = record(pullRequestRecordSchema, "author");
@@ -207,22 +245,33 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 			return quote(captured, undefined, [field]);
 		},
 		change: {
-			get files() {
-				if (port.diff === null) {
-					throw new Error("The source scm.pull-request.diff is unavailable.");
+			get paths() {
+				return patch()?.paths ?? null;
+			},
+			files(rule?: (path: string) => boolean) {
+				const captured = patch();
+				if (captured === null) {
+					return null;
 				}
-				const files = parseDiff(port.diff.text);
-				port.mark(port.diff.path);
+				const files = [...captured.files].filter(([path]) => rule?.(path) ?? true);
+				port.markChange(files.map(([path]) => path));
 				return new Map(
-					[...files].map(([path, changed]) => {
-						const changedLines = (lines: Map<number, string>, removed?: true) =>
+					files.map(([path, changed]) => {
+						const lines = (values: Map<number, string>, removed?: true) =>
 							new Map(
-								[...lines].map(([line, text]) => [
-									line,
+								[...values].map(([number, text]) => [
+									number,
 									{
-										number: line,
+										number,
 										text,
-										evidence: { path, line, quote: text, ...(removed ? { removed } : {}) },
+										mine: patchMine(),
+										evidence: {
+											path,
+											line: number,
+											quote: text,
+											changed: true,
+											...(removed === true ? { removed } : {}),
+										},
 									},
 								]),
 							);
@@ -230,8 +279,8 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 							path,
 							{
 								...changed,
-								addedLines: changedLines(changed.addedLines),
-								removedLines: changedLines(changed.removedLines, true),
+								addedLines: lines(changed.addedLines),
+								removedLines: lines(changed.removedLines, true),
 							},
 						];
 					}),
@@ -267,17 +316,18 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		reviews: async () =>
 			read(async (reader, captured) => {
 				const value = await readReviewThreads(reader);
+				if (value === null) {
+					return null;
+				}
 				const source = captured.get("review_threads.json");
 				return {
 					...value,
-					/** The threads and decisions of the discussion were captured. */
-					captured: value !== null,
 					/** No decision that was withdrawn or replaced earlier can be missing. */
-					decisionHistoryComplete: value?.decisionHistoryComplete ?? false,
-					threads: (value?.threads ?? []).map((item, index) =>
+					decisionHistoryComplete: value.decisionHistoryComplete,
+					threads: value.threads.map((item, index) =>
 						at(item, source, item.resolvedBy, undefined, ["threads", index, "state"]),
 					),
-					decisions: (value?.decisions ?? []).map((item, index) =>
+					decisions: value.decisions.map((item, index) =>
 						at(item, source, item.author, undefined, ["reviewDecisions", index, "state"]),
 					),
 				};
@@ -365,6 +415,7 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 									path: `${captured.path}#/messages/${index}/text`,
 									line: 1,
 									quote: item.text,
+									changed: false,
 								},
 							}
 						: raw;
@@ -383,16 +434,36 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		limitations: async () => boardField("limitations"),
 		async linkedTo(evidence: Evidence) {
 			const { connections } = await loadBoard();
-			return connections.filter(({ from, to }) =>
-				[from, to].some((end) => end.end === "element" && atElement(end.element, evidence)),
-			);
+			const linked = new Set<Board["elements"][number]>();
+			for (const { from, to } of connections) {
+				if (from.end !== "element" || to.end !== "element") {
+					continue;
+				}
+				if (atElement(from.element, evidence)) {
+					linked.add(to.element);
+				}
+				if (atElement(to.element, evidence)) {
+					linked.add(from.element);
+				}
+			}
+			return [...linked];
 		},
 		async sameSection(evidence: Evidence) {
 			const { elements } = await loadBoard();
-			const element = elements.find((item) => atElement(item, evidence));
-			return element === undefined
-				? []
-				: elements.filter((item) => item.parent === element.parent && item !== element);
+			const found = elements.find((item) => atElement(item, evidence));
+			if (found === undefined) {
+				return [];
+			}
+			const byId = new Map(elements.map((item) => [item.id, item]));
+			function section(element: Board["elements"][number]) {
+				let parent: Board["elements"][number] | undefined = element;
+				while (parent !== undefined && parent.kind !== "section") {
+					parent = byId.get(parent.parent ?? "");
+				}
+				return parent?.id;
+			}
+			const group = section(found);
+			return elements.filter((item) => item !== found && section(item) === group);
 		},
 	};
 
@@ -423,7 +494,7 @@ export type WorkViews = ReturnType<typeof viewOf>;
 export function createWork(
 	kind: string,
 	name: string,
-	about: Practice["about"],
+	about: Practice["person"],
 	port: WorkPort,
 ): Work {
 	const views = viewOf(port, about);
