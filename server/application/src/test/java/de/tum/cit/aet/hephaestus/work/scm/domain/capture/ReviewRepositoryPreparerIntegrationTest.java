@@ -167,6 +167,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         var git = mock(GitRepositoryManager.class);
         when(git.isRepositoryCloned(any())).thenReturn(true);
         when(git.commitExists(any(), anyString())).thenReturn(true);
+        when(git.reviewBase(any(), eq("b".repeat(40)), eq(HEAD))).thenReturn("b".repeat(40));
         preparer =
                 new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
     }
@@ -250,9 +251,9 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPrepareTheExactPinnedRangeFromTheRealMirror() {
+    void shouldPrepareTheGitLabRangeWhenTheProviderBaseIsTheMergeBase() {
         var prepared = preparer.prepare(context);
         assertThat(prepared.head()).isEqualTo(HEAD);
-        assertThat(prepared.target()).isEqualTo("b".repeat(40));
+        assertThat(prepared.base()).isEqualTo("b".repeat(40));
     }
 }

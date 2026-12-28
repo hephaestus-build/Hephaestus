@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -22,22 +23,55 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkCapture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.MergeCommand.FastForwardMode;
+import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.ObjectMapper;
@@ -79,13 +113,230 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providers);
     }
 
+    @TempDir
+    Path root;
+
     @Test
-    void shouldKeepThePinnedBaseAndHead() {
-        when(git.isRepositoryCloned(any())).thenReturn(true);
-        when(git.commitExists(any(), anyString())).thenReturn(true);
-        var prepared = preparer.prepare(context);
-        assertThat(prepared.head()).isEqualTo("a".repeat(40));
-        assertThat(prepared.target()).isEqualTo("b".repeat(40));
+    void shouldCaptureOnlyThePullRequestChangeWhenTheTargetAdvanced() throws Exception {
+        try (Git mirror = mirror()) {
+            var base = commit(mirror, "reviewed.txt", "before");
+            var head = commit(mirror, "reviewed.txt", "after");
+            mirror.checkout().setName(base.name()).call();
+            var target = commit(mirror, "target-only.txt", "other work");
+            var mapper = new ObjectMapper();
+            var content = contentSource(mapper);
+            var diff = PullRequestContentSource.DIFF;
+            var version = ScmVersion.pullRequest(target.name(), head.name(), "Work", null);
+            var context = ScmCaptureFixtures.withVersion(context(target, head), version);
+            var capture = content.capture(context, Set.of(PullRequestContentSource.CORE, diff));
+
+            var change = mapper.readTree(capture.files().get(PullRequestContentSource.CHANGE_FILE));
+            assertThat(change.path("base_sha").asString()).isEqualTo(base.name());
+            assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
+            assertThat(change.path("diff").asString())
+                    .contains("-before", "+after")
+                    .doesNotContain("target-only.txt");
+            var commits = mapper.readTree(capture.files().get(PullRequestContentSource.COMMITS_FILE))
+                    .path("commits");
+            assertThat(commits).hasSize(1);
+            assertThat(commits.get(0).path("sha").asString()).isEqualTo(head.name());
+            assertThat(commits.get(0).path("files").get(0).path("path").asString())
+                    .isEqualTo("reviewed.txt");
+            assertThat(capture.files().get("context/citable/old/reviewed.txt"))
+                    .isEqualTo("before\n".getBytes(StandardCharsets.UTF_8));
+            assertThat(capture.citableTexts()).anySatisfy(text -> {
+                assertThat(text.side()).isEqualTo(CitationSide.OLD);
+                assertThat(text.commit()).isEqualTo(base.name());
+                assertThat(text.path()).isEqualTo("reviewed.txt");
+            });
+            Path inputs = root.resolve("inputs");
+            for (var entry : capture.files().entrySet()) {
+                Path file = inputs.resolve(entry.getKey());
+                Files.createDirectories(file.getParent());
+                Files.write(file, entry.getValue());
+            }
+            var verdict = new ScmCitationVerifier(mapper)
+                    .verify(new CitationCheck(
+                            1,
+                            context.pinned().item(),
+                            version,
+                            new ItemVersion(target.name(), null),
+                            new EvidenceDirectory("inputs/", inputs),
+                            List.of(
+                                    new CitationToCheck(
+                                            0,
+                                            diff.value(),
+                                            "reviewed.txt",
+                                            CitationSide.OLD,
+                                            base.name(),
+                                            1,
+                                            1,
+                                            "before"),
+                                    new CitationToCheck(
+                                            1,
+                                            diff.value(),
+                                            "reviewed.txt",
+                                            CitationSide.NEW,
+                                            head.name(),
+                                            1,
+                                            1,
+                                            "after")),
+                            List.of(new BasisToCheck(0, "worsened", 1, 0))));
+            var source = mock(ScmItemService.class);
+            when(source.pin(context.pinned().item(), null)).thenReturn(context.pinned());
+            var current = new ScmSourceFingerprints(source, mock(ScmWorkCapture.class), new ScmItemTransactions())
+                    .fingerprints(context.pinned().item(), Set.of(diff), null, mapper);
+            assertSoftly(softly -> {
+                softly.assertThat(verdict.refusals()).isEmpty();
+                softly.assertThat(SourceFingerprint.of(
+                                mapper, diff, capture.stateFor(diff, Instant.EPOCH), capture.files()))
+                        .isEqualTo(current.get(diff));
+            });
+        }
+    }
+
+    @Test
+    void shouldExcludeTargetChangesWhenAMergeCommitIntegratedTheHead() throws Exception {
+        try (Git mirror = mirror()) {
+            var fork = commit(mirror, "reviewed.txt", "before");
+            var head = commit(mirror, "reviewed.txt", "after");
+            mirror.checkout()
+                    .setName("target")
+                    .setCreateBranch(true)
+                    .setStartPoint(fork)
+                    .call();
+            commit(mirror, "target-only.txt", "other work");
+            var merge = mirror.merge()
+                    .include(head)
+                    .setFastForward(FastForwardMode.NO_FF)
+                    .setMessage("Merge pull request")
+                    .call();
+            var mapper = new ObjectMapper();
+            var target = mirror.log()
+                    .add(merge.getNewHead())
+                    .setMaxCount(1)
+                    .call()
+                    .iterator()
+                    .next();
+            var captured = contentSource(mapper).capture(context(target, head), Set.of(PullRequestContentSource.DIFF));
+            var change = mapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
+            assertThat(change.path("base_sha").asString()).isEqualTo(fork.name());
+            assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
+        }
+    }
+
+    @Test
+    void shouldExcludeChangesFromTheTargetThatTheHeadMerged() throws Exception {
+        try (Git mirror = mirror()) {
+            var fork = commit(mirror, "reviewed.txt", "before");
+            var branch = mirror.getRepository().getBranch();
+            commit(mirror, "reviewed.txt", "after");
+            mirror.checkout()
+                    .setName("target")
+                    .setCreateBranch(true)
+                    .setStartPoint(fork)
+                    .call();
+            var target = commit(mirror, "target-only.txt", "other work");
+            mirror.checkout().setName(branch).call();
+            var merged =
+                    mirror.merge().include(target).setMessage("Merge target").call();
+            var head = mirror.log()
+                    .add(merged.getNewHead())
+                    .setMaxCount(1)
+                    .call()
+                    .iterator()
+                    .next();
+            var mapper = new ObjectMapper();
+            var captured = contentSource(mapper).capture(context(target, head), Set.of(PullRequestContentSource.DIFF));
+            var change = mapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
+            assertThat(change.path("base_sha").asString()).isEqualTo(target.name());
+            assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
+        }
+    }
+
+    @Test
+    void shouldLeaveTheDiffUnavailableWhenTheTargetFastForwardedPastTheHead() throws Exception {
+        try (Git mirror = mirror()) {
+            commit(mirror, "reviewed.txt", "before");
+            var head = commit(mirror, "reviewed.txt", "after");
+            var target = commit(mirror, "target-only.txt", "target advanced");
+            var diff = PullRequestContentSource.DIFF;
+
+            var captured = contentSource(new ObjectMapper()).capture(context(target, head), Set.of(diff));
+
+            assertThat(captured.stateOverrides())
+                    .containsEntry(
+                            diff, new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE));
+            assertThat(captured.files()).doesNotContainKey(PullRequestContentSource.CHANGE_FILE);
+        }
+    }
+
+    @Test
+    void shouldCaptureAnEmptyChangeWhenTheHeadIsTheTarget() throws Exception {
+        try (Git mirror = mirror()) {
+            var head = commit(mirror, "reviewed.txt", "before");
+            var diff = PullRequestContentSource.DIFF;
+
+            var captured = contentSource(new ObjectMapper()).capture(context(head, head), Set.of(diff));
+
+            assertThat(captured.contentStates()).containsEntry(diff, SourceContentState.EMPTY);
+            assertThat(captured.files()).containsKey(PullRequestContentSource.CHANGE_FILE);
+        }
+    }
+
+    private Git mirror() throws Exception {
+        var mirror = Git.init()
+                .setDirectory(root.resolve("checkout").toFile())
+                .setGitDir(root.resolve("mirrors/1/2.git").toFile())
+                .call();
+        GitTestFixtures.disableSigning(mirror.getRepository());
+        var config = mirror.getRepository().getConfig();
+        config.setString("user", null, "name", "Test");
+        config.setString("user", null, "email", "test@example.test");
+        config.save();
+        return mirror;
+    }
+
+    private RevCommit commit(Git mirror, String path, String content) throws Exception {
+        Files.writeString(mirror.getRepository().getWorkTree().toPath().resolve(path), content + "\n");
+        mirror.add().addFilepattern(path).call();
+        return mirror.commit()
+                .setSign(false)
+                .setMessage(content)
+                .setAuthor("Test", "test@example.test")
+                .call();
+    }
+
+    private PullRequestContentSource contentSource(ObjectMapper mapper) {
+        var manager = new GitRepositoryManager(
+                new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40),
+                new GitRepositoryLockManager(),
+                new FabricLayout(root.toString()),
+                GitTransportFixtures.guarded(),
+                new SimpleMeterRegistry());
+        var realPreparer =
+                new ReviewRepositoryPreparer(manager, pullRequests, connections, credentials, repositories, providers);
+        when(pullRequests.findById(3L)).thenReturn(Optional.of(new PullRequest()));
+        return new PullRequestContentSource(
+                mapper,
+                manager,
+                pullRequests,
+                mock(PullRequestReviewCommentRepository.class),
+                realPreparer,
+                mock(DeliveredPullRequestCommentLookup.class));
+    }
+
+    private ScmCaptureContext context(RevCommit target, RevCommit head) {
+        return ScmCaptureFixtures.context(
+                new ObjectMapper()
+                        .createObjectNode()
+                        .put("pull_request_id", 3)
+                        .put("repository_id", 2)
+                        .put("repository_full_name", "owner/repo")
+                        .put("commit_sha", head.name())
+                        .put("base_ref_oid", target.name()),
+                1L,
+                false);
     }
 
     @Test

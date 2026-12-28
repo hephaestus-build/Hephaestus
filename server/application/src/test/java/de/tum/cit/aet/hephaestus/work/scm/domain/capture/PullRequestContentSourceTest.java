@@ -1620,14 +1620,15 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPinAgainstThePreparedTargetRatherThanJobMetadata() {
+    void shouldRecordTheProviderVersionAndTheCapturedRange() {
         stubGit();
-        var metadata = sampleMetadata();
-        metadata.remove("base_ref_oid");
+        var providerBase = "c".repeat(40);
+        var metadata = sampleMetadata().put("base_ref_oid", providerBase);
 
         var captured = provider.capture(request(metadata), Set.of(DIFF));
 
-        assertThat(captured.immutableIdentities().get(DIFF)).isEqualTo(BASE + ":" + HEAD);
-        assertThat(captured.files()).containsKey(PullRequestContentSource.CHANGE_FILE);
+        assertThat(captured.immutableIdentities()).containsEntry(DIFF, providerBase + ":" + HEAD);
+        var change = objectMapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
+        assertThat(change.path("base_sha").asString()).isEqualTo(BASE);
     }
 }
