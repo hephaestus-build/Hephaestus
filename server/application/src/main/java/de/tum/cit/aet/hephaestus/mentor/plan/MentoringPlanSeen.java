@@ -27,6 +27,7 @@ class MentoringPlanSeen {
             implements Serializable {}
 
     @EmbeddedId
+    @SuppressWarnings("UnusedVariable") // Hibernate reads the key. Receipt writes use a SQL upsert.
     private Id id;
 
     @Column(name = "version", nullable = false)
