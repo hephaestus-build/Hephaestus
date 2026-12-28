@@ -61,6 +61,23 @@ export async function localServer(input: ReviewInput, folder: string) {
 		}
 		return undefined;
 	}
+	async function missingCheck(key: string, value: Result): Promise<string | undefined> {
+		if (value.outcome !== "NOT_MET") {
+			return;
+		}
+		const missingEvidence = value.problems.flatMap(({ missing, evidence }) =>
+			missing === undefined ? [] : evidence,
+		);
+		const places = missingEvidence.length === 0 ? [] : await server.evidence(key, missingEvidence);
+		return places.some(
+			(item) =>
+				"place" in item &&
+				item.place.source !== "scm.linked-work-items" &&
+				capture.capturedPart(item.place.source),
+		)
+			? MISSING_PART
+			: undefined;
+	}
 	const server: Server = {
 		begin: async ({ key, kind }): Promise<BegunCall> => {
 			const stored = calls.get(key);
@@ -94,24 +111,7 @@ export async function localServer(input: ReviewInput, folder: string) {
 				}),
 			);
 		},
-		check: async (key, value) => {
-			if (value.outcome !== "NOT_MET") {
-				return;
-			}
-			const missingEvidence = value.problems.flatMap(({ missing, evidence }) =>
-				missing === undefined ? [] : evidence,
-			);
-			const places =
-				missingEvidence.length === 0 ? [] : await server.evidence(key, missingEvidence);
-			return places.some(
-				(item) =>
-					"place" in item &&
-					item.place.source !== "scm.linked-work-items" &&
-					capture.capturedPart(item.place.source),
-			)
-				? MISSING_PART
-				: undefined;
-		},
+		check: missingCheck,
 		save: async (key, value) => {
 			if ("failure" in value) {
 				results.set(key, value);
@@ -127,9 +127,7 @@ export async function localServer(input: ReviewInput, folder: string) {
 						];
 			const checked = await server.evidence(key, evidence);
 			const refused = checked.flatMap((item) => ("refused" in item ? [item.refused] : []));
-			const unread =
-				(await server.check(key, outcome, value.read["scm.repository.tree"]?.searched ?? [])) ??
-				notRead(key, outcome, value.read);
+			const unread = (await missingCheck(key, outcome)) ?? notRead(key, outcome, value.read);
 			if (refused.length > 0) {
 				results.set(key, { failure: { reason: "NOT_CAPTURED", message: refused.join("\n") } });
 			} else if (unread === undefined) {
