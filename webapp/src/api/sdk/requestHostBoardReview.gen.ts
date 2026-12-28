@@ -4,22 +4,22 @@ import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
 import type {
-	RequestHostPrivateReviewData,
-	RequestHostPrivateReviewErrors,
-	RequestHostPrivateReviewResponses,
+	RequestHostBoardReviewData,
+	RequestHostBoardReviewErrors,
+	RequestHostBoardReviewResponses,
 } from "../types.gen.js";
 
 /**
- * Ask for a private review of a board you captured
+ * Ask for a review of a board you sent
  *
  * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
  */
-export const requestHostPrivateReview = <ThrowOnError extends boolean = false>(
-	options: Options<RequestHostPrivateReviewData, ThrowOnError>,
-): RequestResult<RequestHostPrivateReviewResponses, RequestHostPrivateReviewErrors, ThrowOnError> =>
+export const requestHostBoardReview = <ThrowOnError extends boolean = false>(
+	options: Options<RequestHostBoardReviewData, ThrowOnError>,
+): RequestResult<RequestHostBoardReviewResponses, RequestHostBoardReviewErrors, ThrowOnError> =>
 	(options.client ?? client).post<
-		RequestHostPrivateReviewResponses,
-		RequestHostPrivateReviewErrors,
+		RequestHostBoardReviewResponses,
+		RequestHostBoardReviewErrors,
 		ThrowOnError
 	>({
 		security: [

@@ -3,32 +3,32 @@
 import type { UseMutationOptions } from "@tanstack/react-query";
 
 import type { Options } from "../../sdk.gen.js";
-import { requestHostPrivateReview } from "../../sdk/requestHostPrivateReview.gen.js";
+import { requestHostBoardReview } from "../../sdk/requestHostBoardReview.gen.js";
 import type {
-	RequestHostPrivateReviewData,
-	RequestHostPrivateReviewError,
-	RequestHostPrivateReviewResponse,
+	RequestHostBoardReviewData,
+	RequestHostBoardReviewError,
+	RequestHostBoardReviewResponse,
 } from "../../types.gen.js";
 
 /**
- * Ask for a private review of a board you captured
+ * Ask for a review of a board you sent
  *
  * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
  */
-export const requestHostPrivateReviewMutation = (
-	options?: Partial<Options<RequestHostPrivateReviewData>>,
+export const requestHostBoardReviewMutation = (
+	options?: Partial<Options<RequestHostBoardReviewData>>,
 ): UseMutationOptions<
-	RequestHostPrivateReviewResponse,
-	RequestHostPrivateReviewError,
-	Options<RequestHostPrivateReviewData>
+	RequestHostBoardReviewResponse,
+	RequestHostBoardReviewError,
+	Options<RequestHostBoardReviewData>
 > => {
 	const mutationOptions: UseMutationOptions<
-		RequestHostPrivateReviewResponse,
-		RequestHostPrivateReviewError,
-		Options<RequestHostPrivateReviewData>
+		RequestHostBoardReviewResponse,
+		RequestHostBoardReviewError,
+		Options<RequestHostBoardReviewData>
 	> = {
 		mutationFn: async (fnOptions) => {
-			const { data } = await requestHostPrivateReview({
+			const { data } = await requestHostBoardReview({
 				...options,
 				...fnOptions,
 				throwOnError: true,

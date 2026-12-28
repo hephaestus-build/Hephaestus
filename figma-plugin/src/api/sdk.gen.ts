@@ -15,27 +15,15 @@ import type {
 	DeleteHostCaptureData,
 	DeleteHostCaptureErrors,
 	DeleteHostCaptureResponses,
-	GetHostLatestPrivateReviewData,
-	GetHostLatestPrivateReviewErrors,
-	GetHostLatestPrivateReviewResponses,
-	GetHostPrivateReviewData,
-	GetHostPrivateReviewErrors,
-	GetHostPrivateReviewResponses,
-	GetHostReviewData,
-	GetHostReviewErrors,
-	GetHostReviewResponses,
-	GetHostSourceReviewData,
-	GetHostSourceReviewErrors,
-	GetHostSourceReviewResponses,
-	GetHostTeamData,
-	GetHostTeamErrors,
-	GetHostTeamResponses,
+	GetHostBoardReviewData,
+	GetHostBoardReviewErrors,
+	GetHostBoardReviewResponses,
+	ListHostBoardReviewsData,
+	ListHostBoardReviewsErrors,
+	ListHostBoardReviewsResponses,
 	ListHostPracticesData,
 	ListHostPracticesErrors,
 	ListHostPracticesResponses,
-	ListHostTeamsData,
-	ListHostTeamsErrors,
-	ListHostTeamsResponses,
 	ListHostWorkspacesData,
 	ListHostWorkspacesErrors,
 	ListHostWorkspacesResponses,
@@ -45,27 +33,18 @@ import type {
 	PreviewHostCaptureData,
 	PreviewHostCaptureErrors,
 	PreviewHostCaptureResponses,
-	PreviewHostSubmissionData,
-	PreviewHostSubmissionErrors,
-	PreviewHostSubmissionResponses,
 	RedeemHostPairingData,
 	RedeemHostPairingErrors,
 	RedeemHostPairingResponses,
 	RefreshHostSessionData,
 	RefreshHostSessionErrors,
 	RefreshHostSessionResponses,
-	RequestHostPrivateReviewData,
-	RequestHostPrivateReviewErrors,
-	RequestHostPrivateReviewResponses,
-	RequestHostReviewData,
-	RequestHostReviewErrors,
-	RequestHostReviewResponses,
+	RequestHostBoardReviewData,
+	RequestHostBoardReviewErrors,
+	RequestHostBoardReviewResponses,
 	SubmitHostCaptureData,
 	SubmitHostCaptureErrors,
 	SubmitHostCaptureResponses,
-	SubmitHostVersionData,
-	SubmitHostVersionErrors,
-	SubmitHostVersionResponses,
 } from "./types.gen.js";
 
 export type Options<
@@ -134,7 +113,7 @@ export const createHostPairing = <ThrowOnError extends boolean = false>(
 /**
  * Redeem an approved pairing for a host session
  *
- * Redeems the request once. The session covers every team of the member who approved it. With the right verifier, a pending approval answers 202 with status PENDING: ask again after 5 seconds. The same applies when the account is changing (409).
+ * Redeems the request once. The session covers every workspace of the member who approved it. With the right verifier, a pending approval answers 202 with status PENDING: ask again after 5 seconds. The same applies when the account is changing (409).
  */
 export const redeemHostPairing = <ThrowOnError extends boolean = false>(
 	options: Options<RedeemHostPairingData, ThrowOnError>,
@@ -195,26 +174,6 @@ export const refreshHostSession = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the team projects this session may act for
- *
- * The teams of the session's account that are not removed, in active workspaces with the team mentor on where the account is still a member, in name order: each team that the team's own read answers.
- */
-export const listHostTeams = <ThrowOnError extends boolean = false>(
-	options?: Options<ListHostTeamsData, ThrowOnError>,
-): RequestResult<ListHostTeamsResponses, ListHostTeamsErrors, ThrowOnError> =>
-	(options?.client ?? client).get<ListHostTeamsResponses, ListHostTeamsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/host/teams",
-		...options,
-	});
-
-/**
  * List the workspaces of this session's account
  *
  * The active workspaces where the session's account is a current member, in name order. A personal space is not among them.
@@ -239,20 +198,16 @@ export const listHostWorkspaces = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Find your latest private review of a board
+ * List the reviews of a board
  *
- * The editor made the key and keeps it on the captured node. The answer has no review for a board without one, for an unknown key and for another member's key, and is the same for each.
+ * The newest reviews of the board, the newest first, whoever asked for them. The editor made the key and keeps it on the board, so a member who has it opened the board. The list is empty for a board without a review and for an unknown key.
  */
-export const getHostLatestPrivateReview = <ThrowOnError extends boolean = false>(
-	options: Options<GetHostLatestPrivateReviewData, ThrowOnError>,
-): RequestResult<
-	GetHostLatestPrivateReviewResponses,
-	GetHostLatestPrivateReviewErrors,
-	ThrowOnError
-> =>
+export const listHostBoardReviews = <ThrowOnError extends boolean = false>(
+	options: Options<ListHostBoardReviewsData, ThrowOnError>,
+): RequestResult<ListHostBoardReviewsResponses, ListHostBoardReviewsErrors, ThrowOnError> =>
 	(options.client ?? client).get<
-		GetHostLatestPrivateReviewResponses,
-		GetHostLatestPrivateReviewErrors,
+		ListHostBoardReviewsResponses,
+		ListHostBoardReviewsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -262,12 +217,36 @@ export const getHostLatestPrivateReview = <ThrowOnError extends boolean = false>
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/host/latest-review",
+		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews",
 		...options,
 	});
 
 /**
- * List the practices for a private review of a board
+ * Read a review of a board
+ *
+ * The review with its feedback and its observations. A review of another board is unknown here.
+ */
+export const getHostBoardReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostBoardReviewData, ThrowOnError>,
+): RequestResult<GetHostBoardReviewResponses, GetHostBoardReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetHostBoardReviewResponses,
+		GetHostBoardReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * List the practices for a review of a board
  *
  * The practices of the workspace that Hephaestus can review a captured board with now. Empty when the workspace has none.
  */
@@ -289,7 +268,7 @@ export const listHostPractices = <ThrowOnError extends boolean = false>(
 	);
 
 /**
- * Preview a board captured for a private review
+ * Preview a board captured for a review
  *
  * Reads the draft as a submission would and stores nothing.
  */
@@ -317,16 +296,16 @@ export const previewHostCapture = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Ask for a private review of a board you captured
+ * Ask for a review of a board you sent
  *
  * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
  */
-export const requestHostPrivateReview = <ThrowOnError extends boolean = false>(
-	options: Options<RequestHostPrivateReviewData, ThrowOnError>,
-): RequestResult<RequestHostPrivateReviewResponses, RequestHostPrivateReviewErrors, ThrowOnError> =>
+export const requestHostBoardReview = <ThrowOnError extends boolean = false>(
+	options: Options<RequestHostBoardReviewData, ThrowOnError>,
+): RequestResult<RequestHostBoardReviewResponses, RequestHostBoardReviewErrors, ThrowOnError> =>
 	(options.client ?? client).post<
-		RequestHostPrivateReviewResponses,
-		RequestHostPrivateReviewErrors,
+		RequestHostBoardReviewResponses,
+		RequestHostBoardReviewErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -345,33 +324,9 @@ export const requestHostPrivateReview = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read your private review of a board
+ * Submit a board captured for a review
  *
- * The review and its observations. Only the member who asked for the review reads it. For everyone else, an administrator too, it is an unknown review.
- */
-export const getHostPrivateReview = <ThrowOnError extends boolean = false>(
-	options: Options<GetHostPrivateReviewData, ThrowOnError>,
-): RequestResult<GetHostPrivateReviewResponses, GetHostPrivateReviewErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetHostPrivateReviewResponses,
-		GetHostPrivateReviewErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/reviews/{reviewId}",
-		...options,
-	});
-
-/**
- * Submit a board captured for a private review
- *
- * Stores the draft as a version that only this member reads. It asks for no review. The same requestKey with the same draft answers the version it stored, with created false, and so does the document that the newest version already holds, with the same extent. The same requestKey with another draft or extent is refused (request-key-reused).
+ * Stores the draft as a version of the board with this key. It asks for no review. The same requestKey with the same draft answers the version it stored, with created false, and so does the document that this member's newest version already holds, with the same extent. The same requestKey with another draft or extent is refused (request-key-reused).
  */
 export const submitHostCapture = <ThrowOnError extends boolean = false>(
 	options: Options<SubmitHostCaptureData, ThrowOnError>,
@@ -389,154 +344,6 @@ export const submitHostCapture = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/host/submissions",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Read one team project of this session, with its items
- *
- * Each item has its newest version and its latest review that the member may read. Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
- */
-export const getHostTeam = <ThrowOnError extends boolean = false>(
-	options: Options<GetHostTeamData, ThrowOnError>,
-): RequestResult<GetHostTeamResponses, GetHostTeamErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetHostTeamResponses, GetHostTeamErrors, ThrowOnError>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}",
-		...options,
-	});
-
-/**
- * Find the latest review of the item that a source key went to
- *
- * The editor made the key for one submission and keeps it on the captured node. Of this team's item with an available version that carried the key, the latest review that the team read names. The answer has no review for an unknown key, a key of another team or workspace, and a review that the account may not read. A plugin asks its teams in turn.
- */
-export const getHostSourceReview = <ThrowOnError extends boolean = false>(
-	options: Options<GetHostSourceReviewData, ThrowOnError>,
-): RequestResult<GetHostSourceReviewResponses, GetHostSourceReviewErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetHostSourceReviewResponses,
-		GetHostSourceReviewErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review",
-		...options,
-	});
-
-/**
- * Preview work captured in an editor
- *
- * Reads the draft as a submission would and stores nothing.
- */
-export const previewHostSubmission = <ThrowOnError extends boolean = false>(
-	options: Options<PreviewHostSubmissionData, ThrowOnError>,
-): RequestResult<PreviewHostSubmissionResponses, PreviewHostSubmissionErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PreviewHostSubmissionResponses,
-		PreviewHostSubmissionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Ask for the review of your team project's version
- *
- * Asks for the review of a version that the team project submitted, under the review setup that staff offered the team now. Each version has one review for each setup and set of practice versions: a repeat, or another member's request, returns that review. A refusal answers as it does on the team's review page.
- */
-export const requestHostReview = <ThrowOnError extends boolean = false>(
-	options: Options<RequestHostReviewData, ThrowOnError>,
-): RequestResult<RequestHostReviewResponses, RequestHostReviewErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		RequestHostReviewResponses,
-		RequestHostReviewErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Read a review of your team project
- *
- * The review and its newest observations, under the same guard as the team's review page.
- */
-export const getHostReview = <ThrowOnError extends boolean = false>(
-	options: Options<GetHostReviewData, ThrowOnError>,
-): RequestResult<GetHostReviewResponses, GetHostReviewErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetHostReviewResponses, GetHostReviewErrors, ThrowOnError>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}",
-		...options,
-	});
-
-/**
- * Submit a version of work captured in an editor
- *
- * Stores the draft as a version of the team project's item. The same requestKey with the same draft answers the version it stored, with created false. The same requestKey with another draft is refused (request-key-reused).
- */
-export const submitHostVersion = <ThrowOnError extends boolean = false>(
-	options: Options<SubmitHostVersionData, ThrowOnError>,
-): RequestResult<SubmitHostVersionResponses, SubmitHostVersionErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		SubmitHostVersionResponses,
-		SubmitHostVersionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
