@@ -36,7 +36,7 @@ class ReviewStepControllerTest extends BaseUnitTest {
         var id = UUID.randomUUID();
         when(steps.begin(eq(fence), any()))
                 .thenReturn(new ReviewSteps.Begun(
-                        id, new ReviewSteps.Answer(json.nullNode(), 12, json.readTree("{\"read\":[]}"))));
+                        id, new ReviewSteps.Answer(json.nullNode(), 12, json.readTree("{\"read\":[]}"), null)));
         var begun = routes.begin(run, json.readTree("""
                         {"kind":"WORKFLOW","key":"%s",
                          "asked":{"workflow":"review","practices":["work"],"people":["1"],"args":{"note":"check"}}}
