@@ -5,6 +5,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
+	adminGetServerOperationsQueryKey,
 	adminListWorkspacesQueryKey,
 	adminListWorkspaceOwnerCandidatesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -12,6 +13,8 @@ import type {
 	AdminWorkspaceHealth,
 	AdminWorkspaceView,
 	AppointOwnerRequest,
+	ServerOperations,
+	ServerWorkspaceFlow,
 	SilentMode,
 	OffsetPageDtoOwnerCandidate,
 	WorkspaceMembership,
@@ -83,6 +86,32 @@ const designLab: Wire<AdminWorkspaceView> = {
 	createdAt: "2026-05-01T00:00:00Z",
 };
 
+const operations: Wire<ServerOperations> = {
+	asOf: "2026-11-30T12:00:00Z",
+	workspaces: [],
+	days: [],
+	stages: [],
+	models: [],
+	pools: [],
+	inboxes: [],
+};
+
+function workspaceFlow(
+	workspace: Wire<AdminWorkspaceView>,
+	changes: Partial<Wire<ServerWorkspaceFlow>>,
+): Wire<ServerWorkspaceFlow> {
+	return {
+		workspaceId: workspace.id,
+		name: workspace.displayName,
+		hours: [],
+		days: [],
+		stages: [],
+		holds: [],
+		longest: [],
+		...changes,
+	};
+}
+
 const LIST_FAILURE = {
 	403: "Only instance administrators can list workspaces.",
 	503: "The workspace directory is temporarily unavailable.",
@@ -95,11 +124,13 @@ const LIST_FAILURE = {
 function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 	const served = {
 		rows,
+		operations,
 		status: 200 as 200 | 403 | 503,
 		hold: undefined as Promise<void> | undefined,
 		answered: 0,
 	};
 	server.use(
+		http.get("*/admin/overview/operations", () => HttpResponse.json(served.operations)),
 		http.get("*/admin/workspaces/health", () =>
 			HttpResponse.json({
 				refusedWorkspaceIds: [],
@@ -329,6 +360,132 @@ describe("instance workspaces route", () => {
 			"/admin/workspaces/3",
 		);
 		expect(screen.queryByRole("link", { name: "Fixture Workshop" })).toBeNull();
+	});
+
+	it("compares the last 30 UTC days and measures failures among outcomes, independently of requests", async () => {
+		const served = serveWorkspaces([{ ...aet, memberCount: 2 }]);
+		const first = {
+			start: "2026-11-01T00:00:00Z",
+			requested: 2,
+			completed: 1,
+			failed: 1,
+			confirmedUsd: 0,
+			calls: 0,
+			unmeasured: 0,
+		};
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, {
+					lastRequestAt: "2026-11-30T11:00:00Z",
+					days: [
+						{ ...first, start: "2026-10-31T00:00:00Z" },
+						first,
+						{ ...first, start: "2026-11-30T00:00:00Z", requested: 5, completed: 2, failed: 0 },
+					],
+				}),
+			],
+		};
+		renderRouteAt("/admin/workspaces");
+		const daily = await screen.findByRole(
+			"button",
+			{ name: /7 review requests in 30 days for AET/u },
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByRole("cell", { name: "2" });
+		screen.getByText("25%");
+		screen.getByText("1 of 4");
+		const user = userEvent.setup();
+		await user.click(daily);
+		const table = await screen.findByRole("table", { name: "Daily reviews" });
+		expect(within(table).getAllByRole("rowheader")).toHaveLength(30);
+		within(table).getByRole("row", { name: "29 Nov 0 0 0" });
+		within(table).getByRole("row", { name: "1 Nov 2 1 1" });
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(document.activeElement).toBe(daily));
+	});
+
+	it("finds old and absent requests and ignores workspaces missing from the activity read", async () => {
+		const served = serveWorkspaces([
+			aet,
+			fixtureWorkshop,
+			designLab,
+			{ ...aet, id: 4, displayName: "New workspace" },
+		]);
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, { lastRequestAt: "2026-11-01T00:00:00Z" }),
+				workspaceFlow(fixtureWorkshop, { lastRequestAt: "2026-10-31T23:59:59Z" }),
+				workspaceFlow(designLab, {}),
+			],
+		};
+		renderRouteAt("/admin/workspaces?reviews=silent");
+		await screen.findByRole("link", { name: "Fixture Workshop" }, ROUTE_RENDER_WAIT);
+		screen.getByRole("link", { name: "Design Lab" });
+		expect(screen.queryByRole("link", { name: "AET" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "New workspace" })).toBeNull();
+	});
+
+	it.each([
+		["model", ["AET", "Fixture Workshop"]],
+		["budget", ["Design Lab"]],
+		["stuck", ["AET", "Fixture Workshop", "Design Lab"]],
+		["stuck&health=no-owner", ["Design Lab"]],
+	] as const)("filters on recorded holds with reviews=%s", async (query, expected) => {
+		const served = serveWorkspaces([aet, fixtureWorkshop, ownerlessDesignLab]);
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, { holds: [{ cause: "REVIEW_MODEL_UNBOUND", amount: 1 }] }),
+				workspaceFlow(fixtureWorkshop, { holds: [{ cause: "MODEL_UNAVAILABLE", amount: 2 }] }),
+				workspaceFlow(ownerlessDesignLab, { holds: [{ cause: "BUDGET_EXHAUSTED", amount: 4 }] }),
+			],
+		};
+		renderRouteAt(`/admin/workspaces?reviews=${query}`);
+		const table = await screen.findByRole(
+			"table",
+			{ name: "Workspaces", busy: false },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(
+			within(table)
+				.getAllByRole("rowheader")
+				.map((cell) => within(cell).getByRole("link").textContent),
+		).toStrictEqual(expected);
+	});
+
+	it("reports an unavailable activity filter and allows a retry instead of showing an empty list", async () => {
+		const served = serveWorkspaces([aet]);
+		served.operations = { ...operations, workspaces: [workspaceFlow(aet, {})] };
+		server.use(
+			http.get(
+				"*/admin/overview/operations",
+				() => HttpResponse.json({ status: 503 }, { status: 503 }),
+				{ once: true },
+			),
+		);
+		const queryClient = renderRouteAt("/admin/workspaces?reviews=silent");
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("No workspaces match your search")).toBeNull();
+		await userEvent.setup().click(retry);
+		await screen.findByRole("link", { name: "AET" });
+
+		async function failRefresh(status: number) {
+			server.use(
+				http.get("*/admin/overview/operations", () => HttpResponse.json({ status }, { status })),
+			);
+			await act(async () => {
+				await queryClient.invalidateQueries({ queryKey: adminGetServerOperationsQueryKey() });
+			});
+		}
+		await failRefresh(503);
+		await screen.findByText("These workspaces may be out of date");
+		screen.getByRole("link", { name: "AET" });
+
+		await failRefresh(403);
+		await waitFor(() => expect(screen.queryByRole("link", { name: "AET" })).toBeNull());
+		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	});
 
 	it("offers to hand over the workspace only to its own sole owner", async () => {

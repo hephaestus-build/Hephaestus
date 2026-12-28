@@ -24,7 +24,9 @@ import {
 	APP_INSTALLATIONS_LABEL,
 } from "@/lib/provider/app-installations";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
+import { reviewHoldReasons } from "@/lib/review-flow";
 import { RecentAuthActivityCard } from "./RecentAuthActivityCard";
+import { ServerNow, type OperationsState } from "./ServerNow";
 import { WorkspaceTotals } from "./WorkspaceTotals";
 
 type OverviewState = PanelState<{
@@ -38,8 +40,52 @@ function count(value: number, singular: string, plural: string) {
 	return `${formatNumber(value)} ${value === 1 ? singular : plural}`;
 }
 
-function serverFaults(overview: InstanceOverview) {
+function serverFaults(overview: InstanceOverview, operations: OperationsState) {
 	const faults: ComponentProps<typeof OverviewAttention>["faults"][number][] = [];
+	if (operations.status === "ready") {
+		const held = operations.operations.workspaces.filter((w) => w.holds.length > 0);
+		if (held.length > 0) {
+			faults.push({
+				id: "held",
+				title: count(
+					held.length,
+					"workspace has reviews on hold",
+					"workspaces have reviews on hold",
+				),
+				detail: held.slice(0, 3).map((w) => (
+					<span className="block" key={w.workspaceId}>
+						<InlineLink
+							render={
+								<Link
+									to="/admin/workspaces/$workspaceId"
+									params={{ workspaceId: String(w.workspaceId) }}
+								/>
+							}
+						>
+							{w.name}
+						</InlineLink>
+						{" · "}
+						{w.holds.map((h) => reviewHoldReasons[h.cause]).join(", ")}
+						{w.holds[0]?.oldest && (
+							<>
+								{" "}
+								· <RelativeTime value={w.holds[0].oldest} />
+							</>
+						)}
+					</span>
+				)),
+				action: (
+					<Button
+						size="sm"
+						variant="outline"
+						render={<Link to="/admin/workspaces" search={{ reviews: "stuck" }} />}
+					>
+						Show holds
+					</Button>
+				),
+			});
+		}
+	}
 	for (const model of overview.models?.refused ?? []) {
 		faults.push({
 			id: `model-${model.id}`,
@@ -111,10 +157,33 @@ function serverFaults(overview: InstanceOverview) {
 			),
 		});
 	}
+	if (
+		overview.email?.lastEmail?.result === "NOT_SENT" ||
+		overview.email?.lastEmail?.result === "UNCONFIRMED"
+	) {
+		faults.push({
+			id: "email",
+			title:
+				overview.email.lastEmail.result === "NOT_SENT"
+					? "The latest email did not go out"
+					: "The latest email could not be confirmed",
+			detail: (
+				<>
+					Attempted <RelativeTime value={overview.email.lastEmail.at} />
+				</>
+			),
+			action: (
+				<Button size="sm" variant="outline" render={<Link to="/admin/settings" hash="email" />}>
+					Open email settings
+				</Button>
+			),
+		});
+	}
 	const owners = overview.ownerlessWorkspaces ?? [];
 	if (owners.length > 0) {
 		faults.push({
 			id: "ownerless",
+			warning: true,
 			title: count(
 				owners.length,
 				"workspace has no active owner",
@@ -136,62 +205,6 @@ function serverFaults(overview: InstanceOverview) {
 					</InlineLink>
 				</span>
 			)),
-		});
-	}
-	if (overview.feedbackToCleanUp != null && overview.feedbackToCleanUp > 0) {
-		faults.push({
-			id: "feedback-cleanup",
-			title: "Confirm that erased text is gone from GitHub",
-			action: (
-				<Button
-					size="sm"
-					variant="outline"
-					render={<Link to="/admin/feedback" hash="feedback-needs-action" />}
-				>
-					Open product feedback
-				</Button>
-			),
-		});
-	}
-	if (overview.feedbackToRetry != null && overview.feedbackToRetry > 0) {
-		faults.push({
-			id: "feedback-retry",
-			title: count(
-				overview.feedbackToRetry,
-				"message could not reach GitHub",
-				"messages could not reach GitHub",
-			),
-			action: (
-				<Button
-					size="sm"
-					variant="outline"
-					render={<Link to="/admin/feedback" hash="feedback-needs-action" />}
-				>
-					Open messages
-				</Button>
-			),
-		});
-	}
-	if (
-		overview.email?.lastEmail?.result === "NOT_SENT" ||
-		overview.email?.lastEmail?.result === "UNCONFIRMED"
-	) {
-		faults.push({
-			id: "email",
-			title:
-				overview.email.lastEmail.result === "NOT_SENT"
-					? "The latest email did not go out"
-					: "The latest email could not be confirmed",
-			detail: (
-				<>
-					Attempted <RelativeTime value={overview.email.lastEmail.at} />
-				</>
-			),
-			action: (
-				<Button size="sm" variant="outline" render={<Link to="/admin/settings" hash="email" />}>
-					Open email settings
-				</Button>
-			),
 		});
 	}
 	return faults;
@@ -216,10 +229,12 @@ function serverUnchecked(overview: InstanceOverview) {
 
 export function InstanceOverviewPage({
 	state,
+	operations,
 	readiness,
 	activity,
 }: {
 	state: OverviewState;
+	operations: OperationsState;
 	readiness?: ReactNode;
 	activity?: ReactNode;
 }) {
@@ -240,19 +255,34 @@ export function InstanceOverviewPage({
 					onRetry={state.onRetry}
 				/>
 			)}
-			{state.status === "ready" ? <OverviewFacts {...state} activity={activity} /> : activity}
+			{state.status === "ready" && (
+				<OverviewAttention
+					faults={serverFaults(state.overview, operations)}
+					allClear={
+						operations.status === "ready" &&
+						operations.operations.workspaces.every((w) =>
+							w.hours.slice(-2).every((h) => h.failed === 0),
+						) &&
+						operations.operations.inboxes.every((i) => i.failed === 0) &&
+						operations.operations.models.every((m) => m.failed === 0)
+					}
+					unchecked={serverUnchecked(state.overview)}
+					checkedAt={state.overview.checkedAt}
+					refreshFailed={state.refreshFailed}
+					retrying={state.pending}
+					onRetry={state.onRetry}
+				/>
+			)}
+			<ServerNow state={operations} />
+			{activity}
+			{state.status === "ready" && <OverviewFacts overview={state.overview} />}
 			{readiness}
 		</PageLayout>
 	);
 }
 
-function OverviewFacts({
-	overview,
-	refreshFailed,
-	pending,
-	onRetry,
-	activity,
-}: Extract<OverviewState, { status: "ready" }> & { activity?: ReactNode }) {
+function OverviewFacts({ overview }: { overview: InstanceOverview }) {
+	const reports = (overview.feedbackToCleanUp ?? 0) + (overview.feedbackToRetry ?? 0);
 	const decisions = [
 		overview.installationsAwaitingApproval != null && overview.installationsAwaitingApproval > 0 ? (
 			<Decision
@@ -278,8 +308,8 @@ function OverviewFacts({
 				key="budgets"
 				title={count(
 					overview.workspacesWithoutBudget,
-					"workspace has no budget",
-					"workspaces have no budget",
+					"workspace needs a budget choice",
+					"workspaces need a budget choice",
 				)}
 				action={
 					<Button
@@ -288,6 +318,21 @@ function OverviewFacts({
 						render={<Link to="/admin/workspaces" search={{ health: "no-budget" }} />}
 					>
 						Choose budgets
+					</Button>
+				}
+			/>
+		) : null,
+		reports > 0 ? (
+			<Decision
+				key="feedback"
+				title={count(reports, "report needs attention", "reports need attention")}
+				action={
+					<Button
+						size="sm"
+						variant="outline"
+						render={<Link to="/admin/feedback" hash="feedback-needs-action" />}
+					>
+						Open product feedback
 					</Button>
 				}
 			/>
@@ -305,15 +350,8 @@ function OverviewFacts({
 		) : null,
 	].filter((decision) => decision !== null);
 	const signIn = overview.configuration?.find((fact) => fact.id === "auth.login-provider");
-	const {
-		email,
-		models,
-		workspaceCount,
-		activeWorkspaces,
-		visibleMemberships,
-		membershipsWithheld,
-		recentActivity,
-	} = overview;
+	const { email, models, workspaceCount, activeWorkspaces, visibleMemberships, recentActivity } =
+		overview;
 	const unchecked = "Could not check";
 	let signInStatus = unchecked;
 	if (signIn?.status === "SATISFIED") {
@@ -324,15 +362,6 @@ function OverviewFacts({
 	const emailStatus = email?.configured === true ? "Configured" : "Not configured";
 	return (
 		<>
-			<OverviewAttention
-				faults={serverFaults(overview)}
-				unchecked={serverUnchecked(overview)}
-				checkedAt={overview.checkedAt}
-				refreshFailed={refreshFailed}
-				retrying={pending}
-				onRetry={onRetry}
-			/>
-			{activity}
 			{decisions.length > 0 && (
 				<OverviewDecisions>
 					<ItemGroup variant="outline" render={<ul />}>
@@ -376,20 +405,16 @@ function OverviewFacts({
 					},
 				]}
 			/>
-			{workspaceCount != null &&
-				activeWorkspaces != null &&
-				visibleMemberships != null &&
-				membershipsWithheld != null && (
-					<WorkspaceTotals
-						state={{
-							status: "ready",
-							workspaceCount,
-							activeWorkspaces,
-							visibleMemberships,
-							membershipsWithheld,
-						}}
-					/>
-				)}
+			{workspaceCount != null && activeWorkspaces != null && visibleMemberships != null && (
+				<WorkspaceTotals
+					state={{
+						status: "ready",
+						workspaceCount,
+						activeWorkspaces,
+						visibleMemberships,
+					}}
+				/>
+			)}
 			{recentActivity != null && (
 				<RecentAuthActivityCard state={{ status: "ready", events: recentActivity }} />
 			)}

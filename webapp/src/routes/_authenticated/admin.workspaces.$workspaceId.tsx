@@ -21,6 +21,7 @@ import { monthOf, usageSearchSchema } from "@/areas/ai-models/admin/usage/usage-
 import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
 import { workspaceAuditSearchSchema } from "@/areas/operations/admin/audit/audit-search";
 import { ConfigAuditPanel } from "@/areas/operations/admin/audit/ConfigAuditPanel";
+import { ServerNow } from "@/areas/operations/admin/instance/ServerNow";
 import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
 import { AdminWorkspacePage } from "@/areas/workspaces/admin/workspaces/AdminWorkspacePage";
 import { canAppointWorkspaceOwner } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
@@ -34,6 +35,7 @@ import { useSearchState } from "@/lib/search-params";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { useAppointOwner } from "./-use-appoint-owner";
+import { useServerOperations } from "./-use-server-operations";
 
 export const Route = createFileRoute("/_authenticated/admin/workspaces/$workspaceId")({
 	validateSearch: workspaceAuditSearchSchema.extend(usageSearchSchema.shape).extend({
@@ -66,6 +68,7 @@ function AdminWorkspaceContents({
 }) {
 	const queryClient = useQueryClient();
 	const { id } = Route.useRouteContext();
+	const operations = useServerOperations(state.status === "ready");
 	const myWorkspaces = useQuery({ ...listWorkspacesOptions(), enabled: state.status === "ready" });
 	const canHandOver =
 		myWorkspaces.isSuccess &&
@@ -100,6 +103,17 @@ function AdminWorkspaceContents({
 	return (
 		<>
 			<AdminWorkspacePage
+				now={<ServerNow state={operations} workspaceId={id} />}
+				inboxes={
+					operations.status === "ready"
+						? operations.operations.inboxes.filter((i) => i.workspaceId === id)
+						: undefined
+				}
+				lastFeedbackAt={
+					operations.status === "ready"
+						? operations.operations.workspaces.find((w) => w.workspaceId === id)?.lastFeedbackAt
+						: undefined
+				}
 				state={state}
 				canHandOver={canHandOver}
 				onChangeBudget={openBudget}

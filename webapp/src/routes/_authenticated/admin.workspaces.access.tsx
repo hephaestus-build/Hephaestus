@@ -230,7 +230,7 @@ function InstallationFailedEvents() {
 				</>
 			}
 		>
-			<FailedEvents {...failedEvents} showErrorClass />
+			<FailedEvents {...failedEvents} />
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {

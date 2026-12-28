@@ -23,9 +23,7 @@ export function SilentModeBanner({ silentMode, readerId }: SilentModeBannerProps
 	return (
 		<Alert variant="destructive">
 			<VolumeX aria-hidden />
-			<AlertTitle className="min-w-0 break-words">
-				Silent mode is on
-			</AlertTitle>
+			<AlertTitle className="min-w-0 break-words">Silent mode is on</AlertTitle>
 			<AlertDescription className="min-w-0 break-words">
 				Hephaestus has stopped writes to GitHub, GitLab and Slack and paused all email.
 				{actor !== undefined || engagedAt ? (

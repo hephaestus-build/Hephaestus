@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw";
+import { pilotOperations } from "@/stories/server-operations";
 
 import type {
 	AccountAiChoice,
@@ -223,6 +224,7 @@ const installation = {
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
 	http.get("*/admin/overview", () => HttpResponse.json(openServer)),
+	http.get("*/admin/overview/operations", () => HttpResponse.json(pilotOperations)),
 	http.get("*/admin/overview/activity", () => HttpResponse.json(serverActivity)),
 	http.get("*/admin/restore-barrier", () =>
 		HttpResponse.json({

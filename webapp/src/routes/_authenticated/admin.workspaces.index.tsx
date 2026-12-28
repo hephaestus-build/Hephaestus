@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useDeferredValue } from "react";
 import { z } from "zod";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { retainedRead } from "@/runtime/tanstack-query/retained-read";
+import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	adminGetLlmUsageReportOptions,
@@ -18,38 +18,50 @@ import {
 	unchosenState,
 } from "@/areas/ai-models/admin/usage/usage-utils";
 import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
+import {
+	REVIEW_FILTERS,
+	matchesReviewFilter,
+} from "@/areas/workspaces/admin/workspaces/workspace-review-flow";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
+import { formatNumber } from "@/lib/numbers";
 import { instanceAdminHead } from "@/lib/page-title";
 import {
 	APP_INSTALLATION_PROVIDER_LABEL,
 	offersAppInstallations,
 } from "@/lib/provider/app-installations";
+import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { useServerOperationsQuery } from "./-use-server-operations";
 
 export const Route = createFileRoute("/_authenticated/admin/workspaces/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-workspaces"]),
 	validateSearch: z.object({
 		q: z.string().max(200).optional().catch(undefined),
-		health: z.enum(["refused", "no-budget"]).optional().catch(undefined),
+		health: z.enum(["refused", "no-budget", "no-owner"]).optional().catch(undefined),
+		reviews: z.enum(REVIEW_FILTERS).optional().catch(undefined),
 	}),
 	component: AdminWorkspacesPage,
 });
 
 function AdminWorkspacesPage() {
-	const navigate = useNavigate({ from: Route.fullPath });
-	const { q: search = "", health } = Route.useSearch();
+	const setSearch = useSearchState();
+	const { q: search = "", health, reviews } = Route.useSearch();
 	const deferredSearch = useDeferredValue(search);
 
 	const listOptions = adminListWorkspacesOptions();
 	const listQuery = useQuery(listOptions);
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
 	const list = retainedRead(listQuery);
+	const operations = retainedRead(useServerOperationsQuery());
+	const flowFailure = retainedReadFailure(operations.state);
 	const healthOptions = adminGetWorkspaceHealthOptions();
 	const healthQuery = useQuery(healthOptions);
 	useQueryReadRefusal(healthOptions.queryKey, healthQuery.isError, healthQuery.error);
@@ -80,23 +92,22 @@ function AdminWorkspacesPage() {
 		!showsInstallations || installations.isError
 			? undefined
 			: installations.data?.filter((item) => item.waitsFor === "APPROVAL").length;
-	const matches =
-		health === "refused"
-			? healthRead.data?.refusedWorkspaceIds
-			: healthRead.data?.unchosenBudgetWorkspaceIds;
-	const ids = new Set(matches);
-	const all = (list.data ?? []).filter(
-		(workspace) => health === undefined || ids.has(workspace.id),
-	);
+	const states = [list.state];
+	if (health === "refused" || health === "no-budget") {
+		states.push(healthRead.state);
+	}
+	if (reviews !== undefined) {
+		states.push(operations.state);
+	}
 	const state =
-		health !== undefined &&
-		list.state.status === "ready" &&
-		(healthRead.state.status !== "ready" || healthRead.state.refreshFailure !== undefined)
-			? healthRead.state
-			: list.state;
+		states.find((entry) => entry.status === "error") ??
+		states.find((entry) => entry.status === "loading") ??
+		states.find((entry) => retainedReadFailure(entry) !== undefined) ??
+		list.state;
 
 	const term = deferredSearch.trim().toLowerCase();
-	const workspaces = term
+	const all = list.data ?? [];
+	const matching = term
 		? all.filter((ws) =>
 				[
 					ws.displayName,
@@ -105,11 +116,41 @@ function AdminWorkspacesPage() {
 					ws.ownerLogin,
 					ws.status,
 					ws.providerType,
-				]
-					.filter(Boolean)
-					.some((field) => field?.toLowerCase().includes(term) === true),
+				].some((field) => field?.toLowerCase().includes(term) === true),
 			)
 		: all;
+
+	const flows = operations.data;
+	const reviewIds =
+		reviews && flows
+			? new Set(
+					flows.workspaces
+						.filter((row) => matchesReviewFilter(row, flows.asOf, reviews))
+						.map((row) => row.workspaceId),
+				)
+			: undefined;
+	const candidates = reviewIds ? matching.filter((ws) => reviewIds.has(ws.id)) : matching;
+
+	const refused = new Set(healthRead.data?.refusedWorkspaceIds);
+	const unchosen = new Set(healthRead.data?.unchosenBudgetWorkspaceIds);
+	const groups = {
+		all: candidates,
+		"no-owner": candidates.filter((ws) => !ws.hasOwner && ws.status !== "PURGED"),
+		refused: candidates.filter((ws) => refused.has(ws.id)),
+		"no-budget": candidates.filter((ws) => unchosen.has(ws.id)),
+	};
+	const workspaces = groups[health ?? "all"];
+	function labelFor(key: keyof typeof groups, label: string) {
+		if (
+			!list.data ||
+			(reviews && !flows) ||
+			((key === "refused" || key === "no-budget") && !healthRead.data)
+		) {
+			return label;
+		}
+		return `${label} ${formatNumber(groups[key].length)}`;
+	}
+	const hasFilter = search.length > 0 || health !== undefined || reviews !== undefined;
 
 	return (
 		<PageLayout>
@@ -124,9 +165,12 @@ function AdminWorkspacesPage() {
 			) : null}
 
 			<FilterToolbar
-				hasFilter={search.length > 0 || health !== undefined}
+				hasFilter={hasFilter}
 				onReset={() => {
-					void navigate({ search: {}, replace: true, resetScroll: false });
+					void setSearch(
+						(previous) => ({ ...previous, q: undefined, health: undefined, reviews: undefined }),
+						{ replace: true },
+					);
 				}}
 			>
 				<Label htmlFor="admin-workspaces-search" className="sr-only">
@@ -134,13 +178,12 @@ function AdminWorkspacesPage() {
 				</Label>
 				<SearchInput
 					id="admin-workspaces-search"
+					className="w-full sm:max-w-64"
 					placeholder="Search workspaces…"
 					value={search}
-					onChange={(event) => {
-						void navigate({
-							search: (previous) => ({ ...previous, q: event.target.value || undefined }),
+					onValueChange={(value) => {
+						void setSearch((previous) => ({ ...previous, q: value || undefined }), {
 							replace: true,
-							resetScroll: false,
 						});
 					}}
 				/>
@@ -148,25 +191,50 @@ function AdminWorkspacesPage() {
 					label="Show"
 					value={health ?? "all"}
 					options={[
-						{ value: "all", label: "All" },
-						{ value: "refused", label: "Refused connection" },
-						{ value: "no-budget", label: "No budget" },
+						{ value: "all", label: labelFor("all", "All") },
+						{ value: "no-owner", label: labelFor("no-owner", "No owner") },
+						{ value: "refused", label: labelFor("refused", "Refused connection") },
+						{ value: "no-budget", label: labelFor("no-budget", "No budget") },
 					]}
 					onChange={(value) => {
-						void navigate({
-							search: (previous) => ({ ...previous, health: value === "all" ? undefined : value }),
-							resetScroll: false,
-						});
+						void setSearch((previous) => ({
+							...previous,
+							health: value === "all" ? undefined : value,
+						}));
+					}}
+				/>
+				<FilterToggle
+					label="Review activity"
+					value={reviews ?? "all"}
+					options={[
+						{ value: "all", label: "All reviews" },
+						{ value: "stuck", label: "On hold" },
+						{ value: "model", label: "Model hold" },
+						{ value: "budget", label: "Budget hold" },
+						{ value: "silent", label: "No requests in 30 days" },
+					]}
+					onChange={(value) => {
+						void setSearch((previous) => ({
+							...previous,
+							reviews: value === "all" ? undefined : value,
+						}));
 					}}
 				/>
 			</FilterToolbar>
 
+			{reviews === undefined && state.status === "ready" && flowFailure && (
+				<QueryErrorAlert
+					title={flows ? "Review activity may be out of date" : "We could not load review activity"}
+					{...flowFailure}
+				/>
+			)}
 			<AdminWorkspacesTable
 				workspaces={workspaces}
 				operationalStatus={healthRead.state.status === "error" ? null : healthRead.data?.workspaces}
 				sharedBudgets={usage.state.status === "error" ? null : sharedBudgets}
 				state={state}
-				hasSearch={term.length > 0 || health !== undefined}
+				operations={operations.state.status === "error" ? null : flows}
+				hasSearch={hasFilter}
 			/>
 		</PageLayout>
 	);

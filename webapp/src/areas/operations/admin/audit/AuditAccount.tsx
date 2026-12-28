@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
 
 export function AuditAccount({
 	label,
@@ -13,25 +13,15 @@ export function AuditAccount({
 	filterBy: "actor" | "account";
 	onFilter?: (id: number) => void;
 }) {
-	if (!onFilter || accountId == null) {
-		return (
-			<span className="truncate" title={email}>
-				{label}
-			</span>
-		);
-	}
-
-	// The button is a flex container. Only its text child can draw the ellipsis.
+	const filter = onFilter && accountId != null ? () => onFilter(accountId) : undefined;
 	return (
-		<Button
-			variant="link"
-			size="inline"
-			title={email ?? `Filter by ${label}`}
-			aria-description={`Filter by ${filterBy}`}
-			onClick={() => onFilter(accountId)}
-			className="min-w-0 shrink justify-start"
+		<InlineLink
+			lines={1}
+			title={email ?? (filter ? `Filter by ${label}` : undefined)}
+			aria-description={filter ? `Filter by ${filterBy}` : undefined}
+			onClick={filter}
 		>
-			<span className="truncate">{label}</span>
-		</Button>
+			{label}
+		</InlineLink>
 	);
 }

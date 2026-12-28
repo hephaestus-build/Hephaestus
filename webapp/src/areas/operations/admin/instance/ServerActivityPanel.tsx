@@ -1,15 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, PauseIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 
 import type {
 	ServerActivity,
+	ServerReviewDay,
+	ReleaseStart,
 	ServerActivityBudgetStop,
 	ServerActivityConnectionFault,
 	ServerActivityDay,
 } from "@/api/types.gen";
+import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { Section } from "@/components/patterns/page/Section";
+import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -20,7 +24,6 @@ import {
 } from "@/components/ui/chart";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
 	Table,
@@ -32,10 +35,11 @@ import {
 } from "@/components/ui/table";
 import { Toggle } from "@/components/ui/toggle";
 import { asDate, formatUtcShortDay } from "@/lib/dates";
+import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
-import { FEWER_THAN_SMALLEST, REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
+import { stageTime } from "@/lib/review-flow";
 
 const SERIES = {
 	incoming: {
@@ -70,9 +74,32 @@ interface Selected {
 }
 type ActivityState = PanelState<{ activity: ServerActivity }>;
 
-export function ServerActivityPanel({ state, queue }: { state: ActivityState; queue: ReactNode }) {
+interface ActivityProps {
+	state: ActivityState;
+	days?: ServerReviewDay[];
+	releases?: ReleaseStart[];
+}
+const periods = [
+	{ value: "recent", label: "Last 7 days" },
+	{ value: "previous", label: "Previous 7 days" },
+] as const;
+const emptyHistory: ReleaseStart[] = [];
+export function ServerActivityPanel({ state, days, releases = emptyHistory }: ActivityProps) {
+	const [period, setPeriod] = useState<"recent" | "previous">("recent");
+
 	return (
-		<Section level={2} title="Server activity">
+		<Section
+			level={2}
+			title="Activity"
+			actions={
+				<RangeControls
+					options={periods}
+					range={period}
+					onRangeChange={setPeriod}
+					updating={false}
+				/>
+			}
+		>
 			{state.status === "error" && (
 				<QueryErrorAlert title="We could not load server activity" {...state} />
 			)}
@@ -84,10 +111,26 @@ export function ServerActivityPanel({ state, queue }: { state: ActivityState; qu
 			)}
 			{state.status === "ready" && (
 				<Card>
-					<CardContent className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-						<ActivityTimeline activity={state.activity} />
-						<div className="space-y-5 border-t pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
-							{queue}
+					<CardContent className="@container">
+						<div className="grid gap-6 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+							<ActivityTimeline
+								key={period}
+								activity={state.activity}
+								previous={period === "previous"}
+								releases={releases}
+							/>
+							<div className="min-w-0 space-y-4">
+								{days && (
+									<Trends
+										days={days}
+										period={
+											period === "previous" ? state.activity.previous : state.activity.current
+										}
+										releases={releases}
+									/>
+								)}
+								{period === "recent" && <Timing activity={state.activity} />}
+							</div>
 						</div>
 					</CardContent>
 				</Card>
@@ -113,8 +156,15 @@ function faultsDuring(day: number, faults: ServerActivityConnectionFault[]) {
 	);
 }
 
-function ActivityTimeline({ activity }: { activity: ServerActivity }) {
-	const [previous, setPrevious] = useState(false);
+function ActivityTimeline({
+	activity,
+	previous,
+	releases,
+}: {
+	activity: ServerActivity;
+	previous: boolean;
+	releases: ReleaseStart[];
+}) {
 	const [selected, setSelected] = useState<Selected>();
 
 	const days = previous ? activity.previous : activity.current;
@@ -149,17 +199,6 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 				<p className="text-sm font-medium">
 					{start} – {end} (UTC)
 				</p>
-				<SegmentedControl
-					aria-label="Activity period"
-					value={previous ? "previous" : "recent"}
-					onValueChange={(period) => {
-						setPrevious(period === "previous");
-						setSelected(undefined);
-					}}
-				>
-					<SegmentedControlItem value="recent">Last 7 days</SegmentedControlItem>
-					<SegmentedControlItem value="previous">Previous 7 days</SegmentedControlItem>
-				</SegmentedControl>
 			</div>
 			<ul
 				aria-label="Activity series"
@@ -187,6 +226,16 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 					}
 				>
 					<CartesianGrid vertical={false} />
+					{releases
+						.filter((release) => buckets.some((b) => b.date === dateKey(release.startedAt)))
+						.map((release) => (
+							<ReferenceLine
+								key={release.id}
+								x={dayLabel(dateKey(release.startedAt))}
+								stroke="var(--muted-foreground)"
+								strokeDasharray="3 2"
+							/>
+						))}
 					<XAxis dataKey="label" scale="band" hide />
 					<YAxis
 						width={48}
@@ -229,7 +278,7 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 					return affected.length > 0 ? (
 						<IncidentMarker
 							key={date}
-							label={`${stoppedForBudget ?? FEWER_THAN_SMALLEST} budget stops on ${label}`}
+							label={`${stoppedForBudget ?? "Unknown"} budget stops on ${label}`}
 							active={active}
 							onClick={() => setSelected(active ? undefined : { row: "budget", day: date })}
 						>
@@ -238,14 +287,7 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 						</IncidentMarker>
 					) : (
 						<span className="text-muted-foreground" key={date}>
-							{stoppedForBudget === 0
-								? "–"
-								: (stoppedForBudget ?? (
-										<>
-											<span className="sr-only">{FEWER_THAN_SMALLEST}</span>
-											<span aria-hidden>·</span>
-										</>
-									))}
+							{stoppedForBudget ?? "–"}
 						</span>
 					);
 				})}
@@ -297,11 +339,6 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 				</Collapsible>
 			)}
 			<ActivityValues days={days} />
-			<p className="text-xs text-muted-foreground">
-				Counts cover recorded work events and operational reviews in team workspaces with at least
-				five members. Feedback counts delivery on the work. Small counts and events past their
-				retention period are hidden.
-			</p>
 		</div>
 	);
 }
@@ -410,10 +447,10 @@ function ActivityValues({ days }: { days: ServerActivityDay[] }) {
 						{days.map((day) => (
 							<TableRow key={dateKey(day.from)}>
 								<TableHead scope="row">{dayLabel(dateKey(day.from))}</TableHead>
-								<TableCell>{figure(day.incoming, REVIEW_FIGURE_WITHHELD)}</TableCell>
-								<TableCell>{figure(day.reviews, FEWER_THAN_SMALLEST)}</TableCell>
-								<TableCell>{figure(day.feedback, REVIEW_FIGURE_WITHHELD)}</TableCell>
-								<TableCell>{figure(day.stoppedForBudget, FEWER_THAN_SMALLEST)}</TableCell>
+								<TableCell>{figure(day.incoming)}</TableCell>
+								<TableCell>{figure(day.reviews)}</TableCell>
+								<TableCell>{figure(day.feedback)}</TableCell>
+								<TableCell>{figure(day.stoppedForBudget)}</TableCell>
 							</TableRow>
 						))}
 					</TableBody>
@@ -423,6 +460,131 @@ function ActivityValues({ days }: { days: ServerActivityDay[] }) {
 	);
 }
 
-function figure(value: number | null, missing: string) {
-	return value === null ? missing : formatNumber(value);
+function figure(value: number | null) {
+	return value === null ? "No data" : formatNumber(value);
+}
+
+function Timing({ activity }: { activity: ServerActivity }) {
+	const { timing, queue } = activity;
+	const parts = [
+		["Waiting", timing.queueShare],
+		["Preparing", timing.preparationShare],
+		["Reviewing", timing.executionShare],
+	] as const;
+	return (
+		<div className="space-y-2 border-t pt-3 text-sm tabular-nums">
+			{timing.medianSeconds != null && (
+				<div className="flex items-center justify-between gap-2">
+					<span>Median job time</span>
+					<strong>{stageTime(timing.medianSeconds)}</strong>
+				</div>
+			)}
+			<dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+				{parts.map(([name, share]) =>
+					share == null ? null : (
+						<div key={name}>
+							<dt>{name}</dt>
+							<dd className="text-sm font-medium text-foreground">{Math.round(share * 100)}%</dd>
+						</div>
+					),
+				)}
+				{timing.samples != null && (
+					<div>
+						<dt>First attempts</dt>
+						<dd className="text-sm font-medium text-foreground">{timing.samples}</dd>
+					</div>
+				)}
+			</dl>
+			{queue.heldForBudget != null && queue.heldForBudget > 0 && (
+				<p>{queue.heldForBudget} waiting for budget now</p>
+			)}
+		</div>
+	);
+}
+
+function Trends({
+	days,
+	period,
+	releases,
+}: {
+	days: ServerReviewDay[];
+	period: ServerActivityDay[];
+	releases: ReleaseStart[];
+}) {
+	const first = period.at(0)?.from;
+	const last = period.at(-1)?.from;
+	if (!first || !last) {
+		return null;
+	}
+	const span = { from: first, to: new Date(last.getTime() + DAY_MS) };
+	const marks = releases.filter((r) => r.startedAt >= first && r.startedAt < span.to);
+	const byDay = period.map(({ from }) => ({
+		start: from.getTime(),
+		day: days.find((d) => dateKey(d.start) === dateKey(from)),
+	}));
+	const metrics = [
+		{ label: "Failed reviews", key: "failed", format: formatNumber },
+		{ label: "Median review time", key: "medianSeconds", format: stageTime },
+		{ label: "Median wait", key: "waitSeconds", format: stageTime },
+		{ label: "Shared model cost", key: "confirmedUsd", format: formatCostUsd },
+	] as const;
+	return (
+		<div className="space-y-2 text-sm tabular-nums">
+			{marks.map((m) => (
+				<p className="text-xs font-medium" key={m.id}>
+					{dayLabel(dateKey(m.startedAt))} · Version {m.version} started
+				</p>
+			))}
+			{metrics.map(({ label, key, format }) => {
+				const amounts = byDay.map(({ start, day }) => ({
+					start,
+					count: day?.[key] ?? (key === "failed" || key === "confirmedUsd" ? 0 : null),
+					summary: marks
+						.filter((r) => dateKey(r.startedAt) === start)
+						.map((r) => r.version)
+						.join(", "),
+				}));
+				if (amounts.every((a) => a.count === null)) {
+					return null;
+				}
+				const total = amounts.reduce((sum, a) => sum + (a.count ?? 0), 0);
+				return (
+					<div key={key} className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+						<div className="text-xs text-muted-foreground">
+							{label}
+							{(key === "failed" || key === "confirmedUsd") && (
+								<strong className="block text-base text-foreground">{format(total)}</strong>
+							)}
+						</div>
+						<div className="relative min-w-0">
+							<BucketBars
+								name={label}
+								rows={amounts}
+								span={span}
+								bucket="DAY"
+								fill={key === "failed" ? "var(--destructive)" : "var(--muted-foreground)"}
+								withheldLabel="No samples"
+								formatValue={format}
+								inspectable
+								showAxis={false}
+							/>
+							{marks.map((m) => (
+								<span
+									key={m.id}
+									aria-hidden
+									className="pointer-events-none absolute top-3 left-(--start) h-13 border-l border-dashed border-foreground"
+									style={{
+										"--start": `${(100 * ((dateKey(m.startedAt) - first.getTime()) / DAY_MS + 0.5)) / period.length}%`,
+									}}
+								/>
+							))}
+						</div>
+					</div>
+				);
+			})}
+			{byDay.some(({ day }) => day !== undefined && day.unmeasured > 0) && (
+				<p className="text-xs text-muted-foreground">Some calls have no confirmed price.</p>
+			)}
+		</div>
+	);
 }

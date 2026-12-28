@@ -13,6 +13,7 @@ import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/tes
 interface PostedLink {
 	url: string;
 	pathname?: string;
+ hash?: string;
 	/** The heading of the page that the link opens. */
 	heading: string;
 	/** What the page keeps of the link's parameters. */
@@ -44,7 +45,9 @@ const POSTED_LINKS: readonly PostedLink[] = [
 		heading: "Reviews",
 		search: { itemId: "101", detail: "item:101" },
 	},
-	{ url: "/admin/feedback", heading: "Product feedback", search: {} },
+	{ url:"/admin/models#model-12", pathname:"/admin/settings/models",hash:"model-12",heading:"Settings",search:{} },
+{ url:"/admin#silent-mode",pathname:"/admin/settings",hash:"silent-mode",heading:"Settings",search:{} },
+{ url: "/admin/feedback", heading: "Product feedback", search: {} },
 	{
 		url: "/admin/audit?tab=settings",
 		pathname: "/admin/settings/audit",

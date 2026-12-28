@@ -1,9 +1,16 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { orbitDetails, serverHealth } from "@/stories/server-fixtures";
+import {
+	courseLedger,
+	courseMonth,
+	orbitDetails,
+	pilotWorkspaces,
+	serverHealth,
+} from "@/stories/server-fixtures";
+import { busyOperations, busyWorkspaces, pilotOperations } from "@/stories/server-operations";
 
 import { AdminWorkspacesTable } from "./AdminWorkspacesTable";
 
@@ -28,8 +35,7 @@ const suspendedWorkspace: AdminWorkspaceView = {
 	accountLogin: "ase/ios",
 	providerType: "GITLAB",
 	hasOwner: true,
-	// 1 to 4 members are withheld: the admin cannot see who they are in a workspace that is suspended.
-	memberCount: undefined,
+	memberCount: 3,
 	createdAt: new Date("2026-03-01T00:00:00Z"),
 };
 
@@ -102,11 +108,64 @@ export const Default = meta.story({
 	},
 });
 
-/** A suspended workspace with 1 to 4 members shows no count, since its member list cannot be opened. */
-export const WithheldMemberCount = meta.story({
+export const SmallMembership = meta.story({
 	play: async ({ canvas }) => {
 		const suspended = canvas.getByRole("row", { name: /Intro Course/u });
-		await expect(within(suspended).getByText("Fewer than 5")).toBeVisible();
+		await expect(within(suspended).getByRole("cell", { name: "3" })).toBeVisible();
+	},
+});
+
+const sharedBudgets = pilotWorkspaces.map(({ id, workspaceSlug }) => {
+	const ledger = courseLedger(workspaceSlug, courseMonth);
+	return {
+		workspaceSlug,
+		spendUsd: ledger.instanceTotalCostUsd,
+		capUsd:
+			id === orbitDetails.workspace.id ? orbitDetails.usage.instanceMonthlyBudgetUsd : undefined,
+		unchosen: serverHealth.unchosenBudgetWorkspaceIds.includes(id),
+		unknownCost: ledger.unpricedEventCount > 0,
+	};
+});
+
+const pilot = {
+	workspaces: pilotWorkspaces,
+	operations: pilotOperations,
+	operationalStatus: serverHealth.workspaces,
+	sharedBudgets,
+};
+
+export const Pilot = meta.story({
+	args: pilot,
+	play: async ({ canvas, userEvent }) => {
+		const trigger = canvas.getByRole("button", {
+			name: /review requests in 30 days for Orbit Labs/u,
+		});
+		await userEvent.click(trigger);
+		const dialog = await screen.findByRole("dialog", { name: "Reviews in Orbit Labs" });
+		const table = within(dialog).getByRole("table", { name: "Daily reviews" });
+		await expect(within(table).getAllByRole("rowheader")).toHaveLength(30);
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+	},
+});
+
+export const Busy = meta.story({
+	args: { ...pilot, workspaces: busyWorkspaces, operations: busyOperations },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("16 changes on hold · No review model assigned")).toBeVisible();
+		await expect(canvas.getByText("4 changes on hold · Review budget exhausted")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Software Lab 40" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces/40",
+		);
+	},
+});
+
+export const ActivityUnavailable = meta.story({
+	args: { ...pilot, operations: null },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("Could not check")).toHaveLength(pilotWorkspaces.length);
+		await expect(canvas.queryByRole("button", { name: /review requests/u })).toBeNull();
 	},
 });
 
@@ -237,6 +296,7 @@ export const RefreshRetrying = meta.story({
 });
 
 export const Reflow = meta.story({
+	args: pilot,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,

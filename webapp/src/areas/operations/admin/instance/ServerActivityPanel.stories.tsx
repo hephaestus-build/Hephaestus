@@ -3,7 +3,8 @@ import preview from "#.storybook/preview";
 
 import type { ServerActivity } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { serverActivity } from "@/stories/server-fixtures";
+import { serverActivity, pilotServer } from "@/stories/server-fixtures";
+import { pilotOperations } from "@/stories/server-operations";
 import { ServerActivityPanel } from "./ServerActivityPanel";
 
 const emptyDays = (days: ServerActivity["current"]) =>
@@ -21,7 +22,11 @@ const incidentActivity: ServerActivity = {
 
 const meta = preview.meta({
 	component: ServerActivityPanel,
-	args: { state: { status: "ready", activity: incidentActivity }, queue: null },
+	args: {
+		state: { status: "ready", activity: incidentActivity },
+		days: pilotOperations.days,
+		releases: pilotServer.release?.history,
+	},
 });
 
 export const WithIncidents = meta.story({
@@ -37,6 +42,7 @@ export const WithIncidents = meta.story({
 		).toHaveAttribute("href", "/admin/workspaces/2#budget");
 		await userEvent.click(canvas.getByRole("radio", { name: "Previous 7 days" }));
 		await expect(canvas.queryByRole("link", { name: /Harbour Course/u })).toBeNull();
+		await expect(canvas.getByText(/Version 1.0.0 started/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Daily counts" }));
 		await expect(canvas.getByRole("table", { name: "Daily server activity counts" })).toBeVisible();
 	},

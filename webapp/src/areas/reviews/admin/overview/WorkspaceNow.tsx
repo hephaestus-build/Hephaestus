@@ -16,7 +16,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { elapsedTime } from "./review-flow";
+import { elapsedTime } from "@/lib/review-flow";
 import { ReviewFlow } from "./ReviewFlow";
 import { delayLabel, WorkspaceRunRow } from "./WorkspaceRunRow";
 

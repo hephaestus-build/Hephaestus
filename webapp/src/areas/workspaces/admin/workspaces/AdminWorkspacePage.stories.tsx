@@ -7,8 +7,10 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { courseLedger, orbitAudit, orbitDetails } from "@/stories/server-fixtures";
+import { pilotOperations } from "@/stories/server-operations";
 import {
 	ServerStoryConfigAudit,
+	ServerStoryNow,
 	ServerStoryWorkspaceBudget,
 	ServerStoryWorkspaceUsage,
 	usageReport,
@@ -30,6 +32,16 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	args: {
 		state: { status: "ready", details: orbitDetails },
+		now: (
+			<ServerStoryNow
+				state={{ status: "ready", operations: pilotOperations }}
+				workspaceId={orbitDetails.workspace.id}
+			/>
+		),
+		inboxes: pilotOperations.inboxes.filter((row) => row.workspaceId === orbitDetails.workspace.id),
+		lastFeedbackAt: pilotOperations.workspaces.find(
+			(w) => w.workspaceId === orbitDetails.workspace.id,
+		)?.lastFeedbackAt,
 		onChangeBudget: fn(),
 		budget: <ServerStoryWorkspaceBudget details={orbitDetails} />,
 	},
@@ -44,11 +56,11 @@ export const WithBudget = meta.story({
 		await expect(canvas.getByText("Refused")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Manage Slack" })).toHaveAttribute(
 			"href",
-			"/w/orbit/integrations/slack",
+			"/w/orbit/admin/integrations/slack",
 		);
 		await expect(canvas.getByRole("link", { name: "Manage Outline" })).toHaveAttribute(
 			"href",
-			"/w/orbit/integrations/outline",
+			"/w/orbit/admin/integrations/outline",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Change budget" }));
 		await expect(args.onChangeBudget).toHaveBeenCalledWith(orbitDetails);

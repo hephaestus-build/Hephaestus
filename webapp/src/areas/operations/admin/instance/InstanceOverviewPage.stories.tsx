@@ -4,14 +4,17 @@ import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { openServer, pilotServer } from "@/stories/server-fixtures";
+import { openServer, pilotServer, serverActivity } from "@/stories/server-fixtures";
+import { pilotOperations, busyOperations, busyWorkspaces } from "@/stories/server-operations";
 import { InstanceOverviewPage } from "./InstanceOverviewPage";
+import { ServerActivityPanel } from "./ServerActivityPanel";
 
 const meta = preview.meta({
 	component: InstanceOverviewPage,
 	decorators: [withStandardPage],
 	parameters: { layout: "fullscreen" },
 	args: {
+		operations: { status: "ready", operations: pilotOperations },
 		state: {
 			status: "ready",
 			overview: openServer,
@@ -23,6 +26,12 @@ const meta = preview.meta({
 });
 
 export const AllWell = meta.story({
+	args: {
+		operations: {
+			status: "ready",
+			operations: { ...pilotOperations, workspaces: [], stages: [], inboxes: [], models: [] },
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /turn on silent mode/iu })).toBeNull();
@@ -31,6 +40,13 @@ export const AllWell = meta.story({
 
 export const RefusedConnection = meta.story({
 	args: {
+		activity: (
+			<ServerActivityPanel
+				state={{ status: "ready", activity: serverActivity }}
+				days={pilotOperations.days}
+				releases={pilotServer.release?.history}
+			/>
+		),
 		state: {
 			status: "ready",
 			overview: pilotServer,
@@ -44,12 +60,12 @@ export const RefusedConnection = meta.story({
 			"href",
 			"/admin/workspaces?health=refused",
 		);
-		await expect(canvas.getByText("Slack", { exact: true })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Orbit Labs" })).toHaveAttribute(
+		await expect(canvas.getAllByText("Slack", { exact: true })[0]).toBeVisible();
+		await expect(canvas.getAllByRole("link", { name: "Orbit Labs" })[0]).toHaveAttribute(
 			"href",
 			"/admin/workspaces/1#connection-SLACK",
 		);
-		await expect(canvas.getByRole("link", { name: "Harbour Course" })).toHaveAttribute(
+		await expect(canvas.getAllByRole("link", { name: "Harbour Course" })[0]).toHaveAttribute(
 			"href",
 			"/admin/workspaces/2#owner",
 		);
@@ -64,7 +80,6 @@ export const OverviewFailed = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the server overview")).toBeVisible();
-
 	},
 });
 
@@ -84,7 +99,9 @@ export const PartCouldNotBeChecked = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const Loading = meta.story({
+	args: { state: { status: "loading" }, operations: { status: "loading" } },
+});
 export const OnAPhone = meta.story({
 	...RefusedConnection.input,
 	globals: { viewport: { value: "reflow" } },
@@ -94,4 +111,29 @@ export const OnAPhone = meta.story({
 });
 export const AtNight = meta.story({
 	globals: { theme: "dark" },
+});
+
+export const FortyWorkspaces = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Show holds" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces?reviews=stuck",
+		);
+		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
+	},
+	args: {
+		operations: { status: "ready", operations: busyOperations },
+		state: {
+			status: "ready",
+			overview: {
+				...openServer,
+				workspaceCount: busyOperations.workspaces.length,
+				activeWorkspaces: busyOperations.workspaces.length,
+				visibleMemberships: busyWorkspaces.reduce((n, w) => n + w.memberCount, 0),
+			},
+			pending: false,
+			refreshFailed: false,
+			onRetry: fn(),
+		},
+	},
 });

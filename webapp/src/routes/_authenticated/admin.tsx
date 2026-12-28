@@ -57,7 +57,7 @@ function AdminLayout() {
 			<QueryErrorAlert
 				error={silentModeQuery.error}
 				title="We could not load the instance delivery state"
-                retrySubject="silent mode"
+				retrySubject="silent mode"
 				{...readRetry(silentModeQuery)}
 			/>
 		);

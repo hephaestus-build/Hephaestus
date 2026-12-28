@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw";
+import { pilotOperations } from "@/stories/server-operations";
 
 import { daysAgo, orbitCourse, story } from "#screenshot-story";
 import type {
@@ -109,7 +110,7 @@ const modelConnection: LlmConnection = {
 	authMode: "BEARER",
 	enabled: true,
 	hasApiKey: true,
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	createdAt,
 };
 const model: LlmModel = {
@@ -222,6 +223,7 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 			}),
 		),
 		http.get("*/admin/overview", () => HttpResponse.json(pilotServer)),
+		http.get("*/admin/overview/operations", () => HttpResponse.json(pilotOperations)),
 		http.get("*/admin/overview/activity", () => HttpResponse.json(serverActivity)),
 		http.get("*/admin/workspaces/health", () => HttpResponse.json(serverHealth)),
 		http.get("*/admin/workspaces", () => HttpResponse.json(pilotWorkspaces)),

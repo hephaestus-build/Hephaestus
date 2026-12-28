@@ -351,28 +351,31 @@ describe("silent mode", () => {
 		]);
 	});
 
-	it.each(["/admin", "/admin/people"])("withdraws a refused banner on %s, also through a later outage", async (path) => {
-		const user = userEvent.setup();
-		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
-		const queryClient = renderRouteAt(path);
-		await screen.findByText(BANNER, undefined, ROUTE_RENDER_WAIT);
+	it.each(["/admin", "/admin/people"])(
+		"withdraws a refused banner on %s, also through a later outage",
+		async (path) => {
+			const user = userEvent.setup();
+			const reads = serve("get", SILENT_MODE, ok(engaged(1)));
+			const queryClient = renderRouteAt(path);
+			await screen.findByText(BANNER, undefined, ROUTE_RENDER_WAIT);
 
-		reads.answer = failed(403);
-		await rereadSilentMode(queryClient);
-		await screen.findByText("You do not have access to the instance delivery state");
-		expectSettingsWithdrawn();
-		expect(screen.queryByRole("button", { name: "Retry (silent mode)" })).toBeNull();
+			reads.answer = failed(403);
+			await rereadSilentMode(queryClient);
+			await screen.findByText("You do not have access to the instance delivery state");
+			expectSettingsWithdrawn();
+			expect(screen.queryByRole("button", { name: "Retry (silent mode)" })).toBeNull();
 
-		reads.answer = failed(503);
-		await rereadSilentMode(queryClient);
-		await screen.findByText("We could not load the instance delivery state");
-		expectSettingsWithdrawn();
+			reads.answer = failed(503);
+			await rereadSilentMode(queryClient);
+			await screen.findByText("We could not load the instance delivery state");
+			expectSettingsWithdrawn();
 
-		reads.answer = ok(engaged(2));
-		await user.click(screen.getByRole("button", { name: "Retry (silent mode)" }));
-		await screen.findByText(BANNER);
-		expect(reads.requests).toHaveLength(4);
-	});
+			reads.answer = ok(engaged(2));
+			await user.click(screen.getByRole("button", { name: "Retry (silent mode)" }));
+			await screen.findByText(BANNER);
+			expect(reads.requests).toHaveLength(4);
+		},
+	);
 });
 
 const ACTIVITY = "*/admin/settings/public-activity";

@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	Link,
@@ -74,10 +74,7 @@ function AdminInstanceUsagePage() {
 		]),
 	);
 
-	const listQuery = useQuery({
-		...adminGetLlmUsageReportOptions({ query: { month } }),
-		placeholderData: keepPreviousData,
-	});
+	const listQuery = useQuery(adminGetLlmUsageReportOptions({ query: { month } }));
 	const fx = listQuery.data?.fx;
 
 	const updateBudget = useMutation({
@@ -122,7 +119,7 @@ function AdminInstanceUsagePage() {
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["instance-ai-usage"]}
-				description="Review model usage and workspace budgets for this instance."
+				description="You set each workspace’s budget for shared models. Workspace admins set the cap for their own provider."
 				actions={
 					<MonthNavigator
 						month={month}
@@ -141,6 +138,8 @@ function AdminInstanceUsagePage() {
 			/>
 
 			<AdminInstanceLlmUsageTable
+				month={month}
+				asOf={listQuery.dataUpdatedAt}
 				usage={panelState(listQuery, (data) => ({
 					status: "ready" as const,
 					rows: data.workspaces,

@@ -13,7 +13,7 @@ import { useAuthAuditRead } from "@/areas/operations/hooks/use-auth-audit-read";
 import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 import { instanceAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 
@@ -33,66 +33,53 @@ function AdminAuditPage() {
 
 	const workspacesQuery = useQuery(adminListWorkspacesOptions());
 	const workspaceNames = new Map(
-		(workspacesQuery.data ?? []).map((w) => [w.id, w.displayName || w.workspaceSlug] as const),
+		(workspacesQuery.isError ? [] : (workspacesQuery.data ?? [])).map(
+			(w) => [w.id, w.displayName || w.workspaceSlug] as const,
+		),
 	);
 	const resolveWorkspaceName = (id: number) => workspaceNames.get(id);
 
+	const Log = search.tab === "settings" ? SettingsLog : AccessLog;
 	return (
 		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS["instance-audit-log"]}
-				description="Review sign-ins, permission changes, and settings changes across this instance."
-			/>
-
-			<Tabs
-				className="gap-4"
-				value={search.tab}
-				onValueChange={(value) => {
-					void setSearch((prev) => ({
-						// The tab component hands back an untyped value; the schema's `.catch` decides what
-						// a stray one becomes.
-						tab: auditSearchSchema.shape.tab.parse(value),
-						actorId: prev.actorId,
-						from: prev.from,
-						to: prev.to,
-					}));
-				}}
-			>
-				<TabsList aria-label="Audit log">
-					<TabsTrigger value="signins">Access</TabsTrigger>
-					<TabsTrigger value="settings">Settings</TabsTrigger>
-				</TabsList>
-
-				<TabsContent value="signins">
-					<AccessTab
-						search={search}
-						onSearchChange={patchSearch}
-						resolveWorkspaceName={resolveWorkspaceName}
-					/>
-				</TabsContent>
-
-				<TabsContent value="settings">
-					<SettingsTab
-						search={search}
-						onSearchChange={patchSearch}
-						resolveWorkspaceName={resolveWorkspaceName}
-					/>
-				</TabsContent>
-			</Tabs>
+			<PageHeader title={PAGE_LABELS["instance-audit-log"]} />
+			<div className="space-y-4">
+				<FilterToggle
+					label="Audit log"
+					value={search.tab}
+					options={[
+						{ value: "signins", label: "Access" },
+						{ value: "settings", label: "Settings" },
+					]}
+					onChange={(tab) => {
+						void setSearch((prev) => ({
+							tab,
+							actorId: prev.actorId,
+							from: prev.from,
+							to: prev.to,
+						}));
+					}}
+				/>
+				<Log
+					search={search}
+					onSearchChange={patchSearch}
+					resolveWorkspaceName={resolveWorkspaceName}
+				/>
+			</div>
 		</PageLayout>
 	);
 }
 
-type TabProps = Pick<
+type LogProps = Pick<
 	AdminAuthAuditPanelProps,
 	"search" | "onSearchChange" | "resolveWorkspaceName"
 >;
 
-/** A tab reads its own list: only the open tab's panel is mounted, so only it reads. */
-function AccessTab(props: TabProps) {
+/** Only the selected log mounts, so it alone reads events and counts. */
+function AccessLog(props: LogProps) {
 	return <AdminAuthAuditPanel {...props} {...useAuthAuditRead(props.search)} />;
 }
 
-function SettingsTab(props: TabProps) {
+function SettingsLog(props: LogProps) {
 	return <ConfigAuditPanel {...props} {...useAdminConfigAuditRead(props.search)} showWorkspace />;
 }

@@ -18,10 +18,9 @@ import type {
 	ServerActivity,
 	SilentMode,
 } from "@/api/types.gen";
-import { SMALLEST_COUNT } from "@/lib/small-counts";
 
 export const courseMonth = NOW.toISOString().slice(0, 7);
-const courses = [orbitCourse, harbourCourse, studioCourse, seminarCourse];
+export const courses = [orbitCourse, studioCourse, seminarCourse];
 
 /** Price and run counts follow the course's completed reviews in the selected month. */
 export function courseLedger(workspaceSlug: string, month: string) {
@@ -87,12 +86,8 @@ const connectionRefusedAt = new Date(daysAgo(1));
 const midnight = new Date(NOW);
 midnight.setUTCHours(0, 0, 0, 0);
 const dayMs = 86_400_000;
-const activityCourses = [orbitCourse, studioCourse, seminarCourse];
-const activityReviews = activityCourses.flatMap((course) => course.reviews);
 
-function shownCount(count: number) {
-	return count === 0 || count >= SMALLEST_COUNT ? count : null;
-}
+const activityReviews = courses.flatMap((course) => course.reviews);
 
 function activityWeek(offset: number) {
 	return Array.from({ length: 7 }, (_, index) => {
@@ -109,23 +104,13 @@ function activityWeek(offset: number) {
 				entry.state === "DELIVERED" &&
 				entry.destination === "ON_WORK",
 		);
-		const recipients = new Set(
-			deliveries.map(
-				(entry) => orbitCourse.reviews.find((review) => review.id === entry.reviewId)?.person.id,
-			),
-		);
 		return {
 			from,
-			incoming: shownCount(
-				activityReviews.filter(
-					(review) => review.origin === "EVENT" && review.createdAt.startsWith(date),
-				).length,
-			),
-			reviews: shownCount(reviews.length),
-			feedback:
-				recipients.size < SMALLEST_COUNT && deliveries.length > 0
-					? null
-					: shownCount(deliveries.length),
+			incoming: activityReviews.filter(
+				(review) => review.origin === "EVENT" && review.createdAt.startsWith(date),
+			).length,
+			reviews: reviews.length,
+			feedback: deliveries.length,
 			stoppedForBudget: 0,
 		};
 	});
@@ -164,15 +149,15 @@ export const serverActivity: ServerActivity = {
 	],
 	budgetStops: [],
 	queue: {
-		waiting: shownCount(activityReviews.filter((review) => review.status === "QUEUED").length),
-		running: shownCount(activityReviews.filter((review) => review.status === "RUNNING").length),
+		waiting: activityReviews.filter((review) => review.status === "QUEUED").length,
+		running: activityReviews.filter((review) => review.status === "RUNNING").length,
 		heldForBudget: 0,
 		oldestWaitingSince: null,
 	},
 	timing: {
-		samples: shownCount(recentReviewTimes.length),
+		samples: recentReviewTimes.length,
 		medianSeconds:
-			recentReviewTimes.length >= SMALLEST_COUNT
+			recentReviewTimes.length > 0
 				? ((recentReviewTimes[Math.floor(middle)] ?? 0) +
 						(recentReviewTimes[Math.ceil(middle)] ?? 0)) /
 					2
@@ -200,7 +185,7 @@ export const pilotWorkspaces: AdminWorkspaceView[] = Object.values(story.workspa
 			providerType: scm ? "GITHUB" : undefined,
 			ownerLogin: hasOwner ? story.people.theo.name : undefined,
 			hasOwner,
-			memberCount: people !== undefined && people >= SMALLEST_COUNT ? people : undefined,
+			memberCount: people ?? 0,
 			createdAt: new Date(daysAgo(60)),
 		};
 	},
@@ -236,8 +221,7 @@ export const openServer: InstanceOverview = {
 	email: { configured: true, waitingForRetry: 0 },
 	workspaceCount: Object.keys(story.workspaces).length,
 	activeWorkspaces: Object.keys(story.workspaces).length,
-	visibleMemberships: pilotWorkspaces.reduce((total, item) => total + (item.memberCount ?? 0), 0),
-	membershipsWithheld: true,
+	visibleMemberships: pilotWorkspaces.reduce((total, item) => total + item.memberCount, 0),
 	refusedWorkspaces: 0,
 	refusedConnections: [],
 	ownerlessWorkspaces: [],

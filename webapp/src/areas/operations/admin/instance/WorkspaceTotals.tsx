@@ -11,11 +11,9 @@ interface WorkspaceTotalsProps {
 		workspaceCount: number;
 		activeWorkspaces: number;
 		visibleMemberships: number;
-		membershipsWithheld: boolean;
 	}>;
 }
 
-/** Both totals come from one read. A missing count means the instance withheld it. */
 export function WorkspaceTotals({ state }: WorkspaceTotalsProps) {
 	if (state.status === "error") {
 		return (
@@ -36,16 +34,7 @@ export function WorkspaceTotals({ state }: WorkspaceTotalsProps) {
 			</div>
 		);
 	}
-	const {
-		workspaceCount,
-		activeWorkspaces: active,
-		visibleMemberships: memberships,
-		membershipsWithheld: partial,
-	} = state;
-	let total: number | string = memberships;
-	if (partial) {
-		total = memberships === 0 ? "Withheld" : `At least ${memberships}`;
-	}
+	const { workspaceCount, activeWorkspaces: active, visibleMemberships: memberships } = state;
 	return (
 		<Link to="/admin/workspaces" className={cn(grid, "rounded-xl", FOCUS_RING)}>
 			<StatTile
@@ -63,14 +52,7 @@ export function WorkspaceTotals({ state }: WorkspaceTotalsProps) {
 				variant="interactive"
 				title="Workspace memberships"
 				icon={<Users className="size-4 text-muted-foreground" aria-hidden />}
-				value={total}
-				detail={
-					<p className="text-sm text-muted-foreground">
-						{partial
-							? "Counts for workspaces with 1 to 4 members are hidden"
-							: "Counts a person once per workspace"}
-					</p>
-				}
+				value={memberships}
 			/>
 		</Link>
 	);

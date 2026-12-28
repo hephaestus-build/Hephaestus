@@ -42,7 +42,7 @@ import { formatNumber } from "@/lib/numbers";
 
 import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
 import { CapMeter, capState } from "./CapMeter";
-import { type Fx, FxDisclosure, FxSpendLine, spendConversion } from "./fx";
+import { type Fx, FxAmount, FxDisclosure, FxSpendLine, spendConversion } from "./fx";
 import { MoneyCell } from "./MoneyCell";
 import { PurseHeading, PurseLeaf } from "./PurseHeading";
 import {
@@ -52,8 +52,12 @@ import {
 	type InstanceUsageSort,
 } from "./usage-search";
 import {
+	breakdownSpend,
+	type BudgetProjection,
 	budgetUsedPercent,
 	FIRST_COLUMN,
+	formatDayLabel,
+	projectBudget,
 	purseCap,
 	unchosenState,
 	unmeasuredOf,
@@ -67,6 +71,9 @@ export const INSTANCE_USAGE_PAGE_SIZE = 25;
 const NO_WORKSPACES: AdminWorkspaceLlmUsage[] = [];
 export interface AdminInstanceLlmUsageTableProps {
 	usage: PanelState<{ rows: AdminWorkspaceLlmUsage[] }>;
+	month: string;
+	/** When the report arrived. A cached report keeps its original number of elapsed days. */
+	asOf: number;
 	fx?: Fx;
 	/** UTC. The verdicts read *current* caps, so only the current month can show a real pause. */
 	isCurrentMonth: boolean;
@@ -137,9 +144,49 @@ function shownSort(
 		: [{ id: sort, desc }];
 }
 
+function sharedModelPace(rows: AdminWorkspaceLlmUsage[], month: string, asOf: Date) {
+	const estimates = new Map<string, BudgetProjection>();
+	let next: { workspace: AdminWorkspaceLlmUsage; reachedOn: Date; cost: number } | undefined;
+	for (const workspace of rows) {
+		const { instanceTotalCostUsd: spend, instanceMonthlyBudgetUsd: budget } = workspace;
+		// The monthly report has no daily rows. A single use cannot establish a recurring pace.
+		if (
+			workspace.instancePaused ||
+			workspace.instanceBudgetVerdict !== "WITHIN" ||
+			workspace.instanceBudgetChoice !== "LIMIT" ||
+			workspace.instanceUnmeasured.calls > 0 ||
+			workspace.events < 2 ||
+			budget == null ||
+			budget <= spend
+		) {
+			continue;
+		}
+		const projection = projectBudget(spend, budget, month, asOf);
+		if (!projection) {
+			continue;
+		}
+		estimates.set(workspace.workspaceSlug, projection);
+		const { reachedOn, projectedMonthEndUsd } = projection;
+		if (reachedOn && (!next || reachedOn < next.reachedOn)) {
+			next = { workspace, reachedOn, cost: projectedMonthEndUsd };
+		}
+	}
+	return { estimates, next };
+}
+
+function shareOfSpend(spend: number, total: number) {
+	const percent = Math.round((spend / total) * 100);
+	if (percent === 0 && spend > 0) {
+		return "<1%";
+	}
+	return percent === 100 && spend < total ? ">99%" : `${percent}%`;
+}
+
 /** The provider cap is read-only here by design: it is the workspace's own money. */
 export function AdminInstanceLlmUsageTable({
 	usage,
+	month,
+	asOf,
 	fx,
 	isCurrentMonth,
 	view,
@@ -161,6 +208,15 @@ export function AdminInstanceLlmUsageTable({
 		() => [...rows].sort((a, b) => a.displayName.localeCompare(b.displayName)),
 		[rows],
 	);
+	// Both comparisons use all workspaces, including those outside the current search or page.
+	const sharedSpend = breakdownSpend(rows, "SHARED");
+	// Each budget cell reads the same projection map. Keep its identity stable for the column cache.
+	const pace = useMemo(
+		() => (isCurrentMonth ? sharedModelPace(rows, month, new Date(asOf)) : undefined),
+		[rows, month, asOf, isCurrentMonth],
+	);
+	const nextBudget = pace?.next;
+	const nextLink = nextBudget && workspaceLink(nextBudget.workspace.workspaceSlug);
 
 	// The column model cache is keyed by array identity.
 	const columns = useMemo(
@@ -185,7 +241,7 @@ export function AdminInstanceLlmUsageTable({
 							</>
 						);
 					},
-					meta: { className: cn(FIRST_COLUMN, "w-full") },
+					meta: { className: cn(FIRST_COLUMN, "w-full min-w-28 wrap-anywhere whitespace-normal") },
 				}),
 				...purses.map((purse) =>
 					columnHelper.group({
@@ -202,6 +258,11 @@ export function AdminInstanceLlmUsageTable({
 										<>
 											<MoneyCell>{formatCostUsd(getValue())}</MoneyCell>
 											<FxSpendLine usd={getValue()} fx={fx} />
+											{purse === "SHARED" && sharedSpend > 0 && rows.length > 1 && (
+												<div className="text-xs text-muted-foreground">
+													{shareOfSpend(getValue(), sharedSpend)} of confirmed spend
+												</div>
+											)}
 											<UnmeasuredSpendLine unmeasured={unmeasuredOf(row.original, purse)} />
 										</>
 									),
@@ -223,6 +284,11 @@ export function AdminInstanceLlmUsageTable({
 										usage={capUsage(row.original, purse, isCurrentMonth)}
 										label={CAP_HELP[purse].meter}
 										workspace={row.original.displayName}
+										projection={
+											purse === "SHARED"
+												? pace?.estimates.get(row.original.workspaceSlug)
+												: undefined
+										}
 									/>
 								),
 								meta: { numeric: true },
@@ -250,7 +316,16 @@ export function AdminInstanceLlmUsageTable({
 					),
 				}),
 			]),
-		[purses, fx, isCurrentMonth, onEditSharedModelBudget, workspaceLink],
+		[
+			purses,
+			fx,
+			isCurrentMonth,
+			onEditSharedModelBudget,
+			workspaceLink,
+			sharedSpend,
+			rows.length,
+			pace,
+		],
 	);
 
 	const table = useTable({
@@ -307,6 +382,31 @@ export function AdminInstanceLlmUsageTable({
 	return (
 		<div className="space-y-8">
 			<div className="space-y-4">
+				{nextBudget && (
+					<p className="text-sm wrap-anywhere">
+						<strong className="font-medium">Next shared-model budget at risk</strong>
+						{" · "}
+						{nextLink ? (
+							<InlineLink
+								tone="prose"
+								render={
+									<Link
+										{...nextLink}
+										aria-label={`${nextBudget.workspace.displayName} usage details`}
+									/>
+								}
+							>
+								{nextBudget.workspace.displayName}
+							</InlineLink>
+						) : (
+							nextBudget.workspace.displayName
+						)}{" "}
+						could reach {formatCapUsd(nextBudget.workspace.instanceMonthlyBudgetUsd)} around{" "}
+						{formatDayLabel(nextBudget.reachedOn)}. At this daily average, a full month would cost
+						about {formatCostUsd(nextBudget.cost)}
+						<FxAmount conversion={spendConversion(nextBudget.cost, fx)} />.
+					</p>
+				)}
 				<FilterToolbar hasFilter={hasFilter} onReset={() => onViewChange({ q: "", page: 0 })}>
 					<Label htmlFor="instance-usage-search" className="sr-only">
 						Search workspaces
@@ -398,7 +498,11 @@ function UnmeasuredSpendLine({ unmeasured }: { unmeasured: LlmUnmeasuredUsage })
 	if (text == null) {
 		return null;
 	}
-	return <div className="text-xs font-normal text-muted-foreground tabular-nums">{text}</div>;
+	return (
+		<div className="ms-auto max-w-48 text-xs font-normal whitespace-normal text-muted-foreground tabular-nums">
+			{text}
+		</div>
+	);
 }
 
 interface HelpHeaderProps {
@@ -424,9 +528,10 @@ interface CapCellProps {
 	usage: CapUsage;
 	label: string;
 	workspace: string;
+	projection?: BudgetProjection;
 }
 
-function CapCell({ purse, usage, label, workspace }: CapCellProps) {
+function CapCell({ purse, usage, label, workspace, projection }: CapCellProps) {
 	const percent = usage.percent ?? 0;
 	return (
 		<div className="ml-auto flex min-w-34 flex-col items-end gap-1">
@@ -443,6 +548,11 @@ function CapCell({ purse, usage, label, workspace }: CapCellProps) {
 						label={`${label} used by ${workspace}`}
 					/>
 					<span className="text-xs text-muted-foreground">{Math.round(percent)}% used</span>
+					{projection && (
+						<span className="max-w-40 text-xs whitespace-normal text-muted-foreground">
+							{formatCostUsd(projection.projectedMonthEndUsd)} at this pace by month end
+						</span>
+					)}
 				</>
 			)}
 			{usage.states.map((state) => (

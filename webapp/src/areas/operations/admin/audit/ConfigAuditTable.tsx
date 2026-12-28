@@ -70,8 +70,9 @@ export function ConfigAuditTable({
 									{actionLabel(entry.action)}
 								</Badge>
 							</TableCell>
-							<TableCell className="max-w-[14rem] truncate" title={subject.hint ?? subject.label}>
-								{subject.label}
+							<TableCell className="max-w-xs min-w-48 wrap-anywhere whitespace-normal">
+								<span title={subject.hint}>{subject.label}</span>
+								{summary && <span className="block text-xs text-muted-foreground">{summary}</span>}
 							</TableCell>
 							{showWorkspace && (
 								<TableCell className="max-w-[10rem] truncate text-sm text-muted-foreground">
@@ -84,9 +85,6 @@ export function ConfigAuditTable({
 								<span className="flex min-w-0 items-center gap-1.5">
 									<ActorCell actor={actor} onFilterActor={onFilterActor} />
 									<ElevationBadge elevated={entry.elevatedViaInstanceAdmin} />
-								</span>
-								<span className="block truncate text-xs text-muted-foreground" title={summary}>
-									{summary}
 								</span>
 							</TableCell>
 						</>

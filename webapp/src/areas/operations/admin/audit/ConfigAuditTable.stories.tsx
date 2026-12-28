@@ -4,6 +4,7 @@ import preview from "#.storybook/preview";
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
 import { expectSettledVisible } from "@/stories/overlay";
+import { orbitAudit } from "@/stories/server-fixtures";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { ConfigAuditTable, type ConfigAuditTableProps } from "./ConfigAuditTable";
@@ -112,7 +113,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("Cooldown (minutes): 30 → 10");
 		await expect(canvas.getAllByText(/GPT reviewer/u).length).toBeGreaterThan(0);
 	},
 });
@@ -146,6 +147,20 @@ export const WithWorkspaceColumn = meta.story({
 	},
 });
 
+export const MonthlyLimit = meta.story({
+	args: { state: loaded([orbitAudit]), showWorkspace: true },
+	play: async ({ canvas }) => {
+		const setting = canvas.getByRole("cell", { name: /^Shared-model AI budget/u });
+		within(setting).getByText(/Monthly limit: No limit → \$/u);
+		await userEvent.click(canvas.getByRole("button", { name: /^View details for/u }));
+		const detail = within(await screen.findByRole("dialog"));
+		await expectSettledVisible(detail.getByText("Monthly limit"));
+		await expect(detail.queryByText("monthlyBudgetUsd")).toBeNull();
+		await userEvent.click(detail.getByRole("button", { name: "Show raw snapshots" }));
+		await expectSettledVisible(await detail.findByText("monthlyBudgetUsd"));
+	},
+});
+
 export const RowDetail = meta.story({
 	play: async ({ canvas }) => {
 		const opener = canvas.getByRole("button", {
@@ -156,7 +171,7 @@ export const RowDetail = meta.story({
 		const sheet = await screen.findByRole("dialog", { name: "Review settings #12" });
 		const detail = within(sheet);
 		await waitFor(async () => expect(sheet).toHaveFocus());
-		detail.getByText("cooldownMinutes");
+		detail.getByText("Cooldown (minutes)");
 		detail.getByText("30");
 		detail.getByText("10");
 
@@ -240,7 +255,7 @@ export const RefreshFailed = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("Cooldown (minutes): 30 → 10");
 	},
 });
 
@@ -262,7 +277,7 @@ export const LoadMoreFailed = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load more changes");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("Cooldown (minutes): 30 → 10");
 	},
 });
 

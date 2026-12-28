@@ -3,10 +3,12 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
-import { expectTargetSize } from "@/stories/reflow";
+import { expectNoPageOverflow, expectTargetSize } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
+import { STORY_NOW } from "@/stories/story-clock";
 
 import { AdminInstanceLlmUsageTable } from "./AdminInstanceLlmUsageTable";
+import { STORY_MONTH } from "./fixtures";
 
 const FX_DISCLOSURE = /reference rate published on/u;
 
@@ -180,6 +182,8 @@ const meta = preview.meta({
 		view: { q: "", sort: "sharedSpend", desc: true, page: 0 },
 		onViewChange: fn(),
 		usage: { status: "ready", rows },
+		month: STORY_MONTH,
+		asOf: STORY_NOW,
 		isCurrentMonth: true,
 		fx: undefined,
 		workspaceLink: (slug) => ({
@@ -263,6 +267,68 @@ export const UnmeasuredCalls = meta.story({
 			row.getByText("Up to $1.50 more from 2 calls whose usage was not measured"),
 		).toBeVisible();
 		await expect(row.queryAllByText(/whose usage was not measured$/u)).toHaveLength(1);
+		await expect(row.queryByText(/at this pace by month end/u)).toBeNull();
+	},
+});
+
+const seminar = {
+	...uncapped,
+	workspaceSlug: "thesis-seminar",
+	displayName: "Thesis Seminar",
+	instanceBudgetChoice: "LIMIT",
+	instanceMonthlyBudgetUsd: 10,
+	instanceTotalCostUsd: 8,
+	events: 27,
+} satisfies AdminWorkspaceLlmUsage;
+
+const july = `${new Date(STORY_NOW).getUTCFullYear()}-07`;
+
+/** The next budget to check belongs to a smaller workspace than the biggest spender. */
+export const NextSharedBudget = meta.story({
+	args: {
+		asOf: Date.parse(`${july}-10T12:00:00Z`),
+		month: july,
+		usage: {
+			status: "ready",
+			rows: [seminar, { ...nearingItsOwnProviderCap, instanceTotalCostUsd: 32 }],
+		},
+		workspaceLink: (slug) => ({
+			to: "/admin/workspaces/$workspaceId",
+			params: { workspaceId: slug === seminar.workspaceSlug ? "7" : "2" },
+			search: { month: july },
+			hash: "usage-details",
+		}),
+	},
+	play: async ({ canvas, args, userEvent }) => {
+		await expect(canvas.getByText(/could reach \$10 around 13 July/u)).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: "Thesis Seminar usage details" }),
+		).toHaveAttribute("href", `/admin/workspaces/7?month=${args.month}#usage-details`);
+		await userEvent.type(canvas.getByLabelText("Search workspaces"), "Thesis");
+		await expect(canvas.getByText("20% of confirmed spend")).toBeVisible();
+		await expect(canvas.getByText("$24.80 at this pace by month end")).toBeVisible();
+		await expect(canvas.queryByText("Paused")).toBeNull();
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Change budget for Thesis Seminar (shared models)" }),
+		);
+		await expect(args.onEditSharedModelBudget).toHaveBeenCalledWith(seminar);
+		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await expect(canvas.getByText("80% of confirmed spend")).toBeVisible();
+	},
+});
+
+export const EarlyInMonth = meta.story({
+	args: {
+		asOf: Date.parse(`${STORY_MONTH}-02T12:00:00Z`),
+		usage: { status: "ready", rows: [seminar, pausedOnSharedBudget] },
+		workspaceLink: () => undefined,
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Near the budget")).toBeVisible();
+		await expect(canvas.queryByText(/at this pace by month end/u)).toBeNull();
+		await expect(canvas.queryByText("Next shared-model budget at risk")).toBeNull();
+		await expectNoPageOverflow();
 	},
 });
 

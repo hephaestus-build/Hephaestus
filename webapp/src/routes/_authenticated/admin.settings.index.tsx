@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AdminSilentMode } from "./-AdminSilentMode";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
+import { AdminSilentMode } from "./-AdminSilentMode";
 
 import {
 	adminConfirmPublicAddressMutation,
@@ -337,80 +337,80 @@ function InstanceSettingsPage() {
 			<PageHeader title={PAGE_LABELS["instance-settings"]} />
 
 			<div className="max-w-3xl space-y-5 [&_[id]]:scroll-mt-20">
-<AdminSilentMode/>
-<div id="passkeys" tabIndex={-1}>
-							<Card>
-								<CardHeader>
-									<CardTitle>Your passkeys</CardTitle>
-									<CardAction>
-										<Button variant="outline" render={<Link to="/settings" hash="passkeys" />}>
-											Manage passkeys
-										</Button>
-									</CardAction>
-								</CardHeader>
-							</Card>
-</div>
-<div id="public-address" tabIndex={-1}>
-							<PublicAddressCard
-								state={publicAddress}
-								outcome={addressOutcome}
-								pending={confirmAddressMutation.isPending || holdChangesMutation.isPending}
-								onConfirm={(change) => {
-									setAddressOutcome(undefined);
-									if (change.action === "hold") {
-										holdChangesMutation.mutate({});
-									} else {
-										confirmAddressMutation.mutate({
-											headers: { "If-Match": change.etag },
-											body: { address: change.address },
-										});
-									}
-								}}
-							/>
-</div>
-<div id="operator" tabIndex={-1}>
-							<InstanceOperatorStatementCard
-								state={operatorStatement}
-								onSave={(change) => {
-									if (statement !== undefined) {
-										statementMutation.mutate({
-											headers: { "If-Match": statement.etag },
-											body: change,
-										});
-									}
-								}}
-							/>
-</div>
-<div id="public-activity" tabIndex={-1}>
-							<InstancePublicActivityCard
-								state={publicActivity}
-								onAllowedChange={(allowed) => {
-									if (policy !== undefined) {
-										policyMutation.mutate({
-											headers: { "If-Match": policy.etag },
-											body: { allowed },
-										});
-									}
-								}}
-							/>
-</div>
-<div id="public-usage" tabIndex={-1}>
-							<InstancePublicUsageCard
-								state={publicUsage}
-								onAllowedChange={(allowed) => usagePolicyMutation.mutate({ body: { allowed } })}
-							/>
-</div>
-<div id="email" tabIndex={-1}>
-							<InstanceEmailCard
-								state={emailState}
-								pending={testEmailMutation.isPending}
-								result={testEmailMutation.data}
-								onSendTest={(to) => testEmailMutation.mutate({ body: { to } })}
-							/>
-</div>
-</div>
+				<AdminSilentMode />
+				<div id="passkeys" tabIndex={-1}>
+					<Card>
+						<CardHeader>
+							<CardTitle>Your passkeys</CardTitle>
+							<CardAction>
+								<Button variant="outline" render={<Link to="/settings" hash="passkeys" />}>
+									Manage passkeys
+								</Button>
+							</CardAction>
+						</CardHeader>
+					</Card>
+				</div>
+				<div id="public-address" tabIndex={-1}>
+					<PublicAddressCard
+						state={publicAddress}
+						outcome={addressOutcome}
+						pending={confirmAddressMutation.isPending || holdChangesMutation.isPending}
+						onConfirm={(change) => {
+							setAddressOutcome(undefined);
+							if (change.action === "hold") {
+								holdChangesMutation.mutate({});
+							} else {
+								confirmAddressMutation.mutate({
+									headers: { "If-Match": change.etag },
+									body: { address: change.address },
+								});
+							}
+						}}
+					/>
+				</div>
+				<div id="operator" tabIndex={-1}>
+					<InstanceOperatorStatementCard
+						state={operatorStatement}
+						onSave={(change) => {
+							if (statement !== undefined) {
+								statementMutation.mutate({
+									headers: { "If-Match": statement.etag },
+									body: change,
+								});
+							}
+						}}
+					/>
+				</div>
+				<div id="public-activity" tabIndex={-1}>
+					<InstancePublicActivityCard
+						state={publicActivity}
+						onAllowedChange={(allowed) => {
+							if (policy !== undefined) {
+								policyMutation.mutate({
+									headers: { "If-Match": policy.etag },
+									body: { allowed },
+								});
+							}
+						}}
+					/>
+				</div>
+				<div id="public-usage" tabIndex={-1}>
+					<InstancePublicUsageCard
+						state={publicUsage}
+						onAllowedChange={(allowed) => usagePolicyMutation.mutate({ body: { allowed } })}
+					/>
+				</div>
+				<div id="email" tabIndex={-1}>
+					<InstanceEmailCard
+						state={emailState}
+						pending={testEmailMutation.isPending}
+						result={testEmailMutation.data}
+						onSendTest={(to) => testEmailMutation.mutate({ body: { to } })}
+					/>
+				</div>
+			</div>
 
-<ConfirmAccessDialog
+			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {
 					if (!open) {

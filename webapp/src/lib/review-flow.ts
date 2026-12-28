@@ -17,3 +17,16 @@ export function stageTime(value: number) {
 	}
 	return durationText(seconds);
 }
+
+export const reviewHoldReasons: Record<string, string> = {
+	MODEL_UNAVAILABLE: "Review model unavailable",
+	REVIEW_MODEL_UNBOUND: "No review model assigned",
+	BUDGET_EXHAUSTED: "Review budget exhausted",
+	PRACTICES_DISABLED: "Automatic reviews paused",
+	WORKSPACE_INACTIVE: "Workspace inactive",
+	SANDBOX_ROOM: "Waiting for a sandbox",
+	MODEL_POOL: "Waiting for a model",
+	SOURCE: "Waiting for the source",
+	SOURCE_PAUSED: "Source paused",
+	BUDGET: "Waiting for budget",
+};

@@ -547,19 +547,24 @@ const judged = ({ outcome }: CourseObservation) => outcome === "MET" || outcome 
  * on its own day, so the calendar and its links show the same readings for any whole-day window.
  */
 function courseFeedback(observations: readonly CourseObservation[]) {
-	const byPractice = Map.groupBy(
-		observations.filter(
-			(row) =>
-				judged(row) &&
-				(row.practice.itemKind === ITEM_KIND.pullRequest ||
-					row.practice.itemKind === ITEM_KIND.issue ||
-					row.practice.itemKind === ITEM_KIND.thread),
-		),
-		({ practice }) => practice,
-	);
+	const byPractice = new Map<CoursePractice, CourseObservation[]>();
+	for (const row of observations) {
+		if (
+			judged(row) &&
+			(row.practice.itemKind === ITEM_KIND.pullRequest ||
+				row.practice.itemKind === ITEM_KIND.issue ||
+				row.practice.itemKind === ITEM_KIND.thread)
+		) {
+			const group = byPractice.get(row.practice) ?? [];
+			group.push(row);
+			byPractice.set(row.practice, group);
+		}
+	}
 	return [...byPractice].flatMap(([practice, rows], practiceIndex) => {
 		const onPullRequest = practice.itemKind === ITEM_KIND.pullRequest;
-		const ordered = rows.toSorted((left, right) => left.recordedAt.localeCompare(right.recordedAt));
+		const ordered = [...rows].sort((left, right) =>
+			left.recordedAt.localeCompare(right.recordedAt),
+		);
 		const batches = Math.floor(ordered.length / SMALLEST_COUNT);
 		return Array.from({ length: batches }, (_, batch) => {
 			const first = batch * SMALLEST_COUNT;
@@ -599,7 +604,7 @@ function courseFeedback(observations: readonly CourseObservation[]) {
 const pullRequestReviews = reviewsOf(pullRequestWork, [
 	...recentReviewDays,
 	...previousReviewDays,
-]).toSorted(newestFirst);
+]).sort(newestFirst);
 const pullRequestObservations = observationsOf(pullRequestReviews, pullRequestPractices);
 
 /** The first number of the reviews of other work in Orbit Labs; pull requests stay below it. */
@@ -608,7 +613,7 @@ const otherReviews = reviewsOf(
 	otherWork,
 	[1, 1, 2, 3, 4, 5, 8, 8, 10, 13, 15, 18, 22, 27, 32, 35, 39, 43, 47, 55],
 	OTHER,
-).toSorted(newestFirst);
+).sort(newestFirst);
 const otherObservations = observationsOf(otherReviews, otherPractices, OTHER);
 
 const byRecordedAt = (left: { recordedAt: string }, right: { recordedAt: string }) =>
@@ -622,11 +627,9 @@ export const orbitCourse = {
 	groups: courseGroups,
 	practices: coursePractices,
 	work: [...pullRequestWork, ...otherWork],
-	reviews: [...pullRequestReviews, ...otherReviews].toSorted(newestFirst),
-	observations: [...pullRequestObservations, ...otherObservations].toSorted(byRecordedAt),
-	feedback: courseFeedback([...pullRequestObservations, ...otherObservations]).toSorted(
-		newestFirst,
-	),
+	reviews: [...pullRequestReviews, ...otherReviews].sort(newestFirst),
+	observations: [...pullRequestObservations, ...otherObservations].sort(byRecordedAt),
+	feedback: courseFeedback([...pullRequestObservations, ...otherObservations]).sort(newestFirst),
 	models: { review: "GPT-4o mini", chat: "GPT-4o mini", sharedCapUsd: 100 },
 };
 
@@ -645,7 +648,7 @@ function courseOfOneKind(
 		work,
 		[1, 2, 2, 4, 6, 7, 9, 13, 16, 21, 26, 33, 38, 45, 52],
 		first,
-	).toSorted(newestFirst);
+	).sort(newestFirst);
 	const observations = observationsOf(reviews, practices, first);
 	return {
 		...workspace,

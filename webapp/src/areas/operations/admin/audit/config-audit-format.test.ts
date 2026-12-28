@@ -179,16 +179,38 @@ describe("changeSummary", () => {
 		expect(changeSummary(entry({ action: "CREATED", newValue: "{}" }))).toBe("");
 		expect(changeSummary(entry({ action: "DELETED", oldValue: "{}" }))).toBe("");
 	});
-	it("spells out one or two field changes inline", () => {
+	it("labels nested fields and keeps the units of limits", () => {
 		expect(
 			changeSummary(
 				entry({
-					changedKeys: ["cooldownMinutes"],
-					oldValue: '{"cooldownMinutes":30}',
-					newValue: '{"cooldownMinutes":10}',
+					changedKeys: ["cooldownMinutes", "volumeCaps.perPullRequest"],
+					oldValue: '{"cooldownMinutes":30,"volumeCaps":{"perPullRequest":5}}',
+					newValue: '{"cooldownMinutes":10,"volumeCaps":{"perPullRequest":3}}',
 				}),
 			),
-		).toBe("cooldownMinutes: 30 → 10");
+		).toBe("Cooldown (minutes): 30 → 10 · Volume caps / Per pull request: 5 → 3");
+	});
+
+	it.each(["monthlyLlmBudgetUsd", "monthlyBudgetUsd"])("names the monthly limit for %s", (path) => {
+		const change = entry({
+			changedKeys: [path],
+			oldValue: JSON.stringify({ [path]: null, choice: "NO_LIMIT" }),
+			newValue: JSON.stringify({ [path]: 12.5, choice: "LIMIT" }),
+		});
+		expect(changeSummary(change)).toBe("Monthly limit: No limit → $12.50");
+		expect(changeSummary({ ...change, oldValue: "{}" })).toBe("Monthly limit: not set → $12.50");
+		expect(
+			changeSummary({
+				...change,
+				oldValue: JSON.stringify({ [path]: null, choice: "NO_LIMIT_NOT_CHOSEN_BY_PERSON" }),
+			}),
+		).toBe("Monthly limit: No limit (not chosen by a person) → $12.50");
+		expect(
+			changeSummary({
+				...change,
+				oldValue: JSON.stringify({ [path]: 0, choice: "LIMIT" }),
+			}),
+		).toBe("Monthly limit: $0 → $12.50");
 	});
 	it("collapses many field changes to a count, leaving the field names to the detail sheet", () => {
 		expect(

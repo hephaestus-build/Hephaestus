@@ -86,6 +86,8 @@ function instanceUsageTable(
 	return (
 		<AdminInstanceLlmUsageTable
 			usage={{ status: "ready", rows }}
+			month="2026-07"
+			asOf={Date.UTC(2026, 6, 10, 12)}
 			isCurrentMonth
 			view={DEFAULT_VIEW}
 			onViewChange={vi.fn()}
@@ -151,6 +153,100 @@ function rowControlNames() {
 }
 
 describe("AdminInstanceLlmUsageTable", () => {
+	it("shows the earliest shared budget at risk even when the largest bill is elsewhere", async () => {
+		const early = {
+			...workspace,
+			displayName: "Seminar",
+			workspaceSlug: "seminar",
+			instanceTotalCostUsd: 8,
+			instanceMonthlyBudgetUsd: 10,
+		};
+		const later = {
+			...workspace,
+			instanceTotalCostUsd: 15,
+			ownProviderMonthlyBudgetUsd: 2,
+			ownProviderBudgetChoice: "LIMIT",
+		} satisfies AdminWorkspaceLlmUsage;
+		const links = new Map([
+			[
+				"seminar",
+				linkOptions({
+					to: "/admin/workspaces/$workspaceId",
+					params: { workspaceId: "7" },
+					search: { month: "2026-07" },
+					hash: "usage-details",
+				}),
+			],
+		]);
+		await renderWithRouter(
+			instanceUsageTable([later, early], { workspaceLink: (slug) => links.get(slug) }),
+			"/",
+		);
+		expect(screen.getByRole("link", { name: "Seminar usage details" }).getAttribute("href")).toBe(
+			"/admin/workspaces/7?month=2026-07#usage-details",
+		);
+		screen.getByText(/could reach \$10 around 13 July/u);
+		within(capCellOf("Shared-model budget used by Seminar")).getByText(
+			"$24.80 at this pace by month end",
+		);
+		within(capCellOf("Shared-model budget used by Example Workspace")).getByText(
+			"$46.50 at this pace by month end",
+		);
+		expect(screen.queryByText("Paused")).toBeNull();
+	});
+
+	it("estimates cost without announcing a crossing while the budget covers the pace", () => {
+		renderTable([{ ...workspace, instanceTotalCostUsd: 4 }]);
+		screen.getByText("$12.40 at this pace by month end");
+		expect(screen.queryByText("Next shared-model budget at risk")).toBeNull();
+	});
+
+	it.each([
+		{ reason: "a past month", props: { isCurrentMonth: false } },
+		{ reason: "the first two days", props: { asOf: Date.UTC(2026, 6, 2, 23, 59) } },
+		{ reason: "a different report month", props: { month: "2026-06" } },
+	])("omits a pace for $reason", ({ props }) => {
+		renderTable([{ ...workspace, instanceTotalCostUsd: 22 }], props);
+		expect(screen.queryByText(/at this pace by month end/u)).toBeNull();
+		expect(screen.queryByText("Next shared-model budget at risk")).toBeNull();
+	});
+
+	it("omits estimates on paused, unverified, partially measured and single-use budgets", () => {
+		const uncertain = { ...workspace, instanceTotalCostUsd: 22 };
+		renderTable([
+			{ ...uncertain, workspaceSlug: "paused", instancePaused: true },
+			{ ...uncertain, workspaceSlug: "unknown", instanceBudgetVerdict: "UNVERIFIABLE" },
+			{
+				...uncertain,
+				workspaceSlug: "partial",
+				instanceUnmeasured: { calls: 1, upperBoundUsd: 2 },
+			},
+			{ ...uncertain, workspaceSlug: "one", events: 1 },
+		]);
+		expect(screen.queryByText(/at this pace by month end/u)).toBeNull();
+		expect(screen.queryByText("Next shared-model budget at risk")).toBeNull();
+		screen.getByText("Paused");
+		screen.getByText("Unavailable cost");
+	});
+
+	it("compares confirmed shared spend across all workspaces while a search is active", () => {
+		renderTable(
+			[
+				{ ...workspace, instanceTotalCostUsd: 3, ownProviderTotalCostUsd: 100 },
+				{
+					...workspace,
+					displayName: "Studio",
+					workspaceSlug: "studio",
+					instanceTotalCostUsd: 1,
+					instanceUnmeasured: { calls: 2, upperBoundUsd: 5 },
+				},
+			],
+			{ view: { ...DEFAULT_VIEW, q: "Studio" } },
+		);
+		expect(workspaceNames()).toStrictEqual(["Studio"]);
+		screen.getByText("25% of confirmed spend");
+	});
+
 	it("links the workspace name to that workspace’s usage details", async () => {
 		const href = "/admin/workspaces/42?month=2026-07#usage-details";
 		const workspaceLink = vi.fn(() =>
@@ -301,7 +397,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 	});
 
 	describe("workspace usage details", () => {
-		it("shows daily and cumulative spend and labels each use", () => {
+		it("shows daily spend by payer and labels each use", () => {
 			renderWorkspaceUsage(detailReport);
 
 			const byJobType = screen.getByRole("table", { name: "AI spend by use" });
@@ -313,7 +409,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 				within(julyFifthRow)
 					.getAllByRole("cell")
 					.map((cell) => cell.textContent),
-			).toStrictEqual(["5 Jul", "$4.25", "$1.75", "$4.25", "$1.75", "1"]);
+			).toStrictEqual(["5 Jul", "$4.25", "$1.75", "1"]);
 		});
 
 		it("names practice reviews beside conversation turns", () => {

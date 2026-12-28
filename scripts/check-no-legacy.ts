@@ -117,8 +117,8 @@ const publishedAdminRoutes: Readonly<Record<string, string>> = {
 	"admin.person-data.tsx": "/admin/people/requests",
 	"admin.provider-resource-cleanup.tsx": "/admin/workspaces/access",
 	"admin.models.index.tsx": "/admin/settings/models",
-"admin.models.usage.tsx": "/admin/settings/usage",
-"admin.usage.tsx": "/admin/settings/usage",
+	"admin.models.usage.tsx": "/admin/settings/usage",
+	"admin.usage.tsx": "/admin/settings/usage",
 	"admin.users.tsx": "/admin/people",
 };
 

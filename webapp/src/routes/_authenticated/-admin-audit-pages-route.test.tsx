@@ -8,7 +8,7 @@ import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/admin/audit"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/admin/settings/audit"), ROUTE_RENDER_WAIT.timeout);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -73,7 +73,7 @@ it("keeps instance settings changes when the next page fails, and asks for that 
 		{ status: 503 },
 		page(1, "Second page operator"),
 	]);
-	renderRouteAtWithRouter("/admin/audit?tab=settings");
+	renderRouteAtWithRouter("/admin/settings/audit?tab=settings");
 
 	await screen.findByText("First page operator", undefined, ROUTE_RENDER_WAIT);
 	await user.click(screen.getByRole("button", { name: "Show more changes" }));
@@ -88,6 +88,6 @@ it("keeps instance settings changes when the next page fails, and asks for that 
 	expect(screen.queryByText("We could not load more changes")).toBeNull();
 	expect(screen.queryByRole("button", { name: "Show more changes" })).toBeNull();
 	expect(asked).toStrictEqual([null, "after-first", "after-first"]);
-	// The Access tab is not open, so its log is never read.
+	// Access is not selected, so its log is never read.
 	expect(accessReads).toBe(0);
 });

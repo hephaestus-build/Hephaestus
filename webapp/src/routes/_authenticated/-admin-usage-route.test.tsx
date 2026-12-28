@@ -4,7 +4,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
 import { adminUsageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { currentMonthUtc, formatMonthLabel } from "@/areas/ai-models/admin/usage/usage-utils";
+import {
+	addMonths,
+	currentMonthUtc,
+	formatMonthLabel,
+} from "@/areas/ai-models/admin/usage/usage-utils";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import {
@@ -48,6 +52,7 @@ const requestedMonths: string[] = [];
 function mockUsageRoutes(options: {
 	budgetUsd?: number;
 	onPutBudget?: (budgetUsd: number | undefined) => Promise<Response> | Response;
+	previousMonth?: { month: string; pending: Promise<void> };
 }) {
 	let budget = options.budgetUsd;
 	requestedMonths.length = 0;
@@ -58,8 +63,15 @@ function mockUsageRoutes(options: {
 			return HttpResponse.json({ monthlyBudgetUsd: next ?? null });
 		});
 	server.use(
-		http.get("*/admin/llm/usage", ({ request }) => {
-			requestedMonths.push(new URL(request.url).searchParams.get("month") ?? "");
+		http.get("*/admin/llm/usage", async ({ request }) => {
+			const month = new URL(request.url).searchParams.get("month") ?? "";
+			requestedMonths.push(month);
+			if (month === options.previousMonth?.month) {
+				await options.previousMonth.pending;
+				return HttpResponse.json(
+					adminUsageReport(month, [{ ...row(budget), instanceTotalCostUsd: 12 }]),
+				);
+			}
 			return HttpResponse.json(adminUsageReport(MONTH, [row(budget)]));
 		}),
 		http.put<PathParams, { monthlyBudgetUsd?: number }>(
@@ -109,6 +121,33 @@ describe("instance AI usage route", () => {
 		const link = await screen.findByRole<HTMLAnchorElement>("link", { name: "Acme" });
 		expect(link.getAttribute("href")).toMatch(/^\/admin\/workspaces\/1\?.*#usage-details$/u);
 		expect(new URL(link.href).searchParams.get("month")).toBe(MONTH);
+	});
+
+	it("keeps the search and workspace link on the selected month without showing the previous bill", async () => {
+		const previous = addMonths(MONTH, -1);
+		const pending = deferred();
+		mockUsageRoutes({
+			budgetUsd: 50,
+			previousMonth: { month: previous, pending: pending.promise },
+		});
+		server.use(
+			http.get("*/admin/workspaces", () => HttpResponse.json([{ id: 1, workspaceSlug: "acme" }])),
+		);
+		await renderUsageRoute("/admin/settings/usage?q=Acme");
+		fireEvent.click(screen.getByRole("link", { name: "Previous month" }));
+		try {
+			await screen.findByText(formatMonthLabel(previous));
+			expect(screen.queryByText("$43.00")).toBeNull();
+			expect(screen.queryByText("Next shared-model budget at risk")).toBeNull();
+		} finally {
+			pending.resolve();
+		}
+		await screen.findByText("$12.00");
+		const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Acme" });
+		const destination = new URL(link.href);
+		expect(destination.searchParams.get("month")).toBe(previous);
+		expect(destination.searchParams.get("returnTo")).toContain("q=Acme");
+		expect(screen.queryByRole("button", { name: /Change budget for Acme/u })).toBeNull();
 	});
 
 	// A null amount alone no longer means no limit: the server refuses it with 422.
@@ -277,7 +316,9 @@ describe("instance AI usage route, the workspaces table", () => {
 
 	it("reads values it cannot use as the defaults, and a page past the end as the last page", async () => {
 		mockManyWorkspaces();
-		const { router } = renderRouteAtWithRouter("/admin/settings/usage?page=99&sort=bogus&desc=maybe");
+		const { router } = renderRouteAtWithRouter(
+			"/admin/settings/usage?page=99&sort=bogus&desc=maybe",
+		);
 
 		await screen.findByText("Team 05", undefined, ROUTE_RENDER_WAIT);
 		const rows = await workspaceRows();
