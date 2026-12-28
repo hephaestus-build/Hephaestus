@@ -176,12 +176,11 @@ it("keeps feedback figures out while the types of practices are still being chec
 	}
 });
 
-it("reads the same period for turns and spend and opens test statistics without loading saved work", async () => {
+it("reads the same period for turns and spend and shows test counts without loading saved work", async () => {
 	const comparisonId = "671e5035-3280-42fd-8775-9fa346d39be9";
 	const startedAt = new Date();
 	const reads = new Map<string, string | null>();
 	const turns = new Set<string | null>();
-	const baseline = reviewRangeStart(startedAt.getTime(), "30d").toISOString();
 	const tests = vi.fn(() => HttpResponse.json({}));
 	server.use(
 		http.get("*/workspaces/acme/overview/mentoring", ({ request }) => {
@@ -228,14 +227,11 @@ it("reads the same period for turns and spend and opens test statistics without 
 	renderRouteAtWithRouter("/w/acme/overview?range=7d");
 	await screen.findByText("Lee Park", undefined, ROUTE_RENDER_WAIT);
 	await screen.findByText("No usage recorded.", undefined, ROUTE_RENDER_WAIT);
-	await waitFor(() => {
-		expect(turns).toContain(baseline);
-	});
 	expect(reads.get("usage-false")).toBe(reviewRangeStart(startedAt.getTime(), "7d").toISOString());
 	expect(turns).toContain(reads.get("usage-false"));
 	expect(turns).toContain(reads.get("usage-true"));
 	expect(reads.get("usage-true")).not.toBe(reads.get("usage-false"));
-	await screen.findByText("Test 1 · running", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("0 of 1 tests completed", undefined, ROUTE_RENDER_WAIT);
 	expect(tests).not.toHaveBeenCalled();
 });
 

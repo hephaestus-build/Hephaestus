@@ -7,11 +7,11 @@ import {
 	idleReviewQueue,
 	reviewQueueHead,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { activityPeriod } from "./overview-activity-fixtures";
+import { loads } from "./review-flow-fixtures";
 import { WorkspaceNow } from "./WorkspaceNow";
 
 const { asOf } = busyReviewQueue;
-const busyDays = activityPeriod("busy", "30d").activity.days;
+
 const meta = preview.meta({
 	component: WorkspaceNow,
 	decorators: [withStandardPage],
@@ -37,63 +37,7 @@ export const Idle = meta.story({});
 /** A live review, mentoring support and a test of a saved case. */
 export const InProgress = meta.story({
 	args: {
-		baseline: busyDays,
-		queue: {
-			status: "ready",
-			queue: {
-				...busyReviewQueue,
-				waiting: 1,
-				heldForBudget: 0,
-				profile: { arrived: 2, finished: 1, groups: [], next: [] },
-				head: [
-					{
-						...reviewQueueHead.runningLong,
-						people: [
-							{
-								accountId: "7",
-								displayName: "Ada Lovelace",
-								providerLogin: "ada",
-								avatarUrl: null,
-							},
-						],
-						progress: {
-							practicesEnded: 2,
-							practicesTotal: 5,
-							continuing: false,
-							stage: "CHECKING",
-						},
-						attempt: 2,
-						models: "GPT-4o",
-						tokens: 8814,
-					},
-					{
-						...reviewQueueHead.runningShort,
-						operation: "MENTORING",
-						people: [
-							{
-								accountId: "11",
-								displayName: "Alan Turing",
-								providerLogin: "alan",
-								avatarUrl: null,
-							},
-						],
-						models: "GPT-4o mini",
-						tokens: 1221,
-					},
-					{
-						...reviewQueueHead.waitingLong,
-						people: [
-							{
-								accountId: "14",
-								displayName: "Katherine Johnson",
-								providerLogin: "katherine",
-								avatarUrl: null,
-							},
-						],
-					},
-				],
-			},
-		},
+		queue: { status: "ready", queue: loads.mixed },
 		mentoring: {
 			status: "ready",
 			activity: {
@@ -150,122 +94,46 @@ export const InProgress = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Ada Lovelace", { exact: false })).toBeVisible();
-		await expect(canvas.getByRole("meter", { name: "Practices finished" })).toHaveAttribute(
-			"aria-valuenow",
-			"2",
-		);
-		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
-		await expect(canvas.getByText("1 min 21 s")).toBeVisible();
-		await expect(canvas.getByText("Test 2 · running")).toBeVisible();
-		await expect(canvas.getByText("Test 1 · completed")).toBeVisible();
+		await expect(canvas.getByText("1 of 2 tests completed")).toBeVisible();
+		await expect(canvas.queryByText(/GPT-4o/u)).toBeNull();
 	},
 });
-/** The state totals come from the full queue even when the head has no room for held work. */
-export const BusyQueue = meta.story({
-	args: {
-		baseline: busyDays,
-		queue: {
-			status: "ready",
-			queue: {
-				...busyReviewQueue,
-				waiting: 40,
-				oldestWaitingSince: new Date(asOf.getTime() - 740_000),
-				profile: {
-					arrived: 26,
-					finished: 12,
-					groups: [
-						{
-							operation: "REVIEW",
-							state: "WAITING",
-							amount: 32,
-							underMinute: 6,
-							oneToFive: 20,
-							fiveOrMore: 6,
-						},
-						{
-							operation: "MENTORING",
-							state: "WAITING",
-							amount: 8,
-							underMinute: 3,
-							oneToFive: 4,
-							fiveOrMore: 1,
-						},
-						{
-							operation: "REVIEW",
-							state: "RUNNING",
-							amount: 2,
-							underMinute: 0,
-							oneToFive: 1,
-							fiveOrMore: 1,
-						},
-						{
-							operation: "REVIEW",
-							state: "HELD",
-							amount: 1,
-							underMinute: 0,
-							oneToFive: 1,
-							fiveOrMore: 0,
-						},
-					],
-					next: [
-						reviewQueueHead.waitingShort,
-						reviewQueueHead.waitingLong,
-						{ ...reviewQueueHead.waitingNew, operation: "MENTORING" },
-					],
-				},
-				head: [
-					{
-						...reviewQueueHead.runningLong,
-						since: new Date(asOf.getTime() - 506_000),
-						models: "GPT-4o",
-						tokens: 18_453,
-						progress: {
-							practicesEnded: 4,
-							practicesTotal: 5,
-							continuing: false,
-							stage: "CHECKING",
-						},
-					},
-					{
-						...reviewQueueHead.runningShort,
-						models: "GPT-4o mini",
-						tokens: 2107,
-						progress: {
-							practicesEnded: 1,
-							practicesTotal: 3,
-							continuing: false,
-							stage: "CHECKING",
-						},
-					},
-					reviewQueueHead.waitingLong,
-				],
-			},
-		},
-	},
+/** All four runs fit, with the next eligible review below them. */
+export const KeepingUp = meta.story({
+	args: { queue: { status: "ready", queue: loads.healthy } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "40 waiting" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "View all 40 reviews waiting" })).toHaveAttribute(
+		await expect(canvas.getByRole("list", { name: "running operations" }).children).toHaveLength(4);
+		await expect(canvas.getByText("Next up")).toBeVisible();
+	},
+});
+/** A short wave with more reviews finishing than arriving. */
+export const BusyQueue = meta.story({ args: { queue: { status: "ready", queue: loads.wave } } });
+export const Stalled = meta.story({
+	args: { queue: { status: "ready", queue: loads.stalled } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Open waiting reviews" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("queueState=WAITING"),
 		);
-		await expect(canvas.getByText("26 requested · 12 finished")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "1 review on hold" })).toHaveAttribute(
-			"href",
-			expect.stringContaining("queueState=HELD"),
-		);
-		await expect(canvas.getByText("Waiting for budget")).toBeVisible();
-		await expect(canvas.getAllByText("Long run.")).toHaveLength(1);
-		await expect(canvas.getByText("32")).toBeVisible();
-		await expect(canvas.getByText("5 min or more")).toBeVisible();
-		const queue = canvas.getByRole("list", { name: "waiting operations" });
-		const links = queue.querySelectorAll("a");
-		await expect(links).toHaveLength(3);
-		await expect(links[0]).toHaveAttribute("title", reviewQueueHead.waitingShort.item.title);
-		await expect(links[1]).toHaveAttribute("title", reviewQueueHead.waitingLong.item.title);
-		await expect(canvas.getByRole("link", { name: "Check budget" })).toBeVisible();
 	},
+});
+export const ManyRunning = meta.story({
+	args: { queue: { status: "ready", queue: loads.parallel } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("60 running")).toBeVisible();
+		await expect(canvas.queryByRole("list", { name: "running operations" })).toBeNull();
+	},
+});
+export const RepeatedTimeouts = meta.story({
+	args: { queue: { status: "ready", queue: loads.pileup } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Try 4")).toBeVisible();
+	},
+});
+export const NoModel = meta.story({ args: { queue: { status: "ready", queue: loads.noModel } } });
+export const DeliberateRecovery = meta.story({
+	args: { queue: { status: "ready", queue: loads.draining } },
 });
 export const Delayed = meta.story({
 	args: {
@@ -274,7 +142,7 @@ export const Delayed = meta.story({
 			queue: {
 				...idleReviewQueue,
 				finishedLastHour: 0,
-				profile: { arrived: 0, finished: 0, groups: [], next: [] },
+				profile: { ...loads.delayed.profile, next: [] },
 				oldestWaitingSince: new Date(asOf.getTime() - 4_200_000),
 				waiting: 1,
 				head: [
@@ -293,7 +161,11 @@ export const Held = meta.story({
 		queue: {
 			status: "ready",
 			queue: {
-				...idleReviewQueue,
+				...loads.idle,
+				profile: {
+					...loads.idle.profile,
+					flow: { ...loads.idle.profile.flow, verdict: "BLOCKED" },
+				},
 				heldForBudget: 1,
 				head: [{ ...reviewQueueHead.waitingLong, heldForBudget: true, delayReason: "BUDGET" }],
 			},
@@ -312,6 +184,6 @@ export const Unavailable = meta.story({
 		mentoring: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing waits or runs.")).toBeNull();
+		await expect(canvas.queryByText("No work running or waiting.")).toBeNull();
 	},
 });

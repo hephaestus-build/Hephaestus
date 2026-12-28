@@ -22,8 +22,10 @@ const meta = preview.meta({
 		openReview: (id) => <DetailStackLink entry={reviewLevel(id)} single />,
 	},
 });
-/** The requester and the subject are separate. Only a repeat attempt gets a number. */
-export const Review = meta.story({ args: { averageSeconds: 172 } });
+/** The middle tick marks the median. The end of the track marks the 90th percentile. */
+export const Review = meta.story({
+	args: { stage: { name: "REVIEW", amount: 1, median: 120, p90: 480 } },
+});
 export const Delayed = meta.story({
 	args: { item: { ...reviewQueueHead.waitingLong, delayReason: "MODEL_POOL" } },
 });

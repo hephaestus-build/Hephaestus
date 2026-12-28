@@ -1,23 +1,10 @@
-import {
-	ClockAlertIcon,
-	FlaskConicalIcon,
-	MessagesSquareIcon,
-	ClipboardCheckIcon,
-} from "lucide-react";
-import type { ReactNode, ReactElement } from "react";
-import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
-import {
-	queueItemState,
-	type QueueItemState,
-} from "@/areas/reviews/admin/practice-reviews/review-queue";
-import { ReviewPerson } from "@/areas/reviews/admin/practice-reviews/ReviewPerson";
+import { ClockAlertIcon } from "lucide-react";
+import type { ReactElement } from "react";
+import type { ReviewQueue, ReviewQueueItem, ReviewFlowStage } from "@/api/types.gen";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
-import { reviewProgressWords } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
-import { Meter } from "@/components/ui/meter";
-import { durationText } from "@/lib/dates";
 import { itemName } from "@/lib/item-kinds";
-import { formatCostUsd } from "@/lib/money";
+import { elapsedTime, labels, stageTime } from "./review-flow";
 
 export function delayLabel(hold?: string | null) {
 	switch (hold ?? "") {
@@ -44,172 +31,89 @@ export function delayLabel(hold?: string | null) {
 		}
 	}
 }
+/** The time shown is the age of this step. The track ends where nine in ten first attempts have finished. */
 export function WorkspaceRunRow({
 	queue,
 	item,
 	openReview,
-	averageSeconds,
+	stage,
+	since: stepSince,
 }: {
 	queue: ReviewQueue;
 	item: ReviewQueueItem;
-	averageSeconds?: number;
 	openReview: (id: string) => ReactElement;
+	stage?: ReviewFlowStage;
+	since?: Date;
 }) {
-	const state = queueItemState(item);
-	const progress = reviewProgressWords(item.progress);
+	const since = stepSince ?? item.since;
 	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
 	const name = itemName(item.item);
 	const title = item.item.title ?? item.item.label;
-
-	const reason = delayLabel(item.delayReason);
-	const operation =
-		item.operation === null
-			? "Work"
-			: { CALIBRATION: "Calibration", MENTORING: "Mentor after review", REVIEW: "Review" }[
-					item.operation
-				];
+	const seconds = Math.max(0, (queue.asOf.getTime() - since.getTime()) / 1000);
+	const high = stage?.p90;
+	const over = high != null && seconds > high;
+	const fallback = { REVIEW: "Reviewing", MENTORING: "Preparing feedback", CALIBRATION: "Testing" };
+	const step = stage
+		? labels[stage.name]
+		: (delayLabel(item.delayReason) ?? fallback[item.operation ?? "REVIEW"]);
 	return (
-		<RunRow
-			kind={operation}
-			averageSeconds={averageSeconds}
-			state={state}
-			since={item.since}
-			asOf={queue.asOf}
-			reason={reason}
-			progress={
-				progress !== undefined &&
-				item.progress && (
-					<div className="flex items-center gap-2 text-xs text-muted-foreground">
-						<Meter
-							className="w-16"
-							aria-label="Practices finished"
-							value={item.progress.practicesEnded}
-							max={item.progress.practicesTotal}
-						/>
-						{progress}
-					</div>
-				)
-			}
-			subject={item.people?.map((person) => (
-				<ReviewPerson key={person.accountId} person={person} prefix="For" />
-			))}
-			details={<RunFacts run={item} />}
-		>
+		<li className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 text-sm @2xl:grid-cols-[minmax(0,1fr)_10rem_8rem_6rem]">
 			<InlineLink
+				className="max-w-full min-w-0 justify-start"
 				tone="action"
-				className="max-w-full items-start text-start"
 				title={title}
 				render={openReview(item.reviewId)}
 			>
-				<Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-				<span className="line-clamp-2 min-w-0 wrap-anywhere whitespace-normal">
-					<span>{name}</span>
-					{name !== title && (
-						<>
-							<span className="hidden @xl:inline"> · </span>
-							<span className="block @xl:inline">{title}</span>
-						</>
-					)}
+				<Icon aria-hidden className="size-4 shrink-0" />
+				<span className="truncate">
+					{name}
+					{name !== title && <> · {title}</>}
 				</span>
 			</InlineLink>
-		</RunRow>
-	);
-}
-
-export function RunFacts({
-	run,
-}: {
-	run: {
-		attempt?: number | null;
-		models?: string | null;
-		tokens?: number | null;
-		cost?: number | null;
-	};
-}) {
-	return (
-		<div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums empty:hidden">
-			{run.attempt != null && run.attempt > 1 && <span>Attempt {run.attempt}</span>}
-			{run.models != null && <span className="wrap-anywhere">{run.models}</span>}
-			{run.tokens != null && <span>{run.tokens.toLocaleString()} tokens</span>}
-			{run.cost != null && <span>{formatCostUsd(run.cost)} so far</span>}
-		</div>
-	);
-}
-
-function elapsedTime(since: Date, asOf: Date) {
-	const seconds = Math.max(0, Math.floor((asOf.getTime() - since.getTime()) / 1000));
-	if (seconds >= 60 && seconds < 600 && seconds % 60 !== 0) {
-		return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
-	}
-	return durationText(seconds);
-}
-export function RunRow({
-	kind,
-	subject,
-	children,
-	state,
-	reason,
-	progress,
-	since,
-	asOf,
-	details,
-	averageSeconds,
-}: {
-	kind: string;
-	subject?: ReactNode;
-	children: ReactNode;
-	state: QueueItemState;
-	reason?: string | null;
-	progress?: ReactNode;
-	since: Date;
-	asOf: Date;
-	details: ReactNode;
-	averageSeconds?: number;
-}) {
-	const average = state === "running" ? averageSeconds : undefined;
-	const seconds = (asOf.getTime() - since.getTime()) / 1000;
-	const long = average !== undefined && seconds >= Math.max(average * 2, average + 60);
-	const WorkIcon = kind.startsWith("Mentor") ? MessagesSquareIcon : ClipboardCheckIcon;
-	const Icon = kind === "Calibration" ? FlaskConicalIcon : WorkIcon;
-	const started = since.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
-	return (
-		<li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_minmax(0,0.64fr)_7rem] @3xl:items-center">
-			<div className="min-w-0 space-y-1">
-				<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-					<span className="inline-flex items-center gap-1.5 font-medium">
-						<Icon aria-hidden className="size-3.5" />
-						{kind}
-					</span>
-					{subject}
-				</div>
-				<div className="min-w-0 wrap-anywhere">{children}</div>
-			</div>
-			<div className="col-span-full min-w-0 space-y-1 wrap-anywhere empty:hidden @3xl:col-span-1">
-				{state === "waiting" && reason != null && <p className="text-xs font-medium">{reason}</p>}
-				{progress}
-				{details}
-			</div>
-			<div className="col-start-2 row-start-1 text-right text-sm whitespace-nowrap tabular-nums @3xl:col-start-3">
-				<time
-					dateTime={since.toISOString()}
-					title={started}
-					className={long ? "inline-flex items-center gap-1 font-medium text-warning" : undefined}
-				>
-					{long && (
-						<>
-							<ClockAlertIcon aria-hidden className="size-3.5" />
-							<span className="sr-only">Long run. </span>
-						</>
-					)}
-					<span className="sr-only">{state} for </span>
-					{elapsedTime(since, asOf)}
-				</time>
-				{average !== undefined && (
-					<span className="block text-xs text-muted-foreground">
-						30-day avg. {durationText(average)}
-					</span>
+			<div className="row-start-2 flex items-center gap-2 text-xs text-muted-foreground @2xl:row-start-auto">
+				{step}
+				{(item.attempt ?? 0) >= 3 && (
+					<span className="font-medium text-warning">Try {item.attempt}</span>
 				)}
 			</div>
+			<div className="col-start-2 row-start-2 w-24 @2xl:col-start-auto @2xl:row-start-auto @2xl:w-full">
+				{high != null && high > 0 && stage?.median != null && (
+					<div
+						className="relative h-1.5 rounded-full bg-muted"
+						title={`Median ${stageTime(stage.median)} · 90% within ${stageTime(high)}`}
+					>
+						<div
+							className={
+								over
+									? "h-full w-(--share) rounded-full bg-warning"
+									: "h-full w-(--share) rounded-full bg-muted-foreground"
+							}
+							style={{ "--share": `${Math.min(100, (seconds * 100) / high)}%` }}
+						/>
+						<span
+							className="absolute -top-0.5 left-(--tick) h-2.5 w-px bg-foreground"
+							style={{ "--tick": `${(100 * stage.median) / high}%` }}
+						/>
+						<span className="sr-only">
+							Median {stageTime(stage.median)}, 90% within {stageTime(high)}
+						</span>
+					</div>
+				)}
+			</div>
+			<time
+				dateTime={since.toISOString()}
+				className={`inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums ${
+					over ? "font-medium text-warning" : ""
+				}`}
+			>
+				{over && (
+					<>
+						<ClockAlertIcon aria-hidden className="size-3.5" />
+						<span className="sr-only">Above the usual range</span>
+					</>
+				)}
+				{elapsedTime(since, queue.asOf)}
+			</time>
 		</li>
 	);
 }

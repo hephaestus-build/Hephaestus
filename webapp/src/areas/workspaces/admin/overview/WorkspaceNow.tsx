@@ -1,381 +1,244 @@
 import { Link } from "@tanstack/react-router";
-import { CircleCheckIcon, ClockIcon, PauseIcon, TriangleAlertIcon } from "lucide-react";
+import { MessagesSquareIcon, FlaskConicalIcon } from "lucide-react";
 import type {
 	ActiveComparison,
 	MentoringActivity,
 	ReviewQueue,
-	WorkspaceRunDay,
+	ReviewFlowRun,
 } from "@/api/types.gen";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import {
-	oldestWaitSeconds,
-	waitsLong,
-	queueItemState,
-	type QueueItemState,
-} from "@/areas/reviews/admin/practice-reviews/review-queue";
 import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
 import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
+import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
-import { durationText } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
-import { delayLabel, RunFacts, RunRow, WorkspaceRunRow } from "./WorkspaceRunRow";
+import { elapsedTime } from "./review-flow";
+import { ReviewFlow } from "./ReviewFlow";
+import { delayLabel, WorkspaceRunRow } from "./WorkspaceRunRow";
 
 export type MentoringState = PanelState<{ activity: MentoringActivity }>;
 interface WorkspaceNowProps {
 	workspaceSlug: string;
 	queue: ReviewQueueState;
-	/** Daily run totals for the last 30 days, independent of the Activity period. */
-	baseline?: WorkspaceRunDay[];
 	mentoring: MentoringState;
 	comparisons: PanelState<{ comparisons: ActiveComparison[] }>;
 }
 
-function averageRun(days: WorkspaceRunDay[] | undefined, operation: string | null) {
-	if (!days || operation === null) {
-		return;
-	}
-	let count = 0;
-	let elapsed = 0;
-	for (const day of days) {
-		if (day.operation === operation && day.outcome === "COMPLETED" && day.elapsed !== undefined) {
-			count += day.amount;
-			elapsed += day.elapsed;
-		}
-	}
-	return count >= 5 && elapsed > 0 ? elapsed / count : undefined;
+function Running({ queue, workspaceSlug }: { queue: ReviewQueue; workspaceSlug: string }) {
+	const { profile } = queue;
+	const stages = profile?.flow.stages ?? [];
+	const runs: ReviewFlowRun[] =
+		profile?.flow.active ??
+		queue.head
+			.filter((item) => item.status === "RUNNING")
+			.map((item) => ({
+				item,
+				stage: item.operation === "MENTORING" ? "FEEDBACK" : "REVIEW",
+				since: item.since,
+			}));
+	const unusual = runs.filter((run) => {
+		const high = stages.find((s) => s.name === run.stage)?.p90;
+		return (
+			(run.item.attempt ?? 0) >= 3 ||
+			(high != null && queue.asOf.getTime() - run.since.getTime() > high * 1000)
+		);
+	});
+	const many = queue.running > 5;
+	const rows = many ? unusual : runs;
+	const delayed = queue.head.find(
+		(item) => item.delayReason != null && !item.heldForBudget && item.status === "QUEUED",
+	);
+	const next = profile?.next ?? [];
+	const showWaiting = queue.waiting > 0 && profile?.flow.verdict !== "STALLED";
+	const compact = rows.length === 0 && queue.running > 0;
+	const queueLink = (state: "HELD" | "WAITING" | "RUNNING", label: string) => (
+		<InlineLink
+			size="sm"
+			tone="action"
+			render={
+				<ReviewListLink
+					workspaceSlug={workspaceSlug}
+					destination={{ list: "reviews", search: { queueState: state } }}
+				/>
+			}
+		>
+			{label}
+		</InlineLink>
+	);
+	return (
+		<>
+			{rows.length > 0 && (
+				<div className="space-y-1">
+					<div className="flex items-center justify-between gap-2 text-xs">
+						<h4 className="font-medium">{queue.running.toLocaleString()} running</h4>
+						{queue.running > rows.length ? queueLink("RUNNING", "Open running reviews") : null}
+					</div>
+					<ul className="@container divide-y" aria-label="running operations">
+						{rows.map((run) => (
+							<WorkspaceRunRow
+								key={run.item.jobId}
+								queue={queue}
+								item={run.item}
+								since={run.since}
+								stage={stages.find((s) => s.name === run.stage)}
+								openReview={(id) => <DetailStackLink entry={reviewLevel(id)} single />}
+							/>
+						))}
+					</ul>
+				</div>
+			)}
+			{(compact || showWaiting || delayed !== undefined || next.length > 0) && (
+				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+					{compact && (
+						<>
+							<h4 className="font-medium">{queue.running.toLocaleString()} running</h4>
+							{queueLink("RUNNING", "Open running reviews")}
+						</>
+					)}
+					{!profile && showWaiting && <span>{queue.waiting.toLocaleString()} waiting</span>}
+					{delayed && <span className="text-warning">{delayLabel(delayed.delayReason)}</span>}
+					{next.length > 0 && (
+						<div className="flex flex-wrap items-baseline gap-2">
+							<span className="text-muted-foreground">Next up</span>
+							{next.map(({ jobId, item, reviewId }) => {
+								const Icon = reviewedWorkIcon(item.kind, item.provider ?? undefined);
+								return (
+									<InlineLink
+										key={jobId}
+										tone="action"
+										size="sm"
+										title={item.title ?? item.label}
+										render={<DetailStackLink entry={reviewLevel(reviewId)} single />}
+									>
+										<Icon aria-hidden className="size-3.5" />
+										{item.label}
+										{item.title != null && <span className="sr-only">{item.title}</span>}
+									</InlineLink>
+								);
+							})}
+						</div>
+					)}
+					{showWaiting && queueLink("WAITING", "Open waiting reviews")}
+				</div>
+			)}
+			{queue.heldForBudget > 0 && (
+				<div className="flex flex-wrap items-center gap-3 text-sm">
+					{queueLink(
+						"HELD",
+						queue.heldForBudget === 1
+							? "1 review on hold"
+							: `${queue.heldForBudget} reviews on hold`,
+					)}
+					<span>Waiting for budget</span>
+					<InlineLink
+						size="sm"
+						tone="action"
+						render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
+					>
+						Check budget
+					</InlineLink>
+				</div>
+			)}
+		</>
+	);
 }
 
-function stateOf(running: boolean, hold?: string): QueueItemState {
-	if (running) {
-		return "running";
-	}
-	return hold === "BUDGET" ? "held" : "waiting";
-}
-
-function testStatus(test: ActiveComparison["tests"][number]) {
-	if (test.state === "QUEUED") {
-		return delayLabel(test.hold) ?? "waiting";
-	}
-	return test.state === "COMPLETE" ? "completed" : test.state.toLowerCase();
-}
-const lanes = [
-	{ state: "running", query: "RUNNING", label: "running", Icon: Spinner },
-	{ state: "waiting", query: "WAITING", label: "waiting", Icon: ClockIcon },
-	{ state: "held", query: "HELD", label: "on hold", Icon: PauseIcon },
-] as const;
-
-/** Review totals include work beyond the visible queue. Each saved comparison occupies one row. */
-export function WorkspaceNow({
-	workspaceSlug,
-	queue,
-	mentoring,
-	comparisons,
-	baseline,
-}: WorkspaceNowProps) {
+/** Live review traffic stays independent of the dates in Activity. A comparison counts once, even with multiple tests. */
+export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: WorkspaceNowProps) {
 	const reviews = queue.status === "ready" ? queue.queue : undefined;
 	const activity = mentoring.status === "ready" ? mentoring.activity : undefined;
 	const tests = comparisons.status === "ready" ? comparisons.comparisons : undefined;
-	const profile = reviews?.profile;
-	const next = profile?.next ?? [];
-	// The queue head is oldest first. Its delayed jobs still explain a wait even when they cannot run next.
-	const seen = new Set<string>();
-	const visible = reviews
-		? [...next, ...reviews.head]
-				.filter((item) => {
-					const state = queueItemState(item);
-					if (
-						state === "waiting" &&
-						next.length > 0 &&
-						item.delayReason == null &&
-						!next.includes(item)
-					) {
-						return false;
-					}
-					const key = state + item.reviewId;
-					if (seen.has(key)) {
-						return false;
-					}
-					seen.add(key);
-					return true;
-				})
-				.map((item) => ({
-					state: queueItemState(item),
-					row: (
-						<WorkspaceRunRow
-							key={item.jobId}
-							queue={reviews}
-							averageSeconds={averageRun(
-								baseline,
-								item.operation === "MENTORING" ? "FEEDBACK" : item.operation,
-							)}
-							item={item}
-							openReview={(id) => <DetailStackLink entry={reviewLevel(id)} single />}
-						/>
-					),
-				}))
-		: [];
-	const other = [
-		...(activity?.active.map((run, i) => {
-			const state = stateOf(run.state === "LEASED", run.hold);
-			const turn = run.operation !== "FEEDBACK";
-			return {
-				state,
-
-				row: (
-					<RunRow
-						key={JSON.stringify([run.since, run.operation, run.participant, i])}
-						kind={turn ? "Mentor reply" : "Mentor after review"}
-						state={state}
-						since={run.since}
-						asOf={activity.asOf}
-						averageSeconds={averageRun(baseline, run.operation)}
-						reason={delayLabel(run.hold)}
-						details={<RunFacts run={run} />}
-					>
-						{run.participant ?? (turn ? "Participant unavailable" : "Preparing support")}
-					</RunRow>
-				),
-			};
-		}) ?? []),
-		...(tests?.map((group) => {
-			const pending = group.tests.filter((test) => test.state === "QUEUED");
-			const hold =
-				pending.length > 0 && pending.every((test) => test.hold === pending[0]?.hold)
-					? pending[0]?.hold
-					: undefined;
-			const state = stateOf(group.running, hold);
-			const asOf = activity?.asOf ?? reviews?.asOf ?? new Date();
-			return {
-				state,
-
-				row: (
-					<RunRow
-						key={group.comparisonId}
-						kind="Calibration"
-						state={state}
-						reason={delayLabel(hold)}
-						since={group.startedAt}
-						asOf={asOf}
-						details={
-							<ul className="space-y-1 text-xs">
-								{group.tests.map((test, i) => (
-									<li
-										key={test.startedAt.toISOString() + i}
-										className="flex flex-wrap items-baseline gap-x-2"
-									>
-										<span>
-											Test {i + 1} · {testStatus(test)}
-										</span>
-										<RunFacts run={test} />
-									</li>
-								))}
-							</ul>
-						}
-					>
-						{group.tests.length === 1 ? "Testing saved work" : "Comparing versions on saved work"}
-					</RunRow>
-				),
-			};
-		}) ?? []),
-	];
-	const rows = [...visible, ...other];
-	const oldest = reviews && oldestWaitSeconds(reviews);
-	const groups = lanes
-		.map(({ state, query, label, Icon }) => {
-			const listed = rows.filter((row) => row.state === state);
-			const reviewCount = (state === "held" ? reviews?.heldForBudget : reviews?.[state]) ?? 0;
-			const more = Math.max(0, reviewCount - visible.filter((row) => row.state === state).length);
-			const total = listed.length + more;
-			const heldReviews = state === "held" && total === reviewCount;
-			const noun = total === 1 ? "review" : "reviews";
-			const title = heldReviews ? `${total} ${noun} on hold` : `${total} ${label}`;
-			return { state, query, label, Icon, listed, reviewCount, more, total, title, heldReviews };
-		})
-		.filter((g) => g.total > 0);
-	const idle = reviews && activity && tests && groups.length === 0;
-	const hourly =
-		profile && (profile.arrived > 0 || profile.finished > 0 || reviews.waiting > 0)
-			? profile
-			: undefined;
+	const idle =
+		reviews &&
+		activity &&
+		tests &&
+		tests.length === 0 &&
+		activity.active.length === 0 &&
+		reviews.running + reviews.waiting + reviews.heldForBudget === 0 &&
+		(reviews.profile?.flow.holds.length ?? 0) === 0 &&
+		reviews.profile?.flow.pace.some((h) => h.finished + h.arrived + h.failed + h.other > 0) !==
+			true;
+	const mentors = activity?.active ?? [];
+	const ops = [
+		{
+			label: "Mentoring",
+			Icon: MessagesSquareIcon,
+			count: mentors.length,
+			running: mentors.filter((run) => run.state === "LEASED").length,
+			held: mentors.filter((run) => run.hold === "BUDGET").length,
+		},
+		{
+			label: "Calibration",
+			Icon: FlaskConicalIcon,
+			count: tests?.length ?? 0,
+			running: tests?.filter((group) => group.running).length ?? 0,
+			held:
+				tests?.filter(
+					(group) => !group.running && group.tests.some((test) => test.hold === "BUDGET"),
+				).length ?? 0,
+		},
+	].filter((group) => group.count > 0);
 	return (
-		<Section
-			title="Now"
-			actions={
-				hourly ? (
-					<span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground tabular-nums">
-						<span>Reviews in the last hour</span>
-						<span className="font-medium text-foreground">
-							{hourly.arrived} requested · {hourly.finished} finished
-						</span>
-					</span>
-				) : undefined
-			}
-		>
-			<div className="@container flex min-h-14 flex-col justify-center gap-3">
-				{idle === true && (
-					<p className="flex items-center gap-2 text-sm text-muted-foreground">
-						<CircleCheckIcon aria-hidden className="size-4" />
-						Nothing waits or runs.
-					</p>
+		<Section title="Now">
+			<div className="@container flex min-h-14 flex-col justify-center gap-4 text-sm tabular-nums">
+				{idle === true && <p className="text-muted-foreground">No work running or waiting.</p>}
+				{reviews && idle !== true && (
+					<>
+						<ReviewFlow queue={reviews} workspaceSlug={workspaceSlug} />
+						<Running queue={reviews} workspaceSlug={workspaceSlug} />
+					</>
 				)}
-				<div className="divide-y empty:hidden">
-					{groups.map(
-						({ state, query, label, Icon, listed, reviewCount, more, title, heldReviews }) => (
-							<section
-								key={state}
-								className="grid min-w-0 items-start gap-x-6 text-sm tabular-nums @4xl:grid-cols-[11rem_minmax(0,1fr)]"
-							>
-								<div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 @4xl:flex-col @4xl:items-start @4xl:pb-3">
-									<h3 className="flex items-center gap-2 font-semibold">
-										<Icon
-											aria-hidden
-											className={state === "held" ? "size-4 text-warning" : "size-4"}
-										/>
-										{heldReviews && more > 0 ? (
-											<InlineLink
-												tone="action"
-												render={
-													<ReviewListLink
-														workspaceSlug={workspaceSlug}
-														destination={{ list: "reviews", search: { queueState: query } }}
-													/>
-												}
-											>
-												{title}
-											</InlineLink>
-										) : (
-											title
-										)}
-									</h3>
-									{state === "waiting" && oldest !== undefined && reviews && (
-										<span className="inline-flex items-center gap-1 text-xs text-muted-foreground @4xl:text-balance">
-											{waitsLong(reviews) && (
-												<>
-													<TriangleAlertIcon aria-hidden className="size-3.5 text-warning" />
-													<span className="sr-only">Long wait. </span>
-												</>
-											)}
-											<span>
-												Oldest review wait{" "}
-												<span className="whitespace-nowrap">{durationText(oldest)}</span>
+				{ops.length > 0 && (
+					<div className="space-y-2 border-t pt-3">
+						{ops.map(({ label, Icon, count, running, held }) => (
+							<div key={label} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+								<span className="inline-flex w-28 items-center gap-2 font-medium">
+									<Icon className="size-4 text-muted-foreground" aria-hidden />
+									{label}
+								</span>
+								{running > 0 && <span>{running} running</span>}
+								{count > running + held && <span>{count - running - held} waiting</span>}
+								{held > 0 && (
+									<InlineLink
+										tone="action"
+										render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
+									>
+										{held} on hold for budget
+									</InlineLink>
+								)}
+								{label === "Mentoring" &&
+									activity &&
+									count <= 4 &&
+									mentors.map((run, i) => (
+										<span
+											key={run.since.toISOString() + i}
+											className="inline-flex items-baseline gap-2"
+										>
+											<span>{run.participant ?? "Mentor support"}</span>
+											<span className="text-xs text-muted-foreground">
+												{elapsedTime(run.since, activity.asOf)}
 											</span>
 										</span>
-									)}
-									{more > 0 && state !== "held" && profile && (
-										<QueueBreakdown profile={profile} state={query} count={reviewCount} />
-									)}
-								</div>
-								<div className="min-w-0">
-									{state === "held" && (
-										<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 has-[+ul]:pb-0">
-											<span>Waiting for budget</span>
-											<InlineLink
-												size="sm"
-												tone="action"
-												render={
-													<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />
-												}
-											>
-												Check budget
-											</InlineLink>
-										</div>
-									)}
-									{state === "waiting" && next.length > 1 && (
-										<p className="pt-3 text-xs font-medium text-muted-foreground">
-											Next in the review queue
-										</p>
-									)}
-									{listed.length > 0 && (
-										<ul aria-label={`${label} operations`} className="divide-y divide-border/60">
-											{listed.map(({ row }) => row)}
-										</ul>
-									)}
-									{more > 0 && !heldReviews && (
-										<InlineLink
-											tone="action"
-											className="my-3"
-											render={
-												<ReviewListLink
-													workspaceSlug={workspaceSlug}
-													destination={{ list: "reviews", search: { queueState: query } }}
-												/>
-											}
-										>
-											View {reviewCount === 1 ? "1 review" : `all ${reviewCount} reviews`} {label}
-										</InlineLink>
-									)}
-								</div>
-							</section>
-						),
-					)}
-				</div>
+									))}
+								{label === "Calibration" && tests?.length === 1 && (
+									<span className="text-xs text-muted-foreground">
+										{tests[0]?.tests.filter((test) => test.state === "COMPLETE").length} of{" "}
+										{tests[0]?.tests.length} tests completed
+									</span>
+								)}
+							</div>
+						))}
+					</div>
+				)}
 				{queue.status !== "ready" && <ReadStatus state={queue} name="the queue" />}
 				{mentoring.status !== "ready" && <ReadStatus state={mentoring} name="mentoring" />}
 				{comparisons.status !== "ready" && <ReadStatus state={comparisons} name="Calibration" />}
 			</div>
 		</Section>
-	);
-}
-function QueueBreakdown({
-	profile,
-	state,
-	count,
-}: {
-	profile: NonNullable<ReviewQueue["profile"]>;
-	state: string;
-	count: number;
-}) {
-	const groups = profile.groups.filter((group) => group.state === state);
-	if (groups.length === 0) {
-		return null;
-	}
-	const sum = (field: "amount" | "underMinute" | "oneToFive" | "fiveOrMore") =>
-		groups.reduce((n, g) => n + g[field], 0);
-	const ages = [
-		["Under 1 min", sum("underMinute")],
-		["1–4 min", sum("oneToFive")],
-		["5 min or more", sum("fiveOrMore")],
-	] as const;
-	const labels = { REVIEW: "Review", MENTORING: "Mentoring", CALIBRATION: "Calibration" };
-	return (
-		<div className="flex w-full flex-wrap gap-x-5 gap-y-2 py-1 text-xs text-muted-foreground @4xl:flex-col">
-			<dl className="grid grow grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1">
-				{groups.map((g) => (
-					<div key={g.operation} className="contents">
-						<dt>{labels[g.operation]}</dt>
-						<dd className="font-medium text-foreground">{g.amount}</dd>
-					</div>
-				))}
-				{count > sum("amount") && (
-					<>
-						<dt>Other</dt>
-						<dd>{count - sum("amount")}</dd>
-					</>
-				)}
-			</dl>
-			{state === "WAITING" && (
-				<dl
-					aria-label="Review queue wait times"
-					className="grid grow grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1"
-				>
-					{ages.map(
-						([label, amount]) =>
-							amount > 0 && (
-								<div key={label} className="contents">
-									<dt>{label}</dt>
-									<dd className="font-medium text-foreground">{amount}</dd>
-								</div>
-							),
-					)}
-				</dl>
-			)}
-		</div>
 	);
 }
 function ReadStatus({ state, name }: { state: PanelState<never>; name: string }) {

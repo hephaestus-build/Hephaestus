@@ -151,15 +151,6 @@ function OverviewDetails(
 		refetchInterval: ({ state }) =>
 			(state.data?.active.length ?? 0) > 0 ? 10_000 : BACKGROUND_POLL_MS,
 	});
-	// Keep the comparison in Now stable when the admin changes the Activity range.
-	const baseline = useQuery({
-		...getMentoringActivityOptions({ path, query: { from: reviewRangeStart(nowMs, "30d") } }),
-		enabled: () =>
-			range !== "30d" &&
-			((queue.status === "ready" && queue.queue.running > 0) ||
-				(mentorRead.data?.active.length ?? 0) > 0),
-		refetchInterval: BACKGROUND_POLL_MS,
-	});
 	const mentoring = panelState(mentorRead, (activity) => ({ status: "ready" as const, activity }));
 	const activeRead = useQuery({
 		...getActivePracticeComparisonsOptions({ path }),
@@ -295,7 +286,6 @@ function OverviewDetails(
 				}
 				now={
 					<WorkspaceNow
-						baseline={baseline.data?.days}
 						workspaceSlug={workspaceSlug}
 						queue={queue}
 						mentoring={mentoring}
