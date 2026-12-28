@@ -209,4 +209,4 @@ Not enforced. The changes that add practice insights and `explain_review` must a
 ## Update — 2026-12-28: no team projects
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
-No review has a team audience. A board review names no person.
+No review has a team audience. The observations of a board review name no person.
