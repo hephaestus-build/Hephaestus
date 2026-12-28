@@ -28,6 +28,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const CHART_SCHEMA = "deploy/chart/hephaestus/values.schema.json";
 const ALERT_RULES = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
+const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const SCRIPT_CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const PROBLEM_TYPES =
@@ -54,6 +55,7 @@ const CONTRACT_FILES = [
 	ALERT_RULES,
 	API_SPEC,
 	CATALOG,
+	SHIPPED,
 	SCRIPT_CONTRACT,
 	PROBLEM_TYPES,
 	...SCRIPT_ENTRY_POINTS,
@@ -107,6 +109,16 @@ const definitionSchema = (spec: string) => ({
 	$ref: "#/$defs/PracticeDefinition",
 	$defs: asRecord(asRecord(parse(spec), API_SPEC).components, "components").schemas,
 });
+
+function practiceKinds(text: string) {
+	const rows = text.trim().split("\n");
+	return new Map(
+		rows.map((line) => {
+			const [slug, , , , kind] = line.split(" ");
+			return [slug, kind] as const;
+		}),
+	);
+}
 
 /** Each group and practice slug of the bundled catalog. */
 export function catalogSlugs(catalog: string): Set<string> {
@@ -247,6 +259,7 @@ export function findings(
 ): string[] {
 	const baseOf = (file: string) => contentOf(base, file);
 	const headOf = (file: string) => contentOf(head, file);
+	const kinds = practiceKinds(headOf(SHIPPED));
 	const chartBase = parseJson(baseOf(CHART_SCHEMA));
 	const chartHead = parseJson(headOf(CHART_SCHEMA));
 	return [
@@ -271,6 +284,9 @@ export function findings(
 		),
 		...lost(catalogSlugs(baseOf(CATALOG)), catalogSlugs(headOf(CATALOG))).map(
 			(name) => `The catalog lost ${name}`,
+		),
+		...[...practiceKinds(baseOf(SHIPPED))].flatMap(([slug, kind]) =>
+			kinds.has(slug) && kinds.get(slug) !== kind ? [`Practice ${slug} changed item kind`] : [],
 		),
 		...SCRIPT_ENTRY_POINTS.flatMap((file) =>
 			lost(exportedNames(baseOf(file)), exportedNames(headOf(file))).map(
