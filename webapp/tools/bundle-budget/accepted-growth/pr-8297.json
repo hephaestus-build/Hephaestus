@@ -1,0 +1,124 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"growthBytes": 11299,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
+			"growthBytes": 3286,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.failed-events.tsx?tsr-split=component",
+			"growthBytes": 1376,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"growthBytes": 1874,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.index.tsx?tsr-split=component",
+			"growthBytes": 1411,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
+			"growthBytes": 2017,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
+			"growthBytes": 1256,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.tsx?tsr-split=component",
+			"growthBytes": 1741,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
+			"growthBytes": 1337,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
+			"growthBytes": 4642,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
+			"growthBytes": 3278,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/failed-events.tsx?tsr-split=component",
+			"growthBytes": 2045,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
+			"growthBytes": 1406,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/index.tsx?tsr-split=component",
+			"growthBytes": 2025,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
+			"growthBytes": 1303,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"growthBytes": 2534,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/-GetStartedContainer.tsx",
+			"growthBytes": 20136,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/-ProductFeedbackComposer.tsx",
+			"growthBytes": 10044,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/about.tsx?tsr-split=component",
+			"growthBytes": 9649,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		},
+		{
+			"load": "src/routes/accessibility.tsx?tsr-split=component",
+			"growthBytes": 10074,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+		}
+	]
+}
