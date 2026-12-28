@@ -22,7 +22,7 @@ import {
 	listOutlineCollectionsOptions,
 	listSlackChannelsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { ModelAssignment } from "@/api/types.gen";
+import type { MentoringRunStatus, ModelAssignment } from "@/api/types.gen";
 import { MentoringChatPage } from "@/areas/reviews/admin/mentoring/MentoringChatPage";
 import { ChatUsage } from "./-ChatUsage";
 
@@ -40,8 +40,7 @@ export const Route = createFileRoute(
 		range: z.enum(REVIEW_RANGES).default("30d").catch("30d"),
 		source: z.enum(["MESSAGE", "REVIEW"]).optional().catch(undefined),
 		status: z
-			.string()
-			.refine((value) => runSlots([]).some((slot) => slot.key === value))
+			.custom<MentoringRunStatus>((value) => runSlots([]).some((slot) => slot.key === value))
 			.optional()
 			.catch(undefined),
 	}),

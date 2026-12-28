@@ -48,6 +48,30 @@ public class FeedbackListReadQuery {
         return queries.countMatching(workspaceId, parameter(workspaceId, filter));
     }
 
+    List<PracticeFeedbackActivity> practices(long workspaceId, FeedbackQueryFilter filter) {
+        var rows = queries.practices(workspaceId, parameter(workspaceId, filter));
+        var facts = practices.practices(
+                workspaceId,
+                rows.stream()
+                        .map(FeedbackQueryRepository.PracticeWeek::getPracticeId)
+                        .collect(Collectors.toSet()));
+        return rows.stream()
+                .filter(row -> facts.containsKey(row.getPracticeId()))
+                .map(row -> {
+                    var practice = Objects.requireNonNull(facts.get(row.getPracticeId()));
+                    return new PracticeFeedbackActivity(
+                            practice.slug(),
+                            Objects.requireNonNullElse(practice.current().title(), practice.slug()),
+                            row.getWeek(),
+                            row.getPieces(),
+                            row.getWithheld(),
+                            row.getDelivered(),
+                            row.getMet(),
+                            row.getNotMet());
+                })
+                .toList();
+    }
+
     /** @param byLocation whether to count by location, or else by the reason that staff read */
     public List<FeedbackQueryRepository.CountRow> counts(
             long workspaceId, FeedbackQueryFilter filter, boolean byLocation) {

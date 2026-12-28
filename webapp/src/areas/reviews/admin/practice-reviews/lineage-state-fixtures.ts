@@ -557,7 +557,7 @@ export const richReviewFixture = (() => {
 					result: boundResultOf(source),
 				})),
 			])
-			.map((entry, ordinal) => ({ ...entry, ordinal }));
+			.map((entry, ordinal) => ({ ...entry, ordinal, later: null }));
 		const destination = destinations[index] ?? "ON_WORK";
 		const state = states[index] ?? "DELIVERED";
 		const composedAt = new Date(completedAt.getTime() + index * 60_000);

@@ -5313,6 +5313,18 @@ export const FeedbackAfterReviewSchema = {
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
+		later: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewBoundResult",
+					description: "The next assessment of this practice for the same person after delivery",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The next assessment of this practice for the same person after delivery",
+		},
 		ordinal: {
 			type: "integer",
 			format: "int32",
@@ -5329,7 +5341,7 @@ export const FeedbackBasisSchema = {
 			format: "uuid",
 		},
 	},
-	required: ["ordinal", "problemId", "result", "resultId"],
+	required: ["later", "ordinal", "problemId", "result", "resultId"],
 } as const;
 
 export const FeedbackCardSchema = {
@@ -5967,6 +5979,11 @@ export const FeedbackOfResultsStateSchema = {
 		"REPLACED",
 		"FAILED",
 	],
+} as const;
+
+export const FeedbackQueryFilterNextAssessmentSchema = {
+	type: "string",
+	enum: ["MET", "NOT_MET", "NONE"],
 } as const;
 
 export const FeedbackReceiptSchema = {
@@ -9281,6 +9298,116 @@ export const MentoringActivitySchema = {
 	required: ["active", "asOf", "days", "knownParticipants", "testDays", "turns"],
 } as const;
 
+export const MentoringCommentSchema = {
+	type: "object",
+	properties: {
+		attemptedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		feedbackId: {
+			type: "string",
+			format: "uuid",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		postedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			$ref: "#/components/schemas/MentoringCommentState",
+		},
+	},
+	required: ["attemptedAt", "feedbackId", "id", "reviewId", "state"],
+} as const;
+
+export const MentoringCommentStateSchema = {
+	type: "string",
+	enum: ["POSTED", "UPDATED", "REMOVED", "FAILED", "UNCONFIRMED", "REMOVAL_FAILED", "PENDING"],
+} as const;
+
+export const MentoringDeliveryFailureSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		description: {
+			type: "string",
+		},
+		oldestFailure: {
+			type: "string",
+			format: "date-time",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["count", "description", "oldestFailure", "reason"],
+} as const;
+
+export const MentoringDeliveryOutcomeSchema = {
+	type: "object",
+	properties: {
+		currentCount: {
+			type: "integer",
+			format: "int64",
+		},
+		previousCount: {
+			type: "integer",
+			format: "int64",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackState",
+		},
+	},
+	required: ["currentCount", "previousCount", "state"],
+} as const;
+
+export const MentoringDeliverySummarySchema = {
+	type: "object",
+	properties: {
+		from: {
+			type: "string",
+			format: "date-time",
+		},
+		openFailures: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringDeliveryFailure",
+			},
+		},
+		postedByDay: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringPostedDay",
+			},
+		},
+		publicOutcomes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringDeliveryOutcome",
+			},
+		},
+		to: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["from", "openFailures", "postedByDay", "publicOutcomes", "to"],
+} as const;
+
 export const MentoringPlanSchema = {
 	type: "object",
 	description: "A Mentoring Plan as the admins of its workspace see it.",
@@ -9470,6 +9597,25 @@ export const MentoringPlanSummarySchema = {
 		audience: {
 			$ref: "#/components/schemas/PlanAudience",
 		},
+		draftEndsOn: {
+			type: "string",
+			description: "The end date in the draft, when set",
+			example: {},
+		},
+		draftMilestones: {
+			type: "integer",
+			format: "int32",
+			description: "The number of milestones in the draft",
+		},
+		draftProblems: {
+			type: "integer",
+			format: "int32",
+		},
+		draftStartsOn: {
+			type: "string",
+			description: "The start date in the draft, when set",
+			example: {},
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -9477,6 +9623,15 @@ export const MentoringPlanSummarySchema = {
 		name: {
 			type: "string",
 			description: "The name in the draft. Absent while the draft has none",
+		},
+		people: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringPlanPerson",
+			},
+		},
+		published: {
+			$ref: "#/components/schemas/PublishedPlan",
 		},
 		status: {
 			$ref: "#/components/schemas/MentoringPlanStatus",
@@ -9486,7 +9641,7 @@ export const MentoringPlanSummarySchema = {
 			format: "date-time",
 		},
 	},
-	required: ["audience", "id", "status", "updatedAt"],
+	required: ["audience", "draftProblems", "id", "people", "status", "updatedAt"],
 } as const;
 
 export const MentoringPlanVersionSchema = {
@@ -9522,6 +9677,86 @@ export const MentoringPlanVersionSummarySchema = {
 		},
 	},
 	required: ["number", "publishedAt"],
+} as const;
+
+export const MentoringPostedDaySchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		day: {
+			type: "string",
+			format: "date",
+		},
+	},
+	required: ["count", "day"],
+} as const;
+
+export const MentoringRunSchema = {
+	type: "object",
+	description: "A run in the workspace log. The key identifies a run, not a conversation.",
+	properties: {
+		cost: {
+			type: "number",
+			format: "decimal",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		endedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		models: {
+			type: "string",
+		},
+		participant: {
+			type: "string",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		source: {
+			$ref: "#/components/schemas/MentoringRunSource",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		status: {
+			$ref: "#/components/schemas/MentoringRunStatus",
+		},
+	},
+	required: ["createdAt", "id", "source", "status"],
+} as const;
+
+export const MentoringRunSourceSchema = {
+	type: "string",
+	enum: ["MESSAGE", "REVIEW"],
+} as const;
+
+export const MentoringRunStatusSchema = {
+	type: "string",
+	enum: [
+		"QUEUED",
+		"RUNNING",
+		"COMPLETED",
+		"HANDED_OFF",
+		"CANCELLED",
+		"FAILED",
+		"ATTEMPTS_EXHAUSTED",
+		"NOT_STARTED",
+		"DEADLINE",
+		"AUTHORITY_CHANGED",
+	],
 } as const;
 
 export const ModelAssignmentSchema = {
@@ -10019,6 +10254,74 @@ export const OffsetPageDTOLlmModelPriceSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/LlmModelPrice",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
+export const OffsetPageDTOMentoringCommentSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringComment",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
+export const OffsetPageDTOMentoringRunSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringRun",
 			},
 		},
 		page: {
@@ -12035,6 +12338,54 @@ export const PracticeDraftSchema = {
 export const PracticeExpectationSchema = {
 	type: "string",
 	enum: ["SAME", "NEW"],
+} as const;
+
+export const PracticeFeedbackActivitySchema = {
+	type: "object",
+	description:
+		"One piece counts once per practice in the week of its creation. Later results describe subsequent work.",
+	properties: {
+		delivered: {
+			type: "integer",
+			format: "int32",
+		},
+		met: {
+			type: "integer",
+			format: "int32",
+		},
+		notMet: {
+			type: "integer",
+			format: "int32",
+		},
+		pieces: {
+			type: "integer",
+			format: "int32",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		week: {
+			type: "string",
+			description: "Monday in UTC",
+		},
+		withheld: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: [
+		"delivered",
+		"met",
+		"notMet",
+		"pieces",
+		"practiceName",
+		"practiceSlug",
+		"week",
+		"withheld",
+	],
 } as const;
 
 export const PracticeFieldChangeSchema = {
@@ -15449,6 +15800,26 @@ export const PublishTargetSchema = {
 		},
 	},
 	required: ["expectedVersionId", "practiceSlug", "versionId"],
+} as const;
+
+export const PublishedPlanSchema = {
+	type: "object",
+	properties: {
+		endsOn: {
+			type: "string",
+		},
+		milestones: {
+			type: "integer",
+			format: "int32",
+		},
+		name: {
+			type: "string",
+		},
+		startsOn: {
+			type: "string",
+		},
+	},
+	required: ["endsOn", "milestones", "name", "startsOn"],
 } as const;
 
 export const PublishedPracticeVersionSchema = {

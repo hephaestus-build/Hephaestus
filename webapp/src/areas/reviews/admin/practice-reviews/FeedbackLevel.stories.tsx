@@ -688,8 +688,11 @@ const SECOND_PROBLEM_ID = "dddddddd-0000-4000-8000-000000000002";
 const OTHER_PROBLEM_ID = "dddddddd-0000-4000-8000-000000000003";
 
 /** The feedback, resting on each basis in the order given. */
-function restingOn(basis: Omit<FeedbackBasis, "ordinal">[]): ReviewFeedbackDetail {
-	return { ...reviewFeedbackDetail, basis: basis.map((entry, ordinal) => ({ ...entry, ordinal })) };
+function restingOn(basis: Omit<FeedbackBasis, "ordinal" | "later">[]): ReviewFeedbackDetail {
+	return {
+		...reviewFeedbackDetail,
+		basis: basis.map((entry, ordinal) => ({ ...entry, ordinal, later: null })),
+	};
 }
 
 function basisEntries(panel: HTMLElement): HTMLElement[] {

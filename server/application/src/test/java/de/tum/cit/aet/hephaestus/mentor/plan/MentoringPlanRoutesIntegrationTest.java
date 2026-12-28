@@ -185,6 +185,18 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var edited = ok(save(published, OTHER));
 
         assertThat(edited.unpublishedChanges()).isTrue();
+        ask(HttpMethod.GET, admin, "/admin/mentoring-plans", null)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].published.name")
+                .isEqualTo(PLAN.name())
+                .jsonPath("$[0].published.startsOn")
+                .isEqualTo(PLAN.startsOn().toString())
+                .jsonPath("$[0].published.milestones")
+                .isEqualTo(PLAN.milestones().size())
+                .jsonPath("$[0].name")
+                .isEqualTo(OTHER.name());
         assertThat(own(ada)).extracting(OwnMentoringPlanDTO::plan).containsExactly(PLAN);
 
         var again = ok(publish(edited));
@@ -261,6 +273,14 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         String withoutBo = text(ask(HttpMethod.GET, ada, "/mentoring-plans", null));
 
         ok(audience(alone, PlanAudience.NAMED_PEOPLE, ada, bo));
+        ask(HttpMethod.GET, admin, "/admin/mentoring-plans", null)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].people[*].name")
+                .isEqualTo(List.of("Ada Lovelace", "Bo Hidden"))
+                .jsonPath("$[0].ownMilestones")
+                .doesNotExist();
 
         assertThat(text(ask(HttpMethod.GET, ada, "/mentoring-plans", null))).isEqualTo(withoutBo);
         assertThat(text(ask(HttpMethod.GET, ada, "/mentoring-plans/" + alone.id(), null)))

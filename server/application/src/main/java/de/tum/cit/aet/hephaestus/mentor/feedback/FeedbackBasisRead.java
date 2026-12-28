@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -93,7 +94,9 @@ public class FeedbackBasisRead {
     }
 
     /** The bindings numbered in their order, so that a gap does not tell of one that staff may not read. */
-    public List<FeedbackBasisDTO> bound(long workspaceId, Snapshot snapshot) {
+    public List<FeedbackBasisDTO> bound(long workspaceId, Snapshot snapshot, List<UUID> later) {
+        var byPractice = laterByPractice(workspaceId, later);
+        var practices = snapshot.results().stream().collect(Collectors.toMap(ResultFacts::id, ResultFacts::practiceId));
         var edges = snapshot.edges();
         var results = views.bound(
                 workspaceId,
@@ -102,7 +105,25 @@ public class FeedbackBasisRead {
                 edges.stream().map(FeedbackBasisRepository.ReadRow::resultId).toList());
         return IntStream.range(0, edges.size())
                 .mapToObj(index -> new FeedbackBasisDTO(
-                        edges.get(index).resultId(), edges.get(index).problemId(), index, results.get(index)))
+                        edges.get(index).resultId(),
+                        edges.get(index).problemId(),
+                        index,
+                        results.get(index),
+                        byPractice.get(practices.get(edges.get(index).resultId()))))
                 .toList();
+    }
+
+    private Map<Long, ReviewBoundResultDTO> laterByPractice(long workspaceId, List<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var staff = results.readableByStaff(workspaceId, ids);
+        var facts = results.facts(workspaceId, ids).stream()
+                .filter(result -> staff.contains(result.id()))
+                .toList();
+        var permitted = evidence.permitsHistory(workspaceId, facts, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var ordered = facts.stream().map(ResultFacts::id).toList();
+        var bound = views.bound(workspaceId, facts, permitted, ordered);
+        return IntStream.range(0, ordered.size())
+                .boxed()
+                .collect(Collectors.toMap(index -> facts.get(index).practiceId(), bound::get));
     }
 }

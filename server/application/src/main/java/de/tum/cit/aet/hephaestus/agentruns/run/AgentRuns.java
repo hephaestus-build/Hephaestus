@@ -39,6 +39,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -55,6 +57,34 @@ public class AgentRuns {
     @Transactional(readOnly = true)
     public boolean hasOverviewRuns(long workspaceId) {
         return runs.hasOverviewRuns(workspaceId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MentoringRunDTO> mentoringRuns(
+            long workspaceId,
+            Instant start,
+            Instant end,
+            MentoringRunDTO.@Nullable Source source,
+            MentoringRunDTO.@Nullable Status status,
+            Pageable page) {
+        return runs.mentoringRuns(
+                        workspaceId,
+                        start,
+                        end,
+                        source == null ? "ALL" : source.name(),
+                        status == null ? "ALL" : status.name(),
+                        page)
+                .map(row -> new MentoringRunDTO(
+                        row.getId(),
+                        row.getReviewId(),
+                        MentoringRunDTO.Source.valueOf(row.getSource()),
+                        MentoringRunDTO.Status.valueOf(row.getStatus()),
+                        row.getCreatedAt(),
+                        row.getStartedAt(),
+                        row.getEndedAt(),
+                        row.getParticipant(),
+                        row.getModels(),
+                        row.getCost()));
     }
 
     @Transactional(readOnly = true)

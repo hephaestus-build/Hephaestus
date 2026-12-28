@@ -36,6 +36,20 @@ class ReviewFeedbackTabCountAdapterTest extends BaseUnitTest {
         assertThat(found).isEqualTo(5L);
         assertThat(filter.getValue())
                 .isEqualTo(new FeedbackQueryFilter(
-                        review, 11L, "scm.issue", "tests", "core", null, null, null, null, null, null, null, from, to));
+                        review,
+                        11L,
+                        "scm.issue",
+                        "tests",
+                        "core",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        from,
+                        to,
+                        null));
     }
 }

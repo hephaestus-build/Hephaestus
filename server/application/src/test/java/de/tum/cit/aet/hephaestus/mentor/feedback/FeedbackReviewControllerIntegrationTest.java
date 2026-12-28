@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -147,6 +148,90 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEmpty()
                 .jsonPath("$.basis[2].problemId")
                 .isEqualTo(problem.toString());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldCountTheFirstLaterAssessmentOnceAndOpenTheSameResult() {
+        var board = new BoardReviewRows(jdbcClient);
+        board.audience(reviewId, ReviewAudience.OPERATIONAL);
+        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var original = negativeResult();
+        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(workspace.getId(), original.getId())
+                .getFirst()
+                .getId();
+        edge(parent, original.getId(), null, 0);
+        edge(parent, original.getId(), problem, 1);
+        laterResult(original, ResultOutcome.MET, AT.plusSeconds(5));
+        selects("?assessment=NONE", 1);
+        var stillOpen = laterResult(original, ResultOutcome.NOT_MET, AT.plusSeconds(10));
+        board.audience(reviewId, ReviewAudience.OPERATIONAL);
+        var met = laterResult(original, ResultOutcome.MET, AT.plusSeconds(20));
+        board.audience(reviewId, ReviewAudience.OPERATIONAL);
+        selects("?assessment=NONE", 0);
+        selects("?assessment=MET", 0);
+        selects("?assessment=NOT_MET", 1);
+        client.get()
+                .uri(route() + "/practices?state=DELIVERED")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].pieces")
+                .isEqualTo(1)
+                .jsonPath("$[0].delivered")
+                .isEqualTo(1)
+                .jsonPath("$[0].met")
+                .isEqualTo(0)
+                .jsonPath("$[0].notMet")
+                .isEqualTo(1);
+        detail(parent)
+                .jsonPath("$.basis[0].later.id")
+                .isEqualTo(stillOpen.getId().toString());
+        markIncorrect(stillOpen.getId());
+        selects("?assessment=MET", 1);
+        detail(parent).jsonPath("$.basis[0].later.id").isEqualTo(met.getId().toString());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldOpenAnUnconfirmedCommentFromTheFailureListWithoutCountingItAsPosted() {
+        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
+        summary(parent, FeedbackCopyState.WRITE_STARTED);
+        client.get()
+                .uri(route() + "/delivery-summary")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.openFailures[0].count")
+                .isEqualTo(1)
+                .jsonPath("$.postedByDay")
+                .isEmpty();
+        client.get()
+                .uri(route() + "/comments?failed=true")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].feedbackId")
+                .isEqualTo(parent.getId().toString())
+                .jsonPath("$.content[0].state")
+                .isEqualTo("UNCONFIRMED");
+        client.get()
+                .uri(route() + "/comments?postedFrom=2020-01-01")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
     }
 
     /** A board review is read on the editor host only, so the app answers as for a review that does not exist. */
@@ -402,8 +487,14 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     private Map<String, String> staffAnswers(Feedback... pieces) {
         var answers = new TreeMap<String, String>();
-        for (String path : List.of("", "?stopReason=NOT_SENT_AGAIN", "/reasons", "/locations"))
-            answers.put(path, body(route() + path));
+        for (String path : List.of(
+                "",
+                "?stopReason=NOT_SENT_AGAIN",
+                "/reasons",
+                "/locations",
+                "/practices",
+                "/comments",
+                "/delivery-summary")) answers.put(path, body(route() + path));
         for (var piece : pieces) {
             answers.put("/" + piece.getId(), body(route() + "/" + piece.getId()));
             answers.put("/" + piece.getId() + "/decisions", body(route() + "/" + piece.getId() + "/decisions"));

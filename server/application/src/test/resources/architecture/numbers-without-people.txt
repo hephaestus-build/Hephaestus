@@ -235,11 +235,18 @@ McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
 MentoringActivityDTO.turnLimit
 MentoringActivityDTO.turns
+MentoringDeliveryFailure.count
+MentoringDeliveryOutcome.currentCount
+MentoringDeliveryOutcome.previousCount
 MentoringPlanDTO.publishedVersion
 MentoringPlanDTO.revision
 MentoringPlanPreviewDTO.revision
+MentoringPlanSummaryDTO.draftMilestones
+MentoringPlanSummaryDTO.draftProblems
 MentoringPlanVersionDTO.number
 MentoringPlanVersionSummaryDTO.number
+MentoringPostedDay.count
+MentoringRunDTO.cost
 Milestone.daysAfterJoining
 Model.cacheReadTokens
 Model.cacheWriteTokens
@@ -280,6 +287,11 @@ PersonalAiSettingsDTO.personMonthlyBudgetUsd
 PersonalGoalDTO.revision  # revision of the signed-in owner's goal
 PracticeDTO.position
 PracticeDraftDTO.versionNumber
+PracticeFeedbackActivity.delivered
+PracticeFeedbackActivity.met
+PracticeFeedbackActivity.notMet
+PracticeFeedbackActivity.pieces
+PracticeFeedbackActivity.withheld
 PracticeFileProblemDTO.column
 PracticeFileProblemDTO.line
 PracticeGroupDTO.position
@@ -296,6 +308,7 @@ PrivateProgressDTO.conversationDeliveries  # the reader's own deliveries
 PrivateProgressDTO.practicePageDeliveries  # the reader's own deliveries
 Profile.arrived
 Profile.finished
+PublishedPlanDTO.milestones
 PublishedPracticeVersionDTO.versionNumber
 ProblemChangesDTO.absent
 ProblemChangesDTO.added

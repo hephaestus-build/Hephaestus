@@ -98,7 +98,11 @@ describe("what feedback is based on", () => {
 		});
 		expect(problemLink.getAttribute("href")).toContain(`problem:${basis.problemId}`);
 		await userEvent.click(within(first).getByRole("link", { name: summary }));
-		await screen.findByRole("dialog", { name: summary }, ROUTE_RENDER_WAIT);
+		await screen.findByRole(
+			"dialog",
+			{ name: /This observation is withheld because its sources may not be used here/u },
+			ROUTE_RENDER_WAIT,
+		);
 		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 			`result:${basis.resultId}`,
 		]);

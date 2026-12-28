@@ -88,7 +88,7 @@ export function courseMentoring(
 				id: row.id.replace(/^4/u, "6"),
 				feedbackId: row.id,
 				reviewId: row.reviewId,
-				item: row.item,
+				item: row.item ?? undefined,
 				state: row.state === "DELIVERED" ? "POSTED" : row.state,
 				attemptedAt: row.createdAt,
 				postedAt: row.deliveredAt ?? undefined,
@@ -222,7 +222,7 @@ export function courseMentoring(
 								problemId: result.problems[0]?.id ?? null,
 								ordinal: 0,
 								result,
-								later: next.get(row.id),
+								later: next.get(row.id) ?? null,
 							},
 						],
 					} satisfies Wire<ReviewFeedbackDetail>);

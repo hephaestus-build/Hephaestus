@@ -20,6 +20,13 @@ interface MentoringPlanPersonRepository extends JpaRepository<MentoringPlanPerso
         """)
     List<Named> findOfPlan(@Param("workspaceId") long workspaceId, @Param("planId") UUID planId);
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonRepository$Named(
+            n.id.planId, n.id.role, n.id.accountId)
+        FROM MentoringPlanPerson n WHERE n.workspaceId = :workspaceId AND n.id.role = :role
+        """)
+    List<Named> findByRole(@Param("workspaceId") long workspaceId, @Param("role") MentoringPlanPerson.Role role);
+
     @Modifying
     @Query(value = """
         INSERT INTO mentoring_plan_person(plan_id, role, account_id, workspace_id, created_at)

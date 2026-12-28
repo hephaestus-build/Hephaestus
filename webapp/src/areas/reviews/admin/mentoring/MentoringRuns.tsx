@@ -208,7 +208,7 @@ export function MentoringRuns({ workspaceSlug, filters, onChange, state }: Mento
 											<TableCell
 												className={cn(
 													"wrap-anywhere whitespace-normal max-lg:col-span-2 max-lg:row-start-4 max-lg:text-xs max-lg:text-muted-foreground lg:max-w-56",
-													!row.models && "max-lg:hidden",
+													row.models == null && "max-lg:hidden",
 												)}
 											>
 												{row.models ?? "—"}

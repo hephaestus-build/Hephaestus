@@ -485,6 +485,9 @@ import type {
 	GetEmailStatusData,
 	GetEmailStatusErrors,
 	GetEmailStatusResponses,
+	GetFeedbackByPracticeData,
+	GetFeedbackByPracticeErrors,
+	GetFeedbackByPracticeResponses,
 	GetFeedbackCardData,
 	GetFeedbackCardErrors,
 	GetFeedbackCardResponses,
@@ -545,6 +548,9 @@ import type {
 	GetMentoringActivityData,
 	GetMentoringActivityErrors,
 	GetMentoringActivityResponses,
+	GetMentoringDeliverySummaryData,
+	GetMentoringDeliverySummaryErrors,
+	GetMentoringDeliverySummaryResponses,
 	GetMentoringPlanData,
 	GetMentoringPlanErrors,
 	GetMentoringPlanResponses,
@@ -868,12 +874,18 @@ import type {
 	ListMembershipsData,
 	ListMembershipsErrors,
 	ListMembershipsResponses,
+	ListMentoringCommentsData,
+	ListMentoringCommentsErrors,
+	ListMentoringCommentsResponses,
 	ListMentoringPlansData,
 	ListMentoringPlansErrors,
 	ListMentoringPlansResponses,
 	ListMentoringPlanVersionsData,
 	ListMentoringPlanVersionsErrors,
 	ListMentoringPlanVersionsResponses,
+	ListMentoringRunsData,
+	ListMentoringRunsErrors,
+	ListMentoringRunsResponses,
 	ListModelAssignmentsData,
 	ListModelAssignmentsErrors,
 	ListModelAssignmentsResponses,
@@ -9120,6 +9132,26 @@ export const getMentoringActivity = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List workspace mentoring runs without conversation content
+ */
+export const listMentoringRuns = <ThrowOnError extends boolean = false>(
+	options: Options<ListMentoringRunsData, ThrowOnError>,
+): RequestResult<ListMentoringRunsResponses, ListMentoringRunsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListMentoringRunsResponses, ListMentoringRunsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/overview/mentoring/runs",
+			...options,
+		},
+	);
+
+/**
  * Get workspace admin passkey policy
  */
 export const getWorkspacePasskeyPolicy = <ThrowOnError extends boolean = false>(
@@ -10785,6 +10817,48 @@ export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+export const listMentoringComments = <ThrowOnError extends boolean = false>(
+	options: Options<ListMentoringCommentsData, ThrowOnError>,
+): RequestResult<ListMentoringCommentsResponses, ListMentoringCommentsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListMentoringCommentsResponses,
+		ListMentoringCommentsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/comments",
+		...options,
+	});
+
+export const getMentoringDeliverySummary = <ThrowOnError extends boolean = false>(
+	options: Options<GetMentoringDeliverySummaryData, ThrowOnError>,
+): RequestResult<
+	GetMentoringDeliverySummaryResponses,
+	GetMentoringDeliverySummaryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetMentoringDeliverySummaryResponses,
+		GetMentoringDeliverySummaryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/delivery-summary",
+		...options,
+	});
+
 export const countReviewFeedbackByLocation = <ThrowOnError extends boolean = false>(
 	options: Options<CountReviewFeedbackByLocationData, ThrowOnError>,
 ): RequestResult<
@@ -10805,6 +10879,25 @@ export const countReviewFeedbackByLocation = <ThrowOnError extends boolean = fal
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/locations",
+		...options,
+	});
+
+export const getFeedbackByPractice = <ThrowOnError extends boolean = false>(
+	options: Options<GetFeedbackByPracticeData, ThrowOnError>,
+): RequestResult<GetFeedbackByPracticeResponses, GetFeedbackByPracticeErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetFeedbackByPracticeResponses,
+		GetFeedbackByPracticeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/practices",
 		...options,
 	});
 

@@ -16,7 +16,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -26,8 +32,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +54,76 @@ public class FeedbackReadService {
     private final FeedbackReviews reviews;
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
+
+    private final Clock clock;
+
+    MentoringDeliverySummary deliverySummary(long workspaceId) {
+        var to = clock.instant()
+                .atOffset(ZoneOffset.UTC)
+                .truncatedTo(ChronoUnit.DAYS)
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                .toInstant();
+        var from = to.minus(7, ChronoUnit.DAYS);
+        var failures = queries.openDeliveryFailures(workspaceId).stream()
+                .map(row -> new MentoringDeliveryFailure(
+                        row.getReason(), deliveryProblem(row.getReason()), row.getCount(), row.getOldestFailure()))
+                .toList();
+        var previousFrom = from.minus(7, ChronoUnit.DAYS);
+        var posted = queries.postedCommentsByDay(workspaceId, previousFrom, to).stream()
+                .map(row -> new MentoringPostedDay(row.getDay(), row.getCount()))
+                .toList();
+        var outcomes = queries.publicDeliveryOutcomes(workspaceId, previousFrom, from, to).stream()
+                .map(row -> new MentoringDeliveryOutcome(row.getState(), row.getCurrentCount(), row.getPreviousCount()))
+                .toList();
+        return new MentoringDeliverySummary(from, to, failures, posted, outcomes);
+    }
+
+    private static String deliveryProblem(String reason) {
+        var parts = reason.split("/", 2);
+        String place = switch (parts[0]) {
+            case "GITHUB" -> " on GitHub";
+            case "GITLAB" -> " on GitLab";
+            default -> "";
+        };
+        return switch (parts[1]) {
+            case "UNCONFIRMED" -> "Delivery is unconfirmed" + place;
+            case "REMOVAL_FAILED" -> "Comment removal failed" + place;
+            default -> "Comment delivery failed" + place;
+        };
+    }
+
+    Page<MentoringComment> comments(
+            long workspaceId,
+            boolean failed,
+            @Nullable String reason,
+            @Nullable LocalDate firstPostedDay,
+            @Nullable LocalDate lastPostedDay,
+            Pageable pageable) {
+        var postedFrom =
+                firstPostedDay == null ? null : firstPostedDay.atStartOfDay().toInstant(ZoneOffset.UTC);
+        var postedTo = lastPostedDay == null
+                ? null
+                : lastPostedDay.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
+        var page = PageableExecutionUtils.getPage(
+                queries.workComments(workspaceId, failed, reason, postedFrom, postedTo, pageable),
+                pageable,
+                () -> queries.countWorkComments(workspaceId, failed, reason, postedFrom, postedTo));
+        var items = references.items(
+                workspaceId,
+                page.getContent().stream()
+                        .map(FeedbackQueryRepository.WorkComment::getItemId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList());
+        return page.map(row -> new MentoringComment(
+                row.getCopyId(),
+                row.getFeedbackId(),
+                row.getReviewId(),
+                row.getItemId() == null ? null : items.get(row.getItemId()),
+                MentoringComment.State.valueOf(row.getState()),
+                row.getPostedAt(),
+                row.getAttemptedAt()));
+    }
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
         return listRead.list(workspaceId, filter, pageable);
@@ -72,7 +150,8 @@ public class FeedbackReadService {
                                 null,
                                 null,
                                 since,
-                                until))
+                                until,
+                                null))
                 > 0;
     }
 
@@ -95,12 +174,19 @@ public class FeedbackReadService {
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
+    List<PracticeFeedbackActivity> practices(long workspaceId, FeedbackQueryFilter filter) {
+        return listRead.practices(workspaceId, filter);
+    }
+
     public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id) {
         var row = readable(workspaceId, id);
         var summary = listRead.summary(
                 row, queries.locations(workspaceId, List.of(id)).getFirst().getLocation());
         var selected = basisRead.read(workspaceId, id);
-        var bound = basisRead.bound(workspaceId, selected);
+        var later = row.getDeliveredAt() == null || selected.edges().isEmpty()
+                ? List.<UUID>of()
+                : queries.laterResults(workspaceId, id);
+        var bound = basisRead.bound(workspaceId, selected, later);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var comments = markedComments.read(row);
         var stored = comments.copies();

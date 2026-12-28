@@ -1475,7 +1475,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(detail.resultCount()).as("staff read no personal result").isZero();
         assertThat(detail.basis()).isEmpty();
         var filter = new FeedbackQueryFilter(
-                card.reviewId(), null, null, null, null, null, null, null, null, null, null, null, null, null);
+                card.reviewId(), null, null, null, null, null, null, null, null, null, null, null, null, null, null);
         var output = mapper.createObjectNode();
         output.set("feedback", mapper.valueToTree(detail));
         output.set(
