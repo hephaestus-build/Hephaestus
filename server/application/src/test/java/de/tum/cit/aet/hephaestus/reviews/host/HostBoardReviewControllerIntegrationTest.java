@@ -748,7 +748,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(rows.versions(workspace())).as("nothing of the asker's went").isEqualTo(2);
         assertThat(exportStatus(export)).isEqualTo("READY");
 
-        var kept = submitted(other, draft(source, "Their text"), UUID.randomUUID(), HttpStatus.CREATED);
+        submitted(other, draft(source, "Their text"), UUID.randomUUID(), HttpStatus.CREATED);
         delete(asker, source);
 
         assertThat(rows.versions(workspace())).as("the other member's version").isEqualTo(1);

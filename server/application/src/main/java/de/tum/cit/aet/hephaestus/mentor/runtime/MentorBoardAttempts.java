@@ -81,9 +81,8 @@ public class MentorBoardAttempts {
      * newer version replaced, unless a lease still holds them.
      *
      * <p>Before it leases a review's attempt, it asks the board AI rule ({@link BoardReviewUse}, as the review job's
-     * claim does). While the rule refuses, it leases nothing for that review: the
-     * request fails as {@code BOARD_REVIEWS_OFF}, and no model call is prepared for it. That ending takes the board
-     * and its feedback, the last locks, so the claim returns after it. The check takes no lock.
+     * claim does). When that rule ends the request, the claim takes the board and its feedback last, then returns.
+     * The check takes no lock.
      */
     @Transactional
     public List<BoardAttemptLease> claim(ReviewScope.Board board, WorkClass workClass, int limit, Duration lease) {

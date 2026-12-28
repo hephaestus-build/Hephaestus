@@ -2134,7 +2134,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var board = itemWriter.upsert(new ItemRegistration(
                 workspace, new ItemKind(ItemKind.CAPTURED_BOARD), BoardRows.board(workspace), null, null));
 
-        keep(work, board, practice, admin).expectStatus().isEqualTo(422);
+        keep(work, board, practice, admin)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody(JsonNode.class)
+                .value(body -> assertThat(body.toString()).contains("review.refused.trial-kind-unreadable"));
         assertThat(caseIds(work)).isEmpty();
     }
 
