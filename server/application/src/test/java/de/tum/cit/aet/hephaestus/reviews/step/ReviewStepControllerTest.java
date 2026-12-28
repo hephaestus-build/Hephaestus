@@ -48,12 +48,38 @@ class ReviewStepControllerTest extends BaseUnitTest {
                 .contains("\"value\":null", "\"searched\":[\"scm.pull-request.diff\"]");
     }
 
+    @Test
+    void shouldAcceptTheWireModelAndEffortAndStartTheCall() {
+        when(run.kind()).thenReturn(AgentRunKind.REVIEW);
+        when(run.fence()).thenReturn(fence);
+        var id = UUID.randomUUID();
+        when(steps.begin(eq(fence), any())).thenReturn(new ReviewSteps.Begun(id, null));
+        routes.begin(
+                run,
+                json.createObjectNode()
+                        .put("kind", "AGENT")
+                        .put("key", "a".repeat(64))
+                        .put("input", "b".repeat(64))
+                        .put("practice", "work")
+                        .put("model", "quick")
+                        .put("effort", "high"));
+
+        var call = ArgumentCaptor.forClass(ReviewSteps.Begin.class);
+        verify(steps).begin(eq(fence), call.capture());
+        assertThat(call.getValue().model()).isEqualTo(ReviewStepView.Model.QUICK);
+        assertThat(call.getValue().effort()).isEqualTo(ReviewStepView.Effort.HIGH);
+        routes.start(run, id);
+        verify(steps).start(fence, id);
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
                 "{}",
                 "{\"answer\":null,\"failure\":{}}",
                 "{\"failure\":{\"reason\":\"UNKNOWN\"}}",
+                "{\"failure\":{\"reason\":\"PROVIDER_AWAY\",\"message\":\"No provider\"}}",
+                "{\"failure\":{\"reason\":\"INTERRUPTED\",\"message\":\"Interrupted\"}}",
                 "{\"answer\":1,\"searched\":[{}]}"
             })
     void shouldRefuseAnInvalidEnd(String body) {

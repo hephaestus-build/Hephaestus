@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
-import com.google.common.base.Splitter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
@@ -87,7 +86,7 @@ public class ReviewStepQuery {
         if (!frozen.isEmpty())
             return frozen.entrySet().stream()
                     .flatMap(entry -> {
-                        var path = Splitter.on('/').splitToList(entry.getKey());
+                        var path = List.of(entry.getKey().split("/"));
                         var name = path[path.size() - 1];
                         if (path.size() == 1 && (name.equals("review") || name.equals("default")))
                             return name.equals("default") || practiceSlugs == null
@@ -132,7 +131,7 @@ public class ReviewStepQuery {
     }
 
     private static String workflowName(String entry) {
-        var parts = Splitter.on('/').splitToList(entry);
+        var parts = List.of(entry.split("/"));
         return parts[parts.size() - 2];
     }
 

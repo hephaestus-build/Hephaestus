@@ -95,6 +95,7 @@ class ReviewEngineSwitchMigrationTest {
                 .containsExactly("OPEN");
         seedJournal(owner);
         assertWorkspaceIsolation(db);
+        assertPrivateParentsConstrainTheirChildren(db);
 
         var history = PracticeMigrationFixture.column(
                 owner, "SELECT to_jsonb(d)::text FROM databasechangelog d ORDER BY orderexecuted");
@@ -114,8 +115,10 @@ class ReviewEngineSwitchMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, PERSONAL_ROWS)).hasSize(6);
         PracticeMigrationFixture.execute(owner, "DELETE FROM review_feedback WHERE id=" + READER);
         assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT id::text FROM review_step WHERE call_key=repeat('f',64)"))
-                .isEmpty();
+                        owner, "SELECT reader_id::text FROM review_step WHERE call_key=repeat('f',64)"))
+                .containsExactly(READER.replace("'", ""));
+        // Only Reviews will delete this call when the feedback reader is removed.
+        PracticeMigrationFixture.execute(owner, "DELETE FROM review_step WHERE reader_id=" + READER);
 
         PracticeMigrationFixture.execute(
                 owner,
@@ -123,6 +126,20 @@ class ReviewEngineSwitchMigrationTest {
         PracticeMigrationFixture.execute(owner, "SELECT expire_review_steps(now()-interval '24 hours', 10)");
         assertThat(PracticeMigrationFixture.column(owner, PERSONAL_ROWS))
                 .containsExactly("a".repeat(64), "b".repeat(64));
+
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            assertThat(statement.executeUpdate("DELETE FROM review_step WHERE id=" + PARENT))
+                    .isOne();
+            try (var rows = statement.executeQuery(
+                    "SELECT call_key FROM review_step WHERE job_id=" + JOB + " ORDER BY call_key")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("e".repeat(64));
+                assertThat(rows.next()).isFalse();
+            }
+            connection.rollback();
+        }
 
         seedJournalContent(owner);
         assertThat(PracticeMigrationFixture.column(
@@ -135,21 +152,46 @@ class ReviewEngineSwitchMigrationTest {
                 owner, "SELECT clear_review_steps(978001, ARRAY[" + KEPT_JOB + "]::uuid[], " + KEPT_COPY + "::uuid)");
         assertThat(PracticeMigrationFixture.column(owner, PERSONAL_ROWS)).containsExactly("d".repeat(64));
 
-        PracticeMigrationFixture.execute(owner, "DELETE FROM review_step WHERE id=" + PARENT);
-        assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT call_key FROM review_step WHERE job_id=" + JOB + " ORDER BY call_key"))
-                .containsExactly("e".repeat(64));
         PracticeMigrationFixture.execute(owner, "DELETE FROM practice WHERE id=978007 AND workspace_id=978001");
         assertThat(PracticeMigrationFixture.column(
                         owner, "SELECT call_key FROM review_step WHERE practice_id IS NULL ORDER BY call_key"))
-                .containsExactly("c".repeat(64), "d".repeat(64), "e".repeat(64));
-        PracticeMigrationFixture.execute(
-                owner, "UPDATE review_job SET status='FAILED', completed_at=now() WHERE id=" + JOB);
-        assertThat(PracticeMigrationFixture.column(owner, "SELECT status FROM review_job WHERE id=" + JOB))
-                .containsExactly("FAILED");
-        PracticeMigrationFixture.execute(owner, "DELETE FROM review_job WHERE id=" + JOB);
-        assertThat(PracticeMigrationFixture.column(owner, "SELECT id::text FROM review_step WHERE job_id=" + JOB))
+                .containsExactly("c".repeat(64), "d".repeat(64));
+        PracticeMigrationFixture.execute(owner, """
+                BEGIN;
+                UPDATE review_job SET status='TIMED_OUT', completed_at=now(), attempt=1 WHERE id=%s;
+                UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='DEADLINE',ended_at=now(),
+                    attempt=1,lease_epoch=2 WHERE id=(SELECT run_id FROM review_job WHERE id=%s);
+                UPDATE review_step SET job_attempt=1,lease_epoch=2 WHERE job_id=%s AND call_key=repeat('c',64);
+                COMMIT;
+                """.formatted(KEPT_JOB, KEPT_JOB, KEPT_JOB));
+        assertCanCloseWithoutWorkspaceBinding(db);
+        assertThat(PracticeMigrationFixture.column(
+                        owner, "SELECT reason FROM review_step WHERE job_id=" + KEPT_JOB + " ORDER BY call_key"))
+                .containsExactly("TIME", "INTERRUPTED");
+        PracticeMigrationFixture.execute(owner, "DELETE FROM review_job WHERE id=" + KEPT_JOB);
+        assertThat(PracticeMigrationFixture.column(owner, "SELECT id::text FROM review_step WHERE job_id=" + KEPT_JOB))
                 .isEmpty();
+    }
+
+    private static void assertCanCloseWithoutWorkspaceBinding(TestDatabase db) throws Exception {
+        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password());
+                var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("SET LOCAL ROLE hephaestus_app");
+            statement.execute("SET LOCAL hephaestus.owner_workspace = '978002'");
+            try (var rows = statement.executeQuery("SELECT close_review_steps(978001," + KEPT_JOB + ")")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getLong(1)).isZero();
+            }
+            connection.rollback();
+
+            statement.execute("SET LOCAL ROLE hephaestus_app");
+            try (var rows = statement.executeQuery("SELECT close_review_steps(978001," + KEPT_JOB + ")")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getLong(1)).isEqualTo(2);
+            }
+            connection.commit();
+        }
     }
 
     private static void seedJournalContent(TestDatabase db) {
@@ -233,8 +275,12 @@ class ReviewEngineSwitchMigrationTest {
 
     private static void seedJournal(TestDatabase db) {
         PracticeMigrationFixture.execute(db, """
-                INSERT INTO practice(id,workspace_id,slug,kind,feedback_mode)
-                VALUES (978007,978001,'removed-practice','scm.pull_request','AUTOMATIC');
+                BEGIN;
+                INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
+                VALUES (978007,978001,'removed-practice','scm.pull_request',978008,'AUTOMATIC');
+                INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
+                SELECT 978008,978001,978007,1,definition FROM practice_version WHERE id=978005;
+                COMMIT;
                 INSERT INTO review_step (id,workspace_id,job_id,call_key,input_digest,kind,practice_id,evidence_copy_id,
                     job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes,phase,branch,model,effort)
                 SELECT CASE WHEN k='a' THEN '00000000-0000-0000-0000-000000978035'::uuid ELSE gen_random_uuid() END,
@@ -270,6 +316,21 @@ class ReviewEngineSwitchMigrationTest {
                         WORDS,
                         WORDS,
                         KEPT_JOB));
+    }
+
+    private static void assertPrivateParentsConstrainTheirChildren(TestDatabase db) throws Exception {
+        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password());
+                var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("SET LOCAL ROLE hephaestus_app");
+            statement.execute("SET LOCAL hephaestus.owner_workspace = '978001'");
+            statement.execute("UPDATE review_step SET practice_id=NULL,reader_id=" + READER + " WHERE id=" + PARENT);
+            assertThatThrownBy(connection::commit)
+                    .isInstanceOfSatisfying(
+                            SQLException.class,
+                            error -> assertThat(error.getSQLState()).isEqualTo("23514"));
+            connection.rollback();
+        }
     }
 
     private static void assertWorkspaceIsolation(TestDatabase db) throws Exception {

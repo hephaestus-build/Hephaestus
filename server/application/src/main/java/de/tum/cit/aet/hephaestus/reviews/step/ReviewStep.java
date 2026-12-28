@@ -55,6 +55,7 @@ public class ReviewStep {
     @Column(name = "parent_id")
     private @Nullable UUID parentId;
 
+    /** Private until feedback can open these calls. Reviews deletes them when feedback or its reader goes. */
     @Column(name = "reader_id")
     private @Nullable UUID readerId;
 

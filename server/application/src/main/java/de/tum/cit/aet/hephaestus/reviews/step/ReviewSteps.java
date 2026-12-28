@@ -119,21 +119,24 @@ class ReviewSteps {
             var slug = call.practice();
             Long practice = slug == null ? null : practiceId(workspace, job.getReviewId(), slug);
             var parent = call.parent();
+            Long enclosingPractice = null;
             if (parent == null) {
                 if (call.kind() != ReviewStepKind.WORKFLOW) throw refused("An agent needs a parent workflow.");
             } else {
-                var enclosing = steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)
-                        .orElseThrow(() -> refused("The parent workflow is closed or unknown."));
-                if (!Objects.equals(enclosing.getPracticeId(), practice))
+                enclosingPractice = steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)
+                        .orElseThrow(() -> refused("The parent workflow is closed or unknown."))
+                        .getPracticeId();
+                if (enclosingPractice != null && !enclosingPractice.equals(practice))
                     throw refused("The call must use the parent workflow's practice.");
             }
-            requirePhase(job, call);
+            requirePhase(job, call, enclosingPractice);
             String model = call.model() == null ? null : call.model().name();
             String effort = call.effort() == null ? null : call.effort().name();
             var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), call.key())
                     .orElse(null);
             if (found != null) {
-                if (!found.getInput().equals(call.input())
+                if (!Objects.equals(found.getParentId(), parent)
+                        || !found.getInput().equals(call.input())
                         || !found.getKind().equals(call.kind().name())
                         || !Objects.equals(found.getPracticeId(), practice)
                         || !Objects.equals(found.getModel(), model)
@@ -160,28 +163,30 @@ class ReviewSteps {
             if (call.label() != null) text.put("label", ReviewStepContent.masked(call.label()));
             if (call.asked() != null) text.set("asked", call.asked());
             UUID id = found == null ? UUID.randomUUID() : found.getId();
-            steps.ask(workspace, claim, job.getEvidenceCopyId(), id, call, practice, json.writeValueAsString(text));
+            if (steps.ask(workspace, claim, job.getEvidenceCopyId(), id, call, practice, json.writeValueAsString(text))
+                    == 0) throw refused("The call key belongs to a different call.");
             return new Begun(id, null);
         });
         interrupted.forEach(kind -> measuredEnd(kind, "interrupted", null));
         return begun;
     }
 
-    private void requirePhase(OpenJob job, Begin call) {
+    private void requirePhase(OpenJob job, Begin call, @Nullable Long enclosingPractice) {
         String phase = call.phase();
         if (phase == null) return;
         String stored = job.getMeta();
         if (stored != null && phase.equals(ReviewStepContent.masked(phase))) {
             var meta = json.readTree(stored);
             String practice = call.practice();
-            boolean known = call.parent() == null
-                    ? namesPhase(meta.path("review"), phase)
-                    : meta.properties().stream()
-                            .filter(entry -> entry.getKey().equals("default")
-                                    || (practice != null
-                                            && (entry.getKey().equals(practice)
-                                                    || entry.getKey().startsWith(practice + "/"))))
-                            .anyMatch(entry -> namesPhase(entry.getValue(), phase));
+            boolean known = (enclosingPractice == null && namesPhase(meta.path("review"), phase))
+                    || (practice != null
+                            && meta.properties().stream()
+                                    .filter(entry -> entry.getKey().equals("default")
+                                            || entry.getKey().equals(practice)
+                                            || entry.getKey().startsWith(practice + "/")
+                                            || (practice.equals("default")
+                                                    && entry.getKey().startsWith("practice-")))
+                                    .anyMatch(entry -> namesPhase(entry.getValue(), phase)));
             if (known) return;
         }
         throw refused("Choose a phase from the frozen workflow.");

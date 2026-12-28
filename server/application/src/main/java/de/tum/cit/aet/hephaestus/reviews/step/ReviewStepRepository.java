@@ -170,6 +170,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
           parent_id=excluded.parent_id, phase=excluded.phase, branch=excluded.branch,
           status=excluded.status, reason=NULL, asked_at=excluded.asked_at, started_at=NULL, ended_at=NULL,
           content=excluded.content, content_bytes=excluded.content_bytes
+        WHERE review_step.reader_id IS NULL
         """)
     int ask(
             @Param("workspaceId") long workspaceId,
@@ -290,7 +291,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
     @NativeQuery("""
         SELECT s.id AS "id", s.job_id AS "jobId", s.call_key AS "key", s.input_digest AS "input", s.kind, s.job_attempt AS "attempt",
-               s.parent_id AS "parentId", p.practice_version_id AS "practiceVersionId", s.phase, s.branch, s.model,
+               parent.id AS "parentId", p.practice_version_id AS "practiceVersionId", s.phase, s.branch, s.model,
                usage.model_name AS "modelName", s.effort, s.reason, s.asked_at AS "askedAt",
                s.started_at AS "startedAt", s.ended_at AS "endedAt", s.status,
                CASE WHEN CAST(:id AS uuid) IS NOT NULL THEN CAST(s.content AS text)
@@ -303,6 +304,9 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
                coalesce(usage.has_bound,false) AS "includesUpperBound"
         FROM review_step s
         JOIN review_job j ON j.id=s.job_id AND j.workspace_id=s.workspace_id
+        LEFT JOIN review_step parent ON parent.id=s.parent_id AND parent.workspace_id=s.workspace_id
+                                     AND parent.job_id=s.job_id AND parent.evidence_copy_id=s.evidence_copy_id
+                                     AND parent.reader_id IS NULL
         LEFT JOIN review_practice p ON p.workspace_id=j.workspace_id AND p.review_id=j.review_id
                                      AND p.practice_id=s.practice_id
         LEFT JOIN LATERAL (

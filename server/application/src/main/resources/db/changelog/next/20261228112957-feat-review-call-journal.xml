@@ -5,10 +5,6 @@
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 
--- The journal references a feedback reader in the same workspace.
-ALTER TABLE public.review_feedback
-    ADD CONSTRAINT uk_review_feedback_id_workspace UNIQUE (id, workspace_id);
-
 -- Receipts keep their original identifiers and charges when the journal is cleared.
 TRUNCATE TABLE public.review_step;
 
@@ -41,8 +37,6 @@ ALTER TABLE public.review_step
         REFERENCES public.review_step (job_id, workspace_id, evidence_copy_id, id) ON DELETE CASCADE,
     ADD CONSTRAINT sfk_review_step_practice FOREIGN KEY (practice_id, workspace_id)
         REFERENCES public.practice (id, workspace_id) ON DELETE SET NULL (practice_id),
-    ADD CONSTRAINT sfk_review_step_reader FOREIGN KEY (reader_id, workspace_id)
-        REFERENCES public.review_feedback (id, workspace_id) ON DELETE CASCADE,
     ADD CONSTRAINT ck_review_step_reader CHECK (reader_id IS NULL OR practice_id IS NULL),
     ADD CONSTRAINT ck_review_step_parent CHECK (parent_id IS DISTINCT FROM id),
     ADD CONSTRAINT ck_review_step_key CHECK (call_key ~ '^[0-9a-f]{64}$'),
@@ -66,8 +60,58 @@ CREATE INDEX idx_review_step_parent ON public.review_step (job_id, workspace_id,
 CREATE INDEX idx_review_step_practice ON public.review_step (practice_id, workspace_id)
     WHERE practice_id IS NOT NULL;
 
+-- These rows are excluded from readers until the feedback path owns deletion of its journal rows.
+COMMENT ON COLUMN public.review_step.reader_id IS
+    'Private feedback reader. The review module deletes the row when feedback or its reader is removed.';
+
 CREATE INDEX idx_review_step_reader ON public.review_step (reader_id, workspace_id)
     WHERE reader_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.review_steps_of_jobs(p_jobs uuid[]) RETURNS TABLE(job_id uuid, workspace_id bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT DISTINCT s.job_id, s.workspace_id FROM public.review_step s
+    WHERE s.job_id = ANY(p_jobs) AND s.reader_id IS NULL
+$$;
+
+-- An earlier attempt may have left calls open even though the last one ended for another reason.
+CREATE FUNCTION public.close_review_steps(p_workspace bigint, p_job uuid) RETURNS bigint
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH closed AS (
+        UPDATE public.review_step s SET status='STOPPED', ended_at=j.completed_at,
+            reason=CASE WHEN s.job_attempt <> j.attempt OR s.run_id <> j.run_id THEN 'INTERRUPTED'
+                        WHEN j.status='TIMED_OUT' THEN 'TIME'
+                        WHEN j.outcome='PROVIDER_UNAVAILABLE' THEN 'PROVIDER_AWAY'
+                        ELSE 'INTERRUPTED' END
+        FROM public.review_job j
+        WHERE s.workspace_id=p_workspace AND s.job_id=p_job AND j.id=s.job_id AND j.workspace_id=s.workspace_id
+          AND s.status='RUNNING' AND j.status NOT IN ('QUEUED','RUNNING') AND j.completed_at IS NOT NULL
+          AND coalesce(public.current_owner_workspace(), p_workspace) = p_workspace
+        RETURNING 1
+    ) SELECT count(*) FROM closed
+$$;
+REVOKE ALL ON FUNCTION public.close_review_steps(bigint, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.close_review_steps(bigint, uuid) TO hephaestus_app;
+
+-- A private parent cannot identify a child for a different reader.
+CREATE FUNCTION public.check_review_step_parent_reader() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM public.review_step p
+        WHERE p.workspace_id=NEW.workspace_id AND p.job_id=NEW.job_id AND p.evidence_copy_id=NEW.evidence_copy_id
+          AND p.id=NEW.parent_id AND p.reader_id IS NOT NULL AND p.reader_id IS DISTINCT FROM NEW.reader_id
+    ) OR (NEW.reader_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM public.review_step c
+        WHERE c.workspace_id=NEW.workspace_id AND c.job_id=NEW.job_id AND c.evidence_copy_id=NEW.evidence_copy_id
+          AND c.parent_id=NEW.id AND c.reader_id IS DISTINCT FROM NEW.reader_id
+    )) THEN
+        RAISE EXCEPTION 'a private call and its children need the same reader' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER review_step_parent_reader
+    AFTER INSERT OR UPDATE OF parent_id, reader_id ON public.review_step
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.check_review_step_parent_reader();
 
 -- A queued call has no start time. Its retention clock begins when it was asked.
 CREATE OR REPLACE FUNCTION public.expire_review_steps(p_cutoff timestamp with time zone, p_limit integer) RETURNS bigint

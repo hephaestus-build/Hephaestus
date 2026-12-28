@@ -301,7 +301,10 @@ public class ReviewStepController {
     private FailureReason failure(JsonNode failure, ObjectNode content) {
         var reason = enumValue(FailureReason.class, string(failure, "reason", 32));
         var message = string(failure, "message", 4096);
-        if (reason == null || message == null) throw refused("A failure needs a known reason and a message.");
+        if (reason == null
+                || message == null
+                || reason == FailureReason.PROVIDER_AWAY
+                || reason == FailureReason.INTERRUPTED) throw refused("A failure needs a known reason and a message.");
         var kept = content.putObject("failure")
                 .put("reason", reason.name())
                 .put("message", ReviewStepContent.masked(message));
