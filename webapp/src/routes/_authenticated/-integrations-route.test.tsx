@@ -31,8 +31,6 @@ beforeEach(() => {
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
-vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
-
 const CONFLICT =
 	"This is already connected to another workspace in Hephaestus. Disconnect it there first, or ask an instance admin.";
 

@@ -67,13 +67,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
         rows = new BoardReviewRows(jdbc);
-        at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
+        // Yesterday at noon: the overview hides a UTC day with few reviews, so one setup must stay on one day.
+        at = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(12, ChronoUnit.HOURS);
         shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
-        var boardReviewAt = at.minusSeconds(60);
-        ofBoard = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, boardReviewAt, at.plusSeconds(60));
-        // The board review can be on the previous UTC day. A hidden review counts at the start of that day
-        // (ADR 0125 decision 14).
-        overviewFrom = boardReviewAt.truncatedTo(ChronoUnit.DAYS);
+        ofBoard = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
+        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
+        overviewFrom = at.truncatedTo(ChronoUnit.DAYS);
         rows.asBoardReview(ofBoard.getReviewId());
     }
 

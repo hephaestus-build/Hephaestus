@@ -311,7 +311,7 @@ The chart derives `max_connections` for one rolling update, in which every old s
 | --- | --- |
 | Servers at overlap: twice `server.replicas` | 2 |
 | Server pools | 2 × 42 = 84 |
-| Six dedicated `LISTEN` sessions for each server | 2 × 6 = 12 |
+| Six slots for dedicated `LISTEN` sessions for each server | 2 × 6 = 12 |
 | Migration Job | 2 |
 | PostgreSQL metrics exporter, the monitor role's connection limit | 2 |
 | Backup sessions | 2 |
@@ -322,6 +322,7 @@ The chart derives `max_connections` for one rolling update, in which every old s
 | Required slots | 112 |
 | `max_connections`: rounded up to a multiple of 20, at least 120 | 120 |
 
+A server uses five of its six `LISTEN` slots. The sixth keeps `max_connections` high enough to replay a backup from an older chart.
 The chart reserves the exporter and backup sessions also when they are off.
 Boot work uses the one connection included in each server pool. It has no separate connection term.
 

@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
+			"growthBytes": 1422,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8218",
+			"reason": "The list of reads to refresh after a sync moved from the layout of the Integrations section into the pages that read a sync status. The layout loads with each of these pages and is smaller now."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 1068,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8218",
+			"reason": "The list of reads to refresh after a sync moved from the layout of the Integrations section into the pages that read a sync status. The layout loads with each of these pages and is smaller now."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"growthBytes": 1036,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8218",
+			"reason": "The list of reads to refresh after a sync moved from the layout of the Integrations section into the pages that read a sync status. The layout loads with each of these pages and is smaller now."
+		}
+	]
+}

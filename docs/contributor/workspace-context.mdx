@@ -399,7 +399,6 @@ When the check fails, do the same: the client opens a new stream, and the filter
   It does not apply the filter's rule that only the owner enters a personal space.
   It reads the account, the workspace and the membership, not the session token.
   It asks for no passkey and writes no elevation audit row.
-  In `SyncEventHub`, the streams of one account that an event or a heartbeat reaches share a check for one coalescing window. A stream that is later checks again.
 - For a stream of a review, `ReviewLiveQueryService` holds one method per route that decides what the reader sees.
   The read and its stream both use it. It asks `StandingWorkspaceAccess.mayAdminister` for the staff route and `isMember` for the other two.
 - For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
