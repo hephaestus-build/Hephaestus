@@ -128,7 +128,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
             var remote = transactions.read(() -> repositories.remote(item));
             if (requested == null
                     || (!TransactionSynchronizationManager.isActualTransactionActive()
-                            && !repositories.holds(remote, commit(item, requested)))) repositories.sync(remote);
+                            && !repositories.holds(remote, item, requested))) repositories.sync(remote);
         }
         return transactions.read(() -> pinItem(item, requested));
     }
@@ -166,10 +166,6 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         return Optional.of(linkedVersion
                 .map(context -> ScmVersion.withContext(version, context))
                 .orElse(version));
-    }
-
-    private static @Nullable String commit(ItemRef item, ItemVersion version) {
-        return item.kind().equals(ScmItemEvents.FILE) ? version.baseVersion() : version.value();
     }
 
     private ItemSnapshot pinItem(ItemRef item, @Nullable ItemVersion requested) {

@@ -17,12 +17,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -104,8 +104,9 @@ public class ScmRepositoryAccess {
         return new Remote(new RepositoryKey(workspaceId, repository.getId()), clone, connection.kind());
     }
 
-    /** Whether the mirror was fetched and holds the commit {@code sha}. */
-    boolean holds(Remote remote, @Nullable String sha) {
+    /** Whether the mirror was fetched and holds the commit that {@code version} of a repository or a file reads. */
+    boolean holds(Remote remote, ItemRef item, ItemVersion version) {
+        String sha = item.kind().equals(ScmItemEvents.FILE) ? version.baseVersion() : version.value();
         return sha != null && git.isRepositoryCloned(remote.key()) && git.commitExists(remote.key(), sha);
     }
 
