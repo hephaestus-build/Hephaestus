@@ -110,6 +110,52 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private WorkspaceRepository workspaceRepository;
 
     @Test
+    void shouldListPeopleWithoutWorkAndKeepAnotherWorkspacesPeopleOut() {
+        User reader = persistUser("directory-reader");
+        User within = persistUser("directory-within");
+        User outside = persistUser("directory-outside");
+        Workspace workspace = createWorkspace("people-test", "People test", "people-test", AccountType.ORG, reader);
+        ensureMembership(workspace, within, WorkspaceRole.MEMBER);
+        createWorkspace("people-other", "People other", "people-other", AccountType.ORG, outside);
+        String token = "mock-jwt-member-" + accountId(reader);
+
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.id=='" + accountId(within) + "')]")
+                .isNotEmpty()
+                .jsonPath("$.content[?(@.id=='" + accountId(outside) + "')]")
+                .isEmpty()
+                .jsonPath("$.content[0].role")
+                .doesNotExist();
+
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(within))
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(Long.toString(accountId(within)))
+                .jsonPath("$.feedback")
+                .doesNotExist();
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(outside))
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+    }
+
+    @Test
     @WithAdminUser
     void shouldShowAnAdminWhoHasNotAnsweredThePublicActivityQuestionOnlyWhereTheWorkspacePublishes() {
         User owner = persistUser("public-answer-owner");

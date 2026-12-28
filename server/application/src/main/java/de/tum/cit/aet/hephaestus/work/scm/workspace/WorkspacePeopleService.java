@@ -1,0 +1,168 @@
+package de.tum.cit.aet.hephaestus.work.scm.workspace;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspacePersonDTO.TeamNameDTO;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+class WorkspacePeopleService {
+    private final MembershipService memberships;
+    private final AccountReferenceService accounts;
+    private final ConnectedProvider provider;
+    private final WorkspaceQueries workspaces;
+    private final WorkspaceAccessService access;
+    private final WorkspaceTeamSettingsService teamSettings;
+    private final WorkspacePeopleQueryRepository reads;
+    private final ActivityPeopleService activity;
+
+    Page<WorkspacePersonDTO> list(long workspaceId, @Nullable String query, @Nullable Long teamId, Pageable pageable) {
+        var organization = workspaces.organizationId(workspaceId);
+        Set<Long> excluded = excludedTeams(workspaceId, organization.orElse(null));
+        var page = PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), 50), Sort.by("name"));
+        if (teamId != null && (organization.isEmpty() || excluded.contains(teamId))) {
+            return Page.empty(page);
+        }
+        var members = memberships.listMembers(workspaceId, query, teamId, false, page);
+        var profiles = profiles(workspaceId, members.getContent(), organization.orElse(null), excluded);
+        return members.map(member -> Objects.requireNonNull(profiles.get(member.getAccountId())));
+    }
+
+    WorkspacePersonDTO person(long workspaceId, String id) {
+        boolean contributor = id.startsWith("scm-");
+        long subjectId = personId(id, contributor);
+        var organization = workspaces.organizationId(workspaceId).orElse(null);
+        var excluded = excludedTeams(workspaceId, organization);
+        if (contributor) {
+            var member = provider.findIdentityProviderId(workspaceId)
+                    .flatMap(providerId -> reads.accountForActor(workspaceId, providerId, subjectId));
+            if (member.isPresent()) {
+                return memberProfile(workspaceId, member.get(), organization, excluded);
+            }
+            var actor = activity.visibleContributor(workspaceId, subjectId);
+            return new WorkspacePersonDTO(
+                    id,
+                    actor.name() == null || actor.name().isBlank() ? actor.login() : actor.name(),
+                    actor.login(),
+                    actor.avatarUrl(),
+                    actor.htmlUrl(),
+                    subjectId,
+                    false,
+                    visibleTeams(organization, excluded, List.of(subjectId)).getOrDefault(subjectId, List.of()));
+        }
+        return memberProfile(workspaceId, subjectId, organization, excluded);
+    }
+
+    private WorkspacePersonDTO memberProfile(
+            long workspaceId, long accountId, @Nullable Long organization, Set<Long> excluded) {
+        var member = memberships.getMembership(workspaceId, accountId);
+        return Objects.requireNonNull(
+                profiles(workspaceId, List.of(member), organization, excluded).get(accountId));
+    }
+
+    private Map<Long, WorkspacePersonDTO> profiles(
+            long workspaceId, List<Membership> members, @Nullable Long organization, Set<Long> excluded) {
+        if (members.isEmpty()) return Map.of();
+        var accountIds = members.stream()
+                .map(member -> Objects.requireNonNull(member.getAccountId()))
+                .toList();
+        var references = accounts.references(workspaceId, accountIds);
+        var providerId = provider.findIdentityProviderId(workspaceId);
+        var actors = providerId.map(id -> reads.actors(workspaceId, id, accountIds)).orElseGet(List::of).stream()
+                .collect(Collectors.toMap(
+                        WorkspacePeopleQueryRepository.Actor::getAccountId,
+                        Function.identity(),
+                        (first, next) -> first));
+        var teams = visibleTeams(
+                organization,
+                excluded,
+                actors.values().stream()
+                        .map(WorkspacePeopleQueryRepository.Actor::getUserId)
+                        .toList());
+        var result = new LinkedHashMap<Long, WorkspacePersonDTO>();
+        for (Membership member : members) {
+            long accountId = Objects.requireNonNull(member.getAccountId());
+            var account = Objects.requireNonNull(references.get(accountId));
+            var actor = account.identities().isEmpty() ? null : actors.get(accountId);
+            var teamNames = actor == null || (member.isHidden() && !access.isAdmin())
+                    ? List.<TeamNameDTO>of()
+                    : teams.getOrDefault(actor.getUserId(), List.of());
+            result.put(accountId, describe(account, member, actor, teamNames));
+        }
+        return result;
+    }
+
+    private static WorkspacePersonDTO describe(
+            AccountRefDTO account,
+            Membership member,
+            WorkspacePeopleQueryRepository.@Nullable Actor actor,
+            List<TeamNameDTO> teams) {
+        String login = actor == null ? null : actor.getLogin();
+        String name = account.displayName();
+        if (name == null || name.isBlank()) name = actor == null ? null : actor.getName();
+        if (name == null || name.isBlank()) name = login == null ? "Unnamed account" : login;
+        return new WorkspacePersonDTO(
+                account.id(),
+                name,
+                login,
+                actor == null ? account.avatarUrl() : actor.getAvatarUrl(),
+                actor == null ? null : actor.getProfileUrl(),
+                actor == null ? null : actor.getUserId(),
+                member.getLeftAt() != null,
+                teams);
+    }
+
+    private Set<Long> excludedTeams(long workspaceId, @Nullable Long organization) {
+        return organization == null || access.isAdmin()
+                ? Set.of()
+                : teamSettings.getExcludedTeamIds(workspaceId, organization, true);
+    }
+
+    private Map<Long, List<TeamNameDTO>> visibleTeams(
+            @Nullable Long organization, Set<Long> excluded, Collection<Long> actors) {
+        if (organization == null || actors.isEmpty()) return Map.of();
+        var names = new LinkedHashMap<Long, List<TeamNameDTO>>();
+        for (var team : reads.teams(organization, actors, excluded.isEmpty() ? List.of(-1L) : excluded)) {
+            names.computeIfAbsent(team.getUserId(), ignored -> new ArrayList<>())
+                    .add(new TeamNameDTO(team.getId(), team.getName()));
+        }
+        return names;
+    }
+
+    private static long personId(String id, boolean contributor) {
+        try {
+            long value = Long.parseLong(contributor ? id.substring(4) : id);
+            if (value > 0) return value;
+        } catch (NumberFormatException ignored) {
+            // A malformed id and a person outside the workspace have the same response.
+        }
+        throw new EntityNotFoundException("Person", id);
+    }
+}

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.team;
 
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
+import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -46,11 +47,20 @@ public class TeamController {
         return ResponseEntity.ok(teamService.getAllTeams(workspaceContext.id()));
     }
 
+    @GetMapping("/{teamId}")
+    @Operation(operationId = "getWorkspaceTeam", summary = "Read a team in the workspace")
+    public TeamInfoDTO getWorkspaceTeam(WorkspaceContext context, @PathVariable Long teamId) {
+        return teamService
+                .teamInfo(context.id(), teamId)
+                .orElseThrow(
+                        () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This workspace has no such team."));
+    }
+
     /** Hidden teams are excluded from workspace activity filters. */
     @PatchMapping("/{id}/visibility")
     @RequireAtLeastWorkspaceAdmin
     @Operation(summary = "Update team visibility", description = "Show or hide a team in workspace activity")
-    @AuditExempt(reason = "team visibility is a reporting view; teams are SCM-synced, not configured" + " here")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_VISIBILITY")
     public ResponseEntity<Void> updateTeamVisibility(
             WorkspaceContext workspaceContext, @PathVariable Long id, @Valid @RequestBody VisibilityUpdateDTO request) {
         log.info("Updating team visibility: teamId={}, workspaceId={}", id, workspaceContext.id());
@@ -63,7 +73,7 @@ public class TeamController {
 
     @PatchMapping("/{teamId}/repositories/{repositoryId}/visibility")
     @RequireAtLeastWorkspaceAdmin
-    @AuditExempt(reason = "repository visibility is a reporting view; grants no access")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_VISIBILITY")
     public ResponseEntity<Void> updateRepositoryVisibility(
             WorkspaceContext workspaceContext,
             @PathVariable Long teamId,

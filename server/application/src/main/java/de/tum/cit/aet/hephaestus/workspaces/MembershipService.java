@@ -199,7 +199,8 @@ public class MembershipService {
                                 .orElse(null),
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,
-                activeOnly);
+                activeOnly,
+                access.isAdmin());
         var ids = memberSearch.findMembers(filter, order, pageable);
         var rows = new HashMap<Long, Membership>();
         if (ids.hasContent()) {

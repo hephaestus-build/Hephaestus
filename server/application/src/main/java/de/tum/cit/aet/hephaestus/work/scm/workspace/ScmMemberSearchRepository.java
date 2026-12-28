@@ -28,8 +28,8 @@ class ScmMemberSearchRepository implements MembershipSearch {
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
             AND (strpos(lower(a.display_name),lower(:query))>0 OR strpos(lower(u.login),lower(:query))>0
                 OR strpos(lower(u.name),lower(:query))>0)))
-          AND (:teamId IS NULL OR EXISTS (SELECT 1 FROM team_membership tm JOIN team t ON t.id=tm.team_id
-            WHERE tm.user_id=u.id AND t.id=:teamId AND t.organization_id=:organizationId))
+          AND (:teamId IS NULL OR ((:includeHiddenTeamMembers OR NOT m.hidden) AND EXISTS (SELECT 1 FROM team_membership tm JOIN team t ON t.id=tm.team_id
+            WHERE tm.user_id=u.id AND t.id=:teamId AND t.organization_id=:organizationId)))
         """;
 
     @PersistenceContext
@@ -54,7 +54,8 @@ class ScmMemberSearchRepository implements MembershipSearch {
                 .setParameter("query", filter.query(), String.class)
                 .setParameter("teamId", filter.teamId(), Long.class)
                 .setParameter("organizationId", filter.organizationId(), Long.class)
-                .setParameter("activeOnly", filter.activeOnly());
+                .setParameter("activeOnly", filter.activeOnly())
+                .setParameter("includeHiddenTeamMembers", filter.includeHiddenTeamMembers());
     }
 
     private static String orderBy(List<Order> orders) {

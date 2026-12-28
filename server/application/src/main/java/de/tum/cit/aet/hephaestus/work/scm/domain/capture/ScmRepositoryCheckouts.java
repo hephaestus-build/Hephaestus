@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
 import java.io.IOException;
@@ -52,7 +51,6 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     private final ReviewRepositoryPreparer preparer;
     private final GitCredentials credentials;
     private final PullRequestRepository pullRequests;
-    private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
 
     /** What the Git calls need. */
     private record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind, GitCredential credential) {}
@@ -99,9 +97,6 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
         var repository = permitted.repositories().stream()
                 .filter(candidate -> candidate.path().equals(path))
                 .findFirst()
-                .filter(candidate -> !teamRepositorySettings
-                        .findHiddenRepositoryIdsByWorkspace(workspaceId)
-                        .contains(candidate.id()))
                 .orElseThrow(ScmRepositoryCheckouts::notVisible);
         if (!git.isEnabled()) throw unavailable("Git mirrors are disabled");
         String cloneUrl =

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPrepare
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
@@ -61,7 +60,6 @@ public class ScmContextLoader implements ContextLoader {
 
     private final RepositoryCheckouts checkouts;
     private final ReviewRepositoryPreparer preparer;
-    private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
     private final PullRequestRepository pullRequests;
     private final ScmConversationWorkQuery work;
     private final ConversationContextQueryRepository authoredWork;
@@ -100,7 +98,7 @@ public class ScmContextLoader implements ContextLoader {
         var projects = preparer.permittedRepositories(workspaceId).orElse(null);
         if (projects == null) return "";
         var host = hostOf(projects.serverUrl());
-        var permitted = permitted(workspaceId, projects);
+        var permitted = projects.repositories();
         if (host.isEmpty() || permitted.isEmpty() || !checkouts.enabled()) {
             return "";
         }
@@ -165,7 +163,7 @@ public class ScmContextLoader implements ContextLoader {
         var projects = preparer.permittedRepositories(workspaceId).orElse(null);
         if (projects == null) return "";
         var host = hostOf(projects.serverUrl());
-        var visible = readable(workspaceId, accountId, permitted(workspaceId, projects));
+        var visible = readable(workspaceId, accountId, projects.repositories());
         if (host.isEmpty() || visible.isEmpty() || !checkouts.enabled()) {
             return "";
         }
@@ -229,7 +227,7 @@ public class ScmContextLoader implements ContextLoader {
         if (!hostOf(projects.serverUrl()).map(parsed.host()::equals).orElse(false)) {
             throw notVisible(path);
         }
-        var repository = readable(workspaceId, accountId, permitted(workspaceId, projects)).stream()
+        var repository = readable(workspaceId, accountId, projects.repositories()).stream()
                 .filter(candidate -> candidate.path().equals(parsed.repository()))
                 .findFirst()
                 .orElseThrow(() -> notVisible(path));
@@ -315,15 +313,6 @@ public class ScmContextLoader implements ContextLoader {
                 checkout.close();
             }
         };
-    }
-
-    /** The repositories the workspace may read: monitored on an active connection, and hidden by no team. */
-    private List<CheckoutRepository> permitted(
-            long workspaceId, ReviewRepositoryPreparer.PermittedRepositories projects) {
-        Set<Long> hidden = Set.copyOf(teamRepositorySettings.findHiddenRepositoryIdsByWorkspace(workspaceId));
-        return projects.repositories().stream()
-                .filter(repository -> !hidden.contains(repository.id()))
-                .toList();
     }
 
     /** Those of {@code permitted} that the developer is confirmed to read: a load brings everyone's work with it. */

@@ -365,7 +365,43 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     @WithAdminUser
+    void shouldApplyRepositoryVisibilityToOnlyTheTeamThatChanged() {
+        Team other = createTeam("other-team", Objects.requireNonNull(team.getOrganizationLogin()));
+        permissionRepository.saveAndFlush(
+                new TeamRepositoryPermission(other, repository, TeamRepositoryPermission.PermissionLevel.READ));
+        grantTeamRepository();
+        setRepositoryHidden(true);
+
+        assertThat(readTeam(team.getId()).repositories())
+                .singleElement()
+                .satisfies(repo -> assertThat(repo.hiddenFromContributions()).isTrue());
+        assertThat(readTeam(other.getId()).repositories())
+                .singleElement()
+                .satisfies(repo -> assertThat(repo.hiddenFromContributions()).isFalse());
+    }
+
+    private void grantTeamRepository() {
+        permissionRepository.saveAndFlush(
+                new TeamRepositoryPermission(team, repository, TeamRepositoryPermission.PermissionLevel.READ));
+    }
+
+    private TeamInfoDTO readTeam(long teamId) {
+        return Objects.requireNonNull(webTestClient
+                .get()
+                .uri("/workspaces/{slug}/teams/{id}", workspace.getWorkspaceSlug(), teamId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(TeamInfoDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    @Test
+    @WithAdminUser
     void shouldCountTheRepositoryAgainWhenItIsUnhidden() {
+        grantTeamRepository();
         setRepositoryHidden(true);
         assertThat(repositorySettingsRepository.findById(
                         new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))

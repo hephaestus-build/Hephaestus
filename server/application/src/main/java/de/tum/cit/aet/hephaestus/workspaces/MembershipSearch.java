@@ -23,7 +23,8 @@ public interface MembershipSearch {
             @Nullable Long organizationId,
             @Nullable String query,
             @Nullable Long teamId,
-            boolean activeOnly) {}
+            boolean activeOnly,
+            boolean includeHiddenTeamMembers) {}
 
     Page<Long> findMembers(Filter filter, List<Order> order, Pageable page);
 }

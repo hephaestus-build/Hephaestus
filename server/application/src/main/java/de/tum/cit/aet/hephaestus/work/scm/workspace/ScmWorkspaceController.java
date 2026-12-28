@@ -146,7 +146,7 @@ public class ScmWorkspaceController {
     @PutMapping("/teams/{teamId}/labels/{labelId}")
     @Operation(summary = "Add a repository label to a team")
     @RequireAtLeastWorkspaceAdmin
-    @AuditExempt(reason = "team label filter is a reporting view, not configuration that gates delivery")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_VISIBILITY")
     public ResponseEntity<TeamInfoDTO> addLabelToTeam(
             WorkspaceContext workspaceContext, @PathVariable Long teamId, @PathVariable Long labelId) {
         return workspaceTeamLabelService
@@ -160,7 +160,7 @@ public class ScmWorkspaceController {
     @DeleteMapping("/teams/{teamId}/labels/{labelId}")
     @Operation(summary = "Remove a repository label from a team")
     @RequireAtLeastWorkspaceAdmin
-    @AuditExempt(reason = "team label filter is a reporting view, not configuration that gates delivery")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_VISIBILITY")
     public ResponseEntity<TeamInfoDTO> removeLabelFromTeam(
             WorkspaceContext workspaceContext, @PathVariable Long teamId, @PathVariable Long labelId) {
         return workspaceTeamLabelService

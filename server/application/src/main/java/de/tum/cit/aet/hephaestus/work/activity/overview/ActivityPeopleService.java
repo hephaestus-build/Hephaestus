@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO.PublicActivityWorkSummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -222,6 +223,21 @@ public class ActivityPeopleService {
         var scope = select(workspace, team, repositoryKeys, facets.teams(), repositories);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return detail(scope, range, userId, own, contributor, repositories);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public UserInfoDTO visibleContributor(long workspace, long userId) {
+        return queries.contributor(
+                        workspace,
+                        userId,
+                        CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
+                        repositories(
+                                        workspace,
+                                        workspaces.organizationId(workspace).orElse(null))
+                                .stream()
+                                .map(ActivityRepositoryDTO::id)
+                                .toList())
+                .person();
     }
 
     private ActivityPersonDetailDTO detail(

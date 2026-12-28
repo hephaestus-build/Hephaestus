@@ -24,8 +24,8 @@ import org.springframework.stereotype.Repository;
 
 /**
  * Read-side SCM queries for Hephaestus's context documents. Each query that lists work reads it under one scope: a
- * repository the workspace monitors, on the workspace's connected instance ({@code :providerId}), that no team of the
- * workspace hides from contributions, by the developer's exact provider actors ({@code :userIds}), and not
+ * repository the workspace monitors, on the workspace's connected instance ({@code :providerId}), by the developer's
+ * exact provider actors ({@code :userIds}), and not
  * tombstoned. The monitor matches by path alone, so the provider predicate keeps a same-path project on another
  * instance out.
  *
@@ -35,18 +35,6 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface ConversationContextQueryRepository extends JpaRepository<User, Long> {
-
-    /**
-     * HQL: the repository bound as {@code hiddenRepository} is not one a team of this workspace hides from
-     * contributions — the rule Activity and the review history apply, so no list here names work whose reviews Hephaestus
-     * may not show. Needs {@code :workspaceId}; a query binds the alias with {@code hiddenRepository = ...}.
-     */
-    String NOT_HIDDEN = """
-                  AND NOT EXISTS (
-                      SELECT 1 FROM WorkspaceTeamRepositorySettings wtrs
-                      WHERE wtrs.id.workspaceId = :workspaceId
-                        AND wtrs.hiddenFromContributions = true
-                        AND wtrs.repository =\s""";
 
     /**
      * One row per workspace, including zero counts for an account with no connected actor.
@@ -62,7 +50,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND p1.deletedAt IS NULL
                   AND rtm1.workspaceId = :workspaceId
                   AND p1.repository.providerId = :providerId
-        """ + NOT_HIDDEN + "p1.repository)" + """
                   AND p1.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN), 0L),
             COALESCE((SELECT COUNT(DISTINCT p2)
                 FROM PullRequest p2
@@ -72,7 +59,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND p2.deletedAt IS NULL
                   AND rtm2.workspaceId = :workspaceId
                   AND p2.repository.providerId = :providerId
-        """ + NOT_HIDDEN + "p2.repository)" + """
                   AND p2.mergedAt > :#{#weeks.weekAgo()}
                   AND p2.mergedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT p3)
@@ -83,8 +69,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND p3.deletedAt IS NULL
                   AND rtm3.workspaceId = :workspaceId
                   AND p3.repository.providerId = :providerId
-        """ + NOT_HIDDEN
-            + "p3.repository)" + """
                   AND p3.mergedAt > :#{#weeks.twoWeeksAgo()}
                   AND p3.mergedAt <= :#{#weeks.weekAgo()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT i)
@@ -96,7 +80,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND i.deletedAt IS NULL
                   AND rtmi.workspaceId = :workspaceId
                   AND i.repository.providerId = :providerId
-        """ + NOT_HIDDEN + "i.repository)" + """
                   AND i.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN), 0L),
             COALESCE((SELECT COUNT(DISTINCT r1)
                 FROM PullRequestReview r1
@@ -107,8 +90,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmr1.workspaceId = :workspaceId
                   AND r1.pullRequest.repository.providerId = :providerId
                   AND r1.pullRequest.repository.id IN :confirmed
-        """ + NOT_HIDDEN + "r1.pullRequest.repository)"
-            + """
                   AND r1.submittedAt > :#{#weeks.weekAgo()}
                   AND r1.submittedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT r2)
@@ -120,7 +101,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmr2.workspaceId = :workspaceId
                   AND r2.pullRequest.repository.providerId = :providerId
                   AND r2.pullRequest.repository.id IN :confirmed
-        """ + NOT_HIDDEN + "r2.pullRequest.repository)" + """
                   AND r2.submittedAt > :#{#weeks.twoWeeksAgo()}
                   AND r2.submittedAt <= :#{#weeks.weekAgo()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT r3)
@@ -131,7 +111,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND r3.pullRequest.deletedAt IS NULL
                   AND rtmr3.workspaceId = :workspaceId
                   AND r3.pullRequest.repository.providerId = :providerId
-        """ + NOT_HIDDEN + "r3.pullRequest.repository)" + """
                   AND r3.submittedAt > :#{#weeks.weekAgo()}
                   AND r3.submittedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT work)
@@ -145,8 +124,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmpr.workspaceId = :workspaceId
                   AND work.repository.providerId = :providerId
                   AND work.repository.id IN :confirmed
-        """
-            + NOT_HIDDEN + "work.repository)" + """
                   AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
                   AND
         """ + RequestedReviewer.AWAITING_REVIEW + """
@@ -159,8 +136,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND t.pullRequest.deletedAt IS NULL
                   AND rtmt.workspaceId = :workspaceId
                   AND t.pullRequest.repository.providerId = :providerId
-        """ + NOT_HIDDEN
-            + "t.pullRequest.repository)" + """
                   AND t.pullRequest.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
                   AND t.comments IS NOT EMPTY
                   AND t.state = de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread.State.UNRESOLVED), 0L)
@@ -200,7 +175,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND i.repository.providerId = :providerId
           AND (i.repository.id IN :confirmed OR i.author.id IN :userIds)
-        """ + NOT_HIDDEN + "i.repository)" + """
           AND i.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
         ORDER BY i.createdAt DESC, i.id DESC
         """)
@@ -229,7 +203,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND work.repository.providerId = :providerId
           AND work.repository.id IN :confirmed
-        """ + NOT_HIDDEN + "work.repository)" + """
           AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
           AND
         """ + RequestedReviewer.AWAITING_REVIEW + """
@@ -256,7 +229,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND p.deletedAt IS NULL
           AND rtm.workspaceId = :workspaceId
           AND p.repository.providerId = :providerId
-        """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC NULLS LAST, p.id DESC
         """)
     List<PullRequest> findRecentAuthoredPullRequests(
@@ -279,7 +251,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND i.repository.providerId = :providerId
           AND TYPE(i) = Issue
-        """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY COALESCE(i.updatedAt, i.createdAt) DESC NULLS LAST, i.id DESC
         """)
     List<Issue> findRecentAuthoredIssues(
@@ -300,7 +271,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND p.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
           AND rtm.workspaceId = :workspaceId
           AND r.providerId = :providerId
-        """ + NOT_HIDDEN + "r)" + """
         ORDER BY p.updatedAt DESC NULLS LAST, p.id DESC
         """)
     List<PullRequest> findOpenAuthoredPullRequestsOnInstance(
@@ -324,7 +294,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND p.deletedAt IS NULL
           AND rtm.workspaceId = :workspaceId
           AND r.providerId = :providerId
-        """ + NOT_HIDDEN + "r)")
+        """)
     List<PullRequest> findAuthoredPullRequestOnInstance(
             @Param("workspaceId") Long workspaceId,
             @Param("userIds") Collection<Long> userIds,
@@ -350,7 +320,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND r.providerId = :providerId
           AND (r.id IN :confirmed OR i.author.id IN :userIds)
-        """ + NOT_HIDDEN + "r)" + """
           AND TYPE(i) = Issue
           AND i.repository = p.repository
           AND i.deletedAt IS NULL
@@ -456,7 +425,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND r.providerId = :providerId
           AND (i.author.id IN :userIds OR (assignee.id IN :userIds AND r.id IN :confirmed))
-        """ + NOT_HIDDEN + "r)")
+        """)
     List<Issue> findOwnIssueOnInstance(
             @Param("workspaceId") Long workspaceId,
             @Param("userIds") Collection<Long> userIds,
@@ -466,7 +435,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
 
     /**
      * The pull requests the provider records as closing {@code issueId}, newest first, each under the scope its issue
-     * was read with: monitored by the workspace, on its connected instance, not tombstoned and not hidden.
+     * was read with: monitored by the workspace, on its connected instance, and not tombstoned.
      */
     @Query("""
         SELECT p
@@ -480,7 +449,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND p.repository.providerId = :providerId
           AND (p.repository.id IN :confirmed OR p.author.id IN :userIds)
-        """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY p.createdAt DESC, p.id DESC
         """)
     List<PullRequest> findPullRequestsClosingIssue(
@@ -500,7 +468,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND repo.providerId = :providerId
           AND (repo.id IN :confirmed OR r.author.id IN :userIds)
-        """ + NOT_HIDDEN + "repo)" + """
         ORDER BY r.number ASC, r.id ASC
         """;
 
@@ -601,7 +568,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND p.repository.providerId = :providerId
           AND (p.createdAt >= :since OR p.mergedAt >= :since OR p.closedAt >= :since)
-        """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY COALESCE(p.mergedAt, p.closedAt, p.createdAt) DESC, p.id DESC
         """)
     List<PullRequest> findAuthoredPullRequestsActiveSince(
@@ -624,7 +590,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND i.repository.providerId = :providerId
           AND (i.createdAt >= :since OR i.closedAt >= :since)
-        """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY COALESCE(i.closedAt, i.createdAt) DESC, i.id DESC
         """)
     List<Issue> findAuthoredIssuesActiveSince(
@@ -650,7 +615,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND pr.repository.providerId = :providerId
           AND pr.repository.id IN :confirmed
-        """ + NOT_HIDDEN + "pr.repository)" + """
         ORDER BY r.submittedAt DESC, r.id DESC
         """)
     List<PullRequestReview> findReviewsGivenSince(
@@ -675,7 +639,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND i.repository.providerId = :providerId
           AND (i.repository.id IN :confirmed OR i.author.id IN :userIds)
-        """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY c.createdAt DESC, c.id DESC
         """)
     List<IssueComment> findCommentsWrittenSince(
@@ -700,7 +663,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND pr.repository.providerId = :providerId
           AND (pr.repository.id IN :confirmed OR pr.author.id IN :userIds)
-        """ + NOT_HIDDEN + "pr.repository)" + """
         ORDER BY c.createdAt DESC, c.id DESC
         """)
     List<PullRequestReviewComment> findInlineCommentsWrittenSince(
@@ -722,7 +684,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND c.authoredAt >= :since
           AND rtm.workspaceId = :workspaceId
           AND repo.providerId = :providerId
-        """ + NOT_HIDDEN + "repo)" + """
         ORDER BY c.authoredAt DESC, c.id DESC
         """)
     List<Commit> findCommitsAuthoredSince(
