@@ -43,7 +43,7 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             Pattern.compile("(?i)\\b(?:(\\w+)\\s*\\.\\s*)?(?:kind|origin)\\s*(?:=|<>|!=|(?:not\\s+)?in\\b|is\\b)");
 
     // The review that a BoardAudience fragment looks up decides who may read a row, never which reviews a figure holds.
-    private static final Pattern AUDIENCE_REVIEW = Pattern.compile("(?i)\\breview\\s+board_audience_\\w+");
+    private static final Pattern AUDIENCE_REVIEW = Pattern.compile("(?i)\\breview\\s+(?:board|staff)_review\\b");
 
     @Test
     void shouldDecideOnTrialsInEveryFigureAboutReviews() {

@@ -343,10 +343,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     attempt, state, acquired_at, renewed_at, granted_at, closed_at, requests, tokens)
                 SELECT ?, id, 'worker', 'BATCH', ?, ?, 0, 'CLOSED', now(), now(), now(), now(), 1, 0 FROM pool
                 """, "purge-" + UUID.randomUUID(), UUID.randomUUID(), ws, UUID.randomUUID());
-        jdbcTemplate.update("""
-                INSERT INTO team_work_retention(workspace_id, default_project_ends_on, updated_at)
-                VALUES (?, current_date, now())
-                """, ws);
         seedProductFeedback(ws, accountId);
         insertMessage(ws, "520.1", "520.1", Instant.now());
         seedAggregates(removed, "C1", "520.1");

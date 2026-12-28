@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardFeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardFeedbackPacket;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardFeedbackReply;
+import de.tum.cit.aet.hephaestus.mentor.review.board.BoardReadPayload;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
@@ -25,6 +26,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -33,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -50,6 +54,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -123,6 +129,9 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SealedReviewReads reads;
+
+    @Autowired
+    private StoppedPractices stopped;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -531,6 +540,29 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(send(lease, 11L, sent)).isEqualTo(MentorDispatchFence.Admission.SENT);
         assertThat(sent).hasValue(1);
+    }
+
+    /** Everybody who opens the board reads the feedback, so its call must hold nothing of who asked for it. */
+    @Test
+    void shouldGiveTheModelTheResultsAndNothingAboutTheMemberWhoAsked() {
+        owner.update("UPDATE account SET display_name = 'Planted Name' WHERE id = ?", student);
+        owner.update(
+                "INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, 'Planted goal', 1)",
+                student,
+                UUID.randomUUID());
+        var lease = prepared();
+
+        String payload = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> BoardReadPayload.of(
+                        attempts,
+                        reads,
+                        (workspaceId, practices) -> practices.stream()
+                                .collect(Collectors.toMap(
+                                        Function.identity(), each -> FeedbackPlaces.of(FeedbackMode.AUTOMATIC))),
+                        stopped,
+                        lease)));
+
+        assertThat(payload).contains("The route has no fallback").doesNotContainIgnoringCase("planted");
     }
 
     private MentorReviewDispatch fence() {

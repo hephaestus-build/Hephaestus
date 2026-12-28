@@ -171,6 +171,9 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     @Test
     void shouldListOnlyThePracticesThatCanReviewABoardNow() {
         practice(PracticeState.DRAFT);
+        // Its feedback is private, and everybody who opens the board would read it.
+        long privateFeedback = practice(PracticeState.ACTIVE);
+        jdbc.update("UPDATE practice SET feedback_mode = 'ON_REQUEST' WHERE id = ?", privateFeedback);
 
         assertThat(read(asker, path("/practices"), JsonNode.class)
                         .valueStream()

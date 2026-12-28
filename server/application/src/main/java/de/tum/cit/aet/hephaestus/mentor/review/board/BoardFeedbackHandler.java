@@ -143,7 +143,7 @@ public class BoardFeedbackHandler implements BoardReviewWork {
             var answer = calls.ask(call);
             cut = answer instanceof ReviewModelCalls.Answer.Cut;
             if (answer instanceof ReviewModelCalls.Answer.Refused refused) {
-                // The commit can wait past the lease for a member's row, so a final refusal renews it first.
+                // The commit can wait past the lease for the board's row, so a final refusal renews it first.
                 // The refusal is counted before that, because a lease that already ended cannot be renewed.
                 var ended = refusals.end(
                         call,

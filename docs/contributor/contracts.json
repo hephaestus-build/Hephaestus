@@ -84,12 +84,6 @@
 		},
 		{
 			"module": "Practices",
-			"contract": "PracticeDeletion",
-			"kind": "port",
-			"calls": ["beforePracticeDeletion(workspaceId: long, practiceId: long): void"]
-		},
-		{
-			"module": "Practices",
 			"contract": "PracticeLocks",
 			"kind": "call",
 			"calls": [
