@@ -95,7 +95,11 @@ public class MembershipController {
     }
 
     @GetMapping
-    @Operation(operationId = "listMemberships", summary = "List workspace memberships")
+    @RequireAtLeastWorkspaceAdmin
+    @Operation(
+            operationId = "listMemberships",
+            summary = "List workspace memberships",
+            description = "The list of members is for workspace admins.")
     public ResponseEntity<OffsetPageDTO<WorkspaceMembershipDTO>> listMembers(
             WorkspaceContext context,
             @RequestParam(required = false) @Nullable String q,

@@ -393,30 +393,16 @@ class UnreadEvidenceError extends RefusalError {
 
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
-	met_on_incomplete_capture:
-		"The capture left part of the work out or is partial, so no result can speak for all of it or say that something is absent from it. Either keep the outcome, remove the words that speak for the whole (every, each, all, only, no, none), also from any statement of what the review did not examine, and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
 	citation_element_unresolved:
 		"Cite within one element, in every citation that the refusal names: it also names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
 	quote_unverified:
 		"Quote the cited lines exactly as they read, in every citation that the refusal names.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
-	absence_unbounded:
-		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board, without its images". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
-};
-
-/** The asks that differ for a question session, which gives an answer, not a result. */
-const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
-	...CORRECTION_ASKS,
-	met_on_incomplete_capture:
-		"The capture left part of the work out or is partial, so no answer can speak for all of it or say that something is absent from it. Either remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited lines show; or answer open, and name the left-out content in nextStep.",
-	absence_unbounded:
-		"The capture did not read the content that the refusal names, so do not say that the work lacks something which that content could hold. Claim only what the cited lines show; or answer open, and name that content in nextStep.",
 };
 
 function correctionText(refusals: ResultCheck["refusals"], briefOnly: boolean): string {
-	const askOf = briefOnly ? QUESTION_CORRECTION_ASKS : CORRECTION_ASKS;
 	const named = refusals.map((refusal) => `\`${refusal.reason}\`: ${refusal.message}`).join("; ");
-	const asks = [...new Set(refusals.map((refusal) => askOf[refusal.reason]))]
+	const asks = [...new Set(refusals.map((refusal) => CORRECTION_ASKS[refusal.reason]))]
 		.filter((ask) => ask !== undefined)
 		.join(" ");
 	if (briefOnly) {
@@ -944,16 +930,11 @@ async function runReview(): Promise<void> {
 		availableSourceKinds,
 		completeSourceKinds,
 		partialSourceKinds,
-		unreadOnlySourceKinds,
 		sourceExtents,
 		sourceFileSources,
 		derivedFileSources,
 		citationCapabilities,
 	} = folderCitationIndex(folderIndex);
-	/** A search can bound its claim to the text of a source whose capture left out only unread content. */
-	const unboundedSourceKinds = new Set(
-		[...partialSourceKinds].filter((kind) => !unreadOnlySourceKinds.has(kind)),
-	);
 	const capturedTexts = citableTextIndex(folderIndex);
 	const recordPaths = new Map(
 		capturedTexts
@@ -1436,9 +1417,8 @@ async function runReview(): Promise<void> {
 			submission,
 			practiceExhaustiveSources.get(slug) ?? new Set(),
 			availableSourceKinds,
-			unboundedSourceKinds,
 		);
-		validateInapplicabilityScope(submission, availableSourceKinds, partialSourceKinds);
+		validateInapplicabilityScope(submission, availableSourceKinds);
 		const assignment = assignedInputs.get(slug);
 		const scan = assignment?.scope.kind === "SCAN";
 

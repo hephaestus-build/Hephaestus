@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.State;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -374,7 +372,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
-            Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories, never team advice."),
+            Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories."),
             Map.entry(
                     W + "/host/teams/{teamId}/latest-review",
                     "HostSourceReviewDTO: an item id, a review id and a time, never review text; the review is read on"
@@ -468,9 +466,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ContentAudienceGuard audience;
-
-    @Autowired
-    private TeamGuidanceReads guidance;
 
     @Autowired
     private JsonMapper json;
@@ -1028,7 +1023,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             value = Reader.class,
             names = {"MEMBER", "ADMIN_MEMBER", "ADMIN_OUTSIDE"})
     void shouldApplyTeamMembershipToEachReadersApiCalls(Reader reader) {
-        var seed = seed(true);
+        var seed = seed();
         var values = seed.shared();
         long account = seed.account(reader);
         String root = "/workspaces/" + values.get("workspaceSlug");
@@ -1068,10 +1063,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             assertThat(response.status()).as(path).isEqualTo(reader.admitted() ? 200 : 404);
             if (!reader.admitted()) assertThat(response.body()).doesNotContain(TEAM, result);
         }
-
-        var revision = guidance.revision(seed.workspaceId(), UUID.fromString(team), seed.guidanceRevision(), account);
-        assertThat(revision.state()).isEqualTo(reader.admitted() ? State.READABLE : State.MISSING);
-        assertThat(revision.text()).isEqualTo(reader.admitted() ? TEAM : null);
     }
 
     @ParameterizedTest
@@ -1124,7 +1115,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWithholdEndedSubmittedVersionContentOnEveryAdministratorRead() {
-        var seeded = seed(true);
+        var seeded = seed();
         var account = seeded.account(Reader.ADMIN_MEMBER);
         var staff = seeded.values(Reader.ADMIN_MEMBER);
         var twin = new LinkedHashMap<>(staff);
@@ -1294,8 +1285,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Set<String> teamIds,
             List<UUID> versions,
             ReviewIntegrationData.Scenario scenario,
-            long workspaceId,
-            UUID guidanceRevision) {
+            long workspaceId) {
         /** The ids that the plain member's own review, the twin, fills instead. */
         static final Set<String> TWIN_NAMES = Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId");
 
@@ -1377,10 +1367,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     private Seeded seed() {
-        return seed(false);
-    }
-
-    private Seeded seed(boolean guidanceRestsOnVersion) {
         var scenario = data.scenario();
         Workspace course = scenario.workspace();
         long ws = Objects.requireNonNull(course.getId());
@@ -1424,14 +1410,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         UUID teamFeedback = teamFeedback(teamReview, teamResult, member, TEAM);
         // The removed member was a recipient while in the team: only their own export still holds it.
         UUID ownFeedback = teamFeedback(teamReview, teamResult, removed, OWN);
-        UUID advice = teams.advice(
-                course, team, Objects.requireNonNull(scenario.practice().getId()));
-        UUID revision = teams.revision(course, team, advice);
-        replica("UPDATE team_advice_revision SET text = ? WHERE id = ?", TEAM, revision);
-        if (guidanceRestsOnVersion) {
-            replica("UPDATE team_advice_revision SET review_id = ? WHERE id = ?", teamReview, revision);
-            teams.source(course, team, revision, teamResult, teams.problemOf(teamResult), version);
-        }
 
         // The twin: a person's review of other work, addressed to the plain member.
         var other = data.onOtherWork(scenario);
@@ -1465,7 +1443,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         // The asker's own conversation: the plain member's answer is their control, the member's must stay theirs.
         answer(ws, plain, TWIN);
         answer(ws, member, TEAM);
-        // The review's discussion: a member's message carries the team's marker, the discussion route's control.
+        // The review feedback carries the team's marker for the discussion route.
         UUID discussion = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO team_thread(id, workspace_id, team_id, kind, review_id, last_seq, created_at)"
@@ -1476,31 +1454,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 teamReview);
         jdbc.update(
                 "INSERT INTO team_message(id, created_at, workspace_id, team_id, thread_id, seq, kind,"
-                        + " author_account_id, body) VALUES (gen_random_uuid(), now(), ?, ?, ?, 1, 'MEMBER', ?, ?)",
+                        + " request_id, status, body, body_digest) VALUES (gen_random_uuid(), now(), ?, ?, ?, 1,"
+                        + " 'REVIEW_FEEDBACK', gen_random_uuid(), 'COMPOSED', ?, repeat('a', 64))",
                 ws,
                 team,
                 discussion,
-                member,
                 TEAM);
-        // The team's decision about the baseline's problem: the decision route's control is the problem that it reads
-        // through, and it reads as unavailable once the version ends. The note is the member's, not the review's.
-        replica(
-                "UPDATE review SET feedback_producer = 'OBSERVATIONS' WHERE id = (SELECT review_id FROM result WHERE id"
-                        + " = ?)",
-                baseResult);
-        jdbc.update("UPDATE problem SET identity = 'key:canary' WHERE result_id = ?", baseResult);
-        UUID decision = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id,"
-                        + " problem_identity, state, note, decided_by, decided_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, 'key:canary', 'OPEN', 'We keep it', ?, now())",
-                decision,
-                ws,
-                team,
-                decision,
-                baseVersion,
-                scenario.practice().getId(),
-                member);
 
         // Removed from the team after the review: the guard refuses them now.
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, removed);
@@ -1586,8 +1545,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 teamIds,
                 List.of(version, baseVersion),
                 scenario,
-                ws,
-                revision);
+                ws);
     }
 
     /** A finished trial of the team's {@code version} that {@code requester} started, its report marked for the team. */

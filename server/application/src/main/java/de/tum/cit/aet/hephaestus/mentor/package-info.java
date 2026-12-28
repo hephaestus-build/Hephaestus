@@ -93,8 +93,6 @@
             "workspaces::review",
             "workspaces::settings",
             "workspaces::spi",
-            // The team seal takes the team redaction lock before the first guidance entry row it writes.
-            "workspaces::team-redaction",
         })
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentor;

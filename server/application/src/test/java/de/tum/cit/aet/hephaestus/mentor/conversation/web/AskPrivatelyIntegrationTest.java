@@ -1174,7 +1174,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, id(course), key));
     }
 
-    /** The team's review thread, with one member message that a personal turn must never read. */
+    /** The team's review thread, with feedback that a personal turn must never read. */
     private UUID teamThread() {
         UUID review = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT review_id FROM result WHERE id = ? AND workspace_id = ?", UUID.class, observation, id(course)));
@@ -1187,12 +1187,12 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 team,
                 review);
         jdbc.update(
-                "INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body,"
-                        + " created_at) VALUES (gen_random_uuid(), ?, ?, ?, 1, 'MEMBER', ?, 'CANARY-TEAM-THREAD', now())",
+                "INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, request_id, status, body,"
+                        + " body_digest, created_at) VALUES (gen_random_uuid(), ?, ?, ?, 1, 'REVIEW_FEEDBACK',"
+                        + " gen_random_uuid(), 'COMPOSED', 'CANARY-TEAM-THREAD', repeat('a', 64), now())",
                 id(course),
                 team,
-                thread,
-                teammate);
+                thread);
         return thread;
     }
 

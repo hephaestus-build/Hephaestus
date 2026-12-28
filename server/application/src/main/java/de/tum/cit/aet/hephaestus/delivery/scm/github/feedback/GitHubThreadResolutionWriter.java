@@ -5,12 +5,10 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNod
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
@@ -30,13 +28,10 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
 
     private final GitHubCalls gitHub;
     private final OutboundEgressGuard egressGuard;
-    private final ScmCommentTargetResolver targets;
 
-    GitHubThreadResolutionWriter(
-            GitHubCalls gitHub, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
+    GitHubThreadResolutionWriter(GitHubCalls gitHub, OutboundEgressGuard egressGuard) {
         this.gitHub = gitHub;
         this.egressGuard = egressGuard;
-        this.targets = targets;
     }
 
     @Override
@@ -46,9 +41,9 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
 
     // An installation token's viewer is the app's bot, whose id a webhook names as the sender of the bot's own changes.
     @Override
-    public @Nullable String actor(CommentTarget target) {
+    public @Nullable String actor(MessageOwner.ThreadPlace target) {
         try {
-            var response = gitHub.ofWorkspace(target.item().workspaceId())
+            var response = gitHub.ofWorkspace(target.workspaceId())
                     .graphQl(GRAPHQL_TIMEOUT)
                     .document("query FeedbackThreadActor{viewer{databaseId}}")
                     .execute()
@@ -62,9 +57,9 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public ThreadChange resolveThread(CommentTarget target, CopyReceipt copy, boolean resolved, String actor) {
-        targets.subject(target, kind());
-        long workspaceId = target.item().workspaceId();
+    public ThreadChange resolveThread(
+            MessageOwner.ThreadPlace target, MessageOwner.Address copy, boolean resolved, String actor) {
+        long workspaceId = target.workspaceId();
         String thread = copy.threadRef();
         String note = copy.externalRef();
         if (thread == null || thread.isBlank() || note == null || note.isBlank())
@@ -132,9 +127,8 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public @Nullable Boolean readResolved(CommentTarget target, CopyReceipt copy) {
-        targets.subject(target, kind());
-        long workspaceId = target.item().workspaceId();
+    public @Nullable Boolean readResolved(MessageOwner.ThreadPlace target, MessageOwner.Address copy) {
+        long workspaceId = target.workspaceId();
         String thread = copy.threadRef();
         String note = copy.externalRef();
         if (thread == null || thread.isBlank() || note == null || note.isBlank()) return null;
@@ -178,7 +172,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
         return false;
     }
 
-    private static ThreadChange notOwned(CopyReceipt copy) {
+    private static ThreadChange notOwned(MessageOwner.Address copy) {
         return ThreadChange.of(
                 copy.copyId(), ThreadChange.Outcome.NOT_OWNED, "The thread no longer starts with the owned note");
     }

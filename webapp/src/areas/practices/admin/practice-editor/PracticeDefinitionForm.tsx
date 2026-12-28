@@ -732,7 +732,7 @@ function CollapsibleSection({
 					/>
 				}
 			>
-				<ChevronRight className="mt-0.5 size-4 transition-transform group-aria-expanded:rotate-90" />
+				<ChevronRight className="mt-1.5 size-4 transition-transform group-aria-expanded:rotate-90" />
 				<span>
 					<span className="block text-lg font-semibold">{title}</span>
 					<span className="block text-sm font-normal text-muted-foreground">{subtitle}</span>

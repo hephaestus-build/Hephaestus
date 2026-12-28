@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
@@ -9,7 +8,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamThreadSequence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
-import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -32,8 +30,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The one writer of Hephaestus's messages in team threads. The order of its locks: the team, the versions and then the
- * results among the sources, and the thread; with a message among the sources, the team redaction lock in shared mode
- * after the thread. It writes nothing that the database would refuse from a plain statement, and it hides no refusal.
+ * results among the sources, and the thread. It writes nothing that the database would refuse from a plain statement,
+ * and it hides no refusal.
  * A source that does not stand ends the post with {@link TeamPlacePosts.SourceNotStanding}: the writer checks every
  * source by the database's own rule before the message, and a change that commits after that check meets the same rule
  * at the source's insert.
@@ -52,7 +50,6 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
     private final TeamPlaceRepository store;
     private final ProjectTeams teams;
     private final Results results;
-    private final TeamRedactionLock redaction;
     private final ObjectMapper mapper;
 
     @Override
@@ -150,18 +147,12 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         var asked = answerToRequest(post);
         if (asked.isPresent()) return asked.get();
         var digest = digest(post.content());
-        if (post.kind() == TeamMessageKind.REVIEW_FEEDBACK) {
-            var feedback = store.findFeedback(post.workspaceId(), thread);
-            if (feedback.isPresent()) {
-                var stored = feedback.get();
-                return stored.status().equals(status(post.content())) && Objects.equals(stored.bodyDigest(), digest)
-                        ? alreadyPosted(stored)
-                        : new TeamPostResult.Conflict();
-            }
-        }
-        // A redaction takes this lock before its first message, and the database locks a message that is a source.
-        if (!ids(post, TeamMessageSourceKind.MESSAGE).isEmpty()) {
-            redaction.share(TeamRedactionLock.Taker.TEAM_MESSAGE_WRITER);
+        var feedback = store.findFeedback(post.workspaceId(), thread);
+        if (feedback.isPresent()) {
+            var stored = feedback.get();
+            return stored.status().equals(status(post.content())) && Objects.equals(stored.bodyDigest(), digest)
+                    ? alreadyPosted(stored)
+                    : new TeamPostResult.Conflict();
         }
         String sources = mapper.writeValueAsString(rows(post.sources()));
         if (!post.sources().isEmpty()) {
@@ -177,7 +168,6 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         UUID id = UUID.randomUUID();
         long seq = take(post.workspaceId(), thread);
         var composed = post.content() instanceof TeamPost.Composed content ? content : null;
-        var choice = composed == null ? null : composed.choice();
         store.insertMessage(new TeamPlaceRepository.NewMessage(
                 id,
                 post.workspaceId(),
@@ -188,17 +178,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
                 post.requestId(),
                 status(post.content()),
                 composed == null ? null : composed.body(),
-                digest,
-                choice == null ? null : choice.problemId(),
-                choice == null ? null : choice.practiceId(),
-                choice == null ? null : choice.problemIdentity(),
-                choice == null
-                        ? null
-                        : mapper.writeValueAsString(
-                                Map.of("options", choice.options(), "citationOrdinals", choice.citationOrdinals())),
-                composed == null || composed.revisits().isEmpty()
-                        ? null
-                        : mapper.writeValueAsString(composed.revisits())));
+                digest));
         if (!post.sources().isEmpty()) {
             try {
                 store.insertSources(post.workspaceId(), post.teamId(), id, sources);

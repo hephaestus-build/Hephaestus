@@ -75,7 +75,6 @@ const people = {
 			id: login === "bob" ? 8 : 7,
 			login,
 			name: login === "bob" ? "Bob" : "Ada",
-			email: "",
 			avatarUrl: "",
 			htmlUrl: "",
 		},

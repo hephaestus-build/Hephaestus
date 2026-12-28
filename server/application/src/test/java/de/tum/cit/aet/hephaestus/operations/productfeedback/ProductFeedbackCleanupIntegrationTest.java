@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -50,6 +51,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -70,6 +73,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,6 +82,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -187,6 +192,10 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 before.map(ProductFeedbackDestination::getPublicRepository).orElse(null);
         previousPrivate =
                 before.map(ProductFeedbackDestination::getPrivateRepository).orElse(null);
+        when(updates.states(any()))
+                .thenAnswer(call -> call.<List<String>>getArgument(0).stream()
+                        .map(node -> new ProductFeedbackIssues.IssueState(node, false, "not_planned", List.of(), null))
+                        .toList());
         destinations(null, null);
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), anyString(), any()))
                 .thenAnswer(read -> Optional.ofNullable(privateIssues.get(read.<String>getArgument(1))));
@@ -219,7 +228,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     /** Runs the next attempt of a removal whose last answer was unclear. A drain does not count such an action. */
     private void runAgain(UUID report, UUID marker) {
-        ActionTestSupport.due(jdbc, ReportIssues.removalLane(report, ReportIssues.key(marker)));
+        ActionTestSupport.due(jdbc, IssueActionKeys.removalLane(report, IssueActionKeys.key(marker)));
         executor.runDue();
         executor.awaitIdle(ActionExecutor.LEASE);
     }
@@ -290,7 +299,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     @Test
     void shouldKeepThePrivateRepositoryWhenAFiledPublicIssueCanStillBeMadePrivate() {
-        long existingPublic = filings.countByStateAndRoute(FilingState.FILED, FilingRoute.PUBLIC);
+        long existingPublic = filings.countByStateAndRoute(FilingState.HANDED_OVER, FilingRoute.PUBLIC);
         filedPublicReport(account(Account.AppRole.USER));
         var other = new ProductFeedbackIssues.Repository(42, "", "acme/feedback-private-2", 7, true);
         when(issues.repository(other.fullName())).thenReturn(Optional.of(other));
@@ -461,11 +470,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void shouldLeaveNoStepForTheSearchWhenTheKnownIssueIsTheFirstOne(boolean scrubFirst) {
         Account reporter = account(Account.AppRole.USER);
         UUID report = publishedBeforeTheUpgrade(reporter, 1);
-        String search = ReportIssues.key(report);
+        String search = IssueActionKeys.key(report);
         erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
 
         ActionTestSupport.runLane(
-                executor, jdbc, ReportIssues.removalLane(report, scrubFirst ? search + "#101" : search));
+                executor, jdbc, IssueActionKeys.removalLane(report, scrubFirst ? search + "#101" : search));
         sweep();
 
         assertEveryIssueScrubbedOnce(report, 1, 301);
@@ -488,7 +497,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void shouldKeepTheFoundIssueWhenTheAttemptEndsBeforeItsFirstWrite() {
         UUID report = removalOf(false, null);
         onGitHub(report, 101);
-        UUID id = rows.id(ReportIssues.key(report));
+        UUID id = rows.id(IssueActionKeys.key(report));
 
         assertThat(removal.remove(withoutWrite(claim(report)), report)).isEqualTo(new ActionResult.Abandoned());
 
@@ -508,7 +517,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void shouldWriteNothingWhenAnotherAttemptTookOverDuringTheSearch() {
         destinations(PUBLIC_REPOSITORY.fullName(), null);
         UUID report = removalOf(false, null);
-        UUID id = rows.id(ReportIssues.key(report));
+        UUID id = rows.id(IssueActionKeys.key(report));
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(report.toString()), any()))
                 .thenAnswer(read -> {
                     endLease(id);
@@ -522,6 +531,19 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(rows.of(report))
                 .singleElement()
                 .satisfies(action -> assertThat(rows.place(action).number()).isNull());
+    }
+
+    @Test
+    void shouldKeepTheIssueNumberUntilAReadConfirmsTheClose() {
+        UUID report = removalOf(false, 12L);
+        when(updates.states(List.of("I_12"))).thenReturn(List.of());
+
+        sweep();
+
+        assertThat(rows.running(report))
+                .singleElement()
+                .satisfies(action -> assertThat(rows.place(action).number()).isEqualTo(12L));
+        assertThat(steps(report)).isEmpty();
     }
 
     @Test
@@ -590,7 +612,8 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             assertThat(action.state()).isEqualTo(ActionState.CANCELLED);
             assertThat(action.reason()).isEqualTo(ActionStopReason.ABSENT);
         });
-        assertThat(removal.needsAction()).noneMatch(step -> step.id().equals(rows.id(ReportIssues.key(publication))));
+        assertThat(removal.needsAction())
+                .noneMatch(step -> step.id().equals(rows.id(IssueActionKeys.key(publication))));
         verify(updates, never()).edit(any(), anyLong(), anyString(), anyString());
         assertThat(sentTo(admin)).isEmpty();
     }
@@ -647,6 +670,77 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
     }
 
+    private enum Interruption {
+        QUEUED,
+        CLAIMED,
+        FENCED,
+        TRANSFERRED,
+        RECORDED
+    }
+
+    @ParameterizedTest
+    @EnumSource(Interruption.class)
+    void shouldFinishMakingTheReportPrivateAfterRestart(Interruption stop) {
+        Account reporter = account(Account.AppRole.USER);
+        long account = Objects.requireNonNull(reporter.getId());
+        UUID report = makePrivateSetUp(reporter);
+        var lane = IssueActionKeys.lane(report);
+        var queue = context.getBean(FileIssueQueue.class);
+        var move = new FileIssueAdapter.Move(
+                report, PRIVATE_REPOSITORY, Instant.now().minusSeconds(60));
+        transactions.executeWithoutResult(
+                status -> assertThat(queue.move(IssueActionKeys.key(report), move, account, Instant.now()))
+                        .isPresent());
+        // An older filing can still name a publication even though only its move remains.
+        jdbc.update(
+                "UPDATE product_feedback_filing SET publish_requested_by = 'maintainer', publish_requested_at = now() WHERE feedback_id = ?",
+                report);
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY))).thenAnswer(call -> {
+            onGitHub(report, 88);
+            return privateIssue(88);
+        });
+        if (stop != Interruption.QUEUED) {
+            var attempt =
+                    ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
+            switch (stop) {
+                case FENCED -> {
+                    var place = Objects.requireNonNull(reportIssues.place(attempt.readbackRef()));
+                    assertThat(attempt.fence().beginWrite(() -> reportIssues.keep(attempt, place.moving())))
+                            .isTrue();
+                }
+                case TRANSFERRED, RECORDED -> {
+                    var result = context.getBean(FileIssueAdapter.class).execute(attempt);
+                    assertThat(result).isInstanceOf(ActionResult.Done.class);
+                    if (stop == Interruption.RECORDED) ActionTestSupport.record(context, attempt, result);
+                }
+                default -> {}
+            }
+            if (stop != Interruption.RECORDED) endLease(attempt.id());
+        }
+        if (stop == Interruption.QUEUED || stop == Interruption.CLAIMED) {
+            var before = myReports.mine(account, false).getFirst();
+            assertThat(before.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
+            assertThat(before.issueUrl()).isEqualTo(publicIssue(77).url());
+        } else if (stop != Interruption.RECORDED) {
+            var pending = myReports.mine(account, false).getFirst();
+            assertThat(pending.state()).isEqualTo(FilingDTOs.ReportState.FILING);
+            assertThat(pending.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+            assertThat(pending.route()).isEqualTo(FilingDTOs.ReportRoute.PUBLIC);
+            assertThat(pending.issueUrl()).isNull();
+            assertThat(pending.canMakePrivate()).isFalse();
+        }
+
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertMovedTo(report, 88);
+        var shown = myReports.mine(account, false).getFirst();
+        assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.FILED);
+        assertThat(shown.route()).isEqualTo(FilingDTOs.ReportRoute.PRIVATE);
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
+        assertThat(shown.issueUrl()).isNull();
+        verify(updates, times(1)).transfer(any(), eq(PRIVATE_REPOSITORY));
+    }
+
     @Test
     void shouldSendAMoveAgainUntilTheMovedIssueIsFound() {
         Account reporter = account(Account.AppRole.USER);
@@ -675,6 +769,13 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .extracting(IssueAction::state)
                 .isEqualTo(ActionState.UNCERTAIN);
 
+        var shown =
+                myReports.mine(Objects.requireNonNull(reporter.getId()), false).getFirst();
+        assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.STOPPED);
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+        assertThat(shown.canMakePrivate()).isTrue();
+        assertThat(shown.issueUrl()).isNull();
+
         // GitHub filters by the last update, and the move can have updated the issue at any time since it exists.
         Instant created = reportIssues.current(report).orElseThrow().since();
         when(issues.findByMarker(PRIVATE_REPOSITORY, report.toString(), created))
@@ -683,6 +784,30 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
         verify(updates, times(FilingService.MAX_ATTEMPTS)).transfer(any(), eq(PRIVATE_REPOSITORY));
         assertMovedTo(report, 88);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepThePublicLinkWhenGitHubRefusesOrLimitsTheFirstMove(boolean refused) {
+        Account reporter = account(Account.AppRole.USER);
+        long account = Objects.requireNonNull(reporter.getId());
+        UUID report = makePrivateSetUp(reporter);
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
+                .thenThrow(
+                        refused
+                                ? new ProductFeedbackIssues.Refused("no")
+                                : new ProductFeedbackIssues.Limited(
+                                        "limited",
+                                        new ProviderReply.ThrottleException(
+                                                Instant.now().plusSeconds(600))));
+
+        assertThatThrownBy(() -> myReports.makePrivate(account, report)).isInstanceOf(ResponseStatusException.class);
+
+        verify(updates).transfer(publicIssue(77), PRIVATE_REPOSITORY);
+        var shown = myReports.mine(account, false).getFirst();
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
+        assertThat(shown.issueUrl()).isEqualTo(publicIssue(77).url());
+        if (refused) assertThat(shown.canMakePrivate()).isTrue();
     }
 
     @Test
@@ -698,6 +823,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                         ResponseStatusException.class,
                         held -> assertThat(held.getReason()).contains("Silent mode is on"));
         assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+
+        var held =
+                myReports.mine(Objects.requireNonNull(reporter.getId()), false).getFirst();
+        assertThat(held.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
+        assertThat(held.issueUrl()).isEqualTo(publicIssue(77).url());
 
         setSilentMode(false);
         ActionTestSupport.drain(executor, jdbc);
@@ -741,7 +871,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         sweep();
         UUID step = onlyStep(waiting, ManualStep.EDIT_HISTORY).id();
         UUID automatic = removalOf(false, 6L);
-        UUID running = rows.id(ReportIssues.key(automatic));
+        UUID running = rows.id(IssueActionKeys.key(automatic));
         Account member = account(Account.AppRole.USER);
 
         confirm(step, member).expectStatus().isForbidden().expectBody(Void.class);
@@ -809,8 +939,8 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(rows.running(report))
                 .extracting(IssueAction::key)
                 .containsExactlyInAnyOrder(
-                        ReportIssues.key(report), ReportIssues.key(promotion), ReportIssues.key(earlier));
-        assertThat(rows.place(rows.get(report, rows.id(ReportIssues.key(promotion)))))
+                        IssueActionKeys.key(report), IssueActionKeys.key(promotion), IssueActionKeys.key(earlier));
+        assertThat(rows.place(rows.get(report, rows.id(IssueActionKeys.key(promotion)))))
                 .satisfies(place -> {
                     assertThat(place.repository()).isEqualTo(PUBLIC_REPOSITORY.fullName());
                     assertThat(place.repositoryId()).isNull();
@@ -865,7 +995,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
         // Without the repository, no read can prove the issue absent, so the removal goes on.
         verify(issues, never()).findByMarker(any(), eq(promotion.toString()), any());
-        assertThat(rows.running(report)).extracting(IssueAction::key).contains(ReportIssues.key(promotion));
+        assertThat(rows.running(report)).extracting(IssueAction::key).contains(IssueActionKeys.key(promotion));
 
         expire(report);
         sweep();
@@ -880,13 +1010,99 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .isEqualTo(IssueRenderer.markerText(promotion));
     }
 
+    @Test
+    void shouldNotSearchForAnUnfiledDraftOutsideRecovery() {
+        var reporter = account(Account.AppRole.USER);
+        long account = Objects.requireNonNull(reporter.getId());
+        bothDestinations();
+        UUID report = feedbackService
+                .add(
+                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "Still drafting", null, true),
+                        account,
+                        null,
+                        false)
+                .id();
+        created.add(report);
+
+        erasure.eraseAccount(account);
+
+        assertThat(rows.of(report)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "false, true", "false, false"})
+    void shouldFindTheIssueOfAReportThatStillWaitedForItsDraft(boolean filedPublic, boolean publicDestination) {
+        Account reporter = account(Account.AppRole.USER);
+        long account = Objects.requireNonNull(reporter.getId());
+        if (publicDestination) bothDestinations();
+        else destinations(null, PRIVATE_REPOSITORY.fullName());
+        UUID report = feedbackService
+                .add(
+                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "Report before routing", null, true),
+                        account,
+                        null,
+                        false)
+                .id();
+        created.add(report);
+        assertThat(rows.of(report)).isEmpty();
+        if (filedPublic) {
+            onPublicGitHub(report, 301);
+        } else {
+            onGitHub(report, 12);
+            if (publicDestination) onPublicGitHub(promotionOf(report, 12), 301);
+        }
+        when(updates.transfer(publicIssue(301), PRIVATE_REPOSITORY)).thenReturn(privateIssue(302));
+        clearInvocations(issues, updates);
+
+        Instant sent = Instant.parse("2026-01-02T00:00:00Z");
+        jdbc.update("UPDATE product_feedback SET created_at = ? WHERE id = ?", Timestamp.from(sent), report);
+        var recovery = new MockEnvironment();
+        recovery.setActiveProfiles("erasure-recovery");
+        var replay = new IssueErasure(
+                filings,
+                actions,
+                reportIssues,
+                context.getBean(DestinationSettings.class),
+                context.getBean(ProductFeedbackRepository.class),
+                recovery,
+                Clock.systemUTC());
+        transactions.executeWithoutResult(status -> {
+            replay.ofAccount(account);
+            context.getBean(ProductFeedbackRepository.class).deleteAllByAccountId(account);
+        });
+
+        verifyNoInteractions(issues, updates);
+        assertThat(rows.running(report)).singleElement().satisfies(action -> {
+            assertThat(action.key()).isEqualTo(IssueActionKeys.key(report));
+            assertThat(rows.place(action).repository())
+                    .isEqualTo((publicDestination ? PUBLIC_REPOSITORY : PRIVATE_REPOSITORY).fullName());
+            assertThat(rows.place(action).since()).isEqualTo(sent);
+        });
+        sweep();
+
+        assertThat(rows.running(report)).isEmpty();
+        if (!publicDestination) {
+            assertThat(steps(report))
+                    .extracting(action -> rows.place(action).number())
+                    .containsExactly(12L);
+            verify(updates).edit(PRIVATE_REPOSITORY, 12L, IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
+            return;
+        }
+        assertThat(steps(report))
+                .extracting(action -> rows.place(action).number())
+                .containsExactlyInAnyOrderElementsOf(filedPublic ? List.of(302L) : List.of(12L, 302L));
+        verify(updates).edit(PRIVATE_REPOSITORY, 302L, IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
+    }
+
     /** The backup holds the filing's action before its create, so it names no issue. A restore check still waits. */
     @Test
     void shouldScrubAPublicationOfAPrivateIssueThatTheBackupHeldBeforeItWasFiled() {
         Account reporter = account(Account.AppRole.USER);
         UUID report = report(reporter, null, FilingRoute.PRIVATE, PRIVATE_REPOSITORY);
-        state(report, FilingState.FILING);
-        rows.heldByRestore(report, ReportIssues.key(report), null, reporter.getId());
+        var pending = filings.findById(report).orElseThrow();
+        pending.setIssueOpen(null);
+        filings.save(pending);
+        rows.heldByRestore(report, IssueActionKeys.key(report), null, reporter.getId());
         UUID promotion = promotionOf(report, 12);
         // After the backup, filing created the private issue #12, and /publish created the public issue #301 from it.
         bothDestinations();
@@ -915,7 +1131,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     @ParameterizedTest
     @EnumSource(
             value = FilingState.class,
-            names = {"FILING", "STOPPED"})
+            names = {"HANDED_OVER", "STOPPED"})
     void shouldLeaveNoStepWhenAnErasedReportWasNeverFiled(FilingState state) {
         Account reporter = account(Account.AppRole.USER);
         UUID report = report(reporter, null, FilingRoute.PRIVATE, PRIVATE_REPOSITORY);
@@ -965,8 +1181,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         filing.setRepositoryId(repository.id());
         filing.setInstallationId(repository.installationId());
         filing.setFirstAttemptAt(Instant.now().minusSeconds(600));
+        filing.setIssueOpen(true);
         filings.save(filing);
-        state(report, FilingState.FILED);
+        state(report, FilingState.HANDED_OVER);
         return report;
     }
 
@@ -978,7 +1195,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     private void filed(
             UUID report, UUID marker, ProductFeedbackIssues.Repository repository, long number, Account reporter) {
-        filed(report, ReportIssues.key(marker), repository, number, reporter);
+        filed(report, IssueActionKeys.key(marker), repository, number, reporter);
     }
 
     private void filed(
@@ -1007,7 +1224,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         UUID report = report(reporter, null, FilingRoute.PUBLIC, PUBLIC_REPOSITORY);
         privateIssuesOf(report, publications);
         long last = 100L + publications;
-        filed(report, ReportIssues.key(report) + "#" + last, PRIVATE_REPOSITORY, last, reporter);
+        filed(report, IssueActionKeys.key(report) + "#" + last, PRIVATE_REPOSITORY, last, reporter);
         filed(report, promotionOf(report, last), PUBLIC_REPOSITORY, 200L + publications, reporter);
         bothDestinations();
         when(updates.transfer(publicIssue(200L + publications), PRIVATE_REPOSITORY))
@@ -1063,7 +1280,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     private void runMoveAgain(UUID report) {
-        ActionTestSupport.due(jdbc, ReportIssues.lane(report));
+        ActionTestSupport.due(jdbc, IssueActionKeys.lane(report));
         executor.runDue();
         executor.awaitIdle(ActionExecutor.LEASE);
     }
@@ -1133,7 +1350,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     private IssueAction step(UUID report, UUID marker) {
         return steps(report).stream()
-                .filter(action -> action.key().equals(ReportIssues.key(marker)))
+                .filter(action -> action.key().equals(IssueActionKeys.key(marker)))
                 .findFirst()
                 .orElseThrow();
     }
@@ -1177,7 +1394,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     private ActionAttempt claim(UUID report) {
         return ActionTestSupport.claimLane(
-                        jdbc, mapper, ReportIssues.removalLane(report, ReportIssues.key(report)), context)
+                        jdbc, mapper, IssueActionKeys.removalLane(report, IssueActionKeys.key(report)), context)
                 .orElseThrow();
     }
 

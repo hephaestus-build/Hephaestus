@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import {
 	expectNoPageOverflow,
 	expectReachableRowOpeners,
-	expectTablesScrollInPlace,
+	expectTableFitsItsScroller,
 } from "@/stories/reflow";
 
 import { split, totalOnly } from "@/stories/practices-across-the-workspace-story-data";
@@ -90,10 +90,10 @@ export const Reflow = meta.story({
 	...Default.input,
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
-	play: async ({ canvas, canvasElement }) => {
+	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		const table = canvas.getByRole("table", { name: "Practices" });
-		await expectTablesScrollInPlace(canvasElement, { expectOverflow: true });
+		await expectTableFitsItsScroller(table);
 		await expectReachableRowOpeners(within(table).getAllByRole("button", { name: /^Open/u }));
 	},
 });

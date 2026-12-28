@@ -126,6 +126,7 @@ enum TableScope {
                         "feedback_settings",
                         "review_settings",
                         "feedback_thread_resolution",
+                        "thread_message",
                         "item",
                         "item_event",
                         "llm_model_workspace_grant",
@@ -203,11 +204,6 @@ enum TableScope {
             case TEAM ->
                 Set.of(
                         "mentor_team_owner",
-                        "team_advice",
-                        "team_advice_decision_source",
-                        "team_advice_revision",
-                        "team_advice_source",
-                        "team_decision",
                         "team_item",
                         "team_message",
                         "team_message_source",

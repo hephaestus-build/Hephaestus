@@ -120,8 +120,6 @@ tags:
   name: Slack connection
 - description: Integration sync observability and manual controls
   name: Sync
-- description: What a team project decided about the problems of its work
-  name: Team decisions
 - description: "The discussion of a team review, as its readers see it"
   name: Team discussion
 - description: "A team project's reviews, as its current members read them"
@@ -8036,7 +8034,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Only an instance admin may create a workspace here, the account\
-            \ has no link to the provider, or the provider is not enabled"
+            \ has no link to the provider, or the provider is not enabled, or the\
+            \ account needs a recent sign-in"
         "409":
           content:
             application/problem+json:
@@ -8479,7 +8478,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/UserInfo"
+                  $ref: "#/components/schemas/HiddenContributor"
           description: Hidden contributors listed
         "400":
           content:
@@ -11622,7 +11621,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
+          description: The account is not an admin of this workspace or needs a recent
+            sign-in to connect with a token
         "404":
           content:
             application/problem+json:
@@ -12291,7 +12291,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
+          description: The account is not an admin of this workspace or needs a recent
+            sign-in
         "404":
           content:
             application/problem+json:
@@ -14902,6 +14903,7 @@ paths:
       - mcp-client-grant
   /workspaces/{workspaceSlug}/members:
     get:
+      description: The list of members is for workspace admins.
       operationId: listMemberships
       parameters:
       - description: Workspace slug
@@ -22450,11 +22452,11 @@ paths:
       - Team reviews
   /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion:
     get:
-      description: "The messages of the review's discussion, oldest first, from the\
-        \ first message that the cursor names. A review without a discussion has no\
-        \ thread id and no message. A message of Hephaestus that rests on something\
-        \ this reader may not read, or that is gone, is STALE and shows no content.\
-        \ Reading records nothing."
+      description: "The feedback for the review, oldest first, from the first message\
+        \ that the cursor names. A review without a discussion has no thread id and\
+        \ no message. A message of Hephaestus that rests on something this reader\
+        \ may not read, or that is gone, is STALE and shows no content. Reading records\
+        \ nothing."
       operationId: getTeamDiscussion
       parameters:
       - description: Workspace slug
@@ -22513,140 +22515,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Read the discussion of a team review
-      tags:
-      - Team discussion
-  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions:
-    post:
-      description: "Stores a question in the review's discussion under your name,\
-        \ where every current member of the team reads it. Hephaestus answers later\
-        \ in the same discussion. The same request key and text again answer with\
-        \ the stored question."
-      operationId: askTeamQuestion
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AskTeamQuestionRequest"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamEntry"
-          description: The stored question
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The text or the request key is not valid
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No review whose discussion you may ask in: you are not a current\
-            \ member of its team, team mentoring is off in the workspace, its submitted\
-            \ version has ended, it has no discussion, the request key belongs to\
-            \ another question, or Hephaestus answers no team questions on this server"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Hephaestus has not answered your earlier questions to this
-            team's discussions yet
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Ask Hephaestus about a team review
-      tags:
-      - Team discussion
-  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}:
-    delete:
-      description: "Removes your question's text and your name from the discussion\
-        \ for good, and Hephaestus's answer to it loses its content. The empty message\
-        \ keeps its place."
-      operationId: withdrawTeamQuestion
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: messageId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The question is empty. A repeat by its author answers the same
-            while the journal keeps the record of the withdrawal
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No question of yours in this discussion: you are not a current\
-            \ member of the review's team, someone else asked it, or it is empty and\
-            \ the journal keeps no record of your withdrawal"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The question is empty and its recovery record is pending (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Take back your question about a team review
       tags:
       - Team discussion
   /workspaces/{workspaceSlug}/reviews/{reviewId}/results:
@@ -23683,136 +23551,6 @@ paths:
       summary: Leave a team project
       tags:
       - team-project-leave
-  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions:
-    get:
-      description: "The current decision about each problem, newest first. With a\
-        \ problem id, only the decision about that problem. A decision whose problem\
-        \ you cannot read now has no problem. Reading records nothing."
-      operationId: listTeamDecisions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: problemId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TeamDecision"
-          description: The team's current decisions
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No team project, or no problem, that you may read, or team\
-            \ mentoring is off in the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List your team's decisions
-      tags:
-      - Team decisions
-    post:
-      description: "Records a decision in your own words. A later decision about the\
-        \ same problem names the current one, which it replaces. The earlier decision\
-        \ stays in the team's record."
-      operationId: recordTeamDecision
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RecordTeamDecisionRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamDecision"
-          description: "The decision, as the team reads it now"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The state or the note is not valid
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No team project, problem or decision that you may act on:\
-            \ the team mentor is off, your account is not active, you are not a current\
-            \ member, or the problem or decision is not your team's"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The decision about this problem changed since you saw it (problem\
-            \ type changed-since-shown), or another change is in progress. Read the\
-            \ decisions again"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Record your team's decision about a problem
-      tags:
-      - Team decisions
   /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews:
     get:
       description: "Open reviews come first, then the others by when they sealed,\
@@ -24093,9 +23831,8 @@ paths:
     delete:
       description: "Deletes the content of the version at once. A cleanup that runs\
         \ every hour deletes its review results and the feedback that rests on them.\
-        \ The team's decisions stay. This cannot be undone: submit the work again.\
-        \ A version that has already ended stays as it is. It works while the team\
-        \ mentor is off too."
+        \ This cannot be undone: submit the work again. A version that has already\
+        \ ended stays as it is. It works while the team mentor is off too."
       operationId: withdrawTeamVersion
       parameters:
       - description: Workspace slug
@@ -24561,7 +24298,7 @@ components:
       - FILE_ISSUE
       - WORK_COMMENT
       - REVIEW_COMMAND_REPLY
-      - RESOLVE_FEEDBACK_THREAD
+      - WORK_THREAD
       - SLACK_POST
       - SLACK_NOTICE
       - MENTOR_EFFECT
@@ -25291,24 +25028,6 @@ components:
           time:
             type: string
             example: 09:00
-    AskTeamQuestionRequest:
-      type: object
-      description: A member's question to Hephaestus about a team review. The team
-        reads it under the member's name
-      properties:
-        requestKey:
-          type: string
-          format: uuid
-          description: "A new id for each question. The same id and text again answers\
-            \ with the stored question, so a retried request never asks twice"
-        text:
-          type: string
-          description: "The member's own words, stored as sent"
-          maxLength: 4000
-          pattern: "[\\s\\S]*\\S[\\s\\S]*"
-      required:
-      - requestKey
-      - text
     AssignRoleRequest:
       type: object
       properties:
@@ -25368,6 +25087,9 @@ components:
       - PROVIDER_RESOURCE_RELEASE
       - PRACTICE_REPOSITORY_CHANGE
       - WORKSPACE_LLM_CONNECTION_CHANGE
+      - WORKSPACE_TOKEN_REPLACEMENT
+      - WORKSPACE_TOKEN_CONNECTION
+      - WORKSPACE_CREATION_WITH_TOKEN
       - LLM_CONNECTION_CREATED
       - LLM_CONNECTION_UPDATED
       - LLM_CONNECTION_DELETED
@@ -26834,7 +26556,6 @@ components:
       - OBSERVATION
       - ADVICE
       - PROBLEM
-      - DECISION
       - MESSAGE
     ConversationAnswerUse:
       type: object
@@ -29127,6 +28848,8 @@ components:
           type: boolean
         state:
           $ref: "#/components/schemas/FilingReportState"
+        visibility:
+          $ref: "#/components/schemas/FilingReportVisibility"
         waitingForModel:
           type: boolean
         workspace:
@@ -29143,6 +28866,7 @@ components:
       - route
       - savedBeforeDisclosure
       - state
+      - visibility
       - waitingForModel
     FeedbackLocation:
       type: string
@@ -29559,6 +29283,13 @@ components:
       - FILING
       - FILED
       - STOPPED
+    FilingReportVisibility:
+      type: string
+      enum:
+      - PUBLIC
+      - CAN_BECOME_PUBLIC
+      - PRIVATE
+      - UNKNOWN
     FilingRepositoryCheck:
       type: string
       enum:
@@ -30001,6 +29732,35 @@ components:
       type: string
       enum:
       - RULE_BASED
+    HiddenContributor:
+      type: object
+      description: A contributor hidden from workspace activity
+      properties:
+        avatarUrl:
+          type: string
+          description: URL to the user's avatar image
+        email:
+          type: string
+          description: Always empty
+        htmlUrl:
+          type: string
+          description: URL to the user's profile on the git provider
+        id:
+          type: integer
+          format: int64
+          description: Unique identifier of the user
+        login:
+          type: string
+          description: Login/username of the user
+        name:
+          type: string
+          description: Display name of the user
+      required:
+      - avatarUrl
+      - htmlUrl
+      - id
+      - login
+      - name
     HoldRestoreSendsRequest:
       type: object
       properties:
@@ -30332,6 +30092,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostPrivateCitation"
+        notReadText:
+          type: string
+          description: "What the review did not read, as a host shows it. Absent when\
+            \ Hephaestus knows of nothing that it left out, or when the summary is\
+            \ absent."
         observationId:
           type: string
           format: uuid
@@ -30508,6 +30273,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostObservationCitation"
+        notReadText:
+          type: string
+          description: "What the review did not read, as a host shows it. Absent when\
+            \ Hephaestus knows of nothing that it left out, or when the summary is\
+            \ absent."
         observationId:
           type: string
           format: uuid
@@ -32809,6 +32579,8 @@ components:
           $ref: "#/components/schemas/FilingReportRoute"
         state:
           $ref: "#/components/schemas/FilingReportState"
+        visibility:
+          $ref: "#/components/schemas/FilingReportVisibility"
         waitingForModel:
           type: boolean
           description: "the model is busy with other work, so the draft waits for\
@@ -32826,6 +32598,7 @@ components:
       - message
       - route
       - state
+      - visibility
       - waitingForModel
     NarrowResearchReservedDays:
       type: object
@@ -37127,32 +36900,6 @@ components:
           minItems: 1
       required:
       - participantKeys
-    RecordTeamDecisionRequest:
-      type: object
-      description: "A member's decision about one problem of the team's work. The\
-        \ note is the member's own words, and the server stores it as sent. The server\
-        \ reads the version and the practice from the problem"
-      properties:
-        note:
-          type: string
-          description: The member's own words. Leave it out for no note
-          maxLength: 2000
-          minLength: 0
-          pattern: "[\\s\\S]*\\S[\\s\\S]*"
-        problemId:
-          type: string
-          format: uuid
-          description: The problem that the decision is about
-        state:
-          $ref: "#/components/schemas/TeamDecisionState"
-        supersedes:
-          type: string
-          format: uuid
-          description: "The current decision about this problem, which this one replaces.\
-            \ Leave it out for the first decision about the problem"
-      required:
-      - problemId
-      - state
     RecoverPasskeyRequest:
       type: object
       properties:
@@ -37887,6 +37634,13 @@ components:
           - "null"
           description: The workspace admin's reason for the active incorrect mark.
             Null when there is no active incorrect mark.
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the observation names, as text to show. Null when it knows\
+            \ of nothing that it left out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -37947,6 +37701,7 @@ components:
       - itemVersion
       - markedIncorrectAt
       - markedIncorrectReason
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -40386,6 +40141,13 @@ components:
           - string
           - "null"
           format: date-time
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the observation names, as text to show. Null when it knows\
+            \ of nothing that it left out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -40437,6 +40199,7 @@ components:
       - id
       - item
       - markedIncorrectAt
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -40540,6 +40303,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ResultMark"
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the observation names, as text to show. Null when it knows\
+            \ of nothing that it left out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -40602,6 +40372,7 @@ components:
       - itemVersion
       - markedIncorrectAt
       - marks
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -42867,58 +42638,13 @@ components:
       - versionSequence
     TeamAnswerUse:
       type: object
-      description: "What Hephaestus used for a message, as counts from rows."
+      description: The number of distinct observations behind the feedback.
       properties:
-        decisions:
-          type: integer
-          format: int32
-        messages:
-          type: integer
-          format: int32
         observations:
           type: integer
           format: int32
       required:
-      - decisions
-      - messages
       - observations
-    TeamAuthor:
-      type: object
-      description: "A member as the discussion shows them. A member who left the team\
-        \ keeps their name, and <code>former</code> is true."
-      properties:
-        accountId:
-          type: integer
-          format: int64
-        displayName:
-          type: string
-        former:
-          type: boolean
-        you:
-          type: boolean
-      required:
-      - former
-      - you
-    TeamChoicePoint:
-      type: object
-      description: The one strategy choice that a review leaves the team on one problem.
-        Two or three options.
-      properties:
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamCitation"
-        options:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamOption"
-        problemId:
-          type: string
-          format: uuid
-      required:
-      - citations
-      - options
-      - problemId
     TeamCitation:
       type: object
       description: One place in the work that a message cites. Every citation of a
@@ -42934,87 +42660,10 @@ components:
       required:
       - available
       - observationId
-    TeamDecision:
-      type: object
-      description: The current decision of a team project about one problem of its
-        work. A later decision about the problem replaces it and names its id
-      properties:
-        author:
-          $ref: "#/components/schemas/TeamDecisionAuthor"
-          description: Who recorded the decision. Null when that person's account
-            is erased
-        chainId:
-          type: string
-          format: uuid
-          description: The first decision about the problem. Every later decision
-            about it keeps this id
-        decidedAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-          description: This decision. A decision that replaces it names this id
-        note:
-          type: string
-          description: The words of the member who recorded the decision. Null when
-            they wrote none
-        problem:
-          $ref: "#/components/schemas/TeamDecisionProblem"
-          description: "The problem that the decision is about. Null when you cannot\
-            \ read it now, for example because its version was withdrawn or ended.\
-            \ The decision itself stays"
-        state:
-          $ref: "#/components/schemas/TeamDecisionState"
-      required:
-      - chainId
-      - decidedAt
-      - id
-      - state
-    TeamDecisionAuthor:
-      type: object
-      description: The member who recorded a team decision
-      properties:
-        displayName:
-          type: string
-        former:
-          type: boolean
-          description: Whether that person is no longer a member of the team
-        you:
-          type: boolean
-          description: Whether you recorded it
-      required:
-      - displayName
-      - former
-      - you
-    TeamDecisionProblem:
-      type: object
-      description: "The problem that a team decision is about, as you can read it\
-        \ now"
-      properties:
-        problemId:
-          type: string
-          format: uuid
-        summary:
-          type: string
-        versionId:
-          type: string
-          format: uuid
-          description: The submitted version that the problem was found in
-      required:
-      - problemId
-      - summary
-      - versionId
-    TeamDecisionState:
-      type: string
-      enum:
-      - OPEN
-      - ACTED_ON
-      - DISMISSED
     TeamDiscussion:
       type: object
       description: |-
-        The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
+        The discussion of one team review, as a reader reads it. It names no person, and it is read
          only through the content audience guard (ADR 0167 decision 3).
       properties:
         entries:
@@ -43046,33 +42695,36 @@ components:
       - text
     TeamEntry:
       type: object
-      description: |-
-        One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,
-         and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts
-         <code>createdAt</code> to a date only outside a union.
+      description: Feedback on a team review. The body and citations are absent when
+        the evidence is unavailable.
       properties:
+        answerUse:
+          $ref: "#/components/schemas/TeamAnswerUse"
+        body:
+          type: string
+          description: Only when COMPOSED
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamCitation"
         createdAt:
           type: string
           format: date-time
         id:
           type: string
           format: uuid
-        kind:
-          $ref: "#/components/schemas/TeamMessageKind"
-        member:
-          $ref: "#/components/schemas/TeamMemberPart"
-          description: Only for the kind MEMBER
-        mentor:
-          $ref: "#/components/schemas/TeamMentorPart"
-          description: Only for the kinds REVIEW_FEEDBACK and ANSWER
         seq:
           type: integer
           format: int64
+        status:
+          $ref: "#/components/schemas/TeamMentorMessageStatus"
       required:
+      - answerUse
+      - citations
       - createdAt
       - id
-      - kind
       - seq
+      - status
     TeamInfo:
       type: object
       description: "Detailed information about a team including members, repositories,\
@@ -43154,75 +42806,12 @@ components:
       required:
       - code
       - count
-    TeamMemberPart:
-      type: object
-      description: |-
-        A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has
-         no author and no text, and nothing shows it as anyone's.
-      properties:
-        answerState:
-          $ref: "#/components/schemas/TeamQuestionAnswerState"
-          description: "WAITING while Hephaestus can still answer the question, NOT_ANSWERED\
-            \ when no answer comes. Absent once the answer is in the discussion, for\
-            \ a question without a request, and for a message that is not a question"
-        author:
-          $ref: "#/components/schemas/TeamAuthor"
-        deleted:
-          type: boolean
-        text:
-          type: string
-      required:
-      - deleted
     TeamMentorMessageStatus:
       type: string
       enum:
       - COMPOSED
       - NOT_COMPOSED
       - STALE
-    TeamMentorPart:
-      type: object
-      description: |-
-        Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read
-         it. It then has no body, citations, choice or revisits, and its list of what it used is empty.
-      properties:
-        answerUse:
-          $ref: "#/components/schemas/TeamAnswerUse"
-        body:
-          type: string
-          description: Only when COMPOSED
-        choicePoint:
-          $ref: "#/components/schemas/TeamChoicePoint"
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamCitation"
-        revisits:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamRevisit"
-        status:
-          $ref: "#/components/schemas/TeamMentorMessageStatus"
-      required:
-      - answerUse
-      - citations
-      - revisits
-      - status
-    TeamMessageKind:
-      type: string
-      enum:
-      - MEMBER
-      - REVIEW_FEEDBACK
-      - ANSWER
-    TeamOption:
-      type: object
-      properties:
-        id:
-          type: string
-        text:
-          type: string
-      required:
-      - id
-      - text
     TeamPrivacy:
       type: string
       enum:
@@ -43468,11 +43057,6 @@ components:
             \ shows the earliest stored end."
       required:
       - keepAfterEnd
-    TeamQuestionAnswerState:
-      type: string
-      enum:
-      - WAITING
-      - NOT_ANSWERED
     TeamRef:
       type: object
       description: "A team, by name"
@@ -43525,38 +43109,6 @@ components:
       required:
       - id
       - practiceIds
-    TeamRevisit:
-      type: object
-      description: What a later review says about a decision that the team recorded.
-        The decision itself is read where it lives.
-      properties:
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamCitation"
-        conclusion:
-          $ref: "#/components/schemas/TeamRevisitConclusion"
-        decisionId:
-          type: string
-          format: uuid
-        decisionRecordId:
-          type: string
-          format: uuid
-        statement:
-          type: string
-      required:
-      - citations
-      - conclusion
-      - decisionId
-      - decisionRecordId
-      - statement
-    TeamRevisitConclusion:
-      type: string
-      enum:
-      - CHANGE_SHOWN
-      - STILL_UNCERTAIN
-      - TRADE_OFF
-      - FULLY_EVIDENCED
     TeamSnapshot:
       type: object
       properties:
@@ -43937,6 +43489,11 @@ components:
             $ref: "#/components/schemas/TrialCitation"
         explanation:
           type: string
+        notRead:
+          type: string
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the outcome names, as text to show. Absent when it knows\
+            \ of nothing that it left out."
         outcome:
           $ref: "#/components/schemas/ResultOutcome"
         problems:
@@ -44780,9 +44337,6 @@ components:
         avatarUrl:
           type: string
           description: URL to the user's avatar image
-        email:
-          type: string
-          description: "Email address of the user, if public"
         htmlUrl:
           type: string
           description: URL to the user's profile on the git provider

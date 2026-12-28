@@ -1864,6 +1864,7 @@ await test("a review request and a review read check what the server answers", a
 		{},
 		review,
 		{ ...review, observations: [{ ...observation, outcome: 1 }] },
+		{ ...review, observations: [{ ...observation, notReadText: 1 }] },
 		{ ...review, observations: [{ ...observation, problems: [{ ...issue, severity: false }] }] },
 		{ ...review, closed: undefined },
 		{ ...review, observationsText: 7 },
@@ -1873,7 +1874,7 @@ await test("a review request and a review read check what the server answers", a
 	assert.deepEqual(await session.requestReview(team, versionId), { ok: true, value: { reviewId } });
 	await assert.rejects(session.requestReview(team, versionId), /expected response/u);
 	assert.deepEqual(await session.readReview(team, reviewId), { ok: true, value: review });
-	for (let rejected = 0; rejected < 4; rejected += 1) {
+	for (let rejected = 0; rejected < 5; rejected += 1) {
 		await assert.rejects(session.readReview(team, reviewId), /expected response/u);
 	}
 	assert.deepEqual(
@@ -1881,7 +1882,7 @@ await test("a review request and a review read check what the server answers", a
 		[
 			`${teamPath}/reviews`,
 			`${teamPath}/reviews`,
-			...Array.from({ length: 5 }, () => `${teamPath}/reviews/${reviewId}`),
+			...Array.from({ length: 6 }, () => `${teamPath}/reviews/${reviewId}`),
 		],
 	);
 });

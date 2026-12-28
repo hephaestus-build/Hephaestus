@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { lazy } from "react";
 
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { useBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
@@ -60,3 +61,12 @@ function BrowserPageToolsGate() {
 	}
 	return <BrowserPageTools />;
 }
+
+/**
+ * Loads when the server asks for a recent sign-in before it saves a token or key. It is declared here
+ * because Vite puts the list of what an `import()` preloads into the importing chunk: this route is in
+ * the entry, and each form would carry its own copy.
+ */
+export const CredentialConfirmationDialog = lazy(
+	async () => import("./_authenticated/-CredentialConfirmationDialog"),
+);

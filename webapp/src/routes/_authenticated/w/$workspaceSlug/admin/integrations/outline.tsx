@@ -1,9 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
+import {
+	credentialConfirmation,
+	useCredentialDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
-import { OutlineConnectCard } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
+import {
+	OutlineConnectCard,
+	OUTLINE_HEADING_ID,
+} from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
@@ -24,6 +32,13 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 		}),
 		head: workspaceAdminHead("Outline"),
 		remountDeps: ({ params }) => params.workspaceSlug,
+		// A route's loader is in the entry, so the code that reads the draft loads with the form.
+		loader: async (options) => {
+			const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+			return credentialLoader(options);
+		},
+		// The page consumes the draft. A cached answer would bring it back on a later visit.
+		gcTime: 0,
 		component: OutlineIntegrationPage,
 	},
 );
@@ -31,6 +46,20 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 function OutlineIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const outline = useOutlineIntegration(slug);
+	const draft = useCredentialDraft(Route.useLoaderData());
+	const [address, setAddress] = useState(draft && "address" in draft ? draft.address : undefined);
+	const { error, reset, serverUrl } = outline.credentialWrite;
+	const confirmation = credentialConfirmation(
+		{
+			error,
+			reset: () => {
+				setAddress(serverUrl);
+				reset();
+			},
+		},
+		OUTLINE_HEADING_ID,
+		serverUrl === undefined ? undefined : { address: serverUrl },
+	);
 	const cleanupId = Route.useSearch().cleanupConnection ?? outline.cleanupConnectionId;
 	const { connectionId, hasConnection } = outline;
 	const notEnabled = outline.connectCardProps.noActionReason === "NOT_ENABLED";
@@ -92,7 +121,18 @@ function OutlineIntegrationPage() {
 						</Card>
 					)}
 
-					<OutlineConnectCard key={connectionId ?? "new"} {...outline.connectCardProps} />
+					{confirmation}
+					{!confirmation && (
+						<OutlineConnectCard
+							key={connectionId ?? "new"}
+							initialServerUrl={address}
+							{...outline.connectCardProps}
+							onConnect={(input) => {
+								setAddress(undefined);
+								outline.connectCardProps.onConnect(input);
+							}}
+						/>
+					)}
 
 					{outline.collectionsProps && <OutlineCollectionsSection {...outline.collectionsProps} />}
 				</>

@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/-CredentialConfirmationDialog.tsx",
+			"growthBytes": 5655,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8155",
+			"reason": "The Confirm access dialog loads only when the server asks for a recent sign-in before it saves a workspace token or key."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 1068,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8155",
+			"reason": "After a new sign-in the Outline form restores the server address that the admin entered before."
+		},
+		{
+			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
+			"growthBytes": 1251,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8155",
+			"reason": "After a new sign-in the GitLab form restores the earlier choices and says which projects are not selected."
+		}
+	]
+}

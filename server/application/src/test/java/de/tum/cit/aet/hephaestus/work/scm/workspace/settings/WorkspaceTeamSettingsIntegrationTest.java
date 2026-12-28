@@ -168,7 +168,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     @Test
     @WithAdminUser
     void shouldListTeamsWithAConstantNumberOfReadsAndNoReadThatPairsRepositoriesWithMembers() {
-        staff(team, repository);
+        User member = staff(team, repository);
+        String address = "team-member@example.test";
+        member.setEmail(address);
+        userRepository.saveAndFlush(member);
         var small = requests.measure(webTestClient, client -> listedTeams(client));
         String login = Objects.requireNonNull(team.getOrganizationLogin());
         Team second = createTeam("web", login);
@@ -188,6 +191,15 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
             assertThat(shown.repositories()).extracting(RepositoryInfoDTO::id).containsExactly(repository.getId());
             assertThat(shown.members()).hasSize(2);
         }
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/teams", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .value(body -> assertThat(body).contains(member.getLogin()).doesNotContain(address, "\"email\""));
     }
 
     @Test
@@ -457,14 +469,15 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     /** Gives a team one monitored repository and two members. */
-    private void staff(Team staffed, Repository monitored) {
+    private User staff(Team staffed, Repository monitored) {
         if (!monitored.getId().equals(repository.getId())) monitor(workspace, monitored);
         permissionRepository.save(
                 new TeamRepositoryPermission(staffed, monitored, TeamRepositoryPermission.PermissionLevel.WRITE));
-        membershipRepository.save(new TeamMembership(
-                staffed, persistUser("team-member-" + System.nanoTime()), TeamMembership.Role.MEMBER));
+        User member = persistUser("team-member-" + System.nanoTime());
+        membershipRepository.save(new TeamMembership(staffed, member, TeamMembership.Role.MEMBER));
         membershipRepository.save(new TeamMembership(
                 staffed, persistUser("team-maintainer-" + System.nanoTime()), TeamMembership.Role.MAINTAINER));
+        return member;
     }
 
     private List<TeamInfoDTO> listedTeams(WebTestClient client) {

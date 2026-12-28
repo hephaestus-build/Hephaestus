@@ -1002,9 +1002,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                             notes.get(index).getId(), null))));
             // Hephaestus resolved the first two notes' threads on GitLab, where it never reopens one.
             if (position < 3) jdbc.update("""
-                        INSERT INTO feedback_thread_resolution (id, workspace_id, item_id, thread_ref, copy_id,
-                          generation, resolved, resolve_written, reopens, provider, state, changed_at)
-                        VALUES (?, ?, ?, ?, ?, 1, true, true, false, 'GITLAB', 'DONE', now())
+                        WITH decision AS (
+                          INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
+                          VALUES (?,?,?,?,?,now()) RETURNING workspace_id,id)
+                        INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,reopens,provider)
+                        SELECT workspace_id,id,1,true,true,true,false,'GITLAB' FROM decision
                         """, UUID.randomUUID(), workspace.getId(), itemId, thread, copyId);
         }
         jdbc.update(
@@ -1699,6 +1701,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 List.of(),
                 List.of(),
                 List.of(),
+                null,
                 new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
                 ReviewOrigin.REQUEST,
                 null,

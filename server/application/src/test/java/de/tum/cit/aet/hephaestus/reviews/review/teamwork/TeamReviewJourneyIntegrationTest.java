@@ -231,7 +231,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         var observation = product.readInApp(member, review).observation();
         String text = "The board shows where to return the cups.";
         runtime.answerTool("post_team_feedback", """
-                {"body":"%s","citations":["%s"],"choice":null,"revisits":[],"guidance":[]}
+                {"body":"%s","citations":["%s"]}
                 """.formatted(text, observation));
         assertThat(statusOf(review)).isEqualTo("COMPLETE");
 
@@ -281,6 +281,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseBody();
         assertThat(Objects.requireNonNull(read).observations()).singleElement().satisfies(observation -> {
             assertThat(observation.outcome()).isEqualTo(HostReviewDTO.Outcome.MET);
+            assertThat(observation.notReadText()).isEqualTo("Hidden layers and some items were not read.");
             assertThat(observation.citations())
                     .containsExactlyElementsOf(board.capture.cited().stream()
                             .map(cited -> new HostPrivateCitationDTO(cited.elementId(), board.capture.label(cited)))
@@ -641,7 +642,6 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             assertThat(served(member, removed)).isEmpty();
             assertStatus(member, "versions", 200);
             assertStatus(member, "reviews", 200);
-            assertStatus(member, "decisions", 200);
             assertStatus(member, TeamReviewDriver.EDITOR_TEAMS, 200);
             assertStatus(member, "editor team", 200);
             // Only version 1 carried that key, so after the withdrawal the key finds no item.

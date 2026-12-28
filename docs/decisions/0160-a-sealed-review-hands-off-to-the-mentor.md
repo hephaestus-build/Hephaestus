@@ -591,8 +591,7 @@ Each later change to erasure had to carry them.
 2. **The product decision stays.** Advice on the Practice profile is deferred, not refused.
    A later change that builds it starts from § Advice on the Practice profile and creates its own store.
    Its store enters the erasure inventory in the release that creates it, before any code writes to it.
-3. **Team guidance stays.** `team_advice` and its tables hold a project team's guidance ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
-   They never shared rows with the removed store.
+3. **Team guidance is removed** (update of 2026-12-27). An upgrade deletes `team_advice` and its tables with their rows ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
 4. **The answers in a conversation keep their rules.** A withdrawal of results still redacts the answers that showed feedback based on them.
    The retention of results still keeps those answers.
 

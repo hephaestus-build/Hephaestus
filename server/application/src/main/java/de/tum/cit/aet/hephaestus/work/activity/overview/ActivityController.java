@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.HiddenContributorDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -86,7 +86,7 @@ public class ActivityController {
             operationId = "listHiddenContributors",
             summary = "List the contributors without a membership whom an admin hid from activity")
     @ApiResponse(responseCode = "200", description = "Hidden contributors listed")
-    public List<UserInfoDTO> listHiddenContributors(WorkspaceContext workspaceContext) {
+    public List<HiddenContributorDTO> listHiddenContributors(WorkspaceContext workspaceContext) {
         return publicObjections.hiddenContributors(workspaceContext.id());
     }
 

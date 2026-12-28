@@ -133,6 +133,11 @@ public class ReviewResultQueryService {
                                         row -> new ProblemSummaryDTO(row.id(), row.severity(), row.summary()),
                                         Collectors.toList())));
         var feedback = feedbackCounts.byResult(workspaceId, ids, visibility, member);
+        var notRead = presentation.notRead(
+                workspaceId,
+                content.stream()
+                        .filter(result -> permitted.contains(result.getId()))
+                        .toList());
         return views.operatorViews(workspaceId, facts).stream()
                 .map(v -> {
                     var r = v.result();
@@ -158,6 +163,7 @@ public class ReviewResultQueryService {
                             activeMarks.get(ResultMarkKind.ACCEPTED),
                             summaries.getOrDefault(r.id(), List.of()),
                             anchors.getOrDefault(r.id(), List.of()),
+                            notRead.get(r.id()),
                             Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
                             feedback.getOrDefault(r.id(), ReviewFeedbackCountsDTO.NONE));
                 })
@@ -307,6 +313,7 @@ public class ReviewResultQueryService {
                 r.getItemVersion(),
                 permitted ? r.getExplanation() : null,
                 presentation.evidence(r, permitted),
+                permitted ? presentation.notRead(ws, List.of(r)).get(r.getId()) : null,
                 presentation.problems(r).stream()
                         .map(p -> presentation.problem(p, permitted))
                         .toList(),

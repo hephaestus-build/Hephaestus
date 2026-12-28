@@ -30,7 +30,8 @@ CROSS JOIN LATERAL (SELECT message.prefix || 'wanted-and-seen:' || message.kind 
                         || CASE WHEN stored.started THEN ':started' ELSE '' END AS name) AS key
 CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
     'id', gen_random_uuid(), 'workspace_id', message.workspace, 'state', stored.state,
-    'kind', CASE WHEN comment.operation IS NULL THEN message.kind ELSE 'WORK_COMMENT' END,
+    'kind', CASE WHEN message.kind = 'RESOLVE_FEEDBACK_THREAD' AND to_regclass('public.thread_message') IS NOT NULL
+                 THEN 'WORK_THREAD' WHEN comment.operation IS NULL THEN message.kind ELSE 'WORK_COMMENT' END,
     'operation', comment.operation,
     'lane_key', key.name, 'idempotency_key', key.name, 'delivery_key', 'v0:' || key.name,
     'payload', CASE WHEN stored.reason IS NULL THEN '{}'::jsonb END, 'stop_reason', stored.reason,

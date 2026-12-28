@@ -1,4 +1,5 @@
 import type { StoryContext } from "@storybook/react-vite";
+import { ariaKeyshortcuts } from "@ui-sdk/core/shortcuts";
 import { FileIcon, UserIcon } from "lucide-react";
 import type * as React from "react";
 import { useState } from "react";
@@ -166,7 +167,8 @@ export const DeleteAndUndo = meta.story({
 			["Please check "],
 			expect.objectContaining({ removed: [expect.objectContaining({ value: "src/routes.ts" })] }),
 		);
-		const modifier = navigator.userAgent.includes("Mac") ? "Meta" : "Control";
+		// UI SDK picks the undo key by the platform, which can differ from the user agent in a test browser.
+		const modifier = ariaKeyshortcuts("mod+z").replace("+Z", "");
 		await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`);
 		await waitFor(async () => expect(tokens(editor)).toHaveLength(1));
 	},

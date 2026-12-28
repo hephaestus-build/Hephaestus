@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.MyProduct
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackSharingDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportRoute;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportState;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportVisibility;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackSharingDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
@@ -20,7 +21,6 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -158,7 +158,7 @@ class MyReportsService {
     public List<MyProductFeedbackDTO> mine(long accountId, boolean instanceAdmin) {
         var byId = new HashMap<UUID, ProductFeedbackFiling>();
         filings.findAllByAccount(accountId).forEach(filing -> byId.put(filing.getFeedbackId(), filing));
-        Map<UUID, IssuePlace> current = reports.current(byId.keySet());
+        var current = reports.latest(byId.keySet());
         boolean silent = fileIssues.heldBySilentMode();
         return feedback.findAllByAccountIdOrderByCreatedAtDesc(accountId).stream()
                 .map(report ->
@@ -171,7 +171,7 @@ class MyReportsService {
     public MyProductFeedbackDTO keepPrivate(long accountId, UUID id) {
         ProductFeedback report = owned(accountId, id);
         ProductFeedbackFiling filing = filings.lock(id).orElseThrow(() -> conflict("This report has no filing."));
-        if (isOnGitHub(filing) || filing.getState() == FilingState.FILING)
+        if (filing.getState() == FilingState.HANDED_OVER)
             throw conflict("This report is already being filed. Use Make private once it is on GitHub.");
         keepPrivate(filing, clock.instant());
         return dto(report, filing);
@@ -224,6 +224,9 @@ class MyReportsService {
         if (filing.getRoute() != FilingRoute.PRIVATE) throw conflict("Only a private report can change this.");
         Instant now = clock.instant();
         if (allow) {
+            var latest = reports.latest(List.of(id)).get(id);
+            if (latest != null && latest.unconfirmed(filing))
+                throw conflict("Wait until GitHub confirms who can read the issue.");
             ProductFeedbackDestination destination = destinations.current();
             if (destination.getPublicRepository() == null)
                 throw conflict("This instance has no public repository for this report.");
@@ -261,7 +264,7 @@ class MyReportsService {
             case null ->
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
-                        "The issue is not private yet. Hephaestus moves it as soon as it can.");
+                        "GitHub has not confirmed the move yet. Hephaestus will check again.");
             default ->
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE, "GitHub did not confirm the move. Hephaestus tries again.");
@@ -301,7 +304,7 @@ class MyReportsService {
         owned(accountId, id);
         var filing = filings.lock(id).orElseThrow(() -> conflict("This report has no filing."));
         var action = reports.currentAction(id).orElse(null);
-        if (filing.getState() != FilingState.FILED || !filing.publicRoute() || action == null)
+        if (filing.getState() != FilingState.HANDED_OVER || !filing.publicRoute() || action == null)
             throw conflict("Only a public issue can be made private.");
         return new PublicIssue(filing, action, Objects.requireNonNull(reports.place(action.place())));
     }
@@ -319,7 +322,7 @@ class MyReportsService {
     }
 
     private static boolean isOnGitHub(ProductFeedbackFiling filing) {
-        return filing.getState() == FilingState.FILED;
+        return filing.getState() == FilingState.HANDED_OVER && filing.getIssueOpen() != null;
     }
 
     /**
@@ -327,25 +330,24 @@ class MyReportsService {
      * issue names; before a new write, {@link FilingService} applies the person's choice again.
      */
     private static boolean mayBeOnGitHub(ProductFeedbackFiling filing) {
-        return isOnGitHub(filing)
-                || filing.getState() == FilingState.FILING
+        return filing.getState() == FilingState.HANDED_OVER
                 || (filing.getState() == FilingState.STOPPED && filing.getFirstAttemptAt() != null);
     }
 
     MyProductFeedbackDTO dto(ProductFeedback report, @Nullable ProductFeedbackFiling filing) {
-        var current = reports.current(report.getId()).orElse(null);
+        var current = reports.latest(List.of(report.getId())).get(report.getId());
         return dto(report, filing, current, false, fileIssues.heldBySilentMode());
     }
 
     /**
-     * @param issue the report's current issue
+     * @param latest the last issue or possible publication of the report
      * @param instanceAdmin the reader administers the instance, so a private issue's address tells them nothing new
      * @param silent whether Silent Mode is on
      */
     MyProductFeedbackDTO dto(
             ProductFeedback report,
             @Nullable ProductFeedbackFiling filing,
-            @Nullable IssuePlace issue,
+            ReportIssues.@Nullable Latest latest,
             boolean instanceAdmin,
             boolean silent) {
         String message = report.getMessage().strip();
@@ -357,6 +359,7 @@ class MyReportsService {
                     Objects.requireNonNull(report.getCreatedAt()),
                     ReportState.SAVED_FOR_ADMINS,
                     ReportRoute.ADMINS,
+                    ReportVisibility.PRIVATE,
                     null,
                     null,
                     null,
@@ -381,16 +384,29 @@ class MyReportsService {
         ReportRoute shown = route == null
                 ? (filing.isAllowPublic() ? ReportRoute.PUBLIC : ReportRoute.PRIVATE)
                 : ReportRoute.valueOf(route.name());
+        IssuePlace issue = latest == null ? null : latest.place();
+        ReportVisibility visibility;
+        if (latest != null && latest.unconfirmed(filing)) {
+            visibility = ReportVisibility.UNKNOWN;
+            shown = ReportRoute.PUBLIC;
+            state = latest.live() ? ReportState.FILING : ReportState.STOPPED;
+        } else if (issue != null && issue.number() != null) {
+            state = ReportState.FILED;
+            shown = issue.publicIssue() ? ReportRoute.PUBLIC : ReportRoute.PRIVATE;
+            visibility = issue.publicIssue() ? ReportVisibility.PUBLIC : ReportVisibility.PRIVATE;
+        } else {
+            visibility = shown == ReportRoute.PUBLIC ? ReportVisibility.CAN_BECOME_PUBLIC : ReportVisibility.PRIVATE;
+        }
+        boolean unconfirmed = visibility == ReportVisibility.UNKNOWN;
         Draft draft = routing.read(filing.getDraft());
-        boolean isPublicIssue = filing.getState() == FilingState.FILED && route == FilingRoute.PUBLIC;
-        IssuePlace shownIssue =
-                isPublicIssue || (instanceAdmin && filing.getState() == FilingState.FILED) ? issue : null;
+        boolean filed = state == ReportState.FILED;
+        boolean isPublicIssue = visibility == ReportVisibility.PUBLIC;
+        IssuePlace shownIssue = isPublicIssue || instanceAdmin ? issue : null;
         FilingReason reason = filing.getReason();
         boolean held = filing.getState() == FilingState.HELD;
         Instant filedAfter = filing.getFiledAfter();
         boolean holdEnded = held && (filedAfter == null || !filedAfter.isAfter(clock.instant()));
         boolean drafting = state == ReportState.DRAFTING;
-        boolean filed = filing.getState() == FilingState.FILED;
         return new MyProductFeedbackDTO(
                 report.getId(),
                 report.getKind(),
@@ -398,15 +414,16 @@ class MyReportsService {
                 Objects.requireNonNull(report.getCreatedAt()),
                 state,
                 shown,
-                reason == null || reason == FilingReason.NONE ? null : reason.words(),
+                visibility,
+                unconfirmed || reason == null || reason == FilingReason.NONE ? null : reason.words(),
                 held || drafting ? filedAfter : null,
                 drafting ? filing.getDraftingStartedAt() : null,
                 drafting ? DraftingService.deadline(filing) : null,
                 filing.getState() == FilingState.DRAFT_WAITING,
-                silent && (state == ReportState.FILING || holdEnded),
+                silent && !unconfirmed && (state == ReportState.FILING || holdEnded),
                 shownIssue == null ? null : shownIssue.url(),
                 shownIssue == null ? null : shownIssue.number(),
-                Boolean.FALSE.equals(filing.getIssueOpen()) ? filing.getIssueStateReason() : null,
+                filed && Boolean.FALSE.equals(filing.getIssueOpen()) ? filing.getIssueStateReason() : null,
                 filed ? filing.getIssueTitle() : null,
                 filed ? filing.getIssueText() : null,
                 filing.getRemoved(),
@@ -420,10 +437,18 @@ class MyReportsService {
                                         || filing.getState() == FilingState.DRAFT_WAITING
                                         || filing.getState() == FilingState.ANSWERED)),
                 held && draft != null && filing.getDraftedAt() != null,
-                isPublicIssue && destinations.current().getPrivateRepository() != null,
+                (isPublicIssue
+                                || (state == ReportState.STOPPED
+                                        && issue != null
+                                        && issue.publicIssue()
+                                        && issue.number() != null))
+                        && destinations.current().getPrivateRepository() != null,
                 route == FilingRoute.PRIVATE
-                        && !filing.isRiskLatch()
-                        && filing.getDraftedAt() != null
-                        && destinations.current().getPublicRepository() != null);
+                        && (filing.isAllowPublic()
+                                || (!unconfirmed
+                                        && shown == ReportRoute.PRIVATE
+                                        && !filing.isRiskLatch()
+                                        && filing.getDraftedAt() != null
+                                        && destinations.current().getPublicRepository() != null)));
     }
 }

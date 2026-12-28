@@ -602,7 +602,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             return new UserInfoDTO(
                     getId(),
                     getLogin(),
-                    "",
                     getAvatarUrl(),
                     Objects.requireNonNullElse(getName(), getLogin()),
                     getHtmlUrl());
@@ -674,7 +673,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             return new UserInfoDTO(
                     getActorId(),
                     getLogin(),
-                    "",
                     getAvatarUrl(),
                     Objects.requireNonNullElse(getName(), getLogin()),
                     getHtmlUrl());

@@ -108,7 +108,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -2794,58 +2793,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .hasValueSatisfying(member -> {
                         assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED);
                         assertThat(member.getResultId()).isEqualTo(resultId);
-                    });
-        }
-    }
-
-    /**
-     * A Not met that names a practice's question says that the work lacks what the question asks for. It holds only on a
-     * capture that read the whole source: content the capture left out could hold the answer (AGENTS.md § 1).
-     */
-    @ParameterizedTest(name = "capture left part of the source out: {0}")
-    @ValueSource(booleans = {false, true})
-    void shouldAdmitTheNotMetOfAQuestionOnlyWhenItsCaptureReadTheWholeSource(boolean leftPartOut) {
-        var question = "Does the pull request say what the export does with the failure cause?";
-        var definition = DefinitionTestFixtures.withQuestions(
-                DefinitionTestFixtures.definition(), List.of(new PracticeQuestion("keeps-cause", question)));
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC, definition)) {
-            if (leftPartOut) {
-                var job = jobs.findById(review.identity().jobId()).orElseThrow();
-                var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
-                // The capture of the pull request left out content that it names, which could hold the answer.
-                var core = (ObjectNode)
-                        capture.withObject("manifest").withArray("sources").get(0);
-                var state = core.withObject("state").put("completeness", "PARTIAL");
-                state.putArray("limitations").add("NOT_CAPTURED");
-                job.setCapture(capture);
-                jobs.saveAndFlush(job);
-            }
-
-            var response = admitStaged(review.identity(), questionRequest(review, question));
-
-            if (!leftPartOut) {
-                assertThat(response.withheld()).isEmpty();
-                assertThat(response.admitted())
-                        .singleElement()
-                        .satisfies(row -> assertThat(row.practiceSlug()).isEqualTo(review.practiceSlug()));
-                assertThat(resultIds(review)).hasSize(1);
-                return;
-            }
-            assertThat(response.admitted()).isEmpty();
-            assertThat(response.withheld()).singleElement().satisfies(withheld -> {
-                assertThat(withheld.practiceSlug()).isEqualTo(review.practiceSlug());
-                assertThat(withheld.reason()).isEqualTo("source_unavailable");
-            });
-            assertThat(resultIds(review)).isEmpty();
-            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.practiceId(),
-                            review.item().itemId()))
-                    .hasValueSatisfying(member -> {
-                        assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
-                        assertThat(member.getReason()).isEqualTo("source_unavailable");
-                        assertThat(member.getResultId()).isNull();
                     });
         }
     }
@@ -6187,38 +6134,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
              "evidence":{},
              "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
             """.formatted(summary, RECORD, RECORD, QUOTE));
-        return new AdmissionRequestDTO(
-                3,
-                review.reviewId(),
-                review.identity().jobId(),
-                review.identity().attempt(),
-                List.of(new SubmittedResultDTO(
-                        review.practiceSlug(),
-                        Long.toString(review.item().itemId()),
-                        review.itemVersion(),
-                        candidate,
-                        List.of())),
-                List.of(),
-                null);
-    }
-
-    /** The Not met that the runtime derives from a no to {@code question}: the question is the duty it names. */
-    private AdmissionRequestDTO questionRequest(ClaimedReview review, String question) {
-        var candidate = mapper.readTree("""
-            {"outcome":"NOT_MET","summary":"The pull request says the handler returns without the failure cause",
-             "explanation":"%1$s no: The pull request says the handler returns without the failure cause",
-             "citations":[],
-             "problems":[{"key":"keeps-cause","severity":"MINOR",
-               "summary":"The pull request says the handler returns without the failure cause",
-               "explanation":"The pull request says the handler returns without the failure cause",
-               "citations":[{"sourceKind":"scm.pull-request.core","sourcePath":"%2$s","path":"%2$s",
-                 "startLine":3,"endLine":3,"quote":"%3$s"}],
-               "basis":{"type":"duty","criterionQuote":"%1$s","event":0,
-                 "explanation":"The pull request says the handler returns without the failure cause"},
-               "nextStep":"Say that the export keeps the failure cause, or what it records instead."}],
-             "evidence":{},
-             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
-            """.formatted(question, RECORD, QUOTE));
         return new AdmissionRequestDTO(
                 3,
                 review.reviewId(),

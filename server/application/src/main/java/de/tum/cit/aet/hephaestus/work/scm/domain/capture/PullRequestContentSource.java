@@ -61,6 +61,7 @@ public class PullRequestContentSource {
     public static final String CHECKS_FILE = OUTPUT_PREFIX + PullRequestChecksRecord.FILE_NAME;
     public static final SourceKind DIFF = new SourceKind("scm.pull-request.diff");
     public static final SourceKind COMMENTS = new SourceKind("scm.pull-request.comments");
+    public static final String RETAINED_BODY_UNKNOWN = "RETAINED_BODY_UNKNOWN";
 
     public Set<SourceKind> sourceKinds() {
         return Set.of(CORE, CHECKS, DIFF, COMMENTS);
@@ -218,7 +219,7 @@ public class PullRequestContentSource {
                 }
                 List<String> unknown = new ArrayList<>();
                 if (!staged.has("title")) unknown.add("RETAINED_TITLE_UNKNOWN");
-                if (body == null) unknown.add("RETAINED_BODY_UNKNOWN");
+                if (body == null) unknown.add(RETAINED_BODY_UNKNOWN);
                 if (wordsLeftOut) unknown.add(LeftOutWords.LIMITATION);
                 completeness.put(CORE, unknown.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
                 if (!unknown.isEmpty()) limitations.put(CORE, unknown);

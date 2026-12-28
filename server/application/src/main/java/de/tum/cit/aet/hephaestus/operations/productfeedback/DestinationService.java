@@ -307,7 +307,7 @@ class DestinationService {
      * Another private repository can replace it: both read the current one when they move an issue.
      */
     private void refuseRemovingPrivate() {
-        long publicIssues = filings.countByStateAndRoute(FilingState.FILED, FilingRoute.PUBLIC);
+        long publicIssues = filings.countByStateAndRoute(FilingState.HANDED_OVER, FilingRoute.PUBLIC);
         long erased = reports.countPublicRemovals();
         List<String> needs = new ArrayList<>();
         if (publicIssues > 0)

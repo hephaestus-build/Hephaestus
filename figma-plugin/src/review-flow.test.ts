@@ -728,6 +728,7 @@ await test("the result shows the server's texts and says when there is nothing t
 					outcomeText: "Not met",
 					recordedAt: "2026-12-10T12:00:00Z",
 					summary: "Name the goal.",
+					notReadText: "Hidden layers were not read.",
 					problems: [
 						{ problemId: "p-1", severity: "MAJOR", severityText: "Important", summary: "No goal." },
 						{ problemId: "p-2", severity: "MINOR", severityText: "Minor" },
@@ -746,9 +747,9 @@ await test("the result shows the server's texts and says when there is nothing t
 	assert.deepEqual(
 		h.flow
 			.view()
-			.result.slice(3, 14)
+			.result.slice(3, 15)
 			.map(({ tag }) => tag),
-		["h3", "span", "p", "h4", "small", "small", "small", "button", "span", "aside", "span"],
+		["h3", "span", "p", "p", "h4", "small", "small", "small", "button", "span", "aside", "span"],
 	);
 	assert.deepEqual(
 		h.flow.view().result.filter(({ tag }) => tag === "span"),
@@ -762,6 +763,7 @@ await test("the result shows the server's texts and says when there is nothing t
 		"Check your work",
 		"Not met",
 		"Name the goal.",
+		"Hidden layers were not read.",
 		"Cited in the work",
 		"Sticky note: Idée",
 		"An unnamed element",

@@ -166,6 +166,9 @@ The tier leaves out these parks, which only the JDK causes:
 
 `PinnedParks.shortLibraryInitializationWait` and `PinnedParks.shortVmLockWait` test the two short-wait rules.
 
+When request threads first use a class together, their wait for it can exceed 100 ms on a busy runner.
+`AsyncResultClasses` links two such Spring classes before a test context starts.
+
 `PinnedParks.during` asserts in a unit test that a call pins no virtual thread.
 `PinnedParks.during` leaves out the JDK parks that `PinnedParks.ownedByJdk` names.
 

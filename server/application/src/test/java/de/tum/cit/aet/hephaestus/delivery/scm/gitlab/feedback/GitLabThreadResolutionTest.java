@@ -9,16 +9,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
@@ -34,13 +29,11 @@ import org.springframework.http.HttpMethod;
 
 /** The GitLab side of the thread resolution contract: read the discussion, change it only when needed, confirm it. */
 class GitLabThreadResolutionTest extends BaseUnitTest {
-    private static final CommentTarget TARGET = ScmFeedbackFixtures.target(
-            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L),
-            "group/project!42",
-            "3f2b9c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c");
     private static final String DISCUSSION = "6a9c1750b37d513a43987b574953fceb50b03ce7";
     private static final String PATH = "/api/v4/projects/group%2Fproject/merge_requests/42/discussions/" + DISCUSSION;
     private static final long BOT = 1;
+    private static final MessageOwner.ThreadPlace TARGET = new MessageOwner.ThreadPlace(
+            1L, 2L, 3L, "GITLAB", 1L, null, "https://example.test", "group/project!42", copy(), "v1", null);
 
     @Mock
     private OutboundEgressGuard egressGuard;
@@ -53,8 +46,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         writer = new GitLabThreadResolutionWriter(
                 new GitLabNotesApi(egressGuard),
                 GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "glpat-test", rest),
-                egressGuard,
-                ScmFeedbackFixtures.resolver());
+                egressGuard);
         lenient().when(egressGuard.deliveryAllowed(anyString())).thenReturn(true);
     }
 
@@ -272,21 +264,12 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
 
     private GitLabThreadResolutionWriter writer(StoredCredentials connections) {
         return new GitLabThreadResolutionWriter(
-                new GitLabNotesApi(egressGuard),
-                GitLabCallsFixture.answeredBy(connections, rest),
-                egressGuard,
-                ScmFeedbackFixtures.resolver());
+                new GitLabNotesApi(egressGuard), GitLabCallsFixture.answeredBy(connections, rest), egressGuard);
     }
 
-    private static CopyReceipt copy() {
-        return new CopyReceipt(
-                UUID.randomUUID(),
-                CopyDisposition.POSTED,
-                "gid://gitlab/DiffNote/5303062",
-                null,
-                true,
-                null,
-                "gid://gitlab/Discussion/" + DISCUSSION);
+    private static MessageOwner.Address copy() {
+        return new MessageOwner.Address(
+                UUID.randomUUID(), "gid://gitlab/Discussion/" + DISCUSSION, "gid://gitlab/DiffNote/5303062");
     }
 
     @SuppressWarnings("unchecked")

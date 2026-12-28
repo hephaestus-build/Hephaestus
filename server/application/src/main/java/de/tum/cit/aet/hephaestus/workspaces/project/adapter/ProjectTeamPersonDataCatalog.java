@@ -21,11 +21,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A person's project teams, the team decisions that they recorded (ADR 0165), and an admin's removals of the person
+ * A person's project teams (ADR 0165), and an admin's removals of the person
  * that refuse their way back through an older join link. An erasure deletes the memberships, and the person's editor
  * sessions keep no access to a team that the person left (ADR 0175). The person's submitted versions stay with their
- * teams, and their notes are gone by then. A decision is the team's record: it keeps its note and loses its author. The
- * removals are deleted: an erased account cannot sign in to use a link.
+ * teams, and their notes are gone by then. The removals are deleted: an erased account cannot sign in to use a link.
  *
  * <p>Export and erasure reach placements that applied to the account. They also reach pending placements that match
  * the account's stored identifier for the same login registration. The placement store runs before the identity
@@ -40,7 +39,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"project_team_member", "project_team_placement", "team_decision", "team_join_block"})
+@PersonDataStores({"project_team_member", "project_team_placement", "team_join_block"})
 public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
 
     private static final String PLACEMENT_PREDICATE = """
@@ -64,12 +63,6 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
                 new HeldStore(
                         "project_team_member", "t.account_id=:account", "id,workspace_id,team_id,joined_at", "", -134),
                 new PlacementStore(),
-                new HeldStore(
-                        "team_decision",
-                        "t.decided_by=:account",
-                        "id,workspace_id,team_id,version_id,practice_id,problem_identity,state,note,decided_at",
-                        "decided_by=NULL",
-                        -132),
                 new HeldStore(
                         "team_join_block", "t.account_id=:account", "id,workspace_id,team_id,blocked_at", "", -131));
     }

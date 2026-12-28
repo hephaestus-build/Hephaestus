@@ -73,7 +73,7 @@ export function TeamCard({
 									: `Hide ${team.name} from workspace activity`
 							}
 						>
-							{team.hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+							{team.hidden ? <EyeOff /> : <Eye />}
 						</Button>
 					</div>
 				</div>

@@ -22,6 +22,7 @@ const publicIssue = {
 	createdAt: "2026-09-11T09:00:00.000Z",
 	state: "FILED",
 	route: "PUBLIC",
+	visibility: "PUBLIC",
 	issueUrl: "https://github.com/hephaestus-build/Hephaestus/issues/1234",
 	issueNumber: 1234,
 	allowPublic: true,
@@ -40,6 +41,7 @@ describe("your reports route", () => {
 		const madePrivateIssue = {
 			...publicIssue,
 			route: "PRIVATE",
+			visibility: "PRIVATE",
 			issueUrl: undefined,
 			issueNumber: undefined,
 			canMakePrivate: false,
@@ -73,6 +75,7 @@ describe("your reports route", () => {
 		const privateIssue = {
 			...publicIssue,
 			route: "PRIVATE",
+			visibility: "PRIVATE",
 			reason: "opted out",
 			issueUrl: undefined,
 			issueNumber: undefined,
@@ -113,6 +116,7 @@ describe("your reports route", () => {
 		const drafting = {
 			...publicIssue,
 			state: "DRAFTING",
+			visibility: "CAN_BECOME_PUBLIC",
 			issueUrl: undefined,
 			issueNumber: undefined,
 			canMakePrivate: false,

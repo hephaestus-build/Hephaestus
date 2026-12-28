@@ -31,10 +31,12 @@ public enum CandidateRefusal {
     ABSENCE_NOT_SEARCHED("absence_not_searched"),
     /** No check refuses for this reason now; reviews of older servers stored it. */
     ABSENCE_HITS_UNEXPLAINED("absence_hits_unexplained"),
+    /** No check refuses for this reason now; reviews of older servers stored it. */
     ABSENCE_UNBOUNDED("absence_unbounded"),
     UNDECLARED_SOURCE_CITED("undeclared_source_cited"),
     UNFINISHED_RUN_CITED("unfinished_run_cited"),
     CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved"),
+    /** No check refuses for this reason now; reviews of older servers stored it. */
     MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture"),
     /** No check refuses for this reason now; reviews of older servers stored it. */
     PROBLEM_UNCONFIRMED("problem_unconfirmed");

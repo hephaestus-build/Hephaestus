@@ -45,7 +45,7 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             FROM mentor_attempt a
             JOIN mentor_request r ON r.team_id = a.team_id AND r.id = a.request_id
             WHERE a.workspace_id = :workspace AND a.team_id = :team AND a.owner_kind = 'TEAM'
-                AND r.workspace_id = :workspace AND r.owner_kind = 'TEAM'
+                AND r.workspace_id = :workspace AND r.owner_kind = 'TEAM' AND r.kind = 'REVIEW'
                 AND a.work_class = :workClass AND a.deadline > clock_timestamp()
                 AND ((a.state = 'QUEUED' AND a.due_at <= clock_timestamp())
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims < :maxClaims))
@@ -276,7 +276,7 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
 
     /**
      * Settles the live request that the caller holds. A team's review request records its one outcome, the team post,
-     * as not run; the person's outcomes stay empty. A question has no outcome columns.
+     * as not run; the person's outcomes stay empty.
      */
     @Modifying
     @Query(value = """
@@ -321,20 +321,6 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             SELECT team_id FROM mentor_team_owner WHERE workspace_id = :workspace AND team_id = :team FOR UPDATE
             """, nativeQuery = true)
     Optional<UUID> lockOwner(@Param("workspace") long workspace, @Param("team") UUID team);
-
-    /** The request that answers the asker's question in the team's discussion. It takes no lock. */
-    @Query(value = """
-            SELECT r.id FROM mentor_source s
-            JOIN mentor_request r ON r.source_id = s.id AND r.workspace_id = s.workspace_id AND r.team_id = s.team_id
-            WHERE s.workspace_id = :workspace AND s.team_id = :team AND s.owner_kind = 'TEAM' AND s.transport = 'APP'
-                AND s.native_message_id = :message AND s.account_id = :asker
-                AND r.owner_kind = 'TEAM' AND r.kind = 'MESSAGE'
-            """, nativeQuery = true)
-    Optional<UUID> questionRequest(
-            @Param("workspace") long workspace,
-            @Param("team") UUID team,
-            @Param("message") String message,
-            @Param("asker") long asker);
 
     /** The request, whatever its state, held against every other transition. */
     @Query(value = """
@@ -465,7 +451,7 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
         UUID getReview();
     }
 
-    /** A due attempt, with the review that its request answers or, for a question, the one its thread discusses. */
+    /** A due attempt, with the review that its request answers. */
     interface Due extends MentorAttemptRepository.Due {
         UUID getReview();
     }
