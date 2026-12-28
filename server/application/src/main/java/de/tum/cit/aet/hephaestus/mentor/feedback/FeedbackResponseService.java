@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.Objects;
@@ -160,7 +161,7 @@ public class FeedbackResponseService {
     private FeedbackResponse lockResponse(long workspaceId, UUID feedbackId, long developerId) {
         requireWritable(developerId);
         var feedback = requireShown(workspaceId, feedbackId, developerId, true);
-        if (visibility.withdrawn(workspaceId, feedbackId) || feedback.getState() == de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState.REPLACED) {
+        if (visibility.withdrawn(workspaceId, feedbackId) || feedback.getState() == FeedbackState.REPLACED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This feedback is closed.");
         }
         return responses.findCurrent(workspaceId, feedbackId)

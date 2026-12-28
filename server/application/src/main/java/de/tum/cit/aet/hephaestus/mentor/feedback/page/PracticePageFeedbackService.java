@@ -255,7 +255,9 @@ public class PracticePageFeedbackService {
                 && store.recordFirstRead(card.feedback(), accountId, now)) {
             readAt = now;
         }
-        return toCard(card, references, readAt, copy == null ? null : copy.summary());
+        var summary = card.feedback().getDestination() == FeedbackDestination.ON_WORK
+                ? cards.onWorkSummary(card.feedback()) : copy == null ? null : copy.summary();
+        return toCard(card, references, readAt, summary);
     }
 
     @Transactional

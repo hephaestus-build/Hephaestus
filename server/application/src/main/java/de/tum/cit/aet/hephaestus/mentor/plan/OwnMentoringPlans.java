@@ -109,7 +109,7 @@ class OwnMentoringPlans {
             long workspaceId, UUID planId, String milestone, long accountId, @Nullable Instant doneAt) {
         var seen = requireMilestone(workspaceId, planId, milestone, accountId);
         if (doneAt == null) {
-            changes.markDone(workspaceId, accountId, planId, milestone, now());
+            changes.markDone(workspaceId, accountId, planId, milestone, clock.instant().truncatedTo(ChronoUnit.MILLIS));
         } else if (changes.clearDone(workspaceId, accountId, planId, milestone, doneAt) == 0) {
             changes.undoDoneWithMovedDate(workspaceId, accountId, planId, milestone, doneAt);
         }

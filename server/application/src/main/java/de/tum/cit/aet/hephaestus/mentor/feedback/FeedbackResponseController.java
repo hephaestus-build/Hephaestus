@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 /** One recipient-facing API for assessing and resolving delivered feedback. */
 @WorkspaceScopedController
 @TeamOnly
-@PreAuthorize("@workspaceSecure.isMember()")
+@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @RequestMapping("/practices/feedback")
 @Tag(name = "Feedback Response", description = "Recipient responses to delivered practice feedback")
 @RequiredArgsConstructor
