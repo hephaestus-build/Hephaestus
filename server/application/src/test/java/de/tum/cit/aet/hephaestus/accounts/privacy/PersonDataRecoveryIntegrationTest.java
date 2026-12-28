@@ -1308,15 +1308,16 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      * #5979: a newer release can write a fact of a kind that this release does not know. Recovery refuses the manifest
      * before any step, so it never replays part of what the journal says.
      */
-    @Test
-    void shouldRefuseAFactOfAKindThatThisReleaseDoesNotKnowBeforeAnyStep(CapturedOutput output) throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"\"A_KIND_FROM_A_NEWER_RELEASE\"", "0", "\"0\""})
+    void shouldRefuseAFactWithoutAKnownKindNameBeforeAnyStep(String kind, CapturedOutput output) throws Exception {
         long person = account("Person named next to a fact of an unknown kind");
 
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
-                 {"kind":"A_KIND_FROM_A_NEWER_RELEASE","refs":{"accountId":%d}}]}
-                """.formatted(person, person)));
+                 {"kind":%s,"refs":{"accountId":%d}}]}
+                """.formatted(person, kind, person)));
 
         assertThat(output).contains("MANIFEST_INVALID");
         assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
