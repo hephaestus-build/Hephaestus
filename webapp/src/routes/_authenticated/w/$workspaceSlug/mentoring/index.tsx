@@ -13,6 +13,7 @@ import {
 import type { Practice } from "@/api/types.gen";
 import { MentoringFeedbackPage } from "@/areas/mentor/admin/mentoring/MentoringFeedbackPage";
 import { useFeedbackSettingsMutation } from "@/areas/practices/hooks/use-feedback-settings";
+import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -62,6 +63,7 @@ function FeedbackRoute() {
 	useQueryReadRefusal(commentsOptions.queryKey, comments.isError, comments.error);
 	useQueryReadRefusal(summaryOptions.queryKey, summary.isError, summary.error);
 	const update = useFeedbackSettingsMutation(workspaceSlug);
+	const updateDefaults = usePracticeSettingsMutation(workspaceSlug);
 
 	const workspaceDefault = defaults.data;
 	const exceptions = (practices.data ?? []).filter(
@@ -114,19 +116,8 @@ function FeedbackRoute() {
 			defaults={panelState(defaults, (settings) => ({
 				status: "ready" as const,
 				settings,
-				editDefault: (
-					<InlineLink
-						render={
-							<Link
-								to="/w/$workspaceSlug/admin/practices/review"
-								params={path}
-								search={{ section: "feedback-mode" }}
-							/>
-						}
-					>
-						Change the workspace default
-					</InlineLink>
-				),
+				pending: updateDefaults.isPending,
+				onChange: (body) => updateDefaults.mutate({ path, body }),
 			}))}
 			exceptions={practiceLinks}
 			pending={update.isPending}
@@ -138,41 +129,34 @@ function FeedbackRoute() {
 					});
 				}
 			}}
-			summary={
-				readDelivery
-					? panelState(summary, (data) => ({ status: "ready" as const, summary: data }))
-					: {
-							status: "error",
-							error: { status: 403 },
-							pending: false,
-							onRetry: () => undefined,
-						}
-			}
-			comments={
-				readDelivery
-					? pagedListState(comments, (row) => row.id, paused)
-					: {
-							status: "error",
-							error: { status: 403 },
-							pending: false,
-							onRetry: () => undefined,
-						}
-			}
+			deliveryAvailable={readDelivery}
+			summary={panelState(summary, (data) => ({ status: "ready" as const, summary: data }))}
+			comments={pagedListState(comments, (row) => row.id, paused)}
 			failedOnly={failed === true}
 			onChooseFailed={(show) => {
 				void setSearch(() => ({ failed: show ? true : undefined }));
 			}}
-			repairFor={(reason) =>
-				reason.endsWith("/UNCONFIRMED") ? (
-					<span className="text-sm text-muted-foreground">
-						Check delivery on the comments below.
-					</span>
-				) : (
+			repairFor={(reason) => {
+				if (reason.endsWith("/UNCONFIRMED")) {
+					return (
+						<span className="text-sm text-muted-foreground">
+							Check delivery from the comment details.
+						</span>
+					);
+				}
+				if (reason.endsWith("/REMOVAL_FAILED")) {
+					return (
+						<span className="text-sm text-muted-foreground">
+							Retry removal from the comment details.
+						</span>
+					);
+				}
+				return (
 					<InlineLink render={<Link to="/w/$workspaceSlug/admin/integrations/scm" params={path} />}>
-						Open integrations
+						Open source connection
 					</InlineLink>
-				)
-			}
+				);
+			}}
 			rowTitle={(row) => (
 				<InlineLink
 					render={

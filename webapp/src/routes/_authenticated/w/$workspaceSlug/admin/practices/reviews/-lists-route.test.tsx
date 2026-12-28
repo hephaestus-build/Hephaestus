@@ -7,13 +7,11 @@ import type { ReviewResult, ReviewSummary } from "@/api/types.gen";
 import {
 	resultDetail,
 	reviewDetailCompleted,
-	reviewFeedback,
 	reviewProblems,
 	reviewResults,
 	reviews,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { resultSummary } from "@/areas/reviews/admin/practice-reviews/result-words";
-import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-format";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
@@ -73,8 +71,6 @@ function recordRequests() {
 	const reviewUrls: URL[] = [];
 	const resultUrls: URL[] = [];
 	const problemUrls: URL[] = [];
-	const feedbackUrls: URL[] = [];
-	const locationCountUrls: URL[] = [];
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
@@ -84,14 +80,9 @@ function recordRequests() {
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/results", listed(resultUrls)),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/problems", listed(problemUrls)),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", listed(feedbackUrls)),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/locations", ({ request }) => {
-			locationCountUrls.push(new URL(request.url));
-			return HttpResponse.json([]);
-		}),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", listed(reviewUrls)),
 	);
-	return { reviewUrls, resultUrls, problemUrls, feedbackUrls, locationCountUrls };
+	return { reviewUrls, resultUrls, problemUrls };
 }
 
 function activeReviewsHandler(getReview: () => ReviewSummary, reads: URL[]) {
@@ -166,7 +157,7 @@ describe("practice review list routes", () => {
 	beforeAll(
 		async () =>
 			loadRouteCode(
-				...["", "overview", "results", "problems", "feedback"].map(
+				...["", "overview", "results", "problems"].map(
 					(list) => `/w/acme/admin/practices/reviews/${list}`,
 				),
 			),
@@ -178,18 +169,6 @@ describe("practice review list routes", () => {
 	});
 	afterEach(() => {
 		vi.unstubAllGlobals();
-	});
-
-	it("opens the partly delivered overview count as its matching feedback row", async () => {
-		server.use(...reviewHandlers());
-		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback?partlyDelivered=true");
-		await screen.findByText(
-			"1 piece of feedback matches your filters.",
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		const link = screen.getByRole("link", { name: /^Open feedback .*Partly delivered/u });
-		expect(link.getAttribute("href")).toContain("44444444-4444-4444-4444-555555555555");
 	});
 
 	it("asks the endpoint for the ordering the URL chose, under the name the endpoint uses", async () => {
@@ -206,24 +185,6 @@ describe("practice review list routes", () => {
 		// The rest of the query travelled too, so a passing `sort` cannot be the only surviving param.
 		expect(values(requested, "severity")).toContain("MAJOR");
 		expect(requested?.searchParams.get("size")).toBe("25");
-	});
-
-	/**
-	 * The feedback list reads its ordering from the same URL word, so a lost ordering would put the
-	 * newest row at the top of a list that a link asked for oldest first.
-	 */
-	it("asks the feedback endpoint for the ordering the URL chose, under the same names", async () => {
-		const { feedbackUrls } = recordRequests();
-
-		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?order=OLDEST&state=["AWAITING_APPROVAL"]',
-		);
-		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
-
-		const requested = feedbackUrls.at(-1);
-		expect(requested?.searchParams.get("sort")).toBe("OLDEST");
-		expect(requested?.searchParams.get("order")).toBeNull();
-		expect(values(requested, "state")).toStrictEqual(["AWAITING_APPROVAL"]);
 	});
 
 	/**
@@ -304,15 +265,6 @@ describe("practice review list routes", () => {
 		await screen.findByText("No observations listed", undefined, ROUTE_RENDER_WAIT);
 
 		expect(resultUrls.at(-1)?.searchParams.get("sort")).toBeNull();
-	});
-
-	it("sends no feedback ordering when the reader has not chosen one", async () => {
-		const { feedbackUrls } = recordRequests();
-
-		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback");
-		await screen.findByText("No feedback listed", undefined, ROUTE_RENDER_WAIT);
-
-		expect(feedbackUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});
 
 	/**
@@ -418,20 +370,6 @@ describe("practice review list routes", () => {
 		]).toStrictEqual([withheldText, noSummaryText]);
 	});
 
-	it("expands a withholding family to the stop reasons the endpoint filters on", async () => {
-		const { feedbackUrls } = recordRequests();
-
-		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?withheldFamily=["NOT_SHOWN"]',
-		);
-		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
-
-		const reasons = values(feedbackUrls.at(-1), "stopReason");
-		expect(reasons).toContain("NOT_SENT_AGAIN");
-		expect(reasons).not.toContain("NOT_SHOWN");
-		expect(feedbackUrls.at(-1)?.searchParams.get("withheldFamily")).toBeNull();
-	});
-
 	it("sends the severity and scope filters to the problems endpoint", async () => {
 		const { problemUrls } = recordRequests();
 		const scopedResult = resultDetail();
@@ -466,65 +404,6 @@ describe("practice review list routes", () => {
 		await userEvent.click(await screen.findByRole("option", { name: /Major/u }));
 		await waitFor(() => expect(router.state.location.searchStr).not.toContain("severity"));
 		await waitFor(() => expect(values(problemUrls.at(-1), "severity")).toStrictEqual([]));
-	});
-
-	/**
-	 * A practice's feedback count on the overview links here filtered to that practice, so a list that
-	 * dropped the practice would show every piece of feedback under a number that counted a few.
-	 * Both leave out feedback from personal reviews, and the list says so.
-	 */
-	it("sends the practice filter to the feedback endpoint", async () => {
-		const { feedbackUrls } = recordRequests();
-
-		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?practiceSlug=["thin-controllers"]',
-		);
-		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
-
-		expect(values(feedbackUrls.at(-1), "practiceSlug")).toStrictEqual(["thin-controllers"]);
-		screen.getByText(/Feedback from personal reviews stays off this list/u);
-	});
-
-	it.each(["practiceSlug", "groupSlug"])(
-		"does not say that personal feedback is left out when two values of %s send no filter",
-		async (filter) => {
-			const { feedbackUrls } = recordRequests();
-
-			renderRouteAtWithRouter(
-				`/w/acme/admin/practices/reviews/feedback?${filter}=["first","second"]`,
-			);
-			await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
-
-			expect(values(feedbackUrls.at(-1), filter)).toStrictEqual([]);
-			expect(screen.queryByText(/Feedback from personal reviews stays off this list/u)).toBeNull();
-		},
-	);
-
-	it("sends the location filter to the feedback endpoint", async () => {
-		const { feedbackUrls, locationCountUrls } = recordRequests();
-
-		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback?location=GITLAB");
-		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
-
-		expect(feedbackUrls.at(-1)?.searchParams.get("location")).toBe("GITLAB");
-		expect(locationCountUrls).toHaveLength(0);
-	});
-
-	it("names the developer of feedback on the work as text, so the row opens one thing", async () => {
-		recordRequests();
-		const feedback = reviewFeedback.find((row) => row.destination === "ON_WORK");
-		assert(feedback);
-		const name = developerLabel(feedback.person);
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", () =>
-				HttpResponse.json(pageOf([feedback])),
-			),
-		);
-
-		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback");
-		await screen.findByText(name, undefined, ROUTE_RENDER_WAIT);
-
-		expect(screen.queryByRole("link", { name: `All feedback for ${name}` })).toBeNull();
 	});
 
 	it("offers no filter by person and no Developer column (ADR 0125)", async () => {
@@ -609,19 +488,6 @@ describe("practice review list routes", () => {
 		expect(requested?.searchParams.get("reviewId")).toBe(scopedReview.id);
 	});
 
-	it("sends the group filter to the feedback endpoint", async () => {
-		const { feedbackUrls } = recordRequests();
-
-		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?groupSlug=["design"]&from=2026-09-06&to=2026-10-05&state=["WITHHELD","REJECTED","REPLACED"]',
-		);
-		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
-
-		const requested = feedbackUrls.at(-1);
-		expect(values(requested, "groupSlug")).toStrictEqual(["design"]);
-		expect(values(requested, "state")).toStrictEqual(["WITHHELD", "REJECTED", "REPLACED"]);
-	});
-
 	/**
 	 * The tabs keep their place from tab to tab, so the scope and the tracked record come after them;
 	 * each tab's own filters, its Reset and its count come last.
@@ -630,7 +496,6 @@ describe("practice review list routes", () => {
 		["", "Created", "Status", "Reviews", "Applies to every list"],
 		["results", "Recorded", "Outcome", "Reviews", "Applies to every list"],
 		["problems", "Recorded", "Severity", "Reviews", "Applies to every list"],
-		["feedback", "Composed", "Delivery", "Mentoring", "Scope"],
 	])(
 		"puts the scope below the tabs and above the %s tab's own filters",
 		async (tab, date, own, entry, label) => {
@@ -717,7 +582,6 @@ describe("practice review list routes", () => {
 	it.each([
 		["results", "observations", reviewResults, "3 observations."],
 		["problems", "problems", reviewProblems, "3 problems."],
-		["feedback", "feedback", reviewFeedback, "3 pieces of feedback."],
 	] as const)(
 		"shows the %s total and loads the second page",
 		async (tab, noun, fixtureRows, total) => {

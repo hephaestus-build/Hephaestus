@@ -1,12 +1,18 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it } from "vitest";
 
-import type { FeedbackSettings, MentoringDeliverySummary } from "@/api/types.gen";
+import type {
+	FeedbackSettings,
+	MentoringDeliverySummary,
+	UpdatePracticeSettingsRequest,
+} from "@/api/types.gen";
+import { practiceSettings } from "@/areas/practices/admin/practices/review/fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const page = "/w/acme/mentoring";
@@ -14,9 +20,7 @@ const api = "*/workspaces/acme";
 
 beforeAll(async () => loadRouteCode(page), ROUTE_RENDER_WAIT.timeout);
 
-it("stops and starts new feedback while delivery counts stay available", async () => {
-	let settings: FeedbackSettings = { etag: '"3"', deliveryStatus: "ACTIVE" };
-	const writes: [string | null, FeedbackSettings["deliveryStatus"]][] = [];
+function serveFeedback() {
 	const summary: Wire<MentoringDeliverySummary> = {
 		from: "2026-10-13T00:00:00Z",
 		to: "2026-10-20T00:00:00Z",
@@ -27,7 +31,13 @@ it("stops and starts new feedback while delivery counts stay available", async (
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
-		http.get(`${api}/feedback-settings`, () => HttpResponse.json(settings)),
+		http.get(api, () => HttpResponse.json(workspaceListItem("acme"))),
+		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
+		...new ConversationFake("acme").handlers(),
+		http.get(`${api}/practice-settings`, () => HttpResponse.json(practiceSettings())),
+		http.get(`${api}/feedback-settings`, () =>
+			HttpResponse.json({ etag: '"3"', deliveryStatus: "ACTIVE" }),
+		),
 		http.get(`${api}/practices`, () => HttpResponse.json([])),
 		http.get(`${api}/practices/reviews/feedback/delivery-summary`, () =>
 			HttpResponse.json(summary),
@@ -41,6 +51,15 @@ it("stops and starts new feedback while delivery counts stay available", async (
 				totalPages: 0,
 			}),
 		),
+	);
+}
+
+it("stops and starts new feedback while delivery counts stay available", async () => {
+	serveFeedback();
+	let settings: FeedbackSettings = { etag: '"3"', deliveryStatus: "ACTIVE" };
+	const writes: [string | null, FeedbackSettings["deliveryStatus"]][] = [];
+	server.use(
+		http.get(`${api}/feedback-settings`, () => HttpResponse.json(settings)),
 		http.patch<never, Pick<FeedbackSettings, "deliveryStatus">>(
 			`${api}/feedback-settings`,
 			async ({ request }) => {
@@ -59,9 +78,61 @@ it("stops and starts new feedback while delivery counts stay available", async (
 	);
 	await user.click(await screen.findByRole("button", { name: "Start again" }, ROUTE_RENDER_WAIT));
 	await screen.findByRole("button", { name: "Stop sending feedback" }, ROUTE_RENDER_WAIT);
-	expect(writes).toEqual([
+	expect(writes).toStrictEqual([
 		['"3"', "PAUSED"],
 		['"4"', "ACTIVE"],
 	]);
 	await screen.findByText(/5 sent, fewer than 5 not sent/u, {}, ROUTE_RENDER_WAIT);
+});
+
+it("replaces a saved legacy default and saves the workspace's copy choice with its ETag", async () => {
+	serveFeedback();
+	let settings = practiceSettings({
+		defaultFeedbackMode: "ON_REQUEST",
+		defaultFeedbackModeOverride: "ON_REQUEST",
+	});
+	const writes: { etag: string | null; body: UpdatePracticeSettingsRequest }[] = [];
+	server.use(
+		http.get(`${api}/practice-settings`, () => HttpResponse.json(settings)),
+		http.patch<never, UpdatePracticeSettingsRequest>(
+			`${api}/practice-settings`,
+			async ({ request }) => {
+				const body = await request.json();
+				writes.push({ etag: request.headers.get("If-Match"), body });
+				settings = {
+					...settings,
+					etag: `"${writes.length}"`,
+					defaultFeedbackMode: body.defaultFeedbackMode ?? settings.defaultFeedbackMode,
+					defaultFeedbackModeOverride:
+						body.defaultFeedbackMode ?? settings.defaultFeedbackModeOverride,
+					workCopyEnabled: body.workCopyEnabled ?? settings.workCopyEnabled,
+				};
+				return HttpResponse.json(settings);
+			},
+		),
+	);
+	const user = userEvent.setup();
+	renderRouteAt(page);
+	await user.click(
+		await screen.findByRole("button", { name: "Change the workspace default" }, ROUTE_RENDER_WAIT),
+	);
+	await screen.findByText(/^Only when asked is saved/u);
+	await user.click(screen.getByRole("radio", { name: "Automatic" }));
+	await user.click(await screen.findByRole("button", { name: "Send automatically" }));
+	await screen.findByRole("radio", { name: "Automatic", checked: true });
+	await user.click(screen.getByRole("switch", { name: "Post on the work", checked: false }));
+	await screen.findByRole("switch", { name: "Post on the work", checked: true });
+	await user.click(screen.getByRole("radio", { name: "Off" }));
+	await screen.findByRole("radio", { name: "Off", checked: true });
+	await waitFor(() => {
+		const copy = screen.getByRole("switch", { name: "Post on the work", checked: false });
+		expect(copy.hasAttribute("disabled") || copy.getAttribute("aria-disabled") === "true").toBe(
+			true,
+		);
+	});
+	expect(writes).toStrictEqual([
+		{ etag: '"0"', body: { defaultFeedbackMode: "AUTOMATIC" } },
+		{ etag: '"1"', body: { workCopyEnabled: true } },
+		{ etag: '"2"', body: { defaultFeedbackMode: "OFF" } },
+	]);
 });

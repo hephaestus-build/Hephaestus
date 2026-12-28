@@ -92,11 +92,11 @@ export function OwnPlan({
 		},
 		onError,
 	});
-	const steps = plan !== undefined ? milestonesOf(plan) : [];
+	const steps = plan === undefined ? [] : milestonesOf(plan);
 	const active = steps.find(({ milestone }) => moving === milestone) ?? null;
 	const pendingChanges: OwnMilestoneChange[] = [];
 	if (done.isPending) {
-		const milestone = done.variables.path.milestone;
+		const { milestone } = done.variables.path;
 		pendingChanges.push({
 			planId,
 			milestone,
@@ -105,7 +105,7 @@ export function OwnPlan({
 		});
 	}
 	if (undo.isPending) {
-		const milestone = undo.variables.path.milestone;
+		const { milestone } = undo.variables.path;
 		pendingChanges.push({
 			planId,
 			milestone,
@@ -144,16 +144,18 @@ export function OwnPlan({
 		onLeaveContact: () => leave.mutate({ path }),
 	}));
 
-	const section =
-		state.status === "ready" ? (
-			<OwnMentoringPlanSections {...state} headingId="plan-title" embedded step={step} />
-		) : state.status === "error" && problemStatusOf(state.error) !== 404 ? (
+	let section = null;
+	if (state.status === "ready") {
+		section = <OwnMentoringPlanSections {...state} headingId="plan-title" embedded step={step} />;
+	} else if (state.status === "error" && problemStatusOf(state.error) !== 404) {
+		section = (
 			<QueryErrorAlert
 				title="We could not load your part of the plan"
 				error={state.error}
 				{...readRetry(query)}
 			/>
-		) : null;
+		);
+	}
 
 	return (
 		<>

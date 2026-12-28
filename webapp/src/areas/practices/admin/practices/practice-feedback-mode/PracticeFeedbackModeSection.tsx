@@ -48,7 +48,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
 	DropdownMenu,
@@ -59,7 +58,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import {
@@ -109,22 +108,16 @@ const GROUP_GRID = "sm:grid-cols-[minmax(0,1fr)_24rem]";
 const ROW_GRID = "grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_24rem]";
 
 type AutomaticPromotion =
-	| { scope: "workspace" }
 	| { scope: "group"; slug: string; name: string }
 	| { scope: "practice"; slug: string; name: string }
 	| { scope: "bulk"; slugs: string[] };
 
 export interface PracticeFeedbackModePendingState {
-	workspaceDefault: boolean;
 	groupSlugs: ReadonlySet<string>;
 	practiceSlugs: ReadonlySet<string>;
 	bulk: { done: number; total: number } | null;
 }
 
-/**
- * The practice list loads apart from the workspace settings above it, so a failed or slow list
- * never takes the workspace default or pause and resume with it.
- */
 export type FeedbackModeTreeState =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
@@ -142,9 +135,6 @@ export interface PracticeFeedbackModeSectionProps {
 	pending: PracticeFeedbackModePendingState;
 	overridesOnly: boolean;
 	onOverridesOnlyChange: (next: boolean) => void;
-	onSetWorkspaceDefault: (feedbackMode: FeedbackMode) => void;
-	onClearWorkspaceDefault: () => void;
-	onSetWorkspaceWorkCopy: (enabled: boolean) => void;
 	onSetGroupFeedbackMode: (groupSlug: string, feedbackMode: FeedbackMode) => void;
 	onClearGroupFeedbackMode: (groupSlug: string) => void;
 	/** Saves the mode that the group shows now, with its own choice of posting on the work. */
@@ -166,9 +156,6 @@ export function PracticeFeedbackModeSection({
 	pending,
 	overridesOnly,
 	onOverridesOnlyChange,
-	onSetWorkspaceDefault,
-	onClearWorkspaceDefault,
-	onSetWorkspaceWorkCopy,
 	onSetGroupFeedbackMode,
 	onClearGroupFeedbackMode,
 	onSetGroupWorkCopy,
@@ -282,25 +269,11 @@ export function PracticeFeedbackModeSection({
 				confirmLabel="Send automatically"
 				onConfirm={(promotion) =>
 					applyAutomaticPromotion(promotion, {
-						onSetWorkspaceDefault,
 						onSetGroupFeedbackMode,
 						onSetPracticeFeedbackMode,
 						onBulkSetFeedbackMode,
 					})
 				}
-			/>
-			<WorkspaceDecisionCard
-				settings={practiceSettings}
-				pending={pending.workspaceDefault}
-				onSetWorkspaceDefault={(feedbackMode) => {
-					if (feedbackMode === "AUTOMATIC") {
-						setAutomaticPromotion({ scope: "workspace" });
-						return;
-					}
-					onSetWorkspaceDefault(feedbackMode);
-				}}
-				onClearWorkspaceDefault={onClearWorkspaceDefault}
-				onSetWorkspaceWorkCopy={onSetWorkspaceWorkCopy}
 			/>
 			<p className="text-sm text-muted-foreground">
 				<InlineLink render={<Link to="/w/$workspaceSlug/mentoring" params={{ workspaceSlug }} />}>
@@ -402,9 +375,6 @@ export function PracticeFeedbackModeSection({
 }
 
 function automaticPromotionLabel(promotion: AutomaticPromotion): string {
-	if (promotion.scope === "workspace") {
-		return "the workspace default";
-	}
 	if (promotion.scope === "group") {
 		return `the ${promotion.name} group`;
 	}
@@ -418,17 +388,10 @@ function applyAutomaticPromotion(
 	promotion: AutomaticPromotion,
 	actions: Pick<
 		PracticeFeedbackModeSectionProps,
-		| "onSetWorkspaceDefault"
-		| "onSetGroupFeedbackMode"
-		| "onSetPracticeFeedbackMode"
-		| "onBulkSetFeedbackMode"
+		"onSetGroupFeedbackMode" | "onSetPracticeFeedbackMode" | "onBulkSetFeedbackMode"
 	>,
 ) {
 	switch (promotion.scope) {
-		case "workspace": {
-			actions.onSetWorkspaceDefault("AUTOMATIC");
-			return;
-		}
 		case "group": {
 			actions.onSetGroupFeedbackMode(promotion.slug, "AUTOMATIC");
 			return;
@@ -441,69 +404,6 @@ function applyAutomaticPromotion(
 			actions.onBulkSetFeedbackMode(promotion.slugs, "AUTOMATIC");
 		}
 	}
-}
-
-function WorkspaceDecisionCard({
-	settings,
-	pending,
-	onSetWorkspaceDefault,
-	onClearWorkspaceDefault,
-	onSetWorkspaceWorkCopy,
-}: {
-	settings: PracticeSettings;
-	pending: boolean;
-	onSetWorkspaceDefault: (feedbackMode: FeedbackMode) => void;
-	onClearWorkspaceDefault: () => void;
-	onSetWorkspaceWorkCopy: (enabled: boolean) => void;
-}) {
-	const workCopy = workspaceWorkCopy(settings);
-	const chosen = settings.defaultFeedbackModeOverride !== null;
-
-	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>
-					<h2>Workspace default</h2>
-				</CardTitle>
-				<CardDescription>
-					One feedback mode for the whole workspace. Every group and practice below follows it,
-					unless you set that group or practice by hand. Feedback mode decides where observations
-					become feedback. It does not decide what Hephaestus reviews.
-				</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<div className="flex flex-col gap-2">
-					<FieldTitle>Feedback mode</FieldTitle>
-					<FeedbackModeLadder
-						label="Workspace feedback mode"
-						confirm="Changes how feedback reaches developers for every practice in this workspace that follows the workspace."
-						variant="full"
-						value={settings.defaultFeedbackMode}
-						disabled={pending}
-						onChange={onSetWorkspaceDefault}
-					/>
-					<DecisionNote
-						follows={
-							chosen
-								? null
-								: `Not chosen yet, so ${FEEDBACK_MODE_LABELS[settings.defaultFeedbackMode]} applies.`
-						}
-						resetLabel="Use the default feedback mode for the workspace"
-						disabled={pending}
-						onClear={onClearWorkspaceDefault}
-					/>
-					<WorkCopySwitch
-						label="Post on the work for the workspace"
-						confirm="Lets Hephaestus post a copy of its feedback on the work, for every practice in this workspace that does not turn it off."
-						checked={workCopy.allowed}
-						lockedBecause={workCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[workCopy.lock]}
-						pending={pending}
-						onChange={onSetWorkspaceWorkCopy}
-					/>
-				</div>
-			</CardContent>
-		</Card>
-	);
 }
 
 function FeedbackModeSummary({

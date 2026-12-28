@@ -133,7 +133,7 @@ The list can therefore hold a few rows more or fewer.
 Approve first has ended. No new feedback waits for approval, and no draft is posted.
 A scope that used Approve first is now **Automatic**. It keeps its results, its practice page feedback and its conversations.
 It posts no feedback on the work until a workspace admin turns work copies on again.
-An admin turns them on with the **Post on the work** switch under **Feedback mode**.
+An admin turns them on with the **Post on the work** switch in **Mentoring → Feedback**.
 
 The workspace, each practice group and each practice have one.
 A group or a practice can turn it off for itself. It cannot turn on what the workspace turned off.
@@ -144,17 +144,14 @@ When you choose a mode for the first time, also turn on **Post on the work**. Ch
 The workspace default applies to every practice group and practice.
 You can set a different mode for one group or one practice.
 
-<Screenshot
-  src="workspace/feedback-mode"
-  alt="Review settings with the workspace feedback mode set to Automatic. Off is the other choice."
-/>
-
 ## Choose the feedback mode
 
-1. Under **Administration → Practices**, open **Review settings**.
-2. In **Feedback mode**, choose the **Workspace default**.
-3. Optional: choose a different mode for a group or a practice in its row.
-   The row then says **Set here**.
+1. Open **Mentoring → Feedback**.
+2. Select **Change the workspace default**.
+3. Choose **Automatic** or **Off**. A saved **Only when asked** setting stays in effect until you change it.
+
+To change a group or practice, open **Feedback mode** in **Review settings** and choose the mode in its row.
+The row then says **Set here**.
 
 To return a group or a practice to the default, select **Use the default** in its row.
 To show only the rows with their own mode, turn on the **Set by hand** filter.
@@ -225,13 +222,12 @@ The history no longer names who approved or rejected feedback, or when.
 
 ## Control when feedback reaches the work
 
-In **Mentoring → Feedback**, select **Stop sending feedback**. Select **Start again** to resume.
+In **Mentoring → Feedback**, select **Stop sending feedback** to pause all new feedback on the work, on practice pages and in conversations.
+Reviews continue, and feedback that was delivered before stays readable.
+Select **Start again** to resume. Feedback withheld during the pause stays unsent.
 
 Open **Delivery** to check comments on the work. The **Failed** filter includes unresolved delivery problems from earlier reviews.
 Private feedback appears as workspace counts for the last seven complete days.
-Turn it off to pause all new feedback from Hephaestus: on the work, on practice pages and in conversations.
-Reviews continue, and feedback that was delivered before stays readable.
-When you turn sending back on, feedback withheld during the pause is not sent.
 
 Work that is merged or closed gets no new feedback on the work.
 A draft pull request or merge request gets no feedback on the work.

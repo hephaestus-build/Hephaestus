@@ -44,5 +44,21 @@ it("keeps a moved step's date after Done and Undo", async () => {
 	);
 	await user.click(await screen.findByRole("button", { name: "Undo (First demo)" }));
 	await waitFor(() => expect(undoDate).toBe(stamped.toISOString()));
-	await screen.findByText("25 January 2027, 3 days later than the plan’s 22 January 2027");
+	await screen.findByText("25 January 2027");
+	await screen.findByText(/3 days later than the plan’s 22 January 2027/u);
+});
+
+it("shows a contact the plan and omits the personal milestone controls", async () => {
+	const plan = { ...OWN_PLAN, inAudience: false, youAreContact: true, ownMilestones: [] };
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
+		...new ConversationFake("acme").handlers(),
+		http.get(`*/workspaces/acme/mentoring-plans/${plan.id}`, () => HttpResponse.json(plan)),
+	);
+	renderRouteAt(`/w/acme/plans/${plan.id}`);
+	await screen.findByRole("button", { name: "Take my name off" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: /Done \(/u })).toBeNull();
 });

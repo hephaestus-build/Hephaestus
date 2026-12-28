@@ -70,15 +70,19 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
 		expect(idsIn(commands, "Your account")).toStrictEqual([
+			"home",
 			"user-settings",
-			"personal-goal",
-			"your-mentoring-plans",
 			"feedback-history",
+			"your-mentoring-plans",
 			"ai-choice",
 		]);
 		expect([...idsIn(commands, "Actions"), ...idsIn(commands, "Change theme")]).toStrictEqual(
 			EVERYONE,
 		);
+		expect(linkOf(commands, "your-mentoring-plans")).toStrictEqual({
+			to: "/home/plans",
+			search: { chromeWorkspace: "acme" },
+		});
 		expect(linkOf(commands, "activity")).toStrictEqual({
 			to: "/w/$workspaceSlug/work",
 			params: { workspaceSlug: "acme" },
@@ -106,9 +110,9 @@ describe("commandList", () => {
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual([
-			...ADMIN.slice(0, 11),
+			...ADMIN.slice(0, 12),
 			"member-onboarding",
-			...ADMIN.slice(11),
+			...ADMIN.slice(12),
 		]);
 	});
 
@@ -148,9 +152,10 @@ describe("commandList", () => {
 			isOwner: true,
 		});
 		expect(commands.map((command) => command.id)).toStrictEqual([
+			"home",
 			"user-settings",
-			"personal-goal",
 			"feedback-history",
+			"your-mentoring-plans",
 			...EVERYONE,
 		]);
 		expect(linkOf(commands, "user-settings")).toStrictEqual({

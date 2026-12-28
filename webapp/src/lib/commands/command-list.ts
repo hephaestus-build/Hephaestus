@@ -169,6 +169,13 @@ export function commandList({
 	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
 		page(id, "Your account", link, keywords);
 	}
+	page(
+		"your-mentoring-plans",
+		"Your account",
+		linkOptions({ to: "/home/plans", search: { chromeWorkspace } }),
+		["your plans", "milestones"],
+		{ loadWrites: true },
+	);
 	if (chromeWorkspace !== undefined) {
 		page(
 			"ai-choice",

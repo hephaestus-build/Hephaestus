@@ -1,13 +1,15 @@
 import { MessageSquareIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import type {
 	FeedbackSettings,
 	MentoringDeliverySummary,
 	PracticeSettings,
 	MentoringComment,
+	UpdatePracticeSettingsRequest,
 } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -16,6 +18,8 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { Field, FieldLabel } from "@/components/ui/field";
 import {
 	Item,
 	ItemActions,
@@ -25,23 +29,32 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
+interface WorkspaceDefaultProps {
+	settings: Pick<
+		PracticeSettings,
+		"defaultFeedbackMode" | "defaultFeedbackModeOverride" | "workCopyEnabled"
+	>;
+	pending: boolean;
+	onChange: (body: UpdatePracticeSettingsRequest) => void;
+}
+
 interface MentoringFeedbackPageProps {
 	sending: PanelState<{ deliveryStatus: FeedbackSettings["deliveryStatus"] }>;
-	defaults: PanelState<{
-		settings: Pick<PracticeSettings, "defaultFeedbackMode" | "workCopyEnabled">;
-		editDefault: ReactNode;
-	}>;
+	defaults: PanelState<WorkspaceDefaultProps>;
 	exceptions?: ReactNode;
 	pending: boolean;
 	onSetSending: (status: FeedbackSettings["deliveryStatus"]) => void;
 	summary: PanelState<{ summary: MentoringDeliverySummary }>;
 	comments: PagedListState<MentoringComment>;
+	deliveryAvailable?: boolean;
 	failedOnly: boolean;
 	onChooseFailed: (failedOnly: boolean) => void;
 	repairFor: (reason: string) => ReactNode;
@@ -58,6 +71,7 @@ export function MentoringFeedbackPage({
 	onSetSending,
 	summary,
 	comments,
+	deliveryAvailable = true,
 	failedOnly,
 	onChooseFailed,
 	repairFor,
@@ -106,102 +120,205 @@ export function MentoringFeedbackPage({
 				{defaults.status === "error" && (
 					<QueryErrorAlert title="We could not load the workspace default" {...defaults} />
 				)}
-				{defaults.status === "ready" && (
-					<p className="text-sm text-muted-foreground">
-						<FeedbackSendingStatus deliveryStatus="ACTIVE" settings={defaults.settings} />{" "}
-						{defaults.editDefault}
-					</p>
-				)}
+				{defaults.status === "ready" && <WorkspaceDefault {...defaults} />}
 				{exceptions}
 			</Section>
-			<Section title="Delivery" description="Only workspace admins see this.">
-				{summary.status === "error" && (
-					<QueryErrorAlert title="We could not load delivery counts" {...summary} />
-				)}
-				{summary.status === "ready" && summary.summary.openFailures.length > 0 && (
-					<ItemGroup variant="outline" aria-label="Delivery problems">
-						{summary.summary.openFailures.map((cause) => (
-							<Item key={cause.reason} variant="row" role="listitem">
-								<ItemContent>
-									<ItemTitle>{cause.description}</ItemTitle>
-									<ItemDescription>{formatNumber(cause.count)} to check</ItemDescription>
-								</ItemContent>
-								<ItemActions>{repairFor(cause.reason)}</ItemActions>
-							</Item>
-						))}
-					</ItemGroup>
-				)}
-				<SegmentedControl
-					aria-label="Comment delivery filter"
-					value={failedOnly ? "FAILED" : "ALL"}
-					onValueChange={(next) => {
-						if (next !== null) {
-							onChooseFailed(next === "FAILED");
-						}
-					}}
-				>
-					<SegmentedControlItem value="ALL">All comments</SegmentedControlItem>
-					<SegmentedControlItem value="FAILED">
-						Failed{failureCount === undefined ? "" : ` (${formatNumber(failureCount)})`}
-					</SegmentedControlItem>
-				</SegmentedControl>
-				{comments.status === "loading" && (
-					<div role="region" aria-busy="true" aria-label="Loading comments" className="space-y-2">
-						<Skeleton className="h-14 w-full" />
-						<Skeleton className="h-14 w-full" />
-					</div>
-				)}
-				{comments.status === "error" && (
-					<QueryErrorAlert title="We could not load comments" {...comments} />
-				)}
-				{comments.status === "ready" && (
+			<Section
+				title="Delivery"
+				description="Only workspace admins who belong to this workspace see delivery."
+			>
+				{deliveryAvailable && (
 					<>
-						{comments.refreshFailure && (
-							<QueryErrorAlert title="We could not refresh comments" {...comments.refreshFailure} />
+						{summary.status === "error" && (
+							<QueryErrorAlert title="We could not load delivery counts" {...summary} />
 						)}
-						{comments.rows.length === 0 ? (
-							<EmptyState
-								headingLevel={3}
-								icon={<MessageSquareIcon />}
-								title={failedOnly ? "No failed comments" : "No comments yet"}
-							/>
-						) : (
-							<ItemGroup variant="outline" aria-label="Comments on the work">
-								{comments.rows.map((row) => (
-									<Item key={row.id} variant="row" role="listitem">
-										<ItemMedia variant="icon">
-											<MessageSquareIcon aria-hidden />
-										</ItemMedia>
+						{summary.status === "ready" && summary.summary.openFailures.length > 0 && (
+							<ItemGroup variant="outline" aria-label="Delivery problems">
+								{summary.summary.openFailures.map((cause) => (
+									<Item key={cause.reason} variant="row" role="listitem">
 										<ItemContent>
-											<ItemTitle>{rowTitle(row)}</ItemTitle>
-											<ItemDescription>
-												{row.postedAt === null ? "Recorded " : "Posted "}
-												<RelativeTime value={row.postedAt ?? row.attemptedAt} />
-											</ItemDescription>
+											<ItemTitle>{cause.description}</ItemTitle>
+											<ItemDescription>{formatNumber(cause.count)} to check</ItemDescription>
 										</ItemContent>
-										<ItemActions>
-											{rowStatus(row)}
-											{rowActions(row)}
-										</ItemActions>
+										<ItemActions>{repairFor(cause.reason)}</ItemActions>
 									</Item>
 								))}
 							</ItemGroup>
 						)}
-						<LoadMore {...comments} items="earlier comments" loadOnPress />
+						<SegmentedControl
+							aria-label="Comment delivery filter"
+							value={failedOnly ? "FAILED" : "ALL"}
+							onValueChange={(next) => {
+								if (next !== null) {
+									onChooseFailed(next === "FAILED");
+								}
+							}}
+						>
+							<SegmentedControlItem value="ALL">All comments</SegmentedControlItem>
+							<SegmentedControlItem value="FAILED">
+								Failed{failureCount === undefined ? "" : ` (${formatNumber(failureCount)})`}
+							</SegmentedControlItem>
+						</SegmentedControl>
+						{comments.status === "loading" && (
+							<div
+								role="region"
+								aria-busy="true"
+								aria-label="Loading comments"
+								className="space-y-2"
+							>
+								<Skeleton className="h-14 w-full" />
+								<Skeleton className="h-14 w-full" />
+							</div>
+						)}
+						{comments.status === "error" && (
+							<QueryErrorAlert title="We could not load comments" {...comments} />
+						)}
+						{comments.status === "ready" && (
+							<>
+								{comments.refreshFailure && (
+									<QueryErrorAlert
+										title="We could not refresh comments"
+										{...comments.refreshFailure}
+									/>
+								)}
+								{comments.rows.length === 0 ? (
+									<EmptyState
+										headingLevel={3}
+										icon={<MessageSquareIcon />}
+										title={failedOnly ? "No failed comments" : "No comments yet"}
+									/>
+								) : (
+									<ItemGroup variant="outline" aria-label="Comments on the work">
+										{comments.rows.map((row) => (
+											<Item key={row.id} variant="row" role="listitem">
+												<ItemMedia variant="icon">
+													<MessageSquareIcon aria-hidden />
+												</ItemMedia>
+												<ItemContent>
+													<ItemTitle>{rowTitle(row)}</ItemTitle>
+													<ItemDescription>
+														{row.postedAt === null ? "Recorded " : "Posted "}
+														<RelativeTime value={row.postedAt ?? row.attemptedAt} />
+													</ItemDescription>
+												</ItemContent>
+												<ItemActions>
+													{rowStatus(row)}
+													{rowActions(row)}
+												</ItemActions>
+											</Item>
+										))}
+									</ItemGroup>
+								)}
+								<LoadMore {...comments} items="earlier comments" loadOnPress />
+							</>
+						)}
+						{summary.status === "ready" && (
+							<p className="text-sm text-muted-foreground">
+								Private feedback in the last seven complete days (UTC).{" "}
+								{summary.summary.sent == null ? "Fewer than 5" : formatNumber(summary.summary.sent)}{" "}
+								sent,{" "}
+								{summary.summary.withheld == null
+									? "fewer than 5"
+									: formatNumber(summary.summary.withheld)}{" "}
+								not sent.
+							</p>
+						)}
 					</>
-				)}
-				{summary.status === "ready" && (
-					<p className="text-sm text-muted-foreground">
-						Private feedback in the last seven complete days (UTC).{" "}
-						{summary.summary.sent == null ? "Fewer than 5" : formatNumber(summary.summary.sent)}{" "}
-						sent,{" "}
-						{summary.summary.withheld == null
-							? "fewer than 5"
-							: formatNumber(summary.summary.withheld)}{" "}
-						not sent.
-					</p>
 				)}
 			</Section>
 		</PageLayout>
+	);
+}
+
+function WorkspaceDefault({ settings, pending, onChange }: WorkspaceDefaultProps) {
+	const [confirmAutomatic, setConfirmAutomatic] = useState(false);
+	const id = useId();
+	const currentMode = settings.defaultFeedbackMode;
+	const copyLocked = currentMode === "OFF";
+	return (
+		<Collapsible>
+			<p className="text-sm text-muted-foreground">
+				<FeedbackSendingStatus deliveryStatus="ACTIVE" settings={settings} />
+			</p>
+			<CollapsibleSummary>Change the workspace default</CollapsibleSummary>
+			<CollapsibleContent>
+				<div className="grid gap-3 rounded-lg border p-4">
+					<p className="text-sm text-muted-foreground">
+						This applies to practices that follow the workspace.
+					</p>
+					{currentMode === "ON_REQUEST" && (
+						<p className="text-sm">
+							Only when asked is saved. Choose Automatic or Off to change it.
+						</p>
+					)}
+					<RadioGroup<"AUTOMATIC" | "OFF">
+						aria-label="Workspace feedback mode"
+						className="flex flex-wrap gap-4"
+						value={currentMode === "ON_REQUEST" ? null : currentMode}
+						disabled={pending}
+						onValueChange={(mode, details) => {
+							details.cancel();
+							if (mode === "AUTOMATIC") {
+								setConfirmAutomatic(true);
+							} else {
+								onChange({ defaultFeedbackMode: mode });
+							}
+						}}
+					>
+						<Field orientation="horizontal">
+							<RadioGroupItem value="AUTOMATIC" id={`${id}-automatic`} />
+							<FieldLabel htmlFor={`${id}-automatic`}>Automatic</FieldLabel>
+						</Field>
+						<Field orientation="horizontal">
+							<RadioGroupItem value="OFF" id={`${id}-off`} />
+							<FieldLabel htmlFor={`${id}-off`}>Off</FieldLabel>
+						</Field>
+					</RadioGroup>
+					<Field orientation="horizontal">
+						<Switch
+							id={`${id}-work-copy`}
+							size="sm"
+							checked={settings.workCopyEnabled && !copyLocked}
+							disabled={copyLocked}
+							pending={pending}
+							aria-describedby={copyLocked ? `${id}-copy-note` : undefined}
+							data-agent-confirm="Changes whether practices that follow the workspace can post a copy of feedback on the work."
+							onCheckedChange={(workCopyEnabled, details) => {
+								details.cancel();
+								onChange({ workCopyEnabled });
+							}}
+						/>
+						<FieldLabel htmlFor={`${id}-work-copy`}>Post on the work</FieldLabel>
+					</Field>
+					{copyLocked && (
+						<p id={`${id}-copy-note`} className="text-sm text-muted-foreground">
+							Feedback is off for practices that follow the workspace.
+						</p>
+					)}
+					{settings.defaultFeedbackModeOverride !== null && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="w-fit"
+							disabled={pending}
+							data-agent-confirm="Resets the workspace default to Automatic with Post on the work off."
+							onClick={() => onChange({ reset: ["DEFAULT_FEEDBACK_MODE"] })}
+						>
+							Reset to Automatic without a copy
+						</Button>
+					)}
+				</div>
+			</CollapsibleContent>
+			<ConfirmDialog
+				subject={confirmAutomatic ? "AUTOMATIC" : null}
+				title={() => "Send feedback automatically?"}
+				description="New feedback that passes all checks can reach practice pages and conversations. Where allowed, Post on the work adds a copy on the work."
+				confirmLabel="Send automatically"
+				confirmVariant="default"
+				onConfirm={() => onChange({ defaultFeedbackMode: "AUTOMATIC" })}
+				onClose={() => setConfirmAutomatic(false)}
+			/>
+		</Collapsible>
 	);
 }

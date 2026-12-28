@@ -62,7 +62,6 @@ import {
 import { useBulkReviewerChange } from "@/areas/practices/hooks/use-bulk-reviewer-change";
 import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-practice-feedback-mode-mutations";
 import { usePracticeReviewSettingsMutation } from "@/areas/practices/hooks/use-practice-review-settings";
-import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
 import { reviewModelOf, useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
 import { ReviewTabs } from "@/areas/reviews/admin/practice-reviews/ReviewTabs";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
@@ -177,7 +176,6 @@ function FeedbackModeSection({
 
 	const feedbackModes = usePracticeFeedbackModeMutations(workspaceSlug);
 	const reviewers = useBulkReviewerChange(workspaceSlug);
-	const updatePracticeSettings = usePracticeSettingsMutation(workspaceSlug);
 
 	// Data first: a failed background refetch keeps the controls the reader already has.
 	if (practiceSettingsQuery.data === undefined) {
@@ -210,25 +208,12 @@ function FeedbackModeSection({
 			practiceSettings={practiceSettingsQuery.data}
 			tree={tree}
 			pending={{
-				workspaceDefault: updatePracticeSettings.isPending,
 				groupSlugs: feedbackModes.pendingGroupSlugs,
 				practiceSlugs: feedbackModes.pendingPracticeSlugs,
 				bulk: feedbackModes.bulk ?? reviewers.bulk,
 			}}
 			overridesOnly={overridesOnly}
 			onOverridesOnlyChange={onOverridesOnlyChange}
-			onSetWorkspaceDefault={(defaultFeedbackMode) =>
-				updatePracticeSettings.mutate({ path: { workspaceSlug }, body: { defaultFeedbackMode } })
-			}
-			onClearWorkspaceDefault={() =>
-				updatePracticeSettings.mutate({
-					path: { workspaceSlug },
-					body: { reset: ["DEFAULT_FEEDBACK_MODE"] },
-				})
-			}
-			onSetWorkspaceWorkCopy={(workCopyEnabled) =>
-				updatePracticeSettings.mutate({ path: { workspaceSlug }, body: { workCopyEnabled } })
-			}
 			onSetGroupFeedbackMode={(groupSlug, feedbackMode) =>
 				feedbackModes.setGroupFeedbackMode.mutate({
 					path: { workspaceSlug, groupSlug },

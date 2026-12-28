@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { MentoringComment } from "@/api/types.gen";
@@ -33,8 +33,13 @@ const meta = preview.meta({
 		sending: { status: "ready", deliveryStatus: "ACTIVE" },
 		defaults: {
 			status: "ready",
-			settings: { defaultFeedbackMode: "AUTOMATIC", workCopyEnabled: true },
-			editDefault: <InlineLink href="#default">Change the workspace default</InlineLink>,
+			settings: {
+				defaultFeedbackMode: "AUTOMATIC",
+				defaultFeedbackModeOverride: "AUTOMATIC",
+				workCopyEnabled: true,
+			},
+			pending: false,
+			onChange: fn(),
 		},
 		summary: {
 			status: "ready",
@@ -113,5 +118,32 @@ export const Loading = meta.story({
 export const ErrorState = meta.story({
 	args: {
 		comments: { status: "error", error: { status: 500 }, onRetry: fn(), pending: false },
+	},
+});
+
+export const LegacyWorkspaceDefault = meta.story({
+	args: {
+		defaults: {
+			status: "ready",
+			settings: {
+				defaultFeedbackMode: "ON_REQUEST",
+				defaultFeedbackModeOverride: "ON_REQUEST",
+				workCopyEnabled: false,
+			},
+			pending: false,
+			onChange: fn(),
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Change the workspace default" }));
+		await expect(canvas.getByText(/^Only when asked is saved/u)).toBeVisible();
+		const modes = within(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" }));
+		await expect(modes.getAllByRole("radio")).toHaveLength(2);
+		await userEvent.click(modes.getByRole("radio", { name: "Automatic" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+		if (args.defaults.status === "ready") {
+			await expect(args.defaults.onChange).not.toHaveBeenCalled();
+		}
 	},
 });

@@ -197,6 +197,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
               WHEN cp.seen = 'GONE' AND cp.posted_at IS NOT NULL THEN 'REMOVED'
               WHEN cp.state = 'RETRACTED' THEN 'REMOVED'
               WHEN COALESCE(f.withdrawn, false) AND cp.wanted = 'GONE' AND cp.seen <> 'GONE'
+                AND (cp.posted_at IS NOT NULL OR cp.external_ref IS NOT NULL OR cp.edited_ref IS NOT NULL)
                 AND (cp.last_error IS NOT NULL OR cp.stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT') THEN 'REMOVAL_FAILED'
               WHEN f.state = 'UNCONFIRMED' AND cp.state IN ('WRITE_STARTED','FAILED') THEN 'UNCONFIRMED'
               WHEN cp.state = 'FAILED' THEN 'FAILED'

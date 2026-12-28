@@ -7,45 +7,23 @@ import type {
 	MentoringPlan,
 	MentoringPlanSummary,
 	ModelAssignment,
-	OwnMentoringPlan,
+	PracticeSettings,
+	UpdatePracticeSettingsRequest,
 	MentoringComment,
 	WorkspaceMembership,
 } from "@/api/types.gen";
+import { TIMELINES } from "@/areas/mentor/admin/plans/fixtures";
+import { failedFeedbackDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { Wire } from "@/lib/dates";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- Screenshot areas share the fixture in their parent directory.
 import { daysAgo, NOW, story, WORKSPACE } from "../story";
+import { ownPlanFor, plan as ownPlan } from "./home";
 
-const planId = "30fa2729-8217-4e16-9095-1e153e0755b9";
-const planDocument = {
-	name: story.plan.name,
-	goal: story.goal,
-	startsOn: "2026-10-19",
-	endsOn: "2026-10-30",
-	timeZone: "UTC",
-	milestones: [{ key: "first-test-plan", name: story.plan.nextStep, date: story.plan.due }],
-	moments: [],
-};
-export const ownPlan: Wire<OwnMentoringPlan> = {
-	id: planId,
-	plan: planDocument,
-	inAudience: true,
-	publishedVersion: 1,
-	homeNew: false,
-	youAreContact: false,
-	contactName: story.people.theo.name,
-	ownMilestones: [
-		{
-			milestone: "first-test-plan",
-			planDate: story.plan.due,
-			date: story.plan.due,
-			daysLater: 0,
-			status: "OPEN",
-		},
-	],
-};
+const planId = ownPlan.id;
 const plan: Wire<MentoringPlan> = {
 	id: planId,
-	draft: planDocument,
+	draft: ownPlan.plan,
 	audience: "NAMED_PEOPLE",
 	people: [{ name: story.people.alex.name, accountId: String(story.people.alex.id) }],
 	contact: { name: story.people.theo.name, accountId: String(story.people.theo.id) },
@@ -115,7 +93,36 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 	const base = `*/workspaces/${WORKSPACE}`;
 	const reviews = `${base}/practices/reviews/feedback`;
 	let sending: FeedbackSettings = { deliveryStatus: "ACTIVE", etag: '"1"' };
+	let settings: PracticeSettings = {
+		defaultFeedbackMode: "AUTOMATIC",
+		defaultFeedbackModeOverride: "AUTOMATIC",
+		workCopyEnabled: true,
+		etag: '"1"',
+	};
 	return [
+		http.get(`${base}/practice-settings`, () => HttpResponse.json(settings)),
+		http.patch<never, UpdatePracticeSettingsRequest>(
+			`${base}/practice-settings`,
+			async ({ request }) => {
+				const { defaultFeedbackMode, workCopyEnabled, reset } = await request.json();
+				settings = reset?.includes("DEFAULT_FEEDBACK_MODE")
+					? {
+							defaultFeedbackMode: "AUTOMATIC",
+							defaultFeedbackModeOverride: null,
+							workCopyEnabled: false,
+							etag: '"2"',
+						}
+					: {
+							...settings,
+							defaultFeedbackMode: defaultFeedbackMode ?? settings.defaultFeedbackMode,
+							defaultFeedbackModeOverride:
+								defaultFeedbackMode ?? settings.defaultFeedbackModeOverride,
+							workCopyEnabled: workCopyEnabled ?? settings.workCopyEnabled,
+							etag: '"2"',
+						};
+				return HttpResponse.json(settings);
+			},
+		),
 		http.get(`${base}/feedback-settings`, () => HttpResponse.json(sending)),
 		http.patch<never, Pick<FeedbackSettings, "deliveryStatus">>(
 			`${base}/feedback-settings`,
@@ -127,7 +134,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${reviews}/delivery-summary`, () =>
 			canReadDelivery ? HttpResponse.json(summary) : new HttpResponse(null, { status: 403 }),
 		),
-		http.get(reviews, () =>
+		http.get(`${reviews}/comments`, () =>
 			canReadDelivery
 				? HttpResponse.json({
 						content: [comment],
@@ -138,6 +145,20 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 					})
 				: new HttpResponse(null, { status: 403 }),
 		),
+		http.get(`${reviews}/${comment.feedbackId}`, () =>
+			canReadDelivery
+				? HttpResponse.json({
+						...failedFeedbackDetail,
+						id: comment.feedbackId,
+						reviewId: comment.reviewId,
+						item: comment.item,
+						copies: failedFeedbackDetail.copies
+							.slice(0, 1)
+							.map((copy) => ({ ...copy, id: comment.id })),
+					})
+				: new HttpResponse(null, { status: 403 }),
+		),
+		http.get(`${base}/repositories`, () => HttpResponse.json(story.repositories)),
 		http.get(`${base}/model-assignments`, () => HttpResponse.json(models)),
 		http.get(`${base}/connections/catalog`, () => HttpResponse.json(integrations)),
 		http.get(`${base}/admin/mentoring-plans`, () =>
@@ -146,25 +167,12 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${base}/admin/mentoring-plans/${planId}`, () =>
 			canReadDelivery ? HttpResponse.json(plan) : new HttpResponse(null, { status: 403 }),
 		),
+		http.get(`${base}/admin/mentoring-plans/${planId}/preview`, () =>
+			HttpResponse.json({ revision: plan.revision, problems: [], timelines: TIMELINES }),
+		),
 		http.get(`${base}/admin/mentoring-plans/${planId}/versions`, () => HttpResponse.json([])),
-		http.get(`${base}/mentoring-plans/${planId}`, () => {
-			if (instanceAdmin) {
-				return new HttpResponse(null, { status: 404 });
-			}
-			return HttpResponse.json(
-				canReadDelivery
-					? { ...ownPlan, inAudience: false, youAreContact: true, ownMilestones: [] }
-					: ownPlan,
-			);
-		}),
 		http.get(`${base}/mentoring-plans`, () =>
-			HttpResponse.json(
-				instanceAdmin
-					? []
-					: canReadDelivery
-						? [{ ...ownPlan, inAudience: false, youAreContact: true, ownMilestones: [] }]
-						: [ownPlan],
-			),
+			HttpResponse.json(instanceAdmin ? [] : [ownPlanFor(role)]),
 		),
 	];
 }

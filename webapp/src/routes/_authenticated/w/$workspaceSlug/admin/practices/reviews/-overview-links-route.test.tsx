@@ -155,7 +155,7 @@ it("waits for the selected range's overview before showing its feedback reasons"
  * browser's back returns to the overview and the address can be shared.
  */
 describe("the overview's figures open the lists filtered to them", () => {
-	it("opens the Feedback table filtered to a Feedback tile count over the range, and back", async () => {
+	it("opens Mentoring from the feedback tile and goes back", async () => {
 		serveAttention();
 		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 
@@ -165,11 +165,7 @@ describe("the overview's figures open the lists filtered to them", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await userEvent.click(within(legend).getByRole("link", { name: "60 delivered" }));
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews/feedback"),
-		);
-		expect(router.state.location.search).toMatchObject({ state: "DELIVERED" });
-		expect(router.state.location.search).toHaveProperty("from");
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/mentoring"));
 
 		router.history.back();
 		await waitFor(() => expect(router.state.location.pathname).toBe(OVERVIEW));
@@ -187,29 +183,15 @@ describe("the overview's figures open the lists filtered to them", () => {
 		expect(router.state.location.search).toMatchObject({ status: ["RUNNING", "QUEUED"] });
 	});
 
-	it("opens all time with no first day, and its figures' lists with no date filter", async () => {
+	it("opens all time with no first day", async () => {
 		const { overviewReads } = serveAttention();
-		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=all`);
+		renderRouteAtWithRouter(`${OVERVIEW}?range=all`);
 
 		const allTime = await screen.findByRole("radio", { name: "All time" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(allTime.getAttribute("aria-checked")).toBe("true"));
 		// All time asks for no first day, and reads no period before it.
 		await waitFor(() => expect(overviewReads.length).toBeGreaterThan(0));
 		expect(overviewReads.every((from) => from === "")).toBe(true);
-
-		// So a figure's list has no date filter either, and holds exactly the rows it counts.
-		const legend = await screen.findByRole(
-			"list",
-			{ name: "Feedback by delivery" },
-			ROUTE_RENDER_WAIT,
-		);
-		await userEvent.click(within(legend).getByRole("link", { name: /^\d+ delivered$/u }));
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews/feedback"),
-		);
-		expect(router.state.location.search).toMatchObject({ state: "DELIVERED" });
-		expect(router.state.location.search).not.toHaveProperty("from");
-		expect(router.state.location.search).not.toHaveProperty("to");
 	});
 });
 

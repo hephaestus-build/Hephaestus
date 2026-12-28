@@ -207,8 +207,9 @@ function PlanSection({
 	const milestones = milestonesOf(own);
 	const next = nextMilestone(milestones);
 	const title = detail ? "About this plan" : name;
+	const ownTitle = own.inAudience ? "Only you" : "Your role";
 	return (
-		<Section title={embedded ? "Only you" : title} size="lg">
+		<Section title={embedded ? ownTitle : title} size="lg">
 			{!embedded && <p className="max-w-2xl text-sm wrap-anywhere whitespace-pre-line">{goal}</p>}
 			{!embedded && hasText(startsOn) && hasText(endsOn) && (
 				<p className="text-sm text-muted-foreground">
@@ -218,12 +219,12 @@ function PlanSection({
 			{contact}
 			{!own.inAudience && !embedded && (
 				<ul aria-label="Plan milestones" className="space-y-2 text-sm">
-					{own.plan.milestones?.map((step) => (
-						<li key={step.key}>
-							<span className="font-medium">{step.name}</span>
-							{step.date != null && <> · {dateText(step.date)}</>}
-							{step.daysAfterJoining != null && (
-								<> · {daysText(step.daysAfterJoining)} after joining</>
+					{own.plan.milestones?.map((milestone) => (
+						<li key={milestone.key}>
+							<span className="font-medium">{milestone.name}</span>
+							{milestone.date != null && <> · {dateText(milestone.date)}</>}
+							{milestone.daysAfterJoining != null && (
+								<> · {daysText(milestone.daysAfterJoining)} after joining</>
 							)}
 						</li>
 					))}

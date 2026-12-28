@@ -42,7 +42,7 @@ const feedback = [
 	},
 ] satisfies Wire<HomeFeedbackList>["feedback"][number]["feedback"][];
 
-const plan = {
+export const plan = {
 	id: planId,
 	plan: {
 		name: story.plan.name,
@@ -69,7 +69,13 @@ const plan = {
 	homeNew: false,
 } satisfies Wire<OwnMentoringPlan>;
 
-export const handlers = (_role: WorkspaceMembership["role"], instanceAdmin = false) => [
+export function ownPlanFor(role: WorkspaceMembership["role"]): Wire<OwnMentoringPlan> {
+	return role === "ADMIN" || role === "OWNER"
+		? { ...plan, inAudience: false, youAreContact: true, ownMilestones: [] }
+		: plan;
+}
+
+export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => [
 	http.get("*/api/user/home/activity", () =>
 		HttpResponse.json({ hasNew: !instanceAdmin } satisfies HomeActivity),
 	),
@@ -86,16 +92,19 @@ export const handlers = (_role: WorkspaceMembership["role"], instanceAdmin = fal
 				: [
 						{
 							workspace: orbit,
-							plan,
+							plan: ownPlanFor(role),
 							state: "RUNNING",
-							nextMilestone: "test-plan",
-							nextDueAt: "2026-10-23T22:00:00Z",
+							...(role === "MEMBER"
+								? { nextMilestone: "test-plan", nextDueAt: "2026-10-23T22:00:00Z" }
+								: {}),
 						},
 					],
 			unavailable: [],
 		} satisfies Wire<HomePlans>),
 	),
-	http.get(`*/api/workspaces/orbit/mentoring-plans/${planId}`, () => HttpResponse.json(plan)),
+	http.get(`*/api/workspaces/orbit/mentoring-plans/${planId}`, () =>
+		instanceAdmin ? new HttpResponse(null, { status: 404 }) : HttpResponse.json(ownPlanFor(role)),
+	),
 	http.post(
 		"*/api/workspaces/orbit/practices/feedback/practice-page/seen",
 		() => new HttpResponse(null, { status: 204 }),

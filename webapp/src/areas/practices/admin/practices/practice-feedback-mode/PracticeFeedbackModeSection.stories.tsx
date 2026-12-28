@@ -50,17 +50,6 @@ const small = buildFeedbackModeFixture({ groups: smallGroups });
 /** The workspace chose Off, so choosing Automatic anywhere asks first. */
 const smallOff = buildFeedbackModeFixture({ workspaceDefault: "OFF", groups: smallGroups });
 
-const chosenByTheWorkspace = buildFeedbackModeFixture({
-	workspaceDefault: "OFF",
-	groups: [
-		{
-			slug: "pull-request-hygiene",
-			name: "Pull request hygiene",
-			practices: [{ name: "States the motivation" }, { name: "Links the issue it closes" }],
-		},
-	],
-});
-
 function workCopyGroups() {
 	return [
 		{
@@ -164,7 +153,6 @@ const noPractices = buildFeedbackModeFixture({ groups: [] });
 const atScale = scaleFixture();
 
 const idle = {
-	workspaceDefault: false,
 	groupSlugs: new Set<string>(),
 	practiceSlugs: new Set<string>(),
 	bulk: null,
@@ -183,9 +171,6 @@ const meta = preview.meta({
 		pending: idle,
 		overridesOnly: false,
 		onOverridesOnlyChange: fn(),
-		onSetWorkspaceDefault: fn(),
-		onClearWorkspaceDefault: fn(),
-		onSetWorkspaceWorkCopy: fn(),
 		onSetGroupFeedbackMode: fn(),
 		onClearGroupFeedbackMode: fn(),
 		onSetGroupWorkCopy: fn(),
@@ -212,50 +197,10 @@ const meta = preview.meta({
 	),
 });
 
-/** One tab answers when feedback reaches developers: the mode, then whether it is sent at all. */
-export const WorkspaceDefaultUnset = meta.story({
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Workspace default" })).toBeVisible();
-		await expect(canvas.getByText("Not chosen yet, so Automatic applies.")).toBeVisible();
-		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
-		await expect(within(ladder).getByRole("radio", { name: "Off" })).toBeVisible();
-		await expect(canvas.getByText(/It does not decide what Hephaestus reviews\./u)).toBeVisible();
-		await expectNoPageOverflow();
-		const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-		await expect(headings[0]).toBe("Workspace default");
-	},
-});
-
-export const WorkspaceDefaultSet = meta.story({
-	args: from(chosenByTheWorkspace),
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(
-			within(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).getByRole(
-				"radio",
-				{ name: "Off" },
-			),
-		).toBeChecked();
-
-		await expect(
-			canvas.getByRole("button", { name: "Use the default feedback mode for the workspace" }),
-		).toHaveAttribute(
-			"data-agent-confirm",
-			"Removes the feedback mode that is set here, so it follows the default again.",
-		);
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Use the default feedback mode for the workspace" }),
-		);
-		await expect(args.onClearWorkspaceDefault).toHaveBeenCalled();
-	},
-});
-
 /** With the workspace off, no group or practice can turn it on. Each shows off, with the reason. */
 export const PostOnTheWorkOffForTheWorkspace = meta.story({
 	args: from(workCopyOff),
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(
-			canvas.getByRole("switch", { name: "Post on the work for the workspace" }),
-		).not.toBeChecked();
 		const group = canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" });
 		await expect(group).not.toBeChecked();
 		await expect(group).toBeDisabled();
@@ -288,16 +233,10 @@ export const PostOnTheWorkOffForTheGroup = meta.story({
 	},
 });
 
-/** The workspace, a group and a practice each show whether a copy may appear on the work, and each saves it. */
+/** A group and a practice each save whether a copy may appear on the work. */
 export const PostOnTheWork = meta.story({
 	args: from(buildFeedbackModeFixture({ groups: workCopyGroups() })),
 	play: async ({ args, canvas, userEvent }) => {
-		const workspace = canvas.getByRole("switch", { name: "Post on the work for the workspace" });
-		await expect(workspace).toBeChecked();
-		await userEvent.click(workspace);
-		await expect(args.onSetWorkspaceWorkCopy).toHaveBeenCalledWith(false);
-		// The switch shows the saved choice until the server answers.
-		await expect(workspace).toBeChecked();
 		const group = canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" });
 		// A group that follows the workspace default saves today's mode as its own with the switch.
 		await expect(group).toHaveAccessibleDescription(
@@ -344,19 +283,6 @@ export const GroupSetByHand = meta.story({
 		await expect(
 			within(unassigned).queryByRole("radiogroup", { name: /Feedback mode for/u }),
 		).not.toBeInTheDocument();
-	},
-});
-
-export const WorkspaceAutomaticCanBeCancelled = meta.story({
-	args: from(smallOff),
-	play: async ({ args, canvas, userEvent }) => {
-		const workspace = canvas.getByRole("radiogroup", {
-			name: "Workspace feedback mode",
-		});
-		await userEvent.click(within(workspace).getByRole("radio", { name: "Automatic" }));
-		const dialog = within(await screen.findByRole("alertdialog"));
-		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-		await expect(args.onSetWorkspaceDefault).not.toHaveBeenCalled();
 	},
 });
 
@@ -546,73 +472,6 @@ export const BulkReviewedByPeopleAsksForAReason = meta.story({
 	},
 });
 
-/** A pending save leaves the workspace default in view. */
-export const WorkspaceDefaultInFlight = meta.story({
-	args: { pending: { ...idle, workspaceDefault: true } },
-	play: async ({ canvas }) => {
-		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
-		await expect(within(ladder).getByRole("radio", { name: "Off" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
-	},
-});
-
-const loadTheOtherAdminsDefault = fn();
-
-/** Another admin's workspace default replaces the refused one, and a reason in progress stays. */
-export const WorkspaceDefaultChangedElsewhere = meta.story({
-	render: (args) => (
-		<Stateful initial={args.practiceSettings}>
-			{(practiceSettings, setPracticeSettings) => (
-				<PracticeFeedbackModeSection
-					{...args}
-					practiceSettings={practiceSettings}
-					onSetWorkspaceDefault={(feedbackMode) => {
-						args.onSetWorkspaceDefault(feedbackMode);
-						loadTheOtherAdminsDefault.mockImplementation(() => {
-							setPracticeSettings({
-								...practiceSettings,
-								etag: '"1"',
-								defaultFeedbackModeOverride: "AUTOMATIC",
-							});
-						});
-					}}
-				/>
-			)}
-		</Stateful>
-	),
-	play: async ({ args, canvas, userEvent }) => {
-		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
-		await userEvent.click(within(ladder).getByRole("radio", { name: "Off" }));
-		await expect(args.onSetWorkspaceDefault).toHaveBeenCalledWith("OFF");
-		await expect(canvas.getByText("Not chosen yet, so Automatic applies.")).toBeVisible();
-		await selectHygiene({ canvas, userEvent });
-		await changeSelected({ canvas, userEvent }, "People");
-		const dialog = within(await screen.findByRole("alertdialog"));
-		await userEvent.click(dialog.getByLabelText(/Why do people review them\?/u));
-		await userEvent.paste("Mentors review these in class.");
-
-		loadTheOtherAdminsDefault();
-
-		await waitFor(async () =>
-			expect(canvas.queryByText("Not chosen yet, so Automatic applies.")).not.toBeInTheDocument(),
-		);
-		await expect(
-			within(ladder).getByRole("radio", { name: "Automatic", hidden: true }),
-		).toBeChecked();
-		await expect(dialog.getByLabelText(/Why do people review them\?/u)).toHaveValue(
-			"Mentors review these in class.",
-		);
-		await userEvent.click(dialog.getByRole("button", { name: "Let people review them" }));
-		await expect(args.onBulkSetReviewer).toHaveBeenCalledWith(SELECTED_HYGIENE, {
-			by: "PEOPLE",
-			reason: "Mentors review these in class.",
-		});
-		await expect(canvas.getByText("2 practices selected")).toBeVisible();
-	},
-});
-
 export const BulkInFlight = meta.story({
 	args: { pending: { ...idle, bulk: { done: 7, total: 24 } } },
 	play: async ({ canvas }) => {
@@ -633,7 +492,7 @@ export const AtScale = meta.story({
 			canvas
 				.getAllByRole("radiogroup")
 				.filter((group) => !group.matches("[data-slot=segmented-control]")),
-		).toHaveLength(26);
+		).toHaveLength(25);
 		await expect(canvas.queryByRole("checkbox", { name: /^Select /u })).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
@@ -758,7 +617,6 @@ export const StoppedPractice = meta.story({
 export const PracticesLoading = meta.story({
 	args: { tree: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).toBeVisible();
 		await expect(
 			canvas.queryByRole("radiogroup", { name: "Filter practices" }),
 		).not.toBeInTheDocument();
@@ -767,7 +625,6 @@ export const PracticesLoading = meta.story({
 
 const retryPractices = fn();
 
-/** A failed practice list keeps the workspace default in view. */
 export const PracticesLoadFailed = meta.story({
 	args: {
 		tree: { pending: false, status: "error", error: { status: 503 }, onRetry: retryPractices },
@@ -784,6 +641,5 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No practices yet")).toBeVisible();
 		await expect(canvas.getByText("No practices yet.")).toBeVisible();
-		// Sending is a workspace setting, so it stays reachable before any practice exists.
 	},
 });
