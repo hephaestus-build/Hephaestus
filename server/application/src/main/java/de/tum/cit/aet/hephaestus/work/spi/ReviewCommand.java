@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
  */
 @SourceControlContract
 public interface ReviewCommand {
-    static @Nullable Long namedHuman(@Nullable Long id, @Nullable String login, boolean bot) {
-        return id != null && login != null && !bot ? id : null;
+    static @Nullable Long namedHuman(@Nullable Long id, boolean bot) {
+        return bot ? null : id;
     }
 
     static boolean matchesNewlySynced(
