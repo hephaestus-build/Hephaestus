@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createFileRoute,
-	Link,
 	retainSearchParams,
 	useLocation,
 	useNavigate,
 } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useAccountDangerZone } from "@/areas/accounts/hooks/use-account-danger-zone";
 import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
 import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
@@ -28,7 +27,6 @@ import type { Route as RootRoute } from "@/routes/__root";
 
 import {
 	getAccountAiChoiceOptions,
-	getMemberOnboardingOptions,
 	getPersonalAiReadinessQueryKey,
 	getAccountAiChoiceQueryKey,
 	getConsentStatusOptions,
@@ -80,12 +78,8 @@ import { SettingsPage } from "@/areas/accounts/settings/SettingsPage";
 import type { SlackPreferencesSectionProps } from "@/areas/accounts/settings/SlackPreferencesSection";
 import type { TimeZoneSectionProps } from "@/areas/accounts/settings/TimeZoneSection";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
-import { useShowGetStarted } from "@/areas/workspaces/hooks/use-show-get-started";
 import { announcePublicActivityChoice } from "@/areas/workspaces/lib/public-activity-choice";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { Section } from "@/components/patterns/page/Section";
-import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
@@ -154,6 +148,10 @@ const SESSION_REVOKE_KEY = ["revokeSession"];
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
 	return pathString(variables, "workspaceSlug");
 }
+
+const WorkspaceIntroduction = lazy(async () => ({
+	default: (await import("@/routes/-GetStartedOfferContainer")).WorkspaceIntroduction,
+}));
 
 export const Route = createFileRoute("/_authenticated/settings")({
 	search: {
@@ -772,11 +770,13 @@ function RouteComponent() {
 				leaveWorkspaceProps={leaveWorkspaceProps}
 				workspaceIntroduction={
 					activeWorkspace && (
-						<WorkspaceIntroduction
-							workspaceSlug={activeWorkspace.workspaceSlug}
-							workspaceName={activeWorkspace.displayName}
-							hasExample={activeWorkspace.practicesEnabled}
-						/>
+						<Suspense fallback={null}>
+							<WorkspaceIntroduction
+								workspaceSlug={activeWorkspace.workspaceSlug}
+								workspaceName={activeWorkspace.displayName}
+								hasExample={activeWorkspace.practicesEnabled}
+							/>
+						</Suspense>
 					)
 				}
 				operatorStatementProps={operatorStatementProps}
@@ -795,39 +795,6 @@ function RouteComponent() {
 				onClose={personalAiScope.closeChallenge}
 			/>
 		</>
-	);
-}
-
-function WorkspaceIntroduction({
-	workspaceSlug,
-	workspaceName,
-	hasExample,
-}: {
-	workspaceSlug: string;
-	workspaceName: string;
-	hasExample: boolean;
-}) {
-	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
-	const { show, showing } = useShowGetStarted(workspaceSlug);
-	const hidden = onboarding.data?.getStartedHidden === true;
-	if (!hasExample && !hidden) {
-		return null;
-	}
-	return (
-		<Section title={workspaceName} level={3} size="sm">
-			<div className="flex flex-wrap items-center gap-3">
-				{hasExample && (
-					<InlineLink render={<Link to="/w/$workspaceSlug/example" params={{ workspaceSlug }} />}>
-						See an example
-					</InlineLink>
-				)}
-				{hidden && (
-					<Button variant="outline" size="sm" pending={showing} onClick={show}>
-						Show Get started
-					</Button>
-				)}
-			</div>
-		</Section>
 	);
 }
 
