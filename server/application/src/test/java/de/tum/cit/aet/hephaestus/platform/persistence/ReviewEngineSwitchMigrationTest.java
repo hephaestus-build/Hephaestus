@@ -95,7 +95,7 @@ class ReviewEngineSwitchMigrationTest {
                 .containsExactly("OPEN");
         seedJournal(owner);
         assertWorkspaceIsolation(db);
-        assertPrivateParentsConstrainTheirChildren(db);
+        assertPrivateCallCannotHaveAParent(db);
 
         var history = PracticeMigrationFixture.column(
                 owner, "SELECT to_jsonb(d)::text FROM databasechangelog d ORDER BY orderexecuted");
@@ -120,12 +120,12 @@ class ReviewEngineSwitchMigrationTest {
         // Only Reviews will delete this call when the feedback reader is removed.
         PracticeMigrationFixture.execute(owner, "DELETE FROM review_step WHERE reader_id=" + READER);
 
-        PracticeMigrationFixture.execute(
-                owner,
-                "UPDATE review_step SET status='STOPPED', reason='TIME', ended_at=now() WHERE call_key=repeat('e',64)");
         PracticeMigrationFixture.execute(owner, "SELECT expire_review_steps(now()-interval '24 hours', 10)");
         assertThat(PracticeMigrationFixture.column(owner, PERSONAL_ROWS))
                 .containsExactly("a".repeat(64), "b".repeat(64));
+        PracticeMigrationFixture.execute(
+                owner,
+                "UPDATE review_step SET status='STOPPED', reason='TIME', ended_at=now() WHERE call_key=repeat('e',64)");
 
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var statement = connection.createStatement()) {
@@ -295,9 +295,9 @@ class ReviewEngineSwitchMigrationTest {
                 CROSS JOIN LATERAL (SELECT '%s'::jsonb words) c;
                 UPDATE review_step SET parent_id='00000000-0000-0000-0000-000000978035'
                     WHERE workspace_id=978001 AND call_key=repeat('b',64);
-                INSERT INTO review_step (id,workspace_id,job_id,call_key,input_digest,kind,reader_id,evidence_copy_id,
+                INSERT INTO review_step (id,workspace_id,job_id,call_key,input_digest,kind,model,reader_id,evidence_copy_id,
                     job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)
-                SELECT gen_random_uuid(),j.workspace_id,j.id,repeat('f',64),repeat('b',64),'WORKFLOW',%s,%s,
+                SELECT gen_random_uuid(),j.workspace_id,j.id,repeat('f',64),repeat('b',64),'AGENT','STRONG',%s,%s,
                     0,j.run_id,1,'RUNNING',now(),'%s'::jsonb,octet_length('%s')
                 FROM review_job j WHERE j.id=%s;
                 """.formatted(
@@ -318,14 +318,17 @@ class ReviewEngineSwitchMigrationTest {
                         KEPT_JOB));
     }
 
-    private static void assertPrivateParentsConstrainTheirChildren(TestDatabase db) throws Exception {
+    private static void assertPrivateCallCannotHaveAParent(TestDatabase db) throws Exception {
         try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password());
                 var statement = connection.createStatement()) {
             connection.setAutoCommit(false);
             statement.execute("SET LOCAL ROLE hephaestus_app");
             statement.execute("SET LOCAL hephaestus.owner_workspace = '978001'");
-            statement.execute("UPDATE review_step SET practice_id=NULL,reader_id=" + READER + " WHERE id=" + PARENT);
-            assertThatThrownBy(connection::commit)
+            assertThatThrownBy(() -> statement.executeUpdate("""
+                    UPDATE review_step SET parent_id=(
+                        SELECT id FROM review_step WHERE workspace_id=978001 AND call_key=repeat('d',64)
+                    ) WHERE workspace_id=978001 AND call_key=repeat('f',64)
+                    """))
                     .isInstanceOfSatisfying(
                             SQLException.class,
                             error -> assertThat(error.getSQLState()).isEqualTo("23514"));

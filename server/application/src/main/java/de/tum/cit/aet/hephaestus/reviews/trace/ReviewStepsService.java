@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.AskedDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.FailureDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.LogLineDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.PartDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.PlaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.ReadSourceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.RefusedAnswerDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.ToolCallDTO;
@@ -151,7 +152,22 @@ public class ReviewStepsService {
                                 tool.path("result").asString()))
                         .toList(),
                 content.get("answer"),
-                content.path("places").valueStream().toList(),
+                content.path("places")
+                        .valueStream()
+                        .filter(ReviewStepContent::isPlace)
+                        .map(place -> new PlaceDTO(
+                                place.path("path").asString(),
+                                place.path("line").asInt(),
+                                place.path("endLine").asInt(),
+                                place.path("quote").asString(),
+                                place.path("source").asString(),
+                                place.path("removed").isBoolean()
+                                        ? place.path("removed").asBoolean()
+                                        : null,
+                                place.path("label").asString(null),
+                                place.path("added").asBoolean(),
+                                origin(place)))
+                        .toList(),
                 content.path("refused")
                         .valueStream()
                         .map(entry -> new RefusedAnswerDTO(
@@ -202,7 +218,7 @@ public class ReviewStepsService {
         else if (value.isArray() || value.isObject()) value.forEach(child -> collectOrigins(child, places));
     }
 
-    private static @Nullable UUID origin(ObjectNode place) {
+    private static @Nullable UUID origin(JsonNode place) {
         try {
             return UUID.fromString(place.path("from").asString(""));
         } catch (IllegalArgumentException invalid) {

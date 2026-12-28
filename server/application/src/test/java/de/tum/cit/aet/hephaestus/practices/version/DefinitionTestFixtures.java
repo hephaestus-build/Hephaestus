@@ -285,7 +285,7 @@ public final class DefinitionTestFixtures {
     /** A workflow and its prompt. */
     public static Map<String, String> workflowFiles(String prompt) {
         return Map.of("workflow.ts", """
-                export const meta = {name: "Hand-off", phases: [{title: "Reading the linked issue"}], models: ["strong"]};
+                export const meta = {name: "Hand-off", phases: [{title: "Reading the linked issue"}]};
                 export default async () => ({status: "MET"});
                 """, "prompts/check.ts", "// " + prompt.replace("\n", "\n// "));
     }
