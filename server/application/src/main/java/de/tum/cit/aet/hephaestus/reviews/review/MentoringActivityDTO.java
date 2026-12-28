@@ -1,15 +1,15 @@
-package de.tum.cit.aet.hephaestus.agentruns.run;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
+import de.tum.cit.aet.hephaestus.reviews.spi.MentoringParticipants.Active;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
-@NamedInterface(name = "runs", propagate = false)
+@NamedInterface(name = "overview", propagate = false)
 public record MentoringActivityDTO(
         @NonNull Instant asOf,
         @NonNull Long turns,
@@ -26,7 +26,7 @@ public record MentoringActivityDTO(
 
         @Nullable Calibration calibration,
         @NonNull List<TestDay> testDays) {
-    @NamedInterface(name = "runs", propagate = false)
+    @NamedInterface(name = "overview", propagate = false)
     @Schema(
             name = "WorkspaceTestDayDTO",
             description = "Practice tests by request date, including tests without a run.")
@@ -40,7 +40,7 @@ public record MentoringActivityDTO(
             @NonNull Long cancelled,
             @NonNull Long partial) {}
 
-    @NamedInterface(name = "runs", propagate = false)
+    @NamedInterface(name = "overview", propagate = false)
     @Schema(
             name = "WorkspacePracticeTestsDTO",
             description =
@@ -57,20 +57,7 @@ public record MentoringActivityDTO(
             @NonNull Long failed,
             @NonNull Long cancelled) {}
 
-    @NamedInterface(name = "runs", propagate = false)
-    @Schema(name = "ActiveMentoringDTO")
-    public record Active(
-            @NonNull String operation,
-            @NonNull String state,
-            @NonNull Instant since,
-            @Nullable String hold,
-            @NonNull Integer attempt,
-            @Nullable String models,
-            @Nullable Long tokens,
-            @Nullable String participant,
-            @Nullable BigDecimal cost) {}
-
-    @NamedInterface(name = "runs", propagate = false)
+    @NamedInterface(name = "overview", propagate = false)
     @Schema(name = "WorkspaceRunDayDTO")
     public record RunDay(
             @NonNull Instant day,

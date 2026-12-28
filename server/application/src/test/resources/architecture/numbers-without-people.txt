@@ -233,6 +233,8 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
+MeasuredSpend.budgetUsd
+MeasuredSpend.spentUsd
 MentoringActivityDTO.turnLimit
 MentoringActivityDTO.turns
 MentoringPlanDTO.publishedVersion

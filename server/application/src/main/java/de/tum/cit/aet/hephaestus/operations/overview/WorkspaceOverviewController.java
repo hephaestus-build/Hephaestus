@@ -1,10 +1,10 @@
-package de.tum.cit.aet.hephaestus;
+package de.tum.cit.aet.hephaestus.operations.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.MentoringActivityDTO;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
+import de.tum.cit.aet.hephaestus.reviews.review.MentoringActivityDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceActivity;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class WorkspaceOverviewController {
 
     private final WorkspaceOverviewService overview;
-    private final AgentRuns runs;
+    private final WorkspaceActivity runs;
     private final Clock clock;
 
     @GetMapping("/mentoring")

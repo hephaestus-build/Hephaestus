@@ -1,9 +1,10 @@
-package de.tum.cit.aet.hephaestus;
+package de.tum.cit.aet.hephaestus.operations.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService.MeasuredSpend;
+import de.tum.cit.aet.hephaestus.aimodels.usage.OverviewModels.OverviewModelState;
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeChecks.OverviewPracticeUpdates;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewChecks.OverviewReviewState;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
@@ -24,15 +25,6 @@ public record WorkspaceOverviewDTO(
 
     public record OverviewCommentDelivery(boolean failed, boolean unconfirmed) {}
 
-    public record OverviewPracticeUpdates(
-            int total, @Nullable String name) {}
-
-    public record OverviewReviewState(
-            boolean automatic,
-            boolean onRequest,
-            boolean sourceReady,
-            @NonNull List<ReviewHealthDTO.Code> faults) {}
-
     public record OverviewFeedbackState(
             boolean paused,
             boolean automatic,
@@ -42,17 +34,6 @@ public record WorkspaceOverviewDTO(
 
     public record OverviewFeedbackPause(
             @NonNull Instant at, @Nullable String by) {}
-
-    public record OverviewModelState(
-            boolean reviewReady,
-            boolean chatReady,
-            boolean reviewNeedsBudget,
-            boolean budgetReached,
-            boolean unpricedUsage,
-            boolean reviewUnavailable,
-            boolean chatUnavailable,
-            @Nullable String reviewModel,
-            @Nullable MeasuredSpend budget) {}
 
     public record OverviewIntegrationState(
             @NonNull List<IntegrationKind> connected,

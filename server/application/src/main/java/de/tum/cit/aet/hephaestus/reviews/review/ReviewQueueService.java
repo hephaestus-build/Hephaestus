@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -36,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewQueueService {
 
     public static final int HEAD_SIZE = 5;
-    private final ReviewRuntimeQuery runtime;
+    private final ReviewQueueQuery runtime;
     private final ProductReferenceQuery references;
     private final Clock clock;
     private final ReviewProgressService progressService;
@@ -57,11 +57,15 @@ public class ReviewQueueService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReviewQueueDTO queue(long workspaceId, long readerAccountId) {
-        return queue(workspaceId, readerAccountId, false);
+        return readQueue(workspaceId, readerAccountId, false);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReviewQueueDTO queue(long workspaceId, long readerAccountId, boolean profile) {
+        return readQueue(workspaceId, readerAccountId, profile);
+    }
+
+    private ReviewQueueDTO readQueue(long workspaceId, long readerAccountId, boolean profile) {
         // The list can name a hidden review on its UTC day. The head and oldest wait carry exact times.
         var readable = reviews.findReadableActiveIds(workspaceId, readerAccountId);
         var snapshot = runtime.queue(workspaceId, clock.instant(), HEAD_SIZE, readable);
