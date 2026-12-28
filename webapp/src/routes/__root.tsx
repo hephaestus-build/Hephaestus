@@ -59,7 +59,6 @@ import {
 	useConversationInNavigation,
 } from "@/hooks/use-conversation-in-navigation";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { useInstanceResearch } from "@/hooks/use-instance-research";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
@@ -791,7 +790,6 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const { pathname } = useLocation();
 	const { isAuthenticated, username, isAppAdmin } = useAuth();
 	const waitingReports = useWaitingProductFeedback(isAppAdmin);
-	const showResearch = useInstanceResearch(isAppAdmin);
 	const navigate = useNavigate();
 	const switchWorkspace = useWorkspaceSwitcher();
 	const workspaceAccess = useWorkspaceAccess();
@@ -840,7 +838,6 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={hasMinimumWorkspaceRole(workspaceAccess.role, "OWNER")}
 			waitingReports={waitingReports}
-			showResearch={showResearch}
 			showConversation={showConversation}
 			conversationUnread={conversationUnread}
 			context={sidebarContext}
