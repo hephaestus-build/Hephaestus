@@ -44,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.ResourceAccessException;
 
 /** When a new attempt goes on with the copy of an earlier one: each check alone sends it to a new capture. */
@@ -88,7 +89,7 @@ class KeptCopiesTest extends BaseUnitTest {
     @Test
     void shouldKeepTheJournalAnswersCopyBeforeAnyPracticeHasSaved() {
         var copy = receipts.currentCopy(job).orElseThrow();
-        job.setEvidenceCopyId(copy.id());
+        ReflectionTestUtils.setField(job, "evidenceCopyId", copy.id());
         when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), copy.id()))
                 .thenReturn(true);
 
