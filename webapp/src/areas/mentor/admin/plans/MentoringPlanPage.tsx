@@ -57,13 +57,14 @@ export interface MentoringPlanPageProps {
 	/** The way back to the list. */
 	back: ReactNode;
 	state: PanelState<MentoringPlanReady>;
+	own?: ReactNode;
 }
 
 /** One Mentoring Plan, for a workspace admin: prepare it, preview it, choose its people and publish it. */
-export function MentoringPlanPage({ back, state }: MentoringPlanPageProps) {
+export function MentoringPlanPage({ back, state, own }: MentoringPlanPageProps) {
 	if (state.status === "ready") {
 		const { status: _status, ...ready } = state;
-		return <PlanEditor key={state.plan.id} back={back} {...ready} />;
+		return <PlanEditor key={state.plan.id} back={back} own={own} {...ready} />;
 	}
 	return (
 		<PageLayout width="focused">
@@ -87,6 +88,7 @@ export function MentoringPlanPage({ back, state }: MentoringPlanPageProps) {
 
 function PlanEditor({
 	back,
+	own,
 	plan,
 	preview,
 	versions,
@@ -101,38 +103,60 @@ function PlanEditor({
 	onChangeAudience,
 	onChangeContact,
 	onReadVersion,
-}: MentoringPlanReady & { back: ReactNode }) {
+}: MentoringPlanReady & { back: ReactNode; own?: ReactNode }) {
 	const id = useId();
 	const draft = usePlanDraft(plan.draft);
 	const problems = placeProblems(plan.problems, draft.saved, draft.form);
 	const guard = useUnsavedChanges({ isDirty: draft.changed });
+	const [editing, setEditing] = useState(plan.status === "DRAFT");
 	const [deleting, setDeleting] = useState<MentoringPlan | null>(null);
 	return (
 		<PageLayout width="focused">
 			{guard.dialog}
 			<PageHeader
 				back={back}
+				headingId="plan-title"
+				actions={
+					editing ? undefined : (
+						<Button variant="outline" onClick={() => setEditing(true)}>
+							Edit
+						</Button>
+					)
+				}
 				title={hasText(plan.draft.name) ? plan.draft.name : PLAN_WITHOUT_NAME}
 				description={stateText(plan)}
 				status={<StatusBadge def={definitionFor(PLAN_STATUS_DEFS, plan.status)} />}
 			/>
-			<PlanDraftForm
-				id={id}
-				form={draft.form}
-				problems={problems.fields}
-				changed={draft.changed}
-				changedElsewhere={draft.changed && (draft.changedElsewhere || saveWasStale)}
-				pending={pendingWrite === "save"}
-				disabled={pendingWrite !== undefined && pendingWrite !== "save"}
-				saveError={saveError}
-				onEdit={draft.edit}
-				onSave={() => onSave(draft.send())}
-				onDiscard={() => {
-					draft.discard();
-					onDiscard();
-				}}
-			/>
-			<Section title="Preview">
+			{own}
+			{!editing && (
+				<Section title="Plan">
+					<p className="text-sm whitespace-pre-line">{plan.draft.goal}</p>
+					<ul className="list-disc space-y-1 ps-4 text-sm">
+						{plan.draft.milestones?.map((milestone) => (
+							<li key={milestone.key}>{milestone.name}</li>
+						))}
+					</ul>
+				</Section>
+			)}
+			{editing && (
+				<PlanDraftForm
+					id={id}
+					form={draft.form}
+					problems={problems.fields}
+					changed={draft.changed}
+					changedElsewhere={draft.changed && (draft.changedElsewhere || saveWasStale)}
+					pending={pendingWrite === "save"}
+					disabled={pendingWrite !== undefined && pendingWrite !== "save"}
+					saveError={saveError}
+					onEdit={draft.edit}
+					onSave={() => onSave(draft.send())}
+					onDiscard={() => {
+						draft.discard();
+						onDiscard();
+					}}
+				/>
+			)}
+			<Section title="Moments" description="Hephaestus sends no messages about plans yet.">
 				<PlanPreview saved={draft.saved} state={preview} outdated={draft.changed} />
 			</Section>
 			<Section

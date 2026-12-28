@@ -37,11 +37,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	tags: ["page"],
 	args: {
-		back: (
-			<PageBack
-				parent={{ path: "/w/acme/admin/mentoring-plans", name: PAGE_LABELS["mentoring-plans"] }}
-			/>
-		),
+		back: <PageBack parent={{ path: "/w/acme/plans", name: PAGE_LABELS["mentoring-plans"] }} />,
 		state: READY,
 	},
 });

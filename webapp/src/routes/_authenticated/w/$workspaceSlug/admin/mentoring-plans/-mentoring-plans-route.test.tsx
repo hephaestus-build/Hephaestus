@@ -22,7 +22,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-const LIST = "/w/acme/admin/mentoring-plans";
+const LIST = "/w/acme/plans";
 const PLAN = `${LIST}/${DRAFT_PLAN.id}`;
 const API = "*/workspaces/acme/admin/mentoring-plans";
 
@@ -88,6 +88,7 @@ function serve(plan: MentoringPlan, check: Held["check"] = () => []): Held {
 			held.plan = { ...held.plan, draft, problems: held.check(draft) };
 			return HttpResponse.json(held.plan, { status: 201 });
 		}),
+		http.get("*/workspaces/acme/mentoring-plans", () => HttpResponse.json([])),
 		http.get(`${API}/:planId`, () => HttpResponse.json(held.plan)),
 		http.put<never, SaveMentoringPlanDraftRequest>(`${API}/:planId/draft`, async ({ request }) => {
 			const body = await request.json();

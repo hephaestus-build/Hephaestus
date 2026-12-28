@@ -42,7 +42,7 @@ function sendingSentence(
 	sendingDecided: boolean | undefined,
 ): string {
 	if (deliveryStatus === "PAUSED") {
-		return "Feedback is stopped for this workspace.";
+		return "Feedback is stopped for this workspace. No new feedback goes out.";
 	}
 	if (sendingDecided === false) {
 		return "This practice does not send feedback yet.";
@@ -53,7 +53,12 @@ function sendingSentence(
 			? `This practice does not send feedback after reviews (${FEEDBACK_MODE_LABELS[mode]}).`
 			: `Practices that follow the workspace do not send feedback after reviews (${FEEDBACK_MODE_LABELS[mode]}).`;
 	}
-	return (practice?.workCopyInEffect ?? workCopyEnabled)
-		? "Feedback goes out after reviews, with a copy on the work where allowed."
-		: "Feedback goes out after reviews. Copies on the work are off.";
+	if (!practice) {
+		return workCopyEnabled
+			? "Practices that follow the workspace send feedback after reviews, with a copy on the work where allowed."
+			: "Practices that follow the workspace send feedback after reviews without a copy on the work.";
+	}
+	return practice.workCopyInEffect
+		? "This practice sends feedback after reviews, with a copy on the work where allowed."
+		: "This practice sends feedback after reviews without a copy on the work.";
 }

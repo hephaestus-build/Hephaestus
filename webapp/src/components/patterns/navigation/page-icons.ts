@@ -34,6 +34,7 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	teams: Users,
 	"practice-reviews": Workflow,
 	"sent-feedback": Milestone,
+	"mentoring-chat": Milestone,
 	integrations: PlugZap,
 	"workspace-ai-models": BrainCircuit,
 	"workspace-settings": Settings2,

@@ -102,8 +102,12 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 		}
 
 		const adminPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin`;
+		const mentoringPath = `/w/${encodeURIComponent(params.workspaceSlug)}/mentoring`;
 		if (
-			(location.pathname === adminPath || location.pathname.startsWith(`${adminPath}/`)) &&
+			(location.pathname === adminPath ||
+				location.pathname.startsWith(`${adminPath}/`) ||
+				location.pathname === mentoringPath ||
+				location.pathname.startsWith(`${mentoringPath}/`)) &&
 			isAppAdmin(await resolveCurrentUser(context.queryClient))
 		) {
 			// This verifies the target through the server's audited ADMIN elevation, not a membership.

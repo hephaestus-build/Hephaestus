@@ -40,7 +40,7 @@ export function MentoringPlansPage({
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["mentoring-plans"]}
-				description="Set goals and milestones for selected members or the whole workspace."
+				description="Only workspace admins see drafts."
 			/>
 			{state.status === "loading" && (
 				<div
@@ -63,7 +63,7 @@ export function MentoringPlansPage({
 			)}
 			{state.status === "ready" && (
 				<>
-					<CreatePlan creating={creating} onCreate={onCreate} />
+					{state.plans.length < 100 && <CreatePlan creating={creating} onCreate={onCreate} />}
 					{state.plans.length === 0 ? (
 						<EmptyState
 							icon={<MilestoneIcon />}
@@ -121,10 +121,7 @@ function PlanItem({ workspaceSlug, plan }: { workspaceSlug: string; plan: Mentor
 		<Item
 			variant="outline"
 			render={
-				<Link
-					to="/w/$workspaceSlug/admin/mentoring-plans/$planId"
-					params={{ workspaceSlug, planId: plan.id }}
-				/>
+				<Link to="/w/$workspaceSlug/plans/$planId" params={{ workspaceSlug, planId: plan.id }} />
 			}
 		>
 			<ItemContent className="min-w-0">

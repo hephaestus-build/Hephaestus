@@ -33,6 +33,7 @@ export const PAGE_LABELS = {
 	"review-problems": `${reviews}: Problems`,
 	"review-settings": `${reviews}: ${settings}`,
 	"sent-feedback": `${mentoring}: Feedback`,
+	"mentoring-chat": `${mentoring}: Chat`,
 	"mentoring-plans": `${mentoring}: Plans`,
 	integrations: "Integrations",
 	"failed-events": "Failed events",

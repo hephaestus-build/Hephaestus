@@ -178,12 +178,12 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/team-projects",
 		heading: "Team projects",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
-		url: "/w/acme/admin/mentoring-plans",
+	"/_authenticated/w/$workspaceSlug/plans/": {
+		url: "/w/acme/plans",
 		heading: "Mentoring",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
-		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
+	"/_authenticated/w/$workspaceSlug/plans/$planId": {
+		url: `/w/acme/plans/${MENTORING_PLAN_ID}`,
 		heading: "Final project plan",
 		parts: 3,
 	},
@@ -247,8 +247,12 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices/reviews/overview",
 		heading: "Reviews",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
-		url: "/w/acme/admin/practices/reviews/feedback",
+	"/_authenticated/w/$workspaceSlug/mentoring/": {
+		url: "/w/acme/mentoring",
+		heading: "Mentoring",
+	},
+	"/_authenticated/w/$workspaceSlug/mentoring/chat": {
+		url: "/w/acme/mentoring/chat",
 		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems": {
@@ -269,10 +273,6 @@ export const PRACTICE_ADMIN_ROUTES = {
 const PROJECT_REVIEWS_URL = `/w/acme/team-projects/${TEAM_PROJECT_ID}/reviews`;
 
 export const MEMBER_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
-		url: "/w/acme/mentoring-plans",
-		heading: "Mentoring plans",
-	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
 		heading: "Ask Hephaestus",

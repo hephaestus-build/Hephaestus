@@ -1,5 +1,5 @@
 import { MilestoneIcon } from "lucide-react";
-import { type ReactNode, type Ref, useId, useState } from "react";
+import { type ReactElement, type ReactNode, type Ref, useId, useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
@@ -13,6 +13,8 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatDate, formatUtcDayRange } from "@/lib/dates";
@@ -52,17 +54,64 @@ export interface OwnMentoringPlansReady extends PlanActions {
 
 export interface OwnMentoringPlansPageProps {
 	state: PanelState<OwnMentoringPlansReady>;
+	back?: ReactNode;
+	detail?: boolean;
+	linkToPlan?: (id: string) => ReactElement;
 }
 
 /** Milestones and dates are private to the member. Changes to the contact affect the shared plan. */
-export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
+export function OwnMentoringPlansPage({
+	state,
+	back,
+	detail = false,
+	linkToPlan,
+}: OwnMentoringPlansPageProps) {
 	const headingId = useId();
+	const selected = detail && state.status === "ready" ? state.plans[0] : undefined;
+	let content: ReactNode;
+	if (state.status === "ready") {
+		if (state.plans.length === 0) {
+			content = (
+				<EmptyState
+					icon={<MilestoneIcon />}
+					title={detail ? "Plan unavailable" : "No mentoring plans yet"}
+					headingLevel={2}
+					description={
+						detail
+							? undefined
+							: "A workspace admin can publish a plan for you or the whole workspace."
+					}
+				/>
+			);
+		} else if (linkToPlan === undefined) {
+			content = <OwnMentoringPlanSections {...state} headingId={headingId} detail={detail} />;
+		} else {
+			content = (
+				<ItemGroup variant="outline" aria-label="Your mentoring plans">
+					{state.plans.map(({ id, plan, planIsForYou, youAreContact }) => (
+						<Item variant="row" role="listitem" key={id}>
+							<ItemContent>
+								<ItemTitle>
+									<InlineLink render={linkToPlan(id)}>{plan.name ?? PLAN_WITHOUT_NAME}</InlineLink>
+								</ItemTitle>
+								{youAreContact && !planIsForYou && <ItemDescription>Person to ask</ItemDescription>}
+							</ItemContent>
+						</Item>
+					))}
+				</ItemGroup>
+			);
+		}
+	}
+
 	return (
 		<PageLayout width="focused">
 			<PageHeader
-				title={PAGE_LABELS["your-mentoring-plans"]}
+				back={back}
+				title={
+					detail ? (selected?.plan.name ?? "Mentoring plan") : PAGE_LABELS["your-mentoring-plans"]
+				}
 				description={
-					state.status === "ready" && state.plans.length > 0
+					detail && selected?.planIsForYou === true
 						? "Only you can see your progress and changes to milestone dates."
 						: undefined
 				}
@@ -82,28 +131,20 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 					onRetry={state.onRetry}
 				/>
 			)}
-			{state.status === "ready" &&
-				(state.plans.length === 0 ? (
-					<EmptyState
-						icon={<MilestoneIcon />}
-						title="No mentoring plans yet"
-						headingLevel={2}
-						description="A workspace admin can publish a plan for you or the whole workspace."
-					/>
-				) : (
-					<Plans {...state} headingId={headingId} />
-				))}
+			{content}
 		</PageLayout>
 	);
 }
 
-function Plans({
+export function OwnMentoringPlanSections({
 	plans,
 	pendingContactPlan,
 	onLeaveContact,
 	headingId,
+	detail = false,
+	embedded = false,
 	...actions
-}: OwnMentoringPlansReady & { headingId: string }) {
+}: OwnMentoringPlansReady & { headingId: string; detail?: boolean; embedded?: boolean }) {
 	const [leaving, setLeaving] = useState<OwnMentoringPlan | null>(null);
 	return (
 		<>
@@ -111,6 +152,8 @@ function Plans({
 				<PlanSection
 					key={own.id}
 					own={own}
+					detail={detail}
+					embedded={embedded}
 					contact={
 						<PlanContact
 							own={own}
@@ -137,13 +180,20 @@ function Plans({
 function PlanSection({
 	own,
 	contact,
+	detail = false,
+	embedded = false,
 	...actions
-}: PlanActions & { own: OwnMentoringPlan; contact: ReactNode }) {
+}: PlanActions & {
+	own: OwnMentoringPlan;
+	contact: ReactNode;
+	detail?: boolean;
+	embedded?: boolean;
+}) {
 	const { name = PLAN_WITHOUT_NAME, goal, startsOn, endsOn } = own.plan;
 	const milestones = milestonesOf(own);
 	const next = nextMilestone(milestones);
 	return (
-		<Section title={name} size="lg">
+		<Section title={detail === true ? "About this plan" : name} size="lg">
 			<p className="max-w-2xl text-sm wrap-anywhere whitespace-pre-line">{goal}</p>
 			{hasText(startsOn) && hasText(endsOn) && (
 				<p className="text-sm text-muted-foreground">
@@ -151,25 +201,42 @@ function PlanSection({
 				</p>
 			)}
 			{contact}
-			<p className="text-sm wrap-anywhere">
-				{next === undefined ? (
-					"No open milestones."
-				) : (
-					<>
-						Next: <strong className="font-medium">{next.name}</strong>, {dateText(next.date)}
-					</>
-				)}
-			</p>
-			<ol aria-label={`Milestones of ${name}`} className="divide-y rounded-lg border">
-				{milestones.map((milestone) => (
-					<MilestoneRow
-						key={milestone.milestone}
-						planId={own.id}
-						milestone={milestone}
-						{...actions}
-					/>
-				))}
-			</ol>
+			{!own.planIsForYou && !embedded && (
+				<ul aria-label="Plan milestones" className="space-y-2 text-sm">
+					{own.plan.milestones?.map((step) => (
+						<li key={step.key}>
+							<span className="font-medium">{step.name}</span>
+							{step.date != null && <> · {dateText(step.date)}</>}
+							{step.daysAfterJoining != null && (
+								<> · {daysText(step.daysAfterJoining)} after joining</>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+			{own.planIsForYou && (
+				<>
+					<p className="text-sm wrap-anywhere">
+						{next === undefined ? (
+							"No open milestones."
+						) : (
+							<>
+								Next: <strong className="font-medium">{next.name}</strong>, {dateText(next.date)}
+							</>
+						)}
+					</p>
+					<ol aria-label={`Milestones of ${name}`} className="divide-y rounded-lg border">
+						{milestones.map((milestone) => (
+							<MilestoneRow
+								key={milestone.milestone}
+								planId={own.id}
+								milestone={milestone}
+								{...actions}
+							/>
+						))}
+					</ol>
+				</>
+			)}
 		</Section>
 	);
 }

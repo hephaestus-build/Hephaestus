@@ -177,3 +177,27 @@ export const LoadFailed = meta.story({
 		state: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() },
 	},
 });
+
+export const MemberPlan = meta.story({
+	args: { detail: true },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Final project plan", level: 1 }),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Mark as done (First demo)" })).toBeVisible();
+	},
+});
+
+export const ContactOnly = meta.story({
+	args: {
+		detail: true,
+		state: ready({
+			plans: [{ ...OWN_PLAN, planIsForYou: false, youAreContact: true, ownMilestones: [] }],
+		}),
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Take my name off" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /Mark as done/u })).toBeNull();
+	},
+});

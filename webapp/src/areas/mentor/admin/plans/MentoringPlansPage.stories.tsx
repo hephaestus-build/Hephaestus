@@ -23,7 +23,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /Final project plan/u })).toHaveAttribute(
 			"href",
-			`/w/acme/admin/mentoring-plans/${DRAFT_PLAN.id}`,
+			`/w/acme/plans/${DRAFT_PLAN.id}`,
 		);
 		await expect(canvas.getByRole("link", { name: /Plan without a name/u })).toHaveTextContent(
 			"Withdrawn",

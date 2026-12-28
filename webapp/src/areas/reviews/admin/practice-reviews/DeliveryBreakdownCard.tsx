@@ -156,7 +156,7 @@ const BREAKDOWN_INFO = [
 	},
 	{
 		term: "Withheld",
-		text: "counts the feedback that was not sent, by reason. Rejected feedback is here too.",
+		text: "counts the feedback that was not sent, by reason.",
 	},
 	{
 		term: "Feedback failed to deliver",

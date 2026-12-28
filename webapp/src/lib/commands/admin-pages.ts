@@ -14,7 +14,7 @@ export function workspaceAdminEntries({
 	// The entry opens on what the reviews need from the admin; the lists and settings are tabs.
 	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
 	const feedback = linkOptions({
-		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
+		to: "/w/$workspaceSlug/mentoring",
 		params,
 	});
 	const integrations = linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params });
@@ -72,9 +72,15 @@ export function workspaceAdminEntries({
 					keywords: ["mentoring", "sent feedback", "delivery", "comments"],
 				},
 				{
+					id: "mentoring-chat",
+					tab: "Chat",
+					link: linkOptions({ to: "/w/$workspaceSlug/mentoring/chat", params }),
+					keywords: ["conversation availability", "chat model", "ask hephaestus"],
+				},
+				{
 					id: "mentoring-plans",
 					tab: "Plans",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
+					link: linkOptions({ to: "/w/$workspaceSlug/plans", params }),
 					keywords: ["manage mentoring plans", "plan", "milestones"],
 				},
 			],

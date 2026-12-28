@@ -11,7 +11,7 @@ import { deferred } from "@/test/async";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-const PAGE = "/w/acme/mentoring-plans";
+const PAGE = `/w/acme/plans/${OWN_PLAN.id}`;
 const API = "*/workspaces/acme/mentoring-plans";
 
 beforeAll(async () => loadRouteCode(PAGE), ROUTE_RENDER_WAIT.timeout);
@@ -177,7 +177,13 @@ describe("a person's own Mentoring Plans", () => {
 	});
 
 	it("takes the person's own name off after a warning", async () => {
-		serve({ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true });
+		serve({
+			...OWN_PLAN,
+			contactName: "Ada Lovelace",
+			youAreContact: true,
+			planIsForYou: false,
+			ownMilestones: [],
+		});
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
 		await user.click(await button("Take my name off"));

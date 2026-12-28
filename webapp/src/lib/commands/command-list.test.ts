@@ -23,6 +23,7 @@ const ADMIN = [
 	"review-problems",
 	"review-settings",
 	"sent-feedback",
+	"mentoring-chat",
 	"mentoring-plans",
 	"integrations",
 	"workspace-ai-models",
