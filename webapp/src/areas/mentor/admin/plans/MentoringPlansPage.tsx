@@ -137,10 +137,12 @@ function PlanItem({ workspaceSlug, plan }: { workspaceSlug: string; plan: Mentor
 					<span>
 						{plan.audience === "WORKSPACE" ? "For the whole workspace" : "For named people"}
 					</span>
-					<span>
-						· {formatNumber(plan.draftMilestones)}{" "}
-						{plan.draftMilestones === 1 ? "milestone" : "milestones"} in the draft
-					</span>
+					{plan.draftMilestones !== undefined && (
+						<span>
+							· {formatNumber(plan.draftMilestones)}{" "}
+							{plan.draftMilestones === 1 ? "milestone" : "milestones"} in the draft
+						</span>
+					)}
 					<span>
 						· Changed <RelativeTime value={plan.updatedAt} tooltip={false} />
 					</span>

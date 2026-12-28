@@ -205,7 +205,7 @@ it("links a fault on its actual day to the connection details", async () => {
 	expect(markers.textContent).toContain("20 Oct");
 	const marker = within(markers).getByRole("link", { name: "Slack refused access" });
 	const href = marker.getAttribute("href");
-	assert(href);
+	assert(href !== null);
 	const target = document.getElementById(href.slice(1));
 	assert(target);
 	expect(within(target).getByRole("link").getAttribute("href")).toBe(
