@@ -65,17 +65,15 @@ const program = z.object({
 export function fixture(slug: string) {
 	const practice: Practice = {
 		key: slug,
-		slug,
 		name: "Sample practice",
-		criteria: "Judge this example.",
-		limits: [],
-		about: { role: "AUTHOR", name: "nori" },
-		workflow: slug,
+		text: "Judge this example.",
+		person: { role: "AUTHOR", name: "nori" },
+		sources: [],
 	};
 	const load = import(new URL(`${slug}/workflow.ts`, directory).href);
 
 	const makeWork = ({ metadata, records, diff, parts }: Fixture) =>
-		createWork("scm.pull_request", "Sample change", practice.about, {
+		createWork("scm.pull_request", "Sample change", practice.person, {
 			primary: capture("metadata.json", {
 				basis: { other_fields: "CAPTURE" },
 				pr_number: 7,
@@ -98,6 +96,9 @@ export function fixture(slug: string) {
 			}),
 			item: null,
 			diff: { path: "diff.patch", text: diff ?? "" },
+			markChange: () => {
+				/* empty */
+			},
 			mark: () => {
 				/* empty */
 			},
@@ -118,7 +119,15 @@ export function fixture(slug: string) {
 			parts: async (options) => current.parts(options),
 		},
 		budget: { total: null, spent: () => 0, remaining: () => Infinity },
-		phase: () => {
+		dataBytes: 200_000,
+		workBytes: (part) => part.characters,
+		branch: () => ({
+			run: async (_index, task) => task(),
+			joinBranches: () => {
+				/* empty */
+			},
+		}),
+		notRead: () => {
 			/* empty */
 		},
 		log: () => {
@@ -130,7 +139,14 @@ export function fixture(slug: string) {
 		async agent(_prompt, options = {}) {
 			calls.push(options);
 			const response = await reply(options);
-			return options.schema?.parse(response) ?? response;
+			const parsed: unknown = options.schema?.parse(response) ?? response;
+			if (options.check !== undefined) {
+				const reason: unknown = Reflect.apply(options.check, undefined, [parsed]);
+				if (typeof reason === "string") {
+					throw new Error(reason);
+				}
+			}
+			return parsed;
 		},
 	});
 	return async (input: Fixture) => {
@@ -150,20 +166,51 @@ export function fixture(slug: string) {
 export const dataOf = <S extends z.ZodType>(options: Options, schema: S) =>
 	schema.parse(options.data);
 
-export async function checkAnswer(options: Options, answer: Json) {
-	// The production agent checks a value after it passes the provided schema.
-	if (options.check === undefined) {
-		return;
-	}
-	const checked: unknown = await Reflect.apply(options.check, undefined, [
-		options.schema?.parse(answer),
-	]);
-	return z.string().optional().parse(checked);
-}
-
 export const patch = (path: string, ...added: string[]) =>
 	`${[
 		`diff --git a/${path} b/${path}`,
 		`@@ -0,0 +1,${added.length} @@`,
 		...added.map((line) => `+${line}`),
 	].join("\n")}\n`;
+
+export const place = {
+	path: "context/metadata.json",
+	quote: "Sample change",
+	line: 2,
+	added: false,
+};
+export const problem = {
+	what: "The sample change leaves an item open.",
+	severity: "MINOR",
+	evidence: [place],
+};
+export const doubt = {
+	question: "Was the item settled?",
+	settledBy: "A dated statement that settles the item.",
+};
+
+export const outcomes = [
+	met,
+	{ outcome: "NOT_MET", reason: "An item is open.", problems: [problem] },
+	{ outcome: "COULD_NOT_DETERMINE", reason: "The record leaves a question.", open: [doubt] },
+	{ outcome: "DOES_NOT_APPLY", reason: "No applicable item is present." },
+] as const;
+
+export function numbered(options: Options) {
+	const entries = z.array(z.object({ number: z.int().positive(), item: z.json() }));
+	const shape = z.union([entries, z.object({ items: entries }).transform(({ items }) => items)]);
+	return dataOf(options, shape);
+}
+
+export const verdicts = (options: Options, verdict: Json) => ({
+	verdicts: numbered(options).map(({ number }) => ({ number, verdict })),
+});
+const notReadCause = z.object({ reason: z.literal("NOT_READ") });
+export const isNotRead = (error: unknown) =>
+	error instanceof Error && notReadCause.safeParse(error.cause).success;
+
+export const unreadIssues = {
+	workItems: [],
+	unresolvedReferences: [42],
+	otherRepositories: [{ reference: "other/app#57", closing: false }],
+};

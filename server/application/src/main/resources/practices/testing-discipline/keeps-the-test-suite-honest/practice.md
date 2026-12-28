@@ -78,7 +78,7 @@ reads:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
-      need: OPTIONAL
+      need: COMPLETE
     - source: scm.pull-request.checks
       need: OPTIONAL
     - source: scm.review-threads
