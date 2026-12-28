@@ -1,6 +1,7 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { utcStartLabel } from "@/components/patterns/metrics/time-buckets";
 import {
 	MONTH_OVERVIEW,
 	PREVIOUS_TALLY,
@@ -12,6 +13,7 @@ import {
 } from "@/stories/activity-story-data";
 import { withProvider, withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { STORY_NOW } from "@/stories/story-clock";
 
 import { categoryChartStateOf } from "./activity-category-chart";
 import { weekStarts } from "./activity-tally";
@@ -189,9 +191,13 @@ export const TwelveMonths = meta.story({
 	},
 	play: async ({ canvas, canvasElement }) => {
 		await expect(figure(canvasElement, "Average per week")).toMatch(/^\d+\.\d$/u);
-		// A year of weeks starts with its year, so September never reads twice.
+		// The first tick carries its year unless that is this year, so September never reads twice. In
+		// late December the chart can drop the ticks of last year, and its first tick is in January.
 		const [firstTick] = canvasElement.querySelectorAll(".recharts-xAxis-tick-labels text");
-		await expect(firstTick?.textContent).toMatch(/^\d+ \p{L}+ \d{4}$/u);
+		const startLabels = YEAR_OVERVIEW.weeks.map(({ start }) =>
+			utcStartLabel(start, "WEEK", STORY_NOW),
+		);
+		await expect(startLabels).toContain(firstTick?.textContent);
 		await expect(canvas.getByRole("figure")).toHaveAccessibleName(/Busiest week /u);
 	},
 });
