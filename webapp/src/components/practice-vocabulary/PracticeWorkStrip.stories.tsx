@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { PracticeWorkStrip } from "./PracticeWorkStrip";
 
@@ -7,18 +7,26 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: {
 		openHistory: <a href="#practice-history">Work reviewed for this practice</a>,
+		onOpenResult: fn(),
 		marks: [
-			{ id: "1", label: "Oct 2 · Not met", outcome: "NOT_MET" },
-			{ id: "2", label: "Oct 4 · Could not determine", outcome: "COULD_NOT_DETERMINE" },
-			{ id: "3", label: "Oct 8 · Met", outcome: "MET" },
+			{ id: "1", work: "#91", at: new Date("2026-10-01T12:00:00Z"), outcome: "NOT_MET" },
+			{
+				id: "2",
+				work: "#91",
+				at: new Date("2026-10-02T12:00:00Z"),
+				outcome: "COULD_NOT_DETERMINE",
+			},
+			{ id: "3", work: "#91", at: new Date("2026-10-03T12:00:00Z"), outcome: "MET" },
 		],
 	},
 });
 
 export const LatestReviews = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("list", { name: /latest reviews/iu })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /work reviewed/iu })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /#91 .* not met/iu }));
+		await expect(args.onOpenResult).toHaveBeenCalledWith("1");
 	},
 });
 
