@@ -47,6 +47,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -137,27 +138,17 @@ public class PracticePageFeedbackService {
                 .filter(piece -> !shown.containsKey(piece.getId()))
                 .forEach(piece -> {
                     var copy = Objects.requireNonNull(copies.cards().get(piece.getId()));
-                    shown.put(
-                            piece.getId(),
-                            new PracticePageCopyOnlyDTO(
-                                    piece.getId(),
-                                    copy.item(),
-                                    piece.getCreatedAt(),
-                                    new FeedbackCopySummaryDTO(
-                                            copy.summary().state(),
-                                            copy.summary().deadline(),
-                                            copy.disagreeWith() != null),
-                                    copy.disagreeWith()));
+                    shown.put(piece.getId(), copyOnlyCard(piece, copy));
                 });
         return shown.values().stream().sorted(NEWEST_FIRST).toList();
     }
 
     public record HomeFeedbackPreviewDTO(
-            @org.jspecify.annotations.NonNull UUID id,
-            @org.jspecify.annotations.NonNull String headline,
-            @org.jspecify.annotations.NonNull String practice,
-            @org.jspecify.annotations.NonNull String practiceSlug,
-            @org.jspecify.annotations.NonNull Instant preparedAt,
+            @NonNull UUID id,
+            @NonNull String headline,
+            @NonNull String practice,
+            @NonNull String practiceSlug,
+            @NonNull Instant preparedAt,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean isNew,
@@ -170,16 +161,32 @@ public class PracticePageFeedbackService {
     @Transactional(readOnly = true)
     public List<HomeFeedbackPreviewDTO> previews(long workspaceId, long accountId) {
         return resultVisibility.asOneRead(workspaceId, () -> {
-            var patterns = page(
-                    workspaceId,
-                    words.worded(
-                            workspaceId,
-                            feedbackRepository.findReadablePracticePage(workspaceId, List.of(accountId)),
-                            false),
-                    clock.instant());
+            var pages = feedbackRepository.findReadablePracticePage(workspaceId, List.of(accountId));
+            var patterns = page(workspaceId, words.worded(workspaceId, pages, false), clock.instant());
+            var withWords =
+                    patterns.stream().map(card -> card.feedback().getId()).collect(Collectors.toSet());
+            var copies = cards.copies(
+                    workspaceId, accountId, pages.stream().map(Feedback::getId).toList(), true);
+            var onlyCopies = Stream.concat(pages.stream(), copies.copyOnly().stream())
+                    .filter(piece -> !withWords.contains(piece.getId()))
+                    .flatMap(piece -> {
+                        var copy = copies.cards().get(piece.getId());
+                        return copy != null && copy.stays()
+                                ? Stream.of(new HomeFeedbackPreviewDTO(
+                                        piece.getId(),
+                                        "This page no longer shows this feedback",
+                                        copy.item().label(),
+                                        "",
+                                        piece.getCreatedAt(),
+                                        false,
+                                        false,
+                                        copy.item().id()))
+                                : Stream.empty();
+                    });
             var work = onWork(workspaceId, feedbackRepository.findDeliveredOnWork(workspaceId, accountId));
-            return Stream.concat(patterns.stream(), work.stream())
-                    .map(PracticePageFeedbackService::preview)
+            return Stream.concat(
+                            Stream.concat(patterns.stream(), work.stream()).map(PracticePageFeedbackService::preview),
+                            onlyCopies)
                     .toList();
         });
     }
@@ -320,28 +327,32 @@ public class PracticePageFeedbackService {
     }
 
     @Transactional
-    public PracticePageFeedbackDTO readCard(long workspaceId, UUID id) {
+    public PracticePageCardDTO readCard(long workspaceId, UUID id) {
         long accountId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) {
             throw unknown(id);
         }
-        var rows = lockedAsTheyStand(
-                workspaceId,
-                feedbackRepository.findShownByIds(List.of(id), workspaceId).stream()
-                        .filter(row -> eligible(row, accountId))
-                        .toList());
+        var owned = feedbackRepository.findShownByIds(List.of(id), workspaceId).stream()
+                .filter(row -> row.getDeveloperId() == accountId)
+                .findFirst()
+                .orElseThrow(() -> unknown(id));
+        var rows = eligible(owned, accountId) ? lockedAsTheyStand(workspaceId, List.of(owned)) : List.<Feedback>of();
         var now = clock.instant();
         var card = resultVisibility.asOneRead(workspaceId, () -> ownCards(workspaceId, rows, now, true)).stream()
                 .findFirst()
-                .orElseThrow(() -> unknown(id));
+                .orElse(null);
+        var copy =
+                cards.copies(workspaceId, accountId, List.of(id), false).cards().get(id);
+        if (card == null) {
+            if (copy == null || !copy.stays()) throw unknown(id);
+            return copyOnlyCard(owned, copy);
+        }
         var references = items.items(
                 workspaceId,
                 Stream.concat(
                                 card.evidence().stream().map(ResultFacts::itemId),
                                 card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId))
                         .collect(Collectors.toSet()));
-        var copy =
-                cards.copies(workspaceId, accountId, List.of(id), false).cards().get(id);
         var summary = card.feedback().getDestination() == FeedbackDestination.ON_WORK
                 ? cards.onWorkSummary(card.feedback())
                 : copy == null ? null : copy.summary();
@@ -355,6 +366,16 @@ public class PracticePageFeedbackService {
             return now;
         }
         return card.feedback().getDeliveredAt();
+    }
+
+    private static PracticePageCopyOnlyDTO copyOnlyCard(Feedback piece, FeedbackCardService.CardCopy copy) {
+        return new PracticePageCopyOnlyDTO(
+                piece.getId(),
+                copy.item(),
+                piece.getCreatedAt(),
+                new FeedbackCopySummaryDTO(
+                        copy.summary().state(), copy.summary().deadline(), copy.disagreeWith() != null),
+                copy.disagreeWith());
     }
 
     @Transactional

@@ -36,6 +36,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -202,7 +203,7 @@ class WorkspaceOverviewService {
                                         binding.getId().equals(review.get().assignmentId()))
                                 .findFirst()
                                 .map(binding -> binding.getWorkspaceModel() == null
-                                        ? java.util.Objects.requireNonNull(binding.getInstanceModel())
+                                        ? Objects.requireNonNull(binding.getInstanceModel())
                                                 .getDisplayName()
                                         : binding.getWorkspaceModel().getDisplayName())
                                 .orElse(null)

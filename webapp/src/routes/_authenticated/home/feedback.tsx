@@ -42,7 +42,11 @@ function AllFeedback() {
 	const available = new Map(rows.map(({ workspace }) => [workspace.slug, workspace.name]));
 	const practices = new Map(
 		rows
-			.filter((row) => workspaceFilter === undefined || row.workspace.slug === workspaceFilter)
+			.filter(
+				(row) =>
+					row.feedback.practiceSlug !== "" &&
+					(workspaceFilter === undefined || row.workspace.slug === workspaceFilter),
+			)
 			.map(({ feedback }) => [feedback.practiceSlug, feedback.practice]),
 	);
 	const now = useNow();

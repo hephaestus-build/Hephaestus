@@ -108,6 +108,7 @@ class OwnMentoringPlans {
     public OwnMentoringPlanDTO markDone(
             long workspaceId, UUID planId, String milestone, long accountId, @Nullable Instant doneAt) {
         var seen = requireMilestone(workspaceId, planId, milestone, accountId);
+        if (!seen.getFirst().inAudience()) throw notFound();
         if (doneAt == null) {
             changes.markDone(
                     workspaceId, accountId, planId, milestone, clock.instant().truncatedTo(ChronoUnit.MILLIS));
@@ -126,7 +127,7 @@ class OwnMentoringPlans {
         var seen = changes.findSeen(workspaceId, planId).stream()
                 .filter(plan -> plan.planId().equals(planId))
                 .toList();
-        if (seen.isEmpty() || !seen.getFirst().inAudience()) throw notFound();
+        if (seen.isEmpty()) throw notFound();
         if (documents.read(seen.getFirst().document()).milestones().stream()
                 .noneMatch(candidate -> candidate.key().equals(milestone))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This plan has no such milestone.");

@@ -12,7 +12,6 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -50,7 +49,6 @@ class MentoringPlanVersion {
     @Column(name = "published_at", nullable = false)
     private Instant publishedAt;
 
-    @ColumnDefault("true")
     MentoringPlanVersion(MentoringPlan plan, int number, Instant now) {
         this.id = new Id(plan.getId(), number);
         this.workspaceId = plan.getWorkspaceId();

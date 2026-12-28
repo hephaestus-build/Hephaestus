@@ -8,11 +8,11 @@ import type {
 	PersonalGoal,
 	PracticePageFeedback,
 	WorkspaceMembership,
+	WorkspaceProviders,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
-// oxlint-disable-next-line import/no-relative-parent-imports -- Screenshot areas share the fixture in their parent directory.
-import { minutesAgo, story } from "../story";
+import { minutesAgo, story } from "#screenshot-story";
 
 const { orbit } = story.workspaces;
 const planId = "01aaae34-28c2-7ac0-b404-000000000001";
@@ -75,6 +75,12 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	const student = !instanceAdmin && !teacher;
 	const ownPlan = teacher ? { ...plan, inAudience: false, youAreContact: true } : plan;
 	return [
+		http.get("*/api/workspaces/providers", () =>
+			HttpResponse.json({
+				creationPolicy: "ADMIN_ONLY",
+				available: [],
+			} satisfies WorkspaceProviders),
+		),
 		http.get("*/api/user/personal-goal", () =>
 			HttpResponse.json({
 				revision: student ? 1 : 0,
