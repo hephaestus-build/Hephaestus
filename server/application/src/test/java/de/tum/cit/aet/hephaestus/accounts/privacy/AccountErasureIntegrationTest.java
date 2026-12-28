@@ -99,6 +99,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -2911,10 +2912,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                           || jsonb_build_object('review_id', ?::text, 'state', 'TRIED', 'job_id', NULL, 'detail', NULL))).*
                     FROM review_item m WHERE m.review_id = ?
                     """, trial.toString(), source)).isPositive();
-        assertThat(jdbc.update("""
-            INSERT INTO review_person(workspace_id,review_id,account_id,role)
-            SELECT workspace_id,id,?,'AUTHOR' FROM review WHERE id=?
-            """, targetAccount.getId(), trial)).isOne();
+        ReviewPeopleFixtures.author(jdbc, trial, Objects.requireNonNull(targetAccount.getId()));
         correction(
                 Objects.requireNonNull(jdbc.queryForObject("""
                         SELECT v.id FROM practice_version v WHERE v.workspace_id = ? AND NOT EXISTS (

@@ -287,12 +287,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .param("item", work.getId())
                 .param("version", result.getItemVersion())
                 .update();
-        jdbc.sql(
-                        "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (:ws,:review,:reader,'AUTHOR') ON CONFLICT DO NOTHING")
-                .param("ws", ws)
-                .param("review", result.getReviewId())
-                .param("reader", reader)
-                .update();
+        data.freeze(ws, result.getReviewId(), reader, AboutRole.AUTHOR);
         expectNoAttempt();
     }
 

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
@@ -803,10 +804,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     private void aboutTheDeveloper(FeedbackProducer producer) {
         jdbc.update("UPDATE review_item SET state='JUDGED' WHERE review_id=?", reviewId);
-        jdbc.update(
-                "INSERT INTO review_person(workspace_id,review_id,account_id,role) SELECT workspace_id,id,?,'AUTHOR' FROM review WHERE id=? ON CONFLICT DO NOTHING",
-                developerId,
-                reviewId);
+        ReviewPeopleFixtures.author(jdbc, reviewId, developerId);
         pin(reviewId, producer);
     }
 

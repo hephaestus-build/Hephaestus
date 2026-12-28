@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
@@ -526,11 +527,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 workspace.getId(),
                 row.item(),
                 workspace.getId());
-        jdbc.update(
-                "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (?,?,?,'AUTHOR') ON CONFLICT DO NOTHING",
-                workspace.getId(),
-                trial,
-                accountId);
+        ReviewPeopleFixtures.author(jdbc, trial, accountId);
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE workspace_id = ? AND id = ?",
                 JSON.writeValueAsString(TrialReport.empty().with(finding)),

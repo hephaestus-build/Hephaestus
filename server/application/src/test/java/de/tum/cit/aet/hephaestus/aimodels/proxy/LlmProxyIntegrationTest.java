@@ -97,6 +97,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
@@ -2639,10 +2640,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User member = persistUser("reviewed-" + UUID.randomUUID());
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         long person = accountId(member);
-        jdbc.update(
-                "INSERT INTO review_person(workspace_id,review_id,account_id,role) SELECT workspace_id,id,?,'AUTHOR' FROM review WHERE id=? ON CONFLICT DO NOTHING",
-                person,
-                job.getReviewId());
+        ReviewPeopleFixtures.author(jdbc, job.getReviewId(), person);
         return person;
     }
 

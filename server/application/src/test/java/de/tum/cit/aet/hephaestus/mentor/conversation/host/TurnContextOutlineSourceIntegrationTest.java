@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
@@ -392,10 +393,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         var work = reviews.work(workspace, "on-document", "docs.document", document.getId());
         reviews.result(work, conversation.getAccountId(), "The guide names each step.");
         // The review names whose work it read, so the attempts list it for this person.
-        jdbc.update(
-                "INSERT INTO review_person(workspace_id,review_id,account_id,role) SELECT workspace_id,id,?,'AUTHOR' FROM review WHERE id=? ON CONFLICT DO NOTHING",
-                conversation.getAccountId(),
-                work.review().getId());
+        ReviewPeopleFixtures.author(jdbc, work.review().getId(), conversation.getAccountId());
     }
 
     private Conversation colleagueConversation() {

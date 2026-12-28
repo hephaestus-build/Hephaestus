@@ -907,12 +907,6 @@ public class ReviewIntegrationData {
     }
 
     public void freeze(long workspaceId, UUID reviewId, long person, AboutRole role) {
-        jdbc.sql(
-                        "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (:ws,:review,:account,:role) ON CONFLICT DO NOTHING")
-                .param("ws", workspaceId)
-                .param("review", reviewId)
-                .param("account", person)
-                .param("role", role.name())
-                .update();
+        ReviewPeopleFixtures.name(jdbcTemplate, reviewId, person, role);
     }
 }

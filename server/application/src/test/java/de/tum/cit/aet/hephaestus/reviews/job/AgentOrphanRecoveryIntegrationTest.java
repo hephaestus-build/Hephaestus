@@ -95,6 +95,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -939,11 +940,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void freezeAuthor(ReviewJob job, long account) {
-        jdbc.update(
-                "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(?,?,?,'AUTHOR') ON CONFLICT DO NOTHING",
-                job.getWorkspaceId(),
-                job.getReviewId(),
-                account);
+        ReviewPeopleFixtures.author(jdbc, job.getReviewId(), account);
     }
 
     private long member() {

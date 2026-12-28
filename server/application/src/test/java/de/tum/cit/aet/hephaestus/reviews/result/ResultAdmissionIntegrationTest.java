@@ -305,6 +305,26 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     OwnerScope owners;
 
     @Test
+    void shouldRefuseThePeopleOfAReviewFromATransactionWithoutAnOwner() {
+        long ws = scenario.workspace().getId();
+        var review = admissions
+                .pending(scenario, Instant.now(), scenarioAccountId)
+                .review()
+                .getId();
+        long person = data.member(ws).getId();
+
+        assertThatThrownBy(() -> jdbc.sql("""
+                INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(:ws,:review,:person,'AUTHOR')
+                """)
+                        .param("ws", ws)
+                        .param("review", review)
+                        .param("person", person)
+                        .update())
+                .rootCause()
+                .hasMessageContaining("row-level security");
+    }
+
+    @Test
     void shouldExportOnlyOnePersonsResultsAndEraseTheirSharedJournalAndCopyWithoutDeletingOtherAuthors() {
         long ws = scenario.workspace().getId();
         long bob = data.member(ws).getId();

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -260,10 +261,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/result-parent.sql"))
                 .execute(Objects.requireNonNull(jdbc.getDataSource()));
-        jdbc.update("""
-            INSERT INTO review_person(workspace_id,review_id,account_id,role)
-            VALUES(978001,'00000000-0000-0000-0000-000000978011',978003,'AUTHOR')
-            """);
+        ReviewPeopleFixtures.author(jdbc, UUID.fromString("00000000-0000-0000-0000-000000978011"), 978003);
         var workspace = workspaces.findById(978001L).orElseThrow();
         var slug = "method-" + UUID.randomUUID();
         var connection = connections.saveAndFlush(LlmCatalogTestFixtures.connection(slug));

@@ -49,7 +49,9 @@ class ReviewPeopleMigrationTest {
             INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,run_id,lease_epoch,model_kind,
                 call_state,occurred_at,started_at)
             VALUES('00000000-0000-0000-0000-000000978033',978001,'REVIEW','REVIEW_JOB',
-                '00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978031',1,'CHAT','OPEN',now(),now());
+                '00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978031',1,'CHAT','OPEN',now(),now()),
+                ('00000000-0000-0000-0000-000000978034',978001,'REVIEW','REVIEW_JOB',
+                '00000000-0000-0000-0000-000000978032',NULL,0,'CHAT','OPEN',now(),now());
             """);
         PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 4));
         assertThat(PracticeMigrationFixture.column(database, """
@@ -58,6 +60,10 @@ class ReviewPeopleMigrationTest {
             WHERE r.workspace_id=978001
             """))
                 .containsExactly("ENDED|CANCELLED|SETTLED|UNPRICED|1");
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT call_state FROM llm_usage_event WHERE workspace_id=978001"))
+                .as("the open calls of the last run and of an earlier one")
+                .containsExactly("SETTLED", "SETTLED");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT m.state || '|' || m.reason || '|' || p.status || '|' || p.reason
             FROM review_item m JOIN review_practice p USING(workspace_id,review_id,practice_id)
