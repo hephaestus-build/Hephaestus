@@ -51,18 +51,6 @@ export function workspaceAdminEntries({
 					tab: "Problems",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/problems", params }),
 				},
-				{
-					id: "review-settings",
-					tab: "Settings",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
-					keywords: [
-						"review settings",
-						"scope",
-						"automatic reviews",
-						"feedback mode",
-						"pause feedback",
-					],
-				},
 			],
 		},
 		{
@@ -84,30 +72,6 @@ export function workspaceAdminEntries({
 			],
 		},
 		{
-			id: "integrations",
-			link: integrations,
-			pages: [
-				{
-					id: "integrations",
-					link: integrations,
-					keywords: ["connections", "GitHub", "GitLab", "Slack", "Outline"],
-				},
-			],
-		},
-		{
-			id: "workspace-ai-models",
-			link: models,
-			pages: [
-				{ id: "workspace-ai-models", tab: "Models", link: models, keywords: ["provider"] },
-				{
-					id: "workspace-ai-usage",
-					tab: "Usage and budget",
-					link: linkOptions({ to: "/w/$workspaceSlug/models/usage", params }),
-					keywords: ["AI usage", "cost"],
-				},
-			],
-		},
-		{
 			id: "workspace-settings",
 			link: settings,
 			pages: [
@@ -121,6 +85,45 @@ export function workspaceAdminEntries({
 					id: "member-onboarding",
 					link: linkOptions({ to: "/w/$workspaceSlug/settings", params, hash: "first-visit" }),
 					keywords: ["first visit"],
+				},
+				{
+					id: "review-settings",
+					tab: "Reviews and feedback",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
+					keywords: [
+						"review settings",
+						"scope",
+						"automatic reviews",
+						"feedback mode",
+						"pause feedback",
+						"past work",
+					],
+				},
+				{
+					id: "integrations",
+					tab: "Integrations",
+					link: integrations,
+					keywords: [
+						"integrations",
+						"connections",
+						"GitHub",
+						"GitLab",
+						"Slack",
+						"Outline",
+						"FigJam",
+					],
+				},
+				{
+					id: "workspace-ai-models",
+					tab: "AI models",
+					link: models,
+					keywords: ["AI models", "provider"],
+				},
+				{
+					id: "workspace-ai-usage",
+					tab: "Usage and budget",
+					link: linkOptions({ to: "/w/$workspaceSlug/models/usage", params }),
+					keywords: ["AI usage", "cost", "tokens", "resources"],
 				},
 				{
 					id: "workspace-security",

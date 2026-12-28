@@ -145,7 +145,7 @@ function mockModelsRoute(bindings: ModelAssignment[]) {
 async function renderModelsRoute(bindings: ModelAssignment[]) {
 	const assignments = mockModelsRoute(bindings);
 	const queryClient = renderRouteAt("/w/acme/models");
-	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
 	await screen.findByRole("button", { name: /Practice reviews/u }, ROUTE_RENDER_WAIT);
 	return { assignments, queryClient };
 }

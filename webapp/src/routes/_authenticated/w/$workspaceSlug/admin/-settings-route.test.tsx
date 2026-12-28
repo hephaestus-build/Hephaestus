@@ -105,6 +105,25 @@ function recordShowAgain() {
 	return shown;
 }
 
+it("keeps all seven workspace settings together and marks General as current", async () => {
+	renderSettingsRoute(true);
+	const tabs = within(
+		await screen.findByRole("navigation", { name: "Workspace settings" }, ROUTE_RENDER_WAIT),
+	);
+	expect(
+		tabs.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
+	).toStrictEqual([
+		["General", "/w/acme/settings"],
+		["Reviews and feedback", "/w/acme/admin/practices/review"],
+		["Integrations", "/w/acme/integrations"],
+		["AI models", "/w/acme/models"],
+		["Usage and budget", "/w/acme/models/usage"],
+		["Security", "/w/acme/settings/security"],
+		["Audit log", "/w/acme/settings/audit"],
+	]);
+	expect(tabs.getByRole("link", { current: "page" }).textContent).toBe("General");
+});
+
 it("saves the displayed workspace name at the same address", async () => {
 	let submitted: unknown;
 	server.use(
@@ -151,7 +170,7 @@ describe("a suspended workspace", () => {
 		expect(router.state.location.pathname).toBe("/w/acme/settings");
 		screen.getByRole("button", { name: "Delete workspace" });
 		// Every other tab of Settings would lead back here.
-		expect(screen.queryByRole("navigation", { name: "Settings" })).toBeNull();
+		expect(screen.queryByRole("navigation", { name: "Workspace settings" })).toBeNull();
 		expect(screen.queryByRole("heading", { name: "Suspend workspace" })).toBeNull();
 	});
 

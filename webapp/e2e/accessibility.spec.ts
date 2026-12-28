@@ -445,20 +445,20 @@ base.describe("keyboard", () => {
 
 		await page
 			.getByRole("navigation", { name: "Primary" })
-			.getByRole("link", { name: "AI models" })
+			.getByRole("link", { name: "Settings", exact: true })
 			.click();
-		await expect(announcer).toHaveText("AI models · Admin · Hephaestus");
+		await expect(announcer).toHaveText("Settings · Admin · Hephaestus");
 
 		await page
-			.getByRole("navigation", { name: "AI models" })
+			.getByRole("navigation", { name: "Workspace settings" })
 			.getByRole("link", { name: "Usage and budget" })
 			.click();
-		await expect(announcer).toHaveText("AI models: Usage and budget · Admin · Hephaestus");
+		await expect(announcer).toHaveText("Settings: Usage and budget · Admin · Hephaestus");
 
 		// A change of search is the same page, so there is nothing new to say.
 		await page.getByRole("link", { name: "Previous month" }).click();
 		await expect(page).toHaveURL(/month=/u);
-		await expect(announcer).toHaveText("AI models: Usage and budget · Admin · Hephaestus");
+		await expect(announcer).toHaveText("Settings: Usage and budget · Admin · Hephaestus");
 	});
 });
 

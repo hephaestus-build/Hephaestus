@@ -58,7 +58,10 @@ const shots: Shot[] = [
 		name: "overview",
 		route: `/w/${WORKSPACE}/admin/integrations`,
 		role: "ADMIN",
-		ready: (page) => page.getByRole("heading", { name: "Integrations" }),
+		ready: (page) =>
+			page
+				.getByRole("navigation", { name: "Workspace settings" })
+				.getByRole("link", { name: "Integrations" }),
 	},
 	{
 		page: "practices",

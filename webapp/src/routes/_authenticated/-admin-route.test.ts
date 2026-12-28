@@ -123,7 +123,7 @@ async function titleOf(url: string, ...handlers: HttpHandler[]) {
 describe("admin tab titles", () => {
 	it.each([
 		["/admin/usage", "AI models: Usage and budget · Instance administration · Hephaestus"],
-		["/w/hephaestus/models/usage", "AI models: Usage and budget · Admin · Hephaestus"],
+		["/w/hephaestus/models/usage", "Settings: Usage and budget · Admin · Hephaestus"],
 	])("distinguishes %s in the tab title", async (url, title) => {
 		await expect(titleOf(url)).resolves.toBe(title);
 	});

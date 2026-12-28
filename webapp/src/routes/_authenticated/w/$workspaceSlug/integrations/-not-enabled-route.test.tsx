@@ -71,7 +71,7 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 testReadRetry({
 	path: OVERVIEW_PAGE,
 	endpoint: "*/workspaces/:workspaceSlug/connections/catalog",
-	heading: "Integrations",
+	heading: "Workspace settings",
 	loaded: { role: "heading", name: "Outline" },
 	refusalTitle: "You do not have access to the integration catalog",
 	prepare: () => {

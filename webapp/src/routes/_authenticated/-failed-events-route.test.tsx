@@ -296,7 +296,7 @@ describe("integrations overview", () => {
 		cleanup();
 		served.pages = { first: { content: [] } };
 		renderRouteAt(OVERVIEW_PAGE);
-		await screen.findByRole("heading", { name: "Integrations" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(served.reads).toHaveLength(2));
 		// A late warning has this long to appear.
 		await expect(screen.findByRole("link", { name: "Review failed events" })).rejects.toThrow(
@@ -358,7 +358,7 @@ describe("integrations overview", () => {
 
 		await user.click(screen.getByRole("button", { name: "Back" }));
 
-		await screen.findByRole("heading", { name: "Integrations" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
 			expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull(),
 		);

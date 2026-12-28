@@ -122,7 +122,6 @@ describe("practice review routes", () => {
 		["All reviews", REVIEWS],
 		["Results", `${REVIEWS}/results`],
 		["Problems", `${REVIEWS}/problems`],
-		["Settings", "/w/acme/admin/practices/review"],
 		// A level is opened over the tab the reader is on, and never moves them off it.
 		["Results", `${REVIEWS}/results?detail=feedback:${FEEDBACK}`],
 	])("marks only %s as current on %s", async (expectedCurrent, url) => {

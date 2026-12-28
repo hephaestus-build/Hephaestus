@@ -257,7 +257,7 @@ describe("review route", () => {
 		);
 		await router.load();
 		expect(router.state.location.pathname).toBe("/w/tutors/admin/practices/review");
-		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("link", { name: /: back to instance workspaces$/u }, ROUTE_RENDER_WAIT);
 		screen.getByText("Tutors administration");
 		expect(screen.queryByRole("link", { name: "Hephaestus" })).toBeNull();
@@ -302,7 +302,7 @@ describe("review route", () => {
 
 		renderRouteAt("/w/acme/admin/practices/review");
 
-		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
 
 		screen.getByText("2 practices: 1 set to off and 1 set to automatic. 1 practice set by hand.");

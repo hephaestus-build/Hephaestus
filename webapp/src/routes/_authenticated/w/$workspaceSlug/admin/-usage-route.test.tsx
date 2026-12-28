@@ -55,7 +55,7 @@ function mockUsageRoute() {
 async function renderUsageRoute() {
 	mockUsageRoute();
 	renderRouteAt("/w/acme/models/usage");
-	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
 	return screen.findByRole("button", { name: "Change provider cap" }, ROUTE_RENDER_WAIT);
 }
 

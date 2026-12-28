@@ -79,7 +79,6 @@ export const Default = meta.story({
 			"All reviews",
 			"Results",
 			"Problems",
-			"Settings",
 		]);
 		await expect(sections.getByRole("link", { name: "All reviews" })).toHaveAttribute(
 			"href",
@@ -221,7 +220,7 @@ export const CurrentSection = meta.story({
 		);
 		// Overview's address is a prefix of every other section's, so it is the one a fuzzy match would
 		// also mark.
-		for (const name of ["Overview", "All reviews", "Results", "Settings"]) {
+		for (const name of ["Overview", "All reviews", "Results"]) {
 			await expect(sections.getByRole("link", { name })).not.toHaveAttribute("aria-current");
 		}
 		await expect(sections.queryByRole("tab")).not.toBeInTheDocument();
@@ -231,7 +230,7 @@ export const CurrentSection = meta.story({
 /**
  * Each list tab carries how many it holds under the shared scope, with thousands separated and
  * figures of one width, so the counts line up as they change. A screen reader hears "All reviews, 1,688".
- * The overview and the settings are not lists and have no count.
+ * The overview has no count.
  */
 export const TabCounts = meta.story({
 	args: {
@@ -246,7 +245,6 @@ export const TabCounts = meta.story({
 			"All reviews 1,688",
 			"Results 13,308",
 			"Problems 4,210",
-			"Settings",
 		]);
 		await expect(sections.getByRole("link", { name: "Results, 13,308" })).toHaveAttribute(
 			"aria-current",

@@ -33,7 +33,7 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/w/acme/admin/practices", "Practices"],
 	["/w/acme/admin/practices/releases", "Practices"],
 	// These lie below Practice setup or differ from each other by one character.
-	["/w/acme/admin/practices/review", "Reviews"],
+	["/w/acme/admin/practices/review", "Settings"],
 	["/w/acme/admin/practices/reviews", "Reviews"],
 	["/w/acme/admin/practices/reviews/overview", "Reviews"],
 	["/w/acme/overview", "Overview"],
@@ -43,13 +43,13 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/w/acme/admin/practices/reviews/feedback", "Mentoring"],
 	["/w/acme/admin/mentoring-plans", "Mentoring"],
 	[`/w/acme/admin/mentoring-plans/${PLAN}`, "Mentoring"],
-	["/w/acme/integrations", "Integrations"],
-	["/w/acme/integrations/github", "Integrations"],
-	["/w/acme/integrations/failed-events", "Integrations"],
-	["/w/acme/models", "AI models"],
-	["/w/acme/models/usage", "AI models"],
+	["/w/acme/integrations", "Settings"],
+	["/w/acme/integrations/github", "Settings"],
+	["/w/acme/integrations/failed-events", "Settings"],
+	["/w/acme/models", "Settings"],
+	["/w/acme/models/usage", "Settings"],
 	["/w/acme/settings", "Settings"],
-	["/w/acme/settings", "Settings"],
+	["/w/acme/settings/security", "Settings"],
 	["/w/acme/settings/audit", "Settings"],
 ];
 

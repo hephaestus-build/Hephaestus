@@ -24,7 +24,7 @@ const mockWorkspace = {
 type Scope = StoryContext["canvas"];
 
 const MEMBER_ENTRIES = ["Ask Hephaestus", "Work", "Practices", "People"];
-const ADMIN_ENTRIES = ["Overview", "Reviews", "Mentoring", "Integrations", "AI models", "Settings"];
+const ADMIN_ENTRIES = ["Overview", "Reviews", "Mentoring", "Settings"];
 const SERVER_ENTRIES = [
 	"Overview",
 	"Workspaces",
@@ -158,7 +158,7 @@ export const WorkspaceAdminOnPhone = meta.story({
 	},
 });
 
-/** An owner has the entries of an admin. Member onboarding is one more tab of Settings. */
+/** An owner has the entries of an admin. First visit is part of General. */
 export const WorkspaceOwner = meta.story({
 	args: { isAdmin: true, isOwner: true },
 	play: async ({ canvas }) => {
