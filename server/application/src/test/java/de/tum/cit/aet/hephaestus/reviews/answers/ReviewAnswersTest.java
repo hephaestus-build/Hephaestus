@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.answers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -11,12 +13,14 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.reviews.chat.ChatCitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
 import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.CoverageOmission;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -29,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.submission.adapter.TeamCitationVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
@@ -42,6 +47,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceExtent;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
@@ -49,6 +55,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -320,6 +329,29 @@ class ReviewAnswersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseAConversationQuoteEvenIfItsCitationVerifierIsAbsent() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
+        var assignment = assignment(item, new ItemVersion("thread:1", null), 31L, THREAD);
+        String path = "context/conversation_thread.json";
+        register(THREAD, path, path, """
+                {"messages":[{"accountId":"31","author":"Ada","text":"Which version did you test?"},
+                             {"accountId":"42","author":"Bo","text":"Maybe the latest one."}]}
+                """);
+        var answers = captured(item.kind(), List.of(), false);
+        var result = new Answer.Result(
+                ResultOutcome.MET,
+                "The participant answered.",
+                List.of(new Answer.Evidence(path, 2, "Maybe the latest one.", null)),
+                null,
+                null,
+                null);
+
+        assertThat(answers.assess(files, assignment, ReviewKind.ITEM, result, whole(assignment))
+                        .refused())
+                .contains("person under review first");
+    }
+
+    @Test
     void shouldRequireTheExactOccurrenceOfWordsTwoParticipantsWrote() throws IOException {
         var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
         var assignment = assignment(item, new ItemVersion("thread:1", null), 31L, THREAD);
@@ -329,6 +361,14 @@ class ReviewAnswersTest extends BaseUnitTest {
                              {"accountId":"42","author":"Bo","text":"Maybe the latest one."}]}
                 """);
         var answers = captured(item.kind(), List.of());
+
+        var unspecified = answers.assess(
+                files,
+                assignment,
+                ReviewKind.ITEM,
+                finding(path, null, "Maybe the latest one.", null, null),
+                whole(assignment));
+        assertThat(unspecified.refused()).contains("1 (Ada)", "2 (Bo)");
 
         var own = answers.assess(
                 files,
@@ -648,6 +688,82 @@ class ReviewAnswersTest extends BaseUnitTest {
                 .contains("file list only for the change");
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = SourceExtent.class,
+            names = {"PART_OF_PAGE", "WHOLE_PAGE"})
+    void shouldOnlyAdmitAnExplicitAbsenceOnTheWholePage(SourceExtent extent) throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("design.board"), 9L, null, null);
+        var assignment = assignment(item, new ItemVersion("board:1", null), null, BOARD, ReadNeed.COMPLETE);
+        register(BOARD, "board.txt", "board.txt", "Which date works?\n");
+        var answers = captured(assignment.item().kind(), List.of(), extent, true);
+
+        var withAbsence = answers.assess(
+                files,
+                assignment,
+                ReviewKind.ITEM,
+                finding("board.txt", 1, "Which date works?", null, "an answer"),
+                whole(assignment));
+        var observation = answers.assess(
+                files,
+                assignment,
+                ReviewKind.ITEM,
+                finding("board.txt", 1, "Which date works?", null, null),
+                whole(assignment));
+
+        assertThat(observation.refused()).isNull();
+        if (extent == SourceExtent.PART_OF_PAGE) {
+            assertThat(withAbsence.refused()).contains("Only a part of this was captured");
+            assertThat(withAbsence.notRead()).isFalse();
+        } else assertThat(withAbsence.refused()).isNull();
+    }
+
+    @Test
+    void shouldRefuseAnAbsenceWhenTheCaptureCutTheListOfChangedFiles() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 9L, null, null);
+        var assignment = assignment(item, ScmVersion.pullRequest(BASE, HEAD, "Update checks", ""), null, DIFF);
+        String diff = """
+                diff --git a/log.txt b/log.txt
+                --- a/log.txt
+                +++ b/log.txt
+                @@ -1 +1 @@
+                -old
+                +new
+                """;
+        var change = json.createObjectNode()
+                .put("base_sha", BASE)
+                .put("head_sha", HEAD)
+                .put("diff", diff);
+        register(DIFF, "context/change.json", "context/change.json", json.writeValueAsString(change));
+        register(DIFF, "log.txt", "context/citable/new/log.txt", "new\n", CitationSide.NEW, HEAD);
+        var answers = captured(item.kind(), List.of("FILES_LIMIT"), new ScmCitationVerifier(json));
+
+        var verdict = answers.assess(
+                files, assignment, ReviewKind.ITEM, finding("log.txt", 1, "new", null, "a test"), whole(assignment));
+
+        assertThat(verdict.refused()).contains("Only a part of this was captured");
+        assertThat(verdict.notRead()).isFalse();
+    }
+
+    @Test
+    void shouldAdmitAnAbsenceInALinkedIssueThatWasCapturedWhole() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 9L, null, null);
+        var linked = LinkedWorkItemContentSource.KIND;
+        var assignment = assignment(item, ScmVersion.pullRequest(BASE, HEAD, "Update checks", ""), null, linked);
+        register(linked, "issue.txt", "issue.txt", "Add a check for failures.\n");
+        var answers = captured(
+                item.kind(), List.of(LinkedWorkItemContentSource.NOT_PROVEN_COMPLETE), new ScmCitationVerifier(json));
+
+        var verdict = answers.assess(
+                files,
+                assignment,
+                ReviewKind.ITEM,
+                finding("issue.txt", 1, "Add a check for failures.", null, "an example"),
+                whole(assignment));
+
+        assertThat(verdict.refused()).isNull();
+    }
+
     @Test
     void shouldRequireAQuoteFromTheFileTheScanReviews() throws IOException {
         var item = new ItemRef(1, 2, new ItemKind("scm.file"), null, 9L, "run.txt");
@@ -748,6 +864,21 @@ class ReviewAnswersTest extends BaseUnitTest {
     }
 
     private ReviewAnswers captured(ItemKind kind, List<String> limitations, CitationVerifier... verifiers) {
+        return captured(kind, limitations, true, verifiers);
+    }
+
+    private ReviewAnswers captured(
+            ItemKind kind, List<String> limitations, boolean installVerifier, CitationVerifier... verifiers) {
+        return captured(kind, limitations, null, installVerifier, verifiers);
+    }
+
+    private ReviewAnswers captured(
+            ItemKind kind,
+            List<String> limitations,
+            @Nullable SourceExtent extent,
+            boolean installVerifier,
+            CitationVerifier... verifiers) {
+
         var catalog = mock(SourceCatalog.class);
         when(catalogs.current()).thenReturn(catalog);
         var sources = paths.stream()
@@ -773,7 +904,8 @@ class ReviewAnswersTest extends BaseUnitTest {
                                     SourceContentState.NON_EMPTY,
                                     limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
                                     new SourceCaptureFacts(Instant.EPOCH, null, null, null),
-                                    limitations),
+                                    limitations,
+                                    extent),
                             EvidenceSnapshotFixtures.citation(source),
                             paths.stream()
                                     .filter(path -> path.kind().equals(source))
@@ -793,13 +925,29 @@ class ReviewAnswersTest extends BaseUnitTest {
         when(files.capture()).thenReturn(json.createObjectNode().set("manifest", json.valueToTree(manifest)));
         lenient().when(files.workspaceId()).thenReturn(1L);
         lenient().when(files.verificationDirectory()).thenReturn(new EvidenceDirectory("inputs/", folder));
+        var installed = new ArrayList<>(List.of(verifiers));
+        if (installVerifier && installed.isEmpty()) {
+            var chat = new ChatCitationVerifier(json);
+            if (chat.kinds().contains(kind)) installed.add(chat);
+            else {
+                var scm = spy(new ScmCitationVerifier(json));
+                if (scm.kinds().contains(kind)) {
+                    lenient()
+                            .doReturn(new CitationVerdict(List.of(), Map.of()))
+                            .when(scm)
+                            .verify(any());
+                    installed.add(scm);
+                }
+            }
+        }
         return new ReviewAnswers(
-                List.of(verifiers),
+                installed,
                 catalogs,
                 json,
                 mock(ResultAdmissionService.class),
                 mock(ReviewJobAssignments.class),
                 mock(EvidenceFileReads.class),
-                mock(Validator.class));
+                mock(Validator.class),
+                new ItemDescriptorRegistry(List.of(new ThreadItemDescriptor(), new PullRequestReviewItemDescriptor())));
     }
 }

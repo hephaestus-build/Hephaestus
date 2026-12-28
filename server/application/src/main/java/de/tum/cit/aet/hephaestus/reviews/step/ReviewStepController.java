@@ -10,13 +10,16 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +61,7 @@ public class ReviewStepController {
 
     private final ReviewSteps steps;
     private final JsonMapper json;
+    private final List<CitationVerifier> citations;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record BegunCall(UUID id, ReviewSteps.@Nullable Answer answer) {}
@@ -251,7 +255,11 @@ public class ReviewStepController {
         for (var entry : value.properties()) {
             var source = entry.getValue();
             String state = required(source, "state");
-            boolean diffListed = state.equals("LISTED") && entry.getKey().equals("scm.pull-request.diff");
+            boolean diffListed = state.equals("LISTED")
+                    && citations.stream()
+                            .flatMap(verifier -> verifier.kinds().stream().map(verifier::changeSource))
+                            .filter(Objects::nonNull)
+                            .anyMatch(change -> entry.getKey().equals(change.value()));
             if (!diffListed && !Set.of("WHOLE", "PART").contains(state))
                 throw refused("Give the read state of each opened source.");
             var one = kept.putObject(ReviewStepContent.masked(entry.getKey())).put("state", state);

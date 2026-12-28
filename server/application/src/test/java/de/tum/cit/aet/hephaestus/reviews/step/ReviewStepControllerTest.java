@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.UUID;
@@ -26,7 +27,8 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewStepControllerTest extends BaseUnitTest {
     private final ReviewSteps steps = mock(ReviewSteps.class);
     private final JsonMapper json = new JsonMapper();
-    private final ReviewStepController routes = new ReviewStepController(steps, json);
+    private final ReviewStepController routes =
+            new ReviewStepController(steps, json, List.of(new ScmCitationVerifier(json)));
     private final AgentRunFence fence = new AgentRunFence(UUID.randomUUID(), 1L, 1);
     private final SandboxRun run = mock(SandboxRun.class);
 

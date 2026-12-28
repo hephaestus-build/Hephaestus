@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.UUID;
@@ -23,11 +24,14 @@ public final class ReviewStepFixtures {
     }
 
     public static ReviewStepController controller(ApplicationContext context) {
-        return new ReviewStepController(context.getBean(ReviewSteps.class), new JsonMapper());
+        var json = new JsonMapper();
+        return new ReviewStepController(
+                context.getBean(ReviewSteps.class), json, List.of(new ScmCitationVerifier(json)));
     }
 
     public static ReviewStepController controller(Object steps) {
-        return new ReviewStepController((ReviewSteps) steps, new JsonMapper());
+        var json = new JsonMapper();
+        return new ReviewStepController((ReviewSteps) steps, json, List.of(new ScmCitationVerifier(json)));
     }
 
     public static void copied(long workspace, UUID job, String identities, String repositories) {
