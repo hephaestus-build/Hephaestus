@@ -556,9 +556,11 @@ base.describe("complete processes, keyboard only", () => {
 			.getByRole("button", { name: /^Account/u })
 			.focus();
 		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Feedback you sent" }).focus();
+		await page.getByRole("menuitem", { name: "Product feedback you sent" }).focus();
 		await page.keyboard.press("Enter");
-		await expect(page.getByRole("heading", { level: 1, name: "Feedback you sent" })).toBeVisible();
+		await expect(
+			page.getByRole("heading", { level: 1, name: "Product feedback you sent" }),
+		).toBeVisible();
 		await expect(page.getByText(message, { exact: true })).toBeVisible();
 	});
 });

@@ -22,7 +22,7 @@ const meta = preview.meta({
 	args: {
 		view: "open",
 		onViewChange: fn(),
-		reportsLink: <a href="/product-feedback">Feedback you sent</a>,
+		reportsLink: <a href="/product-feedback">Product feedback you sent</a>,
 		pagePath: "/w/$workspaceSlug/practices",
 		sharing: { status: "off" },
 		pending: false,
@@ -150,14 +150,16 @@ export const Sending = meta.story({
 export const Error = meta.story({
 	args: {
 		error:
-			"We could not confirm receipt. Your draft is still here. Check “Feedback you sent” before trying again.",
+			"We could not confirm receipt. Your draft is still here. Check “Product feedback you sent” before trying again.",
 		onSubmit: fn(async () => false),
 	},
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		const alert = dialog.getByRole("alert");
-		await expect(alert).toHaveTextContent("Check “Feedback you sent” before trying again.");
-		await expectSettledVisible(within(alert).getByRole("link", { name: "Feedback you sent" }));
+		await expect(alert).toHaveTextContent("Check “Product feedback you sent” before trying again.");
+		await expectSettledVisible(
+			within(alert).getByRole("link", { name: "Product feedback you sent" }),
+		);
 	},
 });
 

@@ -29,7 +29,7 @@ describe("toolChoiceTestState", () => {
 		).toStrictEqual({
 			status: "failed",
 			message:
-				"The installation budget blocked this test. Check AI usage. The previous result is kept.",
+				"The installation budget blocked this test. Check Usage and budget. The previous result is kept.",
 		});
 	});
 

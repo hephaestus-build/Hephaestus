@@ -12,7 +12,7 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof ProductFeed
 	const props = {
 		view: "open" as const,
 		onViewChange: vi.fn(),
-		reportsLink: <a href="/product-feedback">Feedback you sent</a>,
+		reportsLink: <a href="/product-feedback">Product feedback you sent</a>,
 		pagePath,
 		sharing: { status: "off" } as const,
 		pending: false,

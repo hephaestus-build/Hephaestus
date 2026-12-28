@@ -1,0 +1,268 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
+			"growthBytes": 3879,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"growthBytes": 3813,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"growthBytes": 3896,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.index.tsx?tsr-split=component",
+			"growthBytes": 4149,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
+			"growthBytes": 4132,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
+			"growthBytes": 3639,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
+			"growthBytes": 3835,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
+			"growthBytes": 4086,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
+			"growthBytes": 3891,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
+			"growthBytes": 3841,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/verify-passkey.tsx?tsr-split=component",
+			"growthBytes": 3288,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
+			"growthBytes": 2495,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 3459,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"growthBytes": 3484,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"growthBytes": 3465,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId.tsx?tsr-split=component",
+			"growthBytes": 3682,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
+			"growthBytes": 4159,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
+			"growthBytes": 3714,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
+			"growthBytes": 5122,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
+			"growthBytes": 5990,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"growthBytes": 3049,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 3050,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"growthBytes": 3521,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"growthBytes": 2802,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/usage.tsx?tsr-split=component",
+			"growthBytes": 4124,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 3817,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"growthBytes": 3216,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
+			"growthBytes": 3152,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/mentoring-plans.tsx?tsr-split=component",
+			"growthBytes": 3671,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
+			"growthBytes": 3770,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
+			"growthBytes": 15642,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=component",
+			"growthBytes": 245667,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
+			"growthBytes": 3303,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/index.tsx?tsr-split=component",
+			"growthBytes": 3681,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage.tsx?tsr-split=component",
+			"growthBytes": 1352,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
+			"growthBytes": 3666,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId.tsx?tsr-split=component",
+			"growthBytes": 3649,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/work.tsx?tsr-split=component",
+			"growthBytes": 252583,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 3402,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/consent.tsx?tsr-split=component",
+			"growthBytes": 3670,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/example.tsx?tsr-split=component",
+			"growthBytes": 3219,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/index.tsx?tsr-split=component",
+			"growthBytes": 1184,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/usage.tsx?tsr-split=component",
+			"growthBytes": 3663,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"growthBytes": 2117,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Work and Practices each hold two earlier pages as tabs, so one page loads the code of both. The other pages load navigation code that the entry no longer holds: the entry is smaller by the same amount."
+		}
+	]
+}

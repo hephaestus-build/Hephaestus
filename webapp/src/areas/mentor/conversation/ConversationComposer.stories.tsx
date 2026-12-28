@@ -208,9 +208,9 @@ const BUSY = { label: "Stop answer", onStop: fn() };
  * fit on one row, so Stop and Send wrap below the page rather than over its remove control.
  */
 export const PhoneBusyWithPage = meta.story({
-	args: { stop: BUSY, context: pageContext("From Workspace activity") },
+	args: { stop: BUSY, context: pageContext("From Work") },
 	decorators: [PhonePanel],
-	play: keepsControlsApart("From Workspace activity"),
+	play: keepsControlsApart("From Work"),
 });
 
 /** A page name longer than the row shortens, and its remove control stays whole and reachable. */
