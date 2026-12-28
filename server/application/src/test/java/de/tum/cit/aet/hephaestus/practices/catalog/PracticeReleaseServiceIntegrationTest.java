@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionRequiredException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -96,6 +97,39 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     JsonMapper mapper;
+
+    @Test
+    @WithAdminUser
+    void shouldHideAndRefuseResetWhenTheCatalogExcludesAPractice() {
+        var owner = persistUser("admin");
+        var workspace = createWorkspace("release-excluded", "Release", "excluded-org", AccountType.ORG, owner);
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
+        long ws = workspace.getId();
+        installer.install(ws);
+        var source = catalog.effectiveCatalog().installablePractices().getFirst();
+        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var practice = service.getPractice(ctx, source.slug());
+        var target = target(practice);
+        var preview = releases.previewReset(ctx, source.slug());
+        customization.setExcluded(CatalogEntryType.PRACTICE, source.slug(), true, tag(source.etag()));
+        try {
+            var origin = presenter
+                    .present(ws, service.getPractice(ctx, source.slug()))
+                    .catalogOrigin();
+            assertThat(origin.state()).isEqualTo(CatalogEntryState.NO_LONGER_SHIPPED);
+            assertThat(origin.offeredDigest()).isNull();
+            assertThatThrownBy(() -> releases.previewReset(ctx, source.slug()))
+                    .isInstanceOf(EntityNotFoundException.class)
+                    .hasMessage("This practice is no longer offered in the catalog.");
+            assertThatThrownBy(() -> releases.reset(ctx, target, tag(preview.etag()), Channel.WEB))
+                    .isInstanceOf(EntityNotFoundException.class)
+                    .hasMessage("This practice is no longer offered in the catalog.");
+        } finally {
+            var excluded = catalog.practice(source.slug());
+            customization.setExcluded(CatalogEntryType.PRACTICE, source.slug(), false, tag(excluded.etag()));
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})

@@ -113,9 +113,10 @@ class PracticeReleasePlanner {
         CatalogOffer<CatalogPracticeDocument> offer(Practice practice) {
             var slug = practice.getCatalogSlug();
             if (slug == null) throw new EntityNotFoundException("Practice release", practice.getSlug());
-            return catalog.practice(slug)
-                    .filter(CatalogOffer::offered)
-                    .orElseThrow(() -> new EntityNotFoundException("Catalog practice", slug));
+            var offer = catalog.practice(slug).orElseThrow(() -> new EntityNotFoundException("Catalog practice", slug));
+            if (!offer.offered())
+                throw new EntityNotFoundException("This practice is no longer offered in the catalog.");
+            return offer;
         }
 
         @Nullable

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
+import de.tum.cit.aet.hephaestus.practices.catalog.CatalogOffer;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.EffectiveCatalog;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -333,7 +334,10 @@ public class CatalogOriginPresenter {
                                 PracticeDefinitionMerge.value(field, comparableBase),
                                 PracticeDefinitionMerge.value(field, current)))
                 .toList();
-        var offer = Objects.requireNonNull(effectiveCatalog).practice(source).orElse(null);
+        var offer = Objects.requireNonNull(effectiveCatalog)
+                .practice(source)
+                .filter(CatalogOffer::offered)
+                .orElse(null);
         CatalogEntryState state = offer == null
                 ? CatalogEntryState.NO_LONGER_SHIPPED
                 : packages.offered(
