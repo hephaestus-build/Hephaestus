@@ -1,4 +1,4 @@
--- Nothing of the team stays, and everything of the members' boards and of the pull request does.
+-- Team data and earlier boards go. The pull request and issue stay.
 DO $$
 DECLARE
     stored record;
@@ -23,37 +23,37 @@ BEGIN
 
     IF (SELECT array_agg(concat_ws('/', right(id::text, 2), audience, stop_reason, feedback_producer) ORDER BY id)
         FROM review WHERE workspace_id = 979800)
-        IS DISTINCT FROM ARRAY[
-             CASE WHEN EXISTS (SELECT FROM calibration_capture WHERE workspace_id = 979800)
-                 THEN '14/BOARD/EVIDENCE_NOT_READ/MENTOR' ELSE '14/BOARD/BOARD_REVIEWS_OFF/MENTOR' END,
-             '15/BOARD/BOARD_REVIEWS_OFF/MENTOR', '16/PERSONAL/BOARD_REVIEWS_OFF/MENTOR'] THEN
+        IS DISTINCT FROM ARRAY['16/PERSONAL/BOARD_REVIEWS_OFF/MENTOR'] THEN
         RAISE EXCEPTION 'The upgrade did not keep the reviews of the members and only those';
     END IF;
     IF (SELECT array_agg(concat_ws('/', right(id::text, 2), outcome, feedback_producer_reason) ORDER BY id)
         FROM review_job WHERE workspace_id = 979800)
-        IS DISTINCT FROM ARRAY['44/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE', '45/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE',
-                               '46/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE'] THEN
+        IS DISTINCT FROM ARRAY['46/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE'] THEN
         RAISE EXCEPTION 'The upgrade did not keep the jobs of the members, or their codes have the earlier names';
     END IF;
     IF (SELECT array_agg(right(id::text, 2) ORDER BY id) FROM result WHERE workspace_id = 979800)
-        IS DISTINCT FROM ARRAY['34', '35', '36']
-        OR (SELECT count(*) FROM problem WHERE workspace_id = 979800) <> 3
-        OR (SELECT count(*) FROM review_item WHERE workspace_id = 979800) <> 3
-        OR (SELECT count(*) FROM review_practice WHERE workspace_id = 979800) <> 3
+        IS DISTINCT FROM ARRAY['36']
+        OR (SELECT count(*) FROM problem WHERE workspace_id = 979800) <> 1
+        OR (SELECT count(*) FROM review_item WHERE workspace_id = 979800) <> 1
+        OR (SELECT count(*) FROM review_practice WHERE workspace_id = 979800) <> 1
         OR (SELECT array_agg(body) FROM feedback WHERE workspace_id = 979800) IS DISTINCT FROM ARRAY['stays']
         OR EXISTS (SELECT FROM review_feedback WHERE workspace_id = 979800 AND audience <> 'PERSON') THEN
         RAISE EXCEPTION 'The upgrade did not keep the results and the feedback of the members and only those';
     END IF;
     IF (SELECT array_agg(id ORDER BY id) FROM item WHERE workspace_id = 979800)
         IS DISTINCT FROM (CASE WHEN EXISTS (SELECT FROM calibration_capture WHERE workspace_id = 979800)
-            THEN ARRAY[979803, 979804, 979805, 979806, 979807]::bigint[]
-            ELSE ARRAY[979803, 979804, 979805, 979806]::bigint[] END) THEN
-        RAISE EXCEPTION 'The upgrade did not remove the board of the team and only that';
+            THEN ARRAY[979803, 979806, 979807]::bigint[]
+            ELSE ARRAY[979803, 979806]::bigint[] END) THEN
+        RAISE EXCEPTION 'The upgrade did not remove only the team and private boards';
+    END IF;
+    IF EXISTS (SELECT FROM captured_work WHERE workspace_id = 979800 AND kind = 'design.board')
+        OR EXISTS (SELECT FROM captured_version WHERE workspace_id = 979800) THEN
+        RAISE EXCEPTION 'The upgrade kept an earlier board or captured version';
     END IF;
     -- A running server may already have removed the erased copies, so only a copy that kept its words is wrong.
     IF EXISTS (SELECT FROM person_evidence_copy WHERE workspace_id = 979800
-        AND right(id::text, 1) IN ('1', '2', '3') AND (state <> 'ERASED' OR payload ? 'words')) THEN
-        RAISE EXCEPTION 'The upgrade left the evidence of a team review';
+        AND right(id::text, 1) IN ('1', '2', '3', '4', '5') AND (state <> 'ERASED' OR payload ? 'words')) THEN
+        RAISE EXCEPTION 'The upgrade left the evidence of a removed review';
     END IF;
     IF EXISTS (SELECT FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id IN (979801, 979803)
         AND concat_ws('/', p.kind, v.definition #>> '{reads,contract}', v.definition #> '{reads,sources}')
@@ -64,8 +64,8 @@ BEGIN
         RAISE EXCEPTION 'The practice for a pull request got another contract';
     END IF;
     IF (SELECT array_agg(concat_ws('/', id, status, payload IS NULL) ORDER BY id) FROM account_export
-        WHERE account_id IN (979801, 979802)) IS DISTINCT FROM ARRAY['979801/EXPIRED/t', '979802/READY/f'] THEN
-        RAISE EXCEPTION 'The upgrade did not end the data export of the member of the team and only that';
+        WHERE account_id IN (979801, 979802)) IS DISTINCT FROM ARRAY['979801/EXPIRED/t', '979802/EXPIRED/t'] THEN
+        RAISE EXCEPTION 'The upgrade kept a ready export of a removed board';
     END IF;
     IF NOT (SELECT board_reviews_enabled FROM workspace WHERE id = 979800) THEN
         RAISE EXCEPTION 'The workspace lost its choice about boards';

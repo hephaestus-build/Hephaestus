@@ -34,7 +34,7 @@
             <columnExists tableName="person_data_request" columnName="selections_json"/>
             <columnExists tableName="captured_work" columnName="id"/>
         </preConditions>
-        <comment>Delete the team projects for good: members, join links, repository choices, uploaded versions, review setups, the reviews of a team with their results and feedback, and the tables. The work, the reviews and the feedback of a person stay, and so do the teams of GitHub and GitLab. Stopped upgrade only: a previous server still writes these tables.</comment>
+        <comment>Delete the team projects for good: members, join links, repository choices, uploaded versions, review setups, the reviews of a team with their results and feedback, and the tables. Delete previously captured boards with their reviews, results and feedback. Other work, reviews and feedback of a person stay, and so do the teams of GitHub and GitLab. Stopped upgrade only: a previous server still writes these tables.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 
@@ -53,9 +53,10 @@ ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_re
 
 -- Not temporary tables: the role that upgrades a database may have no right to make them.
 CREATE TABLE public.gone_item AS
-    SELECT id FROM public.item WHERE kind LIKE 'team.%';
+    SELECT id FROM public.item WHERE kind LIKE 'team.%' OR kind = 'design.board';
 CREATE TABLE public.gone_review AS
-    SELECT id FROM public.review WHERE audience = 'TEAM' OR item_id IN (SELECT id FROM public.gone_item);
+    SELECT id FROM public.review
+    WHERE audience = 'TEAM' OR item_kind = 'design.board' OR item_id IN (SELECT id FROM public.gone_item);
 CREATE TABLE public.gone_job AS
     SELECT id, run_id, handed_off_run_id FROM public.review_job WHERE review_id IN (SELECT id FROM public.gone_review);
 CREATE TABLE public.gone_run AS
@@ -149,9 +150,11 @@ UPDATE public.person_evidence_copy
 DELETE FROM public.review WHERE id IN (SELECT id FROM public.gone_review);
 DELETE FROM public.agent_run WHERE id IN (SELECT id FROM public.gone_run);
 DELETE FROM public.item_event WHERE item_id IN (SELECT id FROM public.gone_item);
--- A saved case is a copy of the upload. The foreign key deletes its files with it.
+-- A saved case is a copy of the item. The foreign key deletes its files with it.
 DELETE FROM public.calibration_capture c USING public.gone_item i WHERE c.item_id = i.id;
 DELETE FROM public.item WHERE id IN (SELECT id FROM public.gone_item);
+-- The old foreign key deletes the submitted versions and their export trigger expires the copies.
+DELETE FROM public.captured_work WHERE kind = 'design.board';
 DROP TABLE public.gone_item, public.gone_review, public.gone_job, public.gone_run;
 -- The hourly job that ended the uploaded versions is gone, and nothing takes its lock again.
 DELETE FROM public.shedlock WHERE name = 'team-version-expiry-sweep';
@@ -177,8 +180,6 @@ ALTER TABLE public.captured_work DROP COLUMN account_id;
 CREATE POLICY captured_work_owner ON public.captured_work TO hephaestus_app
     USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
     WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
--- Until now only its sender could read a review of a board. A new key, which no board holds, opens none of them to others.
-UPDATE public.captured_work SET source_key = gen_random_uuid();
 ALTER TABLE public.captured_work
     ADD CONSTRAINT uk_captured_work_source UNIQUE (workspace_id, kind, source_key),
     ADD CONSTRAINT uk_captured_work_workspace UNIQUE (id, workspace_id);
@@ -240,7 +241,6 @@ ALTER TABLE public.review
     DROP CONSTRAINT ck_review_audience,
     DROP CONSTRAINT ck_review_stop_reason,
     DROP CONSTRAINT ck_review_feedback_producer;
-UPDATE public.review SET audience = 'BOARD' WHERE version_kind = 'SUBMITTED_VERSION';
 UPDATE public.review SET stop_reason = 'BOARD_REVIEWS_OFF' WHERE stop_reason = 'TEAM_AI_NOT_PERMITTED';
 SET CONSTRAINTS ALL IMMEDIATE;
 -- PostgreSQL drops the indexes and the checks of a column with it.
@@ -294,10 +294,9 @@ ALTER TABLE public.review_job
     DROP CONSTRAINT ck_review_job_outcome;
 UPDATE public.review_job SET cancellation_reason = 'BOARD_REVIEWS_OFF' WHERE cancellation_reason = 'TEAM_AI_NOT_PERMITTED';
 UPDATE public.review_job SET outcome = 'BOARD_REVIEWS_OFF' WHERE outcome = 'TEAM_AI_NOT_PERMITTED';
--- A review that stays was of no team. A member's own board has one of these reasons if its version ended first, and
--- such a board took no feedback.
+-- A review of other work can still have a refusal from the former team rule.
 UPDATE public.review_job SET feedback_producer_reason = 'NO_FEEDBACK_ROUTE' WHERE feedback_producer_reason IN
-    ('TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM', 'TEAM_BOUND');
+    ('TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'TEAM_AI_NOT_PERMITTED');
 UPDATE public.review_job SET capture = replace(capture::text, '"TEAM_AI_NOT_PERMITTED"', '"BOARD_REVIEWS_OFF"')::jsonb
     WHERE capture::text LIKE '%"TEAM\_AI\_NOT\_PERMITTED"%';
 ALTER TABLE public.review_job

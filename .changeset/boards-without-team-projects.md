@@ -10,7 +10,7 @@ Board reviews are off by default. A workspace owner or admin turns them on in **
 
 You cannot use boards in **Test workflow** yet.
 
-**The upgrade deletes all stored data of team projects for good**: the projects, members, join links, placements, submitted versions and files, review setups, and the reviews, observations, feedback and trials of team work. Saved practice cases made from those uploads go too, with their notes, files and comparisons. A saved case is a copy of the deleted upload. Reviews, feedback and conversations of each person stay. A review of a board from before the upgrade was private, so the plugin does not show it to anyone. It stays in the data export of the member who asked, and **Delete what I sent** does not reach its copy, which goes after 90 days.
+**The upgrade deletes all stored data of team projects for good**: the projects, members, join links, placements, submitted versions and files, review setups, and the reviews, observations, feedback and trials of team work. Saved practice cases made from those uploads go too, with their notes, files and comparisons. A saved case is a copy of the deleted upload. The upgrade also deletes boards sent before the upgrade, with their reviews, observations and feedback. Reviews and feedback on other work stay, as do personal conversations and practices. Finished data exports of affected members expire. These members can request a new export.
 
 The account export has the schema version 3.0. It has no `teamMessages`, and `boardReviewObservations` holds your observations from board reviews.
 

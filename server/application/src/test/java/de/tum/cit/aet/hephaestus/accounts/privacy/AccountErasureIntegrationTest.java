@@ -1263,6 +1263,71 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
+    @Test
+    void shouldRedactAnAnswerThatReadAResultThatWasAlreadyDeleted() {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("deleted-result"));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        var reader = accounts.saveAndFlush(new Account("Reader"));
+        long readerId = Objects.requireNonNull(reader.getId());
+        erasedAccount = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Member")).getId());
+        jdbc.update(
+                "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
+                workspaceId,
+                erasedAccount);
+        var conversation = conversations.findOrCreateMain(workspaceId, readerId);
+        var turn = conversationTurns.submit(
+                workspaceId,
+                conversation.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.APP,
+                        "What should I check?",
+                        UUID.randomUUID().toString(),
+                        null,
+                        null));
+        UUID basisId = UUID.randomUUID();
+        UUID missingResult = UUID.randomUUID();
+        String words = "Check the title.";
+        var copied = conversationEntries.append(
+                workspaceId,
+                conversation.getId(),
+                new ConversationEntryDraft(
+                                ConversationEntry.Kind.ANSWER,
+                                ConversationEntry.Surface.APP,
+                                words,
+                                piAnswer(words),
+                                turn.turn().getId(),
+                                null,
+                                null)
+                        .withBasis(basisId));
+        var unrelated = conversationEntries.append(
+                workspaceId,
+                conversation.getId(),
+                entry(ConversationEntry.Kind.ANSWER, "Check the date.", piAnswer("Check the date."))
+                        .withBasis(UUID.randomUUID()));
+        jdbc.update("""
+                INSERT INTO text_source (workspace_id, basis_id, turn_id, source_kind, read_id, via, file)
+                VALUES (?, ?, ?, 'RESULT', ?, 'LOAD', '')
+                """, workspaceId, basisId, turn.turn().getId(), missingResult.toString());
+
+        assertThat(conversationEntryRepository.isShown(workspaceId, copied.getId()))
+                .isTrue();
+        assertThat(conversationEntryRepository.findOwnMessages(readerId)).anySatisfy(message -> {
+            assertThat(message.getId()).isEqualTo(copied.getId());
+            assertThat(message.getText()).isEqualTo(words);
+        });
+
+        eraseAndComplete(previewErasure());
+
+        assertThat(conversationEntryRepository.findById(copied.getId()).orElseThrow())
+                .satisfies(answer -> {
+                    assertThat(answer.isRedacted()).isTrue();
+                    assertThat(answer.getText()).doesNotContain(words);
+                });
+        assertThat(conversationEntryRepository.isShown(workspaceId, unrelated.getId()))
+                .isTrue();
+    }
+
     private Map<String, @Nullable Object> namespace(long connection) {
         return jdbc.queryForMap(
                 "SELECT w.id, w.slug, w.account_login, w.display_name, w.namespace_erased_at IS NOT NULL AS erased,"
