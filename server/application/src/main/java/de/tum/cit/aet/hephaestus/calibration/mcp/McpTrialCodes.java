@@ -166,7 +166,8 @@ final class McpTrialCodes {
      */
     private static Step withholding(String code) {
         return switch (code) {
-            case ReviewWithholdings.ROLE_UNAVAILABLE,
+            case ReviewWithholdings.WORK_NOT_PERMITTED,
+                    ReviewWithholdings.ROLE_UNAVAILABLE,
                     ReviewWithholdings.ROLE_AMBIGUOUS,
                     ReviewWithholdings.BOT_AUTHOR,
                     ReviewWithholdings.BOT_REVIEWER,
@@ -194,8 +195,7 @@ final class McpTrialCodes {
     }
 
     /**
-     * The step of a stored withheld reason, as the trial service gives it to staff. A consent that is not in place
-     * already reads as {@code ROLE_UNAVAILABLE}, and it would get the same step if it did not.
+     * The step of a stored withheld reason, as the trial service gives it to staff.
      */
     static Step step(String withheldReason) {
         var step = STORED_STEPS.get(withheldReason);

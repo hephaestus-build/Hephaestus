@@ -108,7 +108,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	COMPOSER_WITHHELD: "NOT_SHOWN",
 	NOT_SENT_AGAIN: "NOT_SHOWN",
 	NOTHING_NEW: "NOT_SHOWN",
-	REPEATS_DELIVERED_NOTE: "NOT_SHOWN",
+	REPEATS_DELIVERED_NOTE: "HOUSEKEEPING",
 	PUBLIC_HISTORY_CHANGED: "HOUSEKEEPING",
 	PUBLIC_DELIVERY_UNRESOLVED: "HOUSEKEEPING",
 	EMPTY_AFTER_SANITIZE: "HOUSEKEEPING",
@@ -123,7 +123,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 };
 
 /**
- * The server answers staff with `NOT_SENT_AGAIN` for each reason that shares this sentence, because some of them are
+ * The server answers staff with `NOT_SENT_AGAIN` for each reason that shares this sentence. A reason may be
  * private to a person (ADR 0125). The sentence must be true for every one, so it names no cause.
  */
 const REASON_NOT_SHOWN = "Not sent. Hephaestus does not show the reason here.";
@@ -183,7 +183,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	COMPOSER_WITHHELD: REASON_NOT_SHOWN,
 	NOT_SENT_AGAIN: REASON_NOT_SHOWN,
 	NOTHING_NEW: REASON_NOT_SHOWN,
-	REPEATS_DELIVERED_NOTE: REASON_NOT_SHOWN,
+	REPEATS_DELIVERED_NOTE: "This feedback repeats an earlier note.",
 	PUBLIC_HISTORY_CHANGED:
 		"It could not be shown to account for the other feedback on the same work for the same person.",
 	PUBLIC_DELIVERY_UNRESOLVED:

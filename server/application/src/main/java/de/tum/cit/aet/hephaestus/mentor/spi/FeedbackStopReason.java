@@ -120,15 +120,13 @@ public enum FeedbackStopReason {
             DEADLINE_PASSED, NOT_COMPOSED, COMPOSER_WITHHELD, PUBLIC_HISTORY_CHANGED, PUBLIC_DELIVERY_UNRESOLVED));
 
     /**
-     * What a person answered or set for themselves is private (ADR 0125 decision 1). So for every reader but the person,
-     * those reasons read as one with reasons that no person caused. A narrower group would still say that the person
-     * answered or changed a setting.
+     * What a person answered or set for themselves is private (ADR 0125 decision 1). Group these causes without disclosing
+     * the choice. A previous answer can leave nothing new to send. A draft can also omit the same feedback.
      */
     public static final Set<FeedbackStopReason> READ_AS_NOT_SENT_AGAIN = Collections.unmodifiableSet(EnumSet.of(
             REACTED_DISAGREE,
             REACTED_NOT_APPLICABLE,
             NOTHING_NEW,
-            REPEATS_DELIVERED_NOTE,
             COMPOSER_WITHHELD,
             NO_AI,
             DELIVERY_OFF,

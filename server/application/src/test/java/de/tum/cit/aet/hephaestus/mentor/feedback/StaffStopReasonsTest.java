@@ -32,9 +32,9 @@ class StaffStopReasonsTest extends BaseUnitTest {
                         FeedbackStopReason.PERSON_SUPPRESSED,
                         FeedbackStopReason.RECIPIENT_UNAVAILABLE,
                         FeedbackStopReason.CONSENT_WITHHELD,
-                        // No person caused it, so the group says nothing about the person.
                         FeedbackStopReason.COMPOSER_WITHHELD,
-                        FeedbackStopReason.NOTHING_NEW);
+                        FeedbackStopReason.NOTHING_NEW)
+                .doesNotContain(FeedbackStopReason.REPEATS_DELIVERED_NOTE);
     }
 
     /** The reads filter and count in SQL, so the list there must name the same reasons. */

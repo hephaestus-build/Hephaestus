@@ -12,7 +12,7 @@ final class StaffStopReasons {
 
     /** {@link #NOT_SENT_AGAIN} as an SQL list, for the reads that filter and count by the reason that staff read. */
     static final String NOT_SENT_AGAIN_SQL = "'REACTED_DISAGREE','REACTED_NOT_APPLICABLE','NOTHING_NEW',"
-            + "'REPEATS_DELIVERED_NOTE','COMPOSER_WITHHELD','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED',"
+            + "'COMPOSER_WITHHELD','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED',"
             + "'RECIPIENT_UNAVAILABLE','CONSENT_WITHHELD'";
 
     private StaffStopReasons() {}
