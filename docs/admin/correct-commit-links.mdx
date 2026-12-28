@@ -90,15 +90,8 @@ The correction job runs by default.
    Set the column to `old_user_id`.
    Match `id` to `row_id`, and require that the column `IS NOT DISTINCT FROM new_user_id`.
 4. If the update changes no row, the link changed again. Leave it.
-5. For a restored author link, restore the `COMMIT_CREATED` Activity actors of that commit in the same way.
-   Only an earlier release recorded these events, so a newer commit has none.
-   Match the repository and the commit ID, and change only actors that are `IS NOT DISTINCT FROM` the `new_user_id`.
-   Never restore an erased account.
 
 You cannot undo a row with the outcome `erased`. The commit stays without that author or committer.
-
-A committer or contributor change does not change the Activity actor of the commit.
-An Activity correction without a changed commit link has no change record, so you cannot undo it.
 
 To stop the job, set `config.commitIdentityResolutionEnabled: false`, and run `helm upgrade`.
 To resume it, set the value to `true` again.

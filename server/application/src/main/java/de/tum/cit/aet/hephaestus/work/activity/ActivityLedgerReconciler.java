@@ -4,15 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Restores facts still present in provider rows, never inferred lifecycle transitions. */
@@ -27,19 +24,6 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private final WorkspaceActorSelector actors;
     private final IdentityProviderLookup providers;
     private final WorkspaceLocks workspaceLocks;
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int correctCommitActors(long resolutionId) {
-        var admitted = admission.holdActors(repository.findCorrectedCommitAuthors(resolutionId));
-        return repository.correctCommitActors(resolutionId, admitted);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int clearErasedCommitActors(List<Long> commitIds) {
-        return commitIds.isEmpty() ? 0 : repository.clearErasedCommitActors(commitIds);
-    }
 
     @Override
     public int reconcileRepository(long workspaceId, long repositoryId) {
