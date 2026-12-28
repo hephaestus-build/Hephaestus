@@ -1,6 +1,8 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import {
+	callNames,
+	nestedCalls,
 	agentCall,
 	failedCall,
 	reviewCalls,
@@ -16,7 +18,14 @@ const meta = preview.meta({
 	args: { calls: reviewCalls },
 });
 export const Empty = meta.story({ args: { calls: [] } });
-export const Thread = meta.story({ args: { calls: threadCalls } });
+export const Thread = meta.story({
+	args: { calls: threadCalls, names: callNames },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("State the decision, Name the next step · Snow Owl, Blue Bee, Sky Jay"),
+		).toBeVisible();
+	},
+});
 export const Waiting = meta.story({ args: { calls: [{ ...runningCall, startedAt: undefined }] } });
 export const Stopped = meta.story({ args: { calls: [{ ...runningCall, status: "STOPPED" }] } });
 export const SummaryOnly = meta.story({});
@@ -42,5 +51,19 @@ export const TwoHundredCalls = meta.story({
 		await expect(canvas.getByText("Queue")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Show fewer calls" }));
 		await expect(canvas.queryByText("Queue")).toBeNull();
+	},
+});
+
+export const Nested = meta.story({
+	args: {
+		calls: nestedCalls,
+		names: callNames,
+		detail: { selected: agentCall.id, onSelect: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "Inspect" })).toContainElement(
+			canvas.getByRole("list", { name: "Check files" }),
+		);
+		await expect(canvas.getByText("What happens after a timeout?")).toBeVisible();
 	},
 });

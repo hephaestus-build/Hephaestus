@@ -1,12 +1,19 @@
 import { z } from "zod";
+import { REVIEW_CALL_REASONS } from "@/areas/reviews/vocabulary/review-call-defs";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	codeCitationLocator,
 	evidenceSourceDef,
 } from "@/components/practice-vocabulary/evidence-source-defs";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import type { Call, Place } from "./review-call-types";
+import type { Call, Place, CallNames } from "./review-call-types";
+import { personName, practiceName } from "./review-calls";
 
 const placeSchema = z.object({
 	source: z.string(),
@@ -44,36 +51,108 @@ function CallValue({ value }: { value: unknown }) {
 	);
 }
 
-function Answer({ value }: { value: unknown }) {
+const resultSchema = z.object({
+	outcome: z.string(),
+	reason: z.string(),
+	practice: z.string().optional(),
+	person: z.string().nullish(),
+	evidence: z.array(placeSchema).optional(),
+	problems: z
+		.array(
+			z.object({
+				what: z.string(),
+				why: z.string().optional(),
+				missing: z.string().optional(),
+				severity: z.string(),
+				evidence: z.array(placeSchema).optional(),
+			}),
+		)
+		.optional(),
+});
+interface AnswerProps {
+	value: unknown;
+	names?: CallNames;
+}
+
+function Answer({ value, names }: AnswerProps) {
+	const parsed = z
+		.array(resultSchema)
+		.nonempty()
+		.safeParse(Array.isArray(value) ? value : [value]);
+	if (!parsed.success) {
+		const places = [...quotes(value)];
+		if (places.length === 0) {
+			return <CallValue value={value} />;
+		}
+		const text = JSON.stringify(
+			value,
+			(key: string, field: unknown) =>
+				key === "by" && typeof field === "string" ? personName(field, names) : field,
+			2,
+		);
+		return (
+			<>
+				<CallValue value={text} />
+				<Quotes places={places} names={names} />
+			</>
+		);
+	}
 	return (
-		<>
-			<CallValue value={value} />
-			{[...quotes(value)].map(
-				({ path, line, endLine, quote, source, change, by, label }, index) => {
-					const def = evidenceSourceDef(source);
-					const locator =
-						def.locator === "code"
-							? codeCitationLocator({ path, startLine: line, endLine })
-							: (label ?? path);
-					return (
-						<figure className="mt-2 border-l pl-3" key={`${path}:${line}:${index}`}>
-							<figcaption className="text-muted-foreground">
-								{locator}
-								{change && (
-									<> · {{ added: "Added", removed: "Removed", unchanged: "Unchanged" }[change]}</>
-								)}
-								{by !== undefined && <> · Written by {by}</>}
-							</figcaption>
-							<blockquote className="whitespace-pre-wrap">{quote}</blockquote>
-						</figure>
-					);
-				},
-			)}
-		</>
+		<div className="space-y-3">
+			{parsed.data.map(({ outcome, reason, practice, person, evidence, problems }, index) => (
+				<div key={`${outcome}:${index}`} className="space-y-2">
+					<div className="flex flex-wrap items-center gap-2">
+						<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
+						{practice !== undefined && <span>{practiceName(practice, names)}</span>}
+						{person != null && <span>{personName(person, names)}</span>}
+					</div>
+					<p>{reason}</p>
+					<Quotes places={evidence} names={names} />
+					{problems?.map(({ what, why, missing, severity, evidence: proof }, position) => (
+						<div key={`${what}:${position}`}>
+							<StatusBadge def={definitionFor(SEVERITY_DEFS, severity)} /> {what}
+							{why !== undefined && <p>{why}</p>}
+							{missing !== undefined && <p>{missing}</p>}
+							<Quotes places={proof} names={names} />
+						</div>
+					))}
+				</div>
+			))}
+			<Collapsible>
+				<CollapsibleSummary>Raw JSON</CollapsibleSummary>
+				<CollapsibleContent>
+					<CallValue value={value} />
+				</CollapsibleContent>
+			</Collapsible>
+		</div>
 	);
 }
 
-export function ReviewCallDetail({ call }: { call: Call }) {
+function Quotes({ places, names }: { places?: Place[]; names?: CallNames }) {
+	return places?.map(({ path, line, endLine, quote, source, change, by, label }, index) => {
+		const def = evidenceSourceDef(source);
+		const locator =
+			def.locator === "code"
+				? codeCitationLocator({ path, startLine: line, endLine })
+				: (label ?? path);
+		return (
+			<figure className="mt-2 border-l pl-3" key={`${path}:${line}:${index}`}>
+				<figcaption className="text-muted-foreground">
+					{locator}
+					{change && (
+						<> · {{ added: "Added", removed: "Removed", unchanged: "Unchanged" }[change]}</>
+					)}
+					{by !== undefined && <> · Written by {personName(by, names)}</>}
+				</figcaption>
+				<blockquote className="whitespace-pre-wrap">{quote}</blockquote>
+			</figure>
+		);
+	});
+}
+
+export function ReviewCallDetail({ call, names }: { call: Call; names?: CallNames }) {
+	const failureLabel =
+		call.failure && definitionFor(REVIEW_CALL_REASONS, call.failure.reason, undefined);
 	const { asked, answer, refused, did, log, failure } = call;
 	return (
 		<dl className="min-w-0 space-y-3 border-l pl-4 text-sm wrap-anywhere [&_dt]:font-medium">
@@ -127,8 +206,8 @@ export function ReviewCallDetail({ call }: { call: Call }) {
 				<div>
 					<dt>Workflow</dt>
 					<dd>{asked.workflow}</dd>
-					<dd>{asked.practices.join(", ")}</dd>
-					<dd>{asked.people.join(", ")}</dd>
+					<dd>{asked.practices.map((key) => practiceName(key, names)).join(", ")}</dd>
+					<dd>{asked.people.map((id) => personName(id, names)).join(", ")}</dd>
 					{asked.args !== undefined && (
 						<dd>
 							<CallValue value={asked.args} />
@@ -140,7 +219,7 @@ export function ReviewCallDetail({ call }: { call: Call }) {
 				<div>
 					<dt>Answer</dt>
 					<dd>
-						<Answer value={answer} />
+						<Answer names={names} value={answer} />
 					</dd>
 				</div>
 			)}
@@ -161,7 +240,7 @@ export function ReviewCallDetail({ call }: { call: Call }) {
 					{refused.map(({ at, answer: attempt, reason }, index) => (
 						<dd key={`${at}:${index}`}>
 							<ReviewDayTime at={new Date(at)} /> · {reason}
-							<Answer value={attempt} />
+							<Answer names={names} value={attempt} />
 						</dd>
 					))}
 				</div>
@@ -170,7 +249,8 @@ export function ReviewCallDetail({ call }: { call: Call }) {
 				<div>
 					<dt>Failure</dt>
 					<dd>
-						{failure.reason} · {failure.message}
+						{failureLabel !== undefined && <>{failureLabel} · </>}
+						{failure.message}
 						{failure.at !== undefined && <> · {failure.at}</>}
 					</dd>
 				</div>

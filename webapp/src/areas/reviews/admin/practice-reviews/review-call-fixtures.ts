@@ -20,7 +20,7 @@ export const workflowCall: Call = {
 	status: "SUCCEEDED",
 	asked: {
 		workflow: "Check the change",
-		practices: ["Explain the fix"],
+		practices: ["explain-fix"],
 		people: ["fox-7"],
 		args: { branch: "clock" },
 	},
@@ -101,7 +101,7 @@ export const longCalls: Call[] = [
 ];
 export const threadResults: Result[] = [
 	{
-		practice: "State the decision",
+		practice: "state-decision",
 		person: "owl-2",
 		outcome: "MET",
 		reason: "The message names the decision.",
@@ -122,7 +122,7 @@ export const threadCalls: [Call] = [
 		...workflowCall,
 		asked: {
 			workflow: "Read the thread",
-			practices: ["State the decision", "Name the next step"],
+			practices: ["state-decision", "next-step"],
 			people: ["owl-2", "bee-5", "jay-3"],
 		},
 		facts: {
@@ -132,4 +132,24 @@ export const threadCalls: [Call] = [
 		},
 		answer: threadResults,
 	},
+];
+
+export const callNames = {
+	people: { "fox-7": "Copper Fox", "owl-2": "Snow Owl", "bee-5": "Blue Bee", "jay-3": "Sky Jay" },
+	practices: {
+		"explain-fix": "Explain the fix",
+		"state-decision": "State the decision",
+		"next-step": "Name the next step",
+	},
+};
+export const nestedCalls: Call[] = [
+	workflowCall,
+	{
+		...workflowCall,
+		id: "child",
+		parent: workflowCall.id,
+		phase: "Inspect",
+		label: "Check retry policy",
+	},
+	{ ...agentCall, parent: "child" },
 ];

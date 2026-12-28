@@ -52,3 +52,15 @@ export const REVIEW_CALL_MODEL_LABELS: Record<NonNullable<Call["model"]>, string
 	quick: "Quick",
 	strong: "Strong",
 };
+
+export const REVIEW_CALL_REASONS = {
+	NOT_CAPTURED: "Source not captured",
+	NO_ACCESS: "Access denied",
+	MODEL_FAILED: "Model failed",
+	TIME: "Time limit reached",
+	BUDGET: "Budget reached",
+	LIMIT: "Limit reached",
+	WORKFLOW_FAILED: "Workflow failed",
+	PROVIDER_AWAY: "Model provider unavailable",
+	INTERRUPTED: "Review interrupted",
+};
