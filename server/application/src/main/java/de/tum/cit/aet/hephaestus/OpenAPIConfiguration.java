@@ -418,6 +418,7 @@ public class OpenAPIConfiguration {
                 "versionsEndedNow")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
+        members.put("people", new IntegerSchema().format("int32"));
         members.put("minPeople", new IntegerSchema().format("int32"));
         members.put("keepUntil", new StringSchema().format("date-time"));
         for (String id : List.of("reviewId", "activeReviewId")) {
