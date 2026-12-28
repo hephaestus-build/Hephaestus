@@ -215,6 +215,8 @@ ReviewItemRepository#pendingReuse ALL_ROWS NEVER_SERVED listed reuse reads the r
 ReviewItemRepository#people ALL_ROWS NEVER_SERVED the mentor's authority check reads whose No AI choice stops a call about the review; account ids only
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a BOARD review the reader may not read
 ReviewItemRepository#ownItems CHECKED_IN_JAVA its SQL applies BoardAudience.REVIEW_Q on the review of the member's work before the limit
+ReviewItemRepository#workGroups CHECKED_IN_JAVA its SQL applies BoardAudience.REVIEW_Q before it groups reviews by item or counts attempts
+ReviewItemRepository#reviewSubjects CHECKED_IN_JAVA its SQL applies BoardAudience.REVIEW_Q before it lists reviews for each workspace member
 ReviewItemRepository#practicesNamingPerson CHECKED_IN_JAVA its SQL applies BoardAudience.REVIEW_Q before it lists practice ids to resolve the member's feedback modes
 ReviewItemRepository#practicesNaming CHECKED_IN_JAVA ReviewLiveQueryService.own refuses a review that BoardAudience.shown does not admit before it asks; ids of the reader's own practices
 ReviewItemRepository#practicesReusedInFull ALL_ROWS NEVER_SERVED closure reads which practices of the scan it ends reused every pair, to set their status; ids only

@@ -140,6 +140,7 @@ function member(
 		inReviewScope: true,
 		leftAt,
 		publicActivityAnswered: null,
+		aiChoice: null,
 	};
 }
 

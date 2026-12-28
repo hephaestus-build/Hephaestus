@@ -8,6 +8,7 @@ import { WorkspaceResources, type UsageState } from "./WorkspaceResources";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 
 import type { OutcomeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import {
@@ -97,34 +98,43 @@ export function WorkspaceReviewActivity({
 			{empty ? (
 				<p className="text-sm text-muted-foreground">No activity {rangeDef.during}.</p>
 			) : (
-				<>
-					{overview.status === "error" && (
-						<QueryErrorAlert
-							title="We could not load review activity"
-							error={overview.error}
-							pending={overview.pending}
-							onRetry={overview.onRetry}
-						/>
-					)}
-					<WorkspaceReviewCalendar
-						timeline={timeline}
-						locations={locations}
-						withheldLocations={withheldLocations}
-						provider={provider}
-						stages={feedbackSupported ? ["reviews", "results", "feedback"] : ["reviews", "results"]}
-						activity={activity}
-						previousActivity={compare ? previousActivity : undefined}
-						state={overview}
-						previous={compare ? previous : { status: "none" }}
-						previousName={rangeDef.previous}
-						scope={scope}
-						workspaceSlug={workspaceSlug}
-					/>
+				<div className="grid gap-4">
+					<Card size="sm">
+						<CardHeader>
+							<CardTitle render={<h3>Work and feedback</h3>} />
+						</CardHeader>
+						<CardContent>
+							{overview.status === "error" && (
+								<QueryErrorAlert
+									title="We could not load review activity"
+									error={overview.error}
+									pending={overview.pending}
+									onRetry={overview.onRetry}
+								/>
+							)}
+							<WorkspaceReviewCalendar
+								timeline={timeline}
+								locations={locations}
+								withheldLocations={withheldLocations}
+								provider={provider}
+								stages={
+									feedbackSupported ? ["reviews", "results", "feedback"] : ["reviews", "results"]
+								}
+								activity={activity}
+								previousActivity={compare ? previousActivity : undefined}
+								state={overview}
+								previous={compare ? previous : { status: "none" }}
+								previousName={rangeDef.previous}
+								scope={scope}
+								workspaceSlug={workspaceSlug}
+							/>
 
-					{mentoring.status === "error" && (
-						<QueryErrorAlert title="We could not load run activity" {...mentoring} />
-					)}
-					{mentoring.status === "loading" && <p role="status">Loading run activity…</p>}
+							{mentoring.status === "error" && (
+								<QueryErrorAlert title="We could not load run activity" {...mentoring} />
+							)}
+							{mentoring.status === "loading" && <p role="status">Loading run activity…</p>}
+						</CardContent>
+					</Card>
 					<WorkspaceResources
 						timeline={timeline}
 						timing={timing}
@@ -135,7 +145,7 @@ export function WorkspaceReviewActivity({
 						previousUsage={compare ? previousUsage : undefined}
 						previousName={rangeDef.previous}
 					/>
-				</>
+				</div>
 			)}
 		</Section>
 	);

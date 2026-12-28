@@ -172,7 +172,7 @@ function People() {
 
 function useTeamWork(
 	workspaceSlug: string,
-	search: ReturnType<typeof Route.useSearch>,
+	search: Pick<ReturnType<typeof directorySearch.parse>, "range" | "from" | "to">,
 	teamView: boolean,
 	staff: boolean,
 	standalone: boolean,

@@ -236,13 +236,11 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
             owners.ofWorkspaceJob(result.getWorkspaceId());
             jdbcTemplate.update(
                     """
- INSERT INTO review_occasion(id,event_id,item_id,workspace_id,name,state,reason,occurred_at,decided_at)
- SELECT id,id,?,?,'test','WAITING','MODEL_UNAVAILABLE',?,? FROM (SELECT gen_random_uuid() id FROM generate_series(1,4000)) items
- """,
-                    result.getItemId(),
-                    result.getWorkspaceId(),
-                    Timestamp.from(FROM.minusSeconds(100)),
-                    Timestamp.from(FROM));
+                    INSERT INTO review_occasion(id,event_id,item_id,workspace_id,name,state,reason,occurred_at,decided_at)
+                    SELECT id,id,?,?,'test','WAITING','MODEL_UNAVAILABLE',
+                           CAST(? AS timestamptz)-hours*interval '1 hour',?
+                    FROM (SELECT gen_random_uuid() id,n%8 hours FROM generate_series(1,4000) AS g(n)) items
+                    """, result.getItemId(), result.getWorkspaceId(), Timestamp.from(FROM), Timestamp.from(FROM));
         });
         get("/queue?profile=true")
                 .expectStatus()
@@ -258,8 +256,20 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("BLOCKED")
                 .jsonPath("$.profile.flow.holds[0].amount")
                 .isEqualTo(4000)
-                .jsonPath("$.profile.flow.holds[0].recent")
-                .isEqualTo(4000)
+                .jsonPath("$.profile.flow.holds[0].hourly.length()")
+                .isEqualTo(6)
+                .jsonPath("$.profile.flow.holds[0].hourly[0]")
+                .isEqualTo(500)
+                .jsonPath("$.profile.flow.holds[0].hourly[5]")
+                .isEqualTo(500)
+                .jsonPath("$.profile.flow.pace[5].timeouts")
+                .isEqualTo(0)
+                .jsonPath("$.profile.flow.pace[5].failedTimeouts")
+                .isEqualTo(0)
+                .jsonPath("$.profile.flow.stages[0].amount")
+                .isEqualTo(1)
+                .jsonPath("$.profile.flow.stages[0].aboveUsual")
+                .doesNotExist()
                 .jsonPath("$.profile.flow.pace.length()")
                 .isEqualTo(6)
                 .jsonPath("$.profile.groups[0].state")

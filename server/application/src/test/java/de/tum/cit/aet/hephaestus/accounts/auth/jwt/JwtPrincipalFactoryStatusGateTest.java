@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.jwt;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Objects;
@@ -13,7 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 class JwtPrincipalFactoryStatusGateTest extends BaseUnitTest {
 
-    private final JwtPrincipalFactory factory = new JwtPrincipalFactory(mock(AccountFeatureRepository.class));
+    private final JwtPrincipalFactory factory = new JwtPrincipalFactory();
 
     @Test
     void rejectsSuspendedAccount() {

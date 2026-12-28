@@ -203,3 +203,8 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 - Klasnja et al., [Microrandomized trials](https://doi.org/10.1037/hea0000305). Each decision is randomized for each person, and availability is recorded. This gives decisions 2 and 3, and the delivery decision of ADR 0139.
 - Boruvka et al., [Assessing time-varying causal effect moderation in mobile health](https://doi.org/10.1080/01621459.2017.1305274). The analysis needs the randomization probability of each decision. This gives the probability and draw columns of decision 6.
+
+## Update — 2026-12-28: the journal keeps kinds with replay steps
+
+The current journal has no writer or replay step for `EXPERIMENT_WITHDRAWN` or `EXPERIMENT_KEY_DESTROYED`.
+The schema and the recovery manifest no longer accept these two kinds.

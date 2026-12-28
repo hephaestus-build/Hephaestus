@@ -53,9 +53,7 @@ function decision(item: OpenItem) {
 	}
 	const names = (verdict: "CHANGES_REQUESTED" | "REQUESTED") =>
 		andList.format(
-			item.reviewers
-				.filter(({ state }) => state === verdict)
-				.map(({ user }) => user.name ?? user.login),
+			item.reviewers.filter(({ state }) => state === verdict).map(({ user }) => user.name),
 		);
 	if (
 		item.reviewDecision === "CHANGES_REQUESTED" ||

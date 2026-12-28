@@ -120,7 +120,7 @@ function useReviewedWork(workspaceSlug: string, personId?: string, itemId?: stri
 	});
 	const query = useInfiniteQuery({
 		...options,
-		initialPageParam: {},
+		initialPageParam: { path: { workspaceSlug } },
 		getNextPageParam: (last) => last.nextCursor,
 		refetchInterval: reviewRefetchInterval(
 			(data: InfiniteData<ListReviewedWorkResponse>) =>

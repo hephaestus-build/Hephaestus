@@ -136,7 +136,7 @@ function eventGroups(rows: readonly ActivityWorkEvent[]) {
 		const key = `${day}:${event.person.id}:${event.kind}`;
 		const group = groups.get(key);
 		if (group) {
-			group.count++;
+			group.count += 1;
 			group.last = event.occurredAt;
 		} else {
 			groups.set(key, {

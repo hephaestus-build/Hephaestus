@@ -68,6 +68,7 @@ function member(
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
 		publicActivityAnswered: null,
+		aiChoice: null,
 		...overrides,
 	};
 }

@@ -312,17 +312,17 @@ export function WorkLogRow({
 			</ItemActions>
 		</>
 	);
-	return details != null ? (
+	return details == null ? (
+		<Item render={<li />} variant="row" size="sm" className="items-start">
+			{content}
+		</Item>
+	) : (
 		<Collapsible render={row}>
 			{content}
 			<CollapsibleContent className="relative z-10 grid min-w-0 basis-full gap-3 py-2">
 				{details}
 			</CollapsibleContent>
 		</Collapsible>
-	) : (
-		<Item render={<li />} variant="row" size="sm" className="items-start">
-			{content}
-		</Item>
 	);
 }
 

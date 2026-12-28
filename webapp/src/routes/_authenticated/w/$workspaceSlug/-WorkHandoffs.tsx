@@ -41,7 +41,7 @@ function ReadWorkEvents({
 	const options = getActivityWorkEventsInfiniteOptions(request);
 	const query = useInfiniteQuery({
 		...options,
-		initialPageParam: {},
+		initialPageParam: { path: request.path },
 		getNextPageParam: (last) => last.nextCursor,
 	});
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);

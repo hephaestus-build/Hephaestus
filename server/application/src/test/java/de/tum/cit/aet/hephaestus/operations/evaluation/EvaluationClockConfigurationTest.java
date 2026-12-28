@@ -67,7 +67,6 @@ class EvaluationClockConfigurationTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "hephaestus.workspace.default.token",
                 "hephaestus.integration.slack.signing-secret",
                 "hephaestus.integration.slack.signing-secret-previous"
             })

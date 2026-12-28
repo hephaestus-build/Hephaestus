@@ -310,7 +310,7 @@ function personTools(
 	}
 	const params = { workspaceSlug, personId: person.id };
 	const adminActions =
-		isAdmin && person && person.workKind !== "BOT" ? (
+		isAdmin && person.workKind !== "BOT" ? (
 			<ManageButton
 				render={<Link to="/w/$workspaceSlug/people/$personId/manage" params={params} search />}
 			/>

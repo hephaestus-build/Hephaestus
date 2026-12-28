@@ -386,14 +386,21 @@ export const WorkThisWeek = meta.story({
 						rows: actions
 							.flatMap(({ kind, count }) => Array.from({ length: count }, () => kind))
 							.reverse()
-							.map((kind, index, kinds) => ({
-								id: String(index),
-								kind,
-								person: people[index % people.length],
-								occurredAt: new Date(
-									lastOccurredAt.getTime() - (kinds.length - 1 - index) * 60_000,
-								),
-							})),
+							.flatMap((kind, index, kinds) => {
+								const person = people[index % people.length];
+								return person
+									? [
+											{
+												id: String(index),
+												kind,
+												person,
+												occurredAt: new Date(
+													lastOccurredAt.getTime() - (kinds.length - 1 - index) * 60_000,
+												),
+											},
+										]
+									: [];
+							}),
 						hasMore: false,
 						isLoadingMore: false,
 						onLoadMore: fn(),

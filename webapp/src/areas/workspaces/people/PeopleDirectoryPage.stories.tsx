@@ -32,8 +32,8 @@ const meta = preview.meta({
 								(filters.team === "none"
 									? person.teams.length === 0
 									: person.teams.some((team) => String(team.id) === filters.team))) &&
-							[person.name, person.login].some((text) =>
-								text?.toLowerCase().includes(filters.search.toLowerCase()),
+							[person.name, person.login].some(
+								(text) => text?.toLowerCase().includes(filters.search.toLowerCase()) === true,
 							),
 					)}
 					onShowAll={(showAll) => {

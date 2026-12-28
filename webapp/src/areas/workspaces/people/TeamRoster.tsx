@@ -91,7 +91,7 @@ export function TeamRoster({
 				unavailable:
 					scope.members.length > 0 &&
 					scope.members.every((member) => byMember.get(member.id) == null),
-				partial: scope.members.some((member) => byMember.get(member.id)?.hasMore),
+				partial: scope.members.some((member) => byMember.get(member.id)?.hasMore === true),
 			};
 		});
 	const scaleMax = Math.max(

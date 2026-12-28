@@ -420,7 +420,7 @@ function choiceOf(person: WorkspacePerson): Wire<WorkspaceMembership>["aiChoice"
 		return { choice: "NO_AI", chosenAt: daysAgo(6) };
 	}
 	if (person.id === String(story.people.theo.id)) {
-		return { choice: null, chosenAt: null };
+		return {};
 	}
 	return { choice: "IN_HOUSE_ONLY", chosenAt: daysAgo(7) };
 }

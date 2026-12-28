@@ -5,7 +5,7 @@ import { MemberWork } from "./MemberWork";
 
 const meta = preview.meta({ component: MemberWork });
 export const ChangesRequested = meta.story({
-	args: { work: orbitPeople[0].work },
+	args: { work: orbitPeople[0]?.work },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/requested changes/u)).toBeVisible();
 	},

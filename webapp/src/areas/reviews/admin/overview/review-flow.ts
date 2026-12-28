@@ -1,3 +1,4 @@
+import type { ReviewQueue } from "@/api/types.gen";
 import { durationText } from "@/lib/dates";
 
 export const labels: Record<string, string> = {
@@ -16,4 +17,22 @@ export function stageTime(value: number) {
 		return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 	}
 	return durationText(seconds);
+}
+
+export function longerThanUsual(since: Date, asOf?: Date, high?: number) {
+	return high != null && asOf != null && asOf.getTime() - since.getTime() > high * 1000;
+}
+
+export function oldestWaiting(queue: ReviewQueue) {
+	return queue.head.find(
+		(item) =>
+			item.status === "QUEUED" &&
+			!item.heldForBudget &&
+			item.operation !== "CALIBRATION" &&
+			item.since.getTime() === queue.oldestWaitingSince?.getTime(),
+	);
+}
+
+export function nextReview(queue: ReviewQueue) {
+	return queue.profile?.next.find((item) => item.operation !== "CALIBRATION");
 }

@@ -425,7 +425,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace = workspace("usage-between-reads");
         var review = UUID.randomUUID();
         review(workspace, review);
-        var job = composition(workspace, review);
+        var job = RuntimeJobTestData.composition(jdbc, workspace.getId(), review);
         assertThat(runtime.usage(workspace.getId(), review).attempts())
                 .as("a claim without a call is an attempt that cost nothing")
                 .containsExactly(composed(job, 0, 0, 0, 0));
@@ -441,7 +441,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace = workspace("claim-between-reads");
         var review = UUID.randomUUID();
         review(workspace, review);
-        var job = composition(workspace, review);
+        var job = RuntimeJobTestData.composition(jdbc, workspace.getId(), review);
 
         var usage = usageWhen(workspace, review, () -> {
             // A run takes its next claim only after a requeue.
@@ -473,7 +473,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var other = workspace("claims-other");
         var review = UUID.randomUUID();
         review(other, review);
-        var job = composition(other, review);
+        var job = RuntimeJobTestData.composition(jdbc, other.getId(), review);
 
         assertThat(runtime.usageByReview(workspace.getId(), Set.of(review))).isEmpty();
         assertThat(runtime.usage(other.getId(), review).attempts()).containsExactly(composed(job, 0, 0, 0, 0));
@@ -669,23 +669,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var reader = new TransactionTemplate(transactions);
         reader.setReadOnly(true);
         return Objects.requireNonNull(reader.execute(status -> adapter.usage(workspace.getId(), review)));
-    }
-
-    /** A job whose composition run is at its first claim. */
-    private UUID composition(Workspace workspace, UUID review) {
-        var job = UUID.randomUUID();
-        jdbc.update("""
-                WITH run AS (
-                  INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
-                      leased_until, available_at, created_at, started_at)
-                  VALUES (gen_random_uuid(), ?, 'REVIEW_COMPOSE', 'BATCH', ?, 'LEASED', 0, 1,
-                      now() + interval '10 minutes', now(), now(), now())
-                  RETURNING id)
-                INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, submitted_at, status, started_at, trace_id,
-                    input, config_snapshot)
-                SELECT ?, ?, ?, run.id, 0, now(), 'RUNNING', now(), 'trace', '{}', '{}' FROM run
-                """, workspace.getId(), "review:" + review, job, review, workspace.getId());
-        return job;
     }
 
     private static LlmUsageEvent composerCall(Workspace workspace, UUID review, UUID job, int attempt) {

@@ -91,7 +91,9 @@ export function PeopleDirectoryPage({
 					}
 				/>
 				{person.id === readerId && <span className="ml-2 text-xs text-muted-foreground">You</span>}
-				{person.login && <p className="mt-1 text-xs text-muted-foreground">@{person.login}</p>}
+				{person.login != null && (
+					<p className="mt-1 text-xs text-muted-foreground">@{person.login}</p>
+				)}
 				{person.formerMember && <p className="text-xs text-muted-foreground">Former member</p>}
 			</TableCell>
 			{showTeams && (

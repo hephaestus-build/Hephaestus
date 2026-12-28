@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 
 import {
 	busyReviewQueue,
@@ -26,28 +25,6 @@ beforeAll(
 
 beforeEach(() => {
 	server.use(
-		http.get("*/workspaces/acme/overview/mentoring", () =>
-			HttpResponse.json({
-				asOf: new Date(),
-				turns: 1,
-				knownParticipants: 1,
-
-				testDays: [],
-				days: [],
-				active: [],
-			}),
-		),
-		http.get("*/workspaces/acme/practice-trials/comparisons/active", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/llm/usage", () => HttpResponse.json(usageReport())),
-		http.get("*/workspaces/acme/llm/usage/period", () =>
-			HttpResponse.json({
-				from: new Date(),
-				to: new Date(),
-				partialHistory: false,
-				totals: [],
-				models: [],
-			}),
-		),
 		http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole: "APP_USER" })),
 		http.get("*/workspaces/acme/conversation", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces", () =>
@@ -113,12 +90,12 @@ it("keeps a known connection fault when another read fails", async () => {
 	await screen.findByText("We could not load review activity", undefined, ROUTE_RENDER_WAIT);
 
 	expect(screen.getByRole("heading", { name: "Now" })).not.toBeNull();
-	expect(screen.queryByText("Nothing needs an admin")).toBeNull();
+	expect(screen.queryByText("No admin action needed")).toBeNull();
 	const attention = screen.getByRole("region", { name: "Needs your attention" });
 	await within(attention).findByText(/setup details/u);
 	const attempts = models.mock.calls.length;
 	expect(attempts).toBeGreaterThan(0);
-	await userEvent.click(within(attention).getByRole("button", { name: "Try again" }));
+	await userEvent.click(within(attention).getByRole("button", { name: "Refresh overview" }));
 	await waitFor(() => expect(models.mock.calls.length).toBeGreaterThan(attempts));
 });
 
@@ -140,11 +117,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 		...reviewHandlers(),
 	);
 	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d");
-	const running = await screen.findByRole(
-		"list",
-		{ name: "running operations" },
-		ROUTE_RENDER_WAIT,
-	);
+	const running = await screen.findByRole("list", { name: "Work queue" }, ROUTE_RENDER_WAIT);
 	expect(profile).toBe("true");
 	await userEvent.click(within(running).getByRole("link"));
 	const drawer = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
@@ -240,7 +213,7 @@ it("reads the same period for turns and spend and shows test counts without load
 	expect(turns).toContain(reads.get("usage-false"));
 	expect(turns).toContain(reads.get("usage-true"));
 	expect(reads.get("usage-true")).not.toBe(reads.get("usage-false"));
-	await screen.findByText("0 of 1 tests completed", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Calibration, 0 of 1", undefined, ROUTE_RENDER_WAIT);
 	expect(tests).not.toHaveBeenCalled();
 });
 

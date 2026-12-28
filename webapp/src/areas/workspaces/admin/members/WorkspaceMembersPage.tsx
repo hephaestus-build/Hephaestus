@@ -94,7 +94,7 @@ export function WorkspaceMembersPage({
 }: WorkspaceMembersPageProps) {
 	return (
 		<ManagePage
-			title={personName != null ? `Manage ${personName}` : "Manage people"}
+			title={personName === undefined ? "Manage people" : `Manage ${personName}`}
 			backTo={{
 				name: personName ?? "People",
 				render: backLink ?? <Link to="/w/$workspaceSlug/people" params={{ workspaceSlug }} />,

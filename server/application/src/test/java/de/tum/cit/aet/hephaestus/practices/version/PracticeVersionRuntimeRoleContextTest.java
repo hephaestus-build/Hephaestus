@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
-import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDeletionTags;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -43,7 +42,6 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
             .withBean(WorkspaceReviewDefaultsProvider.class, () -> mock(WorkspaceReviewDefaultsProvider.class))
             .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
             .withBean(PracticeRepository.class, () -> mock(PracticeRepository.class))
-            .withBean(PracticeIdentities.class, () -> new PracticeIdentities(ShippedCatalogFixture.LOADER))
             .withBean(PracticeVersionRepository.class, () -> mock(PracticeVersionRepository.class))
             .withBean(PracticePublications.class, () -> mock(PracticePublications.class))
             .withBean(PracticeVersionStatuses.class, () -> mock(PracticeVersionStatuses.class))

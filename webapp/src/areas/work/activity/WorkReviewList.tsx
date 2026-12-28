@@ -116,7 +116,7 @@ export function WorkReviewList({
 											<MetaRow
 												captions={[
 													item && itemName(item),
-													item?.title && item.container,
+													item?.title == null ? undefined : item.container,
 													<time key="at" dateTime={createdAt.toISOString()}>
 														{formatDateTime(createdAt)}
 													</time>,

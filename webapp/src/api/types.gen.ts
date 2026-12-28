@@ -2753,20 +2753,6 @@ export type FailedEvent = {
 };
 
 /**
- * Feature flags evaluated for the current user
- */
-export type FeatureFlags = {
-	/**
-	 * The browser measures and reports how page visits feel to the reader
-	 */
-	PAGE_EXPERIENCE_METRICS: boolean;
-	/**
-	 * Shows the Browser assistant setting and its page tools
-	 */
-	PAGE_TOOLS: boolean;
-};
-
-/**
  * Who produced a record, as an administrator sees it; absent once the account is erased.
  */
 export type FeedbackAccountRef = {
@@ -6231,15 +6217,7 @@ export type Practice = {
 	feedbackMode: FeedbackModeAssignment;
 	groupSlug: string | null;
 	id: string;
-	/**
-	 * The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them
-	 */
-	identity: PracticeIdentity | null;
 	kind: string;
-	/**
-	 * Whether the identity comes from the catalog, so it means the same in other workspaces
-	 */
-	portable: boolean;
 	position: number;
 	slug: string;
 	/**
@@ -6513,20 +6491,6 @@ export type PracticeGuide = {
 	 * Markdown. Shows a figure with ![description](figures/<name>.svg)
 	 */
 	markdown: string;
-};
-
-/**
- * What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.
- */
-export type PracticeIdentity = {
-	/**
-	 * The comparability class. An edit that changes the judgement starts a new class
-	 */
-	comparabilityClass: string;
-	/**
-	 * The domain-qualified key: <domain>/<key> from the catalog, or local/<workspace>/<practice> for a practice of this workspace
-	 */
-	key: string;
 };
 
 export type PracticeItemTypeOption = {
@@ -8754,15 +8718,17 @@ export type ReviewFlow = {
 	holds: Array<ReviewFlowHold>;
 	pace: Array<ReviewFlowHour>;
 	stages: Array<ReviewFlowStage>;
-	timeouts: number;
 	verdict: ReviewPaceVerdict;
 };
 
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
 export type ReviewFlowHold = {
 	amount: number;
+	hourly: Array<number>;
 	oldest: Date;
 	reason: string;
-	recent: number;
 };
 
 /**
@@ -8771,10 +8737,15 @@ export type ReviewFlowHold = {
 export type ReviewFlowHour = {
 	arrived: number;
 	failed: number;
+	/**
+	 * Failures in this hour caused by a time limit.
+	 */
+	failedTimeouts: number;
 	finished: number;
 	open: number;
 	other: number;
 	start: Date;
+	timeouts: number;
 };
 
 export type ReviewFlowRun = {
@@ -8787,7 +8758,15 @@ export type ReviewFlowRun = {
  * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
  */
 export type ReviewFlowStage = {
+	/**
+	 * Current count above the stage's usual 90th percentile. Absent without a baseline.
+	 */
+	aboveUsual?: number;
 	amount: number;
+	/**
+	 * The longest duration is at least twice the 90th percentile and at least ten minutes above it.
+	 */
+	delayed: boolean;
 	median?: number;
 	name: string;
 	oldest?: Date;
@@ -18385,35 +18364,6 @@ export type DownloadDataExportResponses = {
 
 export type DownloadDataExportResponse =
 	DownloadDataExportResponses[keyof DownloadDataExportResponses];
-
-export type GetUserFeaturesData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/features";
-};
-
-export type GetUserFeaturesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetUserFeaturesError = GetUserFeaturesErrors[keyof GetUserFeaturesErrors];
-
-export type GetUserFeaturesResponses = {
-	/**
-	 * Feature flags evaluated successfully
-	 */
-	200: FeatureFlags;
-};
-
-export type GetUserFeaturesResponse = GetUserFeaturesResponses[keyof GetUserFeaturesResponses];
 
 export type GetHostPairingData = {
 	body?: never;
