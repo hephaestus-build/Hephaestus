@@ -1,0 +1,82 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.feedback.destinations.tsx?tsr-split=component",
+			"growthBytes": 61942,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Moves destination settings and their existing delivery checks to their own page."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.index.tsx?tsr-split=component",
+			"growthBytes": 71747,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Keeps report counts, filters, details, retry and release controls together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.index.tsx?tsr-split=component",
+			"growthBytes": 177248,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Shows the activity comparison, repair links, review queue and review timing to instance admins."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.index.tsx?tsr-split=component",
+			"growthBytes": 120812,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Keeps provider settings, model prices and capability checks on the AI models page."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.usage.tsx?tsr-split=component",
+			"growthBytes": 61410,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Keeps instance limits and the monthly workspace spending comparison on their own page."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.people.index.tsx?tsr-split=component",
+			"growthBytes": 26179,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Moves the existing account search and access controls under People."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.people.requests.tsx?tsr-split=component",
+			"growthBytes": 60969,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Moves data requests, their previews and their confirmation steps under People."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.audit.tsx?tsr-split=component",
+			"growthBytes": 83235,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Keeps sign-in and settings audit filters, details and export under Settings."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.index.tsx?tsr-split=component",
+			"growthBytes": 46042,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Keeps public activity, email, the operator statement and restore controls in General settings."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.sign-in.tsx?tsr-split=component",
+			"growthBytes": 62728,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Keeps sign-in providers and their access checks on their own Settings page."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.workspaces.$workspaceId.tsx?tsr-split=component",
+			"growthBytes": 234666,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Adds a workspace detail with its budget, daily spend, connection state and audit history."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.workspaces.access.tsx?tsr-split=component",
+			"growthBytes": 53790,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Keeps installation decisions, event replay and provider resource cleanup together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.workspaces.index.tsx?tsr-split=component",
+			"growthBytes": 46088,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Shows each workspace’s connection state, last successful sync and shared-model budget."
+		}
+	]
+}
