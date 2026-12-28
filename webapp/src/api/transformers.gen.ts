@@ -19,6 +19,7 @@ import type {
 	AdminGetRestoreBarrierResponse,
 	AdminGetSilentModeResponse,
 	AdminGetWorkspaceDetailsResponse,
+	AdminGetWorkspaceHealthResponse,
 	AdminGetWorkspaceUsageResponse,
 	AdminHoldProviderChangesResponse,
 	AdminListAuthEventsResponse,
@@ -593,6 +594,13 @@ const authActivitySchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const workspaceConnectionFaultSchemaResponseTransformer = (data: any) => {
+	if (data.since) {
+		data.since = new Date(data.since);
+	}
+	return data;
+};
+
 const releaseStartSchemaResponseTransformer = (data: any) => {
 	data.startedAt = new Date(data.startedAt);
 	return data;
@@ -637,6 +645,11 @@ const instanceOverviewSchemaResponseTransformer = (data: any) => {
 	if (data.recentActivity) {
 		data.recentActivity = data.recentActivity.map((item: any) =>
 			authActivitySchemaResponseTransformer(item),
+		);
+	}
+	if (data.refusedConnections) {
+		data.refusedConnections = data.refusedConnections.map((item: any) =>
+			workspaceConnectionFaultSchemaResponseTransformer(item),
 		);
 	}
 	if (data.release) {
@@ -940,7 +953,44 @@ export const adminListWorkspacesResponseTransformer = async (
 	return data;
 };
 
+const adminIntegrationHealthSchemaResponseTransformer = (data: any) => {
+	if (data.refusedSince) {
+		data.refusedSince = new Date(data.refusedSince);
+	}
+	return data;
+};
+
+const workspaceOperationalStatusSchemaResponseTransformer = (data: any) => {
+	data.integrations = data.integrations.map((item: any) =>
+		adminIntegrationHealthSchemaResponseTransformer(item),
+	);
+	if (data.lastSuccessfulSyncAt) {
+		data.lastSuccessfulSyncAt = new Date(data.lastSuccessfulSyncAt);
+	}
+	return data;
+};
+
+const adminWorkspaceHealthSchemaResponseTransformer = (data: any) => {
+	data.workspaces = data.workspaces.map((item: any) =>
+		workspaceOperationalStatusSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const adminGetWorkspaceHealthResponseTransformer = async (
+	data: any,
+): Promise<AdminGetWorkspaceHealthResponse> => {
+	data = adminWorkspaceHealthSchemaResponseTransformer(data);
+	return data;
+};
+
 const adminWorkspaceDetailsSchemaResponseTransformer = (data: any) => {
+	data.integrations = data.integrations.map((item: any) =>
+		adminIntegrationHealthSchemaResponseTransformer(item),
+	);
+	if (data.lastSuccessfulSyncAt) {
+		data.lastSuccessfulSyncAt = new Date(data.lastSuccessfulSyncAt);
+	}
 	data.sharedModels = data.sharedModels.map((item: any) =>
 		sharedAdminModelSchemaResponseTransformer(item),
 	);

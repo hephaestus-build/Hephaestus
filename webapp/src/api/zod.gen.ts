@@ -158,11 +158,6 @@ export const zAdminLlmUsageReportInstallationBudgetChoice = z.enum([
 	"ADMIN",
 ]);
 
-export const zAdminWorkspaceHealth = z.object({
-	refusedWorkspaceIds: z.array(z.int()),
-	unchosenBudgetWorkspaceIds: z.array(z.int()),
-});
-
 export const zAiChoice = z.enum(["NO_AI", "IN_HOUSE_ONLY", "CLOUD"]);
 
 /**
@@ -2353,6 +2348,7 @@ export const zAdminIntegrationHealth = z.object({
 	kind: zIntegrationKind,
 	problems: z.array(zConnectionProblemType),
 	refused: z.boolean(),
+	refusedSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	state: zConnectionState,
 });
 
@@ -7066,25 +7062,6 @@ export const zSharedModelOverview = z.object({
 	refused: z.array(zSharedAdminModel),
 });
 
-export const zInstanceOverview = z.object({
-	activeWorkspaces: z.int().optional(),
-	catalogUpdates: z.int().optional(),
-	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	configuration: z.array(zConfigurationFact).optional(),
-	email: zEmailStatus.optional(),
-	feedbackToCleanUp: z.int().optional(),
-	feedbackToRetry: z.int().optional(),
-	installationsAwaitingApproval: z.int().optional(),
-	membershipsWithheld: z.boolean().optional(),
-	models: zSharedModelOverview.optional(),
-	recentActivity: z.array(zAuthActivity).optional(),
-	refusedWorkspaces: z.int().optional(),
-	release: zReleaseStatus.optional(),
-	visibleMemberships: z.int().optional(),
-	workspaceCount: z.int().optional(),
-	workspacesWithoutBudget: z.int().optional(),
-});
-
 /**
  * Another practice that uses the same workflow package and gets a draft with the changed one
  */
@@ -9616,6 +9593,13 @@ export const zWorkspaceAiOption = z.object({
 	practiceReviewsReady: z.boolean(),
 });
 
+export const zWorkspaceConnectionFault = z.object({
+	kind: zIntegrationKind,
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	workspaceId: z.int(),
+	workspaceName: z.string(),
+});
+
 /**
  * Your AI provider connection (API key redacted)
  */
@@ -9807,6 +9791,18 @@ export const zWorkspaceOnboardingSettings = z.object({
 	revision: z.int(),
 });
 
+export const zWorkspaceOperationalStatus = z.object({
+	integrations: z.array(zAdminIntegrationHealth),
+	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	workspaceId: z.int(),
+});
+
+export const zAdminWorkspaceHealth = z.object({
+	refusedWorkspaceIds: z.array(z.int()),
+	unchosenBudgetWorkspaceIds: z.array(z.int()),
+	workspaces: z.array(zWorkspaceOperationalStatus),
+});
+
 export const zWorkspaceOverview = z.object({
 	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	commentDeliveryFailed: z.boolean().optional(),
@@ -9876,6 +9872,32 @@ export const zWorkInWorkspace = z.object({
 export const zWorkAcrossWorkspaces = z.object({
 	unavailable: z.array(zWorkspaceRef),
 	workspaces: z.array(zWorkInWorkspace),
+});
+
+export const zWorkspaceRepair = z.object({
+	id: z.int(),
+	name: z.string(),
+});
+
+export const zInstanceOverview = z.object({
+	activeWorkspaces: z.int().optional(),
+	catalogUpdates: z.int().optional(),
+	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	configuration: z.array(zConfigurationFact).optional(),
+	email: zEmailStatus.optional(),
+	feedbackToCleanUp: z.int().optional(),
+	feedbackToRetry: z.int().optional(),
+	installationsAwaitingApproval: z.int().optional(),
+	membershipsWithheld: z.boolean().optional(),
+	models: zSharedModelOverview.optional(),
+	ownerlessWorkspaces: z.array(zWorkspaceRepair).optional(),
+	recentActivity: z.array(zAuthActivity).optional(),
+	refusedConnections: z.array(zWorkspaceConnectionFault).optional(),
+	refusedWorkspaces: z.int().optional(),
+	release: zReleaseStatus.optional(),
+	visibleMemberships: z.int().optional(),
+	workspaceCount: z.int().optional(),
+	workspacesWithoutBudget: z.int().optional(),
 });
 
 export const zWorkspaceReviewScope = z.object({
@@ -10004,6 +10026,7 @@ export const zAdminWorkspaceView = z.object({
 
 export const zAdminWorkspaceDetails = z.object({
 	integrations: z.array(zAdminIntegrationHealth),
+	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	month: z.string(),
 	sharedModels: z.array(zSharedAdminModel),
 	usage: zAdminWorkspaceLlmUsage,

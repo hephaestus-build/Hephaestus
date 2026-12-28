@@ -26030,6 +26030,9 @@ components:
             $ref: "#/components/schemas/ConnectionProblemType"
         refused:
           type: boolean
+        refusedSince:
+          type: string
+          format: date-time
         state:
           $ref: "#/components/schemas/ConnectionState"
       required:
@@ -26076,6 +26079,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminIntegrationHealth"
+        lastSuccessfulSyncAt:
+          type: string
+          format: date-time
         month:
           type: string
         sharedModels:
@@ -26105,9 +26111,14 @@ components:
           items:
             type: integer
             format: int64
+        workspaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceOperationalStatus"
       required:
       - refusedWorkspaceIds
       - unchosenBudgetWorkspaceIds
+      - workspaces
     AdminWorkspaceLlmUsage:
       type: object
       description: "One workspace's month of spend, as an instance admin sees it"
@@ -32542,10 +32553,18 @@ components:
           type: boolean
         models:
           $ref: "#/components/schemas/SharedModelOverview"
+        ownerlessWorkspaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceRepair"
         recentActivity:
           type: array
           items:
             $ref: "#/components/schemas/AuthActivity"
+        refusedConnections:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceConnectionFault"
         refusedWorkspaces:
           type: integer
           format: int64
@@ -47594,6 +47613,23 @@ components:
       - conversationReady
       - models
       - practiceReviewsReady
+    WorkspaceConnectionFault:
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/IntegrationKind"
+        since:
+          type: string
+          format: date-time
+        workspaceId:
+          type: integer
+          format: int64
+        workspaceName:
+          type: string
+      required:
+      - kind
+      - workspaceId
+      - workspaceName
     WorkspaceGroupSplit:
       type: object
       description: "One practice group: how the developers with a standing split across\
@@ -48223,6 +48259,22 @@ components:
       - enabled
       - requiredConnectionIds
       - revision
+    WorkspaceOperationalStatus:
+      type: object
+      properties:
+        integrations:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminIntegrationHealth"
+        lastSuccessfulSyncAt:
+          type: string
+          format: date-time
+        workspaceId:
+          type: integer
+          format: int64
+      required:
+      - integrations
+      - workspaceId
     WorkspaceOverview:
       type: object
       properties:
@@ -48353,6 +48405,17 @@ components:
       required:
       - displayName
       - slug
+    WorkspaceRepair:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+      required:
+      - id
+      - name
     WorkspaceReviewScope:
       type: object
       properties:

@@ -699,6 +699,10 @@ export const AdminIntegrationHealthSchema = {
 		refused: {
 			type: "boolean",
 		},
+		refusedSince: {
+			type: "string",
+			format: "date-time",
+		},
 		state: {
 			$ref: "#/components/schemas/ConnectionState",
 		},
@@ -750,6 +754,10 @@ export const AdminWorkspaceDetailsSchema = {
 				$ref: "#/components/schemas/AdminIntegrationHealth",
 			},
 		},
+		lastSuccessfulSyncAt: {
+			type: "string",
+			format: "date-time",
+		},
 		month: {
 			type: "string",
 		},
@@ -786,8 +794,14 @@ export const AdminWorkspaceHealthSchema = {
 				format: "int64",
 			},
 		},
+		workspaces: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceOperationalStatus",
+			},
+		},
 	},
-	required: ["refusedWorkspaceIds", "unchosenBudgetWorkspaceIds"],
+	required: ["refusedWorkspaceIds", "unchosenBudgetWorkspaceIds", "workspaces"],
 } as const;
 
 export const AdminWorkspaceLlmUsageSchema = {
@@ -8379,10 +8393,22 @@ export const InstanceOverviewSchema = {
 		models: {
 			$ref: "#/components/schemas/SharedModelOverview",
 		},
+		ownerlessWorkspaces: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceRepair",
+			},
+		},
 		recentActivity: {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/AuthActivity",
+			},
+		},
+		refusedConnections: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceConnectionFault",
 			},
 		},
 		refusedWorkspaces: {
@@ -26560,6 +26586,27 @@ export const WorkspaceAiOptionSchema = {
 	required: ["choice", "conversationReady", "models", "practiceReviewsReady"],
 } as const;
 
+export const WorkspaceConnectionFaultSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		since: {
+			type: "string",
+			format: "date-time",
+		},
+		workspaceId: {
+			type: "integer",
+			format: "int64",
+		},
+		workspaceName: {
+			type: "string",
+		},
+	},
+	required: ["kind", "workspaceId", "workspaceName"],
+} as const;
+
 export const WorkspaceGroupSplitSchema = {
 	type: "object",
 	description:
@@ -27297,6 +27344,27 @@ export const WorkspaceOnboardingSettingsSchema = {
 	required: ["enabled", "requiredConnectionIds", "revision"],
 } as const;
 
+export const WorkspaceOperationalStatusSchema = {
+	type: "object",
+	properties: {
+		integrations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AdminIntegrationHealth",
+			},
+		},
+		lastSuccessfulSyncAt: {
+			type: "string",
+			format: "date-time",
+		},
+		workspaceId: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["integrations", "workspaceId"],
+} as const;
+
 export const WorkspaceOverviewSchema = {
 	type: "object",
 	properties: {
@@ -27461,6 +27529,20 @@ export const WorkspaceRefSchema = {
 		},
 	},
 	required: ["displayName", "slug"],
+} as const;
+
+export const WorkspaceRepairSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "name"],
 } as const;
 
 export const WorkspaceReviewScopeSchema = {

@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { adminGetWorkspaceHealthResponseTransformer } from "../transformers.gen.js";
 import type {
 	AdminGetWorkspaceHealthData,
 	AdminGetWorkspaceHealthErrors,
@@ -20,6 +21,7 @@ export const adminGetWorkspaceHealth = <ThrowOnError extends boolean = false>(
 		AdminGetWorkspaceHealthErrors,
 		ThrowOnError
 	>({
+		responseTransformer: adminGetWorkspaceHealthResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

@@ -309,7 +309,9 @@ export const serverHealth: AdminWorkspaceHealth = {
 export function workspaceIntegrations(
 	workspaceSlug: string,
 ): AdminWorkspaceDetails["integrations"] {
-	if (workspaceSlug === orbitCourse.slug) return orbitDetails.integrations;
+	if (workspaceSlug === orbitCourse.slug) {
+		return orbitDetails.integrations;
+	}
 	if (workspaceSlug === seminarCourse.slug) {
 		return [{ kind: "OUTLINE", state: "ACTIVE", problems: [], refused: false }];
 	}

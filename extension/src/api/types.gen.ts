@@ -294,6 +294,7 @@ export type AdminIntegrationHealth = {
 	kind: IntegrationKind;
 	problems: Array<ConnectionProblemType>;
 	refused: boolean;
+	refusedSince?: string;
 	state: ConnectionState;
 };
 
@@ -323,6 +324,7 @@ export type AdminLlmUsageReportInstallationBudgetChoice = "NOT_CHOSEN" | "UPGRAD
 
 export type AdminWorkspaceDetails = {
 	integrations: Array<AdminIntegrationHealth>;
+	lastSuccessfulSyncAt?: string;
 	month: string;
 	sharedModels: Array<SharedAdminModel>;
 	usage: AdminWorkspaceLlmUsage;
@@ -332,6 +334,7 @@ export type AdminWorkspaceDetails = {
 export type AdminWorkspaceHealth = {
 	refusedWorkspaceIds: Array<number>;
 	unchosenBudgetWorkspaceIds: Array<number>;
+	workspaces: Array<WorkspaceOperationalStatus>;
 };
 
 /**
@@ -4269,7 +4272,9 @@ export type InstanceOverview = {
 	installationsAwaitingApproval?: number;
 	membershipsWithheld?: boolean;
 	models?: SharedModelOverview;
+	ownerlessWorkspaces?: Array<WorkspaceRepair>;
 	recentActivity?: Array<AuthActivity>;
+	refusedConnections?: Array<WorkspaceConnectionFault>;
 	refusedWorkspaces?: number;
 	release?: ReleaseStatus;
 	visibleMemberships?: number;
@@ -12543,6 +12548,13 @@ export type WorkspaceAiOption = {
 	practiceReviewsReady: boolean;
 };
 
+export type WorkspaceConnectionFault = {
+	kind: IntegrationKind;
+	since?: string;
+	workspaceId: number;
+	workspaceName: string;
+};
+
 /**
  * One practice group: how the developers with a standing split across it, and where the reader is
  */
@@ -13005,6 +13017,12 @@ export type WorkspaceOnboardingSettings = {
 	revision: number;
 };
 
+export type WorkspaceOperationalStatus = {
+	integrations: Array<AdminIntegrationHealth>;
+	lastSuccessfulSyncAt?: string;
+	workspaceId: number;
+};
+
 export type WorkspaceOverview = {
 	checkedAt: string;
 	commentDeliveryFailed?: boolean;
@@ -13088,6 +13106,11 @@ export type WorkspaceRange = {
 export type WorkspaceRef = {
 	displayName: string;
 	slug: string;
+};
+
+export type WorkspaceRepair = {
+	id: number;
+	name: string;
 };
 
 export type WorkspaceReviewScope = {
