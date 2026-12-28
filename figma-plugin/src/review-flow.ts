@@ -210,9 +210,10 @@ function resultLines(
 			{ tag: "h3", text: observation.practiceName },
 			{ tag: "span", kind: "outcome", code: observation.outcome, text: observation.outcomeText },
 		);
-		if (observation.summary !== undefined) {
-			lines.push({ tag: "p", text: observation.summary });
-		}
+		const texts = [observation.summary, observation.notReadText].filter(
+			(text) => text !== undefined,
+		);
+		lines.push(...texts.map((text) => ({ tag: "p" as const, text })));
 		if (observation.citations.length > 0) {
 			lines.push({ tag: "h4", text: "Cited in the work" });
 		}

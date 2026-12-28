@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -32,7 +31,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -52,9 +50,7 @@ public class ReviewOutputService {
     static final Set<CandidateRefusal> CORRECTABLE = Set.of(
             CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
             CandidateRefusal.QUOTE_UNVERIFIED,
-            CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
-            CandidateRefusal.ABSENCE_UNBOUNDED,
-            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
+            CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE);
 
     private final AnswerCheck answers;
     private final ResultStore results;
@@ -66,9 +62,8 @@ public class ReviewOutputService {
             ResultStore results,
             ObjectMapper mapper,
             ClasspathSourceCatalogRegistry catalogs,
-            ReviewAssignmentStore assignmentStore,
-            ItemDescriptorRegistry items) {
-        this.answers = new AnswerCheck(verifier, catalogs, items);
+            ReviewAssignmentStore assignmentStore) {
+        this.answers = new AnswerCheck(verifier, catalogs);
         this.results = results;
         this.mapper = mapper;
         this.assignmentStore = assignmentStore;
@@ -106,7 +101,7 @@ public class ReviewOutputService {
                 case AnswerCheck.Accepted accepted -> admitted.add(result(assignment, accepted.candidate()));
                 case AnswerCheck.Rejected rejected -> {
                     var first = rejected.first();
-                    refusals.add(new WithheldAssignment(assignment, first.reason(), first.message(), rejected.gap()));
+                    refusals.add(new WithheldAssignment(assignment, first.reason(), first.message()));
                 }
             }
         }
@@ -132,11 +127,9 @@ public class ReviewOutputService {
 
     /**
      * The refusals that staging would make of the one submitted result and that one correction can answer
-     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a basis that points past
-     * its citations, an absence that does not name the unread content of its source as its limit, and a Met that claims
-     * more than an incomplete capture shows. It reads as staging reads and writes nothing. A refusal that no correction
-     * answers is left for staging to record. An example on the lines of a problem is no refusal: the verifier leaves it
-     * out.
+     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, and a basis that points
+     * past its citations. It reads as staging reads and writes nothing. A refusal that no correction answers is left for
+     * staging to record. An example on the lines of a problem is no refusal: the verifier leaves it out.
      */
     public List<Refused> check(
             ReviewEvidence files,
@@ -264,12 +257,8 @@ public class ReviewOutputService {
         }
     }
 
-    /** One withheld result, with the source gap that withheld it when a capture left part of a source out. */
-    public record WithheldAssignment(
-            ReviewAssignmentSnapshot assignment,
-            CandidateRefusal reason,
-            String message,
-            @Nullable SourceGap gap) {
+    /** One withheld result. */
+    public record WithheldAssignment(ReviewAssignmentSnapshot assignment, CandidateRefusal reason, String message) {
         /** The message is stored and can quote the result or a search, so it repeats no key. */
         public WithheldAssignment {
             message = CredentialForm.withoutValues(message);

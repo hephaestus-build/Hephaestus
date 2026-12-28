@@ -248,7 +248,6 @@ export { answerPublicActivityOnboardingMutation } from "./react-query/answerPubl
 export { appointWorkspaceOwnerMutation } from "./react-query/appointWorkspaceOwner.gen.js";
 export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen.js";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen.js";
-export { askTeamQuestionMutation } from "./react-query/askTeamQuestion.gen.js";
 export { assignMemberRoleMutation } from "./react-query/assignMemberRole.gen.js";
 export { assignModelMutation } from "./react-query/assignModel.gen.js";
 export {
@@ -1036,10 +1035,6 @@ export {
 	listSlackChannelsQueryKey,
 } from "./react-query/listSlackChannels.gen.js";
 export {
-	listTeamDecisionsOptions,
-	listTeamDecisionsQueryKey,
-} from "./react-query/listTeamDecisions.gen.js";
-export {
 	listTeamProjectsInfiniteOptions,
 	listTeamProjectsInfiniteQueryKey,
 	listTeamProjectsOptions,
@@ -1103,7 +1098,6 @@ export { purgeWorkspaceMutation } from "./react-query/purgeWorkspace.gen.js";
 export { readOptions, readQueryKey } from "./react-query/read.gen.js";
 export { recheckFeedbackDeliveryMutation } from "./react-query/recheckFeedbackDelivery.gen.js";
 export { recordResearchRemovalsMutation } from "./react-query/recordResearchRemovals.gen.js";
-export { recordTeamDecisionMutation } from "./react-query/recordTeamDecision.gen.js";
 export { recoverPasskeysMutation } from "./react-query/recoverPasskeys.gen.js";
 export { redeemHostPairingMutation } from "./react-query/redeemHostPairing.gen.js";
 export { refreshMutation } from "./react-query/refresh.gen.js";
@@ -1231,7 +1225,6 @@ export { validateGitLabTokenMutation } from "./react-query/validateGitLabToken.g
 export { verifyPasskeyMutation } from "./react-query/verifyPasskey.gen.js";
 export { withdrawPersonalAiScopeMutation } from "./react-query/withdrawPersonalAiScope.gen.js";
 export { withdrawPublicUsageMutation } from "./react-query/withdrawPublicUsage.gen.js";
-export { withdrawTeamQuestionMutation } from "./react-query/withdrawTeamQuestion.gen.js";
 export { withdrawTeamReviewSetupMutation } from "./react-query/withdrawTeamReviewSetup.gen.js";
 export { withdrawTeamVersionMutation } from "./react-query/withdrawTeamVersion.gen.js";
 export { workspaceCreateLlmConnectionMutation } from "./react-query/workspaceCreateLlmConnection.gen.js";

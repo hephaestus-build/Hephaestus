@@ -37,7 +37,6 @@ const VERSION_CONTENT: ReadonlySet<string> = new Set([
 	"listTeamReviewResults",
 	"compareTeamReview",
 	"getTeamDiscussion",
-	"listTeamDecisions",
 	"getTeamVersion",
 ]);
 

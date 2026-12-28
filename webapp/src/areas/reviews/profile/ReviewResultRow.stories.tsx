@@ -280,6 +280,14 @@ export const MarkedIncorrectWithReason = meta.story({
 	},
 });
 
+/** The capture of the work left something out, and the open observation says what. */
+export const PartlyReadWork = meta.story({
+	args: { result: { ...strength, notRead: "Hidden layers and images were not read." } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hidden layers and images were not read.")).toBeVisible();
+	},
+});
+
 export const MetWithoutSummary = meta.story({
 	args: { result: metWithoutSummary },
 	play: async ({ canvas }) => {

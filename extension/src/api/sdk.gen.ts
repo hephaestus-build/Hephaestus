@@ -247,9 +247,6 @@ import type {
 	ApproveMcpConsentRequestData,
 	ApproveMcpConsentRequestErrors,
 	ApproveMcpConsentRequestResponses,
-	AskTeamQuestionData,
-	AskTeamQuestionErrors,
-	AskTeamQuestionResponses,
 	AssignMemberRoleData,
 	AssignMemberRoleErrors,
 	AssignMemberRoleResponses,
@@ -1007,9 +1004,6 @@ import type {
 	ListSlackChannelsData,
 	ListSlackChannelsErrors,
 	ListSlackChannelsResponses,
-	ListTeamDecisionsData,
-	ListTeamDecisionsErrors,
-	ListTeamDecisionsResponses,
 	ListTeamProjectsData,
 	ListTeamProjectsErrors,
 	ListTeamProjectsResponses,
@@ -1091,9 +1085,6 @@ import type {
 	RecordResearchRemovalsData,
 	RecordResearchRemovalsErrors,
 	RecordResearchRemovalsResponses,
-	RecordTeamDecisionData,
-	RecordTeamDecisionErrors,
-	RecordTeamDecisionResponses,
 	RecoverPasskeysData,
 	RecoverPasskeysErrors,
 	RecoverPasskeysResponses,
@@ -1457,9 +1448,6 @@ import type {
 	WithdrawPublicUsageData,
 	WithdrawPublicUsageErrors,
 	WithdrawPublicUsageResponses,
-	WithdrawTeamQuestionData,
-	WithdrawTeamQuestionErrors,
-	WithdrawTeamQuestionResponses,
 	WithdrawTeamReviewSetupData,
 	WithdrawTeamReviewSetupErrors,
 	WithdrawTeamReviewSetupResponses,
@@ -8982,6 +8970,8 @@ export const revokeMcpClientGrant = <ThrowOnError extends boolean = false>(
 
 /**
  * List workspace memberships
+ *
+ * The list of members is for workspace admins.
  */
 export const listMemberships = <ThrowOnError extends boolean = false>(
 	options: Options<ListMembershipsData, ThrowOnError>,
@@ -12251,7 +12241,7 @@ export const compareTeamReview = <ThrowOnError extends boolean = false>(
 /**
  * Read the discussion of a team review
  *
- * The messages of the review's discussion, oldest first, from the first message that the cursor names. A review without a discussion has no thread id and no message. A message of Hephaestus that rests on something this reader may not read, or that is gone, is STALE and shows no content. Reading records nothing.
+ * The feedback for the review, oldest first, from the first message that the cursor names. A review without a discussion has no thread id and no message. A message of Hephaestus that rests on something this reader may not read, or that is gone, is STALE and shows no content. Reading records nothing.
  */
 export const getTeamDiscussion = <ThrowOnError extends boolean = false>(
 	options: Options<GetTeamDiscussionData, ThrowOnError>,
@@ -12269,54 +12259,6 @@ export const getTeamDiscussion = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
-
-/**
- * Ask Hephaestus about a team review
- *
- * Stores a question in the review's discussion under your name, where every current member of the team reads it. Hephaestus answers later in the same discussion. The same request key and text again answer with the stored question.
- */
-export const askTeamQuestion = <ThrowOnError extends boolean = false>(
-	options: Options<AskTeamQuestionData, ThrowOnError>,
-): RequestResult<AskTeamQuestionResponses, AskTeamQuestionErrors, ThrowOnError> =>
-	(options.client ?? client).post<AskTeamQuestionResponses, AskTeamQuestionErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Take back your question about a team review
- *
- * Removes your question's text and your name from the discussion for good, and Hephaestus's answer to it loses its content. The empty message keeps its place.
- */
-export const withdrawTeamQuestion = <ThrowOnError extends boolean = false>(
-	options: Options<WithdrawTeamQuestionData, ThrowOnError>,
-): RequestResult<WithdrawTeamQuestionResponses, WithdrawTeamQuestionErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		WithdrawTeamQuestionResponses,
-		WithdrawTeamQuestionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}",
-		...options,
-	});
 
 /**
  * List the observations of a review of your team project
@@ -12803,56 +12745,6 @@ export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List your team's decisions
- *
- * The current decision about each problem, newest first. With a problem id, only the decision about that problem. A decision whose problem you cannot read now has no problem. Reading records nothing.
- */
-export const listTeamDecisions = <ThrowOnError extends boolean = false>(
-	options: Options<ListTeamDecisionsData, ThrowOnError>,
-): RequestResult<ListTeamDecisionsResponses, ListTeamDecisionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListTeamDecisionsResponses, ListTeamDecisionsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
-			...options,
-		},
-	);
-
-/**
- * Record your team's decision about a problem
- *
- * Records a decision in your own words. A later decision about the same problem names the current one, which it replaces. The earlier decision stays in the team's record.
- */
-export const recordTeamDecision = <ThrowOnError extends boolean = false>(
-	options: Options<RecordTeamDecisionData, ThrowOnError>,
-): RequestResult<RecordTeamDecisionResponses, RecordTeamDecisionErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		RecordTeamDecisionResponses,
-		RecordTeamDecisionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * List a team project's reviews
  *
  * Open reviews come first, then the others by when they sealed, else closed, newest first. Current team members can read every review of the team.
@@ -12951,7 +12843,7 @@ export const listTeamVersions = <ThrowOnError extends boolean = false>(
 /**
  * Withdraw a version of your team's work
  *
- * Deletes the content of the version at once. A cleanup that runs every hour deletes its review results and the feedback that rests on them. The team's decisions stay. This cannot be undone: submit the work again. A version that has already ended stays as it is. It works while the team mentor is off too.
+ * Deletes the content of the version at once. A cleanup that runs every hour deletes its review results and the feedback that rests on them. This cannot be undone: submit the work again. A version that has already ended stays as it is. It works while the team mentor is off too.
  */
 export const withdrawTeamVersion = <ThrowOnError extends boolean = false>(
 	options: Options<WithdrawTeamVersionData, ThrowOnError>,

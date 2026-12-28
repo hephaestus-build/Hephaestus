@@ -123,21 +123,6 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
-    TeamDecision {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID team_id FK,UK "NOT NULL"
-        UUID root_id "NOT NULL"
-        UUID supersedes_id FK,UK
-        UUID version_id "NOT NULL"
-        BIGINT practice_id "NOT NULL"
-        VARCHAR(512) problem_identity "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(2000) note
-        BIGINT decided_by FK
-        TIMESTAMPTZ decided_at "NOT NULL"
-    }
-
     TeamJoinBlock {
         UUID id PK
         BIGINT workspace_id FK "NOT NULL"
@@ -206,7 +191,6 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     ProjectTeam ||--|| ProjectTeamJoinLink : has
-    TeamDecision ||--|| TeamDecision : references
     Organization ||--|| Workspace : has
     Account ||--|| Workspace : has
     Workspace ||--|| WorkspaceOnboardingSetting : has
@@ -225,8 +209,6 @@ erDiagram
     ProjectTeam ||--o{ ProjectTeamRepository : has
     Workspace ||--o{ ReviewSetup : reviewed
     ReviewSetup ||--o{ ReviewSetupTeam : reviewed
-    Account ||--o{ TeamDecision : references
-    ProjectTeam ||--o{ TeamDecision : has
     ProjectTeam ||--o{ TeamJoinBlock : has
     Workspace ||--o{ TeamJoinBlock : has
     Workspace ||--o{ WorkspaceSlugHistory : has

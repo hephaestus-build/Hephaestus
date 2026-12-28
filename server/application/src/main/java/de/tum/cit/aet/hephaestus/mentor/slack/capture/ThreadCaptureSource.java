@@ -44,9 +44,8 @@ import tools.jackson.databind.ObjectMapper;
 public class ThreadCaptureSource {
     public static final SourceKind SOURCE = ThreadItemDescriptor.RECORD_SOURCE;
     /** The limitation of a thread of which the store does not hold every message. */
-    static final String THREAD_NOT_STORED_WHOLE = "THREAD_NOT_STORED_WHOLE";
-
     public static final String OUTPUT_KEY = "inputs/context/conversation_thread.json";
+
     private final ObjectMapper mapper;
     private final SlackThreadProjector projection;
     private final SlackThreadRepository threads;
@@ -164,7 +163,7 @@ public class ThreadCaptureSource {
         register(files, texts, OUTPUT_KEY, "context/conversation_thread.json", record);
         registerRecordStrings(payload, "", files, texts);
         var missing = new ArrayList<String>();
-        if (payload.path("truncated").asBoolean()) missing.add(THREAD_NOT_STORED_WHOLE);
+        if (payload.path("truncated").asBoolean()) missing.add(ThreadItemDescriptor.THREAD_NOT_STORED_WHOLE);
         if (LeftOutWords.in(payload.path("messages"), "text")) missing.add(LeftOutWords.LIMITATION);
         return new CaptureContribution(
                 files,

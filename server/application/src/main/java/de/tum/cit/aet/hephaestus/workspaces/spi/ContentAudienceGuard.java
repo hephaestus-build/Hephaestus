@@ -17,10 +17,6 @@ import java.util.UUID;
  * the account's status and the workspace's team mentoring setting at each call, so a caller adds no check of either.
  * It does not read the cited sources, which the caller checks at each read. A reader that finds no implementation
  * refuses.
- *
- * <p>One method answers whatever the team mentoring setting, for a member's control over their own words:
- * {@link #inAudienceForOwnWords}. No read of team content asks it. The person's own export never reads this port: it
- * holds what was addressed to the person whatever the setting.
  */
 public interface ContentAudienceGuard {
     /**
@@ -47,11 +43,4 @@ public interface ContentAudienceGuard {
      * A call looks each team up once.
      */
     Set<UUID> readableObservations(long workspaceId, Collection<UUID> resultIds, long accountId);
-
-    /**
-     * Whether the account is in the review's audience as {@link #mayReadReview} decides it, whatever the team mentoring
-     * setting. Only for a member's control over their own words, such as taking back their own question: the words are
-     * theirs while team mentoring is off too. It reads no content.
-     */
-    boolean inAudienceForOwnWords(long workspaceId, UUID reviewId, long accountId);
 }

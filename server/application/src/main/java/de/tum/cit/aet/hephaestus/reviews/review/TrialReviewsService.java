@@ -50,7 +50,8 @@ class TrialReviewsService implements TrialReviews {
     @Override
     public List<TrialPractice> practices(long workspaceId, UUID reviewId) {
         return practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
-                .map(practice -> new TrialPractice(practice.getPracticeId(), practice.getPracticeVersionId()))
+                .map(practice -> new TrialPractice(
+                        practice.getPracticeId(), practice.getPracticeVersionId(), practice.getCaptureDecision()))
                 .toList();
     }
 

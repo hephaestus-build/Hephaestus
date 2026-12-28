@@ -103,12 +103,14 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 					explanation: "It identifies what can break.",
 					problems: [],
 					citations: [],
+					notRead: "Images were not read.",
 				},
 			}),
 		),
 	);
 	const writes = await review({ ...proposal, trialState: "ANSWERED", ownTrialId: "own" });
 	await screen.findByText("Your latest trial · Met", {}, ROUTE_RENDER_WAIT);
+	screen.getByText("Images were not read.");
 	screen.getByText(definitionOf().criteria);
 	expect(writes).toStrictEqual([]);
 	fireEvent.click(screen.getByRole("button", { name: "Put in use" }));

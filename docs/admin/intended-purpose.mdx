@@ -108,11 +108,12 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
 
 ### Admin pages that name a person
 
-Admins can see all provider teams in team setup. Workspace admins can list users and their teams. The lists for workspace members omit hidden teams, secret GitHub teams, and their subteams.
+Admins can see all provider teams in team setup. The lists for workspace members omit hidden teams, secret GitHub teams, and their subteams.
 
 Some admin pages name a person, for example because an admin manages their account or because the person acted.
 Only feedback on the work shows a developer's name beside what a review found.
 Each row covers the page and its API. The API can return a field that the page does not show.
+Workspace admins and owners can list workspace members, and users with their teams. Instance admins can also list members when they administer a workspace.
 
 | Page | Who it names | What it shows about them |
 | --- | --- | --- |

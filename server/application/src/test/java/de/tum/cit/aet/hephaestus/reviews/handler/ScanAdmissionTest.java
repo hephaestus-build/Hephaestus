@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
@@ -50,12 +49,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -239,17 +235,7 @@ class ScanAdmissionTest extends BaseUnitTest {
         var files = new EvidenceFileReads(files(), new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
         var verifier = new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper)));
         var service = new ReviewJobOutput(
-                assignments,
-                files,
-                mapper,
-                new ReviewOutputService(
-                        verifier,
-                        results,
-                        mapper,
-                        catalogs,
-                        membership,
-                        new ItemDescriptorRegistry(List.of(new FileItemDescriptor()))),
-                new SourceGapMeters(new SimpleMeterRegistry()));
+                assignments, files, mapper, new ReviewOutputService(verifier, results, mapper, catalogs, membership));
         var assigned = assignment();
         var entry = new SubmittedResultDTO(
                 assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts);

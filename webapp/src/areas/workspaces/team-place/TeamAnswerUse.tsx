@@ -22,19 +22,15 @@ export interface TeamAnswerUseProps {
  * The server counts it from rows; a team message never reads a member's private conversation.
  */
 export function TeamAnswerUse({ used, subject }: TeamAnswerUseProps) {
-	const read = [
-		count(used.observations, "One observation", "observations"),
-		count(used.decisions, "One team decision", "team decisions"),
-		count(used.messages, "One message in this thread", "messages in this thread"),
-	].filter((item) => item !== undefined);
+	const read = [count(used.observations, "One observation", "observations")].filter(
+		(item) => item !== undefined,
+	);
 	return (
 		<AnswerUseDisclosure subject={subject}>
 			{read.length > 0 ? (
 				<UseGroup title="Read" items={read} />
 			) : (
-				<p className="text-muted-foreground">
-					Hephaestus read no observation, team decision or message.
-				</p>
+				<p className="text-muted-foreground">Hephaestus read no observations.</p>
 			)}
 			<p className="text-muted-foreground">
 				It read nothing from any member’s private conversation.

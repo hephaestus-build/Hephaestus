@@ -29,8 +29,6 @@ Mentor text_source reads x5
 Mentor feedback_copy reads x1
 Mentor feedback_decision reads x2
 Mentor review_composition_basis reads x1
-Mentor team_advice writes x1
-Mentor team_advice_revision reads x1
 Mentor team_message database-reads x3
 Mentor team_message database-writes x3
 Mentor team_message_source database-reads x3

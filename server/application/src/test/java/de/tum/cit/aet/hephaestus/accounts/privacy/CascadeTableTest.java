@@ -102,8 +102,6 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String BASIS = "mentor.conversation.ConversationBasisIntegrationTest#";
     private static final String CLAIMED = "accounts.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
     private static final String OUTLINE_SOURCE = "mentor.conversation.OutlineSourceErasureIntegrationTest#";
-    private static final String TEAM = "mentor.conversation.TeamMessageRedactionIntegrationTest#";
-    private static final String GUIDANCE = "mentor.advice.TeamAdvicePersonDataIntegrationTest#";
 
     private static final String EXPORTS = "accounts.auth.export.AccountExportMessageErasureIntegrationTest#";
     private static final String RESTORE = "accounts.privacy.ErasureRecoveryRestoreIntegrationTest#";
@@ -529,70 +527,7 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(),
                     "A narrowing keeps the source, so the results about its work stay: a stopped repository keeps"
                             + " its indexed work, and a paused channel consent or an AI-choice change removes no"
-                            + " result."),
-            // TEAM_MENTOR_MESSAGE
-            new Cell(
-                    CascadeCause.REMOVAL,
-                    CascadeDependent.TEAM_MENTOR_MESSAGE,
-                    Action.KEEP,
-                    List.of(),
-                    "No team message rests on an entry of a conversation: its sources are a team's own records."),
-            new Cell(
-                    CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.TEAM_MENTOR_MESSAGE,
-                    Action.KEEP,
-                    List.of(),
-                    "A source erasure deletes results of provider, chat and document items only, and a team result"
-                            + " link names a submitted team version. Gap, owned by #5441: a message that rests only on a"
-                            + " team review of other work keeps its content."),
-            new Cell(
-                    CascadeCause.ERASURE,
-                    CascadeDependent.TEAM_MENTOR_MESSAGE,
-                    Action.ERASE,
-                    List.of(
-                            TEAM + "shouldEmptyWhatRestsOnAMembersMessageWhenTheMemberIsErased",
-                            TEAM + "shouldKeepResultAndReviewCitersWhenTheSubmitterIsErased"),
-                    "The erased member's messages redact every mentor message that rests on them. The member's"
-                            + " submitted versions stay with the team, so what rests on them and their results stays."
-                            + " Another member's own message stays, as does a message that rests only on a decision"
-                            + " that the person recorded. The ids of a choice's problem stay."),
-            new Cell(
-                    CascadeCause.NARROWING,
-                    CascadeDependent.TEAM_MENTOR_MESSAGE,
-                    Action.KEEP,
-                    List.of(),
-                    "The source stays. A team removal withdraws versions, which redacts what rests on them. A leave"
-                            + " keeps the member's versions."),
-            // TEAM_GUIDANCE
-            new Cell(
-                    CascadeCause.REMOVAL,
-                    CascadeDependent.TEAM_GUIDANCE,
-                    Action.KEEP,
-                    List.of(),
-                    "Team guidance rests on team results and team decisions, never on an entry of a conversation."),
-            new Cell(
-                    CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.TEAM_GUIDANCE,
-                    Action.KEEP,
-                    List.of(),
-                    "A source erasure deletes results of provider, chat and document items only, and a team guidance"
-                            + " source names a result of a submitted team version."),
-            new Cell(
-                    CascadeCause.ERASURE,
-                    CascadeDependent.TEAM_GUIDANCE,
-                    Action.ERASE,
-                    List.of(
-                            GUIDANCE + "shouldListAndRedactTheGuidanceThatRestsOnThePersonsVersion",
-                            GUIDANCE + "shouldRedactGuidanceThatRestsOnThePersonsVersionAndAnotherMembers"),
-                    "Each revision with text that rests on a version that the person submitted loses its text and"
-                            + " keeps its row. Another member's guidance stays, as does guidance that rests only on team"
-                            + " decisions."),
-            new Cell(
-                    CascadeCause.NARROWING,
-                    CascadeDependent.TEAM_GUIDANCE,
-                    Action.KEEP,
-                    List.of(),
-                    "A narrowing keeps the source, so the guidance that rests on it stays."));
+                            + " result."));
 
     /**
      * The rows of the person-data map's main table that hold copies of their own, such as a copy outside PostgreSQL,
@@ -680,12 +615,9 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL runtime",
             "PostgreSQL sign-in rate limits",
             "PostgreSQL silent mode",
-            "PostgreSQL team discussion",
-            "PostgreSQL team guidance",
             "PostgreSQL growth points",
             "PostgreSQL project teams",
             "PostgreSQL team placements",
-            "PostgreSQL team decisions",
             "PostgreSQL submitted team work",
             "PostgreSQL support shares",
             "PostgreSQL transient composition",
@@ -706,9 +638,7 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("account_export", EnumSet.of(CascadeDependent.EXPORT)),
             Map.entry("result", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
             Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
-            Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
-            Map.entry("team_message", EnumSet.of(CascadeDependent.TEAM_MENTOR_MESSAGE)),
-            Map.entry("team_advice_revision", EnumSet.of(CascadeDependent.TEAM_GUIDANCE)));
+            Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_RESULT)));
 
     /**
      * The stores of the person-data map that hold no words of a conversation entry. A provider's own record of a Slack
@@ -826,7 +756,6 @@ class CascadeTableTest extends BaseUnitTest {
             "research_disclosure_subject",
             "project_team_member",
             "project_team_placement",
-            "team_decision",
             "team_join_block",
             "growth_point",
             "team_context",

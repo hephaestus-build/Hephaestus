@@ -83,8 +83,7 @@ public class DisconnectErasureCheck {
                         "feedback_decision",
                         "feedback_response",
                         "feedback_thread_resolution",
-                        "card_command",
-                        "team_advice_source"));
+                        "card_command"));
         tables.put(Erased.ANSWERS, Set.of("conversation_entry"));
         return tables;
     }

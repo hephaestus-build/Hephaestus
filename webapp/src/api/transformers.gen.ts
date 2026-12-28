@@ -39,7 +39,6 @@ import type {
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
-	AskTeamQuestionResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
 	CancelErasureResponse,
@@ -183,7 +182,6 @@ import type {
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
-	ListTeamDecisionsResponse,
 	ListTeamReviewResultsResponse,
 	ListTeamReviewsResponse,
 	ListTeamVersionsResponse,
@@ -201,7 +199,6 @@ import type {
 	PreviewMentoringPlanResponse,
 	ReadResponse,
 	RecheckFeedbackDeliveryResponse,
-	RecordTeamDecisionResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
 	RegisterOutlineCollectionResponse,
@@ -4317,13 +4314,6 @@ export const getTeamDiscussionResponseTransformer = async (
 	return data;
 };
 
-export const askTeamQuestionResponseTransformer = async (
-	data: any,
-): Promise<AskTeamQuestionResponse> => {
-	data = teamEntrySchemaResponseTransformer(data);
-	return data;
-};
-
 const cursorPageDtoReviewResultSchemaResponseTransformer = (data: any) => {
 	data.content = data.content.map((item: any) => reviewResultSchemaResponseTransformer(item));
 	return data;
@@ -4407,25 +4397,6 @@ export const scheduleErasureResponseTransformer = async (
 	data: any,
 ): Promise<ScheduleErasureResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
-	return data;
-};
-
-const teamDecisionSchemaResponseTransformer = (data: any) => {
-	data.decidedAt = new Date(data.decidedAt);
-	return data;
-};
-
-export const listTeamDecisionsResponseTransformer = async (
-	data: any,
-): Promise<ListTeamDecisionsResponse> => {
-	data = data.map((item: any) => teamDecisionSchemaResponseTransformer(item));
-	return data;
-};
-
-export const recordTeamDecisionResponseTransformer = async (
-	data: any,
-): Promise<RecordTeamDecisionResponse> => {
-	data = teamDecisionSchemaResponseTransformer(data);
 	return data;
 };
 

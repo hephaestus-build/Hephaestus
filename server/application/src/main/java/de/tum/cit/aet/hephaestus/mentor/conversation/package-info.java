@@ -22,8 +22,6 @@
  * the {@code project::spi} edge. What a mentor message rests on is a
  * {@link TeamMessageSource}. Another module writes Hephaestus's messages
  * through {@code spi/TeamPlacePosts}.
- * A member's question is stored here, and {@code spi/TeamQuestionAnswers} opens the
- * request that answers it.
  */
 @NamedInterface("conversation")
 @NullMarked

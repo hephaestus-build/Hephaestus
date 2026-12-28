@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -55,7 +54,6 @@ public class PracticeService {
     private final WorkspaceReviewDefaultsProvider defaults;
     private final AuditLog audit;
     private final JsonMapper mapper;
-    private final TeamRedactionLock redaction;
     private final ObjectProvider<PracticeDeletion> deletion;
     private final Clock clock;
 
@@ -332,7 +330,6 @@ public class PracticeService {
                 practice.getId(),
                 ctx.id(),
                 PracticeDefinitionSnapshot.of(practice, mapper)));
-        redaction.take(TeamRedactionLock.Taker.PRACTICE_DELETE);
         practices.delete(practice);
         practices.flush();
     }
@@ -359,9 +356,6 @@ public class PracticeService {
                 practice.getId(),
                 ctx.id(),
                 PracticeDefinitionSnapshot.of(practice, mapper)));
-        // The delete cascades into the practice's team guidance, whose triggers redact the team messages that rest on
-        // it: the team redaction lock comes before that statement locks a revision.
-        redaction.take(TeamRedactionLock.Taker.PRACTICE_DELETE);
         try {
             practices.delete(practice);
             practices.flush();

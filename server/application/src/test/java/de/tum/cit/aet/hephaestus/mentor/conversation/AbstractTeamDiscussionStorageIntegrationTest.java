@@ -38,8 +38,6 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
     static final String DIGEST = "a".repeat(64);
     static final UUID SNAPSHOT = UUID.randomUUID();
     static final String IDENTITY = "key:problem-1";
-    static final String TWO_OPTIONS = """
-            {"options": [{"id": "a", "text": "Keep it"}, {"id": "b", "text": "Change it"}]}""";
 
     @Autowired
     protected JdbcTemplate jdbc;
@@ -246,35 +244,38 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
                 lastSeq);
     }
 
-    Map<String, @Nullable Object> message(String kind, int seq) {
+    /** Composed feedback in the thread that the fixture opened. */
+    Map<String, @Nullable Object> composed() {
+        return composed(thread);
+    }
+
+    /** Composed feedback of the thread's team in a new thread, because a thread holds one feedback. */
+    Map<String, @Nullable Object> composedElsewhere() {
+        return composed(thread(place, team, teamReview(place, team)));
+    }
+
+    private Map<String, @Nullable Object> composed(UUID in) {
         var row = new LinkedHashMap<String, @Nullable Object>();
         row.put("workspace_id", place.id());
         row.put("team_id", team);
-        row.put("thread_id", thread);
-        row.put("seq", seq);
-        row.put("kind", kind);
+        row.put("thread_id", in);
+        row.put("seq", 1);
+        row.put("kind", "REVIEW_FEEDBACK");
+        row.put("request_id", UUID.randomUUID());
+        row.put("status", "COMPOSED");
+        row.put("body", "Look at the label");
+        row.put("body_digest", DIGEST);
         return row;
     }
 
-    Map<String, @Nullable Object> member(int seq) {
-        return with(with(message("MEMBER", seq), "author_account_id", author), "body", "We keep it");
-    }
-
-    Map<String, @Nullable Object> composed(String kind, int seq) {
-        var row = with(message(kind, seq), "request_id", UUID.randomUUID());
-        return with(with(with(row, "status", "COMPOSED"), "body", "Look at the label"), "body_digest", DIGEST);
-    }
-
-    /** The row with a choice for a new problem of the thread's team. */
-    Map<String, @Nullable Object> withChoice(Map<String, @Nullable Object> row) {
-        return withChoice(row, teamProblem(place, team, author));
-    }
-
-    static Map<String, @Nullable Object> withChoice(Map<String, @Nullable Object> row, Chosen problem) {
-        var chosen = with(row, "choice_problem_id", problem.problem());
-        chosen = with(chosen, "choice_practice_id", problem.practice());
-        chosen = with(chosen, "choice_problem_identity", problem.identity());
-        return with(chosen, "choice", TWO_OPTIONS);
+    /** New feedback that rests on the target, with the version that a result, problem or review needs beside it. */
+    UUID feedbackOn(Chosen seen, String kind, UUID target) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            UUID id = insertRow(composedElsewhere());
+            insertSource(source(id, 0, kind, target));
+            if (!"VERSION".equals(kind)) insertSource(source(id, 1, "VERSION", seen.version()));
+            return id;
+        }));
     }
 
     static Map<String, @Nullable Object> with(
@@ -284,25 +285,8 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
         return changed;
     }
 
-    /** Inserts the message. A choice rests on its problem, so its sources go in the same transaction. */
     UUID insert(Map<String, @Nullable Object> row) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            UUID id = insertRow(row);
-            if (row.get("choice_problem_id") instanceof UUID problem && row.get("redacted_at") == null) {
-                restOnProblem(id, problem);
-            }
-            return id;
-        }));
-    }
-
-    /** The two sources of a choice: its problem and the version that the problem's result read. */
-    void restOnProblem(UUID message, UUID problem) {
-        String version = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT r.item_version FROM problem p JOIN result r ON r.id = p.result_id WHERE p.id = ?",
-                String.class,
-                problem));
-        insertSource(source(message, 0, "PROBLEM", problem));
-        insertSource(source(message, 1, "VERSION", version));
+        return Objects.requireNonNull(transactions.execute(status -> insertRow(row)));
     }
 
     /** A source of a message of the thread's team. */
@@ -335,7 +319,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
         }));
     }
 
-    /** Inserts the row with SQL; the text values of {@code choice}, {@code revisits} and times are cast. */
+    /** Inserts the row with SQL; the text values of times are cast. */
     UUID insertRow(Map<String, @Nullable Object> row) {
         UUID id = UUID.randomUUID();
         var columns = new StringBuilder("id, created_at");
@@ -345,12 +329,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
         row.forEach((column, value) -> {
             if (value == null) return;
             columns.append(", ").append(column);
-            values.append(
-                    switch (column) {
-                        case "choice", "revisits" -> ", ?::jsonb";
-                        case "redacted_at" -> ", ?::timestamptz";
-                        default -> ", ?";
-                    });
+            values.append("redacted_at".equals(column) ? ", ?::timestamptz" : ", ?");
             arguments.add(value);
         });
         jdbc.update("INSERT INTO team_message(" + columns + ") VALUES (" + values + ")", arguments.toArray());

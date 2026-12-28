@@ -81,7 +81,6 @@ const REF_LINES: Readonly<Record<string, string>> = {
 	OBSERVATION: "An observation of your work",
 	ADVICE: "Practice feedback",
 	PROBLEM: "A problem in your work",
-	DECISION: "A team decision",
 	MESSAGE: "An earlier message",
 };
 

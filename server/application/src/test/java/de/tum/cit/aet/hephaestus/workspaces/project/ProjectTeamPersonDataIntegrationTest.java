@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,87 +64,54 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
 
     private long student;
     private long classmate;
-    private Place course;
-    private Place other;
-
-    /** A team of one workspace, with a version to decide about. */
-    private record Place(long workspace, long practice, UUID team, UUID version) {}
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
         student = account();
         classmate = account();
-        course = place();
-        other = place();
+        joinATeam();
+        joinATeam();
     }
 
     @Test
-    void shouldEraseThePersonInEveryWorkspaceAndKeepTheOthersAndTheDecisions() {
-        UUID mine = decide(course, student);
-        UUID abroad = decide(other, student);
-        UUID theirs = decide(course, classmate);
-
+    void shouldEraseThePersonInEveryWorkspaceAndKeepTheOthers() {
         UUID request = eraseThroughARequest(student, false);
 
-        // The stores did the work, and not a database cascade: one deleted its rows, one cleared its authors.
+        // The store did the work, and not a database cascade.
         var receipts = PersonDataReceiptCounts.of(
                 mapper, Objects.requireNonNull(personData.get(request).request().getCompletedJson()));
-        assertThat(receipts).containsEntry("project_team_member", 2L).containsEntry("team_decision", 2L);
+        assertThat(receipts).containsEntry("project_team_member", 2L);
         assertThat(members(student)).isZero();
         assertThat(members(classmate)).isEqualTo(2);
-        for (UUID decision : List.of(mine, abroad))
-            assertThat(decision(decision)).containsEntry("decided_by", null).containsEntry("note", "We keep it");
-        assertThat(decision(theirs)).containsEntry("decided_by", classmate);
     }
 
     @Test
     void shouldListOnlyThePersonsRowsWithTheFieldsOfEachStore() {
-        UUID mine = decide(course, student);
-        decide(course, classmate);
-
         var memberRecords = export("project_team_member", student);
-        var decisionRecords = export("team_decision", student);
 
         assertThat(memberRecords)
                 .hasSize(2)
                 .allSatisfy(record -> assertThat(record.propertyNames())
                         .containsExactlyInAnyOrder("id", "workspace_id", "team_id", "joined_at"));
-        assertThat(decisionRecords).singleElement().satisfies(record -> {
-            assertThat(record.path("id").asString()).isEqualTo(mine.toString());
-            assertThat(record.propertyNames())
-                    .containsExactlyInAnyOrder(
-                            "id",
-                            "workspace_id",
-                            "team_id",
-                            "version_id",
-                            "practice_id",
-                            "problem_identity",
-                            "state",
-                            "note",
-                            "decided_at");
-        });
     }
 
     @Test
     void shouldEraseRowsWrittenAfterThePreviewAndChangeNothingWhenRunAgain() {
         var frozen = stores().values().stream()
                 .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(scope(student))));
-        Place late = place();
-        UUID decision = decide(late, student);
+        joinATeam();
 
         long first = erase(frozen, student);
         long again = erase(frozen, student);
 
-        assertThat(first).isEqualTo(4);
+        assertThat(first).isEqualTo(3);
         assertThat(again).isZero();
         assertThat(members(student)).isZero();
-        assertThat(decision(decision)).containsEntry("decided_by", null);
     }
 
     @Test
     void shouldSelectAndChangeNothingForAnotherPersonOrAPersonWithoutAnAccount() {
-        UUID mine = decide(course, student);
         long outsider = account();
 
         for (PersonScope person : List.of(scope(outsider), new PersonScope(null, List.of(), List.of()))) {
@@ -157,31 +123,25 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
             }
         }
         assertThat(members(student)).isEqualTo(2);
-        assertThat(decision(mine)).containsEntry("decided_by", student);
     }
 
     @Test
     void shouldCompleteARequestAdmittedBeforeTheStoresWereAdded() {
-        UUID mine = decide(course, student);
-
         UUID request = eraseThroughARequest(student, true);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(members(student)).isZero();
-        assertThat(decision(mine)).containsEntry("decided_by", null);
     }
 
     @Test
     void shouldEraseTheSameThroughAnAccountErasure() {
-        UUID mine = decide(course, student);
-
         personData.eraseForAccount(student);
 
         assertThat(members(student)).isZero();
-        assertThat(decision(mine)).containsEntry("decided_by", null).containsEntry("note", "We keep it");
     }
 
-    private Place place() {
+    /** A new workspace with a team that both persons are in. */
+    private void joinATeam() {
         var scenario = data.scenario();
         Workspace workspace = scenario.workspace();
         long id = Objects.requireNonNull(workspace.getId());
@@ -197,22 +157,6 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
                     team,
                     account);
         }
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
-                        + " RETURNING id",
-                Long.class,
-                id,
-                team));
-        UUID version = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days')",
-                version,
-                id,
-                item,
-                classmate);
-        return new Place(id, Objects.requireNonNull(scenario.practice().getId()), team, version);
     }
 
     private long account() {
@@ -220,29 +164,9 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private UUID decide(Place place, long by) {
-        UUID decision = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, version_id, practice_id, problem_identity,"
-                        + " root_id, state, note, decided_by, decided_at)"
-                        + " VALUES (?, ?, ?, ?, ?, 'p', ?, 'OPEN', 'We keep it', ?, now())",
-                decision,
-                place.workspace(),
-                place.team(),
-                place.version(),
-                place.practice(),
-                decision,
-                by);
-        return decision;
-    }
-
     private long members(long account) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, account));
-    }
-
-    private Map<String, @Nullable Object> decision(UUID id) {
-        return jdbc.queryForMap("SELECT decided_by, note FROM team_decision WHERE id = ?", id);
     }
 
     private Map<String, PersonDataContributor> stores() {

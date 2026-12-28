@@ -130,11 +130,9 @@ export type CapturedElement =
 	  };
 
 /**
- * What the capture left out, by reason or by the kind of node it does not read. A review can say that something is
- * absent from the text only when it names the left-out images, media, embeds and widgets as its limit, and never while
- * anything else is counted: a drawing can be an arrow, and a hidden or unknown node can hold text. A stamp holds
- * neither, and Hephaestus does not count it against the text. A note that lies over a table in no one cell is
- * `NOT_PLACED`: its text is sent, but not the row and column that it belongs to.
+ * What the capture left out, by reason or by the kind of node it does not read. A stamp holds no text and no relation,
+ * so Hephaestus does not count it. A note that lies over a table in no one cell is `NOT_PLACED`: its text is sent, but
+ * not the row and column that it belongs to.
  */
 const LIMITATION_CODES = [
 	"HIDDEN",

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -214,7 +215,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         assertThat(captured.captureLimitations())
                 .containsEntry(
                         ThreadCaptureSource.SOURCE,
-                        List.of(ThreadCaptureSource.THREAD_NOT_STORED_WHOLE, LeftOutWords.LIMITATION));
+                        List.of(ThreadItemDescriptor.THREAD_NOT_STORED_WHOLE, LeftOutWords.LIMITATION));
         assertThat(captured.stateFor(ThreadCaptureSource.SOURCE, Instant.now()))
                 .isInstanceOfSatisfying(
                         SourceCaptureState.Available.class,

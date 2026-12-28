@@ -24,12 +24,7 @@ public final class MentorCounts {
                             .description("Answer effects whose committed answer text was missing at the proof");
                 case REVIEW_PASS_FAILURES -> Counter.builder(MentorMetrics.REVIEW_PASS_FAILURES);
                 case TEAM_POST -> Counter.builder(MentorMetrics.TEAM_POST);
-                case TEAM_QUESTION -> Counter.builder(MentorMetrics.TEAM_QUESTION);
-                case REVISIT_REFUSED -> Counter.builder(MentorMetrics.REVISIT_REFUSED);
                 case TEAM_REPLY_REFUSED -> Counter.builder(MentorMetrics.TEAM_REPLY_REFUSED);
-                case TEAM_GUIDANCE_INVALID -> Counter.builder(MentorMetrics.TEAM_GUIDANCE_INVALID);
-                case TEAM_CHOICE_DROPPED -> Counter.builder(MentorMetrics.TEAM_CHOICE_DROPPED);
-                case TEAM_CHOICE_DECLINED -> Counter.builder(MentorMetrics.TEAM_CHOICE_DECLINED);
                 case REVIEW_CALL_REFUSED -> Counter.builder(MentorMetrics.REVIEW_CALL_REFUSED);
                 case PROVIDER_UNAVAILABLE ->
                     Counter.builder(MentorMetrics.PROVIDER_UNAVAILABLE)
@@ -54,7 +49,7 @@ public final class MentorCounts {
         }
     }
 
-    /** Counts a reply, choice, revisit or guidance entry that breaks the tool's shape at the part of its path. */
+    /** Counts a reply that breaks the tool's shape at the part of its path. */
     public void replyShape(ReplyShape shape) {
         Objects.requireNonNull(
                         Objects.requireNonNull(replyShapes.get(shape.path().part()))
