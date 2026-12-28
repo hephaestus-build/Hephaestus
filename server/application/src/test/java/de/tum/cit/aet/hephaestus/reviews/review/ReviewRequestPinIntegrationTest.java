@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -45,7 +46,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -68,7 +68,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -436,10 +435,10 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     @Test
-    void shouldStoreTheRunOfThePinnedPackageForATrial(@Autowired ReviewSnapshotQuery snapshots) {
+    void shouldPinThePracticeVersionForATrial(@Autowired ReviewSnapshotQuery snapshots) {
         var review = itemReview();
         recordFingerprintReads(review.ref());
-        long practice = another(review, List.of("review-agent"));
+        long practice = another(review, List.of("strong"));
 
         var id = service.request(ReviewRequest.builder()
                 .workspaceId(review.workspace())
@@ -452,33 +451,20 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .requestDigest("d".repeat(64))
                 .build());
 
-        assertThat(snapshots.find(review.workspace(), id).orElseThrow().invocations())
-                .extracting(WorkflowInvocation::practiceIds)
-                .containsExactly(List.of(practice));
+        assertThat(snapshots.find(review.workspace(), id).orElseThrow().practices())
+                .extracting(PinnedPractice::practiceId)
+                .containsExactly(practice);
     }
 
-    /** Saves a package that checks practices like {@code like} in one run, each with the model purposes it lists. */
-    private long workflowPackage(long workspace, Practice like, Map<String, List<String>> purposes) {
-        var practices = new HashMap<String, Map<String, Object>>();
-        purposes.forEach((slug, models) -> {
-            var part = new HashMap<String, Object>();
-            part.put("itemKind", like.getKind().value());
-            part.put("modelPurposes", models);
-            practices.put(slug, part);
-        });
-        var manifest = json.writeValueAsString(Map.of(
-                "format",
-                "hephaestus.workflow/1",
-                "name",
-                "Hand-off",
-                "runsTogether",
-                true,
-                "steps",
-                List.of(Map.of("name", "read-linked-issue", "kind", "READ", "label", "Reading the linked issue")),
-                "practices",
-                practices));
+    private long workflowPackage(long workspace, String slug, List<String> models) {
+        var meta = json.writeValueAsString(Map.of("name", "Hand-off", "phases", List.of(), "models", models));
         return packages.save(
-                workspace, "hand-off", Map.of("workflow.json", manifest, "workflow.ts", "export {};\n"), null);
+                workspace,
+                slug,
+                Map.of(
+                        "workflow.ts",
+                        "export const meta = " + meta + ";\nexport default async () => ({ status: 'MET' });\n"),
+                null);
     }
 
     @Test
@@ -686,23 +672,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     @Test
-    void shouldWithholdOnlyThePracticeWhoseModelPurposeIsUnknown() {
-        var review = itemReview();
-        long agent = review.practice().getId();
-        long named = another(review, List.of("review-agent"));
-        long unknown = another(review, List.of("review-agent", "image-reader"));
-        long none = another(review, List.of());
-
-        assertThat(recorded(review, agent, named, unknown, none))
-                .extracting(Recorded::practice, Recorded::status, Recorded::reason, Recorded::item, Recorded::models)
-                .containsExactlyInAnyOrder(
-                        tuple(agent, "QUEUED", null, "LISTED", 1),
-                        tuple(named, "QUEUED", null, "LISTED", 1),
-                        tuple(unknown, "WITHHELD", "MODEL_PURPOSE_UNKNOWN", "WITHHELD", 1),
-                        tuple(none, "QUEUED", null, "LISTED", 0));
-    }
-
-    @Test
     void shouldPlanProgramsDuringAModelOutageButStillRefuseAnAgentAlone() {
         var review = itemReview();
         long program = another(review, List.of());
@@ -818,52 +787,17 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         assertThat(after.get(agent)).isNotEqualTo(before.get(agent));
     }
 
-    @Test
-    void shouldRefuseAReviewWhoseEveryPracticeNamesAnUnknownModelPurpose() {
-        var review = itemReview();
-        long first = another(review, List.of("image-reader"));
-        long second = another(review, List.of("review-agent", "speech"));
-
-        assertThatThrownBy(() -> recorded(review, first, second))
-                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
-                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
-                    assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
-                    assertThat(refusal.getBody().getProperties())
-                            .containsEntry("label", ReviewRefusal.NO_PRACTICE.label())
-                            .containsEntry("withheldReason", "MODEL_PURPOSE_UNKNOWN");
-                });
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
-                        review.workspace(), review.ref().itemId()))
-                .isEmpty();
-    }
-
-    /** It lists no file yet: the listing gives each file the reason of its practice. */
-    @Test
-    void shouldWithholdAFilePracticeOfAScanBeforeItsFilesAreListed() {
-        long blocked = another(
-                workspaceId,
-                filePractice,
-                practiceVersions.definitionOf(filePractice.getCurrentVersion()),
-                List.of("image-reader"));
-
-        assertThat(recorded(scan(UUID.randomUUID()), repository, pinned))
-                .extracting(Recorded::practice, Recorded::status, Recorded::reason, Recorded::item)
-                .containsExactlyInAnyOrder(
-                        tuple(filePractice.getId(), "QUEUED", null, null),
-                        tuple(blocked, "WITHHELD", "MODEL_PURPOSE_UNKNOWN", null));
-    }
-
     private long another(ItemReview review, List<String> purposes) {
         return another(review.workspace(), review.practice(), review.definition(), purposes);
     }
 
-    /** Another practice like {@code like}, checked by a package that lists the model purposes for it. */
+    /** Another practice like {@code like}, checked by a package that lists the models for it. */
     private long another(long workspace, Practice like, PracticeDefinition definition, List<String> purposes) {
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
             var slug = "another-" + UUID.randomUUID().toString().substring(0, 8);
             var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
                     workspace, slug, like.getKind(), definition, null, 0, null, PracticeState.ACTIVE, null));
-            long workflow = workflowPackage(workspace, like, Map.of(slug, purposes));
+            long workflow = workflowPackage(workspace, slug, purposes);
             practiceVersions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, slug), null);
             return practice.getId();
         }));

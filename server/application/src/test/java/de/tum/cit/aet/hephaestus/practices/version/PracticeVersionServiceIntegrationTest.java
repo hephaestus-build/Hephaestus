@@ -49,7 +49,7 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
         var owner = persistUser("package-owner");
         var own = createWorkspace("package-own", "Own", "package-own-org", AccountType.ORG, owner);
         var other = createWorkspace("package-other", "Other", "package-other-org", AccountType.ORG, owner);
-        var files = DefinitionTestFixtures.workflowFiles("Read once.", "scm.pull_request");
+        var files = DefinitionTestFixtures.workflowFiles("Read once.");
         long foreign = packages.save(other.getId(), "hand-off", files, null);
         assertThat(rows.fileDigests(other.getId(), new Long[] {foreign}))
                 .extracting(WorkflowVersionRepository.FileDigest::getPath)

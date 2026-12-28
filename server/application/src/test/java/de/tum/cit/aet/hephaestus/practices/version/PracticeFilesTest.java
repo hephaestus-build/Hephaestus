@@ -34,15 +34,7 @@ class PracticeFilesTest extends BaseUnitTest {
     /** {@code McpRequestSizeFilter} has the limit, and its own test sends a request of this size. */
     private static final int MCP_REQUEST_BYTES = 2 * 1024 * 1024;
 
-    private static final Map<String, String> PACKAGE = Map.of(
-            "workflow.json",
-            "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
-                    + "\"steps\":[{\"name\":\"read-linked-issue\",\"kind\":\"READ\",\"label\":\"Reading the linked issue\"}],"
-                    + "\"practices\":{\"names-issue\":{\"itemKind\":\"scm.pull_request\",\"modelPurposes\":[]}}}",
-            "workflow.ts",
-            "export {};\n",
-            "prompts/check.md",
-            "Read the issue.\n");
+    private static final Map<String, String> PACKAGE = DefinitionTestFixtures.workflowFiles("Read the issue.\n");
 
     private final JsonMapper json = JsonMapper.builder().build();
     private final PracticeDefinitionValidator validator = new PracticeDefinitionValidator(
@@ -327,7 +319,7 @@ class PracticeFilesTest extends BaseUnitTest {
         var written = files.write(document, workflow);
         var read = files.read("a-practice", written);
 
-        assertThat(written).containsKeys("workflow/workflow.json", "workflow/workflow.ts", "workflow/prompts/check.md");
+        assertThat(written).containsKeys("workflow/workflow.ts", "workflow/prompts/check.md");
         assertThat(read.problems()).isEmpty();
         assertThat(read.document()).isEqualTo(document);
         assertThat(read.workflow()).isEqualTo(workflow);
@@ -340,7 +332,7 @@ class PracticeFilesTest extends BaseUnitTest {
         PACKAGE.forEach((path, text) -> unnamed.put("workflow/" + path, text));
         assertThat(problems(unnamed))
                 .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
-                .containsExactly(tuple("workflow/workflow.json", "WORKFLOW_MISSING"));
+                .containsExactly(tuple("workflow/workflow.ts", "WORKFLOW_MISSING"));
 
         assertThat(problems(files.write(document, new FolderWorkflow("hand-off", "names-issue", Map.of()))))
                 .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
@@ -353,7 +345,7 @@ class PracticeFilesTest extends BaseUnitTest {
         stray.put("workflow/README.md", "Read me.");
         assertThat(problems(stray))
                 .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
-                .containsExactly(tuple("workflow/workflow.json", "FILE_INVALID"));
+                .containsExactly(tuple("workflow/workflow.ts", "FILE_INVALID"));
     }
 
     /** The text has only quotes and line ends, the longest that JSON requires for a practice that can be saved. */

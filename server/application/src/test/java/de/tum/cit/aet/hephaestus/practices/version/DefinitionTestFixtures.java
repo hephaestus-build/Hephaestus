@@ -282,18 +282,11 @@ public final class DefinitionTestFixtures {
                 questions);
     }
 
-    /** A package that checks the practices {@code names-issue} and {@code verify}. */
-    public static Map<String, String> workflowFiles(String prompt, String kind) {
-        var part = "{\"itemKind\":\"" + kind + "\",\"modelPurposes\":%s}";
-        return Map.of(
-                "workflow.json",
-                "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
-                        + "\"steps\":[{\"name\":\"read-linked-issue\",\"kind\":\"READ\",\"label\":\"Reading the linked issue\"}],"
-                        + "\"practices\":{\"names-issue\":" + part.formatted("[\"check\"]") + ",\"verify\":"
-                        + part.formatted("[]") + "}}",
-                "workflow.ts",
-                "export {};\n",
-                "prompts/check.md",
-                prompt);
+    /** A workflow and its prompt. */
+    public static Map<String, String> workflowFiles(String prompt) {
+        return Map.of("workflow.ts", """
+                export const meta = {name: "Hand-off", phases: [{title: "Reading the linked issue"}], models: ["strong"]};
+                export default async () => ({status: "MET"});
+                """, "prompts/check.md", prompt);
     }
 }

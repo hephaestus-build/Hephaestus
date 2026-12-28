@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
-import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -70,7 +69,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -82,7 +80,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -140,7 +137,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -149,7 +145,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -432,72 +427,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(checkedOn(pending))
                 .as("every practice of the review is checked on the one new copy")
                 .containsExactly(currentCopy(pending));
-    }
-
-    /** The run of a package belongs to one attempt, so the kept copy never holds it. */
-    @Test
-    void shouldStageOnlyTheOpenPracticeOfARunWhenTheNextAttemptGoesOnWithTheCopy() {
-        var pending = pending();
-        assignRemaining(pending);
-        var kept = keptCopies(mock(ReviewJobAssignments.class));
-        var first = jobs.findById(pending.jobId()).orElseThrow();
-        var both = assignments.load(first);
-        checkedByOnePackage(pending, both);
-        assertThat(handler(first, true, Set.of("App.swift"))).isNotNull();
-        JsonNode before;
-        try (var prepared = handler(context, evidenceFiles, kept).prepareInputs(first)) {
-            before = run(prepared);
-        }
-        var copy = currentCopy(pending);
-        assertThat(before.path("assignments")).hasSize(2);
-
-        var ended = both.getFirst();
-        members.withhold(
-                pending.review().getWorkspaceId(), ended.id(), CandidateRefusal.MALFORMED_CANDIDATE, "No valid result");
-        running(pending, 2);
-        var next = jobs.findById(pending.jobId()).orElseThrow();
-        try (var prepared = handler(context, evidenceFiles, kept).prepareInputs(next)) {
-            var after = run(prepared);
-            assertThat(after.path("identity")).isEqualTo(before.path("identity"));
-            assertThat(after.path("assignments"))
-                    .containsExactly(before.path("assignments").get(1));
-        }
-        assertThat(currentCopy(pending)).as("the attempt went on with the copy").isEqualTo(copy);
-    }
-
-    /** What the host needs to start the review's only run, in the folder of the attempt. */
-    private JsonNode run(PreparedJobInputs prepared) {
-        return mapper.readTree(Objects.requireNonNull(prepared.filesOnDisk().get("inputs/workflows/0/run.json")));
-    }
-
-    /** Stores one run that checks {@code practices} with one package. */
-    private void checkedByOnePackage(ReviewAdmissionData.Pending pending, List<ReviewAssignmentSnapshot> practices) {
-        long packageId = 50;
-        var workflow = new PinnedWorkflow.Workflow(
-                packageId,
-                "hand-off",
-                1,
-                "Hand-off",
-                "d".repeat(64),
-                true,
-                List.of(new PinnedWorkflow.Step("check-practice", "Checking the practice", "AGENT")),
-                Map.of());
-        var pinned = practices.stream()
-                .collect(Collectors.toMap(
-                        assignment -> assignment.practice().practiceVersionId(),
-                        assignment -> new PinnedWorkflow(assignment.practiceSlug(), workflow)));
-        when(workflows.pinned(anyLong(), any())).thenReturn(pinned);
-        when(workflows.files(anyLong(), eq(packageId))).thenReturn(Map.of("workflow.ts", "export {};\n"));
-        var run = new WorkflowInvocation(
-                packageId,
-                practices.stream()
-                        .map(assignment -> assignment.practice().practiceId())
-                        .toList());
-        jdbc.update(
-                "UPDATE review SET checks=jsonb_set(checks,'{invocations}',CAST(? AS jsonb)) WHERE workspace_id=? AND id=?",
-                mapper.writeValueAsString(List.of(run)),
-                pending.review().getWorkspaceId(),
-                pending.review().getId());
     }
 
     private KeptCopies keptCopies(ReviewJobAssignments sources) {

@@ -489,8 +489,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         return files.write(
                 new CatalogPracticeDocument(
                         KIND, null, versions.definitionOf(current(slug).getCurrentVersion())),
-                new FolderWorkflow(
-                        "hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request")));
+                new FolderWorkflow("hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
     @Autowired
@@ -516,8 +515,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         long workspace = scenario.workspace().getId();
         var created = versions.create(
                 new PracticeVersionService.NewPractice(workspace, practice, KIND, DEFINITION, null, 1, null));
-        long workflow = packages.save(
-                workspace, packageKey, DefinitionTestFixtures.workflowFiles("Read once.", "scm.pull_request"), null);
+        long workflow = packages.save(workspace, packageKey, DefinitionTestFixtures.workflowFiles("Read once."), null);
         versions.appendWithWorkflow(created, DEFINITION, new WorkflowPin(workflow, key), null);
     }
 

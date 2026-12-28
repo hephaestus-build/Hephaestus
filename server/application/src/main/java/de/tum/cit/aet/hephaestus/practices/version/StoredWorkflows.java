@@ -152,11 +152,6 @@ public class StoredWorkflows implements PracticeWorkflows {
 
     private PinnedWorkflow pinned(WorkflowVersionRepository.Stored row, String practiceKey) {
         var content = content(row);
-        var phases = titles(content).stream()
-                .map(title -> new PinnedWorkflow.Step(title, title, "WORKFLOW"))
-                .toList();
-        var meta = content.meta();
-        var purposes = meta != null && !meta.models().isEmpty() ? List.of("review-agent") : List.<String>of();
         return new PinnedWorkflow(
                 practiceKey,
                 new PinnedWorkflow.Workflow(
@@ -165,9 +160,6 @@ public class StoredWorkflows implements PracticeWorkflows {
                         row.getVersion(),
                         display(content),
                         row.getDigest(),
-                        false,
-                        phases,
-                        Map.of(practiceKey, purposes),
                         content));
     }
 

@@ -4,10 +4,8 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.UUID;
@@ -22,24 +20,6 @@ public final class ReviewStepFixtures {
 
     public static Object steps() {
         return mock(ReviewSteps.class);
-    }
-
-    public static String succeeded(
-            JdbcTemplate owner,
-            UUID jobId,
-            WorkflowInvocation run,
-            ReviewStepKind kind,
-            String name,
-            PinnedWorkflow practice) {
-        UUID id = UUID.randomUUID();
-        owner.update(
-                """
-                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,evidence_copy_id,job_attempt,
-                  run_id,lease_epoch,status,started_at,ended_at,content,content_bytes)
-                SELECT ?,workspace_id,id,?,?,evidence_copy_id,attempt,run_id,1,'SUCCEEDED',now(),now(),'{"answer":1}',12
-                FROM review_job WHERE id=?
-                """, id, CanonicalDigest.sha256Hex(practice.practiceKey() + name + run.identity()), kind.name(), jobId);
-        return id.toString();
     }
 
     public static ReviewStepController controller(ApplicationContext context) {
@@ -84,7 +64,7 @@ public final class ReviewStepFixtures {
         return id;
     }
 
-    public static List<UUID> agents(ReviewJob job, List<WorkflowInvocation> runs) {
+    public static List<UUID> agents(ReviewJob job, List<Long> practices) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         UUID copy = UUID.randomUUID();
         owner.update("""
@@ -93,8 +73,8 @@ public final class ReviewStepFixtures {
                     'copy',jsonb_build_object('expiresAt',now()+interval '24 hours')))
                 """, copy, job.getWorkspaceId(), job.getId());
         owner.update("UPDATE review_job SET evidence_copy_id=? WHERE id=?", copy, job.getId());
-        return runs.stream()
-                .map(run -> agent(owner, job, copy, run.practiceIds().getFirst()))
+        return practices.stream()
+                .map(practice -> agent(owner, job, copy, practice))
                 .toList();
     }
 
