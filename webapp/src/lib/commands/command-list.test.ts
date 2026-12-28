@@ -29,7 +29,6 @@ const ADMIN = [
 	"workspace-ai-usage",
 	"workspace-settings",
 	"workspace-audit-log",
-	"team-projects",
 ];
 const EVERYONE = [
 	"toggle-sidebar",

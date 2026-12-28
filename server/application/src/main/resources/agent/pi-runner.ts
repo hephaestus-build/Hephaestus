@@ -321,8 +321,6 @@ export interface TurnTrace {
 	durationMs: number;
 	calls: number;
 	toolCalls: Record<string, number>;
-	/** Calls of the turn's recording tool, counted whether or not the SDK let them reach it. */
-	recordingCalls: number;
 	stored: number;
 	refused: number;
 	refusalReasons: string[];
@@ -693,9 +691,8 @@ export interface ReviewSessionState {
 	/** The practice that this session was opened for, before its turn names it. */
 	plannedPractice: string | null;
 	openingInContext: boolean;
-	sessionGuards: { cutOff: number; recordingCalls: number; stored: number };
 	answeredRefusals: Set<string>;
-	refusedItems: Map<string, { reason: string; resent: number }>;
+	refusedItems: Map<string, string>;
 	repeatedCalls: Map<string, number>;
 }
 
@@ -717,7 +714,6 @@ function newSessionState(): ReviewSessionState {
 		activePractice: null,
 		plannedPractice: null,
 		openingInContext: false,
-		sessionGuards: { cutOff: 0, recordingCalls: 0, stored: 0 },
 		answeredRefusals: new Set(),
 		refusedItems: new Map(),
 		repeatedCalls: new Map(),
@@ -862,7 +858,6 @@ async function runReview(): Promise<void> {
 	const STALL_MS = 300_000;
 	// Reaching the model's output limit can leave its tool arguments incomplete.
 	let outputLimit = Number.POSITIVE_INFINITY;
-	const CUT_OFF_ABORT = 2;
 
 	const STALL_CHECK_MS = 1000;
 
@@ -1044,7 +1039,7 @@ async function runReview(): Promise<void> {
 		 * runner that the watchdog stops still names its stuck calls.
 		 */
 		open?: OpenSession[];
-		/** Each correction that a practice's sessions had, in order, as the admission refusal codes that it answered. */
+		/** Each correction that a practice's reviews had, in order, as the admission refusal codes that it answered. */
 		corrections?: Record<string, string[][]>;
 	} = {
 		practiceSources: {},
@@ -1555,9 +1550,13 @@ async function runReview(): Promise<void> {
 			);
 		}
 		validateProblemClaims(submission.problems ?? [], slug);
-		await verifyStep(slug, "prove_searches", signal, async () =>
-			reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
-		);
+		try {
+			await verifyStep(slug, "prove_searches", signal, async () =>
+				reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
+			);
+		} catch {
+			// No admission rests on a search receipt, so a search without its proof only leaves the receipt out.
+		}
 		const coverage = measureCoverage(citations);
 		const parsed = parseCandidate({ ...submission, coverage });
 		if (!parsed.ok) {
@@ -1581,15 +1580,18 @@ async function runReview(): Promise<void> {
 		operation: () => Promise<void>,
 	): Promise<void> {
 		const started = performance.now();
+		let failed = false;
 		try {
 			await awaitAbortable(signal, operation);
 		} catch (error) {
+			failed = true;
 			throw verificationFailure(step, error, signal.aborted);
 		} finally {
 			diagnose("practice.verification_step", {
 				practice: practiceAt(slug),
 				verification_step: step,
 				duration_ms: ms(performance.now() - started),
+				failed,
 			});
 		}
 	}
@@ -1838,14 +1840,11 @@ async function runReview(): Promise<void> {
 
 	let measurementClosed = false;
 
-	const MAX_RECORDING_ATTEMPTS_PER_TURN = 24;
-
 	const REPEATED_CALL_NUDGE = 3;
 	const REPEATED_CALL_ABORT = 6;
 	// Recording answers depend on their arguments and on what the session read and drafted. With nothing new since,
 	// repeating an identical call cannot resolve a refusal.
 	const REPEATED_RECORDING_NUDGE = 2;
-	const REPEATED_RECORDING_ABORT = 3;
 
 	// SDK error events can repeat a refusal already logged by the tool.
 
@@ -1962,11 +1961,6 @@ async function runReview(): Promise<void> {
 			return;
 		}
 		turn.cutOff += 1;
-		state.sessionGuards.cutOff += 1;
-		if (state.sessionGuards.cutOff >= CUT_OFF_ABORT) {
-			stopTurn("loop");
-			return;
-		}
 		diagnose("turn.output_limit", placeOf(turn.label));
 		if (state.activeSession) {
 			void steer(
@@ -2052,8 +2046,6 @@ async function runReview(): Promise<void> {
 	}
 
 	// Identical refused submissions retain their answer within a turn.
-
-	const IDENTICAL_REFUSAL_ABORT = 2;
 
 	/** Validates a result for the open review as submit_result does, with no refusal counted. */
 	async function validateFor(
@@ -2163,16 +2155,12 @@ async function runReview(): Promise<void> {
 		const sent = JSON.stringify(raw);
 		const earlier = sessionState().refusedItems.get(sent);
 		if (earlier !== undefined) {
-			earlier.resent += 1;
 			countRefusal(slug);
-			if (earlier.resent >= IDENTICAL_REFUSAL_ABORT) {
-				stopTurn("loop");
-			}
 			return {
 				kind: "refused",
 				slug,
 				reason:
-					`identical to a result this turn already refused, so the answer is the same: ${earlier.reason}. ` +
+					`identical to a result this turn already refused, so the answer is the same: ${earlier}. ` +
 					"Change what that names",
 			};
 		}
@@ -2207,7 +2195,7 @@ async function runReview(): Promise<void> {
 				unreadEvidence.add(slug);
 				sessionFacts(slug).evidenceRefusals += 1;
 			} else {
-				sessionState().refusedItems.set(sent, { reason, resent: 0 });
+				sessionState().refusedItems.set(sent, reason);
 			}
 			return { kind: "refused", slug, reason };
 		} finally {
@@ -2219,7 +2207,7 @@ async function runReview(): Promise<void> {
 		if (undeclared !== null) {
 			countRefusal(slug);
 			const reason = undeclared;
-			sessionState().refusedItems.set(sent, { reason, resent: 0 });
+			sessionState().refusedItems.set(sent, reason);
 			return { kind: "refused", slug, reason };
 		}
 		const previous = review.draft;
@@ -2242,17 +2230,19 @@ async function runReview(): Promise<void> {
 		};
 	}
 
-	/** The practices whose check the server answered. Until then, the next submission is checked. */
+	/** The practices whose open review has its one check under way or answered. A failed check leaves the next submission one. */
 	const checkedPractices = new Set<string>();
-	const checkingPractices = new Set<string>();
 
-	/** The server grants corrections. A failed check leaves the submitted result to staging. */
+	/**
+	 * What the session hears once per review, so it has one correction. A workflow that reviews the practice again opens
+	 * a session that heard nothing. A failed check leaves the submitted result to staging.
+	 */
 	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
 		const assigned = assignedInputs.get(slug);
-		if (checkedPractices.has(slug) || checkingPractices.has(slug) || assigned === undefined) {
+		if (checkedPractices.has(slug) || assigned === undefined) {
 			return null;
 		}
-		checkingPractices.add(slug);
+		checkedPractices.add(slug);
 		let check: ResultCheck;
 		try {
 			check = await checkPractice(
@@ -2288,13 +2278,11 @@ async function runReview(): Promise<void> {
 				SUBMIT_VERIFICATION_MS,
 			);
 		} catch (error) {
+			checkedPractices.delete(slug);
 			diagnose("practice.check_failed", { practice: practiceAt(slug), error: errorKind(error) });
 			return null;
-		} finally {
-			checkingPractices.delete(slug);
 		}
-		checkedPractices.add(slug);
-		if (!check.correctable || check.refusals.length === 0) {
+		if (check.refusals.length === 0) {
 			return null;
 		}
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
@@ -2442,7 +2430,6 @@ async function runReview(): Promise<void> {
 			}
 			if (state.currentTurn) {
 				state.currentTurn.stored += stored;
-				state.sessionGuards.stored += stored;
 			}
 			if (stored > 0) {
 				persistRecordedNotes();
@@ -2584,7 +2571,6 @@ async function runReview(): Promise<void> {
 		const stored = outcome.kind === "duplicate" ? 0 : 1;
 		if (state.currentTurn) {
 			state.currentTurn.stored += stored;
-			state.sessionGuards.stored += stored;
 		}
 		if (stored > 0) {
 			persistRecordedNotes();
@@ -2914,19 +2900,8 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 				`You have run the same ${toolName} call ${repeats} times; its result will not change. ${next}, in one submit_result call. ${PERSIST_DISCIPLINE}`,
 			);
 		}
-		if (repeats >= (recording ? REPEATED_RECORDING_ABORT : REPEATED_CALL_ABORT)) {
+		if (repeats >= REPEATED_CALL_ABORT) {
 			stopTurn("loop");
-		}
-		// SDK schema refusals bypass tool execution and its per-practice cap; count attempts here too.
-		if (recording) {
-			turn.recordingCalls += 1;
-			state.sessionGuards.recordingCalls += 1;
-			if (
-				state.sessionGuards.recordingCalls >= MAX_RECORDING_ATTEMPTS_PER_TURN &&
-				state.sessionGuards.stored === 0
-			) {
-				stopTurn("loop");
-			}
 		}
 	}
 
@@ -2952,7 +2927,6 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 		sessionState().repeatedCalls.clear();
 		sessionState().refusedItems.clear();
 		sessionState().recordingMessageTokens = 0;
-		sessionState().sessionGuards = { cutOff: 0, recordingCalls: 0, stored: 0 };
 	}
 
 	function openTurnTrace(label: string, budget: Work, demand: TurnDemand): TurnTrace {
@@ -2972,7 +2946,6 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			durationMs: Date.now(),
 			calls: 0,
 			toolCalls: {},
-			recordingCalls: 0,
 			stored: 0,
 			refused: 0,
 			refusalReasons: [],

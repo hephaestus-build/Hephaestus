@@ -24,7 +24,8 @@ import { expect, test } from "./fixtures.ts";
 import { tabTo } from "./keyboard.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { settled } from "./screenshots/settled.ts";
-import { handlers as workspaceHandlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
+import { NOW, WORKSPACE } from "./screenshots/story.ts";
+import { handlers as workspaceHandlers } from "./screenshots/workspace.ts";
 import { E2E_BASE_URL } from "./urls.ts";
 
 const APP = new URL(E2E_BASE_URL).origin;

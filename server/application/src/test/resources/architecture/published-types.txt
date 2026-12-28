@@ -222,7 +222,6 @@ de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService is a Spring bean
-de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors is a Spring bean
