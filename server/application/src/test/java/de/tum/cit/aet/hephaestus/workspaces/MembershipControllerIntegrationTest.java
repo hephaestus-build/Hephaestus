@@ -144,14 +144,27 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(asAdmin.get(Long.toString(accountId(unanswered)))).isFalse();
         assertThat(asAdmin.get(Long.toString(accountId(former)))).isNull();
 
+        Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user");
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/members", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))
+                .headers(asMember)
                 .exchange()
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members/me", workspace.getWorkspaceSlug())
+                .headers(asMember)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(WorkspaceMembershipDTO.class)
+                .value(membership -> {
+                    assertThat(membership.account().id()).isEqualTo(Long.toString(accountId(reader)));
+                    assertThat(membership.publicActivityAnswered()).isNull();
+                });
     }
 
     @Test
