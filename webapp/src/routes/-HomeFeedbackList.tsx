@@ -27,9 +27,9 @@ import type {
 import { CopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { PracticePatternLine } from "@/areas/mentor/feedback/PracticePatternLine";
-import { disagreeAndRemoveCopy } from "@/areas/mentor/feedback/remove-copy-on-work";
 import { SavedFeedbackResponse } from "@/areas/mentor/feedback/SavedFeedbackResponse";
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
+import { disagreeAndRemoveCopy } from "@/areas/mentor/lib/remove-copy-on-work";
 import { groupsOfStandings } from "@/areas/reviews/hooks/use-practice-standings";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { detailSearch, detailStackKey } from "@/components/patterns/details/drawer/detail-stack";

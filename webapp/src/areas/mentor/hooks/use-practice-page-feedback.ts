@@ -4,11 +4,11 @@ import { useState } from "react";
 import { getOwnPracticePageFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
-import { disagreeAndRemoveCopy } from "@/areas/mentor/feedback/remove-copy-on-work";
 import {
 	refreshFeedbackResponses,
 	useFeedbackResponseWrite,
 } from "@/areas/mentor/hooks/use-feedback-response-write";
+import { disagreeAndRemoveCopy } from "@/areas/mentor/lib/remove-copy-on-work";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type {
 	CopyOnlyFeedbackCardEntry,
