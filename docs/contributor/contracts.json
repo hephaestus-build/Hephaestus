@@ -159,6 +159,12 @@
 			"calls": ["withSameDigest(workspaceId: long, versionId: long): Set<Long>"]
 		},
 		{
+			"module": "Practices",
+			"contract": "ReviewablePractices",
+			"kind": "call",
+			"calls": ["contents(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionContent>"]
+		},
+		{
 			"module": "Reviews",
 			"contract": "ResearchResults",
 			"kind": "call",
@@ -577,6 +583,78 @@
 			"module": "Practices",
 			"value": "VersionAt",
 			"parts": ["versionId: long", "at: Instant"]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionContent",
+			"parts": [
+				"practiceId: long",
+				"versionId: long",
+				"number: int",
+				"slug: String",
+				"name: String",
+				"criteria: String",
+				"limits: List<String>",
+				"about: String?",
+				"reads: VersionContent.Reads",
+				"appliesWhen: VersionContent.Condition?",
+				"scan: VersionContent.Scan?",
+				"reviewDigest: String",
+				"meaningKey: long",
+				"unsupported: VersionContent.Unsupported"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionContent.Clause",
+			"parts": [
+				"changedPath: List<String>?",
+				"diffContains: List<String>?",
+				"hasItems: String?",
+				"merged: boolean"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionContent.Condition",
+			"parts": ["anyOf: List<VersionContent.Clause>", "otherwise: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionContent.Read",
+			"parts": ["source: String", "need: ReadNeed"]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionContent.Reads",
+			"parts": ["contract: String", "sources: List<VersionContent.Read>"]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionContent.Scan",
+			"parts": [
+				"itemKind: String",
+				"include: List<String>",
+				"exclude: List<String>",
+				"context: List<String>",
+				"reads: VersionContent.Reads"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionContent.Unsupported",
+			"parts": [
+				"notByHephaestus: boolean",
+				"events: List<String>",
+				"about: String?",
+				"itemReads: VersionContent.UnsupportedReads?",
+				"fileReads: VersionContent.UnsupportedReads?"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionContent.UnsupportedReads",
+			"parts": ["currentContract: String", "sources: List<VersionContent.Read>"]
 		},
 		{
 			"module": "Practices",
