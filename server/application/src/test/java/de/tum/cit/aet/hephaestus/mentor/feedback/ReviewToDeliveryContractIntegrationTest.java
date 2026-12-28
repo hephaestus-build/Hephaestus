@@ -748,8 +748,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             try (var again = capture(job, review.work(), List.of(), false)) {
                 jobs.saveAndFlush(job);
                 assertThat(calls.refusal(call(identity), model)).isNull();
-                if (!stagedBefore) saveAnswers(identity, request(review, identity, review.practiceSlug()));
-                saveAnswers(identity, request(review, identity, sibling.getSlug()));
+                if (!stagedBefore) saveAnswers(identity, requestForPractice(review, review.practiceSlug()));
+                saveAnswers(identity, requestForPractice(review, sibling.getSlug()));
                 assertThat(again).isNotNull();
             }
 
@@ -896,8 +896,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The first result of {@link #request(ClaimedReview)} for another practice, as this attempt sends it. */
-    private List<PracticeAnswer> request(
-            ClaimedReview review, ResultAdmissionService.AdmissionIdentity identity, String practiceSlug) {
+    private List<PracticeAnswer> requestForPractice(ClaimedReview review, String practiceSlug) {
         var sent = request(review).getFirst();
         return ReviewAnswerFixtures.answers(List.of(sent.forPractice(practiceSlug)), List.of());
     }
