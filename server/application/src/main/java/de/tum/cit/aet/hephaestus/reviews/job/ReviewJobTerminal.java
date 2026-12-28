@@ -75,14 +75,20 @@ public class ReviewJobTerminal {
     public int refuse(UUID jobId, AgentRunFence fence, RefusalOutcome outcome, @Nullable JsonNode details) {
         int updated = jobs.transitionToRefused(
                 jobId, fence.runId(), ReviewRunKind.attempt(fence.epoch()), Instant.now(), outcome, details);
-        if (updated > 0) endRun(runs, fence, ReviewJobStatus.FAILED);
+        if (updated > 0) {
+            endRun(runs, fence, ReviewJobStatus.FAILED);
+            jobs.closeCalls(fence.workspaceId(), jobId);
+        }
         return updated;
     }
 
     private int end(UUID jobId, AgentRunFence fence, ReviewJobStatus status, Instant at, @Nullable String error) {
         int updated = jobs.transitionStatusOwnedBy(
                 jobId, status, at, error, fence.runId(), ReviewRunKind.attempt(fence.epoch()));
-        if (updated > 0) endRun(runs, fence, status);
+        if (updated > 0) {
+            endRun(runs, fence, status);
+            jobs.closeCalls(fence.workspaceId(), jobId);
+        }
         return updated;
     }
 

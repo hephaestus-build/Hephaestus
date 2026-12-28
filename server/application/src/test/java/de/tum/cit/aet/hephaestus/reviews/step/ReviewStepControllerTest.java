@@ -37,9 +37,13 @@ class ReviewStepControllerTest extends BaseUnitTest {
         var id = UUID.randomUUID();
         when(steps.begin(eq(fence), any()))
                 .thenReturn(new ReviewSteps.Begun(
-                        id, new ReviewSteps.Answer(json.readTree("null"), List.of("scm.pull-request.diff"))));
+                        id, new ReviewSteps.Answer(json.readTree("null"), List.of("scm.pull-request.diff"), 12)));
         var begun = routes.begin(
-                run, json.createObjectNode().put("kind", "WORKFLOW").put("key", "a".repeat(64)));
+                run,
+                json.createObjectNode()
+                        .put("kind", "WORKFLOW")
+                        .put("key", "a".repeat(64))
+                        .put("input", "b".repeat(64)));
         assertThat(json.writeValueAsString(begun))
                 .contains("\"value\":null", "\"searched\":[\"scm.pull-request.diff\"]");
     }
@@ -68,7 +72,7 @@ class ReviewStepControllerTest extends BaseUnitTest {
         var id = UUID.randomUUID();
         String key = "ghp_" + "aB12".repeat(9);
         var body = json.createObjectNode().put("answer", key);
-        body.putArray("refused").addObject().put("answer", key).put("reason", key);
+        body.putArray("refused").addObject().put("at", 1).put("answer", key).put("reason", key);
         routes.end(run, id, body);
         var end = ArgumentCaptor.forClass(ReviewSteps.Finish.class);
         verify(steps).end(eq(fence), eq(id), end.capture());

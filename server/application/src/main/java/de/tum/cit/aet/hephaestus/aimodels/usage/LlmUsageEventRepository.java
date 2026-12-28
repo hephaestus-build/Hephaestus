@@ -380,11 +380,12 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     }
 
     /**
-     * The calls of an agent and its practice across attempts, including open and unmeasured calls.
+     * The agent's calls in this attempt that can have produced an answer, and all practice calls across attempts.
      */
     @NativeQuery("""
         SELECT coalesce(bool_or(e.review_step_id=:stepId AND e.practice_id IS DISTINCT FROM :practiceId), false) AS changed,
-               coalesce(sum(e.total_calls) FILTER (WHERE e.review_step_id=:stepId),0) AS "agentCalls",
+               coalesce(sum(e.total_calls) FILTER (WHERE e.review_step_id=:stepId AND e.source_attempt=:attempt AND e.call_failure IS NULL),0)
+                   AS "agentCalls",
                coalesce(sum(e.total_calls) FILTER (WHERE e.practice_id=:practiceId),0) AS calls,
                coalesce(sum(e.input_tokens + e.cache_write_tokens) FILTER (WHERE e.practice_id=:practiceId),0) AS "inputTokens",
                coalesce(sum(e.output_tokens) FILTER (WHERE e.practice_id=:practiceId),0) AS "outputTokens"
@@ -395,6 +396,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
             @Param("jobId") UUID jobId,
+            @Param("attempt") int attempt,
             @Param("stepId") UUID stepId,
             @Param("practiceId") long practiceId);
 

@@ -44,10 +44,10 @@ public final class ReviewStepFixtures {
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         """
-                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,evidence_copy_id,job_attempt,run_id,
-                    lease_epoch,status,reason,started_at,ended_at,content,content_bytes)
-                SELECT ?,?,j.id,?,'WORKFLOW',coalesce(j.evidence_copy_id,gen_random_uuid()),j.attempt,j.run_id,1,
-                    ?,CASE WHEN ?='FAILED' THEN 'MODEL_FAILED' END,clock_timestamp(),
+                INSERT INTO review_step(id,workspace_id,job_id,call_key,input_digest,kind,evidence_copy_id,job_attempt,run_id,
+                    lease_epoch,status,reason,asked_at,started_at,ended_at,content,content_bytes)
+                SELECT ?,?,j.id,?,repeat('b',64),'WORKFLOW',coalesce(j.evidence_copy_id,gen_random_uuid()),j.attempt,j.run_id,1,
+                    ?,CASE WHEN ? IN ('FAILED','STOPPED') THEN 'MODEL_FAILED' END,clock_timestamp(),clock_timestamp(),
                     CASE WHEN ?<>'RUNNING' THEN clock_timestamp() END,CAST(? AS jsonb),?
                 FROM review_job j WHERE j.id=? AND j.workspace_id=?
                 """,
@@ -82,9 +82,9 @@ public final class ReviewStepFixtures {
         UUID step = UUID.randomUUID();
         owner.update(
                 """
-            INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,practice_id,model,evidence_copy_id,job_attempt,
-              run_id,lease_epoch,status,started_at,content,content_bytes)
-            VALUES (?,?,?,?,'AGENT',?,'STRONG',?,?,?,?,'RUNNING',now(),'{}',2)
+            INSERT INTO review_step(id,workspace_id,job_id,call_key,input_digest,kind,practice_id,model,evidence_copy_id,job_attempt,
+              run_id,lease_epoch,status,asked_at,started_at,content,content_bytes)
+            VALUES (?,?,?,?,repeat('b',64),'AGENT',?,'STRONG',?,?,?,?,'RUNNING',now(),now(),'{}',2)
             """,
                 step,
                 job.getWorkspaceId(),
@@ -120,10 +120,10 @@ public final class ReviewStepFixtures {
 
     public static void store(long workspaceId, UUID jobId, UUID copyId) {
         PostgreSQLTestContainer.ownerJdbc().update("""
-                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,evidence_copy_id,job_attempt,
-                  run_id,lease_epoch,status,started_at,ended_at,content,content_bytes)
-                SELECT ?,workspace_id,id,repeat('a',64),'WORKFLOW',?,attempt,run_id,1,
-                  'SUCCEEDED',now(),now(),CAST('{"answer":"a quote"}' AS jsonb),20
+                INSERT INTO review_step(id,workspace_id,job_id,call_key,input_digest,kind,evidence_copy_id,job_attempt,
+                  run_id,lease_epoch,status,asked_at,started_at,ended_at,content,content_bytes)
+                SELECT ?,workspace_id,id,repeat('a',64),repeat('b',64),'WORKFLOW',?,attempt,run_id,1,
+                  'SUCCEEDED',now(),now(),now(),CAST('{"answer":"a quote"}' AS jsonb),20
                 FROM review_job WHERE id=? AND workspace_id=?
                 """, UUID.randomUUID(), copyId, jobId, workspaceId);
     }

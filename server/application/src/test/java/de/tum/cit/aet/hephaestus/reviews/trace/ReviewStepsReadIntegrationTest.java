@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.List;
@@ -88,6 +89,50 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         listed.properties()
                 .forEach(field -> assertThat(opened.path(field.getKey())).isEqualTo(field.getValue()));
         assertThat(opened.path("answer").path("quote").asString()).isEqualTo(WORDS);
+    }
+
+    @Test
+    void shouldHideACallOfAFeedbackReaderAndItsEvidenceOrigin() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        var reader = UUID.randomUUID();
+        var hidden = succeeded(review, "private");
+        var visible = succeeded(review, "visible");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update(
+                """
+                INSERT INTO review_feedback(id,workspace_id,review_id,audience,account_id,state)
+                VALUES (?,?,?,'PERSON',?,'OPEN')
+                """,
+                reader,
+                workspace(scenario),
+                review.review().getId(),
+                scenario.account().getId());
+        var place = """
+                {"source":"scm.pull-request.diff","path":"example.ts","line":2,"endLine":2,
+                 "added":true,"quote":"private words","from":"%s"}
+                """.formatted(hidden);
+        var answer = "{\"answer\":" + place + ",\"places\":[" + place + "]}";
+        owner.update("""
+                UPDATE review_step s SET evidence_copy_id=other.evidence_copy_id,content=CAST(? AS jsonb)
+                FROM review_step other WHERE s.id=? AND other.id=?
+                """, answer, visible, hidden);
+        assertThat(ok(step(review, visible)).path("answer").path("from").asString())
+                .isEqualTo(hidden.toString());
+
+        owner.update(
+                "UPDATE review_step SET reader_id=? WHERE workspace_id=? AND id=?",
+                reader,
+                workspace(scenario),
+                hidden);
+        assertThat(ok(steps(review))
+                        .path("calls")
+                        .valueStream()
+                        .map(call -> call.path("id").asString()))
+                .containsExactly(visible.toString());
+        notFound(step(review, hidden));
+        var opened = ok(step(review, visible));
+        assertThat(opened.path("answer").has("from")).isFalse();
+        assertThat(opened.path("places").path(0).has("from")).isFalse();
     }
 
     @Test

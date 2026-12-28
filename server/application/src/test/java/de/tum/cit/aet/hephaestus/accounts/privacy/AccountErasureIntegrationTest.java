@@ -3873,10 +3873,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(prepared.filesOnDisk()).isNotEmpty();
         }
         PostgreSQLTestContainer.ownerJdbc().update("""
-                INSERT INTO review_step(id,workspace_id,job_id,path,kind,evidence_copy_id,job_attempt,run_id,lease_epoch,
-                  workflow_digest,input_digest,lost_calls,status,started_at,ended_at,content,content_bytes)
-                SELECT gen_random_uuid(),c.workspace_id,c.job_id,'read','READ',c.id,0,gen_random_uuid(),1,
-                  'digest','digest',0,'SUCCEEDED',now(),now(),'{"output":"STEP-PROFILE-CANARY"}',32
+                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,evidence_copy_id,job_attempt,run_id,lease_epoch,
+                  input_digest,status,asked_at,started_at,ended_at,content,content_bytes)
+                SELECT gen_random_uuid(),c.workspace_id,c.job_id,repeat('a',64),'WORKFLOW',c.id,0,gen_random_uuid(),1,
+                  repeat('b',64),'SUCCEEDED',now(),now(),now(),'{"answer":"STEP-PROFILE-CANARY"}',32
                 FROM person_evidence_copy c WHERE c.job_id=?
                 """, job.getId());
         return evidenceRoot

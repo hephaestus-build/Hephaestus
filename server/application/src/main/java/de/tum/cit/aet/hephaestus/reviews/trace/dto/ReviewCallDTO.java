@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.State;
@@ -14,37 +16,29 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewCallDTO(
         @NonNull UUID id,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        UUID parentId,
-
+        @Nullable String key,
+        @Nullable String input,
+        @Nullable UUID parentId,
+        @Nullable Integer attempt,
         @NonNull ReviewStepKind kind,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String practiceSlug,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String phase,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String label,
-
+        @Nullable String practiceSlug,
+        @Nullable String phase,
+        @Nullable String branch,
+        @Nullable String label,
         @NonNull State state,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Model model,
-
-        @NonNull Instant startedAt,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Instant endedAt,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long inputTokens,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long outputTokens,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        FailureReason failureReason,
-
+        @Nullable Model model,
+        @Nullable String modelName,
+        @Nullable Effort effort,
+        @NonNull Instant askedAt,
+        @Nullable Instant startedAt,
+        @Nullable Instant endedAt,
+        @Nullable Long modelCalls,
+        @Nullable Long inputTokens,
+        @Nullable Long cachedTokens,
+        @Nullable Long outputTokens,
+        @Nullable ReviewCostDTO cost,
+        @Nullable Integer refusedAnswers,
+        @Nullable FailureReason failureReason,
         @NonNull ContentState contentState) {
 
     @Schema(name = "ReviewCallContentState")

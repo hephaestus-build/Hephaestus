@@ -1001,9 +1001,9 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewStepsFailing
         expr: >-
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h])) > 10
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|workflow_failed|model_failed|source_unavailable|invalid_output"}[1h])) > 10
           and
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h]))
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|workflow_failed|model_failed|source_unavailable|invalid_output"}[1h]))
           / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
         for: 10m
         labels:

@@ -110,6 +110,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -1924,6 +1925,35 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOfSatisfying(
                         ProxyCallLedger.BudgetHeld.class,
                         held -> assertThat(held.refusal).isEqualTo(ProxyRefusal.PRACTICE_BUDGET));
+    }
+
+    @Test
+    void shouldAllowFortyAnswersAfterThreeProviderFailuresAndKeepAllCharges() throws Exception {
+        var job = reviewJob("http://127.0.0.1:9/v1");
+        var session = session(job);
+        var route = routingOf(authenticate(tokenFor(job)));
+        var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
+        var bound = new ProxyCallLedger.Bound(100, 100L);
+        var usage = new LlmUsageRecorder.CallUsage(40, 10, 0, 0, 0, 0);
+        for (int i = 0; i < 3; i++) {
+            var call = ledger.open(route, bound, "chat-upstream", session);
+            ledger.complete(route, call, usage, new ModelCallFailure("upstream_status", 502));
+        }
+        for (int i = 0; i < 40; i++) {
+            var call = ledger.open(route, bound, "chat-upstream", session);
+            ledger.complete(route, call, usage, null);
+        }
+        assertThatThrownBy(() -> ledger.open(route, bound, "chat-upstream", session))
+                .isInstanceOfSatisfying(
+                        ProxyCallLedger.BudgetHeld.class,
+                        held -> assertThat(held.refusal).isEqualTo(ProxyRefusal.PRACTICE_BUDGET));
+        assertThat(calls(job)).hasSize(43);
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM llm_usage_event WHERE source_id=? AND total_calls=1 AND cost_usd>0",
+                                Long.class,
+                                job.getId()))
+                .isEqualTo(43L);
     }
 
     @Test

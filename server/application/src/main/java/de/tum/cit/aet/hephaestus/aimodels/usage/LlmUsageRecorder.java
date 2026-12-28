@@ -169,6 +169,7 @@ public class LlmUsageRecorder {
                 workspaceId,
                 Objects.requireNonNull(call.reviewId()),
                 call.sourceId(),
+                call.sourceAttempt(),
                 Objects.requireNonNull(session.stepId()),
                 session.practiceId());
         if (work.getChanged()) return PracticeRoom.CHANGED;
