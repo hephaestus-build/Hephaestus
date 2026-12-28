@@ -208,7 +208,6 @@ Decision 3 keeps issue feedback private. The legacy issue summary differs from t
    A Problem decision applies to that Problem. A whole-Result decision covers the Problems in its stated scope.
    If policy permits Problem-level validation, a validated Problem with a sealed basis can proceed while the Result waits.
    A hold on an individual Problem continues to apply. A hold on the whole Result holds each of its Problems, validated or not.
-   For a `TEAM` review, the admin must be a current member of the team.
    A changed version requires a new decision. When the server uses a prior decision, it checks that the person who decided can still validate that item.
    The Results view and a supported host use the same record and command.
    A host validates only with an explicit validate capability. [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) decision 4 grants no such capability today.

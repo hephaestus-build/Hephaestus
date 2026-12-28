@@ -190,19 +190,14 @@ public class ConversationTimeline {
      */
     @Transactional(readOnly = true)
     public Optional<ConversationTurnService.Submission> repeat(
-            long workspaceId,
-            long accountId,
-            @Nullable UUID parentEntryId,
-            String requestId,
-            String text,
-            List<ConversationAnchors.Anchor> anchors) {
+            long workspaceId, long accountId, @Nullable UUID parentEntryId, String requestId, String text) {
         return turns.findByWorkspaceIdAndRequestId(workspaceId, requestId)
                 .filter(turn -> turn.getAccountId() == accountId)
                 .filter(turn -> Objects.equals(
                         parentEntryId,
                         conversation(workspaceId, turn.getConversationId()).getParentEntryId()))
                 .map(turn -> ConversationTurnService.Submission.repeated(
-                        turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), text, anchors));
+                        turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), text));
     }
 
     /** Checks ownership before a writer locks and loads the turn. */

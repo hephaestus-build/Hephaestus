@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.runtime.BoardAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
-import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttempts;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -27,7 +27,7 @@ class PersonalBasisReaderArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldReachThePersonalCommitmentsReaderOnlyThroughAPrepare() {
         var personal = classes.get(MentorAttempts.class).getMethod("prepare", AttemptLease.class);
-        var team = classes.get(MentorTeamAttempts.class).getMethod("prepare", TeamAttemptLease.class);
+        var team = classes.get(MentorBoardAttempts.class).getMethod("prepare", BoardAttemptLease.class);
         var reached = new HashSet<JavaCodeUnit>();
         var pending = new ArrayDeque<JavaCodeUnit>();
         pending.add(classes.get(PersonalCommitments.class).getMethod("forTurn", long.class, UUID.class));

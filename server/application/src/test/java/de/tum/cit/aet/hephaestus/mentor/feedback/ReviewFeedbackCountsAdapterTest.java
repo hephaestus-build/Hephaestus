@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -30,7 +29,7 @@ class ReviewFeedbackCountsAdapterTest extends BaseUnitTest {
     private final Set<UUID> ids = Set.of(mixed, hiddenOnly, none);
 
     private void reviewRows() {
-        when(query.ofReviews(WS, ids, TeamContent.NONE))
+        when(query.ofReviews(WS, ids))
                 .thenReturn(List.of(
                         new ReviewFeedbackCountQuery.StateCount(mixed, FeedbackState.DELIVERED, 2),
                         new ReviewFeedbackCountQuery.StateCount(mixed, FeedbackState.WITHHELD, 3),
@@ -40,7 +39,7 @@ class ReviewFeedbackCountsAdapterTest extends BaseUnitTest {
     }
 
     private void resultRows() {
-        when(query.ofResults(WS, ids, TeamContent.NONE))
+        when(query.ofResults(WS, ids))
                 .thenReturn(List.of(
                         new ReviewFeedbackCountQuery.StateCount(mixed, FeedbackState.READY, 5),
                         new ReviewFeedbackCountQuery.StateCount(mixed, FeedbackState.UNCONFIRMED, 1),
@@ -49,42 +48,22 @@ class ReviewFeedbackCountsAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountEveryStateOfEachReviewForStaff() {
+    void shouldCountEveryStateOfEachReview() {
         reviewRows();
 
-        assertThat(counts.byReview(WS, ids, TeamContent.NONE, false))
+        assertThat(counts.byReview(WS, ids))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         mixed, new ReviewFeedbackCountsDTO(0, 2, 0, 3, 0, 0, 1),
                         hiddenOnly, new ReviewFeedbackCountsDTO(0, 0, 0, 0, 4, 1, 0)));
     }
 
     @Test
-    void shouldLeaveAReviewWithOnlyStaffStatesAbsentForAMemberAsOneWithoutFeedback() {
-        reviewRows();
-
-        var found = counts.byReview(WS, ids, TeamContent.NONE, true);
-
-        assertThat(found).containsExactlyEntriesOf(Map.of(mixed, new ReviewFeedbackCountsDTO(0, 2, 0, 0, 0, 0, 1)));
-        assertThat(found).doesNotContainKeys(hiddenOnly, none);
-    }
-
-    @Test
-    void shouldCountEveryStateOfEachResultForStaff() {
+    void shouldCountEveryStateOfEachResult() {
         resultRows();
 
-        assertThat(counts.byResult(WS, ids, TeamContent.NONE, false))
+        assertThat(counts.byResult(WS, ids))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         mixed, new ReviewFeedbackCountsDTO(5, 0, 1, 0, 0, 2, 0),
                         hiddenOnly, new ReviewFeedbackCountsDTO(0, 0, 0, 3, 0, 0, 0)));
-    }
-
-    @Test
-    void shouldLeaveAResultWithOnlyStaffStatesAbsentForAMemberAsOneWithoutFeedback() {
-        resultRows();
-
-        var found = counts.byResult(WS, ids, TeamContent.NONE, true);
-
-        assertThat(found).containsExactlyEntriesOf(Map.of(mixed, new ReviewFeedbackCountsDTO(5, 0, 1, 0, 0, 0, 0)));
-        assertThat(found).doesNotContainKeys(hiddenOnly, none);
     }
 }

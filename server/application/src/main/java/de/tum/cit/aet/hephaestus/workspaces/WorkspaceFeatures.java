@@ -11,7 +11,7 @@ import org.hibernate.annotations.ColumnDefault;
 /**
  * What a workspace turns on. Practice reviews default to {@code false} (a new workspace opts in once its
  * practices and model are ready); their triggers default to {@code true}, so turning reviews on activates
- * both. Team mentoring (ADR 0165) defaults to {@code false}. Every {@code @ColumnDefault} mirrors the
+ * both. Reviews of boards (ADR 0165) default to {@code false}. Every {@code @ColumnDefault} mirrors the
  * Liquibase default so Hibernate's hbm2ddl validation does not drift from the migration.
  *
  * @see UpdateWorkspaceFeaturesRequestDTO
@@ -38,8 +38,8 @@ public class WorkspaceFeatures {
 
     @NotNull
     @ColumnDefault("false")
-    @Column(name = "team_mentor_enabled", nullable = false)
-    private Boolean teamMentorEnabled = false;
+    @Column(name = "board_reviews_enabled", nullable = false)
+    private Boolean boardReviewsEnabled = false;
 
     /** PATCH semantics: null fields are ignored, non-null fields overwrite. */
     public void applyPatch(UpdateWorkspaceFeaturesRequestDTO request) {
@@ -50,6 +50,6 @@ public class WorkspaceFeatures {
         if (request.practiceReviewRequestEnabled() != null) {
             this.practiceReviewRequestEnabled = request.practiceReviewRequestEnabled();
         }
-        if (request.teamMentorEnabled() != null) this.teamMentorEnabled = request.teamMentorEnabled();
+        if (request.boardReviewsEnabled() != null) this.boardReviewsEnabled = request.boardReviewsEnabled();
     }
 }

@@ -4,8 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.project.adapter.HostPairingPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.workspaces.project.adapter.ProjectTeamPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.workspaces.host.adapter.HostPairingPersonDataCatalog;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -22,9 +21,8 @@ final class WorkspacesDataOwner implements DataOwner {
             ObjectMapper mapper,
             WorkspacePersonDataCatalog workspace,
             HostPairingPersonDataCatalog hostPairing,
-            ProjectTeamPersonDataCatalog projectTeam,
             AccountMembershipQuery memberships) {
-        local = OwnedStores.of(workspace, hostPairing, projectTeam);
+        local = OwnedStores.of(workspace, hostPairing);
         this.mapper = mapper;
         this.memberships = memberships;
     }

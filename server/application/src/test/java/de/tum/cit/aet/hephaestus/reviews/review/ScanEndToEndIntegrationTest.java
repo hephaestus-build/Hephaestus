@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
@@ -31,8 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
-import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -291,17 +288,13 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             var upstream = upstream(Map.of(MAIN, "class Main {}\n", UTIL, "class Util {}\n"));
             var files = practice(upstream.workspace(), FILES, List.of("src/**"), List.of());
             var repository = repositoryPractice(upstream.workspace(), REPOSITORY);
-            UUID setup = setup(
-                    upstream.workspace(), "scm.repository", "OPERATIONAL", new BigDecimal("7.5"), files, repository);
-            var setupRef = new ReviewSetupRefDTO(setup, "Repository check");
             sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the file is for"));
 
-            var first = request(upstream, setup);
+            var first = scan(upstream, false, new BigDecimal("7.5"), files, repository);
             assertThat(awaitClosed(first)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
             var firstDetail = read(upstream, reviewPath(first), ReviewDetailDTO.class);
-            assertThat(firstDetail.setup()).isEqualTo(setupRef);
-            assertThat(firstDetail.audience().kind()).isEqualTo(ReviewAudience.OPERATIONAL);
+            assertThat(firstDetail.audience()).isEqualTo(ReviewAudience.OPERATIONAL);
             assertThat(firstDetail.practices())
                     .extracting(ReviewPracticeDTO::practiceSlug, ReviewPracticeDTO::level)
                     .containsExactlyInAnyOrder(
@@ -344,11 +337,10 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             // Both file contents change, so the scan must judge them again to know which problems remain.
             String commit =
                     push(upstream, Map.of(MAIN, "class Main { /* Runs the program. */ }\n", UTIL, "class Util { }\n"));
-            jdbc.update("UPDATE review_setup SET budget_usd = ? WHERE id = ?", oneFileBudget(), setup);
             sandbox.judgeFiles((slug, path) ->
                     path.equals(MAIN) ? Judgement.met() : Judgement.notMet("Name what the file is for"));
 
-            var second = request(upstream, setup);
+            var second = scan(upstream, false, oneFileBudget(), files, repository);
             awaitClosed(second);
             var secondDetail = read(upstream, reviewPath(second), ReviewDetailDTO.class);
             assertThat(secondDetail.status()).isEqualTo(ReviewStatus.PARTIAL);
@@ -404,23 +396,10 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                     .returnResult()
                     .getResponseBody());
             assertThat(history.content())
-                    .extracting(
-                            ReviewSummaryDTO::id,
-                            ReviewSummaryDTO::origin,
-                            ReviewSummaryDTO::setup,
-                            ReviewSummaryDTO::itemVersion)
+                    .extracting(ReviewSummaryDTO::id, ReviewSummaryDTO::origin, ReviewSummaryDTO::itemVersion)
                     .containsExactly(
-                            tuple(second.id(), ReviewOrigin.REQUEST, setupRef, commit),
-                            tuple(first.id(), ReviewOrigin.REQUEST, setupRef, upstream.commit()));
-        }
-
-        private Scan request(Upstream upstream, UUID setup) {
-            return review(new SetupReviewRequest(
-                    upstream.workspace().getId(),
-                    setup,
-                    new ReviewedItem.RepositoryCommit(upstream.repository().itemId(), null, null),
-                    UUID.randomUUID(),
-                    accountId(upstream.admin())));
+                            tuple(second.id(), ReviewOrigin.REQUEST, commit),
+                            tuple(first.id(), ReviewOrigin.REQUEST, upstream.commit()));
         }
 
         private ReviewFileCoverageDTO coverage(Upstream upstream, ReviewDetailDTO detail) {

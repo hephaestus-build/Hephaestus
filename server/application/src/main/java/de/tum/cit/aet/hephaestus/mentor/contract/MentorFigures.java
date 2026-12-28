@@ -11,8 +11,8 @@ import org.jspecify.annotations.Nullable;
 public interface MentorFigures {
     /**
      * The feedback for these accounts in one workspace, created in {@code [from, to)}, with its basis, decisions and
-     * responses. The caller names only people whose research consent it has checked. No feedback of a team review or a
-     * private review is in it. The caller still leaves out feedback whose basis it does not export. Empty
+     * responses. The caller names only people whose research consent it has checked. No feedback of a board review or a
+     * board review is in it. The caller still leaves out feedback whose basis it does not export. Empty
      * when more than {@code limit} feedback matches. It runs in the caller's transaction, so it reads the same state as
      * the caller.
      */

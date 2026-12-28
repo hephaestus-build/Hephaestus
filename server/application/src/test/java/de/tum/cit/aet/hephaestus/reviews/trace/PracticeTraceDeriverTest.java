@@ -47,7 +47,7 @@ class PracticeTraceDeriverTest {
     @ParameterizedTest
     @EnumSource(
             value = ReviewAudience.class,
-            names = {"OPERATIONAL", "TEAM"})
+            names = {"OPERATIONAL", "BOARD"})
     void shouldGiveADonePracticeTheReasonOfItsRefusedCandidateAndNoneOnceItsMembershipIsGone(ReviewAudience audience) {
         var assignment = ReviewPractice.builder()
                 .workspaceId(1)

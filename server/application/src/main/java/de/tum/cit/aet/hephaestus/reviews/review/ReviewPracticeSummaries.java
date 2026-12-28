@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +41,6 @@ class ReviewPracticeSummaries {
 
     /** What one page of reviews reads about its practices. */
     final class Reads {
-        private final boolean onMemberRoutes;
         private final Set<Long> visible;
         private final Map<UUID, List<ReviewPractice>> assignmentsByReview;
         private final Map<Long, PresentPractice> slugs;
@@ -52,7 +50,6 @@ class ReviewPracticeSummaries {
         private final Map<UUID, Map<Long, String>> candidateRefusals;
 
         private Reads(long ws, List<UUID> ids, boolean onMemberRoutes) {
-            this.onMemberRoutes = onMemberRoutes;
             assignmentsByReview =
                     assignments.findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(ws, ids).stream()
                             .collect(Collectors.groupingBy(ReviewPractice::getReviewId));
@@ -105,7 +102,7 @@ class ReviewPracticeSummaries {
                                         : a.getPracticeVersionId().toString(),
                                 v == null ? null : v.number(),
                                 stage,
-                                onMemberRoutes ? ReviewWithholdings.outsideAdministration(reason) : reason,
+                                reason,
                                 itemCounts(review, stage, count),
                                 results.apply(a.getPracticeId()),
                                 a.getLevel());

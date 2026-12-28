@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** The public totals count each person once, and nothing of a team review (ADR 0167 decision 3) or a trial. */
+/** The public totals count each person once, and nothing of a board review or a trial. */
 class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
     private static final Instant DURING = Instant.parse("2025-06-01T10:00:00Z");
 
@@ -28,24 +28,24 @@ class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
     private JdbcClient jdbc;
 
     @Test
-    void shouldCountNothingOfATeamReview() {
+    void shouldCountNothingOfABoardReview() {
         databaseTestUtils.cleanDatabase();
         Scenario scm = data.scenario();
         long ws = scm.workspace().getId();
-        var rows = new TeamReviewRows(jdbc);
+        var rows = new BoardReviewRows(jdbc);
         data.result(scm, ResultOutcome.NOT_MET, DURING);
-        var onlyInTeams = data.member(ws);
-        var ofTeam = data.result(
+        var onlyOnBoards = data.member(ws);
+        var ofBoard = data.result(
                 new Scenario(
                         scm.workspace(),
-                        onlyInTeams,
+                        onlyOnBoards,
                         scm.practice(),
                         data.onOtherWork(scm).item()),
                 ResultOutcome.NOT_MET,
                 DURING);
         var before = reviews.usage();
 
-        rows.readBy(ofTeam.getReviewId(), rows.team(ws, Objects.requireNonNull(onlyInTeams.getId())));
+        rows.asBoardReview(ofBoard.getReviewId());
         var after = reviews.usage();
 
         assertThat(after).isEqualTo(new Reviews.Usage(before.workspaces(), before.people() - 1, before.work() - 1));

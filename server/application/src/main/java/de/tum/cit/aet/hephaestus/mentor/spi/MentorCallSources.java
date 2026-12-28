@@ -11,11 +11,11 @@ public interface MentorCallSources {
     Optional<Source> source(UUID attemptId, long leaseEpoch);
 
     /**
-     * Holds what a team call's ledger row needs before it is written, in the caller's transaction: the person-data copy
+     * Holds what a board call's ledger row needs before it is written, in the caller's transaction: the person-data copy
      * fence shared, then the attempt's workspace shared. So a purge of the workspace waits for the caller. False when the
      * lease no longer holds the attempt or the workspace is not active: the caller writes no row.
      */
     boolean holdForCall(UUID attemptId, long leaseEpoch);
 
-    record Source(long workspaceId, UUID teamId, UUID reviewId) {}
+    record Source(long workspaceId, long boardId, UUID reviewId) {}
 }

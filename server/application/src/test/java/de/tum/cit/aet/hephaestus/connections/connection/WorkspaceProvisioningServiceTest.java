@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.BootstrapPeopleAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -542,10 +541,6 @@ class WorkspaceProvisioningServiceTest {
 
     private WorkspaceMembershipsAdapter memberships() {
         return new WorkspaceMembershipsAdapter(
-                workspaceMembershipRepository,
-                workspaceRepository,
-                workspaceMembershipService,
-                mock(MembershipByLink.class),
-                mock(AuditLog.class));
+                workspaceMembershipRepository, workspaceRepository, workspaceMembershipService, mock(AuditLog.class));
     }
 }

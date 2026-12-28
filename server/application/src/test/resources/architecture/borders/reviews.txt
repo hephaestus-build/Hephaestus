@@ -28,10 +28,6 @@ Mentor text_source reads
 Mentor feedback_copy reads
 Mentor feedback_decision reads
 Mentor review_composition_basis reads
-Mentor team_message database-reads
-Mentor team_message database-writes
-Mentor team_message_source database-reads
-Mentor team_message_source database-writes
 Practices AppliesWhen
 Practices AppliesWhenClause
 Practices GroupRefDTO

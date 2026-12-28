@@ -9,12 +9,11 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackSendDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import java.util.Comparator;
 import java.util.List;
@@ -45,15 +44,13 @@ public class FeedbackReadService {
     private final FeedbackReviews reviews;
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
-    /** The teams whose feedback the reader may read, as the readable fragments take them (ADR 0167 decision 3). */
-    private final TeamContentReader teamContent;
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
-        return listRead.list(workspaceId, filter, pageable, teamContent.read(workspaceId));
+        return listRead.list(workspaceId, filter, pageable);
     }
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {
-        return listRead.count(workspaceId, filter, teamContent.read(workspaceId));
+        return listRead.count(workspaceId, filter);
     }
 
     public List<ReasonCountDTO> locations(long workspaceId, FeedbackQueryFilter filter) {
@@ -65,7 +62,7 @@ public class FeedbackReadService {
     }
 
     private List<ReasonCountDTO> counts(long workspaceId, FeedbackQueryFilter filter, boolean byLocation) {
-        return listRead.counts(workspaceId, filter, byLocation, teamContent.read(workspaceId)).stream()
+        return listRead.counts(workspaceId, filter, byLocation).stream()
                 .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
                 .toList();
     }
@@ -76,15 +73,10 @@ public class FeedbackReadService {
     }
 
     public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id) {
-        var content = teamContent.read(workspaceId);
-        var row = readable(workspaceId, id, content);
+        var row = readable(workspaceId, id);
         var summary = listRead.summary(
-                row,
-                queries.locations(workspaceId, List.of(id), content.teamsParameter(), content.endedReviewsParameter())
-                        .getFirst()
-                        .getLocation(),
-                content);
-        var selected = basisRead.read(workspaceId, id, content);
+                row, queries.locations(workspaceId, List.of(id)).getFirst().getLocation());
+        var selected = basisRead.read(workspaceId, id);
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var comments = markedComments.read(row);
@@ -147,7 +139,7 @@ public class FeedbackReadService {
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {
-        readable(workspaceId, id, teamContent.read(workspaceId));
+        readable(workspaceId, id);
         return history(workspaceId, id);
     }
 
@@ -167,18 +159,13 @@ public class FeedbackReadService {
     }
 
     public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId, long readerAccountId) {
-        var content = teamContent.read(workspaceId);
-        var readable = reviews.requireReadable(workspaceId, reviewId, readerAccountId, content);
+        var readable = reviews.requireReadable(workspaceId, reviewId, readerAccountId);
         var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, readable);
-        // Private feedback of this review is not shown. A team's feedback is shown only to the team, and only until the
-        // submitted version of its review, or of the review of a source, ends.
+        // Private feedback of this review is not shown.
         var shown = rows.isEmpty()
                 ? Set.<UUID>of()
                 : Set.copyOf(feedback.findReadableIds(
-                        workspaceId,
-                        rows.stream().map(Feedback::getId).toList(),
-                        content.teamsParameter(),
-                        content.endedReviewsParameter()));
+                        workspaceId, rows.stream().map(Feedback::getId).toList()));
         return rows.stream()
                 .filter(row -> shown.contains(row.getId()))
                 .flatMap(row -> checks(row).stream())
@@ -204,18 +191,14 @@ public class FeedbackReadService {
                 .toList();
     }
 
-    /** Staff writes exclude team reviews as well as private conversations. */
+    /** Staff write only on feedback that a shared page shows. */
     public void requireShown(long workspaceId, UUID id) {
-        readable(workspaceId, id, TeamContent.NONE);
+        readable(workspaceId, id);
     }
 
-    /**
-     * Feedback that the reader may read; another team's feedback reads as unknown.
-     * Feedback that rests on an ended submitted version reads as gone (410).
-     */
-    private Feedback readable(long workspaceId, UUID id, TeamContent content) {
-        return content.require(
-                ended -> feedback.findReadable(id, workspaceId, content.teamsParameter(), ended), "Feedback", id);
+    private Feedback readable(long workspaceId, UUID id) {
+        return feedback.findReadable(id, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
     }
 
     /** One copy as staff read it, without its text and place unless the work shows them. */

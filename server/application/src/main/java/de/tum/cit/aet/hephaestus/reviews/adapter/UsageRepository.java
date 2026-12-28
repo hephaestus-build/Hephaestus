@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -18,6 +18,6 @@ interface UsageRepository extends Repository<Review, UUID> {
                    count(DISTINCT res.item_id) AS work
             FROM result res
             JOIN review v ON v.id = res.review_id AND v.workspace_id = res.workspace_id
-            WHERE v.""" + ReviewRepository.REVIEWED_WORK + " AND " + TeamAudience.REVIEW_V)
+            WHERE v.""" + ReviewRepository.REVIEWED_WORK + " AND " + BoardAudience.REVIEW_V)
     Reviews.Usage count();
 }

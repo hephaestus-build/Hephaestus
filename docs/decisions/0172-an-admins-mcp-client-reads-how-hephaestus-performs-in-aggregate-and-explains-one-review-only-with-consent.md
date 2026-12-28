@@ -52,10 +52,10 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 
 1\. **The queue and the timing are operational facts** of ADR 0110 § Data contract: ids, statuses, times, durations and counts of reviews and jobs. They hold no count of results or feedback.
 
-| Tool | Maps to | Returns |
-| --- | --- | --- |
-| `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | running, waiting and held-for-budget counts, the oldest wait, reviews finished in the last hour and day, and the rate per hour, as they stand now. The head of the queue as review id, job status, held for budget, item reference and since |
-| `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | median and 90th percentile of each stage, and the share of each stage, over the last 7, 30 or 90 days; reviews waiting long, as they stand now; reviews finished after merge |
+| Tool                | Maps to                                            | Returns                                                                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_review_queue`  | `ReviewOverviewController.getPracticeReviewQueue`  | running, waiting and held-for-budget counts, the oldest wait, reviews finished in the last hour and day, and the rate per hour, as they stand now. The head of the queue as review id, job status, held for budget, item reference and since |
+| `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | median and 90th percentile of each stage, and the share of each stage, over the last 7, 30 or 90 days; reviews waiting long, as they stand now; reviews finished after merge                                                                 |
 
 - The queue head is what `list_reviews` already returns for those reviews. It leaves out `progress`: an attempt's ended practices stay private until the review's last attempt admits them ([ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), which supersedes ADR 0063).
 - `get_review_timing` leaves out `feedbackWithheldAsMerged`, which counts feedback. Withheld feedback by stop reason in `get_practice_insights` covers it.
@@ -151,18 +151,18 @@ Once a separate seeded eval exists, it gates tool-description changes: [ADR 0110
 
 ### Surfaces
 
-| Surface | Decision |
-| --- | --- |
-| Integrations | Provider-neutral counts. `find_item` resolves GitHub and GitLab numbers only; Slack threads and Outline documents have no number, and a client finds their reviews with `list_reviews` filters |
-| Runtime roles | Server role only, as every MCP tool |
-| Wire contract | `GET /practices/reviews/health`, `GET /practices/reviews/insights` and the `ItemController.list` filters are OpenAPI operations, regenerated into both clients |
-| Schema | None. One new read query |
-| Destinations | No change. The tools read; they change no feedback on any destination |
-| Reverse states | Reads only. A grant's `reviews:explain` ends with the grant |
-| Both admin consoles | Workspace console: the consent page lists `reviews:explain`; the health problems may show in the review overview. Instance console: none |
-| UI states | The consent page's new scope row ships its stories |
-| Docs | Admin guide `mcp-clients.mdx`: the scopes table, what the client reads. Contributor guide `mcp-tools.mdx`. Glossary: shareable practice insights, health problem |
-| Release note | One changeset for each tool pull request, in the admin's voice |
+| Surface             | Decision                                                                                                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Integrations        | Provider-neutral counts. `find_item` resolves GitHub and GitLab numbers only; Slack threads and Outline documents have no number, and a client finds their reviews with `list_reviews` filters |
+| Runtime roles       | Server role only, as every MCP tool                                                                                                                                                            |
+| Wire contract       | `GET /practices/reviews/health`, `GET /practices/reviews/insights` and the `ItemController.list` filters are OpenAPI operations, regenerated into both clients                                 |
+| Schema              | None. One new read query                                                                                                                                                                       |
+| Destinations        | No change. The tools read; they change no feedback on any destination                                                                                                                          |
+| Reverse states      | Reads only. A grant's `reviews:explain` ends with the grant                                                                                                                                    |
+| Both admin consoles | Workspace console: the consent page lists `reviews:explain`; the health problems may show in the review overview. Instance console: none                                                       |
+| UI states           | The consent page's new scope row ships its stories                                                                                                                                             |
+| Docs                | Admin guide `mcp-clients.mdx`: the scopes table, what the client reads. Contributor guide `mcp-tools.mdx`. Glossary: shareable practice insights, health problem                               |
+| Release note        | One changeset for each tool pull request, in the admin's voice                                                                                                                                 |
 
 ## Consequences
 
@@ -203,3 +203,8 @@ Not enforced. The changes that add practice insights and `explain_review` must a
 - [Writing effective tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents): few task-shaped tools, meaningful identifiers, concise results, actionable errors, eval-driven development.
 - [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp): the 25,000-token default output limit, and descriptions cut at 4,096 characters.
 - [Grafana MCP server](https://github.com/grafana/mcp-grafana) § Context Window Management and [Datadog, Designing MCP tools for agents](https://www.datadoghq.com/blog/engineering/mcp-server-agent-tools): summary first, then drill down by id, with bounded ranges.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
+No review has a team audience. A board review names no person.

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -24,6 +26,7 @@ class StoppedPracticesQuery implements StoppedPractices {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewPracticeQueries practices;
+    private final FeedbackModeQuery feedbackModes;
 
     @Override
     @Transactional(readOnly = true)
@@ -49,6 +52,14 @@ class StoppedPracticesQuery implements StoppedPractices {
                                 Collectors.mapping(ReviewPractice::getPracticeId, Collectors.toSet())));
         var inUse = practices.inUseById(
                 workspaceId, assigned.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+        var boardPractices = found.stream()
+                .filter(BoardReviews::is)
+                .flatMap(review -> assigned.getOrDefault(review.getId(), Set.of()).stream())
+                .distinct()
+                .toList();
+        var boardPlaces = boardPractices.isEmpty()
+                ? Map.<Long, FeedbackPlaces>of()
+                : feedbackModes.effectivePlaces(workspaceId, boardPractices);
         Map<UUID, Set<Long>> stopped = new HashMap<>();
         for (var review : found) {
             if (review.getOrigin() == ReviewOrigin.TRIAL) {
@@ -60,7 +71,8 @@ class StoppedPracticesQuery implements StoppedPractices {
                     assigned.getOrDefault(review.getId(), Set.of()).stream()
                             .filter(id -> {
                                 var practice = inUse.get(id);
-                                return practice != null && practice.stoppedSince(review.getCreatedAt());
+                                return (practice != null && practice.stoppedSince(review.getCreatedAt()))
+                                        || (BoardReviews.is(review) && !BoardReviews.takes(boardPlaces.get(id)));
                             })
                             .collect(Collectors.toUnmodifiableSet()));
         }

@@ -4,19 +4,9 @@ Accounts account database-writes
 # each writer of the status, so none can forget this step. The comment on the function has the full reason (ADR 0134).
 Connections connection database-writes
 Mentor mentoring_plan_person database-writes
-Reviews OfferTeamReviewSetupRequestDTO
 Reviews ReviewScopeMode
 Reviews ReviewScopeRepository
 Reviews ReviewScopeRepositoryRepository
-Reviews TeamReviewSetupController
-Reviews TeamReviewSetupDTO
-Reviews TeamReviewSetupService
-Reviews TeamReviewSetups
 Reviews WorkspaceReviewScope
 Work SyncSchedulerProperties
 Work organization key
-Work team_context database-writes
-Work team_item database-reads
-Work team_item database-writes
-Work team_item_version database-reads
-Work team_project_work_end database-writes

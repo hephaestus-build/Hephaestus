@@ -9,8 +9,18 @@ You run no SQL. The switch of **Hephaestus in numbers** keeps its value.
 
 Do not keep a server of the previous release running after the migration. It cannot read these tables and columns.
 
-If **Hephaestus in numbers** is on, the page shows the current totals after the upgrade, also of a figure that you withdrew earlier.
-To show none, turn the page off before the upgrade.
+The upgrade deletes each withdrawal of a figure or a half-year from **Hephaestus in numbers**.
+If the page is on, it shows three exact totals of the instance to anyone after the upgrade: workspaces, developers whose work was reviewed, and reviewed work.
+A total also counts what you withdrew earlier. You can no longer withdraw a single figure.
+
+If a withdrawn figure must stay out of the public page, turn the page off before the upgrade:
+
+1. Open **Instance administration → Instance settings**.
+2. Under **Hephaestus in numbers**, turn off **Publish Hephaestus in numbers**.
+   After an admin saved a choice, the chart value `config.publicUsage.enabled` alone does not turn off the page.
+3. Check that `GET /api/public/usage` answers 404 without sign-in. A shared cache can keep an earlier response for 5 minutes.
+
+The page then stays off after the upgrade, until an instance admin turns it on.
 
 If your statement or your works agreement says that admins cannot read who turned AI off or who opted out in Slack, correct it before the upgrade.
 

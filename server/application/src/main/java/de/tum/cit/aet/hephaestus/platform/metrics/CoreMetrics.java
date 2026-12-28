@@ -65,7 +65,4 @@ public final class CoreMetrics {
     public static final String WEB_VITAL_LAYOUT_SHIFT = "web.vital.layout_shift";
 
     private CoreMetrics() {}
-
-    /** How long a taker waited for the team redaction lock, by taker. */
-    public static final String TEAM_REDACTION_LOCK_WAIT = "team.redaction.lock.wait";
 }

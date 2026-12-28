@@ -93,12 +93,12 @@ public class WorkspaceSettingsService {
 
         log.info(
                 "Updated workspace features: workspaceId={}, practices={}, autoTrigger={}, manualTrigger={},"
-                        + " teamMentor={}",
+                        + " boardReviews={}",
                 workspaceId,
                 request.practicesEnabled(),
                 request.practiceReviewEventEnabled(),
                 request.practiceReviewRequestEnabled(),
-                request.teamMentorEnabled());
+                request.boardReviewsEnabled());
         return workspaceRepository.save(workspace);
     }
 

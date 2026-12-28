@@ -322,7 +322,7 @@ class ApprovalRecordsMigrationTest {
     /** Both schemas in this test still store citations in feedback_basis and posting times in feedback_copy. */
     private static String timelines() throws Exception {
         return ReviewTimingRepository.class
-                .getMethod("timelines", long.class, Collection.class, String.class, String.class)
+                .getMethod("timelines", long.class, Collection.class)
                 .getAnnotation(Query.class)
                 .value()
                 .replace("text_source", "feedback_basis")
@@ -343,8 +343,6 @@ class ApprovalRecordsMigrationTest {
                         IntStream.rangeClosed(1, 7)
                                 .mapToObj(n -> UUID.fromString("00000000-0000-0000-0000-00000097974" + n))
                                 .toList())
-                .param("readableTeams", "{}")
-                .param("endedReviews", "{}")
                 .query(String.class)
                 .list();
     }

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -49,12 +48,11 @@ public class FeedbackBasisRead {
         }
     }
 
-    public Snapshot read(long workspaceId, UUID feedbackId, TeamContent content) {
-        return Objects.requireNonNull(
-                readAll(workspaceId, List.of(feedbackId), content).get(feedbackId));
+    public Snapshot read(long workspaceId, UUID feedbackId) {
+        return Objects.requireNonNull(readAll(workspaceId, List.of(feedbackId)).get(feedbackId));
     }
 
-    public Map<UUID, Snapshot> readAll(long workspaceId, Collection<UUID> feedbackIds, TeamContent content) {
+    public Map<UUID, Snapshot> readAll(long workspaceId, Collection<UUID> feedbackIds) {
         if (feedbackIds.isEmpty()) return Map.of();
         var edges = basis.findReadRows(workspaceId, feedbackIds);
         var ids = edges.stream()
@@ -63,7 +61,7 @@ public class FeedbackBasisRead {
                 .toList();
         var support = ids.isEmpty() ? List.<ResultFacts>of() : results.facts(workspaceId, ids);
         var permitted = evidence.permitsHistory(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var staff = results.readableByStaff(workspaceId, ids, content);
+        var staff = results.readableByStaff(workspaceId, ids);
         var byResult = support.stream().collect(Collectors.toMap(ResultFacts::id, Function.identity()));
         var byFeedback = edges.stream().collect(Collectors.groupingBy(FeedbackBasisRepository.ReadRow::feedbackId));
         Map<UUID, Snapshot> snapshots = new LinkedHashMap<>();

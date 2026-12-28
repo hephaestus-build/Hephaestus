@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -28,34 +26,25 @@ class ResearchFeedbackRepositoryIntegrationTest extends BaseIntegrationTest {
     private JdbcClient jdbc;
 
     @Test
-    void shouldPageThroughEveryCandidateOnceInKeyOrder() {
+    void shouldReadAtMostTheLimitOfTheFeedbackInTheWindowInKeyOrder() {
         databaseTestUtils.cleanDatabase();
         var scm = data.scenario();
         long ws = scm.workspace().getId();
         Long[] accounts = {Objects.requireNonNull(scm.account().getId())};
-        var teamRows = new TeamReviewRows(jdbc);
+        var written = new BoardReviewRows(jdbc);
         var at = Instant.now().minusSeconds(3600);
         var expected = new HashSet<UUID>();
         for (int n = 0; n < 5; n++) {
             var result = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
-            expected.add(teamRows.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true));
+            expected.add(written.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true));
         }
         var from = at.minusSeconds(600);
         var to = Instant.now().plusSeconds(600);
 
-        var seen = new ArrayList<UUID>(rows.firstCandidates(ws, accounts, from, to, 2));
-        assertThat(seen)
-                .as("the first page starts at the lowest key, whatever it is")
-                .hasSize(2);
-        List<UUID> page = seen;
-        while (page.size() == 2) {
-            page = rows.candidatesAfter(ws, accounts, from, to, seen.get(seen.size() - 1), 2);
-            seen.addAll(page);
-        }
+        var all = rows.idsInWindow(ws, accounts, from, to, 100);
 
-        assertThat(seen).containsExactlyInAnyOrderElementsOf(expected).doesNotHaveDuplicates();
-        assertThat(rows.firstCandidates(ws, accounts, from, to, 100)).isEqualTo(seen);
-        assertThat(rows.candidatesAfter(ws, accounts, from, to, seen.get(seen.size() - 1), 2))
-                .isEmpty();
+        assertThat(all).containsExactlyInAnyOrderElementsOf(expected).doesNotHaveDuplicates();
+        assertThat(rows.idsInWindow(ws, accounts, from, to, 2)).containsExactlyElementsOf(all.subList(0, 2));
+        assertThat(rows.idsInWindow(ws, accounts, to, to.plusSeconds(600), 100)).isEmpty();
     }
 }
