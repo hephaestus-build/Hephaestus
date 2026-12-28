@@ -21,9 +21,9 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
         var runner = resource("agent/review-kind.js");
         var sources = resource("agent/pi-declared-sources.js");
 
-        assertThat(runner).contains(""" + SandboxLayout.MANIFEST_PATH + """);
+        assertThat(runner).contains("\"" + SandboxLayout.MANIFEST_PATH + "\"");
         assertThat(constant(sources, "repository"))
-                .isEqualTo(""" + SandboxLayout.REPO_MOUNT_RELATIVE.replaceFirst("/$", "") + """);
+                .isEqualTo("\"" + SandboxLayout.REPO_MOUNT_RELATIVE.replaceFirst("/$", "") + "\"");
     }
 
     @Test
@@ -59,5 +59,4 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
-
 }
