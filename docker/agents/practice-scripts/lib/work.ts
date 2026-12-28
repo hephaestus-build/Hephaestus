@@ -1,4 +1,6 @@
-import { z } from "zod";
+/* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
+import { findNodeAtLocation, parseTree } from "jsonc-parser";
+import type { z } from "zod";
 
 import { threadRecordSchema } from "../kits/chat/records.ts";
 import { documentRecordSchema } from "../kits/docs/records.ts";
@@ -18,8 +20,9 @@ import {
 } from "../kits/scm/review.ts";
 import { readBoard, type Board } from "../kits/team/index.ts";
 import { boardRecordSchema } from "../kits/team/records.ts";
+import type { RecordReader } from "./core/record.ts";
 import type { Evidence } from "./result.ts";
-import type { Part, Practice, Work } from "./workflow.ts";
+import type { Json, Part, Practice, Work } from "./workflow.ts";
 
 export interface CapturedRecord {
 	path: string;
@@ -60,6 +63,8 @@ export function primaryRecord(kind: string) {
 
 export interface WorkPort {
 	primary: CapturedRecord | null;
+	item: Json;
+	itemEvidence?: Evidence;
 	diff: CapturedRecord | null;
 	mark: (name: string) => void;
 	record: (name: string) => Promise<CapturedRecord | null>;
@@ -68,14 +73,37 @@ export interface WorkPort {
 	parts: (options: { sources?: readonly string[]; atMost?: number }) => Promise<Part[]>;
 }
 
-function quote(record: CapturedRecord, line?: number, field?: string): Evidence {
+const parsedRecords = new WeakMap<CapturedRecord, ReturnType<typeof parseTree>>();
+function quote(
+	record: CapturedRecord,
+	line?: number,
+	location?: readonly (string | number)[],
+): Evidence {
 	const lines = record.text.split("\n");
-	const selected =
-		field === undefined
-			? line
-			: lines.findIndex((text) => text.trimStart().startsWith(`${JSON.stringify(field)}:`)) + 1;
+	let locationQuote: Evidence | undefined;
+	if (location !== undefined) {
+		if (!parsedRecords.has(record)) {
+			parsedRecords.set(record, parseTree(record.text));
+		}
+		const root = parsedRecords.get(record);
+		const node = root === undefined ? undefined : findNodeAtLocation(root, [...location]);
+		if (node !== undefined) {
+			const row = record.text.slice(0, node.offset).split("\n").length;
+			const snippet = record.text
+				.slice(node.offset, node.offset + node.length)
+				.split("\n")[0]
+				?.trim();
+			if (snippet !== undefined && snippet !== "") {
+				locationQuote = { path: record.path, line: row, quote: snippet };
+			}
+		}
+	}
+	if (locationQuote !== undefined) {
+		return locationQuote;
+	}
+	const selected = line;
 	const index =
-		selected && lines[selected - 1]?.trim()
+		selected !== undefined && selected > 0 && (lines[selected - 1]?.trim() ?? "") !== ""
 			? selected
 			: lines.findIndex((text) => text.trim().length > 2) + 1;
 	return { path: record.path, line: index || 1, quote: (lines[index - 1] ?? record.text).trim() };
@@ -87,6 +115,15 @@ function linesOf(record: CapturedRecord): WorkLine[] {
 		text,
 		evidence: { path: record.path, line: index + 1, quote: text },
 	}));
+}
+
+function atElement(element: Board["elements"][number], evidence: Evidence) {
+	return (
+		evidence.path === element.evidence.path &&
+		evidence.line !== undefined &&
+		evidence.line >= element.firstLine &&
+		evidence.line <= element.lastLine
+	);
 }
 
 function viewOf(port: WorkPort, about: Practice["about"]) {
@@ -101,38 +138,43 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		schema: S,
 		writer?: keyof z.output<S>,
 	): WithEvidence<z.output<S>> {
-		const captured = primary();
-		const value = schema.parse(JSON.parse(captured.text));
-		port.mark(captured.path);
+		const captured = port.primary;
+		if (captured === null && port.itemEvidence === undefined) {
+			primary();
+		}
+		const value = schema.parse(captured === null ? port.item : JSON.parse(captured.text));
+		if (captured !== null) {
+			port.mark(captured.path);
+		}
 		return {
 			...value,
-			evidence: quote(captured),
+			evidence:
+				captured === null ? (port.itemEvidence ?? { path: "", quote: "" }) : quote(captured),
 			mine: writer !== undefined && mine(value[writer]),
 		};
 	}
 
 	// Mark a record after its reader parsed it and returned successfully.
 	async function read<T>(
-		run: (
-			reader: {
-				record: (name: string) => Promise<{ status: "ABSENT" } | { status: "FOUND"; text: string }>;
-			},
-			captured: Map<string, CapturedRecord>,
-		) => Promise<T>,
+		run: (reader: RecordReader, captured: Map<string, CapturedRecord>) => Promise<T>,
 	): Promise<T> {
 		const captured = new Map<string, CapturedRecord>();
 		const value = await run(
 			{
 				record: async (name) => {
 					const found = await port.record(name);
-					if (found === null) return { status: "ABSENT" };
+					if (found === null) {
+						return { status: "ABSENT" };
+					}
 					captured.set(name, found);
 					return { status: "FOUND", text: found.text };
 				},
 			},
 			captured,
 		);
-		for (const item of captured.values()) port.mark(item.path);
+		for (const item of captured.values()) {
+			port.mark(item.path);
+		}
 		return value;
 	}
 
@@ -141,13 +183,15 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		captured: CapturedRecord | undefined,
 		writer?: unknown,
 		line?: number,
-		field?: string,
+		location?: readonly (string | number)[],
 	): WithEvidence<T> {
-		if (captured === undefined) throw new Error("The record has no captured text.");
-		return { ...value, evidence: quote(captured, line, field), mine: mine(writer) };
+		if (captured === undefined) {
+			throw new Error("The record has no captured text.");
+		}
+		return { ...value, evidence: quote(captured, line, location), mine: mine(writer) };
 	}
-	const file = port.file;
-	const grep = (pattern: RegExp) => port.grep(pattern.source, pattern.flags);
+	const { file } = port;
+	const grep = async (pattern: RegExp) => port.grep(pattern.source, pattern.flags);
 	const pr = {
 		get record() {
 			const value = record(pullRequestRecordSchema, "author");
@@ -160,11 +204,13 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		evidence: (field: keyof z.output<typeof pullRequestRecordSchema>) => {
 			const captured = primary();
 			port.mark(captured.path);
-			return quote(captured, undefined, field);
+			return quote(captured, undefined, [field]);
 		},
 		change: {
 			get files() {
-				if (port.diff === null) throw new Error("The source scm.pull-request.diff is unavailable.");
+				if (port.diff === null) {
+					throw new Error("The source scm.pull-request.diff is unavailable.");
+				}
 				const files = parseDiff(port.diff.text);
 				port.mark(port.diff.path);
 				return new Map(
@@ -194,44 +240,50 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		},
 		file,
 		grep,
-		commits: () =>
-			read(
-				async (reader, captured) =>
-					(await readCapturedCommits(reader))?.map((item) =>
-						at(item, captured.get("commits.json"), item.author, item.line),
-					) ?? null,
-			),
-		linkedIssues: () =>
+		commits: async () =>
+			read(async (reader, captured) => {
+				const commits = await readCapturedCommits(reader);
+				return (
+					commits?.map((item) => at(item, captured.get("commits.json"), item.author, item.line)) ??
+					null
+				);
+			}),
+		linkedIssues: async () =>
 			read(async (reader, captured) => {
 				const value = await readLinkedWorkItemCapture(reader);
 				return value === null
 					? null
 					: {
 							...value,
-							items: value.items.map((item) =>
-								at(item, captured.get("linked_work_items.json"), undefined, undefined, "number"),
+							items: value.items.map((item, index) =>
+								at(item, captured.get("linked_work_items.json"), undefined, undefined, [
+									"workItems",
+									index,
+									"number",
+								]),
 							),
 						};
 			}),
-		reviews: () =>
+		reviews: async () =>
 			read(async (reader, captured) => {
 				const value = await readReviewThreads(reader);
 				const source = captured.get("review_threads.json");
 				return {
 					...value,
-					complete: value !== null,
-					threads: (value?.threads ?? []).map((item) =>
-						at(item, source, item.resolvedBy, undefined, "state"),
+					complete: value?.decisionHistoryComplete ?? false,
+					decisionHistoryComplete: value?.decisionHistoryComplete ?? false,
+					threads: (value?.threads ?? []).map((item, index) =>
+						at(item, source, item.resolvedBy, undefined, ["threads", index, "state"]),
 					),
-					decisions: (value?.decisions ?? []).map((item) =>
-						at(item, source, item.author, undefined, "state"),
+					decisions: (value?.decisions ?? []).map((item, index) =>
+						at(item, source, item.author, undefined, ["reviewDecisions", index, "state"]),
 					),
 				};
 			}),
-		comments: () =>
+		comments: async (which: "inline" | "general" | "all" = "all") =>
 			read(async (reader, captured) => {
-				const inline = await readReviewComments(reader);
-				const general = await readGeneralComments(reader);
+				const inline = which === "general" ? null : await readReviewComments(reader);
+				const general = which === "inline" ? null : await readGeneralComments(reader);
 				return {
 					inline:
 						inline?.map((item) =>
@@ -243,12 +295,28 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 						) ?? null,
 				};
 			}),
-		checks: () =>
+		checks: async () =>
 			read(async (reader, captured) => {
 				const value = await readPullRequestChecks(reader);
 				return value === null
 					? null
-					: at(value, captured.get("checks.json"), undefined, undefined, "head_checks");
+					: {
+							...at(value, captured.get("checks.json"), undefined, undefined, ["head_checks"]),
+							head_check_runs:
+								value.head_check_runs === undefined
+									? undefined
+									: {
+											...value.head_check_runs,
+											runs: value.head_check_runs.runs.map((run, index) =>
+												at(run, captured.get("checks.json"), undefined, undefined, [
+													"head_check_runs",
+													"runs",
+													index,
+													"name",
+												]),
+											),
+										},
+						};
 			}),
 	};
 	const issue = {
@@ -258,7 +326,7 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		evidence: (field: keyof z.output<typeof issueRecordSchema>) => {
 			const captured = primary();
 			port.mark(captured.path);
-			return quote(captured, undefined, field);
+			return quote(captured, undefined, [field]);
 		},
 	};
 	const scan = {
@@ -272,7 +340,7 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		get record() {
 			return record(documentRecordSchema, "createdBy");
 		},
-		body: () =>
+		body: async () =>
 			read(async (reader, captured) => {
 				await reader.record("document.md");
 				const body = captured.get("document.md");
@@ -283,15 +351,22 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		get record() {
 			const captured = primary();
 			const value = record(threadRecordSchema);
-			const source = captured.text.split("\n");
-			const textLines = source.flatMap((line, index) =>
-				/^\s*"text"\s*:/u.test(line) ? [index + 1] : [],
-			);
 			return {
 				...value,
-				messages: value.messages.map((item, index) =>
-					at(item, captured, item.authorLogin ?? item.authorName ?? item.author, textLines[index]),
-				),
+				messages: value.messages.map((item, index) => {
+					const writer = item.authorLogin ?? item.authorName ?? item.author;
+					const raw = at(item, captured, writer, undefined, ["messages", index, "text"]);
+					return item.text !== null && item.text.trim() !== ""
+						? {
+								...raw,
+								evidence: {
+									path: `${captured.path}#/messages/${index}/text`,
+									line: 1,
+									quote: item.text,
+								},
+							}
+						: raw;
+				}),
 			};
 		},
 	};
@@ -299,11 +374,11 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 		get record() {
 			return record(boardRecordSchema);
 		},
-		elements: async () => (await loadBoard()).elements,
-		tree: async () => (await loadBoard()).tree,
-		tables: async () => (await loadBoard()).tables,
-		connections: async () => (await loadBoard()).connections,
-		limitations: async () => (await loadBoard()).limitations,
+		elements: async () => boardField("elements"),
+		tree: async () => boardField("tree"),
+		tables: async () => boardField("tables"),
+		connections: async () => boardField("connections"),
+		limitations: async () => boardField("limitations"),
 		async linkedTo(evidence: Evidence) {
 			const { connections } = await loadBoard();
 			return connections.filter(({ from, to }) =>
@@ -318,16 +393,13 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 				: elements.filter((item) => item.parent === element.parent && item !== element);
 		},
 	};
-	function atElement(element: Board["elements"][number], evidence: Evidence) {
-		return (
-			evidence.path === element.evidence.path &&
-			evidence.line !== undefined &&
-			evidence.line >= element.firstLine &&
-			evidence.line <= element.lastLine
-		);
+
+	async function boardField<K extends keyof Board>(key: K): Promise<Board[K]> {
+		const view = await loadBoard();
+		return view[key];
 	}
 	let loaded: Promise<Board> | undefined;
-	const loadBoard = () =>
+	const loadBoard = async () =>
 		(loaded ??= read(async (reader, captured) =>
 			readBoard(reader, (name) => captured.get(name)?.path ?? name),
 		));
@@ -362,6 +434,6 @@ export function createWork(
 			}
 			return views[requested];
 		},
-		parts: (options = {}) => port.parts(options),
+		parts: async (options = {}) => port.parts(options),
 	};
 }

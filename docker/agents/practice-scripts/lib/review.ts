@@ -1,6 +1,3 @@
-import { saveResult, type Save } from "./save-runtime.ts";
+import { saveRuntime, type Save } from "./save-runtime.ts";
 
-export const save: Save = (practice, result) => {
-	if (saveResult === undefined) throw new Error("Only review.ts can save a result.");
-	return saveResult(practice, result);
-};
+export const save: Save = async (practice, result) => saveRuntime()(practice, result);

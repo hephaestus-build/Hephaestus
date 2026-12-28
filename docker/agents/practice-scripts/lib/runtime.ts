@@ -14,12 +14,16 @@ interface Runtime {
 }
 
 let bound: Runtime | undefined;
-export function bindWorkflow(runtime: Runtime): void {
-	if (bound !== undefined) throw new Error("The workflow already has a runtime.");
-	bound = runtime;
+export function bindWorkflow(value: Runtime): void {
+	if (bound !== undefined) {
+		throw new Error("The workflow already has a runtime.");
+	}
+	bound = value;
 }
 
 export function runtime(): Runtime {
-	if (bound === undefined) throw new Error("This function runs inside a review.");
+	if (bound === undefined) {
+		throw new Error("This function runs inside a review.");
+	}
 	return bound;
 }

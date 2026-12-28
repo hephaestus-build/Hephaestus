@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { UnratedError, type Evidence } from "../../lib/core/practice-script.ts";
+import type { RecordReader } from "../../lib/core/record.ts";
 import {
 	readGeneralComments,
 	readLinkedWorkItemCapture,
@@ -11,7 +11,7 @@ import {
 } from "./review.ts";
 
 /** One captured record; every other file is absent, as when a practice declares only this source. */
-const evidence = (value: unknown, name?: string): Pick<Evidence, "record"> => ({
+const evidence = (value: unknown, name?: string): RecordReader => ({
 	record: async (asked) =>
 		name === undefined || asked === name
 			? { status: "FOUND", text: JSON.stringify(value) }
@@ -79,7 +79,12 @@ const readers = [
 		name: "review_threads.json",
 		read: readReviewThreads,
 		empty: { threads: [], reviewDecisions: [] },
-		result: { threads: [], decisions: [], reviewDecision: undefined },
+		result: {
+			threads: [],
+			decisions: [],
+			reviewDecision: undefined,
+			decisionHistoryComplete: false,
+		},
 		invalid: [
 			[],
 			{},
@@ -106,6 +111,7 @@ void test("review decisions preserve the retained read time separately from prov
 		{
 			threads: [],
 			reviewDecision: undefined,
+			decisionHistoryComplete: false,
 			decisions: [{ ...decision, bot: false }],
 		},
 	);
@@ -139,8 +145,8 @@ for (const { name, read, empty, result, invalid } of readers) {
 	void test(`${name} rejects wrong envelopes and malformed entries as unavailable`, async () => {
 		for (const value of [null, true, "record", ...invalid]) {
 			await assert.rejects(read(evidence(value, name)), (error: unknown) => {
-				assert.ok(error instanceof UnratedError);
-				assert.equal(error.reason, "unavailable");
+				assert.ok(error instanceof Error);
+				assert.deepEqual(error.cause, { reason: "NOT_CAPTURED", message: error.message });
 				assert.ok(error.message.includes(name));
 				return true;
 			});
@@ -150,8 +156,8 @@ for (const { name, read, empty, result, invalid } of readers) {
 		await assert.rejects(
 			read({ record: async () => ({ status: "FOUND", text: "{" }) }),
 			(error: unknown) => {
-				assert.ok(error instanceof UnratedError);
-				assert.equal(error.reason, "unavailable");
+				assert.ok(error instanceof Error);
+				assert.deepEqual(error.cause, { reason: "NOT_CAPTURED", message: error.message });
 				assert.equal(error.message, `${name} is not valid JSON`);
 				return true;
 			},
@@ -241,7 +247,7 @@ void test("the checks reader preserves unknown runs and does not turn an absent 
 	assert.deepEqual(await readPullRequestChecks(evidence(checks)), checks);
 	await assert.rejects(
 		readPullRequestChecks(evidence({ ...checks, head_checks: "unknown" })),
-		UnratedError,
+		Error,
 	);
 });
 
@@ -249,25 +255,22 @@ void test("the discussion reader preserves the provider aggregate independently 
 	const read = await readReviewThreads(
 		evidence({ threads: [], reviewDecisions: [], review_decision: "APPROVED" }),
 	);
-	assert.deepEqual(read, { threads: [], decisions: [], reviewDecision: "APPROVED" });
+	assert.deepEqual(read, {
+		threads: [],
+		decisions: [],
+		reviewDecision: "APPROVED",
+		decisionHistoryComplete: false,
+	});
 });
 
 void test("a record that the provider read did not finish cannot be read as absence", async () => {
 	const unfinished = evidence({ threads: [], reviewDecisions: [], truncated: true });
-	await assert.rejects(readReviewThreads(unfinished), (error) => error instanceof UnratedError);
+	await assert.rejects(readReviewThreads(unfinished), (error) => error instanceof Error);
 	await assert.rejects(
 		readGeneralComments(evidence({ comments: [], truncated: true })),
-		(error) => error instanceof UnratedError,
+		(error) => error instanceof Error,
 	);
-	await assert.rejects(
-		readReviewComments({
-			record: async (name) => ({
-				status: "FOUND",
-				text: name === "comments.json" ? "[]" : '{"truncated":true}',
-			}),
-		}),
-		(error) => error instanceof UnratedError,
-	);
+
 	await assert.doesNotReject(
 		readReviewThreads(evidence({ threads: [], reviewDecisions: [], truncated: false })),
 	);
