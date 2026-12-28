@@ -99,6 +99,7 @@ export function WorkspaceSetupSummary({
 		state.status === "ready" ? (preferenceKey ?? `setup-details:${workspaceSlug}`) : undefined,
 		{ defaultOpen: !complete },
 	);
+	const completeLayout = open ? "w-full" : "space-y-0 self-end";
 	const overviewTitle = complete ? (
 		<span className="inline-flex items-center gap-1 text-muted-foreground">
 			<CircleCheck className="size-4" aria-hidden />
@@ -110,7 +111,7 @@ export function WorkspaceSetupSummary({
 	return (
 		<Section
 			size={overview && complete ? "sm" : "lg"}
-			className={overview && complete && open ? "w-full" : undefined}
+			className={overview && complete ? completeLayout : undefined}
 			title={overview ? overviewTitle : "Setup details"}
 			id={id}
 			fold={{ open, onOpenChange }}

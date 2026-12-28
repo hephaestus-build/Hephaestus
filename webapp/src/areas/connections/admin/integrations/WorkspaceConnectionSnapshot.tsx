@@ -50,7 +50,6 @@ export function WorkspaceConnectionSnapshot({
 	const entries = workspaceAdminEntries({ workspaceSlug, isOwner: false }).flatMap(
 		({ pages }) => pages,
 	);
-	const settings = entries.find(({ id }) => id === "workspace-settings")?.link;
 	const integrations = entries.find(({ id }) => id === "integrations")?.link;
 	return (
 		<Section
@@ -58,16 +57,11 @@ export function WorkspaceConnectionSnapshot({
 			title={
 				<InlineLink
 					tone="inherit"
-					className="inline-flex items-center"
+					className="inline-flex min-h-8 items-center"
 					render={<Link {...integrations} />}
 				>
 					Integrations <ChevronRight className="ml-1 size-4 text-muted-foreground" aria-hidden />
 				</InlineLink>
-			}
-			actions={
-				<Button size="sm" variant="ghost" render={<Link {...settings} hash="connection-notices" />}>
-					Connection notices
-				</Button>
 			}
 		>
 			{view.status === "loading" && (
