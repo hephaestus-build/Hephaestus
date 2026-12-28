@@ -125,7 +125,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-// Enable the worker role for the gateway and proxy, but keep the agent off so no poller claims the fixture job.
+// The agent runtime holds the gateway and the proxy. Background work is off in tests, so nothing claims the fixture
+// job.
 @LiveLlmTest
 class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -172,6 +173,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     @DynamicPropertySource
     static void sandboxRuntime(DynamicPropertyRegistry registry) {
+        registry.add("hephaestus.agent.enabled", () -> "true");
         registry.add("hephaestus.sandbox.gateway.port", () -> "8081");
         registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "practice-script-live");
         registry.add("hephaestus.fabric.root", FABRIC_ROOT::toString);
