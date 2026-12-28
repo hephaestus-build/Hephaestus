@@ -679,6 +679,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					turns: 0,
 					knownParticipants: 0,
 					calibration: [],
+					testDays: [],
 					active: [],
 					days: [],
 				}),
@@ -807,6 +808,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				turns: 12,
 				knownParticipants: 6,
 				calibration: [],
+				testDays: [],
 				active: [],
 				days: [
 					{
@@ -815,7 +817,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 						state: "ENDED",
 						amount: 12,
 						outcome: "COMPLETED",
-						response: 180,
+						completionSeconds: 180,
 						waiting: 24,
 						elapsed: 156,
 						retried: 0,

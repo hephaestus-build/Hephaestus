@@ -30,6 +30,7 @@ beforeEach(() => {
 				turns: 1,
 				knownParticipants: 1,
 				calibration: [],
+				testDays: [],
 				days: [],
 				active: [],
 			}),
@@ -178,6 +179,7 @@ it("reads the same period for turns and spend and opens test statistics without 
 				turns: 1,
 				knownParticipants: 1,
 				calibration: [],
+				testDays: [],
 				days: [],
 				active: [
 					{

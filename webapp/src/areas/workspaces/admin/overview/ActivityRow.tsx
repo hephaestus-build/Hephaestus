@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import { ArrowDownIcon, ArrowUpIcon, type LucideIcon } from "lucide-react";
+import { TrendingDownIcon, TrendingUpIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode, ReactElement } from "react";
 
 import { BucketBars, type BucketBarsProps } from "@/components/patterns/metrics/BucketBars";
@@ -16,7 +16,6 @@ interface ActivityRowProps {
 	link?: ReactElement;
 	comparison?: { current: number; prior: number; period: string };
 	accessory?: ReactNode;
-	layout?: "column" | "row";
 	scaleMax?: number;
 	timeline?: Timeline;
 	rows?: BucketBarsProps["rows"];
@@ -33,7 +32,6 @@ export function ActivityRow({
 	link,
 	comparison,
 	accessory,
-	layout = "row",
 	scaleMax,
 	timeline,
 	rows,
@@ -48,27 +46,20 @@ export function ActivityRow({
 		</>
 	);
 	const change = comparison && comparison.current - comparison.prior;
-	const Direction = change !== undefined && change > 0 ? ArrowUpIcon : ArrowDownIcon;
+	const Direction = change !== undefined && change > 0 ? TrendingUpIcon : TrendingDownIcon;
 	const format = formatValue ?? String;
-	const column = layout === "column";
-	const showTrend = timeline !== undefined && rows !== undefined && rows.length > 1;
+
+	const showTrend = timeline !== undefined && rows !== undefined && rows.length > 0;
 	return (
 		<div
 			className={cn(
-				"min-w-0 text-sm tabular-nums",
-				column ? "@container space-y-3" : "grid items-center gap-x-6 gap-y-3 py-5",
-				!column &&
-					(showTrend
-						? "@4xl:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1.45fr)]"
-						: "@4xl:grid-cols-[11rem_minmax(0,1fr)]"),
+				"grid min-w-0 items-center gap-x-6 gap-y-3 py-4 text-sm tabular-nums",
+				showTrend
+					? "@4xl:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1.45fr)]"
+					: "@4xl:grid-cols-[11rem_minmax(0,1fr)]",
 			)}
 		>
-			<div
-				className={cn(
-					"flex flex-wrap items-center gap-x-3 gap-y-1",
-					!column && "@4xl:flex-col @4xl:items-start @4xl:gap-y-0.5",
-				)}
-			>
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:flex-col @4xl:items-start @4xl:gap-y-1">
 				<h3 className="flex items-center gap-2 font-semibold">
 					{link ? (
 						<InlineLink tone="action" render={link}>
@@ -78,7 +69,7 @@ export function ActivityRow({
 						title
 					)}
 				</h3>
-				<div className="flex items-center gap-1">
+				<div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
 					<span className="text-xl font-semibold tracking-tight">{value}</span>
 					{comparison &&
 						change !== undefined &&
@@ -87,7 +78,7 @@ export function ActivityRow({
 							<Tooltip toggleable type="description">
 								<TooltipTrigger
 									aria-label={`${label}, ${change > 0 ? "up" : "down"} ${format(Math.abs(change))}`}
-									render={<Button variant="ghost" size="xs" />}
+									render={<Button variant="ghost" size="xs" className="text-muted-foreground" />}
 								>
 									<Direction aria-hidden className="size-3.5" />
 									{format(Math.abs(change))}
@@ -99,7 +90,9 @@ export function ActivityRow({
 						)}
 				</div>
 				{accessory != null && (
-					<div className={cn("ms-auto", !column && "@4xl:ms-0")}>{accessory}</div>
+					<div className="ms-auto text-xs text-muted-foreground @max-xs:basis-full @4xl:ms-0">
+						{accessory}
+					</div>
 				)}
 			</div>
 			{showTrend && (
@@ -118,7 +111,7 @@ export function ActivityRow({
 					/>
 				</div>
 			)}
-			<div className="@container min-w-0 space-y-2">{children}</div>
+			<div className="@container min-w-0 space-y-2 @4xl:min-h-13">{children}</div>
 		</div>
 	);
 }

@@ -38,6 +38,7 @@ export const Measured = meta.story({
 			turns: 0,
 			knownParticipants: 0,
 			calibration: [],
+			testDays: [],
 			active: [],
 			days: [
 				{
@@ -49,15 +50,25 @@ export const Measured = meta.story({
 					retried: 1,
 					waiting: 48,
 					elapsed: 1200,
+					completionSeconds: 1248,
 				},
 			],
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("columnheader", { name: "Spend" })).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Reviews" }));
+		await expect(
+			canvas.getByRole("meter", { name: "Reviews share of measured spend" }),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Models and tokens" }));
 		await expect(await canvas.findByText(/GPT-4o mini/u)).toBeVisible();
-		await expect(canvas.getByText(/1 retried/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Timing and retries" }));
+		await expect(await canvas.findByText(/1 retried/u)).toBeVisible();
+		await expect(canvas.getByText("Average time to finish, including wait 3 min")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Timing and retries" }));
+		await expect(canvas.getByRole("button", { name: "Timing and retries" })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
 	},
 });
 export const TwoPayers = meta.story({
@@ -73,7 +84,14 @@ export const TwoPayers = meta.story({
 	},
 });
 export const Empty = meta.story({
-	args: { usage: { status: "ready", usage: { ...usage, models: [], totals: [] } } },
+	args: {
+		usage: { status: "ready", usage: { ...usage, models: [], totals: [] } },
+		timing: { status: "ready", stale: false, timing: activityPeriod("new", "30d").timing },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No usage recorded.")).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Run time" })).toBeNull();
+	},
 });
 export const Loading = meta.story({
 	args: { usage: { status: "loading" }, timing: { status: "loading" } },

@@ -24,15 +24,11 @@ export function runStopLabel(reason?: string) {
 	return defs.find(([key]) => key === reason)?.[2] ?? "Reason unavailable";
 }
 
-export function runSlots(rows: WorkspaceRunDay[], replies = false): OutcomeSlot[] {
-	const completed = rows
-		.filter((day) => day.outcome === "COMPLETED")
-		.reduce((n, r) => n + r.amount, 0);
-	const answer = completed === 1 ? "answer" : "answers";
+export function runSlots(rows: WorkspaceRunDay[]): OutcomeSlot[] {
 	return defs.map(([key, def, word]) => ({
 		key: key === "LEASED" ? "RUNNING" : key,
 		def,
-		label: replies && key === "COMPLETED" ? answer : word,
+		label: word,
 		count: rows
 			.filter((day) => (day.outcome ?? day.state) === key)
 			.reduce((n, r) => n + r.amount, 0),

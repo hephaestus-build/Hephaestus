@@ -5,21 +5,16 @@ import {
 	MessagesSquareIcon,
 	FlaskConicalIcon,
 	MessageCircleIcon,
-	PenLineIcon,
+	WorkflowIcon,
+	UsersIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import type {
-	MentoringActivity,
-	ReviewBucket,
-	ReviewOverview,
-	WorkspaceRunDay,
-} from "@/api/types.gen";
+import type { MentoringActivity, ReviewBucket, WorkspaceRunDay } from "@/api/types.gen";
 import {
 	markedIncorrectSlot,
 	reviewSlots,
 	scopeSearch,
 	type OutcomeSlot,
-	type OutcomeScope,
 } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
 import {
@@ -47,7 +42,7 @@ import { hasText } from "@/lib/text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toUtcDayParam } from "@/lib/date-range-search";
-import { durationText } from "@/lib/dates";
+
 import { isKnownItemKind, itemKindNoun, itemKindIcon } from "@/lib/item-kinds";
 import { exactCount, sumText } from "@/lib/small-counts";
 import { ActivityRow } from "./ActivityRow";
@@ -302,7 +297,7 @@ function Places({
 	const labels = {
 		GITHUB: "GitHub",
 		GITLAB: "GitLab",
-		PRACTICE_PAGES: "Hephaestus",
+		PRACTICE_PAGES: "private cards",
 		OTHER_WORK: "Other work",
 	} as const;
 	const where = held ? "Withheld" : "Delivered";
@@ -317,7 +312,8 @@ function Places({
 					return null;
 				}
 				const Icon = FEEDBACK_LOCATION_DEFS[location].icon;
-				const destination = labels[location];
+				const destination =
+					location === "PRACTICE_PAGES" && n === 1 ? "private card" : labels[location];
 				return (
 					<li key={location}>
 						<InlineLink
@@ -351,97 +347,14 @@ function Places({
 	);
 }
 
-function Practices({
-	overview,
-	scope,
-	workspaceSlug,
-}: {
-	overview: ReviewOverview;
-	scope: OutcomeScope;
-	workspaceSlug: string;
-}) {
-	const practices = overview.practices
-		.flatMap((p) => {
-			const n = p.results?.notMet;
-			return n != null && n > 0 ? [{ ...p, n }] : [];
-		})
-		.sort((a, b) => b.n - a.n || a.practiceName.localeCompare(b.practiceName));
-	if (practices.length === 0) {
-		return null;
-	}
-	const Icon = OUTCOME_DEFS.NOT_MET.icon;
-	const more = practices.slice(2);
-	return (
-		<ul aria-label="Practices not met" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-			{practices.slice(0, 2).map((p) => (
-				<li key={p.practiceSlug} className="min-w-0 wrap-anywhere">
-					<InlineLink
-						tone="action"
-						render={
-							<ReviewListLink
-								workspaceSlug={workspaceSlug}
-								destination={{
-									list: "results",
-									search: {
-										...scopeSearch(scope),
-										practiceSlug: [p.practiceSlug],
-										outcome: ["NOT_MET"],
-									},
-								}}
-							/>
-						}
-					>
-						<Icon
-							aria-hidden
-							className={cn(
-								"size-3.5 shrink-0",
-								statusToneClass(OUTCOME_DEFS.NOT_MET.badgeVariant),
-							)}
-						/>
-						<span>
-							{p.n} <span className="sr-only">not met · </span>
-							{p.practiceName}
-						</span>
-					</InlineLink>
-				</li>
-			))}
-			{more.length > 0 && (
-				<li>
-					<InlineLink
-						tone="count"
-						render={
-							<ReviewListLink
-								workspaceSlug={workspaceSlug}
-								destination={{
-									list: "results",
-									search: { ...scopeSearch(scope), outcome: ["NOT_MET"] },
-								}}
-							/>
-						}
-					>
-						All {practices.length} practices
-					</InlineLink>
-				</li>
-			)}
-		</ul>
-	);
-}
-
-const countRuns = (days: WorkspaceRunDay[]) => days.reduce((n, day) => n + day.amount, 0);
+const countRuns = (days: { amount: number }[]) => days.reduce((n, day) => n + day.amount, 0);
 function runDays(timeline: Timeline, rows: WorkspaceRunDay[]) {
 	return timeline.buckets.map(({ start }) => {
 		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
 		const runs = rows.filter(({ day }) => day >= from && day < to);
 		const slots = runSlots(runs).filter((s) => s.count > 0);
-		const feedback = countRuns(runs.filter((r) => r.operation === "FEEDBACK"));
 		const count = countRuns(runs);
-		const kinds: string[] = [];
-		if (feedback > 0) {
-			kinds.push(`${feedback} for feedback`);
-		}
-		if (count > feedback) {
-			kinds.push(`${count - feedback} in conversations`);
-		}
+		const kinds = triggers(runs).map(({ label }) => label);
 		return {
 			start: start.getTime(),
 			count,
@@ -460,43 +373,42 @@ function runDays(timeline: Timeline, rows: WorkspaceRunDay[]) {
 	});
 }
 
+function triggers(rows: WorkspaceRunDay[]) {
+	const reviews = countRuns(rows.filter((row) => row.operation === "FEEDBACK"));
+	const messages = countRuns(rows.filter((row) => row.operation === "TURN"));
+	return [
+		{
+			Icon: WorkflowIcon,
+			amount: reviews,
+			label: reviews === 1 ? "1 after a review" : `${reviews} after reviews`,
+		},
+		{
+			Icon: MessageCircleIcon,
+			amount: messages,
+			label: messages === 1 ? "1 from a message" : `${messages} from messages`,
+		},
+	].filter((trigger) => trigger.amount > 0);
+}
+
 function MentorWork({ rows, participants }: { rows: WorkspaceRunDay[]; participants: number }) {
-	const replies = rows.filter((day) => day.operation === "TURN");
-	const drafts = rows.filter((day) => day.operation === "FEEDBACK");
-	const responses = replies.filter((day) => day.outcome === "COMPLETED" && day.response != null);
-	const people = participants === 1 ? "1 person" : `${participants} people`;
 	return (
-		<div className="space-y-2">
-			{drafts.length > 0 && (
-				<div className="grid items-start gap-x-3 gap-y-1 @md:grid-cols-[10rem_1fr]">
-					<span className="inline-flex min-h-6 items-center gap-1.5 font-medium">
-						<PenLineIcon aria-hidden className="size-3.5 text-muted-foreground" />
-						{countRuns(drafts)} for feedback
+		<>
+			<Outcomes label="Mentoring outcomes" slots={runSlots(rows)} />
+			<div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+				{triggers(rows).map(({ Icon, label }) => (
+					<span key={label} className="inline-flex items-center gap-1.5">
+						<Icon aria-hidden className="size-3.5" />
+						{label}
 					</span>
-					<Outcomes label="Preparation outcomes" slots={runSlots(drafts)} />
-				</div>
-			)}
-			{replies.length > 0 && (
-				<div className="grid items-start gap-x-3 gap-y-1 @md:grid-cols-[10rem_1fr]">
-					<span className="inline-flex min-h-6 items-center gap-1.5 font-medium">
-						<MessageCircleIcon aria-hidden className="size-3.5 text-muted-foreground" />
-						{countRuns(replies)} in conversations
+				))}
+				{participants > 0 && (
+					<span className="inline-flex items-center gap-1.5">
+						<UsersIcon aria-hidden className="size-3.5" />
+						{participants} {participants === 1 ? "person" : "people"}
 					</span>
-					<Outcomes label="Turn outcomes" slots={runSlots(replies, true)} />
-					<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground @md:col-start-2">
-						<span>{participants > 0 ? people : "Participant count unavailable"}</span>
-						{responses.length > 0 && (
-							<span>
-								{durationText(
-									responses.reduce((n, r) => n + (r.response ?? 0), 0) / countRuns(responses),
-								)}{" "}
-								average response
-							</span>
-						)}
-					</div>
-				</div>
-			)}
-		</div>
+				)}
+			</div>
+		</>
 	);
 }
 
@@ -506,74 +418,81 @@ function mentorRuns(activity?: MentoringActivity) {
 	);
 }
 
-function CalibrationSummary({
+function testSeries(timeline: Timeline, days: MentoringActivity["testDays"]) {
+	return timeline.buckets.map(({ start }) => {
+		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
+		const rows = days.filter(({ day }) => day >= from && day < to);
+		const failed = rows.reduce((n, r) => n + r.failed, 0);
+		const warning = rows.reduce((n, r) => n + r.partial, 0);
+		const detail = [failed > 0 && `${failed} failed`, warning > 0 && `${warning} partial`]
+			.filter(Boolean)
+			.join(" · ");
+		return {
+			start: start.getTime(),
+			count: countRuns(rows),
+			attention: { failed, warning },
+			summary: detail,
+			detail,
+		};
+	});
+}
+
+function PracticeTests({
 	activity,
 	workspaceSlug,
-}: Pick<CalendarProps, "activity" | "workspaceSlug">) {
-	const practices = activity?.calibration;
-	if (!practices || practices.length === 0) {
-		return null;
-	}
+}: Pick<CalendarProps, "workspaceSlug"> & { activity: MentoringActivity }) {
 	return (
-		<div className="grid items-start gap-x-6 gap-y-3 py-5 text-sm tabular-nums @4xl:grid-cols-[11rem_1fr]">
-			<h3 className="inline-flex min-h-6 items-center gap-1.5 font-semibold">
-				<FlaskConicalIcon className="size-4 text-muted-foreground" aria-hidden />
-				Calibration
-			</h3>
-			<ul aria-label="Practice tests" className="grid gap-3">
-				{practices.map((p) => {
-					const slots = reviewSlots(p).map((s) => ({
-						...s,
-						label: definitionFor(statuses, s.key).label.toLowerCase(),
-					}));
-					const n = slots.reduce((count, row) => count + row.count, 0);
-					return (
-						<li
-							key={p.practiceSlug ?? "unavailable"}
-							className="grid min-w-0 items-start gap-x-6 gap-y-1 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]"
-						>
-							<div className="min-w-0">
-								<div className="flex min-h-6 flex-wrap items-center gap-x-3">
-									{hasText(p.practiceSlug) ? (
-										<InlineLink
-											tone="action"
-											lines={2}
-											render={
-												<Link
-													to="/w/$workspaceSlug/admin/practices"
-													params={{ workspaceSlug }}
-													search={detailSearch(practiceSetupLevel(p.practiceSlug))}
-												/>
-											}
-										>
-											{p.practiceName ?? p.practiceSlug}
-										</InlineLink>
-									) : (
-										<span>Practice unavailable</span>
-									)}
-									<span>
-										{n} {n === 1 ? "test" : "tests"}
-									</span>
-								</div>
-								<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground empty:hidden">
-									{p.comparisons > 0 && (
-										<span>
-											{p.comparisons} {p.comparisons === 1 ? "comparison" : "comparisons"}
-										</span>
-									)}
-									{p.savedCases > 0 && (
-										<span>
-											{p.savedCases} {p.savedCases === 1 ? "saved case" : "saved cases"}
-										</span>
-									)}
-								</div>
-							</div>
+		<ul aria-label="Practice tests" className="grid gap-3">
+			{activity.calibration.map((p) => {
+				const slots = reviewSlots(p).map((slot) => ({
+					...slot,
+					label: definitionFor(statuses, slot.key).label.toLowerCase(),
+				}));
+				const n = slots.reduce((count, row) => count + row.count, 0);
+				return (
+					<li key={p.practiceSlug ?? "unavailable"} className="min-w-0 space-y-1">
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+							{hasText(p.practiceSlug) ? (
+								<InlineLink
+									tone="action"
+									lines={2}
+									render={
+										<Link
+											to="/w/$workspaceSlug/admin/practices"
+											params={{ workspaceSlug }}
+											search={detailSearch(practiceSetupLevel(p.practiceSlug))}
+										/>
+									}
+								>
+									{p.practiceName ?? p.practiceSlug}
+								</InlineLink>
+							) : (
+								<span>Practice unavailable</span>
+							)}
+							{activity.calibration.length > 1 && (
+								<span>
+									{n} {n === 1 ? "test" : "tests"}
+								</span>
+							)}
 							<Outcomes label="Test outcomes" slots={slots} />
-						</li>
-					);
-				})}
-			</ul>
-		</div>
+						</div>
+						<div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground empty:hidden">
+							{p.comparisons > 0 && (
+								<span>
+									{p.comparisons}{" "}
+									{p.comparisons === 1 ? "version comparison" : "version comparisons"}
+								</span>
+							)}
+							{p.savedCases > 0 && (
+								<span>
+									{p.savedCases} {p.savedCases === 1 ? "saved case" : "saved cases"}
+								</span>
+							)}
+						</div>
+					</li>
+				);
+			})}
+		</ul>
 	);
 }
 
@@ -592,7 +511,11 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 	const runs = mentorRuns(props.activity);
 	const beforeRuns = countRuns(mentorRuns(props.previousActivity));
 	const mentorSeries = timeline && runs.length > 0 ? runDays(timeline, runs) : [];
+	const tests = props.activity?.testDays ?? [];
+	const totalTests = countRuns(tests);
+	const testRows = timeline && totalTests > 0 ? testSeries(timeline, tests) : [];
 	const scaleMax = Math.max(
+		...testRows.map((row) => row.count),
 		0,
 		...mentorSeries.map((row) => row.count),
 		...(overview?.buckets.map((b) =>
@@ -629,30 +552,10 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 			<ActivityRow
 				scaleMax={scaleMax}
 				accessory={
-					{
-						reviews: <WorkKinds {...props} counts={overview.workKinds} />,
-						results: (
-							<InlineLink
-								size="sm"
-								tone="action"
-								render={
-									<ReviewListLink
-										workspaceSlug={workspaceSlug}
-										destination={{ list: "problems", search: scopeSearch(scope) }}
-									/>
-								}
-							>
-								<ListChecksIcon className="size-3.5" aria-hidden />
-								{props.problems === undefined
-									? "View problems"
-									: `${props.problems} ${props.problems === 1 ? "problem" : "problems"}`}
-							</InlineLink>
-						),
-						feedback: undefined,
-					}[key]
+					key === "reviews" ? <WorkKinds {...props} counts={overview.workKinds} /> : undefined
 				}
 				icon={def.icon}
-				label={{ reviews: "Reviews", feedback: "Feedback delivery", results: "Results" }[key]}
+				label={{ reviews: "Reviews", feedback: "Comments & cards", results: "Results" }[key]}
 				value={sumText(total)}
 				timeline={overview}
 				rows={overview.buckets.map((b) => ({
@@ -721,7 +624,21 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 		stage(
 			"results",
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<Practices overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
+				<InlineLink
+					size="sm"
+					tone="action"
+					render={
+						<ReviewListLink
+							workspaceSlug={workspaceSlug}
+							destination={{ list: "problems", search: scopeSearch(scope) }}
+						/>
+					}
+				>
+					<ListChecksIcon className="size-3.5" aria-hidden />
+					{props.problems === undefined
+						? "View problems"
+						: `${props.problems} ${props.problems === 1 ? "problem" : "problems"}`}
+				</InlineLink>
 				{overview.resultsMarkedIncorrect !== null && overview.resultsMarkedIncorrect > 0 && (
 					<Outcomes
 						slots={[markedIncorrectSlot(overview.resultsMarkedIncorrect, scope)]}
@@ -759,7 +676,18 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 				)}
 				{delivery}
 			</div>
-			<CalibrationSummary {...props} />
+			{props.activity && totalTests > 0 && (
+				<ActivityRow
+					icon={FlaskConicalIcon}
+					label="Calibration"
+					value={totalTests + (totalTests === 1 ? " test" : " tests")}
+					timeline={timeline}
+					rows={testRows}
+					scaleMax={scaleMax}
+				>
+					<PracticeTests workspaceSlug={workspaceSlug} activity={props.activity} />
+				</ActivityRow>
+			)}
 		</div>
 	);
 }

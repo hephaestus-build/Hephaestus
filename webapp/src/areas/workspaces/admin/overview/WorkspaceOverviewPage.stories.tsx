@@ -91,9 +91,7 @@ function sections(phase: Phase) {
 					const before = range === "all" ? undefined : activityPeriod(phase, range, true);
 					return (
 						<WorkspaceReviewActivity
-							key={range}
 							workspaceSlug="orbit"
-
 							range={range}
 							onRangeChange={setRange}
 							locations={locations}
@@ -128,11 +126,11 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "32 problems" })).toBeVisible();
 		await expect(canvas.getByText("63 runs")).toBeVisible();
-		await expect(canvas.getByText("20 for feedback")).toBeVisible();
-		await expect(canvas.getByText("43 in conversations")).toBeVisible();
+		await expect(canvas.getByText("20 after reviews")).toBeVisible();
+		await expect(canvas.getByText("43 from messages")).toBeVisible();
 		await expect(canvas.getByText("11 people")).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: "Date in review activity" })).toBeNull();
-		await expect(canvas.getByRole("link", { name: "7 Hephaestus delivered" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "7 private cards delivered" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("location=PRACTICE_PAGES"),
 		);
@@ -146,13 +144,13 @@ export const FullOverview = meta.story({
 		await expect(canvas.queryByText("Recent comments")).toBeNull();
 		await expect(canvas.getByRole("list", { name: "Test outcomes" })).toBeVisible();
 		await expect(canvas.getByText("10 tests")).toBeVisible();
-		await expect(canvas.getByText("5 comparisons")).toBeVisible();
+		await expect(canvas.getByText("5 version comparisons")).toBeVisible();
 		await expect(canvas.getByText("3 saved cases")).toBeVisible();
 		const practice = canvas.getByRole<HTMLAnchorElement>("link", { name: "Thin controllers" });
 		await expect(new URL(practice.href).searchParams.get("detail")).toContain(
 			"practice:thin-controllers",
 		);
-		await expect(canvas.getByRole("list", { name: "Preparation outcomes" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
 		const turn = canvas.getByRole("button", { name: /Mentoring turn details/u });
 		await userEvent.click(turn);
 		await expect(canvas.getByText(/1,467 tokens|1.467 tokens/u)).toBeVisible();
@@ -206,7 +204,7 @@ export const ReadyAndIdle = meta.story({
 	args: sections("quiet"),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing waits or runs.")).toBeVisible();
-		await expect(canvas.getByRole("list", { name: "Turn outcomes" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
 	},
 });
 /** A budget hold has one route to the budget and keeps past activity visible. */
@@ -238,6 +236,22 @@ export const NeedsAttention = meta.story({
 export const Recovered = meta.story({
 	args: sections("recovered"),
 	play: async ({ canvas, userEvent }) => {
+		const outcomes = canvas.getByRole("list", { name: "Reviews by outcome" });
+		const { left, top } = outcomes.getBoundingClientRect();
+		await userEvent.click(canvas.getByText("Today", { selector: "button" }));
+		await expect(
+			canvas.getByRole("toolbar", { name: "Reviews by date" }).querySelectorAll("a"),
+		).toHaveLength(1);
+		await expect(
+			canvas.getByRole("list", { name: "Reviews by outcome" }).getBoundingClientRect().left,
+		).toBe(left);
+		await expect(
+			canvas.getByRole("list", { name: "Reviews by outcome" }).getBoundingClientRect().top,
+		).toBe(top);
+		await userEvent.click(canvas.getByText("30 days"));
+		await expect(
+			canvas.getByRole("toolbar", { name: "Reviews by date" }).querySelectorAll("a"),
+		).toHaveLength(30);
 		await userEvent.click(canvas.getByText("All time"));
 		const reviews = canvas.getByRole<HTMLAnchorElement>("link", { name: "Reviews" });
 		await expect(new URL(reviews.href).searchParams.has("from")).toBe(false);

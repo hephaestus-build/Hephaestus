@@ -105,7 +105,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 				retried: outcome === "FAILED" ? 1 : 0,
 				waiting: waiting ? undefined : amount * 3,
 				elapsed: outcome === undefined ? undefined : elapsed,
-				response: outcome === "COMPLETED" ? elapsed + amount * 3 : undefined,
+				completionSeconds: outcome === "COMPLETED" ? elapsed + amount * 3 : undefined,
 			});
 			if (waiting) {
 				return;
@@ -198,6 +198,18 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 	};
 	const activity: MentoringActivity = {
 		calibration: practiceTests(days),
+		testDays: Array.from(
+			groupsOf(
+				days.filter((row) => row.operation === "CALIBRATION"),
+				(row) => row.day,
+			),
+			([day, rows]) => ({
+				day,
+				amount: rows.reduce((n, r) => n + r.amount, 0),
+				failed: 0,
+				partial: 0,
+			}),
+		),
 		asOf,
 		active: [],
 		turns,

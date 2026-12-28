@@ -1,4 +1,5 @@
 import { WorkflowIcon } from "lucide-react";
+import { expect, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 import { Spinner } from "@/components/ui/spinner";
 import { ActivityRow } from "./ActivityRow";
@@ -32,3 +33,15 @@ const meta = preview.meta({
 });
 /** Inspect the day with a pointer, touch or the arrow keys. Leaving the chart restores the period view. */
 export const FirstReview = meta.story({});
+
+/** A fall in volume has no success or failure meaning. Focus the change to read its baseline. */
+export const FewerReviews = meta.story({
+	args: { comparison: { current: 1, prior: 3, period: "the previous 7 days" } },
+	play: async ({ canvas, userEvent }) => {
+		const change = canvas.getByRole("button", { name: "Reviews, down 2" });
+		await userEvent.tab();
+		await expect(change).toHaveFocus();
+		await expect(await screen.findByText("3 in the previous 7 days")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+	},
+});

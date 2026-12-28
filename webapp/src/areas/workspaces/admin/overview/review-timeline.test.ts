@@ -13,3 +13,16 @@ it("keeps the dates aligned when conversations started before the first review",
 	expect(aligned.buckets.reduce((n, r) => n + Number(r.reviews), 0)).toBe(10);
 	expect(mergeBreakdowns(aligned.buckets).reviews?.RUNNING).toBe(1);
 });
+
+it("includes tests requested before any run exists", () => {
+	const { activity, overview } = activityPeriod("new", "today");
+	const day = new Date("2025-01-01T00:00:00Z");
+	const timeline = runTimeline(
+		overview,
+		{ ...activity, testDays: [{ day, amount: 1, failed: 0, partial: 0 }] },
+		undefined,
+		{},
+	);
+	expect(timeline?.from).toStrictEqual(day);
+	expect(timeline?.buckets[0]?.start).toStrictEqual(day);
+});

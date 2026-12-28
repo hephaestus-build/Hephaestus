@@ -19,7 +19,7 @@ export function runTimeline(
 	}
 	let from = scope.from ?? to;
 	if (!scope.from) {
-		for (const rows of [activity?.days ?? [], usage?.models ?? []]) {
+		for (const rows of [activity?.days ?? [], activity?.testDays ?? [], usage?.models ?? []]) {
 			for (const row of rows) {
 				if (row.day < from) {
 					from = row.day;

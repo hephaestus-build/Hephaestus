@@ -49,9 +49,9 @@ export const InspectActivity = meta.story({
 		await expect(day.get("liveOnly")).toBe("true");
 		await expect(results).toHaveAttribute("href", href);
 		await userEvent.tab();
-		const practice = canvas.getByRole<HTMLAnchorElement>("link", { name: /^12 not met/u });
-		const filters = new URL(practice.href).searchParams;
-		await expect(filters.get("practiceSlug")).toContain("the-change-explains-itself");
+		const unmet = canvas.getByRole<HTMLAnchorElement>("link", { name: "26 not met" });
+		const filters = new URL(unmet.href).searchParams;
+		await expect(filters.has("practiceSlug")).toBe(false);
 		await expect(filters.get("outcome")).toContain("NOT_MET");
 	},
 });
@@ -68,6 +68,7 @@ export const Empty = meta.story({
 				turns: 0,
 				knownParticipants: 0,
 				calibration: [],
+				testDays: [],
 			},
 		},
 		usage: EmptyUsage.composed.args.usage,
@@ -138,7 +139,7 @@ export const CalendarFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load review activity")).toBeVisible();
-		await expect(canvas.getByRole("list", { name: "Turn outcomes" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
 		await expect(canvas.getByRole("region", { name: "AI spend" })).toBeVisible();
 	},
 });
@@ -169,6 +170,7 @@ export const BeforeFirstReview = meta.story({
 			activity: {
 				...period.activity,
 				calibration: [],
+				testDays: [],
 				days: period.activity.days.filter((d) => d.operation === "TURN"),
 			},
 		},
