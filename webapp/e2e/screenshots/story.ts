@@ -70,7 +70,7 @@ function board(id: string, title: string, team: string): Wire<ItemRef> {
 	return {
 		container: team,
 		id: `board-${id}`,
-		kind: ITEM_KIND.teamBoard,
+		kind: ITEM_KIND.board,
 		label: title,
 		provider: "FIGMA",
 		title,
@@ -331,14 +331,14 @@ const otherPractices = (
 			slug: "name-what-each-area-shows",
 			name: "Name what each area of the board shows",
 			group: courseGroups.boards,
-			itemKind: ITEM_KIND.teamBoard,
+			itemKind: ITEM_KIND.board,
 			problem: "Two groups of notes have no heading.",
 		},
 		{
 			slug: "connect-each-step-to-the-next",
 			name: "Connect each step to the next",
 			group: courseGroups.boards,
-			itemKind: ITEM_KIND.teamBoard,
+			itemKind: ITEM_KIND.board,
 			problem: "A connector ends beside a step, so the order is open to guesses.",
 		},
 	] as const
@@ -584,24 +584,25 @@ function pullRequestFeedback(observations: readonly CourseObservation[]) {
 }
 
 /**
- * Hephaestus writes on an issue, but never in a channel or on a board, and it gives no feedback about
- * a document: a review of one ends with its results.
+ * Hephaestus posts nothing on an issue, in a channel or in a document. A review of a document ends with
+ * its results, and the feedback on a board stands in the Figma plugin, for everyone who opens it there.
  */
 function otherFeedback(observations: readonly CourseObservation[], first: number) {
 	return observations
 		.filter(judged)
-		.filter(({ practice }) => practice.itemKind !== ITEM_KIND.document)
+		.filter(
+			({ practice }) =>
+				practice.itemKind === ITEM_KIND.issue || practice.itemKind === ITEM_KIND.thread,
+		)
 		.map((observation, position) => {
 			const withheld = position % 4 === 3;
-			const onWork = observation.practice.itemKind === ITEM_KIND.issue && position % 2 === 0;
-			const privately = position % 3 === 0 ? "CONVERSATION" : "PRACTICE_PAGE";
 			return {
 				id: courseId(4, first + position),
 				reviewId: observation.reviewId,
 				resultId: observation.id,
 				createdAt: observation.recordedAt,
 				deliveredAt: withheld ? null : observation.recordedAt,
-				destination: onWork ? "ON_WORK" : privately,
+				destination: position % 3 === 0 ? "CONVERSATION" : "PRACTICE_PAGE",
 				state: withheld ? "WITHHELD" : "DELIVERED",
 				stopReason: withheld ? "WORK_CHANGED" : null,
 				body:
@@ -704,7 +705,7 @@ function courseOfOneKind(
 	};
 }
 
-/** Only boards, from Figma. */
+/** Only boards, from Figma: its feedback stands in the plugin. */
 export const studioCourse = courseOfOneKind(
 	story.workspaces.studio,
 	[
