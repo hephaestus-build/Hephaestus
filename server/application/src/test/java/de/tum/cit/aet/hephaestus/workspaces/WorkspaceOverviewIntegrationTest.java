@@ -11,7 +11,11 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private WebTestClient client;
 
     @ParameterizedTest
-    @ValueSource(strings = {"/overview", "/overview/attention"})
+    @ValueSource(
+            strings = {
+                "/overview", "/overview/attention", "/practices/reviews/overview", "/practices/reviews/queue",
+                "/practices/reviews/timing", "/connections/catalog", "/llm/usage", "/notices"
+            })
     void refusesMembersAndAdminsFromOtherWorkspaces(String path) {
         var owner = persistUser("overview-owner");
         var member = persistUser("overview-member");
@@ -43,7 +47,9 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .jsonPath("$.reviewActivity.total")
                     .isEqualTo(0)
                     .jsonPath("$.feedbackSent")
-                    .isEqualTo(0);
+                    .isEqualTo(0)
+                    .jsonPath("$.firstReviewAvailable")
+                    .isEqualTo(false);
         }
     }
 }
