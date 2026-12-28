@@ -334,7 +334,7 @@ describe("provider resource cleanup routes", () => {
 			{ name: "Open connection administration" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(link.getAttribute("href")).toBe("/w/own/admin/integrations/outline?cleanupConnection=7");
+		expect(link.getAttribute("href")).toBe("/w/own/integrations/outline?cleanupConnection=7");
 		expect(screen.queryByRole("button", { name: "Confirm removal" })).toBeNull();
 		screen.getByText(
 			"Confirm that removal is complete, then release the block in connection administration.",

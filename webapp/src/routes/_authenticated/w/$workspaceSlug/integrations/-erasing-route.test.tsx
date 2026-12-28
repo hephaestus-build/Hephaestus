@@ -1,19 +1,27 @@
 import { act, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-const PAGES = "/w/acme/admin/integrations";
+const PAGES = "/w/acme/integrations";
 const STILL_ERASING = /^Hephaestus is still erasing the data/u;
 
 beforeAll(
-	async () => loadRouteCode(PAGES, `${PAGES}/slack`, `${PAGES}/outline`, `${PAGES}/scm`),
+	async () => loadRouteCode(PAGES, `${PAGES}/slack`, `${PAGES}/outline`, `${PAGES}/gitlab`),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+beforeEach(() => {
+	server.use(
+		...new ConversationFake("acme").handlers(),
+		...new ConversationFake("intro-course").handlers(),
+	);
+});
 
 function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 	return {
@@ -65,7 +73,7 @@ describe("an ended connection whose data is not erased yet", () => {
 		["the overview", PAGES, "OUTLINE", "Outline"],
 		["Slack", `${PAGES}/slack`, "SLACK", "Slack"],
 		["Outline", `${PAGES}/outline`, "OUTLINE", "Outline"],
-		["GitLab", `${PAGES}/scm`, "GITLAB", "GitLab"],
+		["GitLab", `${PAGES}/gitlab`, "GITLAB", "GitLab"],
 	])("offers no connection on the page of %s", async (_page, path, kind, displayName) => {
 		serve(() => erasing(kind, displayName));
 		renderRouteAt(path);

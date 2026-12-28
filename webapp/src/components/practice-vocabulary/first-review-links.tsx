@@ -43,7 +43,7 @@ export function firstReviewLinks({
 			? {
 					setupSummary: (label) => (
 						<InlineLink
-							render={<Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />}
+							render={<Link to="/w/$workspaceSlug/settings" params={{ workspaceSlug }} />}
 						>
 							{label}
 						</InlineLink>

@@ -39,6 +39,7 @@ export const PAGE_LABELS = {
 	"workspace-ai-models": models,
 	"workspace-ai-usage": `${models}: ${usage}`,
 	"workspace-settings": settings,
+	"workspace-security": `${settings}: Security`,
 	"member-onboarding": `${settings}: Member onboarding`,
 	"workspace-audit-log": `${settings}: ${audit}`,
 	"team-projects": "Team projects",

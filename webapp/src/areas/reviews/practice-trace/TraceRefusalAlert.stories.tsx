@@ -23,7 +23,7 @@ export const OffersTheFixToAnAdmin = meta.story({
 		await expect(canvas.getByText("No AI model is assigned to practice review.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Set up a review model" })).toHaveAttribute(
 			"href",
-			"/w/demo/admin/models",
+			"/w/demo/models",
 		);
 	},
 });

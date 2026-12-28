@@ -17,7 +17,7 @@ export function WorkspaceFailedEventsNotice({ workspaceSlug }: WorkspaceFailedEv
 				What they reported can be missing here. Sync now brings back most changes to your work. It
 				can miss a deletion, and it does not answer a message to Hephaestus. For those, replay the
 				event.{" "}
-				<Link to="/w/$workspaceSlug/admin/integrations/failed-events" params={{ workspaceSlug }}>
+				<Link to="/w/$workspaceSlug/integrations/failed-events" params={{ workspaceSlug }}>
 					Review failed events
 				</Link>
 			</AlertDescription>

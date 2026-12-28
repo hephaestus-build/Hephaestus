@@ -20,7 +20,7 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { SlackIcon } from "@/components/icons/brand";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Section } from "@/components/patterns/page/Section";
+import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -81,6 +81,7 @@ export interface SettingsPageProps {
 	showSlackPreferencesSection?: boolean;
 	sessionsProps: SessionsSectionProps;
 	leaveWorkspaceProps: LeaveWorkspaceSectionProps;
+	workspaceIntroduction?: ReactNode;
 	operatorStatementProps: OperatorStatementSectionProps;
 	dangerZoneProps: DangerZoneSectionProps;
 	settingsError?: boolean;
@@ -104,14 +105,31 @@ export function SettingsPage({
 	showSlackPreferencesSection = true,
 	sessionsProps,
 	leaveWorkspaceProps,
+	workspaceIntroduction,
 	operatorStatementProps,
 	dangerZoneProps,
 	settingsError = false,
 	onRetrySettings,
 }: SettingsPageProps) {
+	const timeZoneError = settingsError ? (
+		<Section title="Time zone" size="lg">
+			<Alert variant="destructive">
+				<CircleAlert aria-hidden />
+				<AlertTitle>We could not load your time zone.</AlertTitle>
+				{onRetrySettings && (
+					<AlertAction>
+						<Button variant="outline" size="sm" onClick={onRetrySettings}>
+							Retry settings
+						</Button>
+					</AlertAction>
+				)}
+			</Alert>
+		</Section>
+	) : undefined;
 	const sections = [
 		{
 			id: "connected-accounts",
+			group: "Account",
 			label: "Connected accounts",
 			icon: <Link2 aria-hidden />,
 			content: <LinkedAccountsSection {...linkedAccountsProps} />,
@@ -129,16 +147,32 @@ export function SettingsPage({
 			content: <SessionsSection {...sessionsProps} />,
 		},
 		{
+			id: "time-zone",
+			label: "Time zone",
+			icon: <Clock aria-hidden />,
+			content: timeZoneError ?? <TimeZoneSection {...timeZoneProps} />,
+		},
+		{
+			id: "workspaces",
+			label: "Workspaces",
+			icon: <Boxes aria-hidden />,
+			content: (
+				<>
+					<LeaveWorkspaceSection {...leaveWorkspaceProps} />
+					{workspaceIntroduction}
+				</>
+			),
+		},
+		{
 			id: "preferences",
-			label: settingsError ? "Preferences" : "Practice feedback",
+			group: "How Hephaestus works with you",
+			label: "Practice feedback",
 			icon: <SlidersHorizontal aria-hidden />,
 			content: settingsError ? (
-				<Section size="lg" title="Preferences">
+				<Section size="lg" title="Practice feedback" id="practice-feedback">
 					<Alert variant="destructive">
 						<CircleAlert aria-hidden />
-						<AlertTitle>
-							We could not load your practice feedback and time zone settings.
-						</AlertTitle>
+						<AlertTitle>We could not load your practice feedback settings.</AlertTitle>
 						{onRetrySettings && (
 							<AlertAction>
 								<Button variant="outline" size="sm" onClick={onRetrySettings}>
@@ -152,12 +186,6 @@ export function SettingsPage({
 				<PracticeFeedbackSection {...practiceFeedbackProps} />
 			),
 		},
-		!settingsError && {
-			id: "time-zone",
-			label: "Time zone",
-			icon: <Clock aria-hidden />,
-			content: <TimeZoneSection {...timeZoneProps} />,
-		},
 		{
 			id: "ai-choice",
 			label: "Your AI choice",
@@ -170,19 +198,6 @@ export function SettingsPage({
 			icon: <AppWindow aria-hidden />,
 			content: <BrowserAssistantSection {...browserAssistantProps} />,
 		},
-		{
-			id: "public-activity",
-			label: "Public activity pages",
-			icon: <UsersRound aria-hidden />,
-			content: <PublicActivitySection {...publicActivityProps} />,
-		},
-		productFeedbackSharingProps &&
-			hasProductFeedbackSharing(productFeedbackSharingProps.state) && {
-				id: "product-feedback",
-				label: "Product feedback",
-				icon: <MessagesSquare aria-hidden />,
-				content: <ProductFeedbackSharingSection {...productFeedbackSharingProps} />,
-			},
 		hasEmailPreferences(emailPreferencesProps.state) && {
 			id: "email",
 			label: "Email notifications",
@@ -195,6 +210,20 @@ export function SettingsPage({
 			icon: <SlackIcon aria-hidden />,
 			content: <SlackPreferencesSection {...slackPreferencesProps} />,
 		},
+		{
+			id: "public-activity",
+			group: "What others see",
+			label: "Public activity pages",
+			icon: <UsersRound aria-hidden />,
+			content: <PublicActivitySection {...publicActivityProps} />,
+		},
+		productFeedbackSharingProps &&
+			hasProductFeedbackSharing(productFeedbackSharingProps.state) && {
+				id: "product-feedback",
+				label: "Product feedback",
+				icon: <MessagesSquare aria-hidden />,
+				content: <ProductFeedbackSharingSection {...productFeedbackSharingProps} />,
+			},
 		showResearchSection && {
 			id: "research",
 			label: "Research participation",
@@ -202,10 +231,11 @@ export function SettingsPage({
 			content: <ResearchParticipationSection {...researchProps} />,
 		},
 		{
-			id: "workspaces",
-			label: "Workspaces",
-			icon: <Boxes aria-hidden />,
-			content: <LeaveWorkspaceSection {...leaveWorkspaceProps} />,
+			id: "danger-zone",
+			group: "Your data",
+			label: "Danger zone",
+			icon: <CircleAlert aria-hidden />,
+			content: <DangerZoneSection {...dangerZoneProps} />,
 		},
 		{
 			id: "operator",
@@ -213,18 +243,25 @@ export function SettingsPage({
 			icon: <Building2 aria-hidden />,
 			content: <OperatorStatementSection {...operatorStatementProps} />,
 		},
-		{
-			id: "danger-zone",
-			label: "Danger zone",
-			icon: <CircleAlert aria-hidden />,
-			content: <DangerZoneSection {...dangerZoneProps} />,
-		},
 	].filter((section) => section !== undefined && section !== false);
 
 	return (
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS["user-settings"]} />
-			<SettingsSections sections={sections} />
+			<SettingsSections
+				sections={sections.map(({ group, content, ...section }) => ({
+					...section,
+					content:
+						group === undefined ? (
+							content
+						) : (
+							<>
+								<h2 className={sectionTitleVariants({ size: "label" })}>{group}</h2>
+								{content}
+							</>
+						),
+				}))}
+			/>
 		</PageLayout>
 	);
 }

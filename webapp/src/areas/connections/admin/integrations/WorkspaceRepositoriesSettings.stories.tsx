@@ -65,11 +65,11 @@ export const ManyRepositories = meta.story({
 export const RemoveConfirm = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring octocat\/Hello-World/iu }),
+			canvas.getByRole("button", { name: /stop and erase octocat\/Hello-World/iu }),
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
-		within(dialog).getByText(/stop monitoring octocat\/Hello-World/iu);
+		within(dialog).getByText(/stop and erase octocat\/Hello-World/iu);
 		const description = within(dialog).getByText(/repository on GitHub is not affected/iu);
 		await expect(description).toHaveTextContent(
 			/if no other workspace on this instance still monitors it, Hephaestus also erases/iu,
@@ -77,7 +77,7 @@ export const RemoveConfirm = meta.story({
 		await expect(description).toHaveTextContent(/practice reviews and feedback can remain/iu);
 		await expect(description).toHaveTextContent(/to sync it again, add it below/iu);
 		await expect(description).not.toHaveTextContent(/permanently|stays stopped/iu);
-		await expect(within(dialog).getByRole("button", { name: /stop monitoring/iu })).toBeEnabled();
+		await expect(within(dialog).getByRole("button", { name: /stop and erase/iu })).toBeEnabled();
 	},
 });
 
@@ -108,7 +108,7 @@ export const RemoveConfirmUnknownProvider = meta.story({
 	args: { provider: undefined, providerLabel: undefined },
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: "Stop monitoring octocat/Hello-World" }),
+			canvas.getByRole("button", { name: "Stop and erase octocat/Hello-World" }),
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
@@ -125,7 +125,7 @@ export const RemoveInProgress = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring microsoft\/vscode/iu }),
+			canvas.getByRole("button", { name: /stop and erase microsoft\/vscode/iu }),
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
@@ -137,12 +137,10 @@ export const RemoveInProgress = meta.story({
 
 export const RemoveHoldsDialogOpen = meta.story({
 	play: async ({ args, canvas }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring facebook\/react/iu }),
-		);
+		await userEvent.click(canvas.getByRole("button", { name: /stop and erase facebook\/react/iu }));
 
 		const dialog = await screen.findByRole("alertdialog");
-		await userEvent.click(within(dialog).getByRole("button", { name: /stop monitoring/iu }));
+		await userEvent.click(within(dialog).getByRole("button", { name: /stop and erase/iu }));
 
 		await expect(args.onRemoveRepository).toHaveBeenCalledWith("facebook/react");
 		await expectSettledVisible(await screen.findByRole("alertdialog"));
@@ -264,7 +262,7 @@ export const ListRefused = meta.story({
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 		await expect(canvas.queryByLabelText("Add a repository")).not.toBeInTheDocument();
 		await expect(
-			canvas.queryByRole("button", { name: /stop monitoring/iu }),
+			canvas.queryByRole("button", { name: /stop and erase/iu }),
 		).not.toBeInTheDocument();
 	},
 });

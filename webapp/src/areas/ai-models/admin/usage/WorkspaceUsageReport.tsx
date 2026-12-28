@@ -229,7 +229,7 @@ export function WorkspaceUsageReport({
 					description="Spend appears here after practice reviews or conversations use a model."
 					action={
 						<Link
-							to="/w/$workspaceSlug/admin/models"
+							to="/w/$workspaceSlug/models"
 							params={{ workspaceSlug }}
 							className={buttonVariants({ variant: "outline", size: "sm" })}
 						>
@@ -247,7 +247,7 @@ export function WorkspaceUsageReport({
 function AiModelsLink({ workspaceSlug }: { workspaceSlug: string }) {
 	return (
 		<Link
-			to="/w/$workspaceSlug/admin/models"
+			to="/w/$workspaceSlug/models"
 			params={{ workspaceSlug }}
 			className="underline underline-offset-4"
 		>

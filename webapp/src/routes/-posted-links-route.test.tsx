@@ -33,8 +33,8 @@ const POSTED_LINKS: readonly PostedLink[] = [
 		heading: "Ask Hephaestus",
 		search: { entry: "e0000000-0000-4000-8000-000000000001" },
 	},
-	{ url: "/w/acme/admin/settings", heading: "Settings", search: {} },
-	{ url: "/w/acme/admin/audit", heading: "Settings", search: {} },
+	{ url: "/w/acme/admin/settings", heading: "Workspace settings", search: {} },
+	{ url: "/w/acme/admin/audit", heading: "Workspace settings", search: {} },
 	{ url: "/w/acme/admin/integrations/scm", heading: "Source control", search: {} },
 	{ url: "/w/acme/admin/integrations/slack", heading: "Slack", search: {} },
 	{ url: "/w/acme/admin/integrations/outline", heading: "Outline", search: {} },
@@ -55,7 +55,15 @@ const POSTED_LINKS: readonly PostedLink[] = [
 ];
 
 beforeAll(
-	async () => loadRouteCode(...POSTED_LINKS.map(({ url }) => url)),
+	async () =>
+		loadRouteCode(
+			...POSTED_LINKS.map(({ url }) => url),
+			"/w/acme/settings",
+			"/w/acme/settings/audit",
+			"/w/acme/integrations/github",
+			"/w/acme/integrations/slack",
+			"/w/acme/integrations/outline",
+		),
 	ROUTE_RENDER_WAIT.timeout,
 );
 

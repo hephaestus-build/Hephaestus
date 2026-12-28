@@ -1,11 +1,10 @@
 import {
-	Blocks,
+	PauseCircle,
+	Type,
 	CircleAlert,
 	ClipboardList,
 	Globe,
-	KeyRound,
 	LifeBuoy,
-	Plug,
 	UserRoundX,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -14,9 +13,7 @@ import {
 	SettingsSections,
 	type SettingsSection,
 } from "@/components/patterns/page/SettingsSections";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { rendersContent } from "@/lib/react-node";
-import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
 	WorkspaceDangerZoneSettings,
 	type WorkspaceDangerZoneSettingsProps,
@@ -31,13 +28,7 @@ import {
 } from "./WorkspacePublicActivitySettings";
 
 export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
-	return (
-		<PageHeader
-			title={PAGE_LABELS["workspace-settings"]}
-			headingId={headingId}
-			description="Manage workspace features, access, and public activity."
-		/>
-	);
+	return <PageHeader title="Workspace settings" headingId={headingId} />;
 }
 
 export interface WorkspaceSettingsPageProps {
@@ -46,11 +37,10 @@ export interface WorkspaceSettingsPageProps {
 	notices?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
-	security?: ReactNode;
-	/** The connected MCP clients; absent while the instance has MCP clients turned off. */
-	mcpClients?: ReactNode;
 	workspaceSlug: string;
-	practicesEnabled: boolean;
+	name?: ReactNode;
+	firstVisit?: ReactNode;
+	suspend?: ReactNode;
 	publicActivity: WorkspacePublicActivitySettingsProps;
 	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
@@ -60,31 +50,32 @@ export function WorkspaceSettingsPage({
 	setupSummary,
 	notices,
 	supportResources,
-	security,
-	mcpClients,
 	workspaceSlug,
-	practicesEnabled,
+	name,
+	firstVisit,
+	suspend,
 	publicActivity,
 	hiddenPeople,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
 	const sections: SettingsSection[] = [
 		{
+			id: "workspace-name",
+			label: "Name",
+			icon: <Type aria-hidden />,
+			content: name,
+		},
+		{
+			id: "first-visit",
+			label: "First visit",
+			icon: <ClipboardList aria-hidden />,
+			content: firstVisit,
+		},
+		{
 			id: "setup-summary",
 			label: "Setup summary",
 			icon: <ClipboardList aria-hidden />,
 			content: setupSummary,
-		},
-		{
-			id: "capabilities",
-			label: "Capabilities",
-			icon: <Blocks aria-hidden />,
-			content: (
-				<WorkspaceCapabilitiesSettings
-					workspaceSlug={workspaceSlug}
-					practicesEnabled={practicesEnabled}
-				/>
-			),
 		},
 		{
 			id: "public-activity",
@@ -105,16 +96,10 @@ export function WorkspaceSettingsPage({
 			content: supportResources,
 		},
 		{
-			id: "admin-passkeys",
-			label: "Admin passkeys",
-			icon: <KeyRound aria-hidden />,
-			content: security,
-		},
-		{
-			id: "mcp-clients",
-			label: "Connected MCP clients",
-			icon: <Plug aria-hidden />,
-			content: mcpClients,
+			id: "suspend",
+			label: "Suspend workspace",
+			icon: <PauseCircle aria-hidden />,
+			content: suspend,
 		},
 		{
 			id: "danger-zone",

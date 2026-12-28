@@ -129,7 +129,6 @@ const defaultSlackPreferencesProps = {
 	canConnectSlack: true,
 	onConnectSlack: fn(),
 	onToggleChannelMessages: fn(),
-	onRevokePersonalContext: fn(),
 };
 
 const timeZoneProps = {
@@ -173,17 +172,25 @@ export const Default = meta.story({
 		await expect(links.map((link) => link.textContent)).toStrictEqual([
 			"Connected accounts",
 			"Active sessions",
-			"Practice feedback",
 			"Time zone",
+			"Workspaces",
+			"Practice feedback",
 			"Your AI choice",
-			"Public activity pages",
 			"Email notifications",
 			"Slack",
+			"Public activity pages",
 			"Research participation",
-			"Workspaces",
-			"Who runs this server",
 			"Danger zone",
+			"Who runs this server",
 		]);
+		for (const name of [
+			"Account",
+			"How Hephaestus works with you",
+			"What others see",
+			"Your data",
+		]) {
+			await expect(canvas.getByRole("heading", { name })).toBeVisible();
+		}
 		for (const link of links) {
 			const target = link.getAttribute("href")?.slice(1) ?? "";
 			await expect(document.getElementById(target)).toHaveAttribute("tabindex", "-1");
@@ -258,8 +265,10 @@ export const PreferencesUnavailable = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
-			canvas.getByText("We could not load your practice feedback and time zone settings."),
+			canvas.getByText("We could not load your practice feedback settings."),
 		).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Time zone" })).toBeVisible();
+		await expect(canvas.getByText("We could not load your time zone.")).toBeVisible();
 		await expect(canvas.queryByRole("switch", { name: "Comments on your work" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetrySettings).toHaveBeenCalledOnce();

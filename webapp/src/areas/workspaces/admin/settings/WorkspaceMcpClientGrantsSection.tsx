@@ -3,6 +3,7 @@ import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import {
 	ItemGroup,
 	Item,
@@ -34,6 +35,7 @@ export interface McpClientGrantView {
 export interface WorkspaceMcpClientGrantsSectionProps {
 	state: RetainedReadState;
 	grants: McpClientGrantView[];
+	address?: string;
 	/** Why the last disconnection failed. */
 	revokeError?: unknown;
 	/** The grant whose disconnection is in flight. */
@@ -64,6 +66,7 @@ function allowedWords(scopes: string[]) {
 /** The MCP clients that admins connected to this workspace, which an admin can disconnect (ADR 0110). */
 export function WorkspaceMcpClientGrantsSection({
 	grants,
+	address,
 	state,
 	revokeError,
 	revokingId,
@@ -106,7 +109,15 @@ export function WorkspaceMcpClientGrantsSection({
 				/>
 			)}
 			{state.status === "ready" && grants.length === 0 && (
-				<p className="text-sm text-muted-foreground">No client is connected.</p>
+				<div className="space-y-2 text-sm text-muted-foreground">
+					<p>No client is connected.</p>
+					{address !== undefined && (
+						<div className="flex items-center gap-2">
+							<code className="wrap-anywhere">{address}</code>
+							<CopyButton value={address} aria-label="Copy MCP address" />
+						</div>
+					)}
+				</div>
 			)}
 			{state.status === "ready" && grants.length > 0 && (
 				<ItemGroup variant="outline" render={<ul />}>

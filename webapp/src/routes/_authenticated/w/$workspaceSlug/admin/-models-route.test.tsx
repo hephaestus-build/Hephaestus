@@ -2,7 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
 	workspaceGetLlmSettingsQueryKey,
 	workspaceListAvailableLlmModelsQueryKey,
@@ -11,6 +11,7 @@ import {
 	workspaceListLlmModelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { toast } from "@/lib/toast";
+import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { deferred } from "@/test/async";
 import { dismissConfirmAccess } from "@/test/confirm-access";
 
@@ -39,7 +40,18 @@ import { failed, ok, serve, signInAgain } from "@/test/serve";
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules; the timeout is a
 // deadlock backstop, not a budget these renders were meant to fit inside.
-beforeAll(async () => loadRouteCode("/w/acme/admin/models"), ROUTE_RENDER_WAIT.timeout);
+
+beforeAll(async () => loadRouteCode("/w/acme/models"), ROUTE_RENDER_WAIT.timeout);
+
+beforeEach(() => {
+	server.use(
+		...new ConversationFake("acme").handlers(),
+		...new ConversationFake("other").handlers(),
+		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+			HttpResponse.json(OVERVIEW_FIXTURE),
+		),
+	);
+});
 
 const MODELS: Wire<AvailableLlmModel>[] = [
 	{
@@ -132,7 +144,7 @@ function mockModelsRoute(bindings: ModelAssignment[]) {
 
 async function renderModelsRoute(bindings: ModelAssignment[]) {
 	const assignments = mockModelsRoute(bindings);
-	const queryClient = renderRouteAt("/w/acme/admin/models");
+	const queryClient = renderRouteAt("/w/acme/models");
 	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
 	await screen.findByRole("button", { name: /Practice reviews/u }, ROUTE_RENDER_WAIT);
 	return { assignments, queryClient };
@@ -413,7 +425,7 @@ describe("the assignments of the workspace", () => {
 		const read = holdReadRetry("*/workspaces/acme/llm/available-models", () =>
 			HttpResponse.json(MODELS),
 		);
-		const client = renderRouteAt("/w/acme/admin/models");
+		const client = renderRouteAt("/w/acme/models");
 		const firstRetry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
 		try {
@@ -499,7 +511,7 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 		),
 		...new ConversationFake().handlers(),
 	);
-	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/admin/models");
+	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/models");
 	await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 	for (const { tier, aiChoice, title, id, modelName, inHouseReady } of [
@@ -537,7 +549,7 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 			return new HttpResponse(null, { status: 204 });
 		};
 		await act(async () => {
-			await router.navigate({ href: "/w/acme/admin/models" });
+			await router.navigate({ href: "/w/acme/models" });
 			await queryClient.invalidateQueries();
 		});
 		await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
@@ -554,7 +566,7 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 		);
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT);
 
-		await act(async () => router.navigate({ href: "/w/acme/admin/models" }));
+		await act(async () => router.navigate({ href: "/w/acme/models" }));
 		await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 		await user.click(clearButton(row("Ask Hephaestus", title)));
 		await waitFor(
@@ -600,7 +612,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 			return HttpResponse.json(savedAcme);
 		}),
 	);
-	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/admin/models");
+	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/models");
 	await screen.findByRole("button", { name: /Practice reviews/u }, ROUTE_RENDER_WAIT);
 	fireEvent.click(advancedButton(row("Practice reviews")));
 	fireEvent.change(timeoutInput(row("Practice reviews")), { target: { value: "900" } });
@@ -608,7 +620,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 	await waitFor(() => expect(started).toBe(true));
 	await act(async () => {
 		await router.navigate({
-			to: "/w/$workspaceSlug/admin/models",
+			to: "/w/$workspaceSlug/models",
 			params: { workspaceSlug: "other" },
 		});
 	});
@@ -631,7 +643,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 
 it("opens the purpose a link names, and drops the name from the address when the reader closes it", async () => {
 	mockModelsRoute([binding("PRACTICE_REVIEW", 20)]);
-	const { router } = renderRouteAtWithRouter("/w/acme/admin/models?purpose=CONVERSATION");
+	const { router } = renderRouteAtWithRouter("/w/acme/models?purpose=CONVERSATION");
 	const conversations = await screen.findByRole(
 		"button",
 		{ name: /^Ask Hephaestus/u },
@@ -649,7 +661,7 @@ it("opens the purpose a link names, and drops the name from the address when the
 
 it("ignores a purpose the page does not have", async () => {
 	mockModelsRoute([binding("PRACTICE_REVIEW", 20)]);
-	const { router } = renderRouteAtWithRouter("/w/acme/admin/models?purpose=SOMETHING_ELSE");
+	const { router } = renderRouteAtWithRouter("/w/acme/models?purpose=SOMETHING_ELSE");
 	await screen.findByRole("button", { name: /^Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.search.purpose).toBeUndefined();
 	expect(
@@ -741,7 +753,7 @@ describe("the workspace's own providers", () => {
 			`${CONNECTIONS}/8`,
 			ok({ ...SECOND_CONNECTION, displayName: "Second provider renamed" }),
 		);
-		const client = renderRouteAt("/w/acme/admin/models");
+		const client = renderRouteAt("/w/acme/models");
 
 		// A fast answer does not end the wait of the other card.
 		const slowCard = within(
@@ -840,7 +852,7 @@ describe("the workspace's own providers", () => {
 				}),
 			),
 		);
-		renderRouteAt("/w/acme/admin/models");
+		renderRouteAt("/w/acme/models");
 		const newProvider = [
 			["Display name", "Second provider"],
 			["Base URL", "https://second.example.test/v1"],
@@ -980,7 +992,7 @@ describe("the workspace's own models", () => {
 			]);
 			return HttpResponse.json({ ...added, toolChoiceTestError: "AUTH" });
 		});
-		renderRouteAt("/w/acme/admin/models");
+		renderRouteAt("/w/acme/models");
 		const card = within(
 			await screen.findByRole("region", { name: "Own OpenAI" }, ROUTE_RENDER_WAIT),
 		);
@@ -1008,7 +1020,7 @@ describe("the workspace's own models", () => {
 
 	it("change whom each assignment serves and this month's usage once one is turned off", async () => {
 		const { usageReads } = mockOwnModelAssigned();
-		renderRouteAt("/w/acme/admin/models");
+		renderRouteAt("/w/acme/models");
 		await screen.findByRole("region", { name: "Own OpenAI" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(rowSummary("Ask Hephaestus")).toContain("Cloud: Own chat"));
 		await waitFor(() => expect(usageReads()).toBe(1));
@@ -1025,7 +1037,7 @@ describe("the workspace's own models", () => {
 			connections.answer = ok([OWN_CONNECTION]);
 			return HttpResponse.json({ forcedToolChoice: true });
 		});
-		renderRouteAt("/w/acme/admin/models");
+		renderRouteAt("/w/acme/models");
 		await screen.findByText(/First refused/u, undefined, ROUTE_RENDER_WAIT);
 
 		fireEvent.click(screen.getByRole("button", { name: "Edit Own chat" }));
@@ -1044,7 +1056,7 @@ describe("the workspace's own models", () => {
 		const updates = serve("patch", `${OWN_MODELS}/10`, ok(slow));
 		const adds = serve("post", `${CONNECTIONS}/7/models`, ok(ownModel(30, "Added model")));
 		const saves = serve("patch", `${OWN_MODELS}/20`, ok(ownModel(20, "Draft model renamed")));
-		renderRouteAt("/w/acme/admin/models");
+		renderRouteAt("/w/acme/models");
 
 		for (const { write, answer, open, title, fields, submit } of [
 			{

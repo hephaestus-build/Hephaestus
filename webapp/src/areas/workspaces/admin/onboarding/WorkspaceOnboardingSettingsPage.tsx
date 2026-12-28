@@ -39,7 +39,9 @@ export type SettingsSubmission =
 
 export interface WorkspaceOnboardingSettingsPageProps {
 	workspaceSlug: string;
+	embedded?: boolean;
 	state:
+		| { status: "read-only"; settings: WorkspaceOnboardingSettings }
 		| { status: "loading" }
 		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 		| {
@@ -61,13 +63,16 @@ type SettingsFormProps = Pick<WorkspaceOnboardingSettingsPageProps, "workspaceSl
 export function WorkspaceOnboardingSettingsPage({
 	workspaceSlug,
 	state,
+	embedded = false,
 }: WorkspaceOnboardingSettingsPageProps) {
-	return (
-		<PageLayout width="reading">
-			<PageHeader
-				title={PAGE_LABELS["member-onboarding"]}
-				description="Choose what new members see after they join. These settings do not grant access."
-			/>
+	const content = (
+		<>
+			{state.status === "read-only" && (
+				<p>
+					Member onboarding is {state.settings.enabled ? "on" : "off"}. The workspace owner can
+					change it.
+				</p>
+			)}
 			{state.status === "loading" && (
 				<div
 					role="region"
@@ -91,6 +96,19 @@ export function WorkspaceOnboardingSettingsPage({
 			{state.status === "ready" && (
 				<SettingsForm key={workspaceSlug} workspaceSlug={workspaceSlug} {...state} />
 			)}
+		</>
+	);
+	if (embedded) {
+		return (
+			<Section title="First visit" size="lg">
+				{content}
+			</Section>
+		);
+	}
+	return (
+		<PageLayout width="reading">
+			<PageHeader title={PAGE_LABELS["member-onboarding"]} />
+			{content}
 		</PageLayout>
 	);
 }
@@ -170,7 +188,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 					title="First visit"
 					actions={
 						<Link
-							to="/w/$workspaceSlug/admin/models"
+							to="/w/$workspaceSlug/models"
 							params={{ workspaceSlug }}
 							className={buttonVariants({ variant: "outline" })}
 						>
@@ -214,7 +232,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 							description="Connect Slack or Outline under Integrations. If an integration is active but still unavailable here, ask your instance admin to allow connecting accounts for it."
 							action={
 								<Link
-									to="/w/$workspaceSlug/admin/integrations"
+									to="/w/$workspaceSlug/integrations"
 									params={{ workspaceSlug }}
 									className={buttonVariants({ variant: "outline" })}
 								>

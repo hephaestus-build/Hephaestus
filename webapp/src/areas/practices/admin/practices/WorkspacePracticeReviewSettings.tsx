@@ -138,7 +138,7 @@ function ModelReadiness({
 
 	const modelLink = (
 		<Link
-			to="/w/$workspaceSlug/admin/models"
+			to="/w/$workspaceSlug/models"
 			params={{ workspaceSlug }}
 			search={{ purpose: "PRACTICE_REVIEW" }}
 		/>

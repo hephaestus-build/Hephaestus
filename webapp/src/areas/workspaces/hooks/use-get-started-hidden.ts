@@ -47,5 +47,5 @@ export function useGetStartedHidden(workspaceSlug: string) {
 			toast.error("We could not hide Get started", { description: problemDetailOf(error) }),
 	});
 	const hide = () => hiding.mutate({ path, body: { hidden: true } });
-	return { hide, show };
+	return { hide, show, showing: showing.isPending };
 }

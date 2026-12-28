@@ -100,6 +100,7 @@ export default function CommandPaletteContainer({
 						level: practiceFormLevel(slug),
 					})),
 					repositories: repositories.data,
+					providerType,
 				});
 	const failed: DataPageGroup[] = [
 		...(practices.isError ? (["Practices"] as const) : []),

@@ -121,58 +121,55 @@ export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/workspaces": { url: "/admin/workspaces", heading: "Workspaces" },
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-const WORKSPACE_SETTING_SWITCHES = [
-	"Publish the page",
-	"Allow search engines",
-	"Require admin passkeys",
-];
+const WORKSPACE_SETTING_SWITCHES = ["Publish the page", "Allow search engines"];
 
 export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/": {
 		url: "/w/acme/admin",
-		heading: "Settings",
+		heading: "Workspace settings",
 		mustReach: WORKSPACE_SETTING_SWITCHES,
 	},
-	"/_authenticated/w/$workspaceSlug/admin/settings": {
-		url: "/w/acme/admin/settings",
-		heading: "Settings",
+	"/_authenticated/w/$workspaceSlug/settings/": {
+		url: "/w/acme/settings",
+		heading: "Workspace settings",
 		mustReach: WORKSPACE_SETTING_SWITCHES,
 	},
-	"/_authenticated/w/$workspaceSlug/admin/audit": {
-		url: "/w/acme/admin/audit",
-		heading: "Settings",
+	"/_authenticated/w/$workspaceSlug/settings/audit": {
+		url: "/w/acme/settings/audit",
+		heading: "Workspace settings",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/": {
-		url: "/w/acme/admin/integrations",
+	"/_authenticated/w/$workspaceSlug/integrations/": {
+		url: "/w/acme/integrations",
 		heading: "Integrations",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/scm": {
-		url: "/w/acme/admin/integrations/scm",
+	"/_authenticated/w/$workspaceSlug/integrations/github": {
+		url: "/w/acme/integrations/github",
 		heading: "Source control",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/slack": {
-		url: "/w/acme/admin/integrations/slack",
+	"/_authenticated/w/$workspaceSlug/integrations/slack": {
+		url: "/w/acme/integrations/slack",
 		heading: "Slack",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/outline": {
-		url: "/w/acme/admin/integrations/outline",
+	"/_authenticated/w/$workspaceSlug/integrations/outline": {
+		url: "/w/acme/integrations/outline",
 		heading: "Outline",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/failed-events": {
-		url: "/w/acme/admin/integrations/failed-events",
+	"/_authenticated/w/$workspaceSlug/integrations/failed-events": {
+		url: "/w/acme/integrations/failed-events",
 		heading: "Failed events",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/members": {
 		url: "/w/acme/admin/members",
 		heading: "People",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/models": {
-		url: "/w/acme/admin/models",
+	"/_authenticated/w/$workspaceSlug/models/": {
+		url: "/w/acme/models",
 		heading: "AI models",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/onboarding": {
-		url: "/w/acme/admin/onboarding",
-		heading: "Settings",
+	"/_authenticated/w/$workspaceSlug/settings/security": {
+		url: "/w/acme/settings/security",
+		mustReach: ["Require admin passkeys"],
+		heading: "Workspace settings",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/team-projects": {
 		url: "/w/acme/admin/team-projects",
@@ -191,16 +188,16 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/teams",
 		heading: "People",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/usage": {
-		url: "/w/acme/admin/usage",
+	"/_authenticated/w/$workspaceSlug/models/usage": {
+		url: "/w/acme/models/usage",
 		heading: "AI models",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 /** The pages that differ in a workspace that follows a GitLab group. */
 export const GITLAB_WORKSPACE_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/admin/integrations/scm": {
-		url: `/w/${GITLAB_WORKSPACE}/admin/integrations/scm`,
+	"/_authenticated/w/$workspaceSlug/integrations/gitlab": {
+		url: `/w/${GITLAB_WORKSPACE}/integrations/gitlab`,
 		heading: "Source control",
 		mustReach: ["Projects to follow"],
 	},

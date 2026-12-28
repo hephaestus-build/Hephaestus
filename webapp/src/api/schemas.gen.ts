@@ -25323,6 +25323,18 @@ export const UpdateWorkspaceLlmModelRequestSchema = {
 	},
 } as const;
 
+export const UpdateWorkspaceNameRequestSchema = {
+	type: "object",
+	properties: {
+		displayName: {
+			type: "string",
+			maxLength: 120,
+			minLength: 0,
+		},
+	},
+	required: ["displayName"],
+} as const;
+
 export const UpdateWorkspacePasskeyPolicySchema = {
 	type: "object",
 	properties: {

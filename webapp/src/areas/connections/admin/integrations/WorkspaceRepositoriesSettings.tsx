@@ -78,6 +78,7 @@ function RepositoryRow({
 	// A GitLab Stop keeps the synced work, so it is not a destructive action there.
 	const keepsWork = provider === "GITLAB";
 	const StopIcon = keepsWork ? CircleStopIcon : Trash2Icon;
+	const stopLabel = keepsWork ? "Stop monitoring" : "Stop and erase";
 
 	const handleRemove = () => {
 		onRemove(repo.nameWithOwner);
@@ -104,7 +105,7 @@ function RepositoryRow({
 							<Button
 								variant="outline"
 								size="icon"
-								aria-label={`Stop monitoring ${repo.nameWithOwner}`}
+								aria-label={`${stopLabel} ${repo.nameWithOwner}`}
 							>
 								<StopIcon className="size-4" />
 							</Button>
@@ -112,7 +113,9 @@ function RepositoryRow({
 					/>
 					<AlertDialogContent>
 						<AlertDialogHeader>
-							<AlertDialogTitle>Stop monitoring {repo.nameWithOwner}?</AlertDialogTitle>
+							<AlertDialogTitle>
+								{stopLabel} {repo.nameWithOwner}?
+							</AlertDialogTitle>
 							<AlertDialogDescription>
 								<StopDescription provider={provider} providerLabel={providerLabel} />
 							</AlertDialogDescription>
@@ -124,7 +127,7 @@ function RepositoryRow({
 								variant={keepsWork ? "default" : "destructive"}
 								onClick={handleRemove}
 							>
-								{pending ? "Stopping…" : "Stop monitoring"}
+								{pending ? "Stopping…" : stopLabel}
 							</AlertDialogAction>
 						</AlertDialogFooter>
 					</AlertDialogContent>

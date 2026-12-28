@@ -28,6 +28,8 @@ const ADMIN = [
 	"workspace-ai-models",
 	"workspace-ai-usage",
 	"workspace-settings",
+	"member-onboarding",
+	"workspace-security",
 	"workspace-audit-log",
 	"team-projects",
 ];
@@ -86,7 +88,7 @@ describe("commandList", () => {
 		});
 	});
 
-	it("adds the pages for an admin, without the owner's page", () => {
+	it("adds the pages for an admin", () => {
 		const commands = commandList({ ...member, isAdmin: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual(ADMIN);
 		expect(idsIn(commands, "Workspace")).toStrictEqual(
@@ -103,13 +105,13 @@ describe("commandList", () => {
 		});
 	});
 
-	it("adds member onboarding for the owner", () => {
-		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
-		expect(idsIn(commands, "Admin")).toStrictEqual([
-			...ADMIN.slice(0, 11),
-			"member-onboarding",
-			...ADMIN.slice(11),
-		]);
+	it("opens member onboarding inside workspace settings", () => {
+		const commands = commandList({ ...member, isAdmin: true });
+		expect(linkOf(commands, "member-onboarding")).toStrictEqual({
+			to: "/w/$workspaceSlug/settings",
+			params: { workspaceSlug: "acme" },
+			hash: "first-visit",
+		});
 	});
 
 	it("adds the instance administration for an instance admin, keeping the workspace in view", () => {

@@ -25,9 +25,9 @@ beforeAll(
 			"/verify-passkey",
 			"/settings",
 			"/w/acme/people",
-			"/w/acme/admin/integrations",
-			"/w/acme/admin/integrations/scm",
-			"/w/acme/admin/integrations/slack",
+			"/w/acme/integrations",
+			"/w/acme/integrations/github",
+			"/w/acme/integrations/slack",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
@@ -145,19 +145,19 @@ it("takes an administrator from a refused administration page to confirm, then b
 	await settleChrome(queryClient);
 	await act(async () => {
 		await router.navigate({
-			to: "/w/$workspaceSlug/admin/integrations",
+			to: "/w/$workspaceSlug/integrations",
 			params: { workspaceSlug: "acme" },
 		});
 	});
 
 	await screen.findByRole("heading", { name: "Confirm with your passkey" }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.pathname).toBe("/verify-passkey");
-	expect(router.state.location.search.returnTo).toBe("/w/acme/admin/integrations");
+	expect(router.state.location.search.returnTo).toBe("/w/acme/integrations");
 	expect(catalog.refused).toBeGreaterThan(0);
 	await userEvent.click(screen.getByRole("button", { name: "Confirm with passkey" }));
 
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/acme/admin/integrations"),
+		() => expect(router.state.location.pathname).toBe("/w/acme/integrations"),
 		ROUTE_RENDER_WAIT,
 	);
 	await waitFor(() => expect(catalog.served).toBeGreaterThan(0), ROUTE_RENDER_WAIT);
@@ -168,7 +168,7 @@ it("takes an administrator from a refused administration page to confirm, then b
 	});
 	expect(catalog.served).toBeGreaterThan(served);
 	expect(catalog.refused).toBe(refused);
-	expect(router.state.location.pathname).toBe("/w/acme/admin/integrations");
+	expect(router.state.location.pathname).toBe("/w/acme/integrations");
 });
 
 const challengeId = "ab265a5b-b502-4a23-b20b-c77e304a58c5";
@@ -329,7 +329,7 @@ it("leaves a challenge for the page before the refused one, in the workspace the
 	await settleChrome(queryClient);
 	await act(async () => {
 		await router.navigate({
-			to: "/w/$workspaceSlug/admin/integrations",
+			to: "/w/$workspaceSlug/integrations",
 			params: { workspaceSlug: "tutors" },
 		});
 	});
@@ -349,7 +349,7 @@ it("leaves a challenge with no earlier page for the home of the workspace it was
 	serveUnverifiedAdministrator();
 	servePasskeys("one");
 	const { router } = renderAt(
-		`/verify-passkey?returnTo=${encodeURIComponent("/w/tutors/admin/integrations?tab=slack")}`,
+		`/verify-passkey?returnTo=${encodeURIComponent("/w/tutors/integrations?tab=slack")}`,
 	);
 
 	await userEvent.click(await screen.findByRole("button", { name: "Not now" }, ROUTE_RENDER_WAIT));
@@ -393,7 +393,7 @@ it("brings a recent sign-in before a first passkey back to the exact challenge, 
 	const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
 	onTestFinished(() => login.mockRestore());
 	const { router } = renderAt(
-		`/verify-passkey?returnTo=${encodeURIComponent("/w/acme/admin/integrations?tab=slack")}`,
+		`/verify-passkey?returnTo=${encodeURIComponent("/w/acme/integrations?tab=slack")}`,
 	);
 
 	await userEvent.click(
@@ -406,7 +406,7 @@ it("brings a recent sign-in before a first passkey back to the exact challenge, 
 	expect(login).toHaveBeenCalledExactlyOnceWith("github", router.state.location.href);
 	const signedInTo = new URL(String(login.mock.calls[0]?.[1]), "http://app.test");
 	expect(signedInTo.pathname).toBe("/verify-passkey");
-	expect(signedInTo.searchParams.get("returnTo")).toBe("/w/acme/admin/integrations?tab=slack");
+	expect(signedInTo.searchParams.get("returnTo")).toBe("/w/acme/integrations?tab=slack");
 	// The refused enrollment waits for the developer: no browser prompt, and nothing resent.
 	expect(registrationOptions).toBe(1);
 	expect(prompt.create).not.toHaveBeenCalled();

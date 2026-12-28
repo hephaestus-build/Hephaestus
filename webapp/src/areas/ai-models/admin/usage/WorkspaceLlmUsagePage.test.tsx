@@ -37,7 +37,7 @@ async function renderPage(
 			now={new Date("2026-07-10T12:00:00.000Z")}
 			{...props}
 		/>,
-		"/w/acme/admin/usage",
+		"/w/acme/models/usage",
 	);
 	await screen.findByRole("heading", { name: PAGE_LABELS["workspace-ai-usage"] });
 }
@@ -169,14 +169,14 @@ describe("WorkspaceLlmUsagePage", () => {
 				{ ownProviderPaused: true, ownProviderBudgetVerdict: "UNVERIFIABLE" },
 				"Your provider cap cannot be enforced",
 				"Your provider is paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Adding rates repairs only verified usage; choosing No limit also resumes calls.",
-				"/w/acme/admin/models",
+				"/w/acme/models",
 			],
 			[
 				"an exhausted shared budget",
 				{ instancePaused: true, instanceBudgetVerdict: "EXHAUSTED", instanceTotalCostUsd: 25 },
 				"Shared-model budget reached",
 				"Paused until 1 August (UTC), or until an instance admin raises the budget. Practice reviews and conversations can keep running on your own models.",
-				"/w/acme/admin/models",
+				"/w/acme/models",
 			],
 			[
 				"an unverifiable shared budget",

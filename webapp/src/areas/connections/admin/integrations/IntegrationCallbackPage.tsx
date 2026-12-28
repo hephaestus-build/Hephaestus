@@ -50,7 +50,7 @@ export function IntegrationCallbackPage({
 						<Button render={<Link to="/" />}>Back to app</Button>
 					) : (
 						<Button
-							render={<Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />}
+							render={<Link to="/w/$workspaceSlug/integrations" params={{ workspaceSlug }} />}
 						>
 							Open integrations
 						</Button>

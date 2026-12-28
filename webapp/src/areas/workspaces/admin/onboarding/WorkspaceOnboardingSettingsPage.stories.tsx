@@ -173,7 +173,7 @@ export const Empty = meta.story({
 		await expect(canvas.queryByText(/Members connect these/u)).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(
 			"href",
-			"/w/engineering/admin/integrations",
+			"/w/engineering/integrations",
 		);
 		// Nobody has been asked yet, so there is nobody still to choose.
 		await expect(canvas.queryByText("Members still have to choose")).toBeNull();
@@ -337,3 +337,19 @@ export const NarrowViewport = meta.story({
 	},
 });
 export const Dark = meta.story({ ...Configured.input, globals: { theme: "dark" } });
+
+export const ReadOnly = meta.story({
+	args: {
+		embedded: true,
+		state: {
+			status: "read-only",
+			settings: { enabled: true, revision: 1, requiredConnectionIds: [] },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Member onboarding is on. The workspace owner can change it."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("switch")).toBeNull();
+	},
+});

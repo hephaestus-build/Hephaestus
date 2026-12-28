@@ -1,0 +1,203 @@
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { type ReactNode, useId } from "react";
+import { z } from "zod";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { toast } from "@/lib/toast";
+import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+
+import {
+	getConnectionSyncStatusQueryKey,
+	getIntegrationCatalogOptions,
+	triggerSyncJobMutation,
+	listFailedEventsOptions,
+} from "@/api/@tanstack/react-query.gen";
+import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
+import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrations/WorkspaceFailedEventsNotice";
+import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
+import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync-status";
+import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-events-check";
+import { liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Toggle } from "@/components/ui/toggle";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { workspaceAdminHead } from "@/lib/page-title";
+import { queryLoadState } from "@/lib/panel-state";
+import { problemDetailOf } from "@/lib/problem-detail";
+import { useSearchState } from "@/lib/search-params";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/")({
+	beforeLoad: requireWorkspaceAdmin,
+	validateSearch: z.object({ attention: z.boolean().optional().catch(undefined) }),
+	head: workspaceAdminHead(PAGE_LABELS.integrations),
+	// The same integration can appear in another workspace, so a switch
+	// would otherwise leave a sync this workspace never asked for pending on the matching card.
+	remountDeps: ({ params }) => params.workspaceSlug,
+	component: IntegrationsOverview,
+});
+
+function IntegrationsOverview() {
+	const { workspaceSlug: slug } = Route.useParams();
+	const { attention } = Route.useSearch();
+	const setSearch = useSearchState();
+
+	const catalogOptions = getIntegrationCatalogOptions({ path: { workspaceSlug: slug } });
+	const catalogQuery = useQuery(catalogOptions);
+	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
+	const { hasFailedEvents, failure: checkFailure } = useFailedEventsCheck(slug);
+	const state = queryLoadState(catalogQuery);
+	const entries = catalogQuery.data ?? [];
+	const issueChecks = useQueries({
+		queries:
+			attention === true
+				? entries.map(({ kind }) =>
+						listFailedEventsOptions({
+							path: { workspaceSlug: slug },
+							query: { size: 1, provider: kind },
+						}),
+					)
+				: [],
+	});
+	const filtered =
+		attention === true
+			? entries.filter(
+					(entry, index) =>
+						entry.problem != null || (issueChecks[index]?.data?.content.length ?? 0) > 0,
+				)
+			: entries;
+	const headingId = useId();
+	const retryRef = useFocusOnLeave(headingId);
+	const checkRetryRef = useFocusOnLeave(headingId);
+
+	let catalog: ReactNode;
+	if (state.status === "error") {
+		catalog = (
+			<QueryErrorAlert
+				error={state.error}
+				title="We could not load the integration catalog"
+				onRetry={state.onRetry}
+				pending={state.pending}
+				retryRef={retryRef}
+			/>
+		);
+	} else if (state.status === "loading" || issueChecks.some((check) => check.isPending)) {
+		catalog = (
+			<div className="grid items-stretch gap-4 sm:grid-cols-2">
+				<Skeleton className="h-40 w-full" />
+				<Skeleton className="h-40 w-full" />
+			</div>
+		);
+	} else if (attention === true && filtered.length === 0) {
+		catalog = (
+			<p>
+				{issueChecks.some((check) => check.isError)
+					? "We could not check all integrations."
+					: "No integrations need an admin."}
+			</p>
+		);
+	} else {
+		catalog = (
+			<div className="grid items-stretch gap-4 sm:grid-cols-2">
+				{filtered.map((entry) => (
+					<IntegrationOverviewCardContainer
+						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
+						workspaceSlug={slug}
+						entry={entry}
+					/>
+				))}
+			</div>
+		);
+	}
+
+	return (
+		<PageLayout>
+			<PageHeader
+				title={PAGE_LABELS.integrations}
+				headingId={catalogQuery.isSuccess ? headingId : undefined}
+			/>
+
+			{hasFailedEvents && <WorkspaceFailedEventsNotice workspaceSlug={slug} />}
+			{checkFailure !== undefined && state.status === "ready" && (
+				<QueryErrorAlert
+					title="We could not check for failed events"
+					retryRef={checkRetryRef}
+					{...checkFailure}
+				/>
+			)}
+			<Toggle
+				variant="outline"
+				pressed={attention === true}
+				onPressedChange={(pressed) => {
+					void setSearch((previous) => ({
+						...previous,
+						attention: pressed ? true : undefined,
+					}));
+				}}
+			>
+				Needs an admin
+			</Toggle>
+			{catalog}
+			<p className="text-sm text-muted-foreground">
+				Looking for the AI provider?{" "}
+				<Link
+					className="underline underline-offset-4"
+					to="/w/$workspaceSlug/models"
+					params={{ workspaceSlug: slug }}
+				>
+					AI models
+				</Link>
+			</p>
+		</PageLayout>
+	);
+}
+
+function IntegrationOverviewCardContainer({
+	workspaceSlug,
+	entry,
+}: {
+	workspaceSlug: string;
+	entry: Parameters<typeof WorkspaceIntegrationOverviewCard>[0]["entry"];
+}) {
+	const queryClient = useQueryClient();
+	const { connectionId } = entry;
+
+	const { statusQuery, status } = useConnectionSyncStatus(workspaceSlug, liveConnectionId(entry));
+
+	const triggerSync = useMutation({
+		...triggerSyncJobMutation(),
+		onSuccess: async (job, { path }) => {
+			toast.info(`${entry.displayName}: ${returnedJobMessage(job)}`);
+			await queryClient.invalidateQueries({
+				queryKey: getConnectionSyncStatusQueryKey({ path }),
+			});
+		},
+		onError: (e) => {
+			toast.error(`We could not start the ${entry.displayName} sync`, {
+				description: problemDetailOf(e),
+			});
+		},
+	});
+
+	return (
+		<WorkspaceIntegrationOverviewCard
+			workspaceSlug={workspaceSlug}
+			entry={entry}
+			status={status}
+			statusState={queryLoadState(statusQuery)}
+			pending={triggerSync.isPending}
+			onSync={() => {
+				if (connectionId == null) {
+					return;
+				}
+				triggerSync.mutate({
+					path: { workspaceSlug, connectionId },
+					body: { type: "RECONCILIATION" },
+				});
+			}}
+		/>
+	);
+}

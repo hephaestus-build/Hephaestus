@@ -387,7 +387,7 @@ export const DisconnectedGitLab = meta.story({
 		const reconnect = canvas.getByRole("link", { name: "Reconnect GitLab" });
 		await user.tab();
 		await expect(reconnect).toHaveFocus();
-		await expect(reconnect).toHaveAttribute("href", "/w/demo/admin/integrations/scm");
+		await expect(reconnect).toHaveAttribute("href", "/w/demo/integrations/gitlab");
 		await expect(canvas.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
 	},
 });
@@ -408,7 +408,7 @@ export const GitHubDisconnected = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Reconnect GitHub" })).toHaveAttribute(
 			"href",
-			"/w/demo/admin/integrations/scm",
+			"/w/demo/integrations/github",
 		);
 	},
 });

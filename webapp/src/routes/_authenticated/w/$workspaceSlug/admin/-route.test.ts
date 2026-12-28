@@ -16,10 +16,25 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, testQueryClient } from "@/test/router
 // The workspace reviews practices, so its home is the Practice profile.
 const WORKSPACE_HOME = "/w/acme/practices";
 
+const movedAdminUrls = [
+	"/w/acme/integrations",
+	"/w/acme/integrations/github",
+	"/w/acme/integrations/gitlab",
+	"/w/acme/integrations/slack",
+	"/w/acme/integrations/outline",
+	"/w/acme/integrations/failed-events",
+	"/w/acme/models",
+	"/w/acme/models/usage",
+	"/w/acme/settings",
+	"/w/acme/settings/security",
+	"/w/acme/settings/audit",
+];
+
 beforeAll(
 	async () =>
 		loadRouteCode(
 			...adminUrls,
+			...movedAdminUrls,
 			"/w/acme/practices",
 			"/w/acme/admin/settings",
 			"/w/acme/admin/onboarding",
@@ -104,13 +119,13 @@ describe("workspace-admin route gate", () => {
 				HttpResponse.json({ status: 503 }, { status: 503 }),
 			),
 		);
-		const router = newRouter("/w/acme/admin/settings");
+		const router = newRouter("/w/acme/settings");
 		await router.load();
-		expect(router.state.location.pathname).toBe("/w/acme/admin/settings");
+		expect(router.state.location.pathname).toBe("/w/acme/settings");
 		expect(router.state.matches.some((match) => match.status === "error")).toBe(true);
 	});
 
-	it.each(adminUrls)("redirects a MEMBER away from %s", async (url) => {
+	it.each([...adminUrls, ...movedAdminUrls])("redirects a MEMBER away from %s", async (url) => {
 		mockMembership("MEMBER");
 		await expect(land(url)).resolves.toBe(WORKSPACE_HOME);
 	});
@@ -123,7 +138,7 @@ describe("workspace-admin route gate", () => {
 			),
 		);
 		mockMembership(null);
-		await expect(land("/w/tutors/admin/settings")).resolves.toBe("/w/tutors/admin/settings");
+		await expect(land("/w/tutors/admin/settings")).resolves.toBe("/w/tutors/settings");
 	});
 
 	it("opens a nonmember workspace's administration address on its settings", async () => {
@@ -134,7 +149,7 @@ describe("workspace-admin route gate", () => {
 			),
 		);
 		mockMembership(null);
-		await expect(land("/w/tutors/admin")).resolves.toBe("/w/tutors/admin/settings");
+		await expect(land("/w/tutors/admin")).resolves.toBe("/w/tutors/settings");
 	});
 
 	it("freshly verifies the same nonmember administration target on navigation during a member-list outage", async () => {
@@ -150,7 +165,7 @@ describe("workspace-admin route gate", () => {
 		const queryClient = testQueryClient();
 		const router = newRouter("/w/tutors/admin/settings", queryClient);
 		await router.load();
-		expect(router.state.location.pathname).toBe("/w/tutors/admin/settings");
+		expect(router.state.location.pathname).toBe("/w/tutors/settings");
 		const initialReads = targetReads;
 		server.use(http.get("*/workspaces", () => HttpResponse.json({ status: 503 }, { status: 503 })));
 		await queryClient.invalidateQueries({
@@ -237,26 +252,29 @@ describe("workspace-admin route gate", () => {
 		await expect(land("/w/tutors/conversation")).resolves.toBe(WORKSPACE_HOME);
 	});
 
-	it("admits an ADMIN", async () => {
+	it.each(["/w/acme/admin", "/w/acme/admin/", "/w/acme/admin/settings"])(
+		"opens %s on the settings",
+		async (url) => {
+			mockMembership("ADMIN");
+			await expect(land(url)).resolves.toBe("/w/acme/settings");
+		},
+	);
+
+	it("keeps the query and fragment of an old integration email", async () => {
 		mockMembership("ADMIN");
-		await expect(land("/w/acme/admin/settings")).resolves.toBe("/w/acme/admin/settings");
+		const router = newRouter("/w/acme/admin/integrations/scm?repository=org%2Frepo#sync");
+		await router.load();
+		expect(router.state.location.pathname).toBe("/w/acme/integrations/github");
+		expect(router.state.location.search).toMatchObject({ repository: "org/repo" });
+		expect(router.state.location.hash).toBe("sync");
 	});
 
-	it.each(["/w/acme/admin", "/w/acme/admin/"])("opens %s on the settings", async (url) => {
-		mockMembership("ADMIN");
-		await expect(land(url)).resolves.toBe("/w/acme/admin/settings");
-	});
-
-	// Member onboarding is the one admin page that needs OWNER: the route's own `beforeLoad` sends
-	// an ADMIN on to settings, which the layout gate above it cannot express.
-	it("sends an ADMIN from member onboarding to settings", async () => {
-		mockMembership("ADMIN");
-		await expect(land("/w/acme/admin/onboarding")).resolves.toBe("/w/acme/admin/settings");
-	});
-
-	it("admits an OWNER to member onboarding", async () => {
-		mockMembership("OWNER");
-		await expect(land("/w/acme/admin/onboarding")).resolves.toBe("/w/acme/admin/onboarding");
+	it.each(["ADMIN", "OWNER"] as const)("opens first visit settings for an %s", async (role) => {
+		mockMembership(role);
+		const router = newRouter("/w/acme/admin/onboarding");
+		await router.load();
+		expect(router.state.location.pathname).toBe("/w/acme/settings");
+		expect(router.state.location.hash).toBe("first-visit");
 	});
 
 	it("redirects a non-member", async () => {

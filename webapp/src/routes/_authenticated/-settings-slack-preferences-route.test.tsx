@@ -221,21 +221,9 @@ function expectSettled(workspace: WorkspaceSlackPreferences, allowed: boolean) {
 	expect(control.getAttribute("aria-busy")).not.toBe("true");
 }
 
-/** The switch that withdraws a grant: absent without one. */
-function personalContextSwitch(workspace: WorkspaceSlackPreferences) {
-	const group = screen.getByRole("group", { name: `${workspace.workspaceName} Slack preferences` });
-	return within(group).queryByRole("switch", { name: /^Use my personal context/u });
-}
-
 /** Message use of the workspace cannot be turned on. */
 function expectCannotTurnOn(workspace: WorkspaceSlackPreferences) {
 	expect(channelMessagesSwitch(workspace).getAttribute("aria-readonly")).toBe("true");
-}
-
-async function withdrawPersonalContext(user: UserEvent, workspace: WorkspaceSlackPreferences) {
-	const control = personalContextSwitch(workspace);
-	assert(control !== null);
-	await user.click(control);
 }
 
 async function confirmStop(user: UserEvent) {
@@ -375,42 +363,6 @@ describe("Slack channel-message choices on the settings page", () => {
 		}
 	});
 
-	it("withdraws the personal context while the read after a rejected choice is still out", async () => {
-		const user = userEvent.setup();
-		const slack = serveSlack([
-			{
-				...ALPHA_QUIET,
-				personalContext: { granted: true, grantedAt: new Date(2026, 11, 2), termsVersion: 1 },
-			},
-		]);
-		let withdrawals = 0;
-		server.use(
-			http.delete("*/workspaces/alpha-lab/slack/me/personal-context", () => {
-				withdrawals += 1;
-				return new HttpResponse(null, { status: 204 });
-			}),
-		);
-		const queryClient = renderRouteAt("/settings");
-		try {
-			await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
-			await user.click(channelMessagesSwitch(ALPHA_QUIET));
-			await waitFor(() => expect(sent(slack)).toStrictEqual([ALPHA_ON]));
-			slack.heldRead = deferred<"answer" | "fail">();
-			settle(slack, ALPHA, "refuse");
-			await screen.findByText("Your Slack change was not saved");
-
-			await withdrawPersonalContext(user, ALPHA_QUIET);
-
-			// The read is still out, so this is what the withdrawal itself changed.
-			await waitFor(() => expect(personalContextSwitch(ALPHA_QUIET)).toBeNull());
-			expect(withdrawals).toBe(1);
-			expectCannotTurnOn(ALPHA_QUIET);
-			slack.workspaces = [ALPHA_QUIET];
-		} finally {
-			await releaseEveryWrite(slack, queryClient);
-		}
-	});
-
 	it("takes an accepted choice back while the read after it is still out", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack([ALPHA_QUIET]);
@@ -427,39 +379,6 @@ describe("Slack channel-message choices on the settings page", () => {
 			await confirmStop(user);
 
 			await waitFor(() => expect(sent(slack)).toStrictEqual([ALPHA_ON, ALPHA_OFF]));
-		} finally {
-			await releaseEveryWrite(slack, queryClient);
-		}
-	});
-
-	it("keeps a withdrawn grant withdrawn when an older message-use answer arrives", async () => {
-		const user = userEvent.setup();
-		// This server's answer to the message-use write still carries the grant.
-		const slack = serveSlack([
-			{
-				...ALPHA_QUIET,
-				personalContext: { granted: true, grantedAt: new Date(2026, 11, 2), termsVersion: 1 },
-			},
-		]);
-		server.use(
-			http.delete(
-				"*/workspaces/alpha-lab/slack/me/personal-context",
-				() => new HttpResponse(null, { status: 204 }),
-			),
-		);
-		const queryClient = renderRouteAt("/settings");
-		try {
-			await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
-			await user.click(channelMessagesSwitch(ALPHA_QUIET));
-			await waitFor(() => expect(sent(slack)).toStrictEqual([ALPHA_ON]));
-			slack.heldRead = deferred<"answer" | "fail">();
-			await withdrawPersonalContext(user, ALPHA_QUIET);
-			await waitFor(() => expect(personalContextSwitch(ALPHA_QUIET)).toBeNull());
-
-			settle(slack, ALPHA, "accept");
-
-			await waitFor(() => expectSettled(ALPHA, true));
-			expect(personalContextSwitch(ALPHA)).toBeNull();
 		} finally {
 			await releaseEveryWrite(slack, queryClient);
 		}

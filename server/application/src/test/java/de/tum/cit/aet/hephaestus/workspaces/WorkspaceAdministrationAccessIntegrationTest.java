@@ -52,7 +52,7 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
                 "/connections/outline/api-key",
                 "/failed-events",
                 "/repositories",
-        "/repositories/stopped",
+                "/repositories/stopped",
                 "/repositories/selection",
                 "/slack/scopes",
                 "/slack/channels",

@@ -92,7 +92,8 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     assertThat(row.provider()).isEqualTo(IntegrationKind.GITHUB);
                     assertThat(row.errorClass()).isEqualTo("com.example.Failure");
                 });
-        assertThat(service.listWorkspace(other.getId(), null, null, 100).content()).isEmpty();
+        assertThat(service.listWorkspace(other.getId(), null, null, 100).content())
+                .isEmpty();
         client.get()
                 .uri("/workspaces/{slug}/failed-events", slug)
                 .headers(TestAuthUtils.withCurrentUser())

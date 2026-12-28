@@ -20,9 +20,9 @@ import {
 	testQueryClient,
 } from "@/test/router-harness";
 
-const WORKSPACE_PAGE = "/w/acme/admin/integrations/failed-events";
+const WORKSPACE_PAGE = "/w/acme/integrations/failed-events";
 const INSTANCE_PAGE = "/admin/failed-events";
-const OVERVIEW_PAGE = "/w/acme/admin/integrations";
+const OVERVIEW_PAGE = "/w/acme/integrations";
 
 beforeAll(
 	async () => loadRouteCode(WORKSPACE_PAGE, INSTANCE_PAGE, OVERVIEW_PAGE),

@@ -64,7 +64,7 @@ export const NotSetUpAsAdmin = meta.story({
 		await expect(canvas.queryByText(/ask a workspace admin/iu)).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Open AI models" })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/models",
+			"/w/acme/models",
 		);
 	},
 });

@@ -13,7 +13,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Review failed events" })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/integrations/failed-events",
+			"/w/acme/integrations/failed-events",
 		);
 	},
 });

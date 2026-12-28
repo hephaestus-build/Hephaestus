@@ -168,9 +168,7 @@ export function YourActivity() {
 					practiceReviewsOff ? (
 						<PracticeReviewsOffNote
 							workspaceName={workspace.displayName}
-							settingsLink={
-								<Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />
-							}
+							settingsLink={<Link to="/w/$workspaceSlug/settings" params={{ workspaceSlug }} />}
 						/>
 					) : (
 						reviewRequestedNotice

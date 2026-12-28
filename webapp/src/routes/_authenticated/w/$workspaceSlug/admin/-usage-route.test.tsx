@@ -7,10 +7,12 @@ import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ConversationFake } from "@/test/conversation-server";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.
-beforeAll(async () => loadRouteCode("/w/acme/admin/usage"), ROUTE_RENDER_WAIT.timeout);
+
+beforeAll(async () => loadRouteCode("/w/acme/models/usage"), ROUTE_RENDER_WAIT.timeout);
 
 const REPORT: Wire<WorkspaceLlmUsageReport> = {
 	month: "2026-07",
@@ -51,7 +53,7 @@ function mockUsageRoute() {
 
 async function renderUsageRoute() {
 	mockUsageRoute();
-	renderRouteAt("/w/acme/admin/usage");
+	renderRouteAt("/w/acme/models/usage");
 	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
 	return screen.findByRole("button", { name: "Change provider cap" }, ROUTE_RENDER_WAIT);
 }
@@ -59,6 +61,7 @@ async function renderUsageRoute() {
 const capField = () => screen.getByLabelText(/Monthly cap/iu);
 
 beforeEach(() => {
+	server.use(...new ConversationFake("acme").handlers());
 	server.use(http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])));
 });
 
@@ -120,7 +123,7 @@ describe("workspace AI usage route", () => {
 			ownProviderTotalCostUsd: 0,
 			ownProviderInUse: true,
 		});
-		renderRouteAt("/w/acme/admin/usage");
+		renderRouteAt("/w/acme/models/usage");
 
 		await screen.findByRole("button", { name: "Choose provider cap" }, ROUTE_RENDER_WAIT);
 	});
@@ -161,7 +164,7 @@ describe("workspace AI usage route, the report", () => {
 			},
 			requestedMonths,
 		);
-		renderRouteAt("/w/acme/admin/usage?month=2026-07");
+		renderRouteAt("/w/acme/models/usage?month=2026-07");
 
 		const use = await screen.findByText("Practice review", undefined, ROUTE_RENDER_WAIT);
 		expect(requestedMonths).toContain("2026-07");
@@ -180,7 +183,7 @@ describe("workspace AI usage route, the report", () => {
 				),
 			),
 		);
-		renderRouteAt("/w/acme/admin/usage");
+		renderRouteAt("/w/acme/models/usage");
 
 		await screen.findByText("We could not load AI usage", undefined, ROUTE_RENDER_WAIT);
 		screen.getByRole("button", { name: /retry/iu });

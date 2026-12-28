@@ -23,6 +23,7 @@ import {
 	resolveCurrentUser,
 	resolveWorkspaceMembership,
 	workspaceListGateOptions,
+	workspaceAdministrationPath,
 } from "@/runtime/auth/guard";
 
 /** Workspace gate: a directory layout, so every route under `w/$workspaceSlug/` inherits it. */
@@ -56,11 +57,13 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 				);
 			}
 		}
-		const settingsPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin/settings`;
+		const settingsPath = `/w/${encodeURIComponent(params.workspaceSlug)}/settings`;
 		// Only an admin finds a suspended workspace, and its settings are the one page it still answers.
 		const leaveSuspended = (status: WorkspaceListItem["status"]) => {
-			if (status === "SUSPENDED" && location.pathname !== settingsPath) {
-				throw redirect({ to: "/w/$workspaceSlug/admin/settings", params, replace: true });
+			const path = location.pathname.replace(/\/$/u, "");
+			const oldSettingsPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin/settings`;
+			if (status === "SUSPENDED" && path !== settingsPath && path !== oldSettingsPath) {
+				throw redirect({ to: "/w/$workspaceSlug/settings", params, replace: true });
 			}
 		};
 		if (workspace) {
@@ -101,9 +104,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			return { workspace, administrationWorkspace: undefined };
 		}
 
-		const adminPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin`;
 		if (
-			(location.pathname === adminPath || location.pathname.startsWith(`${adminPath}/`)) &&
+			workspaceAdministrationPath(params.workspaceSlug, location.pathname) &&
 			isAppAdmin(await resolveCurrentUser(context.queryClient))
 		) {
 			// This verifies the target through the server's audited ADMIN elevation, not a membership.

@@ -809,6 +809,9 @@ import type {
 	GetUsersWithTeamsData,
 	GetUsersWithTeamsErrors,
 	GetUsersWithTeamsResponses,
+	GetWorkspaceConfigAuditEventData,
+	GetWorkspaceConfigAuditEventErrors,
+	GetWorkspaceConfigAuditEventResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspacePasskeyPolicyData,
@@ -1478,6 +1481,9 @@ import type {
 	UpdateWorkspaceLlmBudgetData,
 	UpdateWorkspaceLlmBudgetErrors,
 	UpdateWorkspaceLlmBudgetResponses,
+	UpdateWorkspaceNameData,
+	UpdateWorkspaceNameErrors,
+	UpdateWorkspaceNameResponses,
 	UpdateWorkspacePasskeyPolicyData,
 	UpdateWorkspacePasskeyPolicyErrors,
 	UpdateWorkspacePasskeyPolicyResponses,
@@ -7660,6 +7666,32 @@ export const countWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = f
 		...options,
 	});
 
+/**
+ * Read a workspace configuration change
+ */
+export const getWorkspaceConfigAuditEvent = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceConfigAuditEventData, ThrowOnError>,
+): RequestResult<
+	GetWorkspaceConfigAuditEventResponses,
+	GetWorkspaceConfigAuditEventErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetWorkspaceConfigAuditEventResponses,
+		GetWorkspaceConfigAuditEventErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/config-audit/{id}",
+		...options,
+	});
+
 export const list = <ThrowOnError extends boolean = false>(
 	options: Options<ListData, ThrowOnError>,
 ): RequestResult<ListResponses, ListErrors, ThrowOnError> =>
@@ -9418,6 +9450,32 @@ export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * Change the workspace display name
+ */
+export const updateWorkspaceName = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateWorkspaceNameData, ThrowOnError>,
+): RequestResult<UpdateWorkspaceNameResponses, UpdateWorkspaceNameErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateWorkspaceNameResponses,
+		UpdateWorkspaceNameErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/name",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
 
 /**
  * List workspace notices, with open problems first

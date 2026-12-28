@@ -2,7 +2,7 @@ import { notifyManager, type QueryClient, type QueryKey } from "@tanstack/react-
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { authClient } from "@/runtime/auth/auth-client";
 import { dismissConfirmAccess } from "@/test/confirm-access";
 import { serve, signInAgain } from "@/test/serve";
@@ -33,17 +33,26 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
+import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-const overviewUrl = "/w/acme/admin/integrations";
-const scmUrl = `${overviewUrl}/scm`;
+const overviewUrl = "/w/acme/integrations";
+const githubUrl = `${overviewUrl}/github`;
+const gitlabUrl = `${overviewUrl}/gitlab`;
 const slackUrl = `${overviewUrl}/slack`;
 const outlineUrl = `${overviewUrl}/outline`;
 
 beforeAll(
-	async () => loadRouteCode(overviewUrl, scmUrl, slackUrl, outlineUrl),
+	async () => loadRouteCode(overviewUrl, githubUrl, gitlabUrl, slackUrl, outlineUrl),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+beforeEach(() => {
+	server.use(
+		...new ConversationFake("acme").handlers(),
+		...new ConversationFake("other").handlers(),
+	);
+});
 
 const acme = { path: { workspaceSlug: "acme" } };
 const catalogKey = getIntegrationCatalogQueryKey(acme);
@@ -200,9 +209,9 @@ const stopReceipt = (stop: number) => `00000000-0000-4000-8000-${String(stop).pa
 
 async function openInOtherWorkspace(
 	router: ReturnType<typeof renderRouteAtWithRouter>["router"],
-	integration: "scm" | "slack" | "outline",
+	integration: "github" | "slack" | "outline",
 ) {
-	await act(async () => router.navigate({ to: `/w/other/admin/integrations/${integration}` }));
+	await act(async () => router.navigate({ to: `/w/other/integrations/${integration}` }));
 }
 
 describe("Confirm access", () => {
@@ -225,7 +234,7 @@ describe("Confirm access", () => {
 			const { entry } = mockConnection("GITLAB");
 			Object.assign(entry, state);
 			const writes = serve(method, path, signInAgain);
-			renderRouteAtWithRouter(scmUrl);
+			renderRouteAtWithRouter(gitlabUrl);
 			const user = userEvent.setup();
 			await user.type(
 				await screen.findByLabelText("New access token", {}, ROUTE_RENDER_WAIT),
@@ -326,7 +335,7 @@ describe("GitLab", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const { queryClient } = renderRouteAtWithRouter(gitlabUrl);
 		const warning = "GitLab no longer accepts this token";
 		await screen.findByText(warning, undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("The token expires on 5 December 2026.");
@@ -376,7 +385,7 @@ describe("GitLab", () => {
 		const record = ({ request }: { request: Request }) => {
 			requests.push(`${request.method} ${apiPathOf(request.url)}`);
 		};
-		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const { queryClient } = renderRouteAtWithRouter(gitlabUrl);
 		const outage = "We could not load the GitLab connection";
 		await screen.findByText(outage, undefined, ROUTE_RENDER_WAIT);
 		server.events.on("request:start", record);
@@ -477,7 +486,7 @@ describe("GitLab", () => {
 				return new HttpResponse(null, { status: 201 });
 			}),
 		);
-		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const { queryClient } = renderRouteAtWithRouter(gitlabUrl);
 		const user = userEvent.setup();
 		await press(user, `Stop monitoring ${project}`);
 		await press(user, "Stop monitoring");
@@ -555,7 +564,7 @@ describe("GitLab", () => {
 		);
 		const all = { name: "All projects in the group" };
 		const listed = { name: "Only the projects listed below" };
-		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const { queryClient } = renderRouteAtWithRouter(gitlabUrl);
 		const user = userEvent.setup();
 		try {
 			await user.click(await screen.findByRole("radio", listed, ROUTE_RENDER_WAIT));
@@ -639,7 +648,7 @@ describe("GitLab", () => {
 				});
 			}),
 		);
-		renderRouteAtWithRouter(scmUrl);
+		renderRouteAtWithRouter(gitlabUrl);
 		const user = userEvent.setup();
 		await press(user, "Disconnect GitLab…");
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
@@ -704,7 +713,7 @@ describe("GitHub", () => {
 				});
 			}),
 		);
-		renderRouteAtWithRouter(`${scmUrl}?status=success`);
+		renderRouteAtWithRouter(`${githubUrl}?status=success`);
 		// jsdom's name drops the space before the new-tab words; Chromium keeps it, and the stories check it.
 		const manage = { name: /^Manage installation on GitHub/u };
 		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
@@ -782,7 +791,7 @@ describe("GitHub", () => {
 				return HttpResponse.json({ content: [], totalPages: 0 });
 			}),
 		);
-		const { queryClient, router } = renderRouteAtWithRouter(scmUrl);
+		const { queryClient, router } = renderRouteAtWithRouter(githubUrl);
 		const user = userEvent.setup();
 		await screen.findByText("The stored token cannot be read", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
@@ -798,13 +807,14 @@ describe("GitHub", () => {
 		expect(connects).toStrictEqual([{ kind: "GITHUB", accessToken: "new-token" }]);
 		expect(gitLabReads).toStrictEqual([]);
 
+		await press(user, "Repository sync state");
 		await screen.findByText("123,456");
 		await press(user, "Go to next page");
 		await user.type(screen.getByLabelText(label), "acme-token");
 		await press(user, "Replace token");
 		await screen.findByRole("button", { name: "Replacing token…" });
 		try {
-			await openInOtherWorkspace(router, "scm");
+			await openInOtherWorkspace(router, "github");
 			await waitFor(() => expect(otherPages).toStrictEqual(["0"]));
 			expect(screen.queryByText("123,456")).toBeNull();
 			expect(screen.getByLabelText(label)).toHaveProperty("value", "");
@@ -889,7 +899,7 @@ describe("a sync", () => {
 	it("is followed from its start to its end, announced once for each change, and canceled as the run that is shown", async () => {
 		const { entry, state } = serveSyncRuns("GITHUB");
 		state.previous = [{ ...queuedJob, id: 50, status: "FAILED" }];
-		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const { queryClient } = renderRouteAtWithRouter(githubUrl);
 		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
 		const live = screen.getByRole("status", { name: "Sync run status" });
 		const announced: (string | null)[] = [];

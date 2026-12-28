@@ -157,7 +157,10 @@ export function fieldChanges(entry: ConfigAuditEntryView): FieldChange[] {
 }
 
 export function subjectLabel(entry: ConfigAuditEntryView): { label: string; hint?: string } {
-	const type = entityTypeLabel(entry.entityType);
+	const type =
+		entry.entityType === "WORKSPACE_FEATURES" && entry.changedKeys?.includes("displayName") === true
+			? "Workspace name"
+			: entityTypeLabel(entry.entityType);
 	const snapshot = parseSnapshot(entry.newValue) ?? parseSnapshot(entry.oldValue);
 	const name =
 		snapshot && typeof snapshot.name === "string" && snapshot.name ? snapshot.name : undefined;

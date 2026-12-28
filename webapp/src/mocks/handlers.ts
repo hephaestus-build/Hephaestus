@@ -141,6 +141,10 @@ export const handlers = [
 	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
 	// page shows no copy.
 	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
+	http.get("*/workspaces/:workspaceSlug/onboarding/settings", () =>
+		HttpResponse.json({ enabled: false, requiredConnectionIds: [], revision: 1 }),
+	),
+	http.get("*/workspaces/:workspaceSlug/onboarding/settings/links", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),

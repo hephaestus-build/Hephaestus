@@ -24,8 +24,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { hasText } from "@/lib/text";
 
-import { SlackPersonalContextField } from "./SlackPersonalContextField";
-
 export interface SlackPreferencesSectionProps {
 	workspaces: WorkspaceSlackPreferences[];
 	isSlackLinked: boolean;
@@ -40,18 +38,11 @@ export interface SlackPreferencesSectionProps {
 	updatingWorkspaceSlugs?: ReadonlySet<string>;
 	/** The workspaces whose last choice was rejected because Slack changed. The person chooses again. */
 	changedWorkspaceSlugs?: ReadonlySet<string>;
-	onRevokePersonalContext: (workspaceSlug: string) => void;
-	/** The workspaces whose withdrawal of the personal context is still out. */
-	personalContextPendingSlugs?: ReadonlySet<string>;
-	/** Why a workspace's last withdrawal of the personal context did not apply. */
-	personalContextErrors?: ReadonlyMap<string, unknown>;
 	/** Failed refreshes keep cached rows so the reader can still withdraw access. */
 	state: PanelState<{ pending: boolean; onReload: () => void }>;
 }
 
 const NO_WORKSPACES: ReadonlySet<string> = new Set();
-const NO_ERRORS: ReadonlyMap<string, unknown> = new Map();
-
 export function SlackPreferencesSection({
 	workspaces,
 	isSlackLinked,
@@ -59,9 +50,6 @@ export function SlackPreferencesSection({
 	onConnectSlack,
 	onToggleChannelMessages,
 	updatingWorkspaceSlugs = NO_WORKSPACES,
-	onRevokePersonalContext,
-	personalContextPendingSlugs = NO_WORKSPACES,
-	personalContextErrors = NO_ERRORS,
 	changedWorkspaceSlugs = NO_WORKSPACES,
 	state,
 }: SlackPreferencesSectionProps) {
@@ -69,17 +57,6 @@ export function SlackPreferencesSection({
 		const { removed, slackAccountConnected, bindingRevision } = workspace;
 		const canAllow =
 			!removed && slackAccountConnected && hasText(bindingRevision) && state.status === "ready";
-		// Whatever happened to the connection, a grant that is left can be withdrawn.
-		const personalContext = workspace.personalContext.granted && (
-			<SlackPersonalContextField
-				workspaceSlug={workspace.workspaceSlug}
-				slackWorkspaceName={workspace.slackTeamName ?? workspace.slackTeamId}
-				grantedAt={workspace.personalContext.grantedAt}
-				pending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
-				error={personalContextErrors.get(workspace.workspaceSlug)}
-				onRevoke={() => onRevokePersonalContext(workspace.workspaceSlug)}
-			/>
-		);
 		return (
 			<WorkspacePreferenceRow
 				key={workspace.workspaceSlug}
@@ -92,14 +69,11 @@ export function SlackPreferencesSection({
 					pending: updatingWorkspaceSlugs.has(workspace.workspaceSlug),
 					onToggle: onToggleChannelMessages,
 				}}
-				personalContextPending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
-				personalContext={personalContext}
 			/>
 		);
 	});
 
-	// A rejected choice reports in its own row. The read after it can remove that row. A failed
-	// withdrawal needs no such place: its field goes only when the grant is gone.
+	// A rejected choice reports in its own row. The read after it can remove that row.
 	const listed = new Set(workspaces.map(({ workspaceSlug }) => workspaceSlug));
 	const lostItsPlace =
 		state.status !== "loading" && [...changedWorkspaceSlugs].some((slug) => !listed.has(slug));
@@ -215,22 +189,17 @@ function WorkspacePreferenceSkeleton() {
 interface WorkspacePreferenceRowProps {
 	workspace: WorkspaceSlackPreferences;
 	update: { pending: boolean; onToggle: SlackPreferencesSectionProps["onToggleChannelMessages"] };
-	personalContextPending: boolean;
 	canAllow: boolean;
 	changed: boolean;
 	reload?: Extract<SlackPreferencesSectionProps["state"], { status: "ready" }>;
-	/** The workspace's personal-context field, below its channel-message preference. */
-	personalContext: ReactNode;
 }
 
 function WorkspacePreferenceRow({
 	workspace,
 	update,
-	personalContextPending,
 	canAllow,
 	changed,
 	reload,
-	personalContext,
 }: WorkspacePreferenceRowProps) {
 	const switchId = `slack-channel-messages-${workspace.workspaceSlug}`;
 	const channelMessagesAllowed = workspace.channelMessagesAllowed ?? true;
@@ -240,7 +209,7 @@ function WorkspacePreferenceRow({
 	const unverified =
 		!workspace.removed && workspace.slackAccountConnected && !hasText(workspace.bindingRevision);
 	// The workspace's own write ends with a read, which can still verify the connection.
-	const settling = update.pending || personalContextPending;
+	const settling = update.pending;
 	const refusalId = allowRefused && !(unverified && settling) ? `${switchId}-refusal` : undefined;
 
 	// Turning the toggle OFF *deletes* already-collected channel messages — irreversible, so it is
@@ -333,8 +302,6 @@ function WorkspacePreferenceRow({
 					data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
 				/>
 			</Field>
-
-			{personalContext}
 
 			<AlertDialog open={confirmingOff} onOpenChange={setConfirmingOff}>
 				<ConfirmDialogContent
