@@ -13,7 +13,7 @@ export const getAllTeamsQueryKey = (options: Options<GetAllTeamsData>) =>
 /**
  * List teams
  *
- * Returns all teams in the workspace organization
+ * Workspace admins can list all teams. The team list for members omits hidden teams, secret GitHub teams and their subteams.
  */
 export const getAllTeamsOptions = (options: Options<GetAllTeamsData>) =>
 	queryOptions<

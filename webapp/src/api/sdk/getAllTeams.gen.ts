@@ -9,7 +9,7 @@ import type { GetAllTeamsData, GetAllTeamsErrors, GetAllTeamsResponses } from ".
 /**
  * List teams
  *
- * Returns all teams in the workspace organization
+ * Workspace admins can list all teams. The team list for members omits hidden teams, secret GitHub teams and their subteams.
  */
 export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,
