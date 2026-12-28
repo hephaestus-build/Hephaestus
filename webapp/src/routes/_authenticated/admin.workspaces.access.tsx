@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Github, OctagonAlert, Trash2 } from "lucide-react";
+import { OctagonAlert, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
@@ -21,6 +21,7 @@ import { FailedEvents } from "@/areas/connections/admin/integrations/FailedEvent
 import { ProviderResourceCleanups } from "@/areas/connections/admin/integrations/ProviderResourceCleanups";
 import { useInstallationFailedEvents } from "@/areas/connections/hooks/use-failed-events";
 import { useInstanceProviderResourceCleanups } from "@/areas/connections/hooks/use-provider-resource-cleanup";
+import { GitHubIcon } from "@/components/icons/brand";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -166,7 +167,7 @@ function AdminWorkspaceAccessPage() {
 					{
 						id: "github-installations",
 						label: "GitHub installations",
-						icon: <Github aria-hidden />,
+						icon: <GitHubIcon aria-hidden />,
 						content: <GitHubInstallationDecisions />,
 					},
 					{
