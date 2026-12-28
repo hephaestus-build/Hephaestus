@@ -79,6 +79,14 @@ class HomeReads {
         return new HomePlansDTO(rows, unavailable);
     }
 
+    boolean hasNew(long accountId) {
+        return collect(accountId, new ArrayList<>(), workspace -> {
+            boolean hasNew = feedback.hasNew(workspace.id(), accountId)
+                    || plans.hasNew(workspace.id(), accountId);
+            return hasNew ? List.of(Boolean.TRUE) : List.<Boolean>of();
+        }).stream().findAny().isPresent();
+    }
+
     private HomePlanDTO describe(HomeWorkspaceDTO workspace, OwnMentoringPlanDTO plan) {
         var definition = plan.plan();
         var next = plan.ownMilestones().stream()

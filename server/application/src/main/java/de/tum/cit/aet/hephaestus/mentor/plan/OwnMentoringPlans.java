@@ -51,6 +51,12 @@ class OwnMentoringPlans {
     private final WorkspaceJoinDate joinDate;
     private final Clock clock;
 
+    @Transactional(readOnly = true)
+    public boolean hasNew(long workspaceId, long accountId) {
+        owners.ofJob(accountId);
+        return changes.findSeen(workspaceId, null).stream().anyMatch(Seen::homeNew);
+    }
+
     /** The plans by their start, their name and their ID. The order depends on nothing that a member does not see. */
     @Transactional(readOnly = true)
     public List<OwnMentoringPlanDTO> list(long workspaceId, long accountId) {

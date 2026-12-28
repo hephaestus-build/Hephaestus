@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.plan.HomeReads.HomeFeedbackListDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.HomeReads.HomePlansDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,5 +33,13 @@ public class HomeController {
     @Operation(operationId = "listMyHomePlans", summary = "Read your plans across your workspaces")
     public HomePlansDTO plans() {
         return home.plans(PersonAct.fromPrincipal().requireSelf());
+    }
+
+    public record HomeActivityDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasNew) {}
+
+    @GetMapping("/activity")
+    @Operation(operationId = "getMyHomeActivity", summary = "Check whether Home has something new")
+    public HomeActivityDTO activity() {
+        return new HomeActivityDTO(home.hasNew(PersonAct.fromPrincipal().requireSelf()));
     }
 }
