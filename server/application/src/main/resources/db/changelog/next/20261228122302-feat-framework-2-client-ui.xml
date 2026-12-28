@@ -39,5 +39,6 @@
         <addForeignKeyConstraint baseTableName="workspace_join_link" baseColumnNames="workspace_id"
             referencedTableName="workspace" referencedColumnNames="id"
             constraintName="sfk_workspace_join_link_workspace_id" onDelete="CASCADE"/>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
     </changeSet>
 </databaseChangeLog>
