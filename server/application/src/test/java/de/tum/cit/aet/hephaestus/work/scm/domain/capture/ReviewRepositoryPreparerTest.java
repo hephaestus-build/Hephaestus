@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -22,9 +23,20 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkCapture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
@@ -39,10 +51,12 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -107,8 +121,10 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
             var target = commit(mirror, "target-only.txt", "other work");
             var mapper = new ObjectMapper();
             var content = contentSource(mapper);
-            var capture = content.capture(
-                    context(target, head), Set.of(PullRequestContentSource.CORE, PullRequestContentSource.DIFF));
+            var diff = PullRequestContentSource.DIFF;
+            var version = ScmVersion.pullRequest(target.name(), head.name(), "Work", null);
+            var context = ScmCaptureFixtures.withVersion(context(target, head), version);
+            var capture = content.capture(context, Set.of(PullRequestContentSource.CORE, diff));
 
             var change = mapper.readTree(capture.files().get(PullRequestContentSource.CHANGE_FILE));
             assertThat(change.path("base_sha").asString()).isEqualTo(base.name());
@@ -129,11 +145,54 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 assertThat(text.commit()).isEqualTo(base.name());
                 assertThat(text.path()).isEqualTo("reviewed.txt");
             });
+            Path inputs = root.resolve("inputs");
+            for (var entry : capture.files().entrySet()) {
+                Path file = inputs.resolve(entry.getKey());
+                Files.createDirectories(file.getParent());
+                Files.write(file, entry.getValue());
+            }
+            var verdict = new ScmCitationVerifier(mapper)
+                    .verify(new CitationCheck(
+                            1,
+                            context.pinned().item(),
+                            version,
+                            new ItemVersion(target.name(), null),
+                            new EvidenceDirectory("inputs/", inputs),
+                            List.of(
+                                    new CitationToCheck(
+                                            0,
+                                            diff.value(),
+                                            "reviewed.txt",
+                                            CitationSide.OLD,
+                                            base.name(),
+                                            1,
+                                            1,
+                                            "before"),
+                                    new CitationToCheck(
+                                            1,
+                                            diff.value(),
+                                            "reviewed.txt",
+                                            CitationSide.NEW,
+                                            head.name(),
+                                            1,
+                                            1,
+                                            "after")),
+                            List.of(new BasisToCheck(0, "worsened", 1, 0))));
+            var source = mock(ScmItemService.class);
+            when(source.pin(context.pinned().item(), null)).thenReturn(context.pinned());
+            var current = new ScmSourceFingerprints(source, mock(ScmWorkCapture.class), new ScmItemTransactions())
+                    .fingerprints(context.pinned().item(), Set.of(diff), null, mapper);
+            assertSoftly(softly -> {
+                softly.assertThat(verdict.refusals()).isEmpty();
+                softly.assertThat(SourceFingerprint.of(
+                                mapper, diff, capture.stateFor(diff, Instant.EPOCH), capture.files()))
+                        .isEqualTo(current.get(diff));
+            });
         }
     }
 
     @Test
-    void shouldUseTheFirstParentOfTheMergeThatIntegratedTheHead() throws Exception {
+    void shouldExcludeTargetChangesWhenAMergeCommitIntegratedTheHead() throws Exception {
         try (Git mirror = mirror()) {
             var fork = commit(mirror, "reviewed.txt", "before");
             var head = commit(mirror, "reviewed.txt", "after");
@@ -142,11 +201,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                     .setCreateBranch(true)
                     .setStartPoint(fork)
                     .call();
-            var firstParent = mirror.commit()
-                    .setSign(false)
-                    .setAllowEmpty(true)
-                    .setMessage("Advance target")
-                    .call();
+            commit(mirror, "target-only.txt", "other work");
             var merge = mirror.merge()
                     .include(head)
                     .setFastForward(FastForwardMode.NO_FF)
@@ -161,7 +216,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                     .next();
             var captured = contentSource(mapper).capture(context(target, head), Set.of(PullRequestContentSource.DIFF));
             var change = mapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
-            assertThat(change.path("base_sha").asString()).isEqualTo(firstParent.name());
+            assertThat(change.path("base_sha").asString()).isEqualTo(fork.name());
             assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
         }
     }
