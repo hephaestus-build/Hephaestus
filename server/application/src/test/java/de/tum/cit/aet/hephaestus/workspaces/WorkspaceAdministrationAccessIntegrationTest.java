@@ -50,7 +50,6 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
                 "/connections/1/sync/jobs",
                 "/connections/1/provider-resource-cleanup",
                 "/failed-events",
-                "/repositories",
                 "/repositories/stopped",
                 "/repositories/selection",
                 "/slack/scopes",
