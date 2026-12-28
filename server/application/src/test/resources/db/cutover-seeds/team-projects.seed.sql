@@ -210,7 +210,10 @@ BEGIN
     END LOOP;
     IF teams AND to_regclass('public.calibration_capture') IS NOT NULL THEN
         UPDATE public.practice_version SET definition = jsonb_set(definition, '{script}', to_jsonb(
-            'import { team } from "@hephaestus/practice-scripts/team"; export default team;'::text)) WHERE id = 979801;
+            'import { definePracticeScript } from "@hephaestus/practice-scripts"; '
+            || 'import { team } from "@hephaestus/practice-scripts/team"; '
+            || 'export default definePracticeScript({ meta: {}, async run(ctx) { '
+            || 'return ctx.review({ facts: { elements: (await team(ctx).elements()).length } }); } });')) WHERE id = 979801;
         PERFORM pg_temp.put('practice_version', base || jsonb_build_object(
             'id', 979811, 'practice_id', 979801, 'number', 2, 'meaning_key', 979811,
             'definition', format(board, 'Board draft', 'team.work.elements', '')::jsonb));
@@ -218,11 +221,10 @@ BEGIN
             'export default {};'::text)) WHERE id = 979802;
         UPDATE public.practice p SET catalog_slug = CASE p.id WHEN 979801 THEN 'old-board-check'
             ELSE 'states-how-to-verify-the-change' END,
-            catalog_base = jsonb_build_object('kind', p.kind, 'definition',
-                CASE p.id WHEN 979801 THEN jsonb_set(v.definition, '{script}', 'null') ELSE v.definition END)
+            catalog_base = jsonb_build_object('kind', p.kind, 'definition', v.definition)
             FROM public.practice_version v WHERE p.id IN (979801, 979802) AND v.id = p.current_version_id;
         INSERT INTO public.catalog_entry (entry_type, slug, kind, definition, base)
-            SELECT 'PRACTICE', catalog_slug, kind, catalog_base - 'kind', catalog_base
+            SELECT 'PRACTICE', catalog_slug, kind, catalog_base - 'kind', CASE WHEN id = 979802 THEN catalog_base END
             FROM public.practice WHERE id IN (979801, 979802);
         PERFORM pg_temp.put('item', base || '{"id":979807,"kind":"scm.issue","source_id":7}');
         FOR seeded IN SELECT * FROM (VALUES

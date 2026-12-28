@@ -64,8 +64,8 @@ class TeamProjectsRemovalMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT v.definition->>'script' FROM practice p JOIN practice_version v ON v.id = p.current_version_id
                 WHERE p.id = 979801 AND p.state = 'STOPPED' AND v.workflow_version_id IS NULL
-                """))
-                .containsExactly("import { team } from \"@hephaestus/practice-scripts/team\"; export default team;");
+                    AND v.definition->>'script' LIKE '%@hephaestus/practice-scripts/team%'
+                """)).hasSize(1);
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT w.workflow_key FROM practice p JOIN practice_version v ON v.id = p.current_version_id
                 JOIN workflow_version w ON w.id = v.workflow_version_id AND w.workspace_id = v.workspace_id
@@ -84,7 +84,18 @@ class TeamProjectsRemovalMigrationTest {
                     UNION ALL SELECT 'catalog_entry ' || slug, concat_ws(' ', kind, definition, base) FROM catalog_entry
                 ) stored WHERE content ~ 'team[.]board|team[.]work[.]elements|kits/team|practice-scripts/team'
                 ORDER BY row_name
-                """)).isEmpty();
+                """))
+                .containsExactly("catalog_base 979801", "catalog_entry old-board-check");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT p.catalog_slug FROM practice p JOIN catalog_entry e ON e.slug = p.catalog_slug
+                JOIN practice_version v ON v.id = p.current_version_id AND v.workspace_id = p.workspace_id
+                WHERE p.id = 979801 AND e.entry_type = 'PRACTICE' AND e.kind = 'design.board'
+                    AND p.catalog_base#>>'{definition,script}' = v.definition->>'script'
+                    AND e.definition#>>'{definition,script}' = v.definition->>'script'
+                    AND concat_ws(' ', p.catalog_base #- '{definition,script}',
+                        e.definition #- '{definition,script}', e.base)
+                        !~ 'team[.]board|team[.]work[.]elements|kits/team|practice-scripts/team'
+                """)).containsExactly("old-board-check");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT concat_ws(' ', c.note, f.path)
                 FROM calibration_capture c JOIN calibration_file f
