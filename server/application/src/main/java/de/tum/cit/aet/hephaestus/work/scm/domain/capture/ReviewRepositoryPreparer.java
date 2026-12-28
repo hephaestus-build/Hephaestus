@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -22,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +50,7 @@ public class ReviewRepositoryPreparer {
     /** The reviewed repository of pinned work, authorized for the workspace: what {@link #fetch} syncs. */
     public record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind, ScmCapturedWork work) {}
 
-    public record PreparedReview(RepositoryKey key, String head, String target) {}
+    public record PreparedReview(RepositoryKey key, String head, String base) {}
 
     @Transactional(readOnly = true)
     public RepositoryKey authorize(ScmCaptureContext capture) {
@@ -195,11 +197,26 @@ public class ReviewRepositoryPreparer {
     private Optional<PreparedReview> inMirror(Remote remote) {
         var key = remote.key();
         var range = range(remote.work());
-        return git.isRepositoryCloned(key)
-                        && git.commitExists(key, range.head())
-                        && git.commitExists(key, range.target())
-                ? Optional.of(new PreparedReview(key, range.head(), range.target()))
-                : Optional.empty();
+        if (!git.isRepositoryCloned(key)
+                || !git.commitExists(key, range.head())
+                || !git.commitExists(key, range.target())) return Optional.empty();
+        String base;
+        try {
+            base = git.reviewBase(key, range.target(), range.head());
+        } catch (GitOperationException failure) {
+            if (failure.getCause() instanceof MissingObjectException)
+                throw new ItemCaptureException(
+                        ItemCaptureCode.VERSION_UNAVAILABLE, "Review history is incomplete", failure);
+            throw failure;
+        }
+        if (base == null) throw new NoReviewBase();
+        return Optional.of(new PreparedReview(key, range.head(), base));
+    }
+
+    static final class NoReviewBase extends ItemCaptureException {
+        NoReviewBase() {
+            super(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned commits have no review base");
+        }
     }
 
     private static ItemCaptureException noRange() {
@@ -209,8 +226,11 @@ public class ReviewRepositoryPreparer {
     private record Range(String head, String target) {}
 
     private static Range range(ScmCapturedWork work) {
-        String head = Objects.requireNonNull(work.head(), "Pinned SCM work has no head");
-        String base = Objects.requireNonNull(work.base(), "Pinned SCM work has no base");
+        String head = work.head();
+        String base = work.base();
+        if (head == null || head.isBlank() || base == null || base.isBlank())
+            throw new ItemCaptureException(
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Pinned SCM work has no head or base");
         if (!head.matches("[0-9a-f]{40}|[0-9a-f]{64}") || !base.matches("[0-9a-f]{40}|[0-9a-f]{64}"))
             throw new ItemCaptureException(
                     ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version has invalid Git object ids");

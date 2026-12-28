@@ -22,6 +22,8 @@ public enum SourceAbsenceReason {
     REPOSITORY_FETCH_FAILED,
     /** {@code UNAVAILABLE}: the pinned base or head cannot be read from the repository. */
     REVIEW_VERSION_UNAVAILABLE,
+    /** {@code UNAVAILABLE}: Git cannot identify a review base for the pinned commits. */
+    REVIEW_BASE_UNAVAILABLE,
     /** {@code UNAVAILABLE}: the requested conversation or item does not exist upstream. */
     NOT_FOUND,
     /** The item exists but its content was evicted; increasing the cap can restore it. */

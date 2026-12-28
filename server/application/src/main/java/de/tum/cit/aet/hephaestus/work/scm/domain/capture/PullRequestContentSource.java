@@ -246,10 +246,9 @@ public class PullRequestContentSource {
         if (prepared != null) {
             // Commit words stay personal CORE records; the authorized DIFF plan supplies their pinned range.
             if (selectedKinds.contains(CORE)) storeCommits(files, prepared);
-            String range = prepared.target() + ":" + prepared.head();
+            String range = prepared.base() + ":" + prepared.head();
             if (selectedKinds.contains(DIFF)) {
-                var changedPaths =
-                        gitRepositoryManager.changedPaths(prepared.key(), prepared.target(), prepared.head());
+                var changedPaths = gitRepositoryManager.changedPaths(prepared.key(), prepared.base(), prepared.head());
                 var texts = ScmCitableTexts.changed(gitRepositoryManager, prepared, files);
                 citable.addAll(texts.texts());
                 storeChange(files, prepared, request.preparation().diffVersion(), changedPaths, texts.leftOut());
@@ -313,10 +312,10 @@ public class PullRequestContentSource {
             Set<String> changedPaths,
             Set<String> leftOut) {
         ObjectNode change = objectMapper.createObjectNode();
-        change.put("base_sha", prepared.target());
+        change.put("base_sha", prepared.base());
         change.put("head_sha", prepared.head());
         if (version != null) {
-            if (!version.base().equals(prepared.target()) || !version.head().equals(prepared.head()))
+            if (!version.base().equals(prepared.base()) || !version.head().equals(prepared.head()))
                 throw new ItemCaptureException(
                         ItemCaptureCode.VERSION_UNAVAILABLE, "Diff version differs from the reviewed range");
             change.put("start_sha", version.start());
@@ -325,7 +324,7 @@ public class PullRequestContentSource {
         change.set(
                 "changed_paths",
                 objectMapper.valueToTree(changedPaths.stream().sorted().toList()));
-        change.put("diff", gitRepositoryManager.unifiedDiff(prepared.key(), prepared.target(), prepared.head()));
+        change.put("diff", gitRepositoryManager.unifiedDiff(prepared.key(), prepared.base(), prepared.head()));
         change.set(
                 "left_out", objectMapper.valueToTree(leftOut.stream().sorted().toList()));
         try {
@@ -340,7 +339,7 @@ public class PullRequestContentSource {
         var root = objectMapper.createObjectNode();
         var commits = root.putArray("commits");
         long[] bytes = {0};
-        gitRepositoryManager.forEachCommitBetween(prepared.key(), prepared.target(), prepared.head(), commit -> {
+        gitRepositoryManager.forEachCommitBetween(prepared.key(), prepared.base(), prepared.head(), commit -> {
             ObjectNode record = commitRecord(commit);
             bytes[0] += objectMapper.writeValueAsBytes(record).length;
             if (bytes[0] > MAX_COMMIT_RECORD_BYTES)

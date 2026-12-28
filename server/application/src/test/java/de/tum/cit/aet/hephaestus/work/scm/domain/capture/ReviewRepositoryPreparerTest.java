@@ -24,6 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -49,6 +51,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.MergeCommand.FastForwardMode;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -138,11 +141,91 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         }
     }
 
+    @Test
+    void shouldUseTheFirstParentOfTheMergeThatIntegratedTheHead() throws Exception {
+        try (Git mirror = mirror()) {
+            var fork = commit(mirror, "reviewed.txt", "before");
+            var head = commit(mirror, "reviewed.txt", "after");
+            mirror.checkout()
+                    .setName("target")
+                    .setCreateBranch(true)
+                    .setStartPoint(fork)
+                    .call();
+            var firstParent = mirror.commit()
+                    .setSign(false)
+                    .setAllowEmpty(true)
+                    .setMessage("Advance target")
+                    .call();
+            var merge = mirror.merge()
+                    .include(head)
+                    .setFastForward(FastForwardMode.NO_FF)
+                    .setMessage("Merge pull request")
+                    .call();
+            var mapper = new ObjectMapper();
+            var target = mirror.log()
+                    .add(merge.getNewHead())
+                    .setMaxCount(1)
+                    .call()
+                    .iterator()
+                    .next();
+            var captured = contentSource(mapper).capture(context(target, head), Set.of(PullRequestContentSource.DIFF));
+            var change = mapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
+            assertThat(change.path("base_sha").asString()).isEqualTo(firstParent.name());
+            assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRecordAnUnavailableDiffWhenGitHasNoReviewBase(boolean fastForwarded) throws Exception {
+        try (Git mirror = mirror()) {
+            var head = commit(mirror, "reviewed.txt", "head");
+            if (!fastForwarded)
+                mirror.checkout().setName("unrelated").setOrphan(true).call();
+            var target = commit(mirror, "target.txt", "target");
+            var captured = contentSource(new ObjectMapper())
+                    .capture(context(target, head), Set.of(PullRequestContentSource.DIFF));
+            assertThat(captured.stateOverrides())
+                    .containsEntry(
+                            PullRequestContentSource.DIFF,
+                            new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_BASE_UNAVAILABLE));
+            assertThat(captured.files()).doesNotContainKey(PullRequestContentSource.CHANGE_FILE);
+            assertThat(captured.immutableIdentities()).doesNotContainKey(PullRequestContentSource.DIFF);
+        }
+    }
+
+    @Test
+    void shouldRecordAnUnavailableVersionWhenTheCommonAncestorIsMissing() throws Exception {
+        try (Git mirror = mirror()) {
+            var base = commit(mirror, "reviewed.txt", "before");
+            var head = commit(mirror, "reviewed.txt", "after");
+            mirror.checkout().setName(base.name()).call();
+            var target = commit(mirror, "target.txt", "target");
+            var objects = mirror.getRepository().getDirectory().toPath().resolve("objects");
+            Files.delete(objects.resolve(base.name().substring(0, 2))
+                    .resolve(base.name().substring(2)));
+
+            var captured = contentSource(new ObjectMapper())
+                    .capture(context(target, head), Set.of(PullRequestContentSource.DIFF));
+
+            assertThat(captured.stateOverrides())
+                    .containsEntry(
+                            PullRequestContentSource.DIFF,
+                            new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE));
+            assertThat(captured.files()).doesNotContainKey(PullRequestContentSource.CHANGE_FILE);
+        }
+    }
+
     private Git mirror() throws Exception {
-        return Git.init()
+        var mirror = Git.init()
                 .setDirectory(root.resolve("checkout").toFile())
                 .setGitDir(root.resolve("mirrors/1/2.git").toFile())
                 .call();
+        var config = mirror.getRepository().getConfig();
+        config.setString("user", null, "name", "Test");
+        config.setString("user", null, "email", "test@example.test");
+        config.save();
+        return mirror;
     }
 
     private RevCommit commit(Git mirror, String path, String content) throws Exception {

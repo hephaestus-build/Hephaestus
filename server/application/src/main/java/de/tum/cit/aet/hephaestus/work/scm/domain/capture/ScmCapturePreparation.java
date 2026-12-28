@@ -108,6 +108,8 @@ public final class ScmCapturePreparation {
             return step.get();
         } catch (RepositoryFetchException exception) {
             unavailable = SourceAbsenceReason.REPOSITORY_FETCH_FAILED;
+        } catch (ReviewRepositoryPreparer.NoReviewBase exception) {
+            unavailable = SourceAbsenceReason.REVIEW_BASE_UNAVAILABLE;
         } catch (ItemCaptureException exception) {
             if (exception.code() == ItemCaptureCode.VERSION_UNAVAILABLE)
                 unavailable = SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE;
