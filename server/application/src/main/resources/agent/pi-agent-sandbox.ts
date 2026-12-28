@@ -74,8 +74,7 @@ export function spawnWithCredential(
 }
 
 /**
- * The variables a command started for a tool may see: the shell's basics, and the Git settings that the server
- * (`SandboxGitHardening`) and the image set to harden Git. A prefix such as `GIT_` would also pass a credential that a
+ * The variables a command started for a tool may see: the shell's basics, and the Git settings that the image sets to harden Git. A prefix such as `GIT_` would also pass a credential that a
  * caller names `GIT_TOKEN`.
  */
 const TOOL_VARIABLES = new Set([
