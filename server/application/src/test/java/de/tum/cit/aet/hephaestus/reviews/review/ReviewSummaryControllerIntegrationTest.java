@@ -326,6 +326,28 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void resultFiltersNeverReturnOrCountPersonalReviews() {
+        var operating = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        var personal = data.result(scenario, ResultOutcome.MET, Instant.now());
+        for (String filter : List.of("outcome=MET", "hasProblem=false", "mostActionable=true")) {
+            get("/practices/reviews?" + filter)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(1)
+                    .jsonPath("$.content[0].id")
+                    .isEqualTo(operating.getReviewId().toString());
+            get("/practices/reviews?" + filter + "&reviewId=" + personal.getReviewId())
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(0);
+        }
+    }
+
+    @Test
     void shouldShowTheCallsTokensAndAttemptsOfAnOperationalReview() {
         var operational = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         spentOverTwoAttempts(operational);
