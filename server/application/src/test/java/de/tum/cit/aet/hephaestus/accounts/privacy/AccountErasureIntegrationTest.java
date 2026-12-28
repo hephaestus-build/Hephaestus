@@ -427,7 +427,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 mapper.writeValueAsString(Map.of(
                         "identities", List.of(new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null)),
                         "repositories", List.of())));
-        assertThat(freshAccountExport(developer)).contains(withdrawnWords, keptWords);
+        assertThat(freshAccountExport(developer)).contains(withdrawnWords, keptWords, "My private rating note.");
 
         jdbc.update("""
                 INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)
@@ -449,8 +449,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(PersonDataReceiptCounts.of(mapper, paused.getCompletedJson()))
                 .doesNotContainKey("feedback");
         assertThat(freshAccountExport(developer))
-                .contains(keptWords, withdrawn.getId().toString(), "My private rating note.")
-                .doesNotContain(withdrawnWords);
+                .contains(keptWords, withdrawn.getId().toString())
+                .doesNotContain(withdrawnWords, "My private rating note.");
 
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);

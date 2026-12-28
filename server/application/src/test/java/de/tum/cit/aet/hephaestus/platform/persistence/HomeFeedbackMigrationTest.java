@@ -24,11 +24,14 @@ class HomeFeedbackMigrationTest {
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
         PracticeMigrationFixture.execute(database, """
                 SET session_replication_role = replica;
-                INSERT INTO feedback(id, workspace_id, review_id, person_account_id, destination, state, delivered_at)
+                INSERT INTO feedback(id, workspace_id, review_id, person_account_id, destination, state, delivered_at,
+                                     audience, reviewed_item_id)
                 VALUES ('00000000-0000-0000-0000-000000990001', 990001,
-                        '00000000-0000-0000-0000-000000990010', 990003, 'PRACTICE_PAGE', 'DELIVERED', '2026-10-19T13:00:00Z'),
+                        '00000000-0000-0000-0000-000000990010', 990003, 'PRACTICE_PAGE', 'DELIVERED',
+                        '2026-10-19T13:00:00Z', 'OPEN', 990011),
                        ('00000000-0000-0000-0000-000000990002', 990001,
-                        '00000000-0000-0000-0000-000000990010', 990003, 'PRACTICE_PAGE', 'READY', NULL);
+                        '00000000-0000-0000-0000-000000990010', 990003, 'PRACTICE_PAGE', 'READY', NULL,
+                        'OPEN', 990011);
                 INSERT INTO feedback_response (id, workspace_id, feedback_id, resolution, usefulness, comment, created_at)
                 SELECT ('00000000-0000-0000-0000-00000099002' || n)::uuid, 990001,
                        '00000000-0000-0000-0000-000000990001', resolution, usefulness, comment,
