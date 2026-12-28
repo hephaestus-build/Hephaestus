@@ -324,8 +324,6 @@ export interface TurnTrace {
 	durationMs: number;
 	calls: number;
 	toolCalls: Record<string, number>;
-	/** Calls of the turn's recording tool, counted whether or not the SDK let them reach it. */
-	recordingCalls: number;
 	stored: number;
 	refused: number;
 	refusalReasons: string[];
@@ -679,9 +677,8 @@ export interface ReviewSessionState {
 	/** The practice that this session was opened for, before its turn names it. */
 	plannedPractice: string | null;
 	openingInContext: boolean;
-	sessionGuards: { cutOff: number; recordingCalls: number; stored: number };
 	answeredRefusals: Set<string>;
-	refusedItems: Map<string, { reason: string; resent: number }>;
+	refusedItems: Map<string, string>;
 	repeatedCalls: Map<string, number>;
 }
 
@@ -703,7 +700,6 @@ function newSessionState(): ReviewSessionState {
 		activePractice: null,
 		plannedPractice: null,
 		openingInContext: false,
-		sessionGuards: { cutOff: 0, recordingCalls: 0, stored: 0 },
 		answeredRefusals: new Set(),
 		refusedItems: new Map(),
 		repeatedCalls: new Map(),
@@ -847,7 +843,6 @@ async function runReview(): Promise<void> {
 	const STALL_MS = 300_000;
 	// Reaching the model's output limit can leave its tool arguments incomplete.
 	let outputLimit = Number.POSITIVE_INFINITY;
-	const CUT_OFF_ABORT = 2;
 
 	const STALL_CHECK_MS = 1000;
 
@@ -1469,23 +1464,23 @@ async function runReview(): Promise<void> {
 
 	async function verifyStep(
 		slug: string,
-		let failed = false;
 		step: VerificationStep,
 		signal: AbortSignal,
 		operation: () => Promise<void>,
-			failed = true;
 	): Promise<void> {
 		const started = performance.now();
+		let failed = false;
 		try {
 			await awaitAbortable(signal, operation);
 		} catch (error) {
+			failed = true;
 			throw verificationFailure(step, error, signal.aborted);
-				failed,
 		} finally {
 			diagnose("practice.verification_step", {
 				practice: practiceAt(slug),
 				verification_step: step,
 				duration_ms: ms(performance.now() - started),
+				failed,
 			});
 		}
 	}
@@ -1734,14 +1729,11 @@ async function runReview(): Promise<void> {
 
 	let measurementClosed = false;
 
-	const MAX_RECORDING_ATTEMPTS_PER_TURN = 24;
-
 	const REPEATED_CALL_NUDGE = 3;
 	const REPEATED_CALL_ABORT = 6;
 	// Recording answers depend on their arguments and on what the session read and drafted. With nothing new since,
 	// repeating an identical call cannot resolve a refusal.
 	const REPEATED_RECORDING_NUDGE = 2;
-	const REPEATED_RECORDING_ABORT = 3;
 
 	// SDK error events can repeat a refusal already logged by the tool.
 
@@ -1858,11 +1850,6 @@ async function runReview(): Promise<void> {
 			return;
 		}
 		turn.cutOff += 1;
-		state.sessionGuards.cutOff += 1;
-		if (state.sessionGuards.cutOff >= CUT_OFF_ABORT) {
-			stopTurn("loop");
-			return;
-		}
 		diagnose("turn.output_limit", placeOf(turn.label));
 		if (state.activeSession) {
 			void steer(
@@ -1944,8 +1931,6 @@ async function runReview(): Promise<void> {
 	}
 
 	// Identical refused submissions retain their answer within a turn.
-
-	const IDENTICAL_REFUSAL_ABORT = 2;
 
 	/** Validates a result for the open review as submit_result does, with no refusal counted. */
 	async function validateFor(
@@ -2055,16 +2040,12 @@ async function runReview(): Promise<void> {
 		const sent = JSON.stringify(raw);
 		const earlier = sessionState().refusedItems.get(sent);
 		if (earlier !== undefined) {
-			earlier.resent += 1;
 			countRefusal(slug);
-			if (earlier.resent >= IDENTICAL_REFUSAL_ABORT) {
-				stopTurn("loop");
-			}
 			return {
 				kind: "refused",
 				slug,
 				reason:
-					`identical to a result this turn already refused, so the answer is the same: ${earlier.reason}. ` +
+					`identical to a result this turn already refused, so the answer is the same: ${earlier}. ` +
 					"Change what that names",
 			};
 		}
@@ -2098,7 +2079,7 @@ async function runReview(): Promise<void> {
 			if (error instanceof UnreadEvidenceError) {
 				sessionFacts(slug).evidenceRefusals += 1;
 			} else {
-				sessionState().refusedItems.set(sent, { reason, resent: 0 });
+				sessionState().refusedItems.set(sent, reason);
 			}
 			return { kind: "refused", slug, reason };
 		} finally {
@@ -2109,7 +2090,7 @@ async function runReview(): Promise<void> {
 		if (undeclared !== null) {
 			countRefusal(slug);
 			const reason = undeclared;
-			sessionState().refusedItems.set(sent, { reason, resent: 0 });
+			sessionState().refusedItems.set(sent, reason);
 			return { kind: "refused", slug, reason };
 		}
 		const previous = review.draft;
@@ -2321,7 +2302,6 @@ async function runReview(): Promise<void> {
 			}
 			if (state.currentTurn) {
 				state.currentTurn.stored += stored;
-				state.sessionGuards.stored += stored;
 			}
 			if (stored > 0) {
 				persistRecordedNotes();
@@ -2455,7 +2435,6 @@ async function runReview(): Promise<void> {
 		const stored = outcome.kind === "duplicate" ? 0 : 1;
 		if (state.currentTurn) {
 			state.currentTurn.stored += stored;
-			state.sessionGuards.stored += stored;
 		}
 		if (stored > 0) {
 			persistRecordedNotes();
@@ -2783,19 +2762,8 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 				`You have run the same ${toolName} call ${repeats} times; its result will not change. ${next}, in one submit_result call. ${PERSIST_DISCIPLINE}`,
 			);
 		}
-		if (repeats >= (recording ? REPEATED_RECORDING_ABORT : REPEATED_CALL_ABORT)) {
+		if (repeats >= REPEATED_CALL_ABORT) {
 			stopTurn("loop");
-		}
-		// SDK schema refusals bypass tool execution and its per-practice cap; count attempts here too.
-		if (recording) {
-			turn.recordingCalls += 1;
-			state.sessionGuards.recordingCalls += 1;
-			if (
-				state.sessionGuards.recordingCalls >= MAX_RECORDING_ATTEMPTS_PER_TURN &&
-				state.sessionGuards.stored === 0
-			) {
-				stopTurn("loop");
-			}
 		}
 	}
 
@@ -2821,7 +2789,6 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 		sessionState().repeatedCalls.clear();
 		sessionState().refusedItems.clear();
 		sessionState().recordingMessageTokens = 0;
-		sessionState().sessionGuards = { cutOff: 0, recordingCalls: 0, stored: 0 };
 	}
 
 	function openTurnTrace(label: string, budget: Work, demand: TurnDemand): TurnTrace {
@@ -2841,7 +2808,6 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			durationMs: Date.now(),
 			calls: 0,
 			toolCalls: {},
-			recordingCalls: 0,
 			stored: 0,
 			refused: 0,
 			refusalReasons: [],

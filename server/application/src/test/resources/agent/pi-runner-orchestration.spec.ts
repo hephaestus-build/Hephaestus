@@ -413,7 +413,7 @@ const RUNS: readonly Run[] = [
 	{
 		stages: [
 			"scope-cut-off",
-			"scope-recording-guard",
+			"scope-schema-refusal",
 			"scope-repeat",
 			"scope-ownership",
 			"scope-budget",
@@ -1846,7 +1846,7 @@ if (run !== undefined) {
 						}
 						if (scenario === "cut-off" && prompts === 1) {
 							// A runaway call: the model writes until its output limit, twice, and each call reaches
-							// its tool incomplete. The first is explained; the second ends the turn.
+							// its tool incomplete. Each is explained, and the second spends the turn's output budget.
 							for (let call = 1; call <= 2; call += 1) {
 								emit({
 									type: "message_end",
@@ -2202,30 +2202,28 @@ if (run !== undefined) {
 								},
 							});
 						}
-						if (scenario === "scope-recording-guard" && currentSlug === two) {
-							for (let attempt = 0; attempt < 24; attempt += 1) {
-								emit({
-									type: "tool_execution_start",
-									toolCallId: `invalid-${attempt}`,
-									toolName: "submit_result",
-									args: { invalidShape: attempt },
-								});
-								emit({
-									type: "tool_execution_end",
-									toolCallId: `invalid-${attempt}`,
-									toolName: "submit_result",
-									isError: true,
-									// A tool's result can quote what it read; the runtime's stderr never does.
-									result: {
-										content: [
-											{
-												type: "text",
-												text: "Invalid native schema: API_KEY=sk-orchestration-secret",
-											},
-										],
-									},
-								});
-							}
+						if (scenario === "scope-schema-refusal" && currentSlug === two) {
+							emit({
+								type: "tool_execution_start",
+								toolCallId: "invalid",
+								toolName: "submit_result",
+								args: { invalidShape: true },
+							});
+							emit({
+								type: "tool_execution_end",
+								toolCallId: "invalid",
+								toolName: "submit_result",
+								isError: true,
+								// A tool's result can quote what it read; the runtime's stderr never does.
+								result: {
+									content: [
+										{
+											type: "text",
+											text: "Invalid native schema: API_KEY=sk-orchestration-secret",
+										},
+									],
+								},
+							});
 							return;
 						}
 						if (scenario === "scope-repeat") {
@@ -2417,6 +2415,16 @@ if (run !== undefined) {
 									parentToolCallId: "c-1",
 									toolName: "read",
 									args: { path: "work/change/diff.patch" },
+								});
+							}
+							// The same recording, six times: the runner nudges at the second and ends the turn at
+							// the sixth, as for any other call.
+							for (let call = 1; call <= 6; call += 1) {
+								emit({
+									type: "tool_execution_start",
+									toolCallId: `s-${call}`,
+									toolName: "submit_result",
+									args: { outcome: "MET" },
 								});
 							}
 							// The same bash call, six times: the SDK emits each start with its arguments, and
@@ -2949,8 +2957,8 @@ if (run === undefined) {
 		"scope-native-evidence-cap": "native evidence refusals still stop at the per-practice limit",
 		"scope-cut-off":
 			"a truncated response in a prior practice does not consume the next session's correction chance",
-		"scope-recording-guard":
-			"a prior practice's submitted result does not disable another session's schema-refusal loop guard",
+		"scope-schema-refusal":
+			"the record keeps the text of a tool's refusal only in the turns of the practice that called it",
 		"scope-repeat":
 			"identical evidence reads in fresh practice sessions do not become a repeated-call loop",
 		"scope-ownership":
@@ -2983,7 +2991,7 @@ if (run === undefined) {
 		"work-budget":
 			"nudges a turn four calls before its work budget, tells each later request the calls left, and ends it after the call that spends it",
 		"cut-off":
-			"tells the model a call was cut off at the output limit, and ends a review that does it twice without a second session",
+			"tells the model that a call was cut off at the output limit, and its output budget ends a review whose calls keep being cut",
 		stall:
 			"aborts a turn that shows no sign of life, ends its compaction and waits before the next turn",
 		"settle-safety": "does not start a measuring turn once settling reaches the safety line",
@@ -3851,9 +3859,7 @@ export default definePracticeScript({
 						ran({ [two]: "ok", [one]: "ok" });
 						break;
 					}
-					case "scope-recording-guard": {
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
-						assert.equal(events.filter((event) => event.startsWith("create:")).length, 2);
+					case "scope-schema-refusal": {
 						assert.deepEqual([...results().keys()], [one]);
 						// The record keeps what a tool answered, but only in the turns of the practice that called it.
 						const debug = readOutput("runner-debug.json");
@@ -4024,7 +4030,8 @@ export default definePracticeScript({
 					}
 					case "cut-off": {
 						assert.match(log, /\[pi-runner\] turn\.output_limit /u);
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
+						assert.match(log, /turn\.stopped .*stopped_by=budget/u);
+						assert.doesNotMatch(log, /stopped_by=loop/u);
 						const order = events.filter((event) => ["steer", "abort"].includes(event));
 						assert.ok(order.indexOf("steer") < order.indexOf("abort"));
 						assert.deepEqual(
@@ -4033,7 +4040,7 @@ export default definePracticeScript({
 						);
 						assert.equal(events.filter((event) => event.startsWith("create:session")).length, 1);
 						reached({ [one]: "NOT_REACHED" });
-						ran({ [one]: "failed (off-format)" });
+						ran({ [one]: "failed (budget)" });
 						break;
 					}
 					case "work-budget": {
@@ -4571,10 +4578,17 @@ for (const item of nullableCases) {
 						);
 						assert.match(
 							log,
-							/turn\.stopped phase=review turn=\d+ (?:practice=\d+ )?stopped_by=loop/u,
+							/turn\.repeated_call phase=review turn=\d+ (?:practice=\d+ )?tool=submit_result repeats=2/u,
+						);
+						// One stop at the sixth recording and one at the sixth bash call, and none before.
+						assert.equal(
+							log.match(/turn\.stopped phase=review turn=\d+ (?:practice=\d+ )?stopped_by=loop/gu)
+								?.length,
+							2,
+							log,
 						);
 						assert.match(log, /tool\.called phase=review practice=\d+ tool=read codemode=true/u);
-						assert.equal(events.filter((event) => event === "steer").length, 1, events.join("\n"));
+						assert.equal(events.filter((event) => event === "steer").length, 2, events.join("\n"));
 						assert.match(
 							readFileSync(nodePath.join(directory, "steered"), "utf8"),
 							new RegExp(
@@ -4596,8 +4610,7 @@ for (const item of nullableCases) {
 							refusals[1] ?? "",
 							/identical to a result this turn already refused, so the answer is the same: citation does not match/u,
 						);
-						// The third identical send is a loop, and the circuit breaker ends the turn.
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
+						assert.doesNotMatch(log, /turn\.stopped/u);
 						assert.match(refusals[7] ?? "", /refused/u);
 						const afterCap = events.slice(
 							events.findIndex((event) => event.startsWith("refusal-9:")),
