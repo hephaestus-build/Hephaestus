@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.answers;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewWorkflows.FrozenWorkflow;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
@@ -13,9 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Base64;
@@ -24,13 +21,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -43,6 +37,7 @@ public class ReviewInputFiles {
     public static final String FILE = "review.json";
 
     private final PracticeWorkflows workflows;
+    private final ReviewWorkflows shipped;
     private final ReviewJobAssignments assignments;
     private final AttemptInputs copies;
     private final ObjectMapper mapper;
@@ -147,7 +142,7 @@ public class ReviewInputFiles {
                 .put("calls", limit.calls())
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
                 .put("answerBytes", limit.answerBytes());
-        root.set("review", earlier == null ? mapper.valueToTree(review()) : earlier.path("review"));
+        root.set("review", earlier == null ? mapper.valueToTree(shipped.review()) : earlier.path("review"));
         root.set("workflows", mapper.valueToTree(packages));
         return Map.of(FILE, mapper.writeValueAsBytes(root));
     }
@@ -227,38 +222,4 @@ public class ReviewInputFiles {
         var encoded = capture.path("program").path("files").path(FILE);
         return encoded.isString() ? mapper.readTree(Base64.getDecoder().decode(encoded.asString())) : null;
     }
-
-    /** The practice's digest includes its frozen callees. The two shipped packages can change independently. */
-    public Map<String, String> provenance(long workspaceId, ReviewAssignmentSnapshot assignment) {
-        long version = assignment.practice().practiceVersionId();
-        var content = workflows.forVersions(workspaceId, Set.of(version)).get(version);
-        return content == null
-                ? Map.of()
-                : Map.of(
-                        "review",
-                        review().digest(),
-                        "default",
-                        workflows.defaultWorkflow().digest(),
-                        "practice",
-                        content.digest());
-    }
-
-    private static FrozenWorkflow review() {
-        try {
-            var files = Map.of(
-                    "workflow.ts",
-                    new ClassPathResource("workflows/review.ts").getContentAsString(StandardCharsets.UTF_8));
-            return new FrozenWorkflow(digest(files), files);
-        } catch (IOException missing) {
-            throw new UncheckedIOException(missing);
-        }
-    }
-
-    private static String digest(Map<String, String> files) {
-        var bytes = new TreeMap<String, byte[]>();
-        files.forEach((path, content) -> bytes.put(path, content.getBytes(StandardCharsets.UTF_8)));
-        return ProvenanceDigest.rootDigestHex(bytes);
-    }
-
-    private record FrozenWorkflow(String digest, Map<String, String> files) {}
 }
