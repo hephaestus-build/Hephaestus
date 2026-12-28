@@ -15,6 +15,7 @@ import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live"
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
+import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { pageHead } from "@/lib/page-title";
@@ -55,6 +56,21 @@ function ConversationPage() {
 	const { thread, entry } = Route.useSearch();
 	const { href: returnTo, state } = useLocation();
 	const setSearch = useSearchState();
+	const [removed, setRemoved] = useState(false);
+	const discussion = state.feedbackDiscussion;
+	const context =
+		discussion && !removed
+			? {
+					label: discussion.label,
+					chip: (
+						<RemovableToken
+							label={`About ${discussion.label}`}
+							removeLabel="Remove feedback context"
+							onRemove={() => setRemoved(true)}
+						/>
+					),
+				}
+			: undefined;
 	const [reply] = useState(createInputController);
 	// The region the conversation and its thread share. Its width does not change with how the
 	// thread shows, so the choice between a column and a drawer cannot flip back and forth, and it
@@ -92,15 +108,16 @@ function ConversationPage() {
 			? { path: `${workspacePath}/practices`, name: "Practices" }
 			: undefined;
 	const preferProfile = entry !== undefined && profile !== undefined;
+	const previousPage = preferProfile ? profile : home;
+	const back = discussion
+		? { path: `/home?feedback=${discussion.id}#${discussion.id}`, name: "Home" }
+		: previousPage;
 
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 				<div className={cn("flex items-center justify-between gap-2 pt-2", PAGE_GUTTERS)}>
-					<PageBack
-						parent={preferProfile ? profile : home}
-						alternateParent={preferProfile ? home : profile}
-					/>
+					<PageBack parent={back} alternateParent={preferProfile ? home : profile} />
 					<div className="max-w-sm min-w-0">
 						<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
 					</div>
@@ -119,6 +136,7 @@ function ConversationPage() {
 				<MainConversation
 					workspaceSlug={workspaceSlug}
 					canAsk={canAsk}
+					pageContext={context}
 					livePaused={livePaused}
 					jumpTo={thread === undefined ? entry : undefined}
 					threadActions={(id) => ({

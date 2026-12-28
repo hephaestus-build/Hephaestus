@@ -1,0 +1,92 @@
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+
+import { listMyHomePlansOptions } from "@/api/@tanstack/react-query.gen";
+import type { HomePlan } from "@/api/types.gen";
+import { PlanStepLink, useSeenPlans } from "@/areas/mentor/home/HomePlanSteps";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { pageHead } from "@/lib/page-title";
+
+export const Route = createFileRoute("/_authenticated/home/plans")({
+	head: pageHead("All plans"),
+	component: AllPlans,
+});
+
+const NO_PLANS: HomePlan[] = [];
+const SECTIONS = [
+	["RUNNING", "Running"],
+	["FINISHED", "Finished"],
+	["PAST", "Past"],
+] as const;
+
+function AllPlans() {
+	const query = useQuery(listMyHomePlansOptions());
+	const plans = query.isError ? NO_PLANS : (query.data?.plans ?? NO_PLANS);
+	useSeenPlans(plans);
+	return (
+		<PageLayout width="focused">
+			<PageHeader
+				title="All plans"
+				back={<PageBackLink render={<Link to="/home" />}>Home</PageBackLink>}
+			/>
+			{query.isPending && <Skeleton className="h-28 w-full" />}
+			{query.isError && (
+				<QueryErrorAlert
+					title="We could not load your plans"
+					error={query.error}
+					pending={query.isFetching}
+					onRetry={() => {
+						void query.refetch();
+					}}
+				/>
+			)}
+			{query.isSuccess &&
+				query.data.unavailable.map(({ slug, name }) => (
+					<p key={slug} className="text-sm">
+						We could not read {name}.{" "}
+						<Button
+							variant="link"
+							onClick={() => {
+								void query.refetch();
+							}}
+						>
+							Try again
+						</Button>
+					</p>
+				))}
+			{query.isSuccess && plans.length === 0 && (
+				<p className="text-sm text-muted-foreground">
+					Your plans appear here after they are published.
+				</p>
+			)}
+			{SECTIONS.map(([state, title]) => {
+				const rows = plans.filter((row) => row.state === state);
+				return (
+					rows.length > 0 && (
+						<Section key={state} title={title}>
+							<ul className="divide-y rounded-lg border">
+								{rows.map((row) => (
+									<li key={row.plan.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
+										<PlanStepLink row={row} label={row.plan.plan.name ?? "Open plan"} />
+										<span className="text-muted-foreground">{row.workspace.name}</span>
+										{row.plan.homeNew && <Badge>New</Badge>}
+										{!row.plan.inAudience && row.plan.youAreContact && (
+											<Badge variant="outline">Person to ask</Badge>
+										)}
+									</li>
+								))}
+							</ul>
+						</Section>
+					)
+				);
+			})}
+		</PageLayout>
+	);
+}

@@ -99,6 +99,16 @@ export const Member = meta.story({
 	},
 });
 
+export const HomeWithNewFeedback = meta.story({
+	args: { homeUnread: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Home, new feedback or plans" })).toHaveAttribute(
+			"href",
+			"/home?chromeWorkspace=orbit",
+		);
+	},
+});
+
 /** Folded to icons, an entry keeps its name for a screen reader and in its tooltip. */
 export const MemberNarrow = meta.story({
 	args: { conversationUnread: true },

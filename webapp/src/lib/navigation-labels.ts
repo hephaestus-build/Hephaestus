@@ -16,6 +16,7 @@ const audit = "Audit log";
  * tab is "Entry: Tab". Keys are stable command IDs.
  */
 export const PAGE_LABELS = {
+	home: "Home",
 	"ask-hephaestus": "Ask Hephaestus",
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
