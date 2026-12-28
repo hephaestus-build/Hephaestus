@@ -5275,22 +5275,6 @@ export const FailedEventSchema = {
 	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
-export const FeatureFlagsSchema = {
-	type: "object",
-	description: "Feature flags evaluated for the current user",
-	properties: {
-		PAGE_EXPERIENCE_METRICS: {
-			type: "boolean",
-			description: "The browser measures and reports how page visits feel to the reader",
-		},
-		PAGE_TOOLS: {
-			type: "boolean",
-			description: "Shows the Browser assistant setting and its page tools",
-		},
-	},
-	required: ["PAGE_EXPERIENCE_METRICS", "PAGE_TOOLS"],
-} as const;
-
 export const FeedbackAccountRefSchema = {
 	type: "object",
 	description:
@@ -11690,27 +11674,8 @@ export const PracticeSchema = {
 			type: "string",
 			pattern: "^[1-9][0-9]*$",
 		},
-		identity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/PracticeIdentity",
-					description:
-						"The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them",
-		},
 		kind: {
 			type: "string",
-		},
-		portable: {
-			type: "boolean",
-			description:
-				"Whether the identity comes from the catalog, so it means the same in other workspaces",
 		},
 		position: {
 			type: "integer",
@@ -11737,9 +11702,7 @@ export const PracticeSchema = {
 		"feedbackMode",
 		"groupSlug",
 		"id",
-		"identity",
 		"kind",
-		"portable",
 		"position",
 		"slug",
 		"state",
@@ -12445,24 +12408,6 @@ export const PracticeGuideSchema = {
 		},
 	},
 	required: ["figures", "markdown"],
-} as const;
-
-export const PracticeIdentitySchema = {
-	type: "object",
-	description:
-		"What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.",
-	properties: {
-		comparabilityClass: {
-			type: "string",
-			description: "The comparability class. An edit that changes the judgement starts a new class",
-		},
-		key: {
-			type: "string",
-			description:
-				"The domain-qualified key: <domain>/<key> from the catalog, or local/<workspace>/<practice> for a practice of this workspace",
-		},
-	},
-	required: ["comparabilityClass", "key"],
 } as const;
 
 export const PracticeItemTypeOptionSchema = {
@@ -18320,23 +18265,28 @@ export const ReviewFlowSchema = {
 				$ref: "#/components/schemas/ReviewFlowStage",
 			},
 		},
-		timeouts: {
-			type: "integer",
-			format: "int64",
-		},
 		verdict: {
 			$ref: "#/components/schemas/ReviewPaceVerdict",
 		},
 	},
-	required: ["active", "holds", "pace", "stages", "timeouts", "verdict"],
+	required: ["active", "holds", "pace", "stages", "verdict"],
 } as const;
 
 export const ReviewFlowHoldSchema = {
 	type: "object",
+	description:
+		"Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.",
 	properties: {
 		amount: {
 			type: "integer",
 			format: "int64",
+		},
+		hourly: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
 		},
 		oldest: {
 			type: "string",
@@ -18345,12 +18295,8 @@ export const ReviewFlowHoldSchema = {
 		reason: {
 			type: "string",
 		},
-		recent: {
-			type: "integer",
-			format: "int64",
-		},
 	},
-	required: ["amount", "oldest", "reason", "recent"],
+	required: ["amount", "hourly", "oldest", "reason"],
 } as const;
 
 export const ReviewFlowHourSchema = {
@@ -18365,6 +18311,11 @@ export const ReviewFlowHourSchema = {
 		failed: {
 			type: "integer",
 			format: "int64",
+		},
+		failedTimeouts: {
+			type: "integer",
+			format: "int64",
+			description: "Failures in this hour caused by a time limit.",
 		},
 		finished: {
 			type: "integer",
@@ -18382,8 +18333,21 @@ export const ReviewFlowHourSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		timeouts: {
+			type: "integer",
+			format: "int64",
+		},
 	},
-	required: ["arrived", "failed", "finished", "open", "other", "start"],
+	required: [
+		"arrived",
+		"failed",
+		"failedTimeouts",
+		"finished",
+		"open",
+		"other",
+		"start",
+		"timeouts",
+	],
 } as const;
 
 export const ReviewFlowRunSchema = {
@@ -18408,9 +18372,20 @@ export const ReviewFlowStageSchema = {
 	description:
 		"Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.",
 	properties: {
+		aboveUsual: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Current count above the stage's usual 90th percentile. Absent without a baseline.",
+		},
 		amount: {
 			type: "integer",
 			format: "int64",
+		},
+		delayed: {
+			type: "boolean",
+			description:
+				"The longest duration is at least twice the 90th percentile and at least ten minutes above it.",
 		},
 		median: {
 			type: "number",
@@ -18428,7 +18403,7 @@ export const ReviewFlowStageSchema = {
 			format: "double",
 		},
 	},
-	required: ["amount", "name"],
+	required: ["amount", "delayed", "name"],
 } as const;
 
 export const ReviewHealthSchema = {

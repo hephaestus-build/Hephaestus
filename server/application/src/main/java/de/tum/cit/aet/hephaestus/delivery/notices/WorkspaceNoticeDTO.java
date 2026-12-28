@@ -7,7 +7,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "spi", propagate = false)
 @Schema(description = "A problem for the admins of the workspace, open until Hephaestus sees the recovery")
 public record WorkspaceNoticeDTO(
         @NonNull IntegrationKind tool,

@@ -23,6 +23,7 @@ public interface ReviewFlowQueries {
          count(*) FILTER(WHERE event_type='FAILED') AS failed,
          count(*) FILTER(WHERE event_type='CANCELLED') AS removed,
          count(*) FILTER(WHERE event_type<>'REQUEST' AND stop_reason IN ('TIMED_OUT','DEADLINE')) AS timeouts,
+         count(*) FILTER(WHERE event_type='FAILED' AND stop_reason IN ('TIMED_OUT','DEADLINE')) AS failedTimeouts,
          (SELECT count(*) FROM visible WHERE status IN ('QUEUED','RUNNING')) AS pending
         FROM generate_series(0,5) h(i)
         LEFT JOIN events ON ceil(extract(epoch FROM (at_time-CAST(:start AS timestamptz)))/3600)-1=h.i
@@ -41,16 +42,20 @@ public interface ReviewFlowQueries {
 
         long getTimeouts();
 
+        long getFailedTimeouts();
+
         long getPending();
     }
 
     @Query(value = """
         SELECT CASE WHEN reason IN ('MODEL_UNAVAILABLE','REVIEW_MODEL_UNBOUND') THEN 'MODEL'
                     WHEN reason='BUDGET_EXHAUSTED' THEN 'BUDGET' ELSE 'PAUSED' END AS cause,
-               count(*) AS amount,min(occurred_at) AS oldest,count(*) FILTER(WHERE occurred_at>:start) AS recent
+               count(*) AS amount,min(occurred_at) AS oldest,
+               CASE WHEN occurred_at<=:start THEN -1
+                    ELSE CAST(ceil(extract(epoch FROM (occurred_at-CAST(:start AS timestamptz)))/3600)-1 AS int) END AS slot
         FROM review_occasion WHERE workspace_id=:ws AND event_id IS NOT NULL AND state='WAITING'
           AND reason IN ('MODEL_UNAVAILABLE','REVIEW_MODEL_UNBOUND','BUDGET_EXHAUSTED','PRACTICES_DISABLED','WORKSPACE_INACTIVE')
-        GROUP BY 1 ORDER BY amount DESC, cause
+        GROUP BY 1,4
         """, nativeQuery = true)
     List<Hold> changeHolds(long ws, Instant start);
 
@@ -61,7 +66,7 @@ public interface ReviewFlowQueries {
 
         Instant getOldest();
 
-        long getRecent();
+        int getSlot();
     }
 
     @Query(value = """

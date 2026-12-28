@@ -158,11 +158,12 @@ public record CaptureContribution(
     }
 
     /** {@link #closeAll} of contributions that a failed read composed and no one reads, kept on {@code failure}. */
-    public static void release(List<CaptureContribution> unread, Exception failure) {
+    @SuppressWarnings("ReferenceEquality") // Throwable rejects suppression of the same exception instance.
+    public static void release(List<CaptureContribution> unread, Throwable failure) {
         try {
             closeAll(unread);
         } catch (Exception unreleased) {
-            failure.addSuppressed(unreleased);
+            if (unreleased != failure) failure.addSuppressed(unreleased);
         }
     }
 

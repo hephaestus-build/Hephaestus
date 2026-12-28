@@ -8,8 +8,7 @@
  * scoped controllers), {@code authorization} (method-security annotations), {@code settings}
  * (per-team overrides), {@code spi} (workspace-lifecycle inversion points).
  *
- * <p>Lifecycle events consumed cross-module live in {@code workspaces.event} (e.g., {@code
- * WorkspacesInitializedEvent}), because Workspaces may not depend on a module that consumes them.
+ * <p>Lifecycle events consumed cross-module live in {@code workspaces.event}, because Workspaces may not depend on a module that consumes them.
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Workspaces",

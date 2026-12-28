@@ -5,8 +5,10 @@
 Workspace admins can open **Overview** to set up reviews, find connection and model problems, and check whether feedback is stopped.
 
 Compare incoming reviews with the reviews that finished, failed or were cancelled.
-Find changes on hold before reviews start and see where reviews take longer than usual.
-See active mentoring and Calibration alongside the queue. Conversation text stays in the conversation.
+Follow live reviews from request to completion. Compare the longest wait and run times with usual times for each stage.
+See how many failures reached the time limit.
+Find changes on hold before reviews start and see when they arrived.
+The work queue shows up to five reviews, mentoring runs or Calibration comparisons. Work that takes longer than usual appears first. Conversation text stays in the conversation.
 
 The same period covers live reviews, results, feedback, turns and resources.
 Board reviews count as runs. Their results stay on the board.

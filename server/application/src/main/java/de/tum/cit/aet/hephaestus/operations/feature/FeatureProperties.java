@@ -17,8 +17,6 @@ import org.springframework.validation.annotation.Validated;
  * }</pre>
  *
  * @param flags map of feature flag keys to their enabled state
- * @see FeatureFlag
- * @see FeatureFlagService
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.features")

@@ -18,7 +18,7 @@ const meta = preview.meta({
 /** No faults, pending decisions or unchecked settings. */
 export const AllWell = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(canvas.getByText("No admin action needed")).toBeVisible();
 	},
 });
 
@@ -37,7 +37,7 @@ export const FeedbackStopped = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
 	},
 });
@@ -50,16 +50,18 @@ export const PauseDetailsUnchecked = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Could not check when feedback was stopped")).toBeVisible();
+		await expect(
+			canvas.getByText("Hephaestus could not check when feedback was stopped"),
+		).toBeVisible();
 		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 	},
 });
 
 export const SilentMode = meta.story({
 	args: { state: { status: "ready", overview: { ...healthy, silentMode: true } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 		await expect(
 			canvas.getByText(/Server silent mode stops feedback outside Hephaestus/u),
 		).toBeVisible();
@@ -94,7 +96,7 @@ export const ThreeFaults = meta.story({
 		await expect(canvas.getByText("Review and chat models are unavailable")).toBeVisible();
 		await expect(canvas.getByText("Feedback and Mentor replies cannot reach Slack.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review update" })).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 	},
 });
 
@@ -110,10 +112,10 @@ export const PartUnchecked = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByText("Could not check Integrations")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus could not check Integrations")).toBeVisible();
 		await expect(canvas.getByText(/Reviews are waiting/u)).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Refresh overview" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
 });
@@ -127,7 +129,7 @@ export const DeliveryProblems = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Open delivery failures" })).toHaveAttribute(
 			"href",
 			expect.stringMatching(/from=2026-09-21.*state=FAILED/u),
@@ -190,7 +192,7 @@ export const SetupStepTwo = meta.story({
 export const RefreshFailed = meta.story({
 	args: { state: { status: "ready", overview: healthy, refreshFailed: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Could not refresh the overview")).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.getByText("Hephaestus could not refresh the overview")).toBeVisible();
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 	},
 });
