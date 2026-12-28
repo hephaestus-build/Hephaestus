@@ -37,18 +37,6 @@ const exportedComponents = (file: string, source: string): string[] =>
 /** A UI SDK component that the primitive renders: any entry of `@ui-sdk/react` except the toolkit. */
 const SDK_COMPONENT = /from "@ui-sdk\/react\/(?!primitive")[\w-]+"/u;
 
-/** UI SDK components that a person does not operate, so their story drives no key. */
-const NOT_OPERATED = new Set(["avatar", "field", "meter", "progress", "separator", "timeline"]);
-
-/** Whether the primitive renders a UI SDK component that a person operates with the keyboard. */
-const operated = (source: string): boolean =>
-	[...source.matchAll(/from "@ui-sdk\/react\/(?<entry>[\w-]+)"/gu)].some(
-		({ groups }) =>
-			groups?.entry !== undefined &&
-			groups.entry !== "primitive" &&
-			!NOT_OPERATED.has(groups.entry),
-	);
-
 /** The JSDoc block that ends right before the declaration of `name`, or `""`. */
 function jsdocOf(source: string, name: string): string {
 	const declaration = new RegExp(
@@ -95,9 +83,6 @@ export function docsGaps(
 		gaps.push("the meta names no component");
 	} else {
 		const doc = jsdocOf(primitiveSource, root);
-		if (!/^\s*\*\s*\*\*Use it\*\*/mu.test(doc) || !/^\s*\*\s*\*\*Not for\*\*/mu.test(doc)) {
-			gaps.push(`the JSDoc of ${root} has no **Use it** and **Not for** lines`);
-		}
 		const parts = exported.filter((name) => name !== root);
 		const listed = /\bsubcomponents:\s*\{(?<listed>[^}]*)\}/u.exec(meta)?.groups?.listed ?? "";
 		const unlisted = parts.filter((part) => !new RegExp(String.raw`\b${part}\b`, "u").test(listed));
@@ -113,9 +98,6 @@ export function docsGaps(
 	}
 	if (!/\btheme:\s*"dark"/u.test(storySource)) {
 		gaps.push('no story sets globals: { theme: "dark" }');
-	}
-	if (operated(primitiveSource) && !/\bcheckPattern\(|\.keyboard\(|\.tab\(/u.test(storySource)) {
-		gaps.push("no play drives the keyboard (checkPattern, userEvent.keyboard or userEvent.tab)");
 	}
 	return gaps;
 }

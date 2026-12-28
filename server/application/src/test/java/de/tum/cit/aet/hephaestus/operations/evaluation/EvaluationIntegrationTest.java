@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -87,6 +87,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @SpringBootTest(
@@ -490,20 +491,21 @@ class EvaluationIntegrationTest {
     static class EventHandlerConfiguration {
 
         @Bean
-        ProviderEventHandler<?> evaluationEventHandler(ItemEventService events, ControlledClock clock) {
-            return new ProviderEventHandler<JsonNode>() {
+        EventHandler evaluationEventHandler(ItemEventService events, ControlledClock clock) {
+            return new EventHandler() {
                 @Override
-                public EventTypeKey key() {
-                    return new EventTypeKey(IntegrationKind.GITHUB, "repository.scenario");
+                public String tool() {
+                    return IntegrationKind.GITHUB.path();
                 }
 
                 @Override
-                public Class<JsonNode> payloadType() {
-                    return JsonNode.class;
+                public String eventName() {
+                    return "repository.scenario";
                 }
 
                 @Override
-                public void handle(JsonNode payload, EventAttempt attempt) {
+                public Answer handle(Event delivery, EventSteps attempt) {
+                    JsonNode payload = JsonMapper.shared().readTree(delivery.content());
                     long workspace = payload.path("workspace").asLong();
                     long item = payload.path("item").asLong();
                     var _ = events.record(new ItemEventInput(
@@ -515,6 +517,7 @@ class EvaluationIntegrationTest {
                             FoundBy.WEBHOOK,
                             null,
                             null));
+                    return new Answer.Done();
                 }
             };
         }

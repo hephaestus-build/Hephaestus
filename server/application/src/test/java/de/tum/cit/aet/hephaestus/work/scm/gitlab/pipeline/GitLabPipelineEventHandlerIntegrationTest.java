@@ -142,7 +142,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnTheEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("pipeline");
+        assertThat(handler.eventName()).isEqualTo("pipeline");
     }
 
     @Test

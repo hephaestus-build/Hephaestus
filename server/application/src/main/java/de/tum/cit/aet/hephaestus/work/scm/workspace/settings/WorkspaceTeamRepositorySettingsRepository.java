@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.List;
 import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,6 +19,13 @@ public interface WorkspaceTeamRepositorySettingsRepository
         WHERE wtrs.id.workspaceId = :workspaceId AND wtrs.hiddenFromContributions = true
         """)
     Set<Long> findHiddenRepositoryIdsByWorkspace(@Param("workspaceId") Long workspaceId);
+
+    @Query("""
+        SELECT s.id FROM WorkspaceTeamRepositorySettings s
+        WHERE s.id.workspaceId = :workspaceId AND s.id.teamId IN :teamIds AND s.hiddenFromContributions = true
+        """)
+    List<WorkspaceTeamRepositorySettings.Id> findHiddenRepositoriesByWorkspaceAndTeams(
+            @Param("workspaceId") long workspaceId, @Param("teamIds") Set<Long> teamIds);
 
     @Modifying
     @Transactional

@@ -186,7 +186,7 @@ If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED` or `P
 
 ### A late event starts nothing
 
-`EventAttempt.isTooLateToRespond` is true when the event arrived, or was replayed, longer ago than `retry.transient-window`.
+`EventSteps.isTooLateToRespond` is true when the event arrived, or was replayed, longer ago than `retry.transient-window`.
 A handler then updates what is stored and starts nothing that a person sees:
 
 - `ItemEventService` stores the event of the item as `EXPIRED`, so it starts no review. It still ends the results that the change makes out of date. A sync calls it too, so it asks `StoredEvents` and not an attempt.
@@ -275,17 +275,18 @@ The dispatch scope ends when handling returns or throws and does not cross to as
 `provider_event_step` (event id, step name) records each committed handler step.
 It holds no person data, and the event's deletion cascades to its steps.
 
-`ProviderEventDispatch` reads the payload and gives it to the `ProviderEventHandler`, together with an `EventAttempt`.
+`ProviderEventDispatch` checks the stored content for UTF-8 before it calls the `EventHandler`.
+The handler reads the content from the `Event` value into its own payload type.
 The attempt is valid only on the thread that handles the event, and only until the handler ends.
-`EventAttempt.claim` inserts a named step with `ON CONFLICT DO NOTHING` inside the business transaction.
-`EventAttempt.once` opens a transaction, claims the step of the handler in it, and runs the writes.
+`EventSteps.claim` inserts a named step with `ON CONFLICT DO NOTHING` inside the business transaction.
+A simple handler opens a transaction and calls `EventSteps.claimEvent`. It writes only when the claim succeeds.
 A handler that calls none of them has no step, so each attempt runs it completely.
 A conflict skips that step's writes.
 A retry or replay of an event therefore skips its committed steps and resumes the unfinished ones.
 A single-step event uses a fixed operation name, without message or direct-message channel identifiers.
 A loop names each step by a stable item id, such as repository id and commit SHA, rather than the loop position.
 Keep step names stable across releases while their events can stay in the inbox.
-A sync job passes `EventAttempt.none()`. Its writes follow their usual natural-key and version rules.
+A sync job passes `EventSteps.untracked()`. Its writes follow their usual natural-key and version rules.
 A read can reconstruct the context that a later step needs after a committed step is skipped.
 Failures still use the retry budget, also when an earlier step committed.
 
@@ -345,7 +346,7 @@ A failure leaves the rows in place and increments `integration_inbox_retention_f
 
 | Handler | Atomic database steps and retry decision |
 | --- | --- |
-| GitHub organization, repository, member, issue, issue comment, sub-issue, issue dependency, review, review comment, milestone, label, installation, installation repositories, installation target, membership, team repository and team handlers | `EventAttempt.once` claims one handler step with the writes and event publications in its transaction. User and label upserts commit separately and use natural keys. Installation handlers use the instance inbox. |
+| GitHub organization, repository, member, issue, issue comment, sub-issue, issue dependency, review, review comment, milestone, label, installation, installation repositories, installation target, membership, team repository and team handlers | `EventSteps.claimEvent` claims one handler step with the writes and event publications in its transaction. User and label upserts commit separately and use natural keys. Installation handlers use the instance inbox. |
 | GitLab member, project event, note, milestone, subgroup and issue handlers | The same handler boundary. Admission first verifies the route and provider data. Its project discovery and monitor changes have separate atomic steps. |
 | GitHub pull request, status and check suite handlers | Claim the event write in their existing short transaction. Reconstruct processing context on retry, then finish check reads and per-pull-request refresh steps. |
 | GitHub review thread and GitLab pipeline handlers | Claim the event write in their own transaction. |

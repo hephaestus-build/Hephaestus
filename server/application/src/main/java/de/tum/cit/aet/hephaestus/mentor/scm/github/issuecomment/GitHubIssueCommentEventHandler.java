@@ -4,11 +4,10 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink;
+import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
@@ -44,9 +43,7 @@ import org.springframework.stereotype.Component;
  * @see GitHubIssueCommentProcessor#storeDelivery
  */
 @Component
-public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitHubIssueCommentEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.ISSUE_COMMENT.getValue());
+public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIssueCommentEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueCommentEventHandler.class);
 
@@ -79,22 +76,27 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubIssueCommentEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.issue_comment";
+    }
+
+    @Override
+    protected Class<GitHubIssueCommentEventDTO> payloadType() {
         return GitHubIssueCommentEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubIssueCommentEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {
         event.deletedItem().ifPresent(item -> waitingEvents.end(item, attempt));
-        attempt.once(() -> handleEvent(event, attempt));
+        writeOnce(attempt, () -> handleEvent(event, attempt));
     }
 
-    private void handleEvent(GitHubIssueCommentEventDTO event, EventAttempt attempt) {
+    private void handleEvent(GitHubIssueCommentEventDTO event, EventSteps attempt) {
         var commentDto = event.comment();
         var issueDto = event.issue();
         var repository = event.repository();
@@ -156,7 +158,7 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
             @Nullable String storedBody,
             GitHubIssueDTO pullRequest,
             ProcessingContext context,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         if (!ReviewCommand.matches(comment.body())) {
             return;
         }

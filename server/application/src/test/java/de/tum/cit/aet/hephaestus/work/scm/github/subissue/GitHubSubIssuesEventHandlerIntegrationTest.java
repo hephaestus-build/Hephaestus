@@ -143,7 +143,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.sub_issues");
+        assertThat(handler.eventName()).isEqualTo("repository.sub_issues");
     }
 
     @Test
