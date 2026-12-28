@@ -143,11 +143,6 @@ class StoredCommentPlacements
     }
 
     @Override
-    public void requestRestore(long workspaceId, UUID ownerId) {
-        rows.requestRestore(workspaceId, ownerId);
-    }
-
-    @Override
     public int recordError(
             long workspaceId,
             UUID ownerId,

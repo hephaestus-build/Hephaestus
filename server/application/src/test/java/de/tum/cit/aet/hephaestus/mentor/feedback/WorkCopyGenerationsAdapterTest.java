@@ -296,9 +296,9 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                 .isEqualTo("SUPERSEDED");
         assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.WITHHELD);
-        assertThat(feedback.findSuperseding(ws, feedbackId, developerId))
-                .map(Feedback::getId)
-                .contains(newer);
+        assertThat(feedback.findSuperseded(ws, List.of(feedbackId), developerId))
+                .extracting(FeedbackRepository.Superseded::getSupersedingId)
+                .containsExactly(newer);
         assertThat(provider.noteCreates).isZero();
     }
 

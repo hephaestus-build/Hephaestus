@@ -219,14 +219,6 @@ UPDATE comment_placement SET last_error=NULL,
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-UPDATE comment_placement SET stop_reason=NULL,
-          last_error=CASE WHEN stop_reason='WRITTEN_BY_ANOTHER_ACCOUNT' THEN NULL ELSE last_error END
-        WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND state IN ('POSTED','RETRACTED') AND stop_reason IS NOT NULL
-""", nativeQuery = true)
-    void requestRestore(long workspaceId, UUID ownerId);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
 UPDATE comment_placement SET seen=CASE WHEN state IN ('POSTED','WRITE_STARTED') AND seen='GONE' THEN seen ELSE 'UNKNOWN' END, last_error=:error,stop_reason=:reason,readback=:readback
         WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id=:copyId
 """, nativeQuery = true)

@@ -10,20 +10,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
@@ -45,7 +40,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -61,14 +55,11 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -90,7 +81,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     FeedbackOfResults feedbackOfResults;
 
     @Test
-    void shouldShowTheCommentThatWasPostedAfterTheMarkWasRemoved() {
+    void shouldKeepUnsentFeedbackOffTheWorkAfterTheMarkWasRemoved() {
         var mark = mark(supportingResult.getId());
         prepare(false);
         long ws = workspace.getId();
@@ -102,15 +93,12 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .isEqualTo(Outcome.NO_FEEDBACK);
         remove(mark);
         sender.send(ws, feedbackId);
-        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(provider.summaryCreates).isZero();
         assertThat(Objects.requireNonNull(
                                 feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
                         .work())
-                .isEqualTo(Outcome.FEEDBACK);
+                .isEqualTo(Outcome.NO_FEEDBACK);
     }
-
-    @Autowired
-    FeedbackMarkRecovery recovery;
 
     @Autowired
     FeedbackResponseService answers;
@@ -274,7 +262,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldKeepFeedbackWithheldUntilEveryBasisResultIsUnmarked() {
+    void shouldKeepUnsentFeedbackWithheldWhenBothMarksEnd() {
         var other = negativeResult();
         var draft = draft(false);
         store.prepareAll(
@@ -301,50 +289,12 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(children().getFirst().getWriteStartedAt()).isNull();
         remove(second);
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.PLANNED);
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WITHHELD);
         sender.send(workspace.getId(), feedbackId);
-        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(provider.summaryCreates).isZero();
         assertThat(results.findById(supportingResult.getId()).orElseThrow().getEndedAt())
                 .isNull();
-    }
-
-    @Test
-    void shouldCommitMarkRemovalAndResumeWithheldDeliveryWhenTheWorkReturns() {
-        prepare(false);
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        workIs(itemId, null);
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId));
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT removed_at IS NOT NULL FROM result_mark WHERE workspace_id = ? AND id = ?",
-                        Boolean.class,
-                        workspaceId,
-                        markId))
-                .isTrue();
-        recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
-        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        sender.send(workspaceId, feedbackId);
-        assertThat(provider.summaryCreates).isZero();
-        // A second mark that comes and goes during the wait changes nothing.
-        remove(mark(supportingResult.getId()));
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
-
-        workIs(itemId, "github:123#31");
-        recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.PLANNED);
-        var resumed = sends.findById(feedbackId).orElseThrow();
-        recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
-        assertThat(sends.findById(feedbackId)).contains(resumed);
-
-        sender.send(workspaceId, feedbackId);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
     /** The marks and another refusal can end in any order: private feedback is ready once its last mark is gone. */
@@ -394,25 +344,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
     }
 
-    @Test
-    void shouldPostNothingWhenTheWorkOfWithdrawnFeedbackCanBeReadAgain() {
-        prepare(false);
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        workIs(itemId, null);
-        remove(markId);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
-
-        withdraw();
-        workIs(itemId, "github:123#31");
-        recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
-        newSender().send(workspaceId, feedbackId);
-        assertThat(provider.summaryCreates).isZero();
-    }
-
     /** Newer feedback on the same work replaces feedback that waits, also when a mark of the older one is removed. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -436,10 +367,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sender.send(workspaceId, feedbackId);
         newSender().send(workspaceId, newer);
 
-        assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
+        assertThat(current().getState()).isEqualTo(allMarked ? FeedbackState.WITHHELD : FeedbackState.REPLACED);
         assertThat(children()).allSatisfy(copy -> {
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-            assertThat(copy.getStopReason()).isNull();
         });
         assertThat(feedback.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(provider.summaryCreates).isEqualTo(1);
@@ -459,84 +389,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(children().get(1).getStopReason()).isNull();
+        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
         assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldEndARestoredNoteWhenNewerFeedbackIsQueuedBeforeItsSend() {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        sender.send(workspaceId, feedbackId);
-        remove(markId);
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.PLANNED);
-        UUID newer = queueNewer();
-
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-        assertThat(provider.noteCreates).isEqualTo(1);
-        assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
-    }
-
-    @Test
-    void shouldRetractAMarkedSummaryWhenTheSendOfItsRestoredNoteIsOvertaken() {
-        Result other = negativeResult();
-        prepareSeparateSupport(other);
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        sender.send(workspaceId, feedbackId);
-        remove(markId);
-        mark(other.getId());
-        queueNewer();
-
-        newSender().send(workspaceId, feedbackId);
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(children())
-                .extracting(FeedbackCopy::getState)
-                .containsExactly(FeedbackCopyState.RETRACTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.RETRACTED);
-    }
-
-    @Test
-    void shouldRestoreAPostedSummaryWhenTheSendOfItsRestoredNoteIsOvertaken() {
-        provider.retraction = CopyUpdateKind.EDITED;
-        Result other = negativeResult();
-        prepareSeparateSupport(other);
-        long workspaceId = workspace.getId();
-        UUID first = mark(supportingResult.getId());
-        sender.send(workspaceId, feedbackId);
-        UUID second = mark(other.getId());
-        newSender().send(workspaceId, feedbackId);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
-        remove(first);
-        remove(second);
-        queueNewer();
-
-        newSender().send(workspaceId, feedbackId);
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(children())
-                .extracting(FeedbackCopy::getState)
-                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldReplaceMarkedFeedbackWhenItsMarkIsRemovedDuringASupersededSend() {
-        prepare(false);
-        UUID markId = mark(supportingResult.getId());
-        var owner = claimSend(feedbackId);
-        UUID newer = queueNewer();
-
-        remove(markId);
-        finishSend(feedbackId, owner, false);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
-        assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
     }
 
     /** The feedback of a newer review of the same work and person, whose send waits. */
@@ -594,31 +448,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldResumeAWithheldSiblingWithoutPostingTheConfirmedSummaryAgain() {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        sender.send(workspaceId, feedbackId);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(1);
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-
-        workIs(itemId, null);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId));
-        recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-
-        workIs(itemId, "github:123#31");
-        recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(2);
-    }
-
-    @Test
     void shouldKeepAStoredRejectionWhenTheMarkIsRemoved() {
         prepare(false);
         // An admin rejected the draft before Approve first ended: no request records a rejection now.
@@ -629,7 +458,22 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldRestoreTheSameConfirmedSummaryAfterAMarkWithoutAnotherPost() {
+    void shouldKeepTheOriginalCommentWhenTheMarkEndsBeforeRemoval() {
+        prepare(false);
+        long ws = workspace.getId();
+        sender.send(ws, feedbackId);
+        UUID mark = mark(supportingResult.getId());
+        remove(mark);
+
+        newSender().send(ws, feedbackId);
+
+        assertThat(provider.summaryCreates).isOne();
+        assertThat(provider.updates).isZero();
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+    }
+
+    @Test
+    void shouldLeaveTheConfirmedSummaryRetractedAfterTheMarkEnds() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         var copy = children().getFirst();
@@ -640,46 +484,14 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         remove(id);
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.updates).isEqualTo(2);
+        assertThat(provider.updates).isEqualTo(1);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
         assertThat(children().getFirst().getExternalRef()).isEqualTo(copy.getExternalRef());
         assertThat(current().getDeliveredAt()).isNotNull();
     }
 
     @Test
-    void shouldWriteARetractedNoteBackIntoTheSameProviderNote() {
-        provider.retraction = CopyUpdateKind.EDITED;
-        prepare(true);
-        sender.send(workspace.getId(), feedbackId);
-        var original = children().get(1);
-        UUID id = mark(supportingResult.getId());
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
-        remove(id);
-        newSender().send(workspace.getId(), feedbackId);
-        var restored = children().get(1);
-        assertThat(restored.getState()).isEqualTo(FeedbackCopyState.POSTED);
-        assertThat(restored.getLastError()).isNull();
-        assertThat(restored.getExternalRef()).isEqualTo(original.getExternalRef());
-        assertThat(restored.getPostedAt()).isEqualTo(original.getPostedAt());
-        assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldLeaveANoteRetractedWithItsReasonWhenTheProviderNoLongerHasIt() {
-        prepare(true);
-        sender.send(workspace.getId(), feedbackId);
-        UUID id = mark(supportingResult.getId());
-        newSender().send(workspace.getId(), feedbackId);
-        remove(id);
-        newSender().send(workspace.getId(), feedbackId);
-        var gone = children().get(1);
-        assertThat(gone.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
-        assertThat(gone.getLastError()).isEqualTo("The provider copy no longer exists, so it stays retracted.");
-        assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldWithdrawAndRestoreOnlyTheCopiesThatRestOnTheMarkedResult() {
+    void shouldKeepOnlyTheCopiesThatRestOnTheMarkedResultRetracted() {
         provider.retraction = CopyUpdateKind.EDITED;
         Result other = negativeResult();
         prepareSeparateSupport(other);
@@ -699,8 +511,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         remove(id);
         newSender().send(workspace.getId(), feedbackId);
 
-        assertThat(provider.restored).containsExactly(marked);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
+        assertThat(provider.retracted).containsExactly(marked);
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED, FeedbackCopyState.POSTED);
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.noteCreates).isEqualTo(2);
     }
@@ -729,24 +543,20 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldKeepACopyWithdrawnUntilTheLastMarkOnItsSupportIsRemoved() {
+    void shouldKeepRemovingACopyWhileAnotherMarkStillHoldsIt() {
         provider.retraction = CopyUpdateKind.EDITED;
         Result other = negativeResult();
         prepare(supportOf(List.of(other), List.of(supportingResult, other), List.of(other)), other);
         sender.send(workspace.getId(), feedbackId);
         UUID note = children().get(1).getId();
         UUID first = mark(supportingResult.getId());
-        newSender().send(workspace.getId(), feedbackId);
+        mark(other.getId());
         remove(first);
-        UUID second = mark(other.getId());
-        due();
+
         newSender().send(workspace.getId(), feedbackId);
+
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
-        assertThat(provider.restored).doesNotContain(note);
-        remove(second);
-        due();
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
+        assertThat(provider.retracted).contains(note);
     }
 
     @Test
@@ -768,367 +578,11 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         remove(id);
         newSender().send(workspace.getId(), feedbackId);
 
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.noteCreates).isEqualTo(2);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-    }
-
-    /** The first send of a restored copy is the send that it had without the mark. */
-    @Test
-    void shouldPostACopyWithTheOthersWhenItsMarkIsGoneBeforeTheFirstSend() {
-        Result other = negativeResult();
-        prepareSeparateSupport(other);
-        long workspaceId = workspace.getId();
-        var deadline = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MILLIS);
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> sendQueue.queueBySeal(current(), deadline));
-        UUID first = mark(supportingResult.getId());
-        UUID second = mark(other.getId());
-
-        remove(first);
-        remove(second);
-
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.PLANNED);
-        assertOneGeneration();
-        assertThat(sends.findById(feedbackId).orElseThrow().getExpiresAt()).isEqualTo(deadline);
-        sender.send(workspaceId, feedbackId);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(2);
-    }
-
-    /** The send that has the restored copies takes the place of a send that waits, or follows a send that runs. */
-    @ParameterizedTest(name = "every copy marked: {0}, send first: {1}")
-    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
-    void shouldPostEveryCopyOnceWhenAMarkIsRemovedBesideTheStartOfTheSend(boolean allMarked, boolean sendFirst) {
-        if (allMarked) prepare(true);
-        else prepareSeparateSupport(negativeResult());
-        UUID markId = mark(supportingResult.getId());
-        var start = startOfTheSend();
-        Tx<Boolean> removal = Tx.stopping(
-                () -> {
-                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId));
-                    return true;
-                },
-                "AS \"rereading\"");
-
-        boolean waited;
-        Optional<Function<ActionAdapter, ActionResult>> started;
-        if (sendFirst) {
-            var met = meetings.meet(start, removal);
-            waited = met.secondWaited();
-            started = met.first();
-        } else {
-            var met = meetings.meet(removal, start);
-            waited = met.secondWaited();
-            started = met.second();
-        }
-
-        assertThat(waited).isTrue();
-        assertThat(started.isPresent()).as("the send started").isEqualTo(sendFirst);
-        started.ifPresent(attempt -> assertThat(attempt.apply(sender.adapter())).isNotNull());
-        sendUntilItEnds();
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(allMarked ? 1 : 2);
-    }
-
-    @ParameterizedTest(name = "send first: {0}")
-    @ValueSource(booleans = {true, false})
-    void shouldRefuseANewSendWhileOneRunsAndReplaceOneThatWaits(boolean sendFirst) {
-        prepare(false);
-        var start = startOfTheSend();
-        Tx<Boolean> request = Tx.stopping(
-                () -> {
-                    try {
-                        new TransactionTemplate(transactionManager)
-                                .executeWithoutResult(status -> sendQueue.queue(
-                                        store.lock(workspace.getId(), feedbackId),
-                                        FeedbackSendAction.POST,
-                                        FeedbackSendState.PENDING));
-                        return true;
-                    } catch (ResponseStatusException refused) {
-                        return false;
-                    }
-                },
-                "AS \"rereading\"");
-
-        boolean queued;
-        Optional<Function<ActionAdapter, ActionResult>> started;
-        if (sendFirst) {
-            var met = meetings.meet(start, request);
-            started = met.first();
-            queued = met.second();
-        } else {
-            var met = meetings.meet(request, start);
-            queued = met.first();
-            started = met.second();
-        }
-
-        assertThat(started.isPresent()).as("the send started").isEqualTo(sendFirst);
-        assertThat(queued).as("the new send").isEqualTo(!sendFirst);
-        started.ifPresent(attempt -> assertThat(attempt.apply(sender.adapter())).isNotNull());
-        sendUntilItEnds();
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-    }
-
-    /** The executor claims the send that waits. The claim stops before its commit. */
-    private Tx<Optional<Function<ActionAdapter, ActionResult>>> startOfTheSend() {
-        due();
-        UUID id = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM agent_action WHERE workspace_id = ? AND lane_key = ? AND state = 'ADMITTED'",
-                UUID.class,
-                workspace.getId(),
-                executionLane(feedbackId)));
-        return Tx.stopping(() -> ActionTestSupport.claim(context, executor, id), "UPDATE agent_action candidate");
-    }
-
-    @Test
-    void shouldKeepTheDeadlineOfTheSendThatWaitsWhenAMarkIsRemoved() {
-        prepareSeparateSupport(negativeResult());
-        var deadline = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MILLIS);
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> sendQueue.queueBySeal(current(), deadline));
-
-        remove(mark(supportingResult.getId()));
-
-        assertThat(sends.findById(feedbackId).orElseThrow().getExpiresAt()).isEqualTo(deadline);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.PLANNED);
-    }
-
-    @Test
-    void shouldPostOnlyTheMissingNoteWhenItsMarkIsRemovedDuringTheSend() {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        provider.duringWrite = () -> remove(markId);
-
-        sender.send(workspaceId, feedbackId);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(1);
-
-        newSender().send(workspaceId, feedbackId);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(2);
-        assertThat(provider.updates).isZero();
-        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
-    }
-
-    /** The send no longer posts what it did not plan, so a copy that is restored now would end as failed. */
-    @Test
-    void shouldLeaveANoteToTheEndOfTheSendThatPostedItsSummary() {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        var owner = claimSend(feedbackId);
-        var copyIds = children().stream()
-                .filter(copy -> copy.getState() == FeedbackCopyState.PLANNED)
-                .map(FeedbackCopy::getId)
-                .toList();
-        assertThat(owner.fence()
-                        .beginWrite(() -> transactions.fence(workspaceId, feedbackId, owner, copyIds, List.of())))
-                .isTrue();
-        transactions.receipt(
-                workspaceId,
-                feedbackId,
-                owner,
-                copyIds.stream()
-                        .map(id -> new CopyReceipt(
-                                id, CopyDisposition.POSTED, id.toString(), "https://example.test/" + id, true, null))
-                        .toList());
-
-        remove(markId);
-        finishSend(feedbackId, owner, false);
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isZero();
-        assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldGiveEveryCopyTheReasonOfTheInactiveWorkspaceWhenTheMarkIsRemovedDuringTheSend() {
-        prepareSeparateSupport(negativeResult());
-        UUID markId = mark(supportingResult.getId());
-        var owner = claimSend(feedbackId);
-
-        remove(markId);
-        ActionTestSupport.record(context, owner, new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE));
-
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
-        assertThat(children()).allSatisfy(copy -> {
-            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
-        });
-    }
-
-    @Test
-    void shouldPostAWholePieceWhenItsMarkComesAndGoesDuringTheSend() {
-        prepare(false);
-        var owner = claimSend(feedbackId);
-
-        remove(mark(supportingResult.getId()));
-        finishSend(feedbackId, owner, false);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackStopReason.class,
-            names = {"NO_AI", "EVIDENCE_NOT_PERMITTED", "INSTANCE_SILENCED", "WORKSPACE_DISABLED"})
-    void shouldRecordWhyAMissingNoteIsNotPostedWhenItsMarkIsRemoved(FeedbackStopReason refusal) {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        sender.send(workspaceId, feedbackId);
-
-        gateAnswers(refusal);
-        remove(markId);
-        gateAnswers(null);
-        newSender().send(workspaceId, feedbackId);
-
         assertThat(children())
                 .extracting(FeedbackCopy::getState)
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.POSTED);
-        assertThat(children().get(1).getStopReason()).isEqualTo(refusal);
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldNotPostAMissingNoteOnAnotherHead() {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        sender.send(workspaceId, feedbackId);
-
-        remove(markId);
-        provider.head = LiveHead.MOVED;
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
-        assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldGiveARestoredCopyTheReasonOfTheOthers(boolean summaryMarked) {
-        Result other = negativeResult();
-        prepareSeparateSupport(other);
-        long workspaceId = workspace.getId();
-        UUID markId = mark(summaryMarked ? other.getId() : supportingResult.getId());
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status ->
-                        store.withhold(store.lock(workspaceId, feedbackId), FeedbackStopReason.DEADLINE_PASSED));
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
-
-        remove(markId);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(children())
-                .allSatisfy(copy -> assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED));
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldPostARestoredCopyWithTheRetryOfTheOthers(boolean removedBeforeTheRetry) {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        provider.summaryFailure = Failure.NOT_SENT;
-        sender.send(workspaceId, feedbackId);
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
-        provider.summaryFailure = Failure.NONE;
-
-        if (removedBeforeTheRetry) remove(markId);
-        store.retry(workspaceId, feedbackId, developerId);
-        if (!removedBeforeTheRetry) remove(markId);
-
-        assertOneGeneration();
-        newSender().send(workspaceId, feedbackId);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
         assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(2);
-    }
-
-    /** A copy with the marker of an earlier send, or without one, cannot be found again by a restore check. */
-    private void assertOneGeneration() {
-        assertThat(children().stream()
-                        .map(copy -> DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker()))
-                                .orElseThrow()
-                                .gen())
-                        .distinct())
-                .hasSize(1);
-    }
-
-    /** A refusal that passes between two removals leaves no copy behind. */
-    @Test
-    void shouldRestoreEveryUnsentCopyWithTheLastRemovedMark() {
-        Result other = negativeResult();
-        prepareSeparateSupport(other);
-        UUID first = mark(supportingResult.getId());
-        UUID second = mark(other.getId());
-
-        gateAnswers(FeedbackStopReason.UNCORROBORATED);
-        remove(first);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
-
-        gateAnswers(null);
-        remove(second);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.PLANNED);
-    }
-
-    @Test
-    void shouldRestoreAnAuthorizedRetryAfterAnIncorrectMarkIsRemoved() {
-        prepare(false);
-        provider.summaryFailure = Failure.NOT_TAKEN;
-        sender.send(workspace.getId(), feedbackId);
-        provider.summaryFailure = Failure.NONE;
-        store.retry(workspace.getId(), feedbackId, developerId);
-        UUID id = mark(supportingResult.getId());
-        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-        remove(id);
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.PLANNED);
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
-        assertThat(provider.physical).containsOnlyKeys(children().getFirst().getId());
-    }
-
-    /** The previous release let an admin retry a note that no read found, and a mark then withheld that retry. */
-    @Test
-    void shouldRestoreOnlyThePostedCopyBesideANoteThatNoReadFound() {
-        prepare(true);
-        provider.noteFailure = Failure.BEFORE_CREATE;
-        sender.send(workspace.getId(), feedbackId);
-        settledWrites();
-        due();
-        newSender().send(workspace.getId(), feedbackId);
-        provider.noteFailure = Failure.NONE;
-        retryAsThePreviousReleaseDid();
-        UUID id = mark(supportingResult.getId());
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(children())
-                .extracting(FeedbackCopy::getState)
-                .containsExactly(FeedbackCopyState.RETRACTED, FeedbackCopyState.WITHHELD);
-
-        remove(id);
-        newSender().send(workspace.getId(), feedbackId);
-
-        assertThat(children())
-                .extracting(FeedbackCopy::getState)
-                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD);
-        assertThat(provider.noteCreates).isEqualTo(1);
     }
 
     /** The card on the practice page about {@code support}, which the same review also posted on the work. */
@@ -1207,7 +661,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         newSender().send(workspace.getId(), feedbackId);
 
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
-        assertThat(provider.restored).isEmpty();
         assertThat(provider.updates).isZero();
         assertThat(provider.deleted).hasSize(2);
         assertThat(provider.physical).isEmpty();
@@ -1369,7 +822,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         due();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
-        assertThat(provider.restored).isEmpty();
     }
 
     /** The card also rests on a result of earlier work, as a card on the practice page does. */
@@ -1544,66 +996,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         assertThat(provider.deleted).isEmpty();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldEndRemovalAfterARefusedRestore(boolean unavailable) {
-        prepare(false);
-        long ws = workspace.getId();
-        sender.send(ws, feedbackId);
-        UUID card = card(supportingResult);
-        mark(supportingResult.getId());
-        newSender().send(ws, feedbackId);
-        var id = children().getFirst().getId();
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> copies.refuseRestore(ws, feedbackId, id, "NO_AI"));
-        assertThat(children().getFirst().getStopReason()).isEqualTo(FeedbackStopReason.NO_AI);
-        disagree(card, true);
-        if (unavailable) {
-            jdbc.update(
-                    "UPDATE agent_action SET attempts=max_attempts-1 WHERE workspace_id=? AND operation='RETRACT' AND state='ADMITTED'",
-                    ws);
-            newSenderWithoutTarget().send(ws, feedbackId);
-        } else newSender().send(ws, feedbackId);
-        var copy = children().getFirst();
-        assertThat(copy.getStopReason()).isNull();
-        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
-        if (unavailable) {
-            assertThat(copy.getLastError()).isNotBlank();
-            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
-        } else {
-            assertThat(provider.deleted).containsExactly(id);
-            assertThat(copy.getLastError()).isNull();
-            var person = new PersonScope(developerId, List.of(), List.of());
-            var contributor = copyStore();
-            assertThat(contributor.export(contributor.select(person), person))
-                    .filteredOn(row -> row.path("id").asString().equals(id.toString()))
-                    .singleElement()
-                    .satisfies(
-                            row -> assertThat(row.path("stop_reason").isNull()).isTrue());
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldClearARefusedRestoreWhenRemovalIsOwedOrConfirmed(boolean confirmed) {
-        long ws = workspace.getId();
-        feedbackId = onAnotherReview(FeedbackState.DELIVERED, FeedbackCopyState.RETRACTED)
-                .getId();
-        var id = children().getFirst().getId();
-        assertThat(context.getBean(CommentWishes.class).askRemoval(current(), List.of(id)))
-                .isOne();
-        copies.refuseRestore(ws, feedbackId, id, "NO_AI");
-        assertThat(children().getFirst().getStopReason()).isEqualTo(FeedbackStopReason.NO_AI);
-
-        int changed = confirmed
-                ? copies.confirmCorrection(ws, feedbackId, id, "RETRACTED")
-                : copies.oweRemoval(ws, feedbackId, id);
-        assertThat(changed).isOne();
-        var copy = children().getFirst();
-        assertThat(copy.getStopReason()).isNull();
-        assertThat(copy.getSeen()).isEqualTo(confirmed ? "GONE" : "UNKNOWN");
     }
 
     @ParameterizedTest
@@ -1922,7 +1314,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         // The comment that stays does not keep the send open.
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         assertThat(provider.corrected).containsExactly(children().get(1).getId());
-        assertThat(provider.restored).isEmpty();
         assertThat(provider.deleted).isEmpty();
         assertThat(children())
                 .extracting(FeedbackCopy::getState)
@@ -2084,7 +1475,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         var owner = claimSend(feedbackId);
         deletedOnWork(copy);
 
-        assertThat(corrections.admitCorrection(ws, feedbackId, owner, copy.getId(), false))
+        assertThat(corrections.admitCorrection(ws, feedbackId, owner, copy.getId()))
                 .isEqualTo(CorrectionAdmission.SKIPPED);
         transactions.error(ws, feedbackId, owner);
         assertThat(children().getFirst().getLastError()).isNull();

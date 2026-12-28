@@ -67,23 +67,6 @@ class FeedbackDeliveryFreshnessTest {
         assertThat(attempts()).isEqualTo(2);
     }
 
-    @Test
-    void shouldReportMarkRestorationsWaitingForWorkAndClearTheGaugeOnFailure() {
-        var gauge = registry.get(FeedbackMetrics.FEEDBACK_MARK_RESTORE_WAITING).gauge();
-        assertThat(gauge.value()).isNaN();
-        when(feedback.countAwaitingMarkRestoration(FeedbackMarkListener.AWAITING_WORK))
-                .thenReturn(2L)
-                .thenReturn(0L)
-                .thenThrow(new QueryTimeoutException("fixture"));
-
-        freshness.sample();
-        assertThat(gauge.value()).isEqualTo(2);
-        freshness.sample();
-        assertThat(gauge.value()).isZero();
-        freshness.sample();
-        assertThat(gauge.value()).isNaN();
-    }
-
     private double attempts() {
         return registry.get(FeedbackMetrics.FEEDBACK_SEND_ATTEMPTS).gauge().value();
     }

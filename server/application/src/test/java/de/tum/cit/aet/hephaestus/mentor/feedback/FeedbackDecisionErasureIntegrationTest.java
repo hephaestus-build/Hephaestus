@@ -98,7 +98,7 @@ class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldCorrectAndRestoreTheSameSummaryAfterWithdrawalWithoutAnotherCreate() {
+    void shouldEndAnEarlierWithdrawalReversalWithoutAWrite() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         var copy = children().getFirst();
@@ -107,9 +107,9 @@ class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.physical.get(copy.getId())).isEqualTo("This feedback was withdrawn.");
         restore();
         newSender().send(workspace.getId(), feedbackId);
-        assertThat(provider.physical.get(copy.getId())).isEqualTo(current().getBody());
+        assertThat(provider.physical.get(copy.getId())).isEqualTo("This feedback was withdrawn.");
         assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.updates).isEqualTo(2);
+        assertThat(provider.updates).isEqualTo(1);
         assertThat(children().getFirst().getExternalRef()).isEqualTo(copy.getExternalRef());
         assertThat(children().getFirst().getPostedAt()).isEqualTo(copy.getPostedAt());
     }

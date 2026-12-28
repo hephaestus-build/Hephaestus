@@ -144,6 +144,35 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
+    void shouldSayTheSamePointInANewCommentAfterTheIncorrectMarkEnds() {
+        long ws = workspace.getId();
+        UUID nextReview = review();
+        String empty = contextFor(nextReview);
+        prepare(false);
+        sender.send(ws, feedbackId);
+        var earlier = children().getFirst();
+        assertThat(contextFor(nextReview)).isNotEqualTo(empty);
+        UUID mark = mark(supportingResult.getId());
+        settleRetraction();
+        remove(mark);
+
+        assertThat(contextFor(nextReview)).isEqualTo(empty);
+        assertThat(history.deliveredOnWork(ws, itemId, developerId, nextReview, 10))
+                .noneMatch(entry -> entry.feedbackId().equals(feedbackId) && entry.publicHistory() != null);
+        var next = publicPiece(nextReview, Objects.requireNonNull(current().getBody()), contextFor(nextReview));
+        newSender().send(ws, next);
+
+        assertThat(provider.summaryCreates).isEqualTo(2);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, next))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+                    assertThat(copy.getExternalRef()).isNotEqualTo(earlier.getExternalRef());
+                });
+    }
+
+    @Test
     void shouldPostAPieceWhoseComposerAlreadyReadTheOtherReviewsFeedback() {
         sibling(developerId, itemId, FeedbackCopyState.POSTED);
         UUID review = review();
@@ -454,11 +483,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
         @Override
         public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes) {
             throw new UnsupportedOperationException();
         }
 

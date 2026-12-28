@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -26,14 +25,12 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.mentor.feedback.CommandAnswers;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkListener;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -89,8 +86,7 @@ class FeedbackSendTransactionsTest {
             sendQueue,
             mock(ItemIndexService.class),
             mock(FeedbackPublicationContext.class),
-            parents,
-            mock(FeedbackMarkListener.class));
+            parents);
     final CopyCorrectionTransactions corrections =
             new CopyCorrectionTransactions(store, copies, actions, visibility, removals, parents);
 
@@ -356,74 +352,30 @@ class FeedbackSendTransactionsTest {
     @Test
     void shouldWithholdACorrectionWhenItCannotHoldTheRecipient() {
         when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
-        assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.STOPPED);
+        assertThat(corrections.admitCorrection(1, id, owner, copyId)).isEqualTo(CorrectionAdmission.STOPPED);
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
     }
 
     @Test
     void shouldAdmitACorrectionOnlyForTheCurrentLeaseHolder() {
         when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(true);
-        assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.ADMITTED);
-        assertThat(corrections.admitCorrection(1, id, expired, copyId, false)).isEqualTo(CorrectionAdmission.STOPPED);
+        when(visibility.withdrawn(1, id)).thenReturn(true);
+        var posted = mock(FeedbackCopy.class);
+        when(posted.getState()).thenReturn(FeedbackCopyState.POSTED);
+        when(copies.findByIdAndWorkspaceId(copyId, 1)).thenReturn(Optional.of(posted));
+        assertThat(corrections.admitCorrection(1, id, owner, copyId)).isEqualTo(CorrectionAdmission.ADMITTED);
+        assertThat(corrections.admitCorrection(1, id, expired, copyId)).isEqualTo(CorrectionAdmission.STOPPED);
         verify(store, never()).withhold(any(), any());
     }
 
     @Test
     void shouldAdmitARemovalWhateverTheAccessIsNow() {
-        when(store.check(row)).thenReturn(refused(FeedbackStopReason.NO_AI));
-        assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.ADMITTED);
-        verify(store, never()).check(any());
-    }
-
-    /** The access check of a restore comes after the waits for the developer's data and the feedback row. */
-    @Test
-    void shouldCheckARestoreAfterItsWaits() {
-        when(store.check(row)).thenReturn(allowed());
-        assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.ADMITTED);
-        var order = inOrder(removals, store);
-        order.verify(removals).holdForAccount(2, Removals.AccountWrite.CONTENT);
-        order.verify(store).lock(1, id);
-        order.verify(store).check(row);
-        verify(copies, never()).recordError(anyLong(), any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void shouldRecordARefusedRestoreOnItsCopy() {
-        when(store.check(row)).thenReturn(refused(FeedbackStopReason.NO_AI));
-        assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.SKIPPED);
-        verify(copies).refuseRestore(1, id, copyId, FeedbackStopReason.NO_AI.name());
-    }
-
-    @Test
-    void shouldSkipARestoreThatAWithdrawalEndedDuringItsWaits() {
         when(visibility.withdrawn(1, id)).thenReturn(true);
-        assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.SKIPPED);
+        var posted = mock(FeedbackCopy.class);
+        when(posted.getState()).thenReturn(FeedbackCopyState.POSTED);
+        when(copies.findByIdAndWorkspaceId(copyId, 1)).thenReturn(Optional.of(posted));
+        assertThat(corrections.admitCorrection(1, id, owner, copyId)).isEqualTo(CorrectionAdmission.ADMITTED);
         verify(store, never()).check(any());
-        verify(copies, never()).recordError(anyLong(), any(), any(), any(), any(), any());
-    }
-
-    /** A refused restore stays withdrawn: the end of a later send does not queue it again, also once access returns. */
-    @Test
-    void shouldNotRestoreARefusedRestoreOnItsOwn() {
-        when(store.check(row)).thenReturn(allowed());
-        when(parents.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
-        var copy = FeedbackCopy.builder()
-                .id(copyId)
-                .feedbackId(id)
-                .workspaceId(1)
-                .state(FeedbackCopyState.RETRACTED)
-                .postedAt(now)
-                .externalRef("note-1");
-        when(copies.lockByFeedbackId(1, id))
-                .thenReturn(List.of(copy.stopReason(FeedbackStopReason.NO_AI).build()));
-        transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
-        verify(sendQueue, never()).follow(any(), any());
-
-        // Without the recorded refusal, the same copy asks for its restore.
-        when(copies.lockByFeedbackId(1, id))
-                .thenReturn(List.of(copy.stopReason(null).build()));
-        transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
-        verify(sendQueue).follow(row, FeedbackSendAction.RETRACT);
     }
 
     /** Such an end would otherwise hold back every later send of the same work, and nobody could prove it. */
@@ -467,14 +419,5 @@ class FeedbackSendTransactionsTest {
                 null,
                 now,
                 new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false));
-    }
-
-    private FeedbackCheck refused(FeedbackStopReason reason) {
-        return new FeedbackCheck(
-                FeedbackCheckStage.EGRESS,
-                false,
-                reason,
-                now,
-                new FeedbackCheckFacts(0, 0, true, true, false, true, false, true, true, false));
     }
 }

@@ -79,6 +79,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -1043,6 +1044,44 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(prior.path("body").isNull()).isTrue();
         assertThat(prior.path("copies").get(0).path("externalUrl").isNull()).isTrue();
         ReviewOnWorkRepeatsTest.assertRepeatedNote(prior, slug(proof), "key:missing-test");
+    }
+
+    @Test
+    void shouldRememberAdviceTheDeveloperAskedToRemove() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = negativeResult();
+        authorize(proof);
+        bind(row, proof);
+        var summary = summary(row, FeedbackCopyState.POSTED);
+        jdbc.update("UPDATE feedback_copy SET removal_asked_at=now() WHERE id=?", summary.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET state='RETRACTED' WHERE copy_id=?", summary.getId());
+
+        var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+        assertThat(prior.path("body").asString()).isEqualTo(row.getBody());
+        assertThat(prior.path("copies").get(0).path("state").asString()).isEqualTo("RETRACTED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOnlyCountThePartHephaestusLeftOnTheWork(boolean removedSummary) {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = negativeResult();
+        authorize(proof);
+        var note = postedNote(row, proof, "https://github.com/acme/app/pull/7#discussion_r1", AT);
+        var summary = summary(row, FeedbackCopyState.POSTED);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='RETRACTED' WHERE copy_id=?",
+                        removedSummary ? summary.getId() : note.getId());
+
+        var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+        assertThat(prior.path("copies")
+                        .valueStream()
+                        .map(copy -> copy.path("kind").asString()))
+                .containsExactly(removedSummary ? "LINE_NOTE" : "SUMMARY");
+        assertThat(prior.path("body").isNull()).isEqualTo(removedSummary);
+        assertThat(prior.path("bodyUnavailable").asBoolean()).isFalse();
     }
 
     @Test

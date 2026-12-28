@@ -13,12 +13,20 @@ interface FeedbackPublicationRepository extends Repository<Feedback, UUID> {
     /**
      * One statement, so one snapshot, for both facts: the digest of other reviews' confirmed on-work copies and their
      * withdrawal and incorrect-basis flags, and whether another review's write started without proof of its outcome.
+     * The communicated copies follow {@link FeedbackCopy#countsAsSaidOnWork()}.
      */
     @Query(value = """
         WITH sibling AS (
           SELECT f.id FROM feedback f
            WHERE f.workspace_id = :workspaceId AND f.item_id = :itemId AND f.person_account_id IN (:developerIds)
              AND f.destination = 'ON_WORK' AND f.review_id <> :reviewId
+        ), communicated AS (
+          SELECT c.feedback_id, c.id, cp.state
+            FROM sibling s JOIN feedback_copy c ON c.feedback_id = s.id
+            JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
+           WHERE c.workspace_id = :workspaceId AND cp.posted_at IS NOT NULL
+             AND (cp.state = 'POSTED' OR (cp.state = 'RETRACTED'
+                  AND (c.removal_asked_at IS NOT NULL OR cp.readback = 'TRANSIENT')))
         ), said AS (
           SELECT s.id,
             COALESCE((SELECT d.action = 'WITHDRAW' FROM feedback_decision d
@@ -29,14 +37,11 @@ interface FeedbackPublicationRepository extends Repository<Feedback, UUID> {
                WHERE b.workspace_id = :workspaceId AND b.feedback_id = s.id
                  AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS incorrect
           FROM sibling s
-          WHERE EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
-             WHERE c.workspace_id = :workspaceId AND c.feedback_id = s.id AND cp.posted_at IS NOT NULL)
+          WHERE EXISTS(SELECT 1 FROM communicated c WHERE c.feedback_id = s.id)
         ), entry AS (
           SELECT 'F|' || said.id::text || '|' || said.withdrawn::text || '|' || said.incorrect::text AS line FROM said
           UNION ALL
-          SELECT 'C|' || c.feedback_id::text || '|' || c.id::text || '|' || cp.state AS line
-            FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN said ON said.id = c.feedback_id
-           WHERE c.workspace_id = :workspaceId AND cp.posted_at IS NOT NULL
+          SELECT 'C|' || c.feedback_id::text || '|' || c.id::text || '|' || c.state AS line FROM communicated c
         )
         SELECT encode(sha256(convert_to(:binding || COALESCE(
                  (SELECT string_agg(line, chr(10) ORDER BY line) FROM entry), ''), 'UTF8')), 'hex') AS "context",

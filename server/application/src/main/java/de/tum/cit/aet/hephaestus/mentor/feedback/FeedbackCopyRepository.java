@@ -469,17 +469,6 @@ public class FeedbackCopyRepository {
         return held;
     }
 
-    public void refuseRestore(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
-        if (lockByFeedbackId(workspaceId, feedbackId).stream()
-                .anyMatch(copy -> copy.getId().equals(copyId) && copy.getState() == FeedbackCopyState.RETRACTED))
-            rows.reason(workspaceId, List.of(copyId), reason);
-    }
-
-    public void requestRestore(long workspaceId, UUID feedbackId) {
-        clearCorrectionReasons(workspaceId, feedbackId, null);
-        corrections.requestRestore(workspaceId, feedbackId);
-    }
-
     public int recordError(
             long workspaceId,
             UUID feedbackId,

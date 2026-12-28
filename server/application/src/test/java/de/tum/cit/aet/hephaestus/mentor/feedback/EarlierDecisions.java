@@ -14,8 +14,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * What an earlier release stored when somebody withdrew or restored feedback: the decision, and the send that takes the
- * comments back or puts them back. Nobody can do either any more, but the rows and a send that still waits stay.
+ * What an earlier release stored when somebody withdrew or restored feedback: the decision and the queued send. A
+ * previously queued withdrawal still runs. A previously queued reversal makes no provider write.
  */
 public final class EarlierDecisions {
 
@@ -51,7 +51,6 @@ public final class EarlierDecisions {
                             .decidedAt(context.getBean(Clock.class).instant())
                             .build());
             if (row.getDestination() != FeedbackDestination.ON_WORK) return;
-            if (action == FeedbackDecisionAction.RESTORE) copies.requestRestore(workspaceId, feedbackId);
             boolean waits = sends.current(workspaceId, feedbackId)
                     .filter(send -> send.getState() != FeedbackSendState.DONE)
                     .isPresent();

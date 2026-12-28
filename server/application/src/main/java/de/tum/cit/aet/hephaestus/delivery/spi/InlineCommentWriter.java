@@ -50,13 +50,8 @@ public interface InlineCommentWriter extends CapabilityImplementation {
      */
     List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies);
 
-    /** Writes each retracted note's words back into the same provider note. Never posts another note. */
-    List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes);
-
     /** Changes the words of an owned note in place. The previous delivery key must still be present. */
     List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes);
 
     record OwnedEdit(CopyReceipt copy, String previousWriteKey, InlineComment note) {}
-
-    record RetractedNote(CopyReceipt copy, InlineComment note) {}
 }

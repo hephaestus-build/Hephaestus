@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkListener;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -38,6 +37,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -79,7 +79,6 @@ public class FeedbackSendTransactions {
     private final ItemIndexService itemLocks;
     private final FeedbackPublicationContext publication;
     private final FeedbackRepository feedback;
-    private final FeedbackMarkListener marks;
 
     /**
      * The copies are in position order, the order a send writes them in. The claim locks them in id order, which a
@@ -520,12 +519,15 @@ public class FeedbackSendTransactions {
         boolean retract = action == FeedbackSendAction.RETRACT;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
+        var marked = retract ? copies.incorrectCopyIds(workspaceId, feedbackId) : Set.<UUID>of();
+        boolean withdrawn = retract && visibility.withdrawn(workspaceId, feedbackId);
         boolean unresolved = children.stream()
                 .filter(c -> !untouched.contains(c.getId()))
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         // Another attempt meets the same account, so only a new request tries that copy again.
                         || (retract
-                                && !c.deletedOnWork()
+                                && CopyCorrectionTransactions.owesRemoval(
+                                        c, marked.contains(c.getId()), withdrawn, false)
                                 && c.getReadback() == FeedbackCopyReadback.TRANSIENT
                                 && c.getStopReason() != FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT));
         var reconciled = owner.payload().path("reconciles");
@@ -588,14 +590,12 @@ public class FeedbackSendTransactions {
             // A removal can have withheld the last planned copy while this send waited.
             if (asksForCorrection(row.get(), replace ? copies.lockByFeedbackId(workspaceId, feedbackId) : children))
                 sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
-            else if (!replace) marks.restoreUnmarked(workspaceId, feedbackId);
             return;
         }
         if (reason == ActionStopReason.WORKSPACE_INACTIVE
                 && row.get().getState() == FeedbackState.READY
                 && children.stream().noneMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED)) {
             store.withhold(row.get(), FeedbackStopReason.WORKSPACE_DISABLED);
-            marks.restoreUnmarked(workspaceId, feedbackId);
             return;
         }
         if ((reason == ActionStopReason.EXPIRED || reason == ActionStopReason.RESTORE_HELD)
@@ -607,7 +607,6 @@ public class FeedbackSendTransactions {
                     reason == ActionStopReason.RESTORE_HELD
                             ? FeedbackStopReason.RESTORE_HELD
                             : FeedbackStopReason.DEADLINE_PASSED);
-            marks.restoreUnmarked(workspaceId, feedbackId);
             return;
         }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
@@ -617,9 +616,8 @@ public class FeedbackSendTransactions {
         if (asksForCorrection(row.get(), settled)) {
             sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
         } else {
-            marks.restoreUnmarked(workspaceId, feedbackId);
-            // A restoration queues its own send. Copies that are planned without a send still need one. But a copy
-            // that a restore check left planned can be on the work, so it gets none here.
+            // A readback can settle a started write without sending its planned siblings. A backup restore check
+            // can leave planned copies that may already be on the work, so it does not queue them here.
             if (state == ActionState.DONE
                     && !foundDuringRestore
                     && sendQueue
@@ -676,21 +674,13 @@ public class FeedbackSendTransactions {
         long workspaceId = row.getWorkspaceId();
         boolean withdrawn = visibility.withdrawn(workspaceId, row.getId());
         var removed = copies.copyIdsToRemove(workspaceId, row.getId());
-        boolean remove = children.stream()
+        return children.stream()
                 .anyMatch(c -> c.getLastError() == null
                         && !c.deletedOnWork()
                         && (c.needsRemoval()
                                 || (c.getState() == FeedbackCopyState.POSTED
                                         ? withdrawn || removed.contains(c.getId())
                                         : c.getRemovalAskedAt() != null && c.restoreUnconfirmed())));
-        if (remove) return true;
-        return !withdrawn
-                && children.stream()
-                        .anyMatch(c -> c.getState() == FeedbackCopyState.RETRACTED
-                                && c.getStopReason() == null
-                                && c.getLastError() == null
-                                && !removed.contains(c.getId()))
-                && store.check(row).allowed();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -705,9 +695,7 @@ public class FeedbackSendTransactions {
             boolean removalAsked = children.stream().anyMatch(c -> c.getRemovalAskedAt() != null);
             var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
             for (var copy : children) {
-                if (copy.deletedOnWork()
-                        || untouched.contains(copy.getId())
-                        || CopyCorrectionTransactions.restoreBlocked(copy)) continue;
+                if (copy.deletedOnWork() || untouched.contains(copy.getId())) continue;
                 // A removal that a developer asked says nothing about the comments that stay. Without one, the edit of
                 // a withdrawal or mark that was undone meanwhile can have reached any comment, so each keeps the error.
                 if (copy.getState() == FeedbackCopyState.POSTED
@@ -715,9 +703,7 @@ public class FeedbackSendTransactions {
                         && !withdrawn
                         && !removed.contains(copy.getId())) continue;
                 // A removal that the provider confirmed stays confirmed.
-                if (copy.getState() == FeedbackCopyState.RETRACTED
-                        && copy.getRemovalAskedAt() != null
-                        && !copy.restoreUnconfirmed()) continue;
+                if (copy.getState() == FeedbackCopyState.RETRACTED && !copy.restoreUnconfirmed()) continue;
                 if (copy.needsRemoval()
                         || copy.getState() == FeedbackCopyState.POSTED
                         || copy.getState() == FeedbackCopyState.RETRACTED)

@@ -1,23 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * A withdrawal or a restore that an earlier release queued, and whose send still waits when this release starts. The send
- * goes on as it was queued, and the card then says what became of the comments.
+ * ends, and the card then says what became of the comments.
  */
 class EarlierWithdrawalIntegrationTest extends AbstractFeedbackCardIntegrationTest {
 
@@ -35,60 +31,44 @@ class EarlierWithdrawalIntegrationTest extends AbstractFeedbackCardIntegrationTe
     }
 
     @Test
-    void shouldPutTheSameCommentsBackWhenARestoreStillWaited() {
+    void shouldKeepCommentsOffTheWorkWhenAnEarlierRestoreStillWaited() {
         provider.retraction = CopyUpdateKind.EDITED;
         var page = posted();
         withdraw();
         run();
         restore();
-        assertThat(card(page).path("copyState").asString()).isEqualTo("POSTING");
+        assertThat(card(page).path("copyState").asString()).isEqualTo("WITHDRAWN");
 
         run();
 
-        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
         assertThat(provider.summaryCreates).isOne();
-        assertThat(card(page).path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(provider.updates).isOne();
+        assertThat(card(page).path("copyState").asString()).isEqualTo("WITHDRAWN");
     }
 
-    /**
-     * The words of a restore without an answer can be on the work, so its send tries until its last attempt. Nothing
-     * asks again after that, so the card then says that the comments stay withdrawn.
-     */
     @Test
-    void shouldSayWithdrawnAgainWhenARestoreThatStillWaitedCannotFinish() {
-        provider.retraction = CopyUpdateKind.EDITED;
-        var page = posted();
-        withdraw();
-        run();
-        restore();
-        // An attempt of the earlier release got no answer. Silent Mode then stops the next one.
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "UPDATE comment_placement SET readback='TRANSIENT', last_error='No answer'"
-                                + " WHERE workspace_id=? AND owner_id=?",
-                        workspace.getId(),
-                        feedbackId);
-        doReturn(new FeedbackCheck(
-                        FeedbackCheckStage.EGRESS,
-                        false,
-                        FeedbackStopReason.INSTANCE_SILENCED,
-                        Instant.now(),
-                        new FeedbackCheckFacts(0, 0, true, true, true, false, false, true, true, false)))
-                .when(gate)
-                .evaluate(any(), eq(FeedbackCheckStage.EGRESS));
-
-        for (int attempt = 1; attempt < FeedbackSendQueue.MAX_ATTEMPTS; attempt++) {
-            run();
-            assertThat(card(page).path("copyState").asString()).isEqualTo("POSTING");
-        }
-        run();
-
-        assertThat(children()).allSatisfy(copy -> {
-            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
-            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.INSTANCE_SILENCED);
-            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
-            assertThat(copy.getLastError()).isEqualTo("No answer");
+    void shouldLeaveAnEarlierReleaseDeferredSendQuietOnTheCard() {
+        prepare(false);
+        UUID page = page();
+        long ws = workspace.getId();
+        UUID mark = mark(supportingResult.getId());
+        var composition = (ObjectNode) current().getComposition().deepCopy();
+        composition.put("markRestorationAwaitingWork", true);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            feedback.updateComposition(ws, feedbackId, composition);
+            jdbc.update(
+                    "UPDATE feedback SET stop_reason = 'ITEM_NOT_VISIBLE' WHERE workspace_id=? AND id=?",
+                    ws,
+                    feedbackId);
+            sendQueue.queue(current(), FeedbackSendAction.POST, FeedbackSendState.DONE);
         });
-        assertThat(card(page).path("copyState").asString()).isEqualTo("WITHDRAWN");
+        remove(mark);
+
+        run();
+
+        assertThat(card(page).path("copyState").asString()).isEqualTo("NONE");
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(provider.summaryCreates).isZero();
     }
 }

@@ -742,7 +742,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected final class Provider implements SummaryCommentWriter, InlineCommentWriter {
         int summaryCreates, noteCreates, updates;
         final List<UUID> retracted = new ArrayList<>();
-        final List<UUID> restored = new ArrayList<>();
         final List<UUID> deleted = new ArrayList<>();
 
         /** The copies that a correction wrote to, in the order of the calls. */
@@ -937,27 +936,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         return new CopyUpdateReceipt(
                                 note.copy().copyId(),
                                 CopyUpdateKind.EDITED,
-                                note.copy().externalRef(),
-                                note.copy().externalUrl(),
-                                null);
-                    })
-                    .toList();
-        }
-
-        @Override
-        public List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes) {
-            during();
-            return notes.stream()
-                    .map(note -> {
-                        if (otherAccount)
-                            return CopyUpdateReceipt.writtenByAnotherAccount(
-                                    note.copy().copyId());
-                        restored.add(note.copy().copyId());
-                        corrected.add(note.copy().copyId());
-                        var gone = !physical.containsKey(note.copy().copyId());
-                        return new CopyUpdateReceipt(
-                                note.copy().copyId(),
-                                gone ? CopyUpdateKind.GONE : CopyUpdateKind.EDITED,
                                 note.copy().externalRef(),
                                 note.copy().externalUrl(),
                                 null);

@@ -349,14 +349,10 @@ A write with an unknown copy keeps the lane. **Check delivery** is available for
 
 The copies keep their own write fences.
 A send calls `beginWrite` before it fences a copy.
-Before it restores each copy, the send holds the developer’s data and locks the feedback row.
-It then checks the delivery policy again.
-If access narrowed while the send waited, the send cannot add content.
-It can still remove a posted copy.
-A policy refusal stops automatic restores of that copy.
-A new restore decision or the removal of an incorrect mark lets the send check access again.
-The refusal leaves the provider's last response intact.
-If a previous restore still lacks confirmation, the send still needs to check it.
+Before it starts a correction, the send holds the developer's data and locks the feedback row.
+It then checks that the mark, withdrawal or removal request still calls for the correction.
+A receipt from an earlier release can be uncertain when the provider did not confirm a reversal of a withdrawal or mark.
+The copy keeps that record because the original words can be on the work.
 While a copy's write may have reached the provider, the send returns `Reread`, and the next attempt reads the copy back by its marker.
 The `ended` hook also projects the copies of a send that ended without its own settlement.
 
@@ -526,7 +522,7 @@ Only a published part can prove delivery.
 The settle records a complete target read and recovers its confirmed parts.
 It also records a confirmed part that an incorrect mark or a removal request of the developer holds back.
 If the mark or the request still stands when the check ends the action, the end queues the removal of that part.
-If the mark was removed during the check, the end queues a send of the parts that the check did not confirm.
+If the mark was removed during the check, the check records what it found. Removing the mark does not queue a send of the parts that stayed withheld.
 If the check of a send that has not started ends `ABSENT`, the send posts the missing parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
 The edit takes only the found parts that the action still plans. A planned part that was not found ends as failed.
@@ -535,7 +531,7 @@ If something holds back a found part before its edit starts, the end of the edit
 A removal request records each found part. An incorrect mark records only a part whose key names this feedback. If a part has both, the request decides.
 A part that other feedback on the same work records is never recorded here.
 A started action still needs readback.
-If an unclaimed account is claimed between the restore and the check, the check does not recognize a held-back part that a later send posted. That part can be posted again after its mark is removed, and a removal request leaves it on the work.
+If an unclaimed account is claimed between the restore and the check, the check does not recognize a held-back part that a later send posted. A removal request leaves an unrecognized part on the work.
 A thread resolution checks the state of its provider thread.
 If a newer request replaced it, or its note is gone, its check ends `ABSENT` without a read. The attempt after the lift looks for work again and writes only what the request still asks.
 

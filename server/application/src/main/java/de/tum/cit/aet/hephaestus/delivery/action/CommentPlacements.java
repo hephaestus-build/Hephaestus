@@ -101,8 +101,6 @@ public interface CommentPlacements {
 
         void askCorrectionAgain(long workspaceId, UUID ownerId, Collection<UUID> copyIds);
 
-        void requestRestore(long workspaceId, UUID ownerId);
-
         int recordError(
                 long workspaceId,
                 UUID ownerId,

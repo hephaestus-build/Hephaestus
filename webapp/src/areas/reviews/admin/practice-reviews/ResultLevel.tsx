@@ -430,8 +430,8 @@ const REMOVE_COPY: Record<ResultMarkKind, CorrectionReasonCopy> = {
 	INCORRECT: {
 		trigger: REMOVE_MARK_ACTION,
 		title: "Remove the incorrect mark",
-		description:
-			"The observation counts again from now on. Hephaestus checks the feedback that the mark stopped. If it can still be shown, withdrawn comments get their original words back, and feedback that was never sent can go out.",
+		// oxlint-disable-next-line hephaestus/ui-text-voice -- Use the approved sentence in this popover.
+		description: "Removing the incorrect mark won’t bring back a comment on the work.",
 		placeholder: "Why the observation was right after all…",
 	},
 	ACCEPTED: {

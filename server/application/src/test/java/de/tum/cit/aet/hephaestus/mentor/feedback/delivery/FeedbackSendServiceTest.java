@@ -663,6 +663,7 @@ class FeedbackSendServiceTest {
     @Test
     void shouldKeepAWithdrawalWaitingWhenSilentModeStopsTheWriteItself() {
         var corrector = mock(PostedCopyCorrector.class);
+        when(corrector.hasRemoval(any(), any())).thenReturn(true);
         doThrow(new OutboundEgressSuppressedException("test")).when(corrector).correct(any(), any(), any());
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
@@ -871,11 +872,6 @@ class FeedbackSendServiceTest {
 
         @Override
         public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes) {
             throw new UnsupportedOperationException();
         }
 

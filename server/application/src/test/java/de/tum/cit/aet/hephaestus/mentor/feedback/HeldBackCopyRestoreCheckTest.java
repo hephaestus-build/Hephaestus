@@ -38,7 +38,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     private static final String EARLIER_WORDS = "The words that are on the work";
 
     @Test
-    void shouldPostOnlyTheNoteThatWasNeverPostedWhenTheCheckFindsTheOtherCopies() {
+    void shouldKeepAnUnpostedNoteWithheldWhenTheCheckFindsOtherCopies() {
         prepareSeparateSupport(negativeResult());
         UUID markId = mark(supportingResult.getId());
         UUID send = leaveTheSendToItsCheck();
@@ -53,15 +53,10 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         assertThat(action(send)).containsEntry("restore_outcome", "FOUND");
         assertThat(children())
                 .extracting(FeedbackCopy::getState)
-                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.PLANNED, FeedbackCopyState.POSTED);
-        // The check read all of the work, so the new send needs no check of its own.
-        assertThat(liveSends())
-                .singleElement()
-                .satisfies(id -> assertThat(action(id)).containsEntry("restore_outcome", null));
-        liftAndSend();
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.POSTED);
+        assertThat(liveSends()).isEmpty();
         assertThat(provider.summaryCreates).isZero();
-        assertThat(provider.noteCreates).isOne();
+        assertThat(provider.noteCreates).isZero();
     }
 
     /** The post of the note is newer than the backup, and the mark is newer than the restore. */
@@ -294,7 +289,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         assertThat(after.getRemovalAskedAt() == null).isEqualTo(notSent);
     }
 
-    /** The mark is removed while nobody can read the work, so the waiting edit is withdrawn. */
+    /** Taking back the mark does not cancel a developer’s removal of an earlier comment. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRemoveAFoundCommentWhenItsWorkCanBeReadAgain(boolean askedWhileTheEditWaits) {
@@ -306,12 +301,9 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         if (askedWhileTheEditWaits) askToRemove(note);
         workIs(itemId, null);
         remove(markId);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
-        assertThat(liveSends()).isEmpty();
         if (!askedWhileTheEditWaits) askToRemoveCard();
 
         workIs(itemId, TARGET);
-        feedbackMarks.reconsider(workspace.getId(), feedbackId);
         for (int send = 0; send < 3; send++) sendIfQueued();
 
         assertThat(provider.deleted).contains(note.getId());
