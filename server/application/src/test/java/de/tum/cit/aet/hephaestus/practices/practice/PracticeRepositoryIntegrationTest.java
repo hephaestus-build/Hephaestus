@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -84,6 +85,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     ReviewPracticeQueries queries;
 
     @Autowired
+    ReviewablePractices reviewable;
+
+    @Autowired
     PracticeVersions contract;
 
     @Autowired
@@ -140,6 +144,23 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(queries.idsInUse(workspace, Set.of(own.getSlug(), foreign.getSlug(), "missing")))
                 .containsOnlyKeys(own.getSlug())
                 .containsEntry(own.getSlug(), id);
+    }
+
+    @Test
+    void shouldOmitUnknownAndForeignVersionsWhenReadingContents() {
+        var own = create("contents-own");
+        var foreign = create("contents-foreign");
+        long workspace = own.getWorkspace().getId();
+        long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
+        long foreignPin = Objects.requireNonNull(foreign.getCurrentVersion().getId());
+
+        var content = reviewable.contents(workspace, Set.of(pin, foreignPin, -1L));
+        assertThat(content).containsOnlyKeys(pin);
+        var version = Objects.requireNonNull(content.get(pin));
+        assertThat(version.practiceId()).isEqualTo(own.getId());
+        assertThat(version.name()).isEqualTo(DefinitionTestFixtures.definition().name());
+        assertThat(version.criteria())
+                .isEqualTo(DefinitionTestFixtures.definition().criteria());
     }
 
     @Test

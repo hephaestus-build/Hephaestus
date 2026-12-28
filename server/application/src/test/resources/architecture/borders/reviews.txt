@@ -36,16 +36,16 @@ Mentor team_message_source database-writes x3
 Practices AppliesWhen x2
 Practices AppliesWhenClause x2
 Practices GroupRefDTO x5
-Practices PracticeDefinition x23
+Practices PracticeDefinition x19
 Practices PracticeGuidance x2
-Practices PracticeReadSource x6
-Practices PracticeReads x6
+Practices PracticeReadSource x5
+Practices PracticeReads x5
 Practices PracticeState x3
 Practices ReviewLimit x1
 Practices ReviewOn x7
-Practices ReviewPracticeQueries x38
+Practices ReviewPracticeQueries x35
 Practices ReviewedBy x6
-Practices ScanDefinition x3
+Practices ScanDefinition x1
 Practices UncapturableReads x2
 Practices UnofferedItemCapabilities x2
 Practices practice reads x1

@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -93,6 +93,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     final ReviewItemCustody custodies =
             Mockito.spy(new ReviewItemCustody(mock(ReviewItemCopiedIdentityRepository.class), json));
 
+    final ReviewablePractices practices = mock(ReviewablePractices.class);
+
     final ResultSourceAuthorization authorization = new ResultSourceAuthorization(
             items,
             assignments,
@@ -105,11 +107,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             accounts,
             problems,
             itemRows,
-            new ResultWorkRefusals(
-                    List.of(source),
-                    mock(SourceSuppressions.class),
-                    mock(ReviewPracticeQueries.class),
-                    JsonMapper.builder().build()));
+            new ResultWorkRefusals(List.of(source), mock(SourceSuppressions.class), practices));
 
     @BeforeEach
     void custodyFromDetail() {
@@ -219,6 +217,18 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isEqualTo(maker.permitted());
+    }
+
+    @Test
+    void shouldRefuseAResultFromAnUnreadablePracticeVersionWhenItsMakerRefuses() {
+        var copy = quotedPerson(7).withMadeChange(true);
+        account(7, Account.Status.ACTIVE, AiChoice.NO_AI);
+        var pinned = resultBuilder(result).practiceVersionId(42L).build();
+        var facts = withSourceKinds(pinned.facts(), List.of("scm.pull-request.core"));
+        when(practices.contents(1, Set.of(42L))).thenReturn(Map.of());
+
+        assertThat(authorization.authorized(facts, receipt(List.of(copy)), purpose))
+                .isFalse();
     }
 
     /** Each reason for which nobody can tell whether a result read the change, and one result that tells it. */

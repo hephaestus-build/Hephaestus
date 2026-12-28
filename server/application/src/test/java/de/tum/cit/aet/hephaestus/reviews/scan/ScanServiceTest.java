@@ -11,10 +11,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.version.ScanDefinition;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionContent;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -26,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ScanItemVersions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemExclusionReason;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLister;
@@ -50,6 +47,7 @@ class ScanServiceTest extends BaseUnitTest {
     private final ScanItemVersions versions = mock(ScanItemVersions.class);
     private final ItemIndexService writer = mock(ItemIndexService.class);
     private final ReviewScanStore store = mock(ReviewScanStore.class);
+    private final ReviewablePractices practices = mock(ReviewablePractices.class);
 
     private ScanService service(int entries) {
         return new ScanService(
@@ -58,32 +56,32 @@ class ScanServiceTest extends BaseUnitTest {
                 writer,
                 store,
                 new ScanProperties(entries, 10000, Duration.ofMinutes(1), Duration.ofHours(1)),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                practices);
     }
 
     private ReviewSnapshot review() {
         var base = RuntimeReviewTestData.assignment(null, null).practice();
-        var d = base.definition();
-        var scan = new ScanDefinition(
-                FILE,
-                List.of("**/*.java"),
-                List.of("generated/**"),
-                List.of("pom.xml"),
-                new PracticeReads(
-                        "3.2.0",
-                        List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE))));
-        var definition = new PracticeDefinition(
-                d.name(),
-                d.reviewOn(),
-                d.appliesWhen(),
-                d.about(),
-                d.reads(),
-                d.reviewedBy(),
-                d.criteria(),
-                d.script(),
+        var reads = new VersionContent.Reads(
+                "3.2.0", List.of(new VersionContent.Read("scm.repository.tree", ReadNeed.COMPLETE)));
+        var scan = new VersionContent.Scan(
+                FILE.value(), List.of("**/*.java"), List.of("generated/**"), List.of("pom.xml"), reads);
+        var pin = new VersionContent(
+                31,
+                32,
+                1,
+                "test",
+                base.definition().name(),
+                base.definition().criteria(),
+                List.of(),
+                null,
+                reads,
+                null,
                 scan,
-                d.lineNotes(),
-                d.guidance());
+                base.reviewDigest(),
+                32,
+                new VersionContent.Unsupported(false, List.of(), null, null, null));
+        when(practices.contents(1, Set.of(32L))).thenReturn(Map.of(32L, pin));
         var review = new ReviewSnapshot(
                 RuntimeReviewTestData.REVIEW,
                 1,
@@ -93,7 +91,7 @@ class ScanServiceTest extends BaseUnitTest {
                 ReviewOrigin.REQUEST,
                 1,
                 List.of(new PinnedPractice(
-                        31, 32, definition, base.reviewDigest(), base.method(), PracticeLevel.MEMBER)));
+                        31, 32, base.definition(), base.reviewDigest(), base.method(), PracticeLevel.MEMBER)));
         when(lister.supports(review.item())).thenReturn(true);
         when(lister.memberKinds()).thenReturn(Set.of(FILE));
         when(versions.kinds()).thenReturn(Set.of(FILE));

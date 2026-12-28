@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -28,6 +29,24 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         ORDER BY p.slug, v.name, v.id
         """)
     List<PracticeVersion> findWithPracticesAndDrafts(long workspaceId, Collection<Long> ids);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$ContentRow(
+            p.id, v.id, v.number, p.slug, p.kind, v.definition, v.reviewDigest, v.meaningKey)
+        FROM PracticeVersion v JOIN v.practice p
+        WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
+        """)
+    List<ContentRow> findContents(long workspaceId, Collection<Long> ids);
+
+    record ContentRow(
+            long practiceId,
+            long versionId,
+            int number,
+            String slug,
+            ItemKind itemKind,
+            JsonNode definition,
+            String reviewDigest,
+            long meaningKey) {}
 
     /** The version of each practice that was in use at that time; a practice that was not in use yet is absent. */
     @Query("""
