@@ -312,6 +312,14 @@ export type AdminAccountView = {
 	status: AccountStatus;
 };
 
+export type AdminIntegrationHealth = {
+	kind: IntegrationKind;
+	problems: Array<ConnectionProblemType>;
+	refused: boolean;
+	refusedSince?: string;
+	state: ConnectionState;
+};
+
 /**
  * Monthly installation and workspace spending for instance administrators
  */
@@ -335,6 +343,21 @@ export type AdminLlmUsageReport = {
 };
 
 export type AdminLlmUsageReportInstallationBudgetChoice = "NOT_CHOSEN" | "UPGRADE" | "ADMIN";
+
+export type AdminWorkspaceDetails = {
+	integrations: Array<AdminIntegrationHealth>;
+	lastSuccessfulSyncAt?: string;
+	month: string;
+	sharedModels: Array<SharedAdminModel>;
+	usage: AdminWorkspaceLlmUsage;
+	workspace: AdminWorkspaceView;
+};
+
+export type AdminWorkspaceHealth = {
+	refusedWorkspaceIds: Array<number>;
+	unchosenBudgetWorkspaceIds: Array<number>;
+	workspaces: Array<WorkspaceOperationalStatus>;
+};
 
 /**
  * One workspace's month of spend, as an instance admin sees it
@@ -420,14 +443,16 @@ export type AdminWorkspaceView = {
 	hasOwner: boolean;
 	id: number;
 	/**
-	 * Members the workspace's member list shows. Absent for 1 to 4
+	 * Members on the workspace member list
 	 */
-	memberCount?: number;
+	memberCount: number;
 	ownerLogin?: string;
 	providerType?: IdentityProviderType;
 	status: WorkspaceStatus;
 	workspaceSlug: string;
 };
+
+export type AgentRunHold = "BUDGET" | "SANDBOX_ROOM" | "MODEL_POOL" | "SOURCE" | "SOURCE_PAUSED";
 
 export type AiChoice = "NO_AI" | "IN_HOUSE_ONLY" | "CLOUD";
 
@@ -499,6 +524,17 @@ export type AroundMilestonePlanMoment = Omit<PlanMoment, "type"> & {
 export type AssignRoleRequest = {
 	accountId: string;
 	role: MembershipWorkspaceRole;
+};
+
+export type AuthActivity = {
+	account?: AuthAuditAccount;
+	accountId?: number;
+	actingAccountId?: number;
+	actor?: AuthAuditAccount;
+	eventType: string;
+	id: number;
+	occurredAt: string;
+	result: string;
 };
 
 /**
@@ -3887,6 +3923,26 @@ export type InstanceLlmSettings = {
 	 * Comma/newline-delimited egress host allowlist; blank = allow any public host
 	 */
 	allowedEgressHosts?: string;
+};
+
+export type InstanceOverview = {
+	activeWorkspaces?: number;
+	catalogUpdates?: number;
+	checkedAt: string;
+	configuration?: Array<ConfigurationFact>;
+	email?: EmailStatus;
+	feedbackToCleanUp?: number;
+	feedbackToRetry?: number;
+	installationsAwaitingApproval?: number;
+	models?: SharedModelOverview;
+	ownerlessWorkspaces?: Array<WorkspaceRepair>;
+	recentActivity?: Array<AuthActivity>;
+	refusedConnections?: Array<WorkspaceConnectionFault>;
+	refusedWorkspaces?: number;
+	release?: ReleaseStatus;
+	visibleMemberships?: number;
+	workspaceCount?: number;
+	workspacesWithoutBudget?: number;
 };
 
 /**
@@ -9933,6 +9989,172 @@ export type SearchWarrant = {
 	lookedFor?: string;
 };
 
+export type ServerActivity = {
+	asOf: string;
+	budgetStops: Array<ServerActivityBudgetStop>;
+	connectionFaults: Array<ServerActivityConnectionFault>;
+	current: Array<ServerActivityDay>;
+	previous: Array<ServerActivityDay>;
+	queue: ServerActivityQueue;
+	timing: ServerActivityTiming;
+};
+
+export type ServerActivityBudgetStop = {
+	day: string;
+	workspaceId?: number;
+	workspaceName: string;
+};
+
+export type ServerActivityConnectionFault = {
+	action: ConnectionProblemAction;
+	cause: ConnectionProblemType;
+	closedAt: string | null;
+	kind: IntegrationKind;
+	openedAt: string;
+	workspaceId: number;
+	workspaceName: string;
+};
+
+export type ServerActivityDay = {
+	feedback: null | number;
+	from: string;
+	incoming: null | number;
+	reviews: null | number;
+	stoppedForBudget: null | number;
+};
+
+export type ServerActivityQueue = {
+	heldForBudget: null | number;
+	oldestWaitingSince: string | null;
+	running: null | number;
+	waiting: null | number;
+};
+
+export type ServerActivityTiming = {
+	executionShare: number | null;
+	medianSeconds: number | null;
+	preparationShare: number | null;
+	queueShare: number | null;
+	samples: null | number;
+};
+
+export type ServerHold = {
+	amount: number;
+	cause: string;
+	oldest?: string;
+};
+
+export type ServerHour = {
+	arrived: number;
+	failed: number;
+	finished: number;
+	open: number;
+	other: number;
+	start: string;
+};
+
+export type ServerInbox = {
+	failed: number;
+	lastEventAt?: string;
+	medianSeconds?: number;
+	oldest?: string;
+	pending: number;
+	provider: IntegrationKind;
+	received: number;
+	syncedAt?: string;
+	workspaceId: number;
+};
+
+export type ServerModel = {
+	calls: number;
+	failed: number;
+	lastFailureAt?: string;
+	medianSeconds?: number;
+	modelId?: number;
+	name: string;
+};
+
+/**
+ * Work and service clocks at one observation, without item, account or conversation content.
+ */
+export type ServerOperations = {
+	asOf: string;
+	databaseBytes?: number;
+	days: Array<ServerReviewDay>;
+	inboxes: Array<ServerInbox>;
+	lastBackupAt?: string;
+	models: Array<ServerModel>;
+	pools: Array<ServerPool>;
+	sandboxes?: ServerSandboxes;
+	stages: Array<ServerStage>;
+	volumeBytes?: number;
+	workspaces: Array<ServerWorkspaceFlow>;
+};
+
+export type ServerPool = {
+	active: number;
+	name: string;
+	oldest?: string;
+	waiting: number;
+};
+
+export type ServerQueueEntry = {
+	jobId: string;
+	workspaceSlug: string;
+};
+
+export type ServerReviewDay = {
+	calls: number;
+	completed: number;
+	confirmedUsd: number;
+	failed: number;
+	medianSeconds?: number;
+	requested: number;
+	start: string;
+	unmeasured: number;
+	waitSeconds?: number;
+};
+
+export type ServerRun = {
+	attempt: number;
+	confirmedUsd?: number;
+	delayed: boolean;
+	hold?: AgentRunHold;
+	kind: ReviewKind;
+	queueEntry?: ServerQueueEntry;
+	requestedAt: string;
+	since: string;
+	stage: string;
+};
+
+export type ServerSandboxes = {
+	limit: number;
+	used: number;
+};
+
+export type ServerStage = {
+	active: number;
+	delayed: boolean;
+	since?: string;
+	slow?: number;
+	stage: string;
+	typical?: number;
+};
+
+export type ServerWorkspaceFlow = {
+	days: Array<ServerReviewDay>;
+	holds: Array<ServerHold>;
+	hours: Array<ServerHour>;
+	lastCompletedAt?: string;
+	lastFeedbackAt?: string;
+	lastRequestAt?: string;
+	longest: Array<ServerRun>;
+	name: string;
+	reviewModelAssigned: boolean;
+	stages: Array<ServerStage>;
+	workspaceId: number;
+};
+
 export type SessionClient = "WEB" | "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
 
 export type SessionView = {
@@ -10023,6 +10245,19 @@ export type SetReviewScheduleEnabledRequest = {
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
+
+export type SharedAdminModel = {
+	id: number;
+	name: string;
+	refusedAt?: string;
+};
+
+export type SharedModelOverview = {
+	configured: number;
+	confirmedCostUsd?: number;
+	costUnavailable?: boolean;
+	refused: Array<SharedAdminModel>;
+};
 
 /**
  * Another practice that uses the same workflow package and gets a draft with the changed one
@@ -11718,6 +11953,13 @@ export type WorkspaceAiOption = {
 	practiceReviewsReady: boolean;
 };
 
+export type WorkspaceConnectionFault = {
+	kind: IntegrationKind;
+	since?: string;
+	workspaceId: number;
+	workspaceName: string;
+};
+
 /**
  * One practice group: how the developers with a standing split across it, and where the reader is
  */
@@ -12176,6 +12418,12 @@ export type WorkspaceOnboardingSettings = {
 	revision: number;
 };
 
+export type WorkspaceOperationalStatus = {
+	integrations: Array<AdminIntegrationHealth>;
+	lastSuccessfulSyncAt?: string;
+	workspaceId: number;
+};
+
 export type WorkspaceOverview = {
 	checkedAt: string;
 	commentDelivery?: OverviewCommentDelivery;
@@ -12274,6 +12522,11 @@ export type WorkspaceRange = {
 export type WorkspaceRef = {
 	displayName: string;
 	slug: string;
+};
+
+export type WorkspaceRepair = {
+	id: number;
+	name: string;
 };
 
 export type WorkspaceReviewScope = {
@@ -14119,6 +14372,99 @@ export type AdminCountLoginProviderDependentAccountsResponses = {
 export type AdminCountLoginProviderDependentAccountsResponse =
 	AdminCountLoginProviderDependentAccountsResponses[keyof AdminCountLoginProviderDependentAccountsResponses];
 
+export type AdminGetInstanceOverviewData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/overview";
+};
+
+export type AdminGetInstanceOverviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetInstanceOverviewError =
+	AdminGetInstanceOverviewErrors[keyof AdminGetInstanceOverviewErrors];
+
+export type AdminGetInstanceOverviewResponses = {
+	/**
+	 * OK
+	 */
+	200: InstanceOverview;
+};
+
+export type AdminGetInstanceOverviewResponse =
+	AdminGetInstanceOverviewResponses[keyof AdminGetInstanceOverviewResponses];
+
+export type AdminGetServerActivityData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/overview/activity";
+};
+
+export type AdminGetServerActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetServerActivityError =
+	AdminGetServerActivityErrors[keyof AdminGetServerActivityErrors];
+
+export type AdminGetServerActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: ServerActivity;
+};
+
+export type AdminGetServerActivityResponse =
+	AdminGetServerActivityResponses[keyof AdminGetServerActivityResponses];
+
+export type AdminGetServerOperationsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/overview/operations";
+};
+
+export type AdminGetServerOperationsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetServerOperationsError =
+	AdminGetServerOperationsErrors[keyof AdminGetServerOperationsErrors];
+
+export type AdminGetServerOperationsResponses = {
+	/**
+	 * OK
+	 */
+	200: ServerOperations;
+};
+
+export type AdminGetServerOperationsResponse =
+	AdminGetServerOperationsResponses[keyof AdminGetServerOperationsResponses];
+
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;
 	path?: never;
@@ -15495,6 +15841,35 @@ export type ReleaseResearchDatasetResponses = {
 export type ReleaseResearchDatasetResponse =
 	ReleaseResearchDatasetResponses[keyof ReleaseResearchDatasetResponses];
 
+export type AdminHasResearchData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/availability";
+};
+
+export type AdminHasResearchErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminHasResearchError = AdminHasResearchErrors[keyof AdminHasResearchErrors];
+
+export type AdminHasResearchResponses = {
+	/**
+	 * OK
+	 */
+	200: boolean;
+};
+
+export type AdminHasResearchResponse = AdminHasResearchResponses[keyof AdminHasResearchResponses];
+
 export type CheckResearchRemovalsData = {
 	body?: never;
 	path?: never;
@@ -16421,6 +16796,105 @@ export type AdminListWorkspacesResponses = {
 
 export type AdminListWorkspacesResponse =
 	AdminListWorkspacesResponses[keyof AdminListWorkspacesResponses];
+
+export type AdminGetWorkspaceHealthData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/workspaces/health";
+};
+
+export type AdminGetWorkspaceHealthErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetWorkspaceHealthError =
+	AdminGetWorkspaceHealthErrors[keyof AdminGetWorkspaceHealthErrors];
+
+export type AdminGetWorkspaceHealthResponses = {
+	/**
+	 * OK
+	 */
+	200: AdminWorkspaceHealth;
+};
+
+export type AdminGetWorkspaceHealthResponse =
+	AdminGetWorkspaceHealthResponses[keyof AdminGetWorkspaceHealthResponses];
+
+export type AdminGetWorkspaceDetailsData = {
+	body?: never;
+	path: {
+		workspaceId: number;
+	};
+	query?: never;
+	url: "/admin/workspaces/{workspaceId}";
+};
+
+export type AdminGetWorkspaceDetailsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetWorkspaceDetailsError =
+	AdminGetWorkspaceDetailsErrors[keyof AdminGetWorkspaceDetailsErrors];
+
+export type AdminGetWorkspaceDetailsResponses = {
+	/**
+	 * OK
+	 */
+	200: AdminWorkspaceDetails;
+};
+
+export type AdminGetWorkspaceDetailsResponse =
+	AdminGetWorkspaceDetailsResponses[keyof AdminGetWorkspaceDetailsResponses];
+
+export type AdminGetWorkspaceUsageData = {
+	body?: never;
+	path: {
+		workspaceId: number;
+	};
+	query?: {
+		month?: string;
+	};
+	url: "/admin/workspaces/{workspaceId}/usage";
+};
+
+export type AdminGetWorkspaceUsageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetWorkspaceUsageError =
+	AdminGetWorkspaceUsageErrors[keyof AdminGetWorkspaceUsageErrors];
+
+export type AdminGetWorkspaceUsageResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceLlmUsageReport;
+};
+
+export type AdminGetWorkspaceUsageResponse =
+	AdminGetWorkspaceUsageResponses[keyof AdminGetWorkspaceUsageResponses];
 
 export type AdminUpdateWorkspaceLlmBudgetData = {
 	body: UpdateLlmBudgetRequest;

@@ -85,6 +85,9 @@ import type {
 	AdminGetConfigurationReadinessData,
 	AdminGetConfigurationReadinessErrors,
 	AdminGetConfigurationReadinessResponses,
+	AdminGetInstanceOverviewData,
+	AdminGetInstanceOverviewErrors,
+	AdminGetInstanceOverviewResponses,
 	AdminGetLlmSettingsData,
 	AdminGetLlmSettingsErrors,
 	AdminGetLlmSettingsResponses,
@@ -112,9 +115,27 @@ import type {
 	AdminGetRestoreBarrierData,
 	AdminGetRestoreBarrierErrors,
 	AdminGetRestoreBarrierResponses,
+	AdminGetServerActivityData,
+	AdminGetServerActivityErrors,
+	AdminGetServerActivityResponses,
+	AdminGetServerOperationsData,
+	AdminGetServerOperationsErrors,
+	AdminGetServerOperationsResponses,
 	AdminGetSilentModeData,
 	AdminGetSilentModeErrors,
 	AdminGetSilentModeResponses,
+	AdminGetWorkspaceDetailsData,
+	AdminGetWorkspaceDetailsErrors,
+	AdminGetWorkspaceDetailsResponses,
+	AdminGetWorkspaceHealthData,
+	AdminGetWorkspaceHealthErrors,
+	AdminGetWorkspaceHealthResponses,
+	AdminGetWorkspaceUsageData,
+	AdminGetWorkspaceUsageErrors,
+	AdminGetWorkspaceUsageResponses,
+	AdminHasResearchData,
+	AdminHasResearchErrors,
+	AdminHasResearchResponses,
 	AdminHoldProviderChangesData,
 	AdminHoldProviderChangesErrors,
 	AdminHoldProviderChangesResponses,
@@ -2622,6 +2643,72 @@ export const adminCountLoginProviderDependentAccounts = <ThrowOnError extends bo
 	});
 
 /**
+ * Read the server overview
+ */
+export const adminGetInstanceOverview = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetInstanceOverviewData, ThrowOnError>,
+): RequestResult<AdminGetInstanceOverviewResponses, AdminGetInstanceOverviewErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetInstanceOverviewResponses,
+		AdminGetInstanceOverviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/overview",
+		...options,
+	});
+
+/**
+ * Read server activity and review queue aggregates
+ */
+export const adminGetServerActivity = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetServerActivityData, ThrowOnError>,
+): RequestResult<AdminGetServerActivityResponses, AdminGetServerActivityErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetServerActivityResponses,
+		AdminGetServerActivityErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/overview/activity",
+		...options,
+	});
+
+/**
+ * Compare review flow and service delays across team workspaces
+ */
+export const adminGetServerOperations = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetServerOperationsData, ThrowOnError>,
+): RequestResult<AdminGetServerOperationsResponses, AdminGetServerOperationsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetServerOperationsResponses,
+		AdminGetServerOperationsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/overview/operations",
+		...options,
+	});
+
+/**
  * Erase a purged personal workspace's provider login that an earlier erasure left
  */
 export const adminEraseNamespace = <ThrowOnError extends boolean = false>(
@@ -3568,6 +3655,24 @@ export const releaseResearchDataset = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Check whether the server runs research or has an open dataset
+ */
+export const adminHasResearch = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminHasResearchData, ThrowOnError>,
+): RequestResult<AdminHasResearchResponses, AdminHasResearchErrors, ThrowOnError> =>
+	(options?.client ?? client).get<AdminHasResearchResponses, AdminHasResearchErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/research-disclosures/availability",
+		...options,
+	});
+
+/**
  * Check and record research removal obligations
  *
  * Records newly detected obligations and returns every open disclosure, including those with no removals owed. Closed disclosures are excluded.
@@ -4224,6 +4329,72 @@ export const adminListWorkspaces = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/workspaces",
+		...options,
+	});
+
+/**
+ * Find workspaces with a refused integration or an unchosen budget
+ */
+export const adminGetWorkspaceHealth = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetWorkspaceHealthData, ThrowOnError>,
+): RequestResult<AdminGetWorkspaceHealthResponses, AdminGetWorkspaceHealthErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetWorkspaceHealthResponses,
+		AdminGetWorkspaceHealthErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/workspaces/health",
+		...options,
+	});
+
+/**
+ * Read a workspace from instance administration
+ */
+export const adminGetWorkspaceDetails = <ThrowOnError extends boolean = false>(
+	options: Options<AdminGetWorkspaceDetailsData, ThrowOnError>,
+): RequestResult<AdminGetWorkspaceDetailsResponses, AdminGetWorkspaceDetailsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		AdminGetWorkspaceDetailsResponses,
+		AdminGetWorkspaceDetailsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/workspaces/{workspaceId}",
+		...options,
+	});
+
+/**
+ * Read a workspace's model usage totals by use and day
+ */
+export const adminGetWorkspaceUsage = <ThrowOnError extends boolean = false>(
+	options: Options<AdminGetWorkspaceUsageData, ThrowOnError>,
+): RequestResult<AdminGetWorkspaceUsageResponses, AdminGetWorkspaceUsageErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		AdminGetWorkspaceUsageResponses,
+		AdminGetWorkspaceUsageErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/workspaces/{workspaceId}/usage",
 		...options,
 	});
 
