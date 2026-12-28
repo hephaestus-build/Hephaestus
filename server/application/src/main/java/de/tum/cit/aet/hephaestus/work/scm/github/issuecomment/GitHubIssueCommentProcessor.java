@@ -246,10 +246,6 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             log.debug("Skipped comment: reason=deletedOnGitHub, commentId={}", commentId);
             return null;
         }
-        // A missing comment has no row to lock. Both command writers take the parent lock first.
-        if (issue instanceof PullRequest && ReviewCommand.matches(dto.body())) {
-            pullRequestRepository.lockById(issueId);
-        }
         Optional<IssueComment> existingOpt =
                 commentRepository.findForUpdateByNativeIdAndProviderId(commentId, providerId);
         boolean isNew = existingOpt.isEmpty();
@@ -324,8 +320,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                     && issue instanceof PullRequest
                     && ReviewCommand.matchesNewlySynced(dto.body(), dto.createdAt(), dto.updatedAt())) {
                 var author = dto.author();
-                Long authorId =
-                        author == null ? null : ReviewCommand.namedHuman(author.getDatabaseId(), author.botAccount());
+                Long authorId = author == null ? null : author.humanDatabaseId();
                 if (authorId != null) {
                     eventPublisher.publishEvent(new SyncedReviewCommand(
                             IntegrationKind.GITHUB,

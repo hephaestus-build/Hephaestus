@@ -262,7 +262,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                         NOTE_ID, null, null, null, null, null, null, null, null, "2026-01-31T18:27:14Z", null),
                 parent,
                 PROVIDER_ID,
-                SCOPE_ID);
+                SCOPE_ID,
+                null);
 
         assertThat(saved).isNotNull();
         assertThat(saved.getBody()).isEmpty();
@@ -458,7 +459,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 .thenReturn(erasedAuthor);
 
         assertThat(processor.processFromSync(
-                        syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID))
+                        syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID, null))
                 .isNull();
 
         verify(gitLabUserService, never()).isErased(any(GitLabUserLookup.class), anyLong());
@@ -477,7 +478,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 .thenReturn(true);
         when(commentRepository.withhold(10L)).thenReturn(1);
 
-        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID))
+        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID, null))
                 .isNull();
 
         var order = inOrder(commentRepository, gitLabUserService, entityManager);
@@ -523,7 +524,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
                 .thenReturn(true);
 
-        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID))
+        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID, null))
                 .isNull();
 
         verify(commentRepository, never()).save(any(IssueComment.class));
@@ -618,7 +619,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         savesComments();
 
         IssueComment saved = processor.processFromSync(
-                syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID);
+                syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID, null);
 
         assertThat(saved).isNotNull();
         assertThat(saved.getAuthor()).isSameAs(author);

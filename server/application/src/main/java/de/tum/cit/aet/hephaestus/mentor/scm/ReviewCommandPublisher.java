@@ -9,12 +9,16 @@ import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
 public class ReviewCommandPublisher {
+    private static final Logger log = LoggerFactory.getLogger(ReviewCommandPublisher.class);
+
     private final Optional<StoredEvents> inbox;
     private final Removals removals;
     private final PullRequestItems items;
@@ -36,7 +40,14 @@ public class ReviewCommandPublisher {
     public void publish(Command command) {
         if (removals.isRemoved(command.providerId(), Long.toString(command.authorId()), null)) return;
         var item = items.find(command.workspaceId(), command.pullRequestId()).orElse(null);
-        if (item == null) return;
+        if (item == null) {
+            log.info(
+                    "Review command skipped: reason=noWorkspaceItem, workspaceId={}, pullRequestId={}, commentId={}",
+                    command.workspaceId(),
+                    command.pullRequestId(),
+                    command.commentId());
+            return;
+        }
         events.publishEvent(new BotCommandReceivedEvent(
                 command.kind(),
                 command.workspaceId(),

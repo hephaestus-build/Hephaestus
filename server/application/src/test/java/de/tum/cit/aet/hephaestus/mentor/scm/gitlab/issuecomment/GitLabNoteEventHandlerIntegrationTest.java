@@ -765,7 +765,8 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     note,
                     issueRepository.findById(savedIssue.getId()).orElseThrow(),
                     Objects.requireNonNull(savedProvider.getId()),
-                    workspaceId));
+                    workspaceId,
+                    null));
         }
 
         /**

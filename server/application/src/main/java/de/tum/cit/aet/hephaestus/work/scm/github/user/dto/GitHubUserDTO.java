@@ -289,8 +289,8 @@ public record GitHubUserDTO(
         };
     }
 
-    public boolean botAccount() {
-        return type == User.Type.BOT;
+    public @Nullable Long humanDatabaseId() {
+        return type == User.Type.BOT ? null : getDatabaseId();
     }
 
     /**

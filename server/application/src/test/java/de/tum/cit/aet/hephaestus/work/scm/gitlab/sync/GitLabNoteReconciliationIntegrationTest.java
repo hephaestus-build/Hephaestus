@@ -218,16 +218,16 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(service.reconcileRepository(workspaceId, repository, null).removed())
                 .isEqualTo(2);
 
-        assertThat(noteWriter.processFromSync(syncNote(5003), issue, repository.getProviderId(), workspaceId))
+        assertThat(noteWriter.processFromSync(syncNote(5003), issue, repository.getProviderId(), workspaceId, null))
                 .isNull();
-        assertThat(noteWriter.processFromSync(syncNote(5005), mr, repository.getProviderId(), workspaceId))
+        assertThat(noteWriter.processFromSync(syncNote(5005), mr, repository.getProviderId(), workspaceId, null))
                 .isNull();
 
         assertThat(comments.findNoteIdsByParentId(issue.getId(), Instant.now().plusSeconds(60)))
                 .isEmpty();
         assertThat(comments.findNoteIdsByParentId(mr.getId(), Instant.now().plusSeconds(60)))
                 .isEmpty();
-        assertThat(noteWriter.processFromSync(syncNote(5006), issue, repository.getProviderId(), workspaceId))
+        assertThat(noteWriter.processFromSync(syncNote(5006), issue, repository.getProviderId(), workspaceId, null))
                 .isNotNull();
     }
 
@@ -424,7 +424,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(comments.findById(missing.getId())).isPresent();
         assertThat(comments.findById(stillPresent.getId())).isPresent();
         // Nothing was deleted, so nothing is remembered as deleted.
-        assertThat(noteWriter.processFromSync(syncNote(5400), issue, repository.getProviderId(), workspaceId))
+        assertThat(noteWriter.processFromSync(syncNote(5400), issue, repository.getProviderId(), workspaceId, null))
                 .isNotNull();
         assertThat(service(
                                 complete,

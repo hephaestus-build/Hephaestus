@@ -332,7 +332,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var comment = new IssueComment();
             comment.setBody("/hephaestus review");
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
-            when(userService.isErasedOrReportedBot(1L, 90001L)).thenReturn(true);
+            when(userService.erased(1L, 90001L)).thenReturn(true);
 
             handle(handler, createMergeRequestNote("/hephaestus review"));
 

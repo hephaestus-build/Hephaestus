@@ -231,7 +231,7 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
                 NOTE_AT.toString(),
                 NOTE_AT.toString());
 
-        var result = commentProcessor.processFromSync(note, parent, fixture.providerId(), fixture.workspaceId());
+        var result = commentProcessor.processFromSync(note, parent, fixture.providerId(), fixture.workspaceId(), null);
 
         assertThat(result).isNotNull();
         assertThat(comments.findByNativeIdAndProviderId(note.id(), fixture.providerId()))

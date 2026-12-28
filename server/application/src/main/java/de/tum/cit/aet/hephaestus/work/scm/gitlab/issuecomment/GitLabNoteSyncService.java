@@ -315,7 +315,7 @@ public class GitLabNoteSyncService {
                 updatedAt);
 
         // Handled, not skipped: the writer withholds an erased person's note and a note that GitLab deleted.
-        return issueCommentProcessor.processFromSync(syncData, parent, providerId, scopeId) != null
+        return issueCommentProcessor.processFromSync(syncData, parent, providerId, scopeId, null) != null
                 || issueCommentProcessor.isErasedAuthor(syncData, providerId)
                 || issueCommentProcessor.isDeleted(
                         Objects.requireNonNull(parent.getRepository()).getId(), noteId);

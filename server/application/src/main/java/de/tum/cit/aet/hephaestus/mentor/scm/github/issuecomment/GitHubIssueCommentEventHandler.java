@@ -189,7 +189,7 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
             return;
         }
         var author = comment.author();
-        Long authorId = author == null ? null : ReviewCommand.namedHuman(author.id(), author.type() == User.Type.BOT);
+        Long authorId = author == null || author.type() == User.Type.BOT ? null : author.id();
         var repository = context.repository();
         Long providerId = context.providerId();
         Long commentId = comment.id();

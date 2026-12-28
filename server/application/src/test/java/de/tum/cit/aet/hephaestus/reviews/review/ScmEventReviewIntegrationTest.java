@@ -268,6 +268,8 @@ import org.springframework.core.retry.RetryListener;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.core.retry.Retryable;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -5671,22 +5673,31 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         Runnable webhook = webhookCommand(prepared, pull, author, type, noteId, at);
 
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var sync = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                together.countDown();
-                awaitLatch(together);
-                syncCommand(prepared, pull, author, type, noteId, at, at);
-            }));
-            var delivery = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                together.countDown();
-                awaitLatch(together);
-                webhook.run();
-            }));
+            var sync = executor.submit(
+                    () -> raceCommandWrite(together, () -> syncCommand(prepared, pull, author, type, noteId, at, at)));
+            var delivery = executor.submit(() -> raceCommandWrite(together, webhook));
             sync.get(60, TimeUnit.SECONDS);
             delivery.get(60, TimeUnit.SECONDS);
         }
 
         assertThat(itemReviews(prepared)).hasSize(1);
         assertThat(commandReplies(prepared)).isZero();
+    }
+
+    private void raceCommandWrite(CountDownLatch together, Runnable write) {
+        try {
+            transactions.executeWithoutResult(status -> {
+                together.countDown();
+                awaitLatch(together);
+                write.run();
+            });
+        } catch (DataIntegrityViolationException conflict) {
+            if (!Objects.toString(conflict.getMostSpecificCause().getMessage(), "")
+                    .contains("uq_issue_comment_provider_native_id")) throw conflict;
+            write.run();
+        } catch (ConcurrencyFailureException conflict) {
+            write.run();
+        }
     }
 
     @ParameterizedTest

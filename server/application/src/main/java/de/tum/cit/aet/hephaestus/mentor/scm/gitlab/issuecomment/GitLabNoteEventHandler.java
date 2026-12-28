@@ -235,7 +235,7 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
         }
 
         Long authorId = user.id();
-        if (user.username() == null || userService.isErasedOrReportedBot(providerId, authorId)) return;
+        if (user.username() == null || userService.erased(providerId, authorId)) return;
         commands.publish(new Command(
                 IntegrationKind.GITLAB,
                 scopeId,

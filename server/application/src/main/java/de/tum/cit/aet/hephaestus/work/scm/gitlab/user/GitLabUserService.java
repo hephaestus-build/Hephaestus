@@ -233,13 +233,6 @@ public class GitLabUserService {
         return erased(providerId, userId(lookup));
     }
 
-    public boolean isErasedOrReportedBot(long providerId, long nativeId) {
-        return erased(providerId, nativeId)
-                || GitLabEventInterceptor.reportedUser(nativeId)
-                        .map(GitLabUserLookup::bot)
-                        .orElse(false);
-    }
-
     /** The person whom a lookup names, as their person-data fence knows them, or empty when it names no readable user. */
     public Optional<PersonIdentity> identity(GitLabUserLookup lookup, long providerId) {
         return Optional.ofNullable(nativeId(lookup)).map(id -> new PersonIdentity(providerId, Long.toString(id), null));

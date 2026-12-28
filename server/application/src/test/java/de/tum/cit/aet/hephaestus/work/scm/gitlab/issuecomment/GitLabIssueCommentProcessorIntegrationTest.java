@@ -96,7 +96,7 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     void shouldPersistUpdatedAtVerbatimWhenCreatingNewComment() {
         GitLabIssueCommentProcessor.SyncNoteData data = buildData("First comment", CREATED_AT, UPDATED_AT_LATER);
 
-        IssueComment saved = processor.processFromSync(data, testIssue, providerId, testWorkspace.getId());
+        IssueComment saved = processor.processFromSync(data, testIssue, providerId, testWorkspace.getId(), null);
 
         assertThat(saved).isNotNull();
         Instant expectedCreated = OffsetDateTime.parse(CREATED_AT).toInstant();
@@ -110,12 +110,20 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     void shouldAddUpdatedAtToChangedFieldsWhenUpdatedAtDivergesOnUpsert() {
         // Insert a comment whose updatedAt initially equals createdAt.
         processor.processFromSync(
-                buildData("Original body", CREATED_AT, UPDATED_AT_SAME), testIssue, providerId, testWorkspace.getId());
+                buildData("Original body", CREATED_AT, UPDATED_AT_SAME),
+                testIssue,
+                providerId,
+                testWorkspace.getId(),
+                null);
         eventListener.clear();
 
         // Re-sync with a later updatedAt (body unchanged — tests the divergence path in isolation).
         IssueComment saved = processor.processFromSync(
-                buildData("Original body", CREATED_AT, UPDATED_AT_LATER), testIssue, providerId, testWorkspace.getId());
+                buildData("Original body", CREATED_AT, UPDATED_AT_LATER),
+                testIssue,
+                providerId,
+                testWorkspace.getId(),
+                null);
 
         assertThat(saved).isNotNull();
         assertThat(saved.getUpdatedAt())
@@ -133,12 +141,12 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotEmitUpdateEventWhenUpdatedAtUnchangedOnResync() {
         GitLabIssueCommentProcessor.SyncNoteData first = buildData("Body", CREATED_AT, UPDATED_AT_LATER);
-        processor.processFromSync(first, testIssue, providerId, testWorkspace.getId());
+        processor.processFromSync(first, testIssue, providerId, testWorkspace.getId(), null);
         eventListener.clear();
 
         // Re-sync with identical body and identical updatedAt — no-op.
         IssueComment saved = processor.processFromSync(
-                buildData("Body", CREATED_AT, UPDATED_AT_LATER), testIssue, providerId, testWorkspace.getId());
+                buildData("Body", CREATED_AT, UPDATED_AT_LATER), testIssue, providerId, testWorkspace.getId(), null);
 
         assertThat(saved).isNotNull();
         assertThat(eventListener.inRepository(ScmDomainEvent.CommentUpdated.class, testRepository.getId()))
@@ -152,11 +160,11 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         // Seed with a real divergent updatedAt so we can prove the null branch does
         // not overwrite the stored value with createdAt.
         processor.processFromSync(
-                buildData("Body", CREATED_AT, UPDATED_AT_LATER), testIssue, providerId, testWorkspace.getId());
+                buildData("Body", CREATED_AT, UPDATED_AT_LATER), testIssue, providerId, testWorkspace.getId(), null);
         eventListener.clear();
 
         IssueComment saved = processor.processFromSync(
-                buildData("Body", CREATED_AT, null), testIssue, providerId, testWorkspace.getId());
+                buildData("Body", CREATED_AT, null), testIssue, providerId, testWorkspace.getId(), null);
 
         assertThat(saved).isNotNull();
         // updatedAt must remain the previously persisted value — not silently
@@ -174,7 +182,8 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 buildData("Edited before we saw it", CREATED_AT, UPDATED_AT_LATER_AGAIN),
                 testIssue,
                 providerId,
-                testWorkspace.getId());
+                testWorkspace.getId(),
+                null);
 
         assertThat(saved).isNotNull();
         assertThat(saved.getUpdatedAt())
@@ -191,7 +200,11 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotMoveANoteStoredUnderAnotherIssueWhenAWebhookNamesItsId() throws Exception {
         IssueComment stored = processor.processFromSync(
-                buildData("Original body", CREATED_AT, UPDATED_AT_SAME), testIssue, providerId, testWorkspace.getId());
+                buildData("Original body", CREATED_AT, UPDATED_AT_SAME),
+                testIssue,
+                providerId,
+                testWorkspace.getId(),
+                null);
         assertNotNull(stored);
         ObjectNode payload = (ObjectNode)
                 objectMapper.readTree(new ClassPathResource("gitlab/note.issue.create.json").getContentAsByteArray());

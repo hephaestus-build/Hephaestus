@@ -202,18 +202,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
     @Transactional
     @Nullable
-    public IssueComment processFromSync(SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId) {
-        return storeFromSync(data, suppliedParent, providerId, scopeId, null);
-    }
-
-    @Transactional
-    @Nullable
     public IssueComment processFromSync(
-            SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId, @Nullable String discussionId) {
-        return storeFromSync(data, suppliedParent, providerId, scopeId, discussionId);
-    }
-
-    private @Nullable IssueComment storeFromSync(
             SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId, @Nullable String discussionId) {
         if (suppliedParent == null) {
             log.warn("Skipped sync note: reason=nullParent, noteId={}", data.id());
@@ -225,10 +214,6 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         Issue parent = issueRepository
                 .findById(Objects.requireNonNull(suppliedParent.getId()))
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
-
-        if (parent instanceof PullRequest) {
-            pullRequestRepository.lockById(parent.getId());
-        }
 
         // The author comes before the row lock, as on the webhook, so both paths take the locks in one order.
         User author = findOrCreateAuthor(authorOf(data), providerId);
@@ -304,7 +289,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             eventPublisher.publishEvent(
                     new ScmDomainEvent.CommentCreated(ScmEventPayload.CommentData.from(saved), issueId, eventCtx));
             var createdAt = parseGitLabTimestamp(data.createdAt());
-            Long authorId = author == null ? null : ReviewCommand.namedHuman(author.getNativeId(), author.botAccount());
+            Long authorId = author == null ? null : author.getNativeId();
             if (parent instanceof PullRequest
                     && authorId != null
                     && ReviewCommand.matchesNewlySynced(

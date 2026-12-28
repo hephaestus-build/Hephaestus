@@ -134,7 +134,8 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
                         CREATED),
                 parent,
                 providerId,
-                workspace.getId());
+                workspace.getId(),
+                null);
 
         assertThat(stored).isNull();
         assertThat(jdbc.queryForObject(
