@@ -70,7 +70,7 @@ export function clearedReviewFacets(): Partial<ReviewsSearch> {
 		mark: undefined,
 		hasProblem: undefined,
 		mostActionable: undefined,
-		liveOnly:undefined,
+		liveOnly: undefined,
 	};
 }
 
@@ -126,8 +126,11 @@ export function ReviewFilters({
 			option.turnedOff !== true ||
 			search.practiceSlug?.includes(option.value) === true,
 	);
-	const practice = listFacet("Practice", availablePractices, search.practiceSlug, (values) =>
-		onPatch({ practiceSlug: nonEmpty(values) }),
+	const practice = oneFacet("Practice", availablePractices, search.practiceSlug?.[0], (value) =>
+		onPatch({
+			practiceSlug: value === undefined ? undefined : [value],
+			selectedPractice: undefined,
+		}),
 	);
 	const problemChoice = search.hasProblem === true ? "yes" : "no";
 	if (withResultFilters) {

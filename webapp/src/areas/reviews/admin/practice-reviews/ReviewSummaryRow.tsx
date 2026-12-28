@@ -18,6 +18,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	COMPLETED_WITHOUT_TEXT,
+	isActiveReview,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 	reviewProgressWords,
@@ -26,7 +27,7 @@ import {
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
-import { formatCalendarDate, formatDayTime } from "@/lib/dates";
+import { durationBetween, formatCalendarDate, formatDayTime } from "@/lib/dates";
 
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import type { RowReviewRequest } from "./RequestReviewAction";
@@ -67,6 +68,7 @@ export function ReviewSummaryRow({
 	const when = utcDay
 		? formatCalendarDate(review.createdAt)
 		: formatDayTime(review.createdAt, today);
+	const activeLabel = review.status === "QUEUED" ? "Waiting for " : "Elapsed ";
 	const tracked = useTracked({ kind: "review", id: review.id });
 	return (
 		<PracticeTableRow
@@ -109,6 +111,12 @@ export function ReviewSummaryRow({
 			</ReviewItemCell>
 			<TableCell className="align-top whitespace-normal">
 				<StartedBy review={review} />
+				{!utcDay && (review.completedAt != null || isActiveReview(review.status)) && (
+					<span className="text-xs text-muted-foreground tabular-nums">
+						{review.completedAt ? "Took " : activeLabel}
+						{durationBetween(review.createdAt, review.completedAt ?? today)}
+					</span>
+				)}
 			</TableCell>
 			<TableCell className="space-y-1 align-top whitespace-normal">
 				<ReviewOutcomeCell review={review} workspaceSlug={workspaceSlug} />

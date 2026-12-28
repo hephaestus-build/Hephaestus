@@ -69,6 +69,7 @@ export const Complete = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Complete" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("link", { name: /^#1423/u })).not.toBeInTheDocument();
 		canvas.getByText("Event");
+		await expect(canvas.getByText(/^Took /u)).toBeVisible();
 		await expect(canvas.queryByText("Failed")).toBeNull();
 		await expect(
 			levelsOpenedBy(canvas.getByRole("link", { name: /^Open review of #1423,/u })),
@@ -173,6 +174,7 @@ export const StillRunning = meta.story({
 	args: { review: running },
 	play: async ({ canvas }) => {
 		canvas.getByText("Running");
+		await expect(canvas.getByText(/^Elapsed /u)).toBeVisible();
 	},
 });
 

@@ -1462,7 +1462,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		id: "aaaaaaaa-8888-8888-8888-888888888888",
 		item: leagueColumnsPullRequest,
 		status: "RUNNING",
-		startedAt: "2026-07-29T09:40:00Z",
+		startedAt: minutesBefore(4).toISOString(),
 		person: grace,
 		event: "scm.pull_request.opened",
 		pending: ["thin-controllers", "errors-carry-context"],

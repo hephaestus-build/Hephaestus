@@ -92,6 +92,7 @@ const flag = z.boolean().optional().catch(undefined);
 const enumValues = <T extends string>(allowed: readonly T[]) =>
 	multiValue.transform((values): T[] | undefined => narrowToEnum(values, allowed));
 
+const singleSelection = multiValue.transform((values) => values?.slice(-1)).optional();
 const scope = {
 	reviewId: uuidParam,
 	resultId: uuidParam,
@@ -106,8 +107,8 @@ const scope = {
 	to: day,
 	liveOnly: z.literal(true).optional().catch(undefined),
 	utcDates: z.literal(true).optional().catch(undefined),
-	groupSlug: multiValue,
-	practiceSlug: multiValue,
+	groupSlug: singleSelection,
+	practiceSlug: singleSelection,
 	// The time order every list shares. The results list widens it with an ordering of its own.
 	order: z.enum(TIME_ORDERS).optional().catch(undefined),
 };
