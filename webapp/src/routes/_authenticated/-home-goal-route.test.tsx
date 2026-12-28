@@ -8,6 +8,7 @@ import {
 	getPersonalGoalQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { problemType } from "@/lib/problem-detail";
+import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
@@ -70,6 +71,66 @@ it("does not describe unreadable review history as a first day", async () => {
 	);
 	expect(screen.queryByText(/^Nothing for you yet/u)).toBeNull();
 	expect(screen.queryByText("Nothing new.")).toBeNull();
+});
+
+it("shows a newer workspace's first steps alongside feedback from another workspace", async () => {
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([
+				workspaceListItem("garden", { displayName: "Garden planner" }),
+				workspaceListItem("harbour", { id: 2, displayName: "Harbour Course" }),
+			]),
+		),
+		http.get("*/workspaces/harbour/onboarding/me", () =>
+			HttpResponse.json({
+				...workspaceOnboarding("Harbour Course"),
+				enabled: true,
+				aiOptions: [
+					{ choice: "CLOUD", conversationReady: true, practiceReviewsReady: true, models: [] },
+				],
+			}),
+		),
+		http.get("*/user/home/feedback", () =>
+			HttpResponse.json({
+				feedback: [
+					{
+						workspace: { slug: "garden", name: "Garden planner" },
+						feedback: {
+							id: "00000000-0000-4000-8000-000000000240",
+							headline: "Explain the changed behavior",
+							practice: "Describe changes",
+							practiceSlug: "describe-changes",
+							preparedAt: "2026-10-19T13:00:00Z",
+							open: true,
+							isNew: false,
+						},
+					},
+				],
+				unavailable: [],
+			}),
+		),
+		http.post("*/workspaces/garden/practices/feedback/practice-page/:feedbackId/read", () =>
+			HttpResponse.json({ status: 503 }, { status: 503 }),
+		),
+		http.get(GOAL, () => HttpResponse.json({ revision: 1, words: WORDS })),
+	);
+	renderRouteAt("/home");
+	const setup = await screen.findByRole(
+		"region",
+		{ name: "First steps · Harbour Course" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(
+		within(setup)
+			.getByRole("link", { name: /^Continue:/u })
+			.getAttribute("href"),
+	).toContain("/w/harbour/onboarding");
+	const feedback = await screen.findByRole(
+		"button",
+		{ name: /Explain the changed behavior.*Garden planner/u },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(feedback.textContent).toContain("Garden planner");
 });
 
 async function openGoalEditor(user: ReturnType<typeof userEvent.setup>, name = "Edit") {

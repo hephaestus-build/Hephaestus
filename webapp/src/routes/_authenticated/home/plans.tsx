@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { count } from "@/components/practice-vocabulary/feedback-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -78,6 +79,10 @@ function AllPlans() {
 									const step = milestonesOf(row.plan).find(
 										({ milestone }) => row.nextMilestone === milestone,
 									);
+									const done = row.plan.ownMilestones.filter((own) => own.status === "DONE").length;
+									const leftOut = row.plan.ownMilestones.filter(
+										(own) => own.status === "LEFT_OUT",
+									).length;
 									return (
 										<li key={row.plan.id} className="space-y-1 p-3 text-sm">
 											<div className="flex flex-wrap items-center gap-2">
@@ -97,6 +102,11 @@ function AllPlans() {
 											{step !== undefined && (
 												<p className="text-muted-foreground">
 													Next step · {dateText(step.date)} · {step.name}
+												</p>
+											)}
+											{state === "FINISHED" && leftOut > 0 && (
+												<p className="text-muted-foreground">
+													{count(done, "step", "steps")} marked done · {leftOut} left out
 												</p>
 											)}
 											{row.plan.contactName !== undefined && !row.plan.youAreContact && (

@@ -309,6 +309,14 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 	};
 
 	const cancel = () => setDraft(undefined);
+	const resolve = (resolution: FeedbackResolution) => {
+		if (response?.resolution === resolution) {
+			cancel();
+			takeBack();
+			return;
+		}
+		setDraft({ kind: "answer", resolution });
+	};
 	const saveAnswer = async (resolution: FeedbackResolution, note: string) => {
 		const saved = await write(answer.mutateAsync({ path, body: { resolution, note } }));
 		if (saved) {
@@ -332,15 +340,7 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 		usefulness: draft?.kind === "comment" ? draft.rating : response?.usefulness,
 		resolution: response?.resolution,
 		openForm: draft?.kind === "comment" || draft?.kind === "disagreement" ? draft.kind : undefined,
-		onResolve: writable
-			? (resolution) => {
-					if (response?.resolution === resolution) {
-						takeBack();
-					} else {
-						void write(answer.mutateAsync({ path, body: { resolution } }));
-					}
-				}
-			: undefined,
+		onResolve: writable ? resolve : undefined,
 		onUndoDisagreement:
 			response?.resolution === "DISAGREE" && answerId !== undefined ? takeBack : undefined,
 		onDisagree: canDisagree ? () => setDraft({ kind: "disagreement" }) : undefined,
@@ -360,11 +360,13 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 		onCancelResponse: cancel,
 	} satisfies FeedbackRatingProps & Pick<PracticeFeedbackCardProps, "onUndoDisagreement">;
 	const canEditNotes = writable && draft === undefined;
-	const responseDetails = response && (
+	const answerDraft = draft?.kind === "answer" ? draft.resolution : undefined;
+	const responseDetails = (response !== undefined || answerDraft !== undefined) && (
 		<SavedFeedbackResponse
-			response={response}
+			response={response ?? {}}
 			pending={pending}
-			edit={draft?.kind === "answer" || draft?.kind === "rating" ? draft.kind : undefined}
+			answerDraft={answerDraft}
+			editRating={draft?.kind === "rating"}
 			onEditAnswer={
 				canEditNotes ? (resolution) => setDraft({ kind: "answer", resolution }) : undefined
 			}

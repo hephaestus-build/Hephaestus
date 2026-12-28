@@ -16,7 +16,10 @@ import { daysBefore } from "@/stories/story-clock";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/w/acme/feedback/1902"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/w/acme/feedback/1902", "/home/feedback"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const REVIEWS_PATH = "*/workspaces/:workspaceSlug/practices/items/:itemId/reviews";
 const ANSWER_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/answer";
@@ -55,13 +58,14 @@ const row: HomeFeedback = {
 function serveCard(
 	response: () => FeedbackResponse | null,
 	evidence: PracticePageFeedback["evidence"] = [],
+	preview = row,
 ) {
 	const card: Omit<PracticePageFeedback, "response"> = {
-		id: row.feedback.id,
+		id: preview.feedback.id,
 		kind: "FEEDBACK",
-		headline: row.feedback.headline,
-		practiceName: row.feedback.practice,
-		practiceSlug: row.feedback.practiceSlug,
+		headline: preview.feedback.headline,
+		practiceName: preview.feedback.practice,
+		practiceSlug: preview.feedback.practiceSlug,
 		body: "Test the empty page.",
 		nextStep: null,
 		groupName: null,
@@ -80,7 +84,9 @@ function serveCard(
 		unverifiedHistory: false,
 	};
 	server.use(
-		http.get("*/user/home/feedback", () => HttpResponse.json({ feedback: [row], unavailable: [] })),
+		http.get("*/user/home/feedback", () =>
+			HttpResponse.json({ feedback: [preview], unavailable: [] }),
+		),
 		http.post(READ_PATH, () => HttpResponse.json({ ...card, response: response() })),
 	);
 }
@@ -277,6 +283,86 @@ describe("the page a comment on the work links to", () => {
 		});
 		expect(screen.getByText(answer.comment).textContent).toBe(answer.comment);
 		expect(screen.queryByText("Your rating")).toBeNull();
+	});
+
+	it.each([
+		{ button: "I fixed this", resolution: "ADDRESSED", label: "What did you change?" },
+		{
+			button: "Does not fit my work",
+			resolution: "NOT_APPLICABLE",
+			label: "Why does this not fit your work?",
+		},
+	])(
+		"accepts a private note with $button and keeps the rating",
+		async ({ button, resolution, label }) => {
+			const written: unknown[] = [];
+			const note = "The change does not add a new empty state.";
+			let response: FeedbackResponse = { usefulness: "HELPFUL" };
+			serveCard(() => response);
+			server.use(
+				http.put(ANSWER_PATH, async ({ request }) => {
+					written.push(await request.json());
+					response = { ...response, resolution, answerId: "first-answer", comment: note };
+					return HttpResponse.json(response);
+				}),
+			);
+			renderRouteAt(`/home/feedback?view=all&feedback=${FEEDBACK_ID}`);
+			await userEvent.click(await screen.findByRole("button", { name: button }, ROUTE_RENDER_WAIT));
+			const field = await screen.findByRole("textbox", { name: label });
+			expect(written).toStrictEqual([]);
+			await userEvent.type(field, note);
+			await userEvent.click(screen.getByRole("button", { name: "Save answer" }));
+			await screen.findByText(note);
+			expect(written).toStrictEqual([{ resolution, note }]);
+			expect(screen.getByRole("button", { name: "Helpful" }).getAttribute("aria-pressed")).toBe(
+				"true",
+			);
+		},
+	);
+
+	it("opens a linked card beyond the first 25 and keeps identical practice names scoped to their workspaces", async () => {
+		const other = {
+			workspace: { slug: "harbour", name: "Harbour Course" },
+			feedback: {
+				...row.feedback,
+				headline: "A Harbour boundary case",
+				preparedAt: daysBefore(30),
+			},
+		};
+		const newer = Array.from({ length: 25 }, (_, position) => ({
+			workspace: row.workspace,
+			feedback: {
+				...row.feedback,
+				id: `00000000-0000-4000-8000-${String(position + 200).padStart(12, "0")}`,
+				headline: `Acme boundary case ${position + 1}`,
+				preparedAt: daysBefore(position + 1),
+			},
+		}));
+		serveCard(() => null, [], other);
+		server.use(
+			http.get("*/user/home/feedback", () =>
+				HttpResponse.json({ feedback: [...newer, other], unavailable: [] }),
+			),
+		);
+		renderRouteAt(`/home/feedback?feedback=${FEEDBACK_ID}`);
+		const direct = await screen.findByRole(
+			"button",
+			{ name: /^A Harbour boundary case/u },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(direct.getAttribute("aria-expanded")).toBe("true");
+		await screen.findByRole("button", { name: "I fixed this" });
+		expect(screen.getByRole("button", { name: "Show more" }).textContent).toBe("Show more");
+		const practice = screen.getByRole("combobox", { name: "Practice" });
+		const acme = screen.getByRole<HTMLOptionElement>("option", { name: "Test boundaries · Acme" });
+		const harbour = screen.getByRole<HTMLOptionElement>("option", {
+			name: "Test boundaries · Harbour Course",
+		});
+		expect(acme.value).not.toBe(harbour.value);
+		await userEvent.selectOptions(practice, harbour);
+		await screen.findByRole("radio", { name: "Open 1" });
+		expect(screen.queryByText("Acme boundary case 1")).toBeNull();
+		expect(screen.getByText("A Harbour boundary case").textContent).toBe(other.feedback.headline);
 	});
 
 	it("keeps copies and withdrawn feedback out of the resolved count", async () => {

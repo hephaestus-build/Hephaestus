@@ -140,7 +140,7 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 	return (
 		<>
 			<HomePage
-				nearest={<NearestPlanStep rows={planRows} showWorkspace={showWorkspace} />}
+				nearest={<NearestPlanStep rows={planRows} />}
 				feedback={
 					<>
 						{feedbackRead.isPending && <Skeleton className="h-28 w-full" />}

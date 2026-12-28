@@ -114,6 +114,9 @@ export function toFeedbackCard(
 	const group = groups.find((candidate) => candidate.slug === feedback.groupSlug);
 	const { withdrawn } = feedback;
 	const closure = withdrawn ? undefined : closureOf(feedback);
+	const replaced = feedback.kind === "REPLACED";
+	const readState = feedback.readAt ? "open" : "new";
+	const availableState = replaced ? "closed" : readState;
 	// Practice-page feedback rests only on Not met observations (the server's
 	// `PracticePageFeedbackRouter`), so every piece of its evidence needed attention.
 	const reviewedWork: ReviewedWorkOutcome[] = feedback.evidence.map((evidence) => ({
@@ -143,14 +146,18 @@ export function toFeedbackCard(
 		reviewedWork,
 		// The composer writes the step as a clause; the card shows it as a sentence.
 		nextStep: capitalise(feedback.nextStep ?? ""),
-		condition: closure?.condition ?? cleanCondition(feedback.cleanNeeded),
+		condition:
+			closure?.condition ??
+			(replaced
+				? [text("Newer feedback replaced this card.")]
+				: cleanCondition(feedback.cleanNeeded)),
 		cleanWork: feedback.cleanWork.map((clean) => ({
 			ref: clean.item,
 			date: clean.recordedAt,
 			observationId: clean.resultId,
 		})),
 		cleanNeeded: feedback.cleanNeeded,
-		state: withdrawn ? "withdrawn" : (closure?.state ?? (feedback.readAt ? "open" : "new")),
+		state: withdrawn ? "withdrawn" : (closure?.state ?? availableState),
 		// The wire does not say when feedback was withdrawn, so a withdrawn card keeps its own day.
 		timestamp: closure?.at ?? feedback.preparedAt,
 		preparedAt: feedback.preparedAt,

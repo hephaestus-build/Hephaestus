@@ -9,31 +9,24 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { HomePlan } from "@/api/types.gen";
 import { UpcomingStep } from "@/areas/mentor/home/HomePage";
-import { milestonesOf, nearDateText } from "@/areas/mentor/plans/own-plan";
+import { dateText, milestonesOf, nearDateText } from "@/areas/mentor/plans/own-plan";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 import { PlanStepLink, useSeenPlans } from "./-HomePlans";
 
-export function NearestPlanStep({
-	rows,
-	showWorkspace,
-}: {
-	rows: readonly HomePlan[];
-	showWorkspace: boolean;
-}) {
-	const today = new Date(useNow());
-	const running = rows.filter(
+export function NearestPlanStep({ rows }: { rows: readonly HomePlan[] }) {
+	const first = rows.find(
 		({ state, plan, nextMilestone }) =>
 			state === "RUNNING" && plan.inAudience && nextMilestone !== undefined,
 	);
-	const first = running[0];
-	if (running.length < 2 || first === undefined) {
+	if (first === undefined) {
 		return null;
 	}
 	const step = milestonesOf(first.plan).find(({ milestone }) => milestone === first.nextMilestone);
@@ -44,7 +37,9 @@ export function NearestPlanStep({
 		<UpcomingStep>
 			<PlanStepLink
 				row={first}
-				label={`${nearDateText(step.date, today)} · ${step.name}${showWorkspace ? ` · ${first.workspace.name}` : ""}`}
+				label={[dateText(step.date), step.name, first.plan.plan.name, first.workspace.name]
+					.filter(hasText)
+					.join(" · ")}
 			/>
 		</UpcomingStep>
 	);
@@ -96,7 +91,22 @@ export function HomePlanSteps({
 		const completed = recent[plan.id];
 		return completed === undefined || completed.step !== nextMilestone;
 	});
-	useSeenPlans([...displayed, ...contacts]);
+	const [shownWithoutSteps, setShownWithoutSteps] = useState<ReadonlySet<string>>(() => new Set());
+	const withoutSteps = rows.filter(
+		({ plan, nextMilestone }) =>
+			plan.inAudience && nextMilestone === undefined && recent[plan.id] === undefined,
+	);
+	const added = withoutSteps
+		.filter(({ plan }) => plan.homeNew)
+		.map(({ plan }) => `${plan.id}/${plan.publishedVersion}`)
+		.filter((key) => !shownWithoutSteps.has(key));
+	const displayedWithoutSteps = withoutSteps.filter(
+		({ plan }) => plan.homeNew || shownWithoutSteps.has(`${plan.id}/${plan.publishedVersion}`),
+	);
+	if (added.length > 0) {
+		setShownWithoutSteps(new Set([...shownWithoutSteps, ...added]));
+	}
+	useSeenPlans([...displayed, ...contacts, ...displayedWithoutSteps]);
 
 	const complete = useMutation({
 		...completeOwnMilestoneMutation(),
@@ -131,11 +141,14 @@ export function HomePlanSteps({
 
 	return (
 		<>
-			{displayed.length === 0 && Object.keys(recent).length === 0 && contacts.length === 0 && (
-				<p className="text-sm text-muted-foreground">
-					Your next steps appear when a plan is published for you.
-				</p>
-			)}
+			{displayed.length === 0 &&
+				displayedWithoutSteps.length === 0 &&
+				Object.keys(recent).length === 0 &&
+				contacts.length === 0 && (
+					<p className="text-sm text-muted-foreground">
+						Your next steps appear when a plan is published for you.
+					</p>
+				)}
 			<ul className="divide-y rounded-lg border empty:hidden">
 				{displayed.map((row) => {
 					const step = milestonesOf(row.plan).find(
@@ -175,7 +188,10 @@ export function HomePlanSteps({
 					);
 				})}
 				{Object.values(recent).map(({ row, step, doneAt }) => (
-					<li key={row.plan.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+					<li
+						key={`${row.plan.id}/${step}/done`}
+						className="flex items-center justify-between gap-3 p-3 text-sm"
+					>
 						<span>
 							{milestonesOf(row.plan).find(({ milestone }) => milestone === step)?.name} · Done
 						</span>
@@ -192,6 +208,15 @@ export function HomePlanSteps({
 						>
 							Undo
 						</Button>
+					</li>
+				))}
+				{displayedWithoutSteps.map((row) => (
+					<li key={row.plan.id} className="space-y-0.5 p-3 text-sm">
+						<PlanStepLink row={row} label={row.plan.plan.name ?? "Open plan"} />
+						{showWorkspace && (
+							<span className="ms-2 text-muted-foreground">{row.workspace.name}</span>
+						)}
+						<p className="text-muted-foreground">New plan · No open steps</p>
 					</li>
 				))}
 				{contacts.map((row) => (

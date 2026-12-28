@@ -222,6 +222,14 @@ describe("toFeedbackCard", () => {
 		});
 	});
 
+	it("shows why an earlier card is closed when a newer card replaced it", () => {
+		const replaced = toFeedbackCard({ ...feedback, kind: "REPLACED" }, [group]);
+		expect(replaced.state).toBe("closed");
+		expect(replaced.condition).toStrictEqual([
+			{ type: "text", text: "Newer feedback replaced this card." },
+		]);
+	});
+
 	it("shows a card written without a next step with an empty band", () => {
 		expect(toFeedbackCard({ ...feedback, nextStep: null }, [group]).nextStep).toBe("");
 	});

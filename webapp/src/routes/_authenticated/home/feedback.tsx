@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { LockKeyhole } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
+import { formatDate } from "@/lib/dates";
 import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
 
 export const Route = createFileRoute("/_authenticated/home/feedback")({
@@ -84,16 +86,19 @@ function AllFeedback() {
 	if (direct !== undefined && selectedOutsideView === undefined && !shown.includes(direct)) {
 		shown.push(direct);
 	}
-	const groups = new Map<string, HomeFeedback[]>();
+	const groups = new Map<string, { heading: string; cards: HomeFeedback[] }>();
 	for (const row of shown) {
-		const key =
-			groupBy === "practice" ? practiceKey(row.workspace.slug, row.feedback.practiceSlug) : "date";
-		const group = groups.get(key);
-		if (group === undefined) {
-			groups.set(key, [row]);
-		} else {
-			group.push(row);
-		}
+		const { workspace, feedback } = row;
+		const day = formatDate(feedback.preparedAt);
+		const byPractice = groupBy === "practice";
+		const key = byPractice ? practiceKey(workspace.slug, feedback.practiceSlug) : day;
+		const topic = feedback.practiceSlug === "" ? "Copies on the work" : feedback.practice;
+		const group = groups.get(key) ?? {
+			heading: byPractice ? `${workspace.name} · ${topic}` : day,
+			cards: [],
+		};
+		group.cards.push(row);
+		groups.set(key, group);
 	}
 	const update = (next: Partial<typeof search>) => {
 		setLimit(25);
@@ -132,7 +137,12 @@ function AllFeedback() {
 			<PageHeader
 				title="All feedback"
 				back={<PageBackLink render={<Link to="/home" />}>Home</PageBackLink>}
-				status={<FeedbackCardsInfo />}
+				status={
+					<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+						<LockKeyhole className="size-3.5" aria-hidden /> Only you
+						<FeedbackCardsInfo />
+					</span>
+				}
 			/>
 			<div className="flex flex-wrap items-center gap-2">
 				<SegmentedControl
@@ -244,16 +254,9 @@ function AllFeedback() {
 				<p className="text-sm text-muted-foreground">No feedback matches this view.</p>
 			)}
 			{result.isSuccess &&
-				[...groups].map(([key, cards]) => (
+				[...groups].map(([key, { heading, cards }]) => (
 					<section key={key} className="space-y-2">
-						{groupBy === "practice" && (
-							<h2 className="text-sm font-semibold">
-								{cards[0]?.workspace.name} ·{" "}
-								{cards[0] !== undefined && cards[0].feedback.practiceSlug !== ""
-									? cards[0].feedback.practice
-									: "Copies on the work"}
-							</h2>
-						)}
+						<h2 className="text-sm font-semibold">{heading}</h2>
 						{renderCards(cards)}
 					</section>
 				))}

@@ -33,9 +33,9 @@ export const AnswerAndRating = meta.story({
 });
 
 export const EditAnswerNote = meta.story({
-	args: { edit: "answer", onEditAnswer: undefined, onEditRating: undefined },
+	args: { answerDraft: "ADDRESSED", onEditAnswer: undefined, onEditRating: undefined },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByRole("textbox", { name: "Private answer note" })).toHaveValue(
+		await expect(canvas.getByRole("textbox", { name: "What did you change?" })).toHaveValue(
 			response.comment,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Save answer note" }));
@@ -43,8 +43,24 @@ export const EditAnswerNote = meta.story({
 	},
 });
 
+export const EditNotApplicableNote = meta.story({
+	args: {
+		response: {},
+		answerDraft: "NOT_APPLICABLE",
+		onEditAnswer: undefined,
+		onEditRating: undefined,
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(
+			canvas.getByRole("textbox", { name: "Why does this not fit your work?" }),
+		).not.toBeRequired();
+		await userEvent.click(canvas.getByRole("button", { name: "Save answer" }));
+		await expect(args.onSave).toHaveBeenCalledWith("", false);
+	},
+});
+
 export const EditRatingNote = meta.story({
-	args: { edit: "rating", onEditAnswer: undefined, onEditRating: undefined },
+	args: { editRating: true, onEditAnswer: undefined, onEditRating: undefined },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("textbox", { name: "Rating note" })).toHaveValue(
 			response.ratingNote,
