@@ -73,6 +73,15 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     "conversation:second",
                     Duration.ofMinutes(3));
         });
+        client.get()
+                .uri("/workspaces/turn-target/overview")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.hasRuns")
+                .isEqualTo(true);
         var name = jdbc.queryForObject("SELECT display_name FROM account WHERE id=?", String.class, accountId(owner));
         client.get()
                 .uri("/workspaces/turn-target/overview/mentoring?allTime=true")
@@ -168,6 +177,8 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .jsonPath("$.commentDelivery.failed")
                     .isEqualTo(false)
                     .jsonPath("$.commentDelivery.unconfirmed")
+                    .isEqualTo(false)
+                    .jsonPath("$.hasRuns")
                     .isEqualTo(false)
                     .jsonPath("$.firstReviewAvailable")
                     .isEqualTo(false);

@@ -399,10 +399,15 @@ export const RetryPending = meta.story({
 export const Onboarding = meta.story({
 	args: { overview: true, state: { status: "ready", facts: fresh } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("link", { name: "Connect a source" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /^Connect a source/u })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/integrations/scm",
+			"/w/ase/admin/integrations",
 		);
+		await expect(canvas.getByRole("link", { name: /^Connect a source/u })).toHaveAttribute(
+			"aria-current",
+			"step",
+		);
+		await expect(canvas.getByText(/GitHub, GitLab, Slack or Figma/u)).toBeVisible();
 		await expect(canvas.getByText("0 of 6 complete")).toBeVisible();
 		const toggle = canvas.getByRole("button", { name: "Set up this workspace" });
 		const { left } = toggle.getBoundingClientRect();

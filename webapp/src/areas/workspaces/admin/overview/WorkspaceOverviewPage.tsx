@@ -23,6 +23,12 @@ export function WorkspaceOverviewPage({
 }: WorkspaceOverviewPageProps) {
 	const { workspaceSlug, setupComplete, setupDetails, state, retrying, onRetry } = status;
 	const params = { workspaceSlug };
+	const onboarding =
+		state.status === "ready" &&
+		state.overview.hasRuns === false &&
+		state.overview.firstReviewAvailable === false &&
+		setupComplete !== true &&
+		setupDetails != null;
 	return (
 		<PageLayout>
 			<PageHeader
@@ -64,8 +70,8 @@ export function WorkspaceOverviewPage({
 			{state.status === "ready" && (
 				<>
 					<WorkspaceStatus {...status} />
-					{now}
-					{reviewActivity}
+					{!onboarding && now}
+					{!onboarding && reviewActivity}
 				</>
 			)}
 		</PageLayout>

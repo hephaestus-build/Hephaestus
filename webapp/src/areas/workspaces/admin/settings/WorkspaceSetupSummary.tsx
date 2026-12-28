@@ -141,8 +141,9 @@ export function WorkspaceSetupSummary({
 						Array.from({ length: SETUP_ROW_COUNT }, (_, index) => <SetupRowSkeleton key={index} />)}
 					{overview &&
 						state.status === "ready" &&
-						remaining.map((row) => (
+						remaining.map((row, index) => (
 							<SetupAction
+								primary={index === 0}
 								key={row.id}
 								row={row}
 								facts={state.facts}
@@ -166,10 +167,12 @@ export function WorkspaceSetupSummary({
 }
 
 function SetupAction({
+	primary,
 	row,
 	facts,
 	workspaceSlug,
 }: {
+	primary: boolean;
 	row: WorkspaceSetupRow;
 	facts: WorkspaceSetupFacts;
 	workspaceSlug: string;
@@ -212,32 +215,51 @@ function SetupAction({
 	const pendingIcon = row.status === "in-progress" ? Clock : CircleDashed;
 	const Icon = unknown ? CircleHelp : pendingIcon;
 	const action = unknown ? `Check ${row.title.toLowerCase()}` : actions[row.id];
-	const firstReviewNote = recent
-		? "Members can see results on their Practices pages. Hephaestus withholds feedback on merged work."
-		: undefined;
-	const description = unknown || row.status === "in-progress" ? row.summary : firstReviewNote;
+	let target = rowLink(row.id, workspaceSlug, source?.kind);
+	if (row.id === "repositories" && source === undefined) {
+		target = <Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />;
+	}
+	if (recent) {
+		target = (
+			<Link
+				to="/w/$workspaceSlug/admin/practices/review"
+				params={{ workspaceSlug }}
+				search={{ section: "past-work" }}
+			/>
+		);
+	}
+	const purpose = {
+		repositories: source
+			? `Choose the work Hephaestus can read in ${source.name}.`
+			: "Bring in work from GitHub, GitLab, Slack or Figma.",
+		practiceReviews: "Run reviews automatically or let members request them.",
+		practices: "Choose what Hephaestus checks in each review.",
+		reviewModel: "Select the AI model that checks the work.",
+		feedbackMode: "Decide when to send comments and practice cards.",
+		firstReview: recent
+			? "Check a recent change against your practices."
+			: "See whether the first review has finished.",
+	};
+	const description = unknown || row.status === "in-progress" ? row.summary : purpose[row.id];
 	return (
 		<li>
 			<Item
 				variant="row"
-				render={
-					recent ? (
-						<Link
-							to="/w/$workspaceSlug/admin/practices/review"
-							params={{ workspaceSlug }}
-							search={{ section: "past-work" }}
-						/>
-					) : (
-						rowLink(row.id, workspaceSlug, source?.kind)
-					)
-				}
+				aria-current={primary ? "step" : undefined}
+				render={target}
 			>
-				<ItemMedia className="text-muted-foreground">
+				<ItemMedia
+					className={
+						primary
+							? "rounded-full bg-primary p-1 text-primary-foreground"
+							: "text-muted-foreground"
+					}
+				>
 					<Icon className="size-4" aria-hidden />
 				</ItemMedia>
 				<ItemContent>
-					<ItemTitle>{action}</ItemTitle>
-					{description !== undefined && <ItemDescription>{description}</ItemDescription>}
+					<ItemTitle>{primary ? <strong>{action}</strong> : action}</ItemTitle>
+					<ItemDescription>{description}</ItemDescription>
 				</ItemContent>
 				<ItemActions>
 					<ChevronRight aria-hidden className="size-4 text-muted-foreground" />

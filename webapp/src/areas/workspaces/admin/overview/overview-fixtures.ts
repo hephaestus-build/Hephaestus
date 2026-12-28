@@ -19,6 +19,7 @@ export const healthy = {
 	silentMode: false,
 	commentDelivery: { failed: false, unconfirmed: false },
 	practicesChosen: true,
+	hasRuns: true,
 	firstReviewAvailable: true,
 	practiceUpdates: { total: 0 },
 } satisfies WorkspaceOverview;

@@ -53,6 +53,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class AgentRuns {
 
     @Transactional(readOnly = true)
+    public boolean hasOverviewRuns(long workspaceId) {
+        return runs.hasOverviewRuns(workspaceId);
+    }
+
+    @Transactional(readOnly = true)
     public MentoringActivityDTO mentoring(long workspaceId, Instant start, Instant end) {
         var active = runs.activeMentoring(workspaceId).stream()
                 .map(row -> new MentoringActivityDTO.Active(

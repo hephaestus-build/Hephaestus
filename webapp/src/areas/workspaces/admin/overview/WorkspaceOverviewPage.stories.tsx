@@ -143,6 +143,7 @@ export const NewWorkspace = meta.story({
 				integrations: { connected: [], faults: [] },
 				reviews: { ...healthy.reviews, sourceReady: false, automatic: false, onRequest: false },
 				practicesChosen: false,
+				hasRuns: false,
 				firstReviewAvailable: false,
 				models: {
 					...healthy.models,
@@ -154,8 +155,9 @@ export const NewWorkspace = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Connect a source" })).toBeVisible();
-		await expect(canvas.getByText("No activity in the last 30 days.")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /^Connect a source/u })).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Now" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Activity" })).toBeNull();
 	},
 });
 /** Setup remains open while the first review runs. No results have been recorded yet. */
@@ -163,6 +165,10 @@ export const FirstReview = meta.story({
 	args: {
 		...sections("first"),
 		state: { status: "ready", overview: { ...healthy, firstReviewAvailable: false } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Now" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible();
 	},
 });
 /** Setup is complete. There is history, but no work in progress. */

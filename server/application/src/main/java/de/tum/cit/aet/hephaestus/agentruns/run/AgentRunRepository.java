@@ -28,6 +28,12 @@ import org.springframework.data.repository.query.Param;
  */
 interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM agent_run a WHERE a.workspace_id=:ws
+          AND a.kind IN ('REVIEW','REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK'))
+        """, nativeQuery = true)
+    boolean hasOverviewRuns(long ws);
+
     /** Only the participant and operational data. No message, conversation key or tool input. */
     @Query(value = """
         SELECT a.kind AS operation, a.state, a.hold_reason AS hold,

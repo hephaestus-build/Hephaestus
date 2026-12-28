@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
@@ -67,6 +68,7 @@ class WorkspaceOverviewService {
             null);
 
     private final WorkspaceQueries workspaces;
+    private final AgentRuns runs;
     private final WorkspaceReviewRepositories sources;
     private final ReviewHealthService reviewHealth;
     private final ReviewSummaryQueryService reviewSummaries;
@@ -98,6 +100,7 @@ class WorkspaceOverviewService {
                 check("comment_delivery", () -> commentDelivery(id, now)),
                 check("practices", () -> !practices.inUse(id).isEmpty()),
                 check("first_review", () -> reviewSummaries.count(id, FIRST_WORKSPACE_REVIEW, reader) > 0),
+                check("runs", () -> runs.hasOverviewRuns(id)),
                 check("practice_updates", () -> practiceUpdates(workspace)));
     }
 
