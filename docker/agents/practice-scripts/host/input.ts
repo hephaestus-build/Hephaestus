@@ -1,3 +1,4 @@
+/* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { z } from "zod";
 
 import { SOURCES } from "../lib/workflow.ts";
@@ -5,7 +6,7 @@ import type { ReviewInput } from "./contract.ts";
 
 const text = z.string().min(1);
 const name = text.max(100);
-const model = z.object({
+const model = z.strictObject({
 	id: text,
 	contextTokens: z.int().positive(),
 	efforts: z.array(z.enum(["low", "medium", "high"])),
@@ -21,32 +22,42 @@ const workflowPackage = z
 		"The package needs a workflow.ts entry.",
 	);
 
-export const reviewInputSchema: z.ZodType<ReviewInput> = z.object({
+const input = z.strictObject({
 	kind: text,
 	name: text,
 	item: z.json(),
 	scope: z.enum(["ITEM", "SCAN"]),
 	trial: z.boolean(),
 	practices: z.array(
-		z.object({
+		z.strictObject({
 			key: text,
 			name: text,
 			text,
-			person: z.object({ name: text, role: text }).nullable(),
+			person: z.strictObject({ name: text, role: text }).nullable(),
 			workflow: name,
 			budget: z.int().nonnegative().nullable(),
-			sources: z.array(z.object({ kind: z.enum(SOURCES), required: z.boolean() })),
-			models: z.array(model),
+			sources: z.array(z.strictObject({ kind: z.enum(SOURCES), required: z.boolean() })),
 		}),
 	),
 	workflows: z.record(name, workflowPackage),
 	review: workflowPackage,
 	deadline: z.int().positive(),
-	models: z.object({ strong: model, quick: model.nullable() }),
-	limits: z.object({
+	models: z.strictObject({ strong: model, quick: model.nullable() }),
+	limits: z.strictObject({
 		agentsAtOnce: z.int().positive(),
 		calls: z.int().positive(),
 		modelCallsOfAgent: z.int().positive(),
 		answerBytes: z.int().positive(),
 	}),
 });
+
+// The wire representation has the same fields as the readonly host contract.
+type Mutable<T> = T extends readonly (infer Item)[]
+	? Mutable<Item>[]
+	: T extends object
+		? { -readonly [Key in keyof T]: Mutable<T[Key]> }
+		: T;
+type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+export const reviewInputSchema: Exact<z.output<typeof input>, Mutable<ReviewInput>> extends true
+	? typeof input
+	: never = input;

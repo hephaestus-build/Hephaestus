@@ -32,6 +32,7 @@ export interface ProgramRequest {
 	request: Request;
 	at?: string;
 	meta: Meta;
+	practiceMeta: Meta;
 	check: (answer: Json, normalized?: boolean) => Promise<AnswerCheck>;
 	session?: string;
 	branch?: string;
@@ -95,7 +96,8 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 				id,
 				request,
 				at: place,
-				meta: declared,
+				meta: message.meta ?? declared,
+				practiceMeta: declared,
 				session,
 				branch,
 				signal,
@@ -158,7 +160,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 						bad("The workflow sent too many requests or sent one before it started.");
 						return;
 					}
-					const task = ask(message, message.meta ?? meta);
+					const task = ask(message, meta);
 					pending.add(task);
 					void (async () => {
 						try {

@@ -8,6 +8,24 @@ import type { Json, Practice } from "../lib/workflow.ts";
 import type { Server } from "./contract.ts";
 import type { PackedPart } from "./parts.ts";
 
+/** The journal can trace a place to a call of this practice. The model never gets that id. */
+export function keepOrigins(value: Json, calls?: ReadonlySet<string>): Json {
+	if (Array.isArray(value)) {
+		return value.map((item: Json) => keepOrigins(item, calls));
+	}
+	if (value === null || typeof value !== "object") {
+		return value;
+	}
+	const isPlace = quote.safeParse(value).success;
+	return Object.fromEntries(
+		Object.entries(value).flatMap(([key, item]: [string, Json]) =>
+			isPlace && key === "from" && (typeof item !== "string" || calls?.has(item) !== true)
+				? []
+				: [[key, keepOrigins(item, calls)]],
+		),
+	);
+}
+
 function block(name: string, value: string): string {
 	let round = 0;
 	let mark: string;
@@ -30,7 +48,7 @@ export function promptFor(
 	const person = about === null ? "" : JSON.stringify({ person: about });
 	const material = parts.map(({ pieces }) => pieces.map(({ text }) => text).join("\n")).join("\n");
 	const workBlock = material === "" ? "" : block("work", material);
-	const dataText = data === undefined ? "" : JSON.stringify(data);
+	const dataText = data === undefined ? "" : JSON.stringify(keepOrigins(data));
 	const dataMaterial = [person, dataText].filter(Boolean).join("\n");
 	const gapText = gaps.join("\n");
 	const dataBlock = [dataMaterial, gapText].filter(Boolean).join("\n");
@@ -70,10 +88,11 @@ export async function verifyEvidence(
 	server: Server,
 	practice: string,
 	value: Json,
+	row: string,
 ): Promise<{ accepted: Json } | { refused: string }> {
 	const values: EvidenceQuote[] = [];
 	type EvidenceAt =
-		| { index: number }
+		| { index: number; fields: Map<string, EvidenceAt> }
 		| { object: Map<string, EvidenceAt> }
 		| { array: EvidenceAt[] }
 		| { value: Json };
@@ -81,7 +100,15 @@ export async function verifyEvidence(
 		const parsed = quote.safeParse(item);
 		if (parsed.success) {
 			values.push(parsed.data);
-			return { index: values.length - 1 };
+			const index = values.length - 1;
+			const fields = new Map(
+				Object.entries(item ?? {}).flatMap(([key, child]: [string, Json]) =>
+					["path", "line", "quote", "removed", "added", "from"].includes(key)
+						? []
+						: [[key, collect(child)]],
+				),
+			);
+			return { index, fields };
 		}
 		if (Array.isArray(item)) {
 			return { array: item.map(collect) };
@@ -116,7 +143,15 @@ export async function verifyEvidence(
 				throw new Error("The server returned no evidence place.");
 			}
 			const { path, line, quote: text, removed, added } = check.place;
-			return { path, line, quote: text, added, ...(removed ? { removed } : {}) };
+			return {
+				...Object.fromEntries([...node.fields].map(([key, child]) => [key, rewrite(child)])),
+				path,
+				line,
+				quote: text,
+				added,
+				from: row,
+				...(removed ? { removed } : {}),
+			};
 		}
 		if ("object" in node) {
 			return Object.fromEntries([...node.object].map(([key, child]) => [key, rewrite(child)]));
@@ -133,6 +168,7 @@ export async function answerTo(options: {
 	value: Json;
 	result: boolean;
 	practice: string;
+	row: string;
 	server: Server;
 	size: number;
 	searched: readonly string[];
@@ -152,7 +188,7 @@ export async function answerTo(options: {
 	if (author.malformed !== undefined) {
 		return { refused: author.malformed };
 	}
-	const checked = await verifyEvidence(server, practice, value);
+	const checked = await verifyEvidence(server, practice, value, options.row);
 	if ("refused" in checked) {
 		return checked;
 	}

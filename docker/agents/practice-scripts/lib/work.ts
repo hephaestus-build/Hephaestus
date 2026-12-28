@@ -209,15 +209,15 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 			return null;
 		}
 		const files = parseDiff(port.diff.text);
-		const paths = [...files].map(([path, file]) => ({
+		const paths = [...files].map(([path, change]) => ({
 			path,
-			kind: file.kind,
-			generated: file.generated,
+			kind: change.kind,
+			generated: change.generated,
 			mine: patchMine(),
 			evidence: {
 				path: port.diff?.path ?? path,
-				line: file.heading,
-				quote: file.header,
+				line: change.heading,
+				quote: change.header,
 				added: false,
 			},
 		}));
@@ -429,7 +429,9 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 		limitations: async () => boardField("limitations"),
 		async linkedTo(evidence: Evidence) {
 			const view = await loadBoard();
-			if (view === null) return null;
+			if (view === null) {
+				return null;
+			}
 			const { connections } = view;
 			const linked = new Set<Board["elements"][number]>();
 			for (const { from, to } of connections) {
@@ -447,7 +449,9 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 		},
 		async sameSection(evidence: Evidence) {
 			const view = await loadBoard();
-			if (view === null) return null;
+			if (view === null) {
+				return null;
+			}
 			const { elements } = view;
 			const found = elements.find((item) => atElement(item, evidence));
 			if (found === undefined) {

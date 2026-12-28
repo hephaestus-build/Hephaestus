@@ -4,12 +4,12 @@ import type { AgentOptions, Budget, CallWorkflow, Check, Part, Work } from "./wo
 interface Runtime {
 	agent: (
 		prompt: string,
-		options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
+		options?: AgentOptions & { schema?: z.ZodType; check?: Check<never>; decides?: true },
 	) => Promise<unknown>;
 	workflow: CallWorkflow;
 	branch: () => {
 		run: <T>(index: number, run: () => Promise<T>) => Promise<T>;
-		join: () => void;
+		joinBranches: () => void;
 	};
 	dataBytes: number;
 	workBytes: (part: Part) => number;

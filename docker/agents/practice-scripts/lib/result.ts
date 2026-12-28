@@ -16,14 +16,17 @@ export const quote = z.object({
 });
 export type EvidenceQuote = z.infer<typeof quote>;
 
-export const evidence = quote.loose().transform(({ path, quote: text, line, removed, added }) => ({
-	path,
-	quote: text,
-	line: line ?? 1,
-	...(removed === true ? { removed } : {}),
-	/** The change adds a line of the quote. Only the server sets it. */
-	added: added === true,
-}));
+export const evidence = quote
+	.loose()
+	.transform(({ path, quote: text, line, removed, added, from }) => ({
+		path,
+		quote: text,
+		line: line ?? 1,
+		...(removed === true ? { removed } : {}),
+		/** The change adds a line of the quote. Only the server sets it. */
+		added: added === true,
+		...(typeof from === "string" ? { from } : {}),
+	}));
 export type Evidence = z.infer<typeof evidence>;
 
 export const SEVERITIES = ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const;

@@ -129,7 +129,9 @@ function staged(_t: TestContext, boardJson: unknown, snapshot: string | null, ki
 
 function captured<T>(value: T | null): T {
 	assert.notEqual(value, null);
-	if (value === null) throw new Error("The board is absent.");
+	if (value === null) {
+		throw new Error("The board is absent.");
+	}
 	return value;
 }
 
@@ -144,8 +146,8 @@ async function unavailable(promise: Promise<unknown>, message: RegExp) {
 
 void test("the board item record matches the server's contract and keeps bigint ids", () => {
 	assert.deepEqual(boardRecordSchema.parse(item), item);
-	const captured = { ...item, kind: "design.board" };
-	assert.deepEqual(boardRecordSchema.parse(captured), captured);
+	const design = { ...item, kind: "design.board" };
+	assert.deepEqual(boardRecordSchema.parse(design), design);
 	assert.equal(boardRecordSchema.safeParse({ ...item, id: 1 }).success, false);
 	assert.equal(boardRecordSchema.safeParse({ ...item, kind: "docs.document" }).success, false);
 });
