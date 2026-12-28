@@ -10,7 +10,7 @@ import type {
 	Practice,
 	PracticeDraft,
 	PracticeReleaseProposal,
-	PracticeTests,
+	OffsetPageDtoPracticeTestSummary,
 	PracticeVersion,
 	PracticeWorkflow,
 	PracticesAcrossWorkspace,
@@ -113,7 +113,7 @@ const tests = {
 	size: 25,
 	totalPages: 1,
 	totalElements: 1,
-} satisfies Wire<PracticeTests>;
+} satisfies Wire<OffsetPageDtoPracticeTestSummary>;
 
 function buildRelease(practice: Practice): PracticeReleaseProposal {
 	const current = practice.currentVersion.definition;

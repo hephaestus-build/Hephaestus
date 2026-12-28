@@ -461,8 +461,8 @@ export function YourPractices() {
 							</InlineLink>
 						)}
 						groupOf={groupOf}
-						onOpenPractice={(slug, tab) => {
-							void openPractice(slug, tab);
+						onOpenPractice={(slug) => {
+							void openPractice(slug);
 						}}
 						positionOnWork={openListed?.positionOnWork}
 						totalOnWork={openListed?.totalOnWork}

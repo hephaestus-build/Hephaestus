@@ -812,7 +812,7 @@ function PracticeSending({
 			/>
 			{admin.state === "ACTIVE" &&
 				admin.feedbackMode.effective === "AUTOMATIC" &&
-				!follows &&
+				admin.feedbackMode.override !== null &&
 				defaults?.defaultMode === "AUTOMATIC" && (
 					<Button
 						size="sm"
@@ -1121,7 +1121,7 @@ function PracticeTestsPanel({
 		<WorkspacePracticeTests
 			state={panelState(reads.tests, (answer) => ({
 				status: "ready" as const,
-				tests: answer.content ?? [],
+				tests: answer.content,
 				hasNext: answer.page + 1 < answer.totalPages,
 			}))}
 			page={page}
