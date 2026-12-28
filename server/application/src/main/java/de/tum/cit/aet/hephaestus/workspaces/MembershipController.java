@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.AppointOwnerRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -59,6 +60,7 @@ public class MembershipController {
     private final MembershipService workspaceMembershipService;
     private final AccountReferenceService accounts;
     private final MembershipReviewSelection selections;
+    private final MemberReviewScope memberScope;
     private final OwnerAppointmentService ownerAppointments;
 
     @GetMapping("/me")
@@ -114,7 +116,7 @@ public class MembershipController {
                 .toList();
         var references = accounts.references(context.id(), accountIds);
         var selectable = selections.selectableAccountIds(context.id(), accountIds);
-        var inScope = selections.peopleScopeAdmits(context.id(), selectable);
+        var inScope = memberScope.admittedAccountIds(context.id(), selectable);
         var answered = workspaceMembershipService.publicActivityAnswered(context.id(), page.getContent());
         return ResponseEntity.ok(OffsetPageDTO.from(page.map(member -> toDTO(
                 member,
@@ -243,7 +245,7 @@ public class MembershipController {
                 role,
                 accounts.reference(workspaceId, accountId),
                 selectable.contains(accountId),
-                selections.peopleScopeAdmits(workspaceId, selectable).contains(accountId),
+                memberScope.admittedAccountIds(workspaceId, selectable).contains(accountId),
                 workspaceMembershipService
                         .publicActivityAnswered(workspaceId, List.of(member))
                         .get(accountId));

@@ -1,12 +1,14 @@
-package de.tum.cit.aet.hephaestus.workspaces.adapter;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorReplacement;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,11 +17,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class WorkspaceCommandsAdapter implements WorkspaceCommands {
+public class ReviewRepositorySelection implements RepositoryMonitorReplacement {
     private final ReviewScopeRepositoryRepository targets;
 
-    @Override
-    public void replaceReviewScope(long workspaceId, Map<Long, List<String>> requested) {
+    public Set<Long> selectedMonitors(long workspaceId, Set<Long> monitorIds) {
+        return targets.findByWorkspaceId(workspaceId).stream()
+                .map(ReviewScopeRepository::getRepositoryMonitorId)
+                .filter(monitorIds::contains)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    public List<ReviewRepositoryTarget> indexedTargets(long workspaceId, Map<Long, Long> indexed) {
+        return targets.findByWorkspaceId(workspaceId).stream()
+                .filter(target -> indexed.containsKey(target.getRepositoryMonitorId()))
+                .map(target -> new ReviewRepositoryTarget(
+                        Objects.requireNonNull(indexed.get(target.getRepositoryMonitorId())), target.getBaseBranches()))
+                .sorted(Comparator.comparingLong(ReviewRepositoryTarget::repositoryItemId))
+                .toList();
+    }
+
+    public void replace(long workspaceId, Map<Long, List<String>> requested) {
         var desired = new HashMap<>(requested);
         for (var target : targets.findByWorkspaceId(workspaceId)) {
             var branches = desired.remove(target.getRepositoryMonitorId());
@@ -30,7 +47,7 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
     }
 
     @Override
-    public void carryReviewScope(long workspaceId, long fromMonitorId, long toMonitorId) {
+    public void beforeReplacement(long workspaceId, long fromMonitorId, long toMonitorId) {
         var carried = targets.findById(new ReviewScopeRepository.Key(workspaceId, fromMonitorId))
                 .orElse(null);
         if (carried == null) return;

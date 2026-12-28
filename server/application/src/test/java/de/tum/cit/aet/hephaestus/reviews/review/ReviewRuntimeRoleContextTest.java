@@ -37,11 +37,10 @@ import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorReplacement;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewedMonitors;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -63,7 +62,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             OwedPractices.class,
                             ReviewOutcomeMeters.class,
                             PracticeReviewCoverageService.class,
-                            WorkspaceReviewRepositories.class,
+                            ReviewRepositorySelection.class,
                             ResultAdmissionPolicy.class,
                             ResultViewQuery.class,
                             ResultPresentation.class,
@@ -74,13 +73,13 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                     .withBean(MeterRegistry.class, SimpleMeterRegistry::new)
                     .withBean(JsonMapper.class, () -> JsonMapper.builder().build()),
             WorkspaceQueries.class,
-            WorkspaceCommands.class,
+            ReviewScopeRepositoryRepository.class,
             ActiveConnections.class,
             MonitoredRepositoryQuery.class,
             RepositoryMonitorCommands.class,
             RepositoryMonitorQuery.class,
             MembershipReviewSelection.class,
-            ReviewScopeModes.class,
+            ReviewSettingsRepository.class,
             HistoryCustodyQuery.class,
             SharedWorkAiCheck.class,
             ReviewPracticeQueries.class,
@@ -139,7 +138,9 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ResultVisibilityPolicy.class);
             assertThat(app).hasSingleBean(ProductReferenceQuery.class);
             assertThat(app).hasSingleBean(PracticeReviewCoverageService.class);
-            assertThat(app).hasSingleBean(ReviewRepositoryScope.class);
+            assertThat(app).hasSingleBean(ReviewedMonitors.class);
+            assertThat(app).hasSingleBean(MemberReviewScope.class);
+            assertThat(app).hasSingleBean(RepositoryMonitorReplacement.class);
             assertThat(app).hasSingleBean(ResultAdmissionPolicy.class);
             assertThat(app).doesNotHaveBean(ReviewServiceImpl.class);
         });

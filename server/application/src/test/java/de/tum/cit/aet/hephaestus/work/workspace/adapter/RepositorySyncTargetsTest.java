@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.MonitoredWork;
@@ -50,7 +51,6 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -111,7 +111,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                 mock(Removals.class),
                 filter,
                 sources,
-                mock(WorkspaceCommands.class),
+                mock(RepositoryMonitorReplacement.class),
                 mock(ApplicationEventPublisher.class),
                 meters,
                 mock(PrivacyJournal.class),

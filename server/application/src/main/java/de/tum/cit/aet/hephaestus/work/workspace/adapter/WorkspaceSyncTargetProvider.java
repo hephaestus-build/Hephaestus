@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Observations;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetri
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -67,7 +67,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private final PrivacyJournal journal;
     private final Observations observations;
 
-    private final WorkspaceCommands workspaceCommands;
+    private final RepositoryMonitorReplacement replacement;
     private final MeterRegistry meterRegistry;
 
     @PersistenceContext
@@ -81,7 +81,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             Removals removals,
             WorkspaceScopeFilter workspaceScopeFilter,
             ActiveConnections sources,
-            WorkspaceCommands workspaceCommands,
+            RepositoryMonitorReplacement replacement,
             ApplicationEventPublisher eventPublisher,
             MeterRegistry meterRegistry,
             PrivacyJournal journal,
@@ -97,7 +97,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sources = sources;
         this.eventPublisher = eventPublisher;
-        this.workspaceCommands = workspaceCommands;
+        this.replacement = replacement;
     }
 
     /** Whether the source connection lets the scope sync. {@code ConnectionProblemService} logs the change. */
@@ -527,8 +527,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                     keptSyncTargetId);
             return false;
         }
-        // The removal below also deletes the review scope of the duplicate.
-        workspaceCommands.carryReviewScope(workspaceId, duplicateSyncTargetId, keptSyncTargetId);
+        replacement.beforeReplacement(workspaceId, duplicateSyncTargetId, keptSyncTargetId);
         removeMonitor(duplicateSyncTargetId, false);
         return true;
     }

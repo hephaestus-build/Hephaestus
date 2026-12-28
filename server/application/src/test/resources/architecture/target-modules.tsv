@@ -130,7 +130,5 @@ workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
 workspaces.authority.spi.PersonalContextGrants	Mentor
 workspaces.resource	Work
-workspaces.settings	Reviews
 workspaces.spi.ReviewAudience	Reviews
 workspaces.spi.ReviewCadence	Reviews
-workspaces.spi.ReviewRepositoryScope	Reviews
