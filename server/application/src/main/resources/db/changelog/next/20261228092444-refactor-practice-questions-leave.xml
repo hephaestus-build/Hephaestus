@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798449884000-1" author="hephaestus">
-        <comment>Current versions must be readable. Give each practice with questions a new version with no reviewer and no workflow, so it cannot start a different review after a resume. Stop an active practice and record why. Old versions and proposals keep the instructions that their authors wrote, even when this release cannot read them. New digests use version 7 as before for definitions without questions. The digest check still admits version 8 for stored history. Remove answers from trial reports and staged results. No table has a column for the answers.</comment>
+        <comment>Current versions must be readable. Give each practice with questions a new version with no reviewer and no workflow, so it cannot start a different review after a resume. Stop an active practice and record why. Old versions and proposals keep the instructions that their authors wrote, even when this release cannot read them. New digests use version 7 as before for definitions without questions. The digest check still admits version 8 for stored history. Remove answers from trial reports, staged results and model step outputs. No table has a column for the answers.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 SET LOCAL row_security = off;
@@ -186,7 +186,7 @@ BEGIN
     FOR previous IN
         SELECT p.id AS practice_id, p.workspace_id, p.state, v.id AS version_id,
             v.identity_key, jsonb_set(v.definition - 'questions', '{reviewedBy}',
-                '{"by":"NOBODY","humanReason":null,"limits":[]}'::jsonb) AS definition
+                (v.definition->'reviewedBy') || '{"by":"NOBODY","humanReason":null}'::jsonb) AS definition
         FROM public.practice p
         JOIN public.practice_version v
           ON (v.workspace_id, v.practice_id, v.id) = (p.workspace_id, p.id, p.current_version_id)
@@ -229,6 +229,8 @@ UPDATE public.review SET report = report - 'questions'
 WHERE origin = 'TRIAL' AND report ? 'questions';
 UPDATE public.review_item SET staged_payload = staged_payload #- '{evidence,questions}'
 WHERE (staged_payload->'evidence') ? 'questions';
+UPDATE public.review_step SET content = content #- '{output,answers}'
+WHERE kind = 'AGENT' AND (content->'output') ?& ARRAY['candidate', 'files', 'complete', 'answers'];
         ]]></sql>
         <rollback><stop>Restore the verified pre-upgrade database backup to recover answers and the previous current versions.</stop></rollback>
     </changeSet>
