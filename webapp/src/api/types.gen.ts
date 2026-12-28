@@ -30530,6 +30530,7 @@ export type ListMentoringCommentsData = {
 	};
 	query?: {
 		failed?: boolean;
+		reason?: string;
 		postedFrom?: Date;
 		postedTo?: Date;
 		page?: number;

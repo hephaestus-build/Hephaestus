@@ -20939,6 +20939,14 @@ paths:
           type: boolean
           default: false
       - in: query
+        name: reason
+        required: false
+        schema:
+          type: string
+          maxLength: 80
+          minLength: 0
+          pattern: "[A-Z_]+/(?:FAILED|UNCONFIRMED|REMOVAL_FAILED)"
+      - in: query
         name: postedFrom
         required: false
         schema:

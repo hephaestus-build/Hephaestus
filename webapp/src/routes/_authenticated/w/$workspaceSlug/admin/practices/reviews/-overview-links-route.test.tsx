@@ -17,7 +17,7 @@ beforeAll(
 		loadRouteCode(
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/overview",
-			"/w/acme/admin/practices/reviews/feedback",
+			"/w/acme/mentoring",
 			"/w/acme/admin/practices/reviews/results",
 			"/w/acme/admin/practices/reviews/problems",
 		),
@@ -165,9 +165,8 @@ describe("the overview's figures open the lists filtered to them", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await userEvent.click(within(legend).getByRole("link", { name: "60 delivered" }));
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews/feedback"),
-		);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/mentoring"));
+		expect(router.state.location.hash).toBe("feedback-history");
 		expect(router.state.location.search).toMatchObject({ state: "DELIVERED" });
 		expect(router.state.location.search).toHaveProperty("from");
 
@@ -204,9 +203,8 @@ describe("the overview's figures open the lists filtered to them", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await userEvent.click(within(legend).getByRole("link", { name: /^\d+ delivered$/u }));
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews/feedback"),
-		);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/mentoring"));
+		expect(router.state.location.hash).toBe("feedback-history");
 		expect(router.state.location.search).toMatchObject({ state: "DELIVERED" });
 		expect(router.state.location.search).not.toHaveProperty("from");
 		expect(router.state.location.search).not.toHaveProperty("to");

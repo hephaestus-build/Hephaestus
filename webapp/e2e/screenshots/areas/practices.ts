@@ -174,7 +174,11 @@ const practices = [
 			definition: courseDefinition(source),
 			position: position + 2,
 			state: source.active ? "ACTIVE" : "STOPPED",
-			feedbackMode: chosenFeedbackMode(source.active ? "AUTOMATIC" : "OFF"),
+			feedbackMode: chosenFeedbackMode(
+				source.active && source.group.slug !== orbitCourse.groups.responding.slug
+					? "AUTOMATIC"
+					: "OFF",
+			),
 		}),
 	),
 ];

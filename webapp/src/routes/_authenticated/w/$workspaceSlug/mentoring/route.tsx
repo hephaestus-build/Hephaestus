@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
@@ -17,5 +17,4 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring
 			throw redirect({ to: "/w/$workspaceSlug", params, replace: true });
 		}
 	},
-	component: () => <Outlet />,
 });

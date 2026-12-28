@@ -600,7 +600,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                                 failed.getId().toString(), uncertain.getId().toString()));
         for (var entry : Map.of("FAILED", failed, "UNCONFIRMED", uncertain).entrySet()) {
             client.get()
-                    .uri(route() + "/comments?reason=GITHUB/" + entry.getKey() + "&size=1")
+                    .uri(route() + "/comments?reason=OTHER_WORK/" + entry.getKey() + "&size=1")
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -611,6 +611,15 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .jsonPath("$.content[0].feedbackId")
                     .isEqualTo(entry.getValue().getId().toString());
         }
+        client.get()
+                .uri(route() + "/comments?reason=GITHUB/FAILED")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
     }
 
     /** As `CompositionPackages` stores a quiet review on the work: no summary, no note, so no text and no copy. */

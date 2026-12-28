@@ -103,7 +103,7 @@ export const RefusedConnection = meta.story({
 				...summary,
 				openFailures: [
 					{
-						reason: "DELIVERY_FAILED",
+						reason: "GITHUB/FAILED",
 						description: "GitHub refused the connection",
 						count: 1,
 						oldestFailure: daysBefore(8),
