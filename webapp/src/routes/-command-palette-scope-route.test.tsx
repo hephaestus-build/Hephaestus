@@ -225,15 +225,14 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 
 describe("repositories by name", () => {
 	it.each([
-		["GitHub", "GITHUB"],
-		["GitLab", "GITLAB"],
+		["GitHub", "GITHUB", "Search repositories"],
+		["GitLab", "GITLAB", "Search projects"],
 	] as const)(
 		"opens each %s repository with Enter and restores the filter on Back",
-		async (label, kind) => {
+		async (label, kind, searchName) => {
 			mockWorkspace({ role: "ADMIN", providerType: kind });
 			serveRepositoryLedger(kind, label);
 			const user = userEvent.setup();
-			const searchName = kind === "GITLAB" ? "Search projects" : "Search repositories";
 			const { router } = renderRouteAtWithRouter("/settings");
 			await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
