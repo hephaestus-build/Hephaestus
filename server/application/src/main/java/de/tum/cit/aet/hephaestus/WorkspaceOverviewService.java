@@ -84,7 +84,7 @@ class WorkspaceOverviewService {
                         || models.reviewUnavailable() || models.chatUnavailable()));
     }
 
-    private WorkspaceOverviewDTO.ReviewState reviews(WorkspaceContext workspace, long reader) {
+    private WorkspaceOverviewDTO.OverviewReviewState reviews(WorkspaceContext workspace, long reader) {
         var features = workspaces.findById(workspace.id()).orElseThrow().features();
         List<ReviewHealthDTO.Code> faults = reviewHealth.health(workspace, reader).stream()
                 .map(ReviewHealthDTO.Problem::code)
@@ -95,17 +95,17 @@ class WorkspaceOverviewService {
                 })
                 .distinct()
                 .toList();
-        return new WorkspaceOverviewDTO.ReviewState(
+        return new WorkspaceOverviewDTO.OverviewReviewState(
                 features.practicesEnabled() && features.eventReviewsEnabled(),
                 features.practicesEnabled() && features.requestReviewsEnabled(),
                 !sources.setupOpen(workspace.id()),
                 faults);
     }
 
-    private WorkspaceOverviewDTO.FeedbackState feedback(long workspaceId) {
+    private WorkspaceOverviewDTO.OverviewFeedbackState feedback(long workspaceId) {
         var modes = feedbackModes.rollup(workspaceId);
         boolean paused = sending.of(workspaceId).status() == PracticeDeliveryStatus.PAUSED;
-        return new WorkspaceOverviewDTO.FeedbackState(
+        return new WorkspaceOverviewDTO.OverviewFeedbackState(
                 paused,
                 modes.automatic() + modes.automaticWorkCopyOff() > 0,
                 modes.onRequest() > 0,
@@ -113,7 +113,7 @@ class WorkspaceOverviewService {
                 paused ? check("feedback_pause", () -> pause(workspaceId)) : null);
     }
 
-    private @Nullable WorkspaceOverviewDTO.Pause pause(long workspaceId) {
+    private @Nullable WorkspaceOverviewDTO.OverviewFeedbackPause pause(long workspaceId) {
         var filter = new ConfigAuditFilter(
                 List.of(ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS),
                 Long.toString(workspaceId),
@@ -124,12 +124,12 @@ class WorkspaceOverviewService {
                 null);
         return audit.listForWorkspace(workspaceId, filter, null, 1).content().stream()
                 .findFirst()
-                .map(entry -> new WorkspaceOverviewDTO.Pause(
+                .map(entry -> new WorkspaceOverviewDTO.OverviewFeedbackPause(
                         entry.occurredAt(), entry.actor() == null ? null : entry.actor().displayName()))
                 .orElse(null);
     }
 
-    private WorkspaceOverviewDTO.IntegrationState integrations(long workspaceId) {
+    private WorkspaceOverviewDTO.OverviewIntegrationState integrations(long workspaceId) {
         var connected = connectionCatalog.catalog(workspaceId).stream()
                 .filter(entry -> entry.connectionState() == ConnectionState.ACTIVE)
                 .map(entry -> entry.kind())
@@ -137,10 +137,10 @@ class WorkspaceOverviewService {
         List<WorkspaceNoticeDTO> open = notices.list(workspaceId).stream()
                 .filter(notice -> notice.closedAt() == null)
                 .toList();
-        return new WorkspaceOverviewDTO.IntegrationState(connected, open);
+        return new WorkspaceOverviewDTO.OverviewIntegrationState(connected, open);
     }
 
-    private WorkspaceOverviewDTO.ModelState models(WorkspaceContext workspace) {
+    private WorkspaceOverviewDTO.OverviewModelState models(WorkspaceContext workspace) {
         long id = workspace.id();
         var review = routes.route(id, RunModelUse.PRACTICE_REVIEW, null)
                 .filter(route -> route.tier().isWithin(DataHandlingTier.CLOUD));
@@ -152,7 +152,7 @@ class WorkspaceOverviewService {
                 .filter(binding -> binding.isEnabled() && !assignments.isReady(binding))
                 .map(binding -> binding.getPurpose())
                 .toList();
-        return new WorkspaceOverviewDTO.ModelState(
+        return new WorkspaceOverviewDTO.OverviewModelState(
                 review.isPresent(),
                 chat.isPresent(),
                 reviewBudget == LlmBudgetBlockReason.NOT_CHOSEN,

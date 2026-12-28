@@ -10,31 +10,31 @@ import org.jspecify.annotations.Nullable;
 
 public record WorkspaceOverviewDTO(
         @NonNull Instant checkedAt,
-        @Nullable ReviewState reviews,
-        @Nullable FeedbackState feedback,
-        @Nullable ModelState models,
-        @Nullable IntegrationState integrations,
+        @Nullable OverviewReviewState reviews,
+        @Nullable OverviewFeedbackState feedback,
+        @Nullable OverviewModelState models,
+        @Nullable OverviewIntegrationState integrations,
         @Nullable Boolean silentMode,
         @Nullable Boolean practicesChosen,
         @Nullable Boolean firstReviewAvailable,
         @Nullable Long pendingPracticeUpdates) {
 
-    public record ReviewState(
+    public record OverviewReviewState(
             boolean automatic,
             boolean onRequest,
             boolean sourceReady,
             @NonNull List<ReviewHealthDTO.Code> faults) {}
 
-    public record FeedbackState(
+    public record OverviewFeedbackState(
             boolean paused,
             boolean automatic,
             boolean onRequest,
             boolean workCopyEnabled,
-            @Nullable Pause pause) {}
+            @Nullable OverviewFeedbackPause pause) {}
 
-    public record Pause(@NonNull Instant at, @Nullable String by) {}
+    public record OverviewFeedbackPause(@NonNull Instant at, @Nullable String by) {}
 
-    public record ModelState(
+    public record OverviewModelState(
             boolean reviewReady,
             boolean chatReady,
             boolean reviewNeedsBudget,
@@ -43,6 +43,6 @@ public record WorkspaceOverviewDTO(
             boolean reviewUnavailable,
             boolean chatUnavailable) {}
 
-    public record IntegrationState(
+    public record OverviewIntegrationState(
             @NonNull List<IntegrationKind> connected, @NonNull List<WorkspaceNoticeDTO> faults) {}
 }
