@@ -7,6 +7,7 @@ import {
 	useMatchRoute,
 	useSearch,
 } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
@@ -36,7 +37,11 @@ import { FeedbackSendingStatus } from "@/components/practice-vocabulary/Feedback
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchState } from "@/lib/search-params";
 
-import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
+const ReviewsDrawer = lazy(async () =>
+	import("./reviews/-PracticeReviewDrawer").then(({ PracticeReviewDrawer }) => ({
+		default: PracticeReviewDrawer,
+	})),
+);
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
@@ -117,12 +122,16 @@ function ReviewsLayoutRoute() {
 			>
 				<Outlet />
 			</PracticeReviewsLayout>
-			<PracticeReviewDrawer
-				workspaceSlug={workspaceSlug}
-				stack={stack}
-				onClose={controls.close}
-				onOpenOverTrace={openOverTrace}
-			/>
+			{stack.length > 0 && (
+				<Suspense fallback={null}>
+					<ReviewsDrawer
+						workspaceSlug={workspaceSlug}
+						stack={stack}
+						onClose={controls.close}
+						onOpenOverTrace={openOverTrace}
+					/>
+				</Suspense>
+			)}
 		</>
 	);
 }

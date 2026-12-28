@@ -64,6 +64,7 @@ function workspaceReads() {
 		),
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/notices", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/model-assignments", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/onboarding/settings", () =>

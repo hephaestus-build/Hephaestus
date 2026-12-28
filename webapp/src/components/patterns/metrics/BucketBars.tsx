@@ -76,7 +76,10 @@ export function BucketBars({
 					return (
 						<div
 							key={start}
-							className="flex min-w-0 flex-1 items-end justify-center"
+							className={cn(
+								"flex min-w-0 flex-1 items-end justify-center",
+								onSelect && "cursor-pointer",
+							)}
 							onPointerEnter={() => setHovered(start)}
 							onPointerUp={onSelect && (() => onSelect(start))}
 						>
@@ -101,7 +104,7 @@ export function BucketBars({
 										{index === peakAt && (
 											<span
 												data-slot="peak-label"
-												className="absolute bottom-full left-1/2 -translate-x-1/2 text-xs font-medium text-foreground tabular-nums"
+												className="absolute bottom-full left-1/2 -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
 											>
 												{count}
 											</span>

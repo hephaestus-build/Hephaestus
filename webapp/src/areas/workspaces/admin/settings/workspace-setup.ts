@@ -20,6 +20,9 @@ interface Unknown {
 export type RepositoriesFact =
 	| Unknown
 	| { status: "not-connected" }
+	| { status: "problem" }
+	| { status: "waiting-for-event" }
+	| { status: "receiving-events" }
 	| { status: "empty" }
 	| { status: "syncing"; percent?: number }
 	/** Connected and never synced, with no sync running now. */
@@ -41,6 +44,9 @@ export function repositoriesFact(
 		return { status: "unknown" };
 	}
 	const entry = catalog.find((candidate) => candidate.kind === scmKind);
+	if (entry?.problem != null) {
+		return { status: "problem" };
+	}
 	if (
 		entry === undefined ||
 		entry.connectionState !== "ACTIVE" ||
@@ -48,10 +54,18 @@ export function repositoriesFact(
 	) {
 		return { status: "not-connected" };
 	}
-	if (status === undefined || entry.problem !== undefined) {
+	if (status === undefined) {
 		return { status: "unknown" };
 	}
+	if (entry.kind === "FIGMA" && !status.backfillSupported) {
+		return status.lastEventProcessedAt === undefined
+			? { status: "waiting-for-event" }
+			: { status: "receiving-events" };
+	}
 	const { total, pending, errored } = status.resourceCounts;
+	if (errored > 0) {
+		return { status: "problem" };
+	}
 	if (total > 0 && pending === 0 && errored === 0) {
 		return { status: "synced", repositories: total };
 	}
@@ -130,6 +144,25 @@ function repositoriesRow(
 		case "unknown": {
 			return row("repositories", title, "unknown", UNKNOWN_SUMMARY);
 		}
+		case "problem": {
+			return row(
+				"repositories",
+				title,
+				"to-do",
+				"Open the integration to check its connection or sync problem.",
+			);
+		}
+		case "waiting-for-event": {
+			return row("repositories", title, "in-progress", "Connected. Waiting for the first event.");
+		}
+		case "receiving-events": {
+			return row(
+				"repositories",
+				title,
+				"done",
+				"Hephaestus has received work from this connection.",
+			);
+		}
 		case "not-connected": {
 			return row("repositories", title, "to-do", `Not connected. ${connect}`);
 		}
@@ -195,7 +228,7 @@ function practiceReviewsRow(fact: PracticeReviewsFact): WorkspaceSetupRow {
 		);
 	}
 	return fact.onRequest
-		? row("practiceReviews", title, "incomplete", "Reviews start only on request.")
+		? row("practiceReviews", title, "done", "Reviews start only on request.")
 		: row(
 				"practiceReviews",
 				title,

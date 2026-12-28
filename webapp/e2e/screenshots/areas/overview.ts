@@ -13,21 +13,27 @@ import {
 import type {
 	OffsetPageDtoReviewFeedback,
 	OffsetPageDtoReviewSummary,
+	ReviewDetail,
+	ReviewFileCoverage,
 	ReviewFeedback,
 	ReviewFeedbackCounts,
 	ReviewOverview,
+	ReviewOverviewFeedbackCounts,
 	LlmUsageByDay,
 	WorkspaceLlmUsageReport,
 	ReviewProblem,
 	ReviewQueue,
 	ReviewResult,
 	ReviewResultCounts,
+	ReviewSteps,
 	ReviewSummary,
+	ReviewTrace,
 	ReviewTiming,
 	WorkspaceMembership,
 	WorkspaceOverview,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { SMALLEST_COUNT } from "@/lib/small-counts";
 
 import { previewWorkspaces } from "./workspace-list";
 
@@ -44,6 +50,37 @@ function outcomes(results: readonly Pick<ReviewResult, "outcome">[]): ReviewResu
 
 function deliveries(feedback: readonly Pick<ReviewFeedback, "state">[]): ReviewFeedbackCounts {
 	const count = (value: string) => feedback.filter(({ state }) => state === value).length;
+	return {
+		delivered: count("DELIVERED"),
+		failed: count("FAILED"),
+		ready: count("READY"),
+		rejected: count("REJECTED"),
+		replaced: count("REPLACED"),
+		unconfirmed: count("UNCONFIRMED"),
+		withheld: count("WITHHELD"),
+	};
+}
+
+function withholds(count: number) {
+	return count > 0 && count < SMALLEST_COUNT;
+}
+
+function distinctReviews(feedback: readonly Pick<ReviewFeedback, "reviewId">[]) {
+	return new Set(feedback.map(({ reviewId }) => reviewId)).size;
+}
+
+function feedbackCounts(
+	rows: readonly Pick<ReviewFeedback, "reviewId" | "state">[],
+	hidden: ReadonlySet<ReviewFeedback["state"]>,
+): ReviewOverviewFeedbackCounts | null {
+	if (withholds(distinctReviews(rows))) {
+		return null;
+	}
+	const byState = Map.groupBy(rows, ({ state }) => state);
+	const count = (state: ReviewFeedback["state"]) => {
+		const pieces = byState.get(state) ?? [];
+		return hidden.has(state) || withholds(distinctReviews(pieces)) ? null : pieces.length;
+	};
 	return {
 		delivered: count("DELIVERED"),
 		failed: count("FAILED"),
@@ -155,6 +192,77 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			},
 		];
 	});
+
+	const observationsByReview = Map.groupBy(results, ({ reviewId }) => reviewId);
+	const summariesById = new Map(reviews.map((review) => [review.id, review]));
+
+	function reviewDetail(review: Wire<ReviewSummary>): Wire<ReviewDetail> {
+		const observations = observationsByReview.get(review.id) ?? [];
+		const planned = observations.map(({ practiceName, practiceSlug, outcome }) => ({
+			itemCounts: { listed: 1, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 },
+			level: "ITEM" as const,
+			number: null,
+			practiceName,
+			practiceSlug,
+			practiceVersionId: null,
+			reason: null,
+			results: outcomes([{ outcome }]),
+			status: "DONE" as const,
+		}));
+		return {
+			...review,
+			cost: { costUsd: null, includesUpperBound: false, priced: false },
+			generatedPaths: null,
+			linkedIssueNotes: [],
+			live: {
+				practices: planned.map(({ practiceName, practiceSlug }) => ({
+					finished: 1,
+					listed: 1,
+					name: practiceName,
+					slug: practiceSlug,
+					status: "DONE",
+				})),
+				status: review.status,
+				stopping: false,
+			},
+			practices: planned,
+			results: review.completedAt === null ? null : outcomes(observations),
+			runtime: null,
+			usage: null,
+		};
+	}
+
+	function reviewTrace(review: Wire<ReviewSummary>): Wire<ReviewTrace> {
+		const detail = reviewDetail(review);
+		const shown = (observationsByReview.get(review.id) ?? []).map((observation) => ({
+			...observation,
+			evidenceHidden: false,
+			places: [],
+		}));
+		return {
+			audience: review.audience.kind,
+			contentState: review.contentState,
+			day: `${review.createdAt.slice(0, 10)}T00:00:00.000Z`,
+			reviewId: review.id,
+			status: review.status,
+			content: {
+				...detail,
+				results: { shown, total: shown.length },
+				feedback: { loaded: true, onPracticePage: [], onWork: [] },
+			},
+		};
+	}
+
+	function answerReview(
+		id: string | readonly string[] | undefined,
+		read: (review: Wire<ReviewSummary>) => Response,
+	) {
+		if (!canAdminister) {
+			return new HttpResponse(null, { status: 403 });
+		}
+		const review = typeof id === "string" ? summariesById.get(id) : undefined;
+		return review === undefined ? new HttpResponse(null, { status: 404 }) : read(review);
+	}
 
 	const problems = results.flatMap((result) =>
 		result.problems.map(({ id, severity, summary }): Wire<ReviewProblem> => ({
@@ -362,9 +470,10 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	function reviewBuckets(
 		from: string,
 		to: string,
-		rows: readonly Wire<ReviewSummary>[],
+		rows: readonly Pick<Wire<ReviewSummary>, "id" | "createdAt">[],
 		observed: readonly Wire<ReviewResult>[],
 		composed: readonly Wire<ReviewFeedback>[],
+		withheldStates = false,
 	) {
 		const firstDay = Date.parse(from);
 		const dayCount = Math.max(0, Math.ceil((new Date(to).getTime() - firstDay) / DAY_MS));
@@ -374,7 +483,17 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		} else if (dayCount > 45) {
 			bucket = "WEEK";
 		}
-		const byStart = new Map<string, Wire<ReviewOverview>["buckets"][number]>();
+		const byStart = new Map<
+			string,
+			{
+				start: string;
+				reviews: number;
+				results: number;
+				feedback: number;
+				all: Set<string>;
+				delivering: Set<string>;
+			}
+		>();
 		for (let offset = 0; offset < dayCount; offset += 1) {
 			const day = new Date(firstDay + offset * DAY_MS);
 			const date = day.toISOString().slice(0, 10);
@@ -385,18 +504,47 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
 			}
 			const start = day.toISOString();
-			const counts = byStart.get(start) ?? { start, reviews: 0, results: 0, feedback: 0 };
-			counts.reviews =
-				(counts.reviews ?? 0) + rows.filter(({ createdAt }) => createdAt.startsWith(date)).length;
-			counts.results =
-				(counts.results ?? 0) +
-				observed.filter(({ recordedAt }) => recordedAt.startsWith(date)).length;
-			counts.feedback =
-				(counts.feedback ?? 0) +
-				composed.filter(({ createdAt }) => createdAt.startsWith(date)).length;
+			const counts = byStart.get(start) ?? {
+				start,
+				reviews: 0,
+				results: 0,
+				feedback: 0,
+				all: new Set<string>(),
+				delivering: new Set<string>(),
+			};
+			const dailyReviews = rows.filter(({ createdAt }) => createdAt.startsWith(date));
+			const dailyResults = observed.filter(({ recordedAt }) => recordedAt.startsWith(date));
+			const dailyFeedback = composed.filter(({ createdAt }) => createdAt.startsWith(date));
+			counts.reviews += dailyReviews.length;
+			counts.results += dailyResults.length;
+			counts.feedback += dailyFeedback.length;
+			for (const { id } of dailyReviews) {
+				counts.all.add(id);
+			}
+			for (const { reviewId } of dailyResults) {
+				counts.all.add(reviewId);
+			}
+			for (const { reviewId } of dailyFeedback) {
+				counts.all.add(reviewId);
+				counts.delivering.add(reviewId);
+			}
 			byStart.set(start, counts);
 		}
-		return { bucket, buckets: [...byStart.values()] };
+		return {
+			bucket,
+			withheldFeedback: [...byStart.values()].some(({ delivering }) => withholds(delivering.size)),
+			buckets: [...byStart.values()].map(
+				({ start, reviews: runs, results: observations, feedback: pieces, all, delivering }) => ({
+					start,
+					reviews: runs,
+					results: observations,
+					feedback:
+						withholds(all.size) || withholds(delivering.size) || (pieces > 0 && withheldStates)
+							? null
+							: pieces,
+				}),
+			),
+		};
 	}
 
 	const month = NOW.toISOString().slice(0, 7);
@@ -451,6 +599,13 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 
 	const feedbackEnabled = course.feedback.length > 0;
 	const connected = [...new Set(course.work.flatMap(({ item }) => item.provider ?? []))];
+	const recentWorkComments = feedbackList(
+		new URLSearchParams({
+			destination: "ON_WORK",
+			from: `${daysAgo(29).slice(0, 10)}T00:00:00.000Z`,
+			to: NOW.toISOString(),
+		}),
+	);
 	const overview = {
 		checkedAt: NOW.toISOString(),
 		reviews: { automatic: true, onRequest: true, sourceReady: true, faults: [] },
@@ -485,22 +640,15 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 						]
 					: [],
 		},
-		commentDeliveryFailed: false,
+		commentDelivery: {
+			failed: recentWorkComments.some(({ state }) => state === "FAILED"),
+			unconfirmed: recentWorkComments.some(({ state }) => state === "UNCONFIRMED"),
+		},
 		silentMode: false,
 		practicesChosen: true,
 		firstReviewAvailable: true,
 		practiceUpdates:
 			course.slug === WORKSPACE ? { total: 1, name: story.waitingUpdate.name } : { total: 0 },
-		reviewActivity: {
-			total: reviews.filter(({ createdAt }) => createdAt >= daysAgo(29).slice(0, 10)).length,
-			latest: reviews[0]?.createdAt,
-		},
-		feedbackSent: feedback.filter(
-			({ row }) =>
-				row.state === "DELIVERED" &&
-				row.deliveredAt !== null &&
-				row.deliveredAt >= daysAgo(29).slice(0, 10),
-		).length,
 	} satisfies Wire<WorkspaceOverview>;
 
 	const harbourOverview = {
@@ -520,8 +668,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		practicesChosen: false,
 		firstReviewAvailable: harbourCourse.reviews.some(({ completedAt }) => Boolean(completedAt)),
 		practiceUpdates: { total: 0 },
-		reviewActivity: { total: harbourCourse.reviews.length },
-		feedbackSent: harbourCourse.feedback.length,
+		commentDelivery: { failed: false, unconfirmed: false },
 	} satisfies Wire<WorkspaceOverview>;
 
 	function harbourReads() {
@@ -605,18 +752,14 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				const to =
 					search.get("to") ?? new Date(new Date(NOW).setUTCHours(24, 0, 0, 0)).toISOString();
 				const inRange = inWindow(review.createdAt, search);
-				const time = reviewBuckets(from, to, [], [], []);
+				const time = reviewBuckets(from, to, inRange ? [review] : [], [], []);
 				return HttpResponse.json({
-					...time,
-					buckets: time.buckets.map((bucket) => ({
-						...bucket,
-						reviews: inRange && review.createdAt.startsWith(bucket.start.slice(0, 10)) ? null : 0,
-						results: inRange && review.createdAt.startsWith(bucket.start.slice(0, 10)) ? null : 0,
-					})),
+					bucket: time.bucket,
+					buckets: time.buckets,
 					from,
 					to,
 					reviews: {
-						complete: inRange ? null : 0,
+						complete: inRange ? 1 : 0,
 						cancelled: 0,
 						failed: 0,
 						partial: 0,
@@ -625,9 +768,9 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					},
 					feedback: deliveries([]),
 					practices: [],
-					results: inRange ? null : outcomes([]),
-					resultsMarkedIncorrect: inRange ? null : 0,
-					workKinds: {},
+					results: outcomes([]),
+					resultsMarkedIncorrect: 0,
+					workKinds: inRange ? { [review.item.kind]: 1 } : {},
 				} satisfies Wire<ReviewOverview>);
 			}),
 		];
@@ -665,7 +808,11 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		),
 		http.get(`${base}/attention`, () =>
 			canAdminister
-				? HttpResponse.json(overview.integrations.faults.length > 0)
+				? HttpResponse.json(
+						overview.integrations.faults.length > 0 ||
+							overview.commentDelivery.failed ||
+							overview.commentDelivery.unconfirmed,
+					)
 				: new HttpResponse(null, { status: 403 }),
 		),
 		http.get(list, ({ request }) => {
@@ -783,48 +930,58 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			const scoped = reviewScope(query);
 			const composed = feedbackList(query);
 			const statusCount = (status: string) => rows.filter((row) => row.status === status).length;
+			const practiceFigures = practices.map(({ name, workspacePracticeSlug, group }) => {
+				const observations = scoped.results.filter(
+					({ practiceSlug }) => practiceSlug === workspacePracticeSlug,
+				);
+				const ids = new Set(
+					results
+						.filter(({ practiceSlug }) => practiceSlug === workspacePracticeSlug)
+						.map(({ id }) => id),
+				);
+				const pieces = feedback
+					.filter(({ resultId, row }) => ids.has(resultId) && inWindow(row.createdAt, query))
+					.map(({ row }) => row);
+				return { name, workspacePracticeSlug, group, observations, pieces };
+			});
+			const withheldStates = new Set<ReviewFeedback["state"]>();
+			for (const pieces of [composed, ...practiceFigures.map((practice) => practice.pieces)]) {
+				for (const [state, group] of Map.groupBy(pieces, (row) => row.state)) {
+					if (withholds(distinctReviews(group))) {
+						withheldStates.add(state);
+					}
+				}
+			}
+			const time = reviewBuckets(from, to, rows, scoped.results, composed, withheldStates.size > 0);
 			return HttpResponse.json({
-				...reviewBuckets(from, to, rows, scoped.results, composed),
+				bucket: time.bucket,
+				buckets: time.buckets,
 				workKinds: Object.fromEntries(
 					[...Map.groupBy(rows, ({ item }) => item.kind)].map(([kind, cases]) => [
 						kind,
 						cases.length,
 					]),
 				),
-				feedback: deliveries(composed),
+				feedback: time.withheldFeedback ? null : feedbackCounts(composed, withheldStates),
 				from,
 				to,
-				practices:
-					rows.length === 0
-						? []
-						: practices.flatMap(({ name, workspacePracticeSlug, group }) => {
-								const observations = scoped.results.filter(
-									({ practiceSlug }) => practiceSlug === workspacePracticeSlug,
-								);
-								if (observations.length === 0) {
-									return [];
-								}
-								const ids = new Set(observations.map(({ id }) => id));
-								return [
-									{
-										practiceName: name,
-										practiceSlug: workspacePracticeSlug,
-										group,
-										feedback: deliveries(
-											feedback
-												.filter(
-													({ resultId, row }) =>
-														ids.has(resultId) && inWindow(row.createdAt, query),
-												)
-												.map(({ row }) => row),
-										),
-										results: outcomes(observations),
-										resultsMarkedIncorrect: observations.filter(
-											({ markedIncorrectAt }) => markedIncorrectAt !== null,
-										).length,
-									},
-								];
-							}),
+				practices: practiceFigures
+					.filter(({ observations, pieces }) => observations.length > 0 || pieces.length > 0)
+					.toSorted(
+						(left, right) =>
+							distinctReviews(right.observations) - distinctReviews(left.observations) ||
+							left.name.localeCompare(right.name),
+					)
+					.map(({ name, workspacePracticeSlug, group, observations, pieces }) => ({
+						practiceName: name,
+						practiceSlug: workspacePracticeSlug,
+						group,
+						feedback: time.withheldFeedback ? null : feedbackCounts(pieces, new Set()),
+						results: outcomes(observations),
+						resultsMarkedIncorrect: observations.filter(
+							({ markedIncorrectAt }) => markedIncorrectAt !== null,
+						).length,
+					})),
 				results: outcomes(scoped.results),
 				resultsMarkedIncorrect: scoped.results.filter(
 					({ markedIncorrectAt }) => markedIncorrectAt !== null,
@@ -849,8 +1006,19 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			const postsOnWork = feedbackList(query).some(
 				({ destination, state }) => destination === "ON_WORK" && state === "DELIVERED",
 			);
-			const stage = (seconds: number) =>
-				count === 0 ? unmeasured : { count, medianSeconds: seconds, p90Seconds: seconds };
+			const stage = (seconds: number) => {
+				if (withholds(count)) {
+					return { count: null, medianSeconds: null, p90Seconds: null };
+				}
+				return count === 0 ? unmeasured : { count, medianSeconds: seconds, p90Seconds: seconds };
+			};
+			let unavailable: ReviewTiming["finishedSharesUnavailable"] = null;
+			if (count === 0) {
+				unavailable = "NO_MEASURED_TIME";
+			}
+			if (withholds(count)) {
+				unavailable = "WITHHELD";
+			}
 			const shares = {
 				asked: 0,
 				queue: 35 / 360,
@@ -865,8 +1033,8 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				finished: stage(360),
 				finishedAfterMerge: 0,
 				finishedAfterMergeStartedByMerge: 0,
-				finishedShares: count > 0 ? shares : null,
-				finishedSharesUnavailable: count > 0 ? null : "NO_MEASURED_TIME",
+				finishedShares: count >= SMALLEST_COUNT ? shares : null,
+				finishedSharesUnavailable: unavailable,
 				from: query.get("from") ?? daysAgo(30),
 				model: stage(283),
 				posted: postsOnWork ? stage(20) : unmeasured,
@@ -876,7 +1044,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				to: query.get("to") ?? NOW.toISOString(),
 				total: postsOnWork ? stage(380) : unmeasured,
 				totalShares:
-					count > 0 && postsOnWork
+					count >= SMALLEST_COUNT && postsOnWork
 						? {
 								...shares,
 								queue: 35 / 380,
@@ -885,10 +1053,44 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 								posted: 20 / 380,
 							}
 						: null,
-				totalSharesUnavailable: count > 0 && postsOnWork ? null : "NO_MEASURED_TIME",
+				totalSharesUnavailable: postsOnWork ? unavailable : "NO_MEASURED_TIME",
 				waitingLong: 0,
 			} satisfies Wire<ReviewTiming>);
 		}),
+		http.get(`${list}/:reviewId/feedback-checks`, ({ params }) =>
+			answerReview(params.reviewId, () => HttpResponse.json([])),
+		),
+		http.get(`${list}/:reviewId/coverage`, ({ params }) =>
+			answerReview(params.reviewId, (review) =>
+				HttpResponse.json({
+					reviewId: review.id,
+					status: review.status,
+					contentState: review.contentState,
+					practices: [],
+					files: [],
+					fileCount: 0,
+					truncated: false,
+					excluded: null,
+					excludedCount: null,
+					excludedTruncated: null,
+				} satisfies ReviewFileCoverage),
+			),
+		),
+		http.get(`${list}/:reviewId/steps`, ({ params }) =>
+			answerReview(params.reviewId, (review) =>
+				HttpResponse.json({
+					reviewId: review.id,
+					contentState: review.contentState,
+					steps: [],
+				} satisfies ReviewSteps),
+			),
+		),
+		http.get(`${list}/:reviewId/trace`, ({ params }) =>
+			answerReview(params.reviewId, (review) => HttpResponse.json(reviewTrace(review))),
+		),
+		http.get(`${list}/:reviewId`, ({ params }) =>
+			answerReview(params.reviewId, (review) => HttpResponse.json(reviewDetail(review))),
+		),
 	];
 }
 

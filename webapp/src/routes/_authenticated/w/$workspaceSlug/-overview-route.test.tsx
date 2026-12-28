@@ -1,12 +1,19 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
+import {
+	busyReviewQueue,
+	reviewDetailQueued,
+	reviewQueueHead,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { workspaceHandlers } from "@/test/confirm-sweep-fixtures";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
+import { reviewHandlers } from "./admin/practices/reviews/-reviews-server";
 
 beforeAll(
 	async () => loadRouteCode("/w/acme/overview", "/w/acme/practices"),
@@ -73,7 +80,42 @@ it("keeps a known connection fault when another read fails", async () => {
 	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/integrations/github");
 	expect(screen.getByText("Feedback outside Hephaestus is stopped.")).not.toBeNull();
 	await screen.findByText("We could not load review activity", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("We could not load practice activity", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getByRole("region", { name: "The queue" })).not.toBeNull();
 	expect(screen.queryByText("Nothing needs an admin")).toBeNull();
-	await expect(screen.findByRole("heading", { name: "Setup summary" })).resolves.not.toBeNull();
+	await expect(
+		screen.findByRole("heading", { name: "Set up this workspace" }),
+	).resolves.not.toBeNull();
+});
+
+it("returns to the selected Overview range when an admin closes a queue review", async () => {
+	const review = reviewDetailQueued;
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/queue", () =>
+			HttpResponse.json({
+				...busyReviewQueue,
+				head: [{ ...reviewQueueHead.runningLong, reviewId: review.id, item: review.item }],
+			}),
+		),
+		http.get(`*/workspaces/acme/practices/reviews/${review.id}`, () => HttpResponse.json(review)),
+		http.get(`*/workspaces/acme/practices/reviews/${review.id}/feedback-checks`, () =>
+			HttpResponse.json([]),
+		),
+		...reviewHandlers(),
+	);
+	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d");
+	const table = await screen.findByRole("table", { name: "First in the queue" }, ROUTE_RENDER_WAIT);
+	await userEvent.click(within(table).getByRole("link"));
+	const drawer = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+	expect(router.state.location.pathname).toBe("/w/acme/overview");
+	expect(router.state.location.search).toMatchObject({
+		range: "7d",
+		detail: `review:${review.id}`,
+	});
+	await userEvent.click(within(drawer).getByRole("button", { name: /^Close$/u }));
+	await waitFor(() => {
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(router.state.location.pathname).toBe("/w/acme/overview");
+		expect(router.state.location.search).toStrictEqual({ range: "7d" });
+	}, ROUTE_RENDER_WAIT);
 });

@@ -132,7 +132,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         long itemId = Objects.requireNonNull(scenario.item().getId());
         long reader = Objects.requireNonNull(scenario.account().getId());
-        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null, null);
 
         var scan = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now());
         scans.result(scanned, scan);
@@ -770,9 +770,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.reviews.running")
                 .isEqualTo(status == ReviewStatus.RUNNING ? 1 : 0)
                 .jsonPath("$.reviews.complete")
-                .isEmpty()
+                .isEqualTo(status == ReviewStatus.COMPLETE ? 1 : 0)
                 .jsonPath("$.buckets[0].reviews")
-                .isEmpty();
+                .isEqualTo(1);
     }
 
     @Test

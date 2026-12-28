@@ -218,18 +218,20 @@ export const ReviewsOff = meta.story({
 	},
 });
 
-/** Reviews start only when someone asks: set up, but not for every piece of work. */
+/** On-request reviews are a complete setup. */
 export const OnRequestOnly = meta.story({
 	args: {
+		workspaceSlug: "ase-complete",
 		state: {
 			status: "ready",
 			facts: { ...ready, practiceReviews: { status: "on", automatic: false, onRequest: true } },
 		},
 	},
-	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
-			"Incomplete",
-		);
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
+		const row = rowOf(canvas.getByRole("link", { name: "Practice reviews" }));
+		await expect(row).toHaveTextContent("Done");
+		await expect(row).toHaveTextContent("Reviews start only on request.");
 	},
 });
 

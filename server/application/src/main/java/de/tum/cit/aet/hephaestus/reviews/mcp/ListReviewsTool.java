@@ -126,7 +126,8 @@ class ListReviewsTool implements McpTool {
                 input.from(),
                 input.to(),
                 input.sort(),
-                input.queueState());
+                input.queueState(),
+                null);
         Sort.Direction direction = input.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         // A trial is listed only for the admin who started it (ADR 0118).
         Page<ReviewSummaryDTO> found = reviews.list(
