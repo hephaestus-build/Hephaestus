@@ -9,6 +9,7 @@ import {
 	adminListWorkspaceOwnerCandidatesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
+	AdminWorkspaceHealth,
 	AdminWorkspaceView,
 	AppointOwnerRequest,
 	SilentMode,
@@ -311,7 +312,15 @@ describe("instance workspaces route", () => {
 		serveWorkspaces([aet, fixtureWorkshop, designLab]);
 		server.use(
 			http.get("*/admin/workspaces/health", () =>
-				HttpResponse.json({ refusedWorkspaceIds: [1, 3], unchosenBudgetWorkspaceIds: [] }),
+				HttpResponse.json({
+					refusedWorkspaceIds: [1, 3],
+					unchosenBudgetWorkspaceIds: [],
+					workspaces: [
+						{ workspaceId: 1, integrations: [] },
+						{ workspaceId: 2, integrations: [] },
+						{ workspaceId: 3, integrations: [] },
+					],
+				} satisfies AdminWorkspaceHealth),
 			),
 		);
 		renderRouteAt("/admin/workspaces?health=refused");
