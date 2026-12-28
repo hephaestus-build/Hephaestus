@@ -463,22 +463,27 @@ describe("Your activity", () => {
 
 	it("keeps the period while all four charts select the same clipped UTC week", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&range=30d");
 		const charts = await screen.findByRole("group", { name: "Work by week" }, ROUTE_RENDER_WAIT);
 		const reviews = within(charts).getByRole("group", { name: "Reviews by week" });
-		await user.click(within(reviews).getByRole("button", { name: /^1.*September.*UTC/u }));
+		const [firstWeek] = within(reviews).getAllByRole("button");
+		assert(firstWeek);
+		await user.click(firstWeek);
 		await waitFor(() => {
 			expect(
-				readsOf("/activity/me/work").some(
-					({ searchParams }) =>
-						searchParams.get("range") === "custom" &&
-						searchParams.get("from") === "2026-09-01T00:00:00.000Z" &&
-						searchParams.get("to") === "2026-09-07T00:00:00.000Z",
-				),
-			).toBe(true);
+				readsOf("/activity/me/work").map(({ searchParams }) => Object.fromEntries(searchParams)),
+			).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({
+						range: "custom",
+						from: "2026-09-01T00:00:00.000Z",
+						to: "2026-09-07T00:00:00.000Z",
+					}),
+				]),
+			);
 		});
 		expect(within(charts).getAllByRole("button", { pressed: true })).toHaveLength(4);
-		expect(router.state.location.search).toMatchObject({ range: "90d", week: "2026-08-31" });
+		expect(router.state.location.search).toMatchObject({ range: "30d", week: "2026-08-31" });
 		await user.click(screen.getByRole("button", { name: "Clear week" }));
 		expect(within(charts).queryByRole("button", { pressed: true })).toBeNull();
 	});

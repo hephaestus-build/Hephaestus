@@ -23,7 +23,7 @@ export function PersonLastWork({
 }: PersonLastWorkProps) {
 	const state = work && workStateVisual(work, providerType);
 	return (
-		<div className="flex w-[calc(100vw-14.5rem)] items-start gap-1.5 sm:w-52 sm:gap-2">
+		<div className="flex w-[calc(100vw-14.5rem)] items-start gap-1.5 sm:w-40 sm:gap-2">
 			{state && (
 				<state.icon
 					size={16}
