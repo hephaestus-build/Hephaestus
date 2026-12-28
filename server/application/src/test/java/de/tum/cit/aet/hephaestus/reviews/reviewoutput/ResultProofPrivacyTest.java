@@ -33,6 +33,7 @@ class ResultProofPrivacyTest extends BaseUnitTest {
 
     @Test
     void readFactsRequireAccessToTheResult() {
+        assertThat(presentation.facts(Result.builder().build(), true)).isNull();
         var facts = WorkflowFacts.empty();
         var result = Result.builder().facts(json.valueToTree(facts)).build();
         assertThat(presentation.facts(result, true)).isEqualTo(facts);

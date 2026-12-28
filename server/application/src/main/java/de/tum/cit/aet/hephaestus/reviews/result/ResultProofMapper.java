@@ -55,9 +55,7 @@ public class ResultProofMapper {
     private AdmittedResultSnapshot snapshot(Result result, List<Problem> storedChildren) {
         if (!result.isAdmissibleProof())
             throw new IllegalArgumentException("Archived or redacted proof cannot be admitted.");
-        var facts = result.getFacts() == null
-                ? WorkflowFacts.empty()
-                : json.convertValue(result.getFacts(), WorkflowFacts.class);
+        var facts = result.getFacts() == null ? null : json.convertValue(result.getFacts(), WorkflowFacts.class);
         var children = storedChildren.stream()
                 .map(p -> {
                     if (p.getBasis() == null)

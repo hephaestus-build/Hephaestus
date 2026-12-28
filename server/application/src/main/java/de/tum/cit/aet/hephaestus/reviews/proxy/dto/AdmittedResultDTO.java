@@ -20,7 +20,7 @@ public record AdmittedResultDTO(
         @Nullable String explanation,
         JsonNode evidence,
         @Nullable JsonNode example,
-        WorkflowFacts facts,
+        @Nullable WorkflowFacts facts,
         List<AdmittedProblemDTO> problems,
         boolean summaryOnly,
         boolean publicEligible) {

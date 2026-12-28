@@ -189,7 +189,7 @@ public class ResultQueriesImpl implements ResultQueries {
                         "SELECT r.id,r.workspace_id,r.review_id,r.practice_id,"
                                 + "r.practice_version_id,r.item_id,r.item_version,r.person_account_id,r.outcome,r.severity,"
                                 + "r.summary,r.evidence_version,r.recorded_at,r.ended_at,r.end_reason,"
-                                + "r.explanation IS NOT NULL,r.evidence IS NOT NULL,r.facts IS NOT NULL,"
+                                + "r.explanation IS NOT NULL,r.evidence IS NOT NULL,"
                                 + "r.source_kinds"
                                 + RESULT_FROM + where + " ORDER BY r.recorded_at DESC,r.id DESC",
                         Object[].class)
@@ -198,7 +198,7 @@ public class ResultQueriesImpl implements ResultQueries {
         // A row without recorded kinds (an older server wrote it during an upgrade, or the upgrade has not reached it)
         // is read whole, so its kinds come from its evidence as an insert records them.
         var unrecorded = rows.stream()
-                .filter(row -> row[18] == null)
+                .filter(row -> row[17] == null)
                 .map(row -> (UUID) row[0])
                 .toList();
         Map<UUID, @Nullable List<String>> extracted = new HashMap<>();
@@ -210,7 +210,7 @@ public class ResultQueriesImpl implements ResultQueries {
                     .getResultList()
                     .forEach(result -> extracted.put(result.getId(), result.sourceKinds()));
         return rows.stream()
-                .map(row -> facts(row, row[18] != null ? kinds(row[18]) : extracted.get((UUID) row[0])))
+                .map(row -> facts(row, row[17] != null ? kinds(row[17]) : extracted.get((UUID) row[0])))
                 .toList();
     }
 
@@ -242,7 +242,6 @@ public class ResultQueriesImpl implements ResultQueries {
                 row[14] == null ? null : ResultEndReason.valueOf((String) row[14]),
                 (Boolean) row[15],
                 (Boolean) row[16],
-                (Boolean) row[17],
                 sourceKinds);
     }
 

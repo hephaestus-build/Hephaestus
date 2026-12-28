@@ -66,9 +66,10 @@ public class ReviewStepsService {
     /** Every step. A trial that {@code readerAccountId} did not start reads as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
-        var found = ReviewRunDetails.of(review, () -> steps.ofReview(workspaceId, reviewId));
-        if (found == null || people.multiplePeople(workspaceId, reviewId))
-            return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
+        var found = ReviewRunDetails.of(
+                review,
+                () -> people.multiplePeople(workspaceId, reviewId) ? null : steps.ofReview(workspaceId, reviewId));
+        if (found == null) return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
         var workflows = steps.workflows(workspaceId, reviewId, null);
         var state = contentState(workspaceId, review);
         if (state != ReviewContentState.SHOWN) return new ReviewCallsDTO(reviewId, state, List.of(), List.of());
@@ -125,10 +126,11 @@ public class ReviewStepsService {
     public ReviewCallDetailDTO one(long workspaceId, UUID reviewId, UUID stepId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
         var step = ReviewRunDetails.of(
-                review, () -> steps.one(workspaceId, reviewId, stepId).orElse(null));
-        if (step == null
-                || people.multiplePeople(workspaceId, reviewId)
-                || contentState(workspaceId, review) != ReviewContentState.SHOWN) throw unknown(stepId);
+                review,
+                () -> people.multiplePeople(workspaceId, reviewId)
+                        ? null
+                        : steps.one(workspaceId, reviewId, stepId).orElse(null));
+        if (step == null || contentState(workspaceId, review) != ReviewContentState.SHOWN) throw unknown(stepId);
         var contents = contents(step, mayOpen(workspaceId, review, List.of(step)));
         var content = contents == ContentState.KEPT
                 ? visiblePlaces(workspaceId, step)

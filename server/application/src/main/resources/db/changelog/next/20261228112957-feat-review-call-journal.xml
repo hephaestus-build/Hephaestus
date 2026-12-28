@@ -266,12 +266,8 @@ BEGIN
   RAISE EXCEPTION 'assignment job belongs to another review' USING ERRCODE='23514'; END IF;
 END $$;
 
--- Keep the distinction between results with a capture record and those without it.
--- The old read receipts do not describe the new calls.
+-- Earlier reviews have no workflow call counts.
 ALTER TABLE public.result ADD COLUMN facts jsonb;
-ALTER TABLE public.result DISABLE TRIGGER result_facts;
-UPDATE public.result SET facts='{"read":[],"agents":{"asked":0,"failed":0},"notCaptured":[]}' WHERE coverage IS NOT NULL;
-ALTER TABLE public.result ENABLE TRIGGER result_facts;
 ALTER TABLE public.result DROP COLUMN coverage,
     ADD CONSTRAINT ck_result_facts_type CHECK (facts IS NULL OR jsonb_typeof(facts)='object');
 CREATE OR REPLACE FUNCTION public.guard_result_facts() RETURNS trigger

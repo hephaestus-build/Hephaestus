@@ -233,9 +233,6 @@ public class ResultAdmissionService {
                                 Long.toString(value.getKey().itemId()),
                                 value.getValue()))
                         .toList()));
-        // The receipt also holds the Does-not-apply results that capture recorded, so it cannot say alone whether a
-        // saved result was taken. The seal withholds a staged candidate by its practice and item, for example for
-        // its processing policy, and admits every other one.
         owned.setCapture(retained);
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());

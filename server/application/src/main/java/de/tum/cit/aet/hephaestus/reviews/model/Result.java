@@ -172,7 +172,6 @@ public class Result {
                 endReason,
                 explanation != null,
                 evidence != null,
-                facts != null,
                 sourceKinds());
     }
 
@@ -189,8 +188,7 @@ public class Result {
 
     /** {@link ResultFacts#carriesCapturedProof()} in SQL, for a query that names the result table {@code r}. */
     public static final String CAPTURED_PROOF_SQL = "(r.evidence_version=" + EvidenceVersion.CAPTURED
-            + " AND r.summary IS NOT NULL AND r.explanation IS NOT NULL AND r.evidence IS NOT NULL"
-            + " AND r.facts IS NOT NULL)";
+            + " AND r.summary IS NOT NULL AND r.explanation IS NOT NULL AND r.evidence IS NOT NULL)";
 
     /** True for migrated history, which stays read-only. */
     public boolean isMigratedHistory() {
@@ -199,8 +197,8 @@ public class Result {
 
     /** {@link ResultFacts#isAdmissibleProof()} of this record, without reading its source kinds. */
     public boolean isAdmissibleProof() {
-        boolean captured = ResultFacts.capturedProof(
-                isMigratedHistory(), summary, explanation != null, evidence != null, facts != null);
+        boolean captured =
+                ResultFacts.capturedProof(isMigratedHistory(), summary, explanation != null, evidence != null);
         return ResultFacts.admissibleProof(captured, practiceVersionId, itemVersion);
     }
 

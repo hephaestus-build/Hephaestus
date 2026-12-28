@@ -57,8 +57,14 @@ class ResultTest {
                 .isFalse();
         assertThat(complete().evidence(null).build().facts().carriesCapturedProof())
                 .isFalse();
-        assertThat(complete().facts(null).build().facts().carriesCapturedProof())
-                .isFalse();
+    }
+
+    @Test
+    void anEarlierResultWithoutWorkflowFactsStillCarriesItsCapturedProof() {
+        var earlier = complete().facts(null).build();
+        assertThat(earlier.facts().carriesCapturedProof()).isTrue();
+        assertThat(earlier.isAdmissibleProof()).isTrue();
+        assertThat(earlier.getFacts()).isNull();
     }
 
     private static Result.ResultBuilder complete() {
