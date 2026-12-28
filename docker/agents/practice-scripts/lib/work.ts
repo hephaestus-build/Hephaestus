@@ -1,6 +1,6 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { threadRecordSchema } from "../kits/chat/records.ts";
 import { documentRecordSchema } from "../kits/docs/records.ts";
@@ -136,8 +136,15 @@ function atElement(element: Board["elements"][number], evidence: Evidence) {
 	);
 }
 
-function viewOf(port: WorkPort, about: Practice["person"]) {
-	const mine = (writer: unknown) => typeof writer === "string" && writer === about?.name;
+export function matchesIdentity(identities: readonly string[], id: unknown, login: unknown) {
+	return (
+		((typeof id === "number" || typeof id === "string") && identities.includes(String(id))) ||
+		(typeof login === "string" && identities.includes(login))
+	);
+}
+
+function viewOf(port: WorkPort, identities: readonly string[]) {
+	const mine = (id: unknown, login: unknown) => matchesIdentity(identities, id, login);
 	function primary() {
 		if (port.primary === null) {
 			throw new Error("The record is unavailable. Declare its source and check the capture.");
@@ -147,6 +154,7 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 	function record<S extends z.ZodType<object>>(
 		schema: S,
 		writer?: keyof z.output<S>,
+		account?: keyof z.output<S>,
 	): WithEvidence<z.output<S>> {
 		const captured = port.primary;
 		if (captured === null && port.itemEvidence === undefined) {
@@ -162,7 +170,10 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 				captured === null
 					? (port.itemEvidence ?? { path: "", line: 1, quote: "", added: false })
 					: quote(captured),
-			mine: writer !== undefined && mine(value[writer]),
+			mine: mine(
+				account === undefined ? undefined : value[account],
+				writer === undefined ? undefined : value[writer],
+			),
 		};
 	}
 
@@ -196,11 +207,12 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 		writer?: unknown,
 		line?: number,
 		location?: readonly (string | number)[],
+		account?: unknown,
 	): WithEvidence<T> {
 		if (captured === undefined) {
 			throw new Error("The record has no captured text.");
 		}
-		return { ...value, evidence: quote(captured, line, location), mine: mine(writer) };
+		return { ...value, evidence: quote(captured, line, location), mine: mine(account, writer) };
 	}
 	const { file } = port;
 	const grep = async (pattern: RegExp) => port.grep(pattern.source, pattern.flags);
@@ -224,15 +236,12 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 		return { files, paths };
 	};
 	function patchMine() {
-		const identity =
-			typeof port.item === "object" && port.item !== null && "author" in port.item
-				? port.item.author
-				: undefined;
-		return mine(identity);
+		const author = z.object({ author_id: z.unknown(), author: z.unknown() }).safeParse(port.item);
+		return author.success && mine(author.data.author_id, author.data.author);
 	}
 	const pr = {
 		get record() {
-			const value = record(pullRequestRecordSchema, "author");
+			const value = record(pullRequestRecordSchema, "author", "author_id");
 			return {
 				...value,
 				state: value.is_merged ? ("MERGED" as const) : value.state,
@@ -288,7 +297,7 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 			read(async (reader, captured) => {
 				const commits = await readCapturedCommits(reader);
 				return (
-					commits?.map((item) => at(item, captured.get("commits.json"), item.author, item.line)) ??
+					commits?.map((item) => at(item, captured.get("commits.json"), undefined, item.line)) ??
 					null
 				);
 			}),
@@ -323,7 +332,14 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 						at(item, source, item.resolvedBy, undefined, ["threads", index, "state"]),
 					),
 					decisions: value.decisions.map((item, index) =>
-						at(item, source, item.author, undefined, ["reviewDecisions", index, "state"]),
+						at(
+							item,
+							source,
+							item.author,
+							undefined,
+							["reviewDecisions", index, "state"],
+							item.authorId,
+						),
 					),
 				};
 			}),
@@ -334,11 +350,25 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 				return {
 					inline:
 						inline?.map((item) =>
-							at(item, captured.get("comments.json"), item.author, item.recordLine),
+							at(
+								item,
+								captured.get("comments.json"),
+								item.author,
+								item.recordLine,
+								undefined,
+								item.authorId,
+							),
 						) ?? null,
 					general:
 						general?.map((item) =>
-							at(item, captured.get("general_comments.json"), item.author, item.recordLine),
+							at(
+								item,
+								captured.get("general_comments.json"),
+								item.author,
+								item.recordLine,
+								undefined,
+								item.authorId,
+							),
 						) ?? null,
 				};
 			}),
@@ -368,7 +398,7 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 	};
 	const issue = {
 		get record() {
-			return record(issueRecordSchema, "author");
+			return record(issueRecordSchema, "author", "author_id");
 		},
 		evidence: (field: keyof z.output<typeof issueRecordSchema>) => {
 			const captured = primary();
@@ -385,7 +415,7 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 	};
 	const doc = {
 		get record() {
-			return record(documentRecordSchema, "createdBy");
+			return record(documentRecordSchema, undefined, "createdByAccountId");
 		},
 		body: async () =>
 			read(async (reader, captured) => {
@@ -401,8 +431,14 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 			return {
 				...value,
 				messages: value.messages.map((item, index) => {
-					const writer = item.authorLogin ?? item.authorName ?? item.author;
-					const raw = at(item, captured, writer, undefined, ["messages", index, "text"]);
+					const raw = at(
+						item,
+						captured,
+						item.authorLogin,
+						undefined,
+						["messages", index, "text"],
+						item.accountId,
+					);
 					return item.text !== null && item.text.trim() !== ""
 						? {
 								...raw,
@@ -497,10 +533,11 @@ export type WorkViews = ReturnType<typeof viewOf>;
 export function createWork(
 	kind: string,
 	name: string,
-	about: Practice["person"],
+	_person: Practice["person"],
 	port: WorkPort,
+	identities: readonly string[] = [],
 ): Work {
-	const views = viewOf(port, about);
+	const views = viewOf(port, identities);
 	return {
 		kind,
 		name,

@@ -9,7 +9,13 @@ import { parseDiff } from "../kits/scm/diff-parser.ts";
 import { spawnedLines } from "../kits/scm/grep.ts";
 import { DIFF_SOURCE, TREE_SOURCE } from "../kits/scm/sources.ts";
 import type { EvidenceQuote } from "../lib/result.ts";
-import { primaryRecord, type CapturedRecord, type WorkFile, type WorkMatch } from "../lib/work.ts";
+import {
+	matchesIdentity,
+	primaryRecord,
+	type CapturedRecord,
+	type WorkFile,
+	type WorkMatch,
+} from "../lib/work.ts";
 import { SOURCES, type Json, type Source } from "../lib/workflow.ts";
 import type { CheckedEvidence, ReviewPractice, SourcesRead } from "./contract.ts";
 import { packParts, type PackedPart, type Section } from "./parts.ts";
@@ -78,6 +84,22 @@ const contextName = (name: string) => {
 	return prefix === undefined ? name : name.slice(prefix.length);
 };
 const sourceKind = z.enum(SOURCES);
+const FIRST_SOURCES: readonly Source[] = [
+	DIFF_SOURCE,
+	"scm.pull-request.core",
+	"scm.linked-work-items",
+	"scm.review-threads",
+	"scm.pull-request.comments",
+	"scm.general-review-comments",
+	"scm.pull-request.checks",
+];
+const sourceOrder = new Map(
+	[...new Set([...FIRST_SOURCES, ...SOURCES])].map((source, order) => [source, order]),
+);
+const sectionOrder = (entry: TextEntry) =>
+	sourceOrder.get(sourceKind.parse(entry.source)) ?? SOURCES.length;
+const linkedPath = z.object({ workItems: z.array(z.object({ path: z.string().optional() })) });
+const bodyRecord = z.object({ body: z.string().nullish() });
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 const MAX_PROGRAM_READ_BYTES = 245_760;
 const MAX_SEARCH_MATCHES = 1000;
@@ -245,8 +267,14 @@ export async function openCapture(folder: string) {
 		);
 
 		const observations = new Set<string>();
+		const equivalents = new Map<string, string[]>();
 		const served = new Map<string, TextEntry>();
-		const mark = (entry: TextEntry) => observations.add(entry.path);
+		const mark = (entry: TextEntry) => {
+			observations.add(entry.path);
+			for (const equivalent of equivalents.get(entry.path) ?? []) {
+				observations.add(equivalent);
+			}
+		};
 		function assertSource(source: string) {
 			if (!declared.has(source)) {
 				throw new Error(`The practice does not declare the source ${source}.`);
@@ -275,7 +303,22 @@ export async function openCapture(folder: string) {
 			if (entry === undefined) {
 				return null;
 			}
-			const found = serve(entry, await read(entry));
+			const text = await read(entry);
+			const found = serve(entry, text);
+			if (name === "linked_work_items.json") {
+				const linked = linkedPath.parse(JSON.parse(text));
+				const paths = new Set(linked.workItems.map((item) => item.path));
+				equivalents.set(
+					entry.path,
+					allowed
+						.filter(
+							(candidate) =>
+								candidate.source === entry.source &&
+								paths.has("context/" + contextName(candidate.path)),
+						)
+						.map((candidate) => candidate.path),
+				);
+			}
 			if (found === null) {
 				throw new Error(`${name} is too large for a program read. Use work.parts().`);
 			}
@@ -312,6 +355,7 @@ export async function openCapture(folder: string) {
 		const changeRead = new Set<string>();
 		let readChange = false;
 		let changePaths: readonly string[] = [];
+		let availableToRead: readonly string[] = [];
 		const searches = new Set<string>();
 		async function getSections(entry: TextEntry): Promise<Section[]> {
 			const text = await read(entry);
@@ -324,6 +368,7 @@ export async function openCapture(folder: string) {
 					.object({
 						messages: z.array(
 							z.object({
+								accountId: z.string().nullish(),
 								authorLogin: z.string().optional(),
 								authorName: z.string().optional(),
 								author: z.string().nullish(),
@@ -332,24 +377,26 @@ export async function openCapture(folder: string) {
 					})
 					.parse(frozenItem);
 				const turn = thread.messages[Number(message.groups?.turn)];
-				const writer = turn?.authorLogin ?? turn?.authorName ?? turn?.author ?? "unknown author";
+				const writer = turn?.authorName ?? turn?.authorLogin ?? turn?.author ?? "unknown author";
+				const yours = matchesIdentity(practice.identities, turn?.accountId, turn?.authorLogin);
 				return [
 					{
 						path: entry.path,
 						source,
-						title: `Message by ${writer}`,
+						title: `Message by ${writer}${yours ? " (person of this review)" : ""}`,
 						start: 1,
 						lines,
 					},
 				];
 			}
-			const boundaries: { line: number; title: string; file?: string }[] = [];
+			const boundaries: { line: number; title: string; file?: string; generated?: boolean }[] = [];
 			if (entry === patch) {
 				for (const file of parseDiff(text).values()) {
 					boundaries.push({
 						line: file.heading - 1,
 						title: file.header.slice(11),
 						file: file.path,
+						generated: file.generated,
 					});
 				}
 			} else if (name === "document.md") {
@@ -400,41 +447,55 @@ export async function openCapture(folder: string) {
 			if (starts[0]?.line !== 0) {
 				starts.unshift({ line: 0, title: name });
 			}
-			return starts.map(({ line, title, file }, index) => ({
+			return starts.map(({ line, title, file, generated }, index) => ({
 				path: entry.path,
 				source,
 				title,
 				file,
 				start: line + 1,
-				lines: lines.slice(line, starts[index + 1]?.line),
+				lines:
+					generated === true
+						? [`Generated file: ${file ?? ""}`]
+						: lines.slice(line, starts[index + 1]?.line),
+				diff: file !== undefined && generated !== true,
+				generated,
+				board: name.startsWith("snapshot/"),
 			}));
 		}
 
 		const hasChatMessages =
 			kind === "chat.thread" &&
 			allowed.some((entry) => /conversation_thread\.json#\/messages\/\d+\/text$/u.test(entry.path));
-		const canonical = allowed.filter((entry) => {
-			const name = contextName(entry.path);
-			if (
-				entry.derived === true ||
-				entry.side === "OLD" ||
-				(name === "change.json" && patch !== undefined)
-			) {
-				return false;
-			}
-			if (entry.source === DIFF_SOURCE && entry.stagedPath.startsWith("context/citable/")) {
-				return false;
-			}
-			if (hasChatMessages && /conversation_thread\.json(?:#|$)/u.test(name)) {
-				return /#\/messages\/\d+\/text$/u.test(name);
-			}
-			return !name.includes("#/") || entry === patch;
-		});
+		const canonical = allowed
+			.filter((entry) => {
+				const name = contextName(entry.path);
+				if (
+					entry.derived === true ||
+					entry.side === "OLD" ||
+					(name === "change.json" && patch !== undefined)
+				) {
+					return false;
+				}
+				if (entry.source === DIFF_SOURCE && entry.stagedPath.startsWith("context/citable/")) {
+					return false;
+				}
+				if (hasChatMessages && /conversation_thread\.json(?:#|$)/u.test(name)) {
+					return /#\/messages\/\d+\/text$/u.test(name);
+				}
+				return !name.includes("#/") || entry === patch;
+			})
+			.toSorted(
+				(left, right) =>
+					sectionOrder(left) - sectionOrder(right) ||
+					Number(contextName(left.path) === "commits.json") -
+						Number(contextName(right.path) === "commits.json"),
+			);
 		const unitsOf = new Map(
 			sources.map((source) => [source, canonical.filter((entry) => entry.source === source)]),
 		);
-		const answered = new Map<string, Set<string>>();
-		const plannedFiles = new Map<string, Set<string>>();
+		const answered = new Map<Source, Set<string>>();
+		const plannedPieces = new Map<Source, Set<string>>();
+		const selectedPaths = new Map<Source, Set<string>>();
 
 		async function sectionsFor(wanted?: readonly Source[], signal?: AbortSignal) {
 			const selected =
@@ -517,7 +578,10 @@ export async function openCapture(folder: string) {
 			if (Buffer.byteLength(JSON.stringify(matches)) > MAX_PROGRAM_READ_BYTES) {
 				throw new Error("The search answer is too large. Use a narrower search.");
 			}
-			if (declared.has(TREE_SOURCE) && (files.length > 0 || emptySources.has(TREE_SOURCE))) {
+			if (
+				declared.has(TREE_SOURCE) &&
+				(files.length > 0 || availability.get(TREE_SOURCE)?.content === "EMPTY")
+			) {
 				searches.add(pattern);
 			}
 			return matches;
@@ -532,9 +596,34 @@ export async function openCapture(folder: string) {
 			async initial() {
 				const witnessText = witness === undefined ? undefined : await read(witness);
 				const diffText = patch === undefined ? undefined : await read(patch);
-				changePaths = diffText === undefined ? [] : [...parseDiff(diffText).keys()];
+				availableToRead =
+					diffText === undefined
+						? []
+						: [...parseDiff(diffText).values()]
+								.filter(({ generated }) => !generated)
+								.map(({ path }) => path);
+				const primaryText = primary === undefined ? undefined : await read(primary);
+				if (
+					primary !== undefined &&
+					primaryText !== undefined &&
+					(kind === "scm.pull_request" || kind === "scm.issue")
+				) {
+					const description = allowed.find(
+						(entry) =>
+							entry.source === primary.source && contextName(entry.path) === "description.md",
+					);
+					const record = bodyRecord.safeParse(JSON.parse(primaryText));
+					if (
+						description !== undefined &&
+						record.success &&
+						(record.data.body ?? "") === (await read(description))
+					) {
+						equivalents.set(primary.path, [description.path]);
+					}
+				}
 				return {
-					primary: primary === undefined ? null : serve(primary, await read(primary)),
+					primary:
+						primary === undefined || primaryText === undefined ? null : serve(primary, primaryText),
 					itemEvidence:
 						witness === undefined
 							? undefined
@@ -610,24 +699,37 @@ export async function openCapture(folder: string) {
 				for (const path of paths) {
 					changeRead.add(path);
 				}
+				changePaths = availableToRead.filter((path) => !changeRead.has(path));
 			},
 			async parts(wanted?: readonly Source[], keep?: readonly string[], signal?: AbortSignal) {
 				const sections = await sectionsFor(wanted, signal);
 				const selection = keep === undefined ? undefined : new Set(keep);
 				const assembled = sections.filter(
-					(item) => selection === undefined || selection.has(item.file ?? item.path),
+					(item) =>
+						item.generated === true ||
+						selection === undefined ||
+						selection.has(item.file ?? item.path),
 				);
 				for (const source of wanted ?? sources) {
 					const allPaths = new Set(
-						sections.filter((item) => item.source === source).map((item) => item.file ?? item.path),
+						sections
+							.filter((item) => item.source === source && item.generated !== true)
+							.map((item) => item.file ?? item.path),
 					);
-					const omittedCount = [...allPaths].filter(
-						(path) => selection !== undefined && !selection.has(path),
-					).length;
+					const kept = selectedPaths.get(source) ?? new Set<string>();
+					for (const path of allPaths) {
+						if (selection === undefined || selection.has(path)) {
+							kept.add(path);
+						}
+					}
+					selectedPaths.set(source, kept);
+					const omittedCount = allPaths.size - kept.size;
 					if (omittedCount > 0) {
 						omitted.set(source, `${omittedCount} of ${allPaths.size} files`);
+					} else {
+						omitted.delete(source);
 					}
-					if (assembled.some((item) => item.source === source)) {
+					if (sections.some((item) => item.source === source)) {
 						opened.add(source);
 					}
 					if (availability.get(source)?.content === "EMPTY") {
@@ -654,9 +756,9 @@ export async function openCapture(folder: string) {
 				for (const part of planned) {
 					parts.set(part.id, part);
 					for (const piece of part.pieces) {
-						const keys = plannedFiles.get(piece.path) ?? new Set<string>();
+						const keys = plannedPieces.get(piece.source) ?? new Set<string>();
 						keys.add(piece.key);
-						plannedFiles.set(piece.path, keys);
+						plannedPieces.set(piece.source, keys);
 					}
 				}
 				return planned.map(({ id, title, sources: partSources, paths, characters, pieces }) => ({
@@ -669,13 +771,16 @@ export async function openCapture(folder: string) {
 				}));
 			},
 			resolveParts(ids: readonly string[]) {
-				return ids.map((id) => {
-					const part = parts.get(id);
-					if (part === undefined) {
-						throw new Error(`Unknown work part ${id}.`);
-					}
-					return part;
-				});
+				const order = new Map([...parts.keys()].map((id, index) => [id, index]));
+				return [...new Set(ids)]
+					.toSorted((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
+					.map((id) => {
+						const part = parts.get(id);
+						if (part === undefined) {
+							throw new Error(`Unknown work part ${id}.`);
+						}
+						return part;
+					});
 			},
 			observeParts(acceptedParts: readonly PackedPart[], searched: readonly string[]) {
 				for (const pattern of searched) {
@@ -683,9 +788,9 @@ export async function openCapture(folder: string) {
 				}
 				for (const part of acceptedParts) {
 					for (const piece of part.pieces) {
-						const keys = answered.get(piece.path) ?? new Set<string>();
+						const keys = answered.get(piece.source) ?? new Set<string>();
 						keys.add(piece.key);
-						answered.set(piece.path, keys);
+						answered.set(piece.source, keys);
 					}
 				}
 			},
@@ -695,48 +800,46 @@ export async function openCapture(folder: string) {
 				for (const source of sources) {
 					const units = unitsOf.get(source) ?? [];
 					const cut = opened.has(source);
-					const leftOut = omitted.get(source);
+					const leftOut = cut
+						? omitted.get(source)
+						: source === DIFF_SOURCE && readChange && changePaths.length > 0
+							? `${changePaths.length} of ${availableToRead.length} files`
+							: undefined;
 					const programRead = [...observations].some((entry) => readUnits.get(entry) === source);
 					const searched = source === TREE_SOURCE ? [...searches] : [];
 					const readDiff = source === DIFF_SOURCE && readChange;
-					const hasReadChange = readChange;
-					const knownChangePaths = changePaths;
 					if (
 						!cut &&
 						!programRead &&
 						!readDiff &&
 						searched.length === 0 &&
-						!emptySources.has(source) &&
-						leftOut === undefined
+						!emptySources.has(source)
 					) {
 						continue;
 					}
-					const whole =
-						units.length > 0 &&
-						units.every((entry) => {
-							const planned = plannedFiles.get(entry.path);
-							if (cut) {
-								const seen = answered.get(entry.path);
-								return (
-									planned !== undefined &&
-									seen !== undefined &&
-									[...planned].every((piece) => seen.has(piece))
-								);
-							}
-							return (
-								observations.has(entry.path) ||
-								(entry === patch &&
-									hasReadChange &&
-									knownChangePaths.every((path) => changeRead.has(path))) ||
-								(kind === "chat.thread" && primary !== undefined && observations.has(primary.path))
+					const planned = plannedPieces.get(source);
+					const seen = answered.get(source);
+					const whole = cut
+						? planned !== undefined &&
+							seen !== undefined &&
+							[...planned].every((piece) => seen.has(piece)) &&
+							(leftOut === undefined || (selectedPaths.get(source)?.size ?? 0) > 0)
+						: units.length > 0 &&
+							units.every(
+								(entry) =>
+									observations.has(entry.path) ||
+									(entry === patch &&
+										readDiff &&
+										(changeRead.size > 0 || availableToRead.length === 0)) ||
+									(kind === "chat.thread" &&
+										primary !== undefined &&
+										observations.has(primary.path)),
 							);
-						});
 					const gaps = availability.get(source)?.limitations;
 					reads.push([
 						source,
 						{
-							state:
-								(whole && leftOut === undefined) || emptySources.has(source) ? "WHOLE" : "PART",
+							state: whole || (!cut && emptySources.has(source)) ? "WHOLE" : "PART",
 							...(leftOut === undefined ? {} : { leftOut }),
 							...(gaps === undefined ? {} : { gaps }),
 							...(searched.length === 0 ? {} : { searched }),

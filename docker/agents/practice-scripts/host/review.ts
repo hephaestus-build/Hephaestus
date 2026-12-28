@@ -1,6 +1,7 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { addAbortListener } from "node:events";
 import nodePath from "node:path";
+import { constrainedMemory } from "node:process";
 
 import { json } from "../lib/core/ipc.ts";
 import { canonicalJson } from "../lib/core/json.ts";
@@ -20,15 +21,17 @@ import {
 	type RunReview,
 	type WorkflowPackage,
 } from "./contract.ts";
+import { askedFor, bytesOf, logRecord, refusedRecord, toolRecord } from "./journal-size.ts";
 import { contextSize } from "./parts.ts";
 import { endsAttempt, runProgram, type ProgramRequest } from "./program.ts";
 import { agentQueue } from "./queue.ts";
 
 type Scope = ReturnType<Capture["scope"]>;
 
-const MAX_CALLS = 1000;
-const MAX_LOG_LINES = 200;
-const MAX_REFUSED_BYTES = 524_288;
+const MAX_AGENTS_IN_PRACTICE = 200;
+const PROGRAM_MEMORY = 768 * 1024 * 1024;
+// Reserve a program for review.ts and two 256 MiB tool processes outside this pool.
+const RESERVED_MEMORY = PROGRAM_MEMORY + 512 * 1024 * 1024;
 const PACKAGE_NAME = /^[a-zA-Z0-9_-]+$/u;
 
 export const runReview: RunReview = async (input, outside) => {
@@ -55,12 +58,23 @@ export const runReview: RunReview = async (input, outside) => {
 	const sizes = contextSize(
 		Math.min(input.models.strong.contextTokens, input.models.quick?.contextTokens ?? Infinity),
 	);
-	const runQueued = agentQueue(Math.min(32, Math.max(1, input.limits.agentsAtOnce)));
+	const runQueued = agentQueue(input.limits.agentsAtOnce);
+	const memory = constrainedMemory();
+	const programs = agentQueue(
+		Math.max(
+			1,
+			Math.min(
+				input.limits.agentsAtOnce,
+				memory === 0 ? Infinity : Math.floor((memory - RESERVED_MEMORY) / PROGRAM_MEMORY),
+			),
+		),
+	);
 	const ordinal = new Map<string, number>();
 	const practices = new Map(input.practices.map((practice) => [practice.key, practice]));
 	const trialFailures = new Map<string, Failure>();
 	const origins = new Map<string, Set<string>>();
 	const handled = new Map<string, { scope: Scope; result?: Json }>();
+	const agentsOf = new Map<string, number>();
 	let calls = 0;
 	const dataBytes = Math.max(1000, sizes.prompt - 4096);
 
@@ -71,9 +85,7 @@ export const runReview: RunReview = async (input, outside) => {
 		identity: Json,
 	) {
 		signal.throwIfAborted();
-		if ((calls += 1) > Math.min(input.limits.calls, MAX_CALLS)) {
-			throw errorWith({ reason: "LIMIT", message: "The review reached its call limit." });
-		}
+
 		const inputDigest = hash(canonicalJson([practice, identity]));
 		const base = canonicalJson([inputDigest, parent?.key ?? "", branch ?? ""]);
 		const count = ordinal.get(base) ?? 0;
@@ -90,7 +102,11 @@ export const runReview: RunReview = async (input, outside) => {
 	) {
 		signal.throwIfAborted();
 		const stored = await server.end(id, value);
-		outside.record?.({ ...call, task, end: value, tokens });
+		const recorded =
+			stored === undefined || !("answer" in value)
+				? value
+				: { ...value, answer: stored.value, searched: stored.searched, tokens: stored.tokens };
+		outside.record?.({ ...call, task, end: recorded, tokens: stored?.tokens ?? tokens });
 		return stored;
 	}
 
@@ -111,7 +127,19 @@ export const runReview: RunReview = async (input, outside) => {
 		}
 		const phase = phaseOf(message, request.phase);
 		const modelSpec = (model === "quick" ? input.models.quick : null) ?? input.models.strong;
-		const effort = nearestEffort(request.effort ?? "medium", modelSpec.efforts);
+		const count = (agentsOf.get(practice.key) ?? 0) + 1;
+		agentsOf.set(practice.key, count);
+		if (count > MAX_AGENTS_IN_PRACTICE || (calls += 1) > input.limits.calls) {
+			const message =
+				count > MAX_AGENTS_IN_PRACTICE
+					? `The practice reached its limit of ${MAX_AGENTS_IN_PRACTICE} agents.`
+					: "The review reached its call limit.";
+			throw errorWith({ reason: "LIMIT", message });
+		}
+		const effort =
+			request.effort === undefined
+				? (modelSpec.efforts.at(-1) ?? null)
+				: nearestEffort(request.effort, modelSpec.efforts);
 		const parts = scope.resolveParts(request.parts);
 		const trace = {
 			...promptFor(
@@ -121,7 +149,7 @@ export const runReview: RunReview = async (input, outside) => {
 				practice.person,
 				request.schema !== undefined,
 				await scope.gaps(),
-				sizes.prompt -
+				contextSize(modelSpec.contextTokens).prompt -
 					(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema))),
 			),
 			schema: request.schema,
@@ -143,7 +171,7 @@ export const runReview: RunReview = async (input, outside) => {
 			effort: effort ?? undefined,
 			practice: practice.key,
 			model,
-			asked: {
+			asked: askedFor({
 				prompt: request.prompt,
 				data:
 					request.data === undefined
@@ -156,29 +184,19 @@ export const runReview: RunReview = async (input, outside) => {
 					paths,
 					characters,
 				})),
-			},
+			}),
 		};
 		const acceptedIds = origins.get(practice.key) ?? new Set<string>();
 		origins.set(practice.key, acceptedIds);
 		const journal = await server.begin(call);
 		let searched = new Set<string>();
 		let tokens = 0;
-		const refused: NonNullable<CallEnd["refused"]>[number][] = [];
-		const did: NonNullable<CallEnd["did"]>[number][] = [];
-		let refusalBytes = 0;
+		const refused = refusedRecord();
+		const did = toolRecord();
 		let accepted: { value: Json } | undefined;
 		let answering = false;
-		const refuse = (value: { answer: Json; reason: string }) => {
-			const entry = { ...value, at: Date.now() };
-			refusalBytes += Buffer.byteLength(JSON.stringify(entry));
-			if (refusalBytes > MAX_REFUSED_BYTES) {
-				throw errorWith({
-					reason: "LIMIT",
-					message: "The refused answers exceed the journal limit.",
-				});
-			}
-			refused.push(entry);
-		};
+		const refuse = (value: { answer: Json; reason: string }) =>
+			refused.push({ ...value, at: Date.now() });
 		const validate = async (value: Json) => {
 			message.signal.throwIfAborted();
 			if (answering) {
@@ -191,7 +209,7 @@ export const runReview: RunReview = async (input, outside) => {
 					server,
 					practice: practice.key,
 					row: journal.id,
-					result: request.result,
+					schema: request.schema,
 					size: input.limits.answerBytes,
 					searched: [...scope.searches(), ...searched],
 					validate: message.check,
@@ -220,7 +238,7 @@ export const runReview: RunReview = async (input, outside) => {
 				if ("accepted" in checked) {
 					scope.observeParts(parts, [...searched]);
 					acceptedIds.add(journal.id);
-					return { value: checked.accepted, tokens: journal.answer.tokens };
+					return journal.answer;
 				}
 				searched.clear();
 			}
@@ -229,6 +247,7 @@ export const runReview: RunReview = async (input, outside) => {
 				const output = await abortable(message.signal, async () =>
 					outside.runAgent({
 						...trace,
+						...(outside.toolSet === undefined ? {} : { toolSet: outside.toolSet }),
 						call: journal.id,
 						practice: practice.key,
 						model,
@@ -267,7 +286,13 @@ export const runReview: RunReview = async (input, outside) => {
 			const stored = await end(
 				call,
 				journal.id,
-				{ answer: value, refused, searched: [...searched], tokens, did },
+				{
+					answer: value,
+					refused: refused.entries,
+					searched: [...searched],
+					tokens,
+					did: did.entries,
+				},
 				tokens,
 				trace,
 			);
@@ -283,7 +308,13 @@ export const runReview: RunReview = async (input, outside) => {
 				throw error;
 			}
 			const failure = workflowFailure(error, message.at);
-			await end(call, journal.id, { failure, refused, did }, tokens, trace);
+			await end(
+				call,
+				journal.id,
+				{ failure, refused: refused.entries, did: did.entries },
+				tokens,
+				trace,
+			);
 			throw errorWith(failure);
 		}
 	}
@@ -298,17 +329,45 @@ export const runReview: RunReview = async (input, outside) => {
 		id: string;
 		scope: Scope;
 		practice: ReviewPractice;
-		logs: { at: number; text: string }[];
+		logs: ReturnType<typeof logRecord>;
+		logged?: number;
+		logTimer?: ReturnType<typeof setTimeout>;
+		logging?: Promise<void>;
+		logError?: unknown;
+	}
+	function flushLog(frame: Frame) {
+		clearTimeout(frame.logTimer);
+		frame.logTimer = undefined;
+		const lines = frame.logs.entries.slice();
+		if (signal.aborted || lines.length === (frame.logged ?? 0)) {
+			return;
+		}
+		frame.logged = lines.length;
+		frame.logging = (frame.logging ?? Promise.resolve())
+			.then(async () => {
+				if (!signal.aborted) {
+					await server.log(frame.id, lines);
+				}
+			})
+			.catch((error: unknown) => {
+				frame.logError = error;
+				if (endsAttempt(error)) {
+					stop(error);
+				}
+			});
 	}
 	const log = (frame: Frame | undefined, text: string) => {
-		if (frame !== undefined && frame.logs.length < MAX_LOG_LINES) {
-			frame.logs.push({ at: Date.now(), text });
+		if (frame === undefined || !frame.logs.push({ at: Date.now(), text })) {
+			return;
 		}
+		frame.logTimer ??= setTimeout(() => flushLog(frame), 250);
 	};
 	async function close(frame: Frame, value: CallEnd) {
 		signal.throwIfAborted();
-		if (frame.logs.length > 0) {
-			await server.log(frame.id, frame.logs);
+		flushLog(frame);
+		await frame.logging;
+		if (frame.logError !== undefined) {
+			throw frame.logError;
 		}
 		return end(frame.call, frame.id, { ...value, read: frame.scope.snapshot() }, 0);
 	}
@@ -393,7 +452,13 @@ export const runReview: RunReview = async (input, outside) => {
 					};
 					const row = await server.begin(call);
 					await server.start(row.id);
-					sessions.set(row.id, { ...frame, call, id: row.id, logs: [] });
+					sessions.set(row.id, {
+						practice: frame.practice,
+						scope: frame.scope,
+						call,
+						id: row.id,
+						logs: logRecord(),
+					});
 					return row.id;
 				}
 				case "workflow-end": {
@@ -446,7 +511,17 @@ export const runReview: RunReview = async (input, outside) => {
 					kind: input.kind,
 					name: input.name,
 					person: frame?.practice.person ?? null,
-					practice: frame?.practice,
+					identities: frame?.practice.identities ?? [],
+					practice:
+						frame === undefined
+							? undefined
+							: {
+									key: frame.practice.key,
+									name: frame.practice.name,
+									text: frame.practice.text,
+									person: frame.practice.person,
+									sources: frame.practice.sources,
+								},
 					run: tool,
 					primary: initial?.primary ?? null,
 					item: initial?.itemEvidence === undefined ? null : input.item,
@@ -505,13 +580,24 @@ export const runReview: RunReview = async (input, outside) => {
 			branch: message.branch,
 		};
 		const row = await server.begin(call);
-		const frame: Frame = { call, id: row.id, scope, practice, logs: [] };
+		const frame: Frame = { call, id: row.id, scope, practice, logs: logRecord() };
 		try {
-			await server.start(row.id);
-			const value = await program(frozen, json.parse({ practice }), message.signal, frame);
+			const value = await programs(message.signal, async () => {
+				await server.start(row.id);
+				const { key, name, text, person, sources } = practice;
+				return program(
+					frozen,
+					json.parse({ practice: { key, name, text, person, sources } }),
+					message.signal,
+					frame,
+				);
+			});
 			const answer = keepOrigins(value, origins.get(practice.key));
-			await close(frame, { answer });
-			return answer;
+			const stored = await close(frame, { answer });
+			if (stored === undefined) {
+				throw new Error("The server returned no stored workflow result.");
+			}
+			return stored.value;
 		} catch (error) {
 			if (endsAttempt(error)) {
 				stop(error);
@@ -572,7 +658,7 @@ export const runReview: RunReview = async (input, outside) => {
 				id: "",
 				scope,
 				practice,
-				logs: [],
+				logs: logRecord(),
 			};
 			try {
 				const value = await program(
@@ -582,7 +668,7 @@ export const runReview: RunReview = async (input, outside) => {
 					frame,
 					true,
 				);
-				return { value };
+				return bytesOf(value) > 32_768 ? { error: "The run answer exceeds 32 KB." } : { value };
 			} catch (error) {
 				const failure = workflowFailure(error, "workflow.ts:1:1");
 				const where = failure.at?.replace(
@@ -600,7 +686,19 @@ export const runReview: RunReview = async (input, outside) => {
 	try {
 		await capture;
 		await checkTrial();
-		await program(input.review, json.parse({ practices: input.practices }), signal);
+		await program(
+			input.review,
+			json.parse({
+				practices: input.practices.map(({ key, name, text, person, sources }) => ({
+					key,
+					name,
+					text,
+					person,
+					sources,
+				})),
+			}),
+			signal,
+		);
 		signal.throwIfAborted();
 		await server.finish();
 	} catch (error) {

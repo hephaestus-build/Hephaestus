@@ -51,10 +51,12 @@ function post(message: WorkflowMessage) {
 	forbidReadInCheck();
 	const wire = serialize(message);
 	if (bytes(wire) > MAX_IPC_MESSAGE_BYTES) {
-		throw errorWith({
+		const failure = {
 			reason: "LIMIT",
 			message: `The workflow sent a message larger than ${MAX_IPC_MESSAGE_BYTES} bytes.`,
-		});
+		} as const;
+		send?.(serialize({ kind: "failed", failure } satisfies WorkflowMessage));
+		throw errorWith(failure);
 	}
 	send?.(wire);
 }
@@ -296,7 +298,7 @@ const port: WorkPort = {
 		});
 	},
 };
-const work = createWork(job.kind, job.name, job.person, port);
+const work = createWork(job.kind, job.name, job.person, port, job.identities);
 
 async function invoke(file: string, args: Json, context: Invocation, root = false) {
 	return invocation.run(context, async () => {
@@ -452,7 +454,6 @@ try {
 					data: options?.data === undefined ? undefined : asJson(options.data),
 					schema:
 						schema === undefined ? undefined : asJson(z.toJSONSchema(schema, { io: "input" })),
-					result: schema === result,
 					tools: options?.tools ?? true,
 				},
 				async (value, normalized) => {

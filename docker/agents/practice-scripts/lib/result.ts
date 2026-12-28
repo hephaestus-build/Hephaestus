@@ -57,25 +57,29 @@ export type Problem = z.infer<typeof problem>;
 
 const reason = words.describe("Why this outcome, in one or two sentences");
 
+export const RESULT_DESCRIPTION = "The result of one practice.";
+
 /** The result of one practice. An answer without its proof has no shape. */
-export const result = z.discriminatedUnion("outcome", [
-	z.strictObject({
-		reason,
-		outcome: z.literal("MET"),
-		evidence: z.array(evidence).min(1).describe(SUBJECT),
-		example: z.strictObject({ evidence, note: words }).optional(),
-	}),
-	z.strictObject({ reason, outcome: z.literal("NOT_MET"), problems: z.array(problem).min(1) }),
-	z.strictObject({
-		reason,
-		outcome: z.literal("DOES_NOT_APPLY"),
-		evidence: z.array(evidence).optional(),
-	}),
-	z.strictObject({
-		reason,
-		outcome: z.literal("COULD_NOT_DETERMINE"),
-		open: z.array(z.strictObject({ question: words, settledBy: words })).min(1),
-		evidence: z.array(evidence).optional(),
-	}),
-]);
+export const result = z
+	.discriminatedUnion("outcome", [
+		z.strictObject({
+			reason,
+			outcome: z.literal("MET"),
+			evidence: z.array(evidence).min(1).describe(SUBJECT),
+			example: z.strictObject({ evidence, note: words }).optional(),
+		}),
+		z.strictObject({ reason, outcome: z.literal("NOT_MET"), problems: z.array(problem).min(1) }),
+		z.strictObject({
+			reason,
+			outcome: z.literal("DOES_NOT_APPLY"),
+			evidence: z.array(evidence).optional(),
+		}),
+		z.strictObject({
+			reason,
+			outcome: z.literal("COULD_NOT_DETERMINE"),
+			open: z.array(z.strictObject({ question: words, settledBy: words })).min(1),
+			evidence: z.array(evidence).optional(),
+		}),
+	])
+	.describe(RESULT_DESCRIPTION);
 export type Result = z.infer<typeof result>;
