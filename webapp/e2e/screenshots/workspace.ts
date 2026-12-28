@@ -41,7 +41,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
-import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "./story";
+import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
 
 const { alex } = story.people;
 const { retries, paging, metrics, cache } = story.work;

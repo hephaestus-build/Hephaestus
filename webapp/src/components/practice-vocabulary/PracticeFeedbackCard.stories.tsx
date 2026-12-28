@@ -24,8 +24,8 @@ import {
 const card = NEW_FEEDBACK_CARD;
 
 /** The headline of a card with its words; a copy-only card has none. */
-function headlineOf(entry: PracticeFeedbackCardProps["card"]): string {
-	if (isCopyOnly(entry)) {
+function headlineOf(entry: PracticeFeedbackCardProps["card"] | undefined): string {
+	if (entry === undefined || isCopyOnly(entry)) {
 		throw new Error("A copy-only card has no headline");
 	}
 	return entry.headline;
