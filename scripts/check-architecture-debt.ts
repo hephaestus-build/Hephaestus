@@ -6,7 +6,6 @@ import {
 	BASELINE_DIRECTORY,
 	DEBT_MARKER,
 	isDebt,
-	isFrozen,
 	storeEntry,
 } from "./lib/architecture-baselines.ts";
 import { debtBase } from "./lib/debt-ratchet.ts";
@@ -22,17 +21,12 @@ interface Entry {
 
 function entries(name: string, source: string): Map<string, Entry> {
 	const result = new Map<string, Entry>();
-	// The entries of a frozen list can share one reason: the comment directly above their block.
-	let heading = "";
 	for (const [index, raw] of source.split("\n").entries()) {
 		const entry = storeEntry(raw);
 		if (!entry) {
-			const comment = raw.trim();
-			heading = isFrozen(name) && comment !== DEBT_MARKER ? comment.replace(/^#\s*/u, "") : "";
 			continue;
 		}
-		const { key } = entry;
-		const reason = entry.reason || heading;
+		const { key, reason } = entry;
 		if (result.has(key)) {
 			throw new Error(`${name}:${String(index + 1)}: duplicate entry for ${key}.`);
 		}
@@ -75,11 +69,12 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 		return [];
 	}
 	const previous = entries(name, base ?? "");
-	const frozen = base !== undefined && isFrozen(name);
+	const frozen = base !== undefined && name === "moved-mentor-packages.txt";
 	const current = entries(name, source);
 	const problems: string[] = [];
 	for (const [key, entry] of current) {
-		if (previous.has(key)) {
+		// A rename changes a name in foreign-uses.txt, so only the number of its lines is compared.
+		if (previous.has(key) || name === "foreign-uses.txt") {
 			continue;
 		}
 
