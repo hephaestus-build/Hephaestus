@@ -60,7 +60,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -294,7 +293,6 @@ class CompositionClosedDestinationTest {
     void shouldGiveTheRetryableRefusalPrecedenceOverEarlierUnavailableRouting() throws Exception {
         var server = allPending("UNAVAILABLE");
         refuse(server, CloseRefusal.RETRYABLE);
-        pendingRepair(server);
 
         assertThat(server.closing().close(server.job, identity(server), Map.of()))
                 .isEqualTo(CompositionStop.UNEXPECTED);
@@ -302,37 +300,8 @@ class CompositionClosedDestinationTest {
         assertThat(outcome.calls().isEmpty()).isTrue();
         assertThat(outcome.handedOn()).isEqualTo("UNEXPECTED");
         assertThat(server.accepted).isEmpty();
-        verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "NO_DECISION");
         verify(server.compositionAdmissions, never()).markCompositionUnrecorded(any());
         assertEnded(server, CompositionStop.UNEXPECTED, ReviewJobStatus.QUEUED);
-    }
-
-    @Test
-    void shouldStopThePublishedRepairAndReleaseItsBasisWhenAPrivateWriteFillsTheHistory() throws Exception {
-        var server = allPending("UNAVAILABLE");
-        // The last attempt writes the unavailable practice-page stop before visiting the published work repair.
-        server.spent(server.capacity.reviewRetries());
-        refuse(server, CloseRefusal.CHECKS_FULL);
-        pendingRepair(server);
-        markTerminal(server);
-
-        assertThat(server.closing().close(server.job, identity(server), Map.of()))
-                .isNull();
-        verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "NO_DECISION");
-        assertThat(server.job.compositionUnrecorded()).isTrue();
-        assertThat(server.accepted).isEmpty();
-        assertEnded(server, CompositionStop.UNEXPECTED, ReviewJobStatus.FAILED);
-    }
-
-    private static void pendingRepair(ComposerReplay.Server server) {
-        var pending = new AtomicBoolean(true);
-        when(server.repairs.pending(anyLong(), any())).thenAnswer(call -> pending.get());
-        doAnswer(call -> {
-                    pending.set(false);
-                    return null;
-                })
-                .when(server.repairs)
-                .stop(anyLong(), any(), any());
     }
 
     private static void markTerminal(ComposerReplay.Server server) {
@@ -355,7 +324,6 @@ class CompositionClosedDestinationTest {
         if (kind.published) {
             server.compositionAdmissions.publishPackage(
                     identity(server), FeedbackPackageFixtures.raised(ids.getFirst()));
-            pendingRepair(server);
         }
         for (var destination : kind.privateRoutes)
             if (destination == FeedbackDestination.CONVERSATION)
@@ -373,14 +341,13 @@ class CompositionClosedDestinationTest {
         assertThat(server.accepted).containsExactlyElementsOf(prepared);
         if (cause != null) {
             assertThat(server.job.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
-            verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "PROVIDER");
         }
     }
 
     private static void assertEnded(
             ComposerReplay.Server server, @Nullable CompositionStop handOn, ReviewJobStatus status) {
         ReviewJobFixtures.withStatus(server.job, ReviewJobStatus.RUNNING);
-        var ending = new CompositionEndFixture(server.job, server.capacity, server.properties, server.repairs);
+        var ending = new CompositionEndFixture(server.job, server.capacity, server.properties);
         if (status != ReviewJobStatus.COMPLETED) ending.retainTrace();
         if (handOn == CompositionStop.PROVIDER && status == ReviewJobStatus.FAILED) ending.expireProviderWindow();
         var run = runFor(server, ending);
@@ -440,10 +407,9 @@ class CompositionClosedDestinationTest {
             DestinationKind destinations, @Nullable CloseRefusal refusal, CompositionStop stop) throws Exception {
         var server = allPending("COMPLETE", destinations.capabilities, destinations.published);
         ReviewJobFixtures.withStatus(server.job, ReviewJobStatus.RUNNING);
-        if (destinations.published) pendingRepair(server);
         if (refusal != null) refuse(server, refusal);
         markTerminal(server);
-        var ending = new CompositionEndFixture(server.job, server.capacity, server.properties, server.repairs);
+        var ending = new CompositionEndFixture(server.job, server.capacity, server.properties);
         var run = runFor(server, ending);
         var jobs = mock(ReviewJobRepository.class);
         var mapper = new JsonMapper();
@@ -488,7 +454,6 @@ class CompositionClosedDestinationTest {
 
         if (refusal == null) assertWithheld(server, destinations.openDestinations(), CompositionClosing.reasonOf(stop));
         else assertThat(server.accepted).isEmpty();
-        verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), stop.name());
         boolean hasWrites = !destinations.openDestinations().isEmpty();
         boolean retry = hasWrites && refusal == CloseRefusal.RETRYABLE;
         boolean unrecorded = hasWrites && refusal != null && !retry;
@@ -503,7 +468,6 @@ class CompositionClosedDestinationTest {
     @Test
     void shouldSettleEarlierPassingStopsIfALaterWriteClosesTheAttempt() throws Exception {
         var server = allPending("UNAVAILABLE");
-        pendingRepair(server);
         markTerminal(server);
         var destination = FeedbackDestination.CONVERSATION;
         var bound = new FeedbackStore.ChecksFull("Composition history exceeds the review checks limit.");
@@ -521,27 +485,7 @@ class CompositionClosedDestinationTest {
                     assertThat(piece.withheldReason()).isEqualTo(FeedbackStopReason.NOT_COMPOSED);
                 }));
         verify(server.compositionAdmissions).markCompositionUnrecorded(identity(server));
-        verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "NO_DECISION");
         assertEnded(server, null, ReviewJobStatus.FAILED);
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = CompositionStop.class,
-            names = {"INPUTS_GONE", "INPUTS_ERASED"})
-    void shouldStopAPublishedRepairWhenCloseConfirmsTheInputsAreUnavailable(CompositionStop stop) throws Exception {
-        var server = new ComposerReplay.Server(ComposerReplay.basis(ComposerReplay.load("resumed-private")));
-        pendingRepair(server);
-        when(server.continuation.requireRetained(server.job))
-                .thenThrow(new ReviewCompositionContinuation.InputsUnavailableException(
-                        "Inputs unavailable", stop == CompositionStop.INPUTS_ERASED));
-
-        assertThat(server.closing().close(server.job, identity(server), Map.of(FeedbackDestination.ON_WORK, stop)))
-                .isNull();
-        assertThat(server.accepted)
-                .noneSatisfy(batch -> assertThat(batch.publicComposition()).isTrue());
-        verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), stop.name());
-        assertEnded(server, null, ReviewJobStatus.COMPLETED);
     }
 
     private static ComposerReplay.Server allPending() throws Exception {
@@ -699,7 +643,6 @@ class CompositionClosedDestinationTest {
                 .thenReturn(new PrivateFeedbackProgress(ids, 0, 0, settled));
         when(server.compositionAdmissions.compositionAdmission(server.job))
                 .thenReturn(new CompositionAdmissions.CompositionAdmission(read, exclude, pending, null));
-        if (kind.published) pendingRepair(server);
 
         RuntimeException refused = limit == PackageLimit.AUTHORED_PIECES
                 ? new IllegalArgumentException("Only 30 authored pieces fit.")
@@ -718,8 +661,7 @@ class CompositionClosedDestinationTest {
                                 "check",
                                 "check_package",
                                 replay.path("responses").path(response).path("arguments"),
-                                null,
-                                Instant.now().plusSeconds(60)));
+                                null));
         assertThat(checked.text()).contains("Package check refused");
         verify(server.compositionAdmissions)
                 .checkPackage(
@@ -727,13 +669,10 @@ class CompositionClosedDestinationTest {
                         argThat(batch -> batch.composition().size() == 2
                                 && batch.basisResultIds().contains(answered.resultId())));
 
-        if (kind.published) server.sessions().stop(server.job, "NO_DECISION");
         var handOn = server.closing().close(server.job, identity(server), Map.of());
         assertThat(handOn).isNull();
         assertThat(server.job.compositionUnrecorded()).isFalse();
         assertWithheld(server, kind.openDestinations(), FeedbackStopReason.NOT_COMPOSED);
-        if (kind.published)
-            verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "NO_DECISION");
         assertEnded(server, handOn, ReviewJobStatus.COMPLETED);
     }
 
@@ -762,14 +701,6 @@ class CompositionClosedDestinationTest {
             throws Exception {
         var server = allPending("COMPLETE", kind.capabilities, kind.published);
         ReviewJobFixtures.withStatus(server.job, ReviewJobStatus.RUNNING);
-        var repairPending = new AtomicBoolean(kind.published);
-        when(server.repairs.pending(anyLong(), any())).thenAnswer(call -> repairPending.get());
-        doAnswer(call -> {
-                    repairPending.set(false);
-                    return null;
-                })
-                .when(server.repairs)
-                .stop(anyLong(), any(), any());
         var original = server.compositionAdmissions.beforeAnswers(server.job).response();
         var eligible = original.admitted().stream()
                 .filter(row -> row.outcome() == ResultOutcome.NOT_MET)
@@ -798,10 +729,6 @@ class CompositionClosedDestinationTest {
         boolean retry = path == ReportedPath.PASSING && !open.isEmpty();
         assertThat(handOn).isEqualTo(retry ? path.cause : null);
         assertThat(server.job.compositionUnrecorded()).isFalse();
-        if (kind.published) {
-            var repairStop = inputsLost || path == ReportedPath.CLAIM_STOP ? path.cause : CompositionStop.NO_DECISION;
-            verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), repairStop.name());
-        }
         if (!open.isEmpty() && !retry) {
             assertThat(server.accepted)
                     .flatExtracting(batch -> batch.composition())
@@ -829,15 +756,6 @@ class CompositionClosedDestinationTest {
             throws Exception {
         var server = allPending("REFUSED", kind.capabilities, kind.published);
         ReviewJobFixtures.withStatus(server.job, ReviewJobStatus.RUNNING);
-        var repairPending =
-                new AtomicBoolean(kind.published && path != ClosePath.REPEATED && path != ClosePath.ABSENT_PLAN);
-        when(server.repairs.pending(anyLong(), any())).thenAnswer(call -> repairPending.get());
-        doAnswer(call -> {
-                    repairPending.set(false);
-                    return null;
-                })
-                .when(server.repairs)
-                .stop(anyLong(), any(), any());
         switch (path) {
             case CHECKS_FULL -> refuse(server, CloseRefusal.CHECKS_FULL);
             case RETRYABLE_REFUSAL -> refuse(server, CloseRefusal.RETRYABLE);
@@ -859,8 +777,6 @@ class CompositionClosedDestinationTest {
                 || (!open.isEmpty() && (path == ClosePath.CHECKS_FULL || path == ClosePath.FINAL_REFUSAL));
         assertThat(handOn).isEqualTo(retry ? CompositionStop.UNEXPECTED : null);
         assertThat(server.job.compositionUnrecorded()).isEqualTo(unrecorded);
-        if (kind.published && path != ClosePath.REPEATED && path != ClosePath.ABSENT_PLAN)
-            verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "NO_DECISION");
         if (!open.isEmpty() && path == ClosePath.NORMAL) {
             assertThat(server.accepted)
                     .flatExtracting(batch -> batch.composition())
@@ -944,13 +860,12 @@ class CompositionClosedDestinationTest {
         assertThat(sessions.next(server.job, identity, finished))
                 .hasValueSatisfying(next -> assertThat(((CompositionSessions.Session) next).destination())
                         .isEqualTo(destination));
-        var deadline = Instant.now().plusSeconds(60);
         int response = destination == FeedbackDestination.PRACTICE_PAGE ? 0 : 2;
         var arguments = replay.path("responses").path(response).path("arguments");
         var checked = sessions.tool(
                 server.job,
                 identity,
-                new CompositionSessions.ToolCall(destination, "check", "check_package", arguments, null, deadline));
+                new CompositionSessions.ToolCall(destination, "check", "check_package", arguments, null));
         verify(server.compositionAdmissions)
                 .checkPackage(
                         eq(identity),
@@ -964,7 +879,7 @@ class CompositionClosedDestinationTest {
         var published = sessions.tool(
                 server.job,
                 identity,
-                new CompositionSessions.ToolCall(destination, "publish", "publish_package", publish, null, deadline));
+                new CompositionSessions.ToolCall(destination, "publish", "publish_package", publish, null));
 
         assertThat(published.published()).as(published.text()).isTrue();
         assertThat(server.accepted).singleElement().satisfies(batch -> {
@@ -999,7 +914,6 @@ class CompositionClosedDestinationTest {
         var identity = identity(server);
         var sessions = server.sessions();
         var page = FeedbackDestination.PRACTICE_PAGE;
-        var deadline = Instant.now().plusSeconds(60);
         var session = (CompositionSessions.Session) sessions.next(
                         server.job, identity, Set.of(FeedbackDestination.ON_WORK, FeedbackDestination.CONVERSATION))
                 .orElseThrow();
@@ -1012,8 +926,7 @@ class CompositionClosedDestinationTest {
                         "check",
                         "check_package",
                         replay.path("responses").path(0).path("arguments"),
-                        null,
-                        deadline));
+                        null));
         var id = new JsonMapper().readTree(checked.text()).path("draftId").asString();
         var read = new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true);
         when(server.trace.sources(identity, page, null)).thenReturn(read);
@@ -1031,8 +944,7 @@ class CompositionClosedDestinationTest {
                             attempt,
                             "publish_package",
                             JsonNodeFactory.instance.objectNode().put("draftId", id),
-                            null,
-                            deadline));
+                            null));
             assertThat(answer.published()).isFalse();
             assertThat(answer.text()).contains("Publication refused", "A source of this composition");
             assertThat(answer.ending()).isNull();
@@ -1086,7 +998,6 @@ class CompositionClosedDestinationTest {
 
         var sessions = server.sessions();
         var identity = identity(server);
-        var deadline = Instant.now().plusSeconds(60);
         var checked = sessions.tool(
                 server.job,
                 identity,
@@ -1095,8 +1006,7 @@ class CompositionClosedDestinationTest {
                         "check",
                         "check_package",
                         replay.path("responses").path(2).path("arguments"),
-                        null,
-                        deadline));
+                        null));
         verify(server.compositionAdmissions)
                 .checkPackage(eq(identity), argThat(batch -> batch.composition().size() == 31));
         var id = new JsonMapper().readTree(checked.text()).path("draftId").asString();
@@ -1108,8 +1018,7 @@ class CompositionClosedDestinationTest {
                                         "publish",
                                         "publish_package",
                                         JsonNodeFactory.instance.objectNode().put("draftId", id),
-                                        null,
-                                        deadline))
+                                        null))
                         .published())
                 .isTrue();
         assertThat(server.closing().close(server.job, identity, Map.of())).isNull();
@@ -1150,8 +1059,7 @@ class CompositionClosedDestinationTest {
                         "call-1",
                         "check_package",
                         JsonNodeFactory.instance.objectNode(),
-                        session.publicationContext(),
-                        Instant.now().plusSeconds(60)));
+                        session.publicationContext()));
 
         assertThat(answer.published()).isFalse();
         assertThat(answer.text()).contains("cannot be read now");
@@ -1180,8 +1088,7 @@ class CompositionClosedDestinationTest {
                         "call-1",
                         "check_package",
                         JsonNodeFactory.instance.objectNode(),
-                        session.publicationContext(),
-                        Instant.now().plusSeconds(60)));
+                        session.publicationContext()));
 
         assertThat(answer.published()).isFalse();
         assertThat(answer.ending()).isEqualTo(CompositionSessions.Ending.STOPPED);
@@ -1241,8 +1148,7 @@ class CompositionClosedDestinationTest {
                             "call-1",
                             tool,
                             JsonNodeFactory.instance.objectNode(),
-                            session.publicationContext(),
-                            Instant.now().plusSeconds(60)));
+                            session.publicationContext()));
 
             assertThat(answer.published()).isFalse();
             assertThat(answer.ending()).isEqualTo(CompositionSessions.Ending.STOPPED);

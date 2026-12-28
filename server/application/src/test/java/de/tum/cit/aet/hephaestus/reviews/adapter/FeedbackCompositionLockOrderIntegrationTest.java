@@ -170,7 +170,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                     // The refused draft marks the transaction for rollback; this side writes nothing either way.
                     status.setRollbackOnly();
                     var draft = unaddressed(ws, pair);
-                    assertThatThrownBy(() -> preparations.prepareRepair(ws, pair.composerReview(), draft))
+                    assertThatThrownBy(() -> preparations.prepareAll(ws, pair.composerReview(), List.of(draft), null))
                             .isInstanceOf(IllegalArgumentException.class);
                     lock("SELECT id FROM result WHERE id = :id FOR KEY SHARE", pair.later());
                     hold.run();

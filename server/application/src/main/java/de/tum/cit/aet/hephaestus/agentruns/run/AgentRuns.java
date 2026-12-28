@@ -340,37 +340,6 @@ public class AgentRuns {
     }
 
     /**
-     * Queues completed work again because something asks for it now, such as the repair of a review's delivered
-     * feedback. It continues the ended run's epochs as a continuation does, and spends an attempt when it resumes a run of
-     * the same kind. Unlike a continuation it is new work: it carries the authorization stamp of now.
-     *
-     * @param startWithin how long the run may wait for its first claim; null keeps the bound of an ended run of the same
-     *     kind, and sets none for another kind
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef resume(
-            AgentRunRef ended,
-            int lastEpoch,
-            AgentRunKind kind,
-            @Nullable Duration executionWindow,
-            @Nullable Duration startWithin) {
-        AgentRun previous = ended(ended);
-        boolean again = previous.getKind() == kind;
-        return insert(
-                previous.getWorkspaceId(),
-                kind,
-                previous.getBand(),
-                previous.getConcurrencyKey(),
-                generations.stamp(previous.getWorkspaceId()),
-                Math.max(lastEpoch, previous.getLeaseEpoch()),
-                previous.getAttempt() + (again ? 1 : 0),
-                again ? startWithin(previous, startWithin) : startWithin,
-                Duration.ZERO,
-                executionWindow,
-                null);
-    }
-
-    /**
      * Replaces an expired lease and settles its open calls. The caller relinks the domain in this same transaction.
      * The conditional end is the fence winner; a renewal or another reaper rolls the whole continuation back.
      *

@@ -249,7 +249,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 List.of(notes),
                 corrector,
                 new FeedbackReadbackMeters(readbackRegistry),
-                mock(FeedbackProviderReadback.class),
                 editor,
                 gate,
                 silentMode,

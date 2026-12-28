@@ -56,13 +56,11 @@
         "page" : null
       } ],
       "publicComposition" : true,
-      "publicationContext" : "v1:7:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-      "editOf" : null
+      "publicationContext" : "v1:7:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     } ],
-    "reviewStops" : [ ],
     "handedOn" : "ROUTING_UNAVAILABLE",
     "calls" : [ {
-      "starts" : [ "check_package", "publish_package", "edit_own" ],
+      "starts" : [ "check_package", "publish_package" ],
       "messages" : [ {
         "role" : "user",
         "names" : [ "a599d9f5-0140-3ace-ac9e-07200a7950bc", "d63890ed-04e1-3d94-a414-5834c4f158d4", "0852304b-007a-3d09-9125-894f2eee376e", "e0cc8031-0523-3a33-9976-0b83d2fe6c5f" ]

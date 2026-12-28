@@ -115,15 +115,8 @@ final class ComposerReplayGateway implements AutoCloseable {
                     body.path("callId").asString(),
                     route.substring("/tools/".length()),
                     body.path("arguments"),
-                    body.path("publicationContext").asString(null),
-                    Instant.parse(body.path("deadline").asString()));
+                    body.path("publicationContext").asString(null));
             send(exchange, 200, mapper.valueToTree(sessions.tool(job, identity, call)));
-        } else if (route.equals("/stop")) {
-            String reason = body.path("reason").asString();
-            if (!reason.equals("COMPLETE") && !CompositionStop.loopReported(reason))
-                throw new IllegalArgumentException("Not a stop the composer loop reports");
-            sessions.stop(job, reason);
-            send(exchange, 204, null);
         } else if (route.equals("/close")) {
             var stops = new EnumMap<FeedbackDestination, CompositionStop>(FeedbackDestination.class);
             body.path("stops").properties().forEach(entry -> {

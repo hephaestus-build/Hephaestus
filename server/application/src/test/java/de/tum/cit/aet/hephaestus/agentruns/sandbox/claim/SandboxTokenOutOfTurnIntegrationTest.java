@@ -356,7 +356,6 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"POST", "end", "application/json"},
             new String[] {"POST", "composition/next", "application/json"},
             new String[] {"POST", "composition/tools/read", "application/json"},
-            new String[] {"POST", "composition/stop", "application/json"},
             new String[] {"POST", "composition/close", "application/json"},
             new String[] {"GET", "runtime", "application/json"},
             new String[] {"GET", "runtime/workspace", "application/json"},

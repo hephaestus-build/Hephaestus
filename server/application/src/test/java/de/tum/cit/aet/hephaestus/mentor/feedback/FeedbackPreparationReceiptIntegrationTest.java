@@ -170,9 +170,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     ProvenanceVerifier provenance;
 
     @Autowired
-    FeedbackPreparationStore preparations;
-
-    @Autowired
     FeedbackReadService staffReads;
 
     @Autowired
@@ -508,8 +505,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add the steps that reproduce the failure."));
         var card = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(
-                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -792,7 +788,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldApplyTheCumulativeByteCheckOnWorkAndDuringRepair() {
+    void shouldApplyTheCumulativeByteCheckOnWork() {
         var proposal =
                 compositionDraft(FeedbackPackageFixtures.quiet(FeedbackDestination.ON_WORK, supportingResult.getId()));
         var checks = mapper.createObjectNode().put("padding", "");
@@ -805,8 +801,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 reviewId);
 
         assertThatThrownBy(() -> store.checkPackage(ws, reviewId, List.of(proposal), null))
-                .hasMessageContaining("review checks limit");
-        assertThatThrownBy(() -> preparations.checkRepair(ws, reviewId, proposal))
                 .hasMessageContaining("review checks limit");
         assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(ws, reviewId))
                 .isEmpty();
@@ -2184,12 +2178,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var proposal = FeedbackDraftBuilder.build(
                         job,
                         new FeedbackPackage(
-                                List.copyOf(Set.of(supportingResult.getId())),
-                                List.of(composed),
-                                false,
-                                null,
-                                null,
-                                null),
+                                List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -2285,7 +2274,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         List.of(conversation, withheld, card),
                         false,
                         null,
-                        null,
                         null),
                 admitted,
                 Set.of(),
@@ -2370,8 +2358,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add a test that reaches the failure case."));
         var draft = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(
-                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),

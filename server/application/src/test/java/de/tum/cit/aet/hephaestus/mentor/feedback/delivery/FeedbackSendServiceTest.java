@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -122,7 +121,6 @@ class FeedbackSendServiceTest {
                 List.of(),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),
@@ -183,7 +181,6 @@ class FeedbackSendServiceTest {
                 List.of(),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 editor,
                 gate,
                 mock(SilentModeQuery.class),
@@ -412,7 +409,6 @@ class FeedbackSendServiceTest {
                 writers,
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),
@@ -606,7 +602,6 @@ class FeedbackSendServiceTest {
                 List.of(notes),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 silent,
@@ -634,7 +629,6 @@ class FeedbackSendServiceTest {
                 List.of(),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 silent,
@@ -683,7 +677,6 @@ class FeedbackSendServiceTest {
                 List.of(notes),
                 corrector,
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 silent,
@@ -709,7 +702,6 @@ class FeedbackSendServiceTest {
                 List.of(notes),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 silent,
@@ -759,7 +751,6 @@ class FeedbackSendServiceTest {
                 List.of(staging),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),
@@ -814,7 +805,6 @@ class FeedbackSendServiceTest {
                 List.of(new StagingWriter(new ArrayList<>())),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),

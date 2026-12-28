@@ -95,20 +95,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     @Transactional(readOnly = true)
     public void checkPackage(
             long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
-        check(workspaceId, reviewId, drafts, false, window);
-    }
-
-    @Transactional(readOnly = true)
-    public void checkRepair(long workspaceId, UUID reviewId, FeedbackDraft draft) {
-        check(workspaceId, reviewId, List.of(draft), true, null);
-    }
-
-    private void check(
-            long workspaceId,
-            UUID reviewId,
-            List<FeedbackDraft> drafts,
-            boolean repair,
-            @Nullable PageAnswerWindow window) {
         validateBatch(workspaceId, reviewId, drafts);
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
@@ -118,13 +104,13 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var existingDigests = new ArrayList<String>();
         for (var draft : drafts) {
             var existing = feedback.findByIdAndWorkspaceId(draft.id(), workspaceId);
-            if (!repair && status != ReviewStatus.RUNNING && existing.isEmpty())
+            if (status != ReviewStatus.RUNNING && existing.isEmpty())
                 throw conflict("This review is no longer running.");
             appendComposition(checks, draft);
             if (existing.isPresent()) existingDigests.add(digests.current(workspaceId, draft.id()));
             // Builds and discards the rows that publication would write, so a check refuses what publication refuses.
             draft.copies().forEach(input -> planned(draft, input));
-            var checked = preparation.prepare(draft, existing, repair, window);
+            var checked = preparation.prepare(draft, existing, window);
             if (draft.state() != FeedbackState.WITHHELD && checked.draft().state() == FeedbackState.WITHHELD)
                 throw conflict("This package is no longer publishable: "
                         + StaffStopReasons.shown(checked.draft().stopReason()));
@@ -132,7 +118,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         String key = existingDigests.size() == drafts.size()
                 ? digests.orderedPackageDigest(existingDigests)
                 : CHECK_RECEIPT_KEY;
-        appendReceipt(checks, key, clock.instant(), repair ? Mode.REPAIR : Mode.RUNNING, status);
+        appendReceipt(checks, key, clock.instant(), status);
     }
 
     private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
@@ -152,27 +138,11 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     public PreparedPackage prepareAll(
             long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
-        return prepare(workspaceId, reviewId, drafts, Mode.RUNNING, window);
-    }
-
-    public PreparedPackage prepareRepair(long workspaceId, UUID reviewId, FeedbackDraft draft) {
-        return prepare(workspaceId, reviewId, List.of(draft), Mode.REPAIR, null);
-    }
-
-    /** The review's status, read without a lock; empty when the review is gone. */
-    public Optional<ReviewStatus> status(long workspaceId, UUID reviewId) {
-        return reviews.findStatus(workspaceId, reviewId).map(ReviewStatus::valueOf);
-    }
-
-    private PreparedPackage prepare(
-            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, Mode mode, @Nullable PageAnswerWindow window) {
-        boolean repair = mode == Mode.REPAIR;
         validateBatch(workspaceId, reviewId, drafts);
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
-        if (mode == Mode.RUNNING
-                && review.getStatus() != ReviewStatus.RUNNING
+        if (review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
                                 .isEmpty())) throw conflict("This review is no longer running.");
@@ -203,14 +173,14 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var copied = ledger.copiedPeople(drafts, read, resultIds);
         var pieces = IntStream.range(0, drafts.size())
-                .mapToObj(index -> preparePiece(
-                        review, origin, proposals.get(index), held, copied.get(index), acceptedAt, repair, window))
+                .mapToObj(index ->
+                        preparePiece(review, origin, proposals.get(index), held, copied.get(index), acceptedAt, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
         var recorded = review.getChecks();
         var checks = (ObjectNode) recorded.deepCopy();
-        Instant preparedAt = appendReceipt(checks, packageDigest, acceptedAt, mode, review.getStatus());
+        Instant preparedAt = appendReceipt(checks, packageDigest, acceptedAt, review.getStatus());
         if (!checks.equals(recorded)) {
             review.setChecks(checks);
             reviews.saveAndFlush(review);
@@ -223,6 +193,11 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 pieces.stream()
                         .map(piece -> new PreparedFeedback(piece.feedbackId(), piece.packageDigest(), preparedAt))
                         .toList());
+    }
+
+    /** The review's status, read without a lock; empty when the review is gone. */
+    public Optional<ReviewStatus> status(long workspaceId, UUID reviewId) {
+        return reviews.findStatus(workspaceId, reviewId).map(ReviewStatus::valueOf);
     }
 
     @Override
@@ -288,7 +263,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     }
 
     private static Instant appendReceipt(
-            ObjectNode checks, String packageDigest, Instant acceptedAt, Mode mode, ReviewStatus status) {
+            ObjectNode checks, String packageDigest, Instant acceptedAt, ReviewStatus status) {
         var recorded = checks.path(PREPARATION_RECEIPTS);
         if (!recorded.isMissingNode() && !recorded.isObject())
             throw conflict("Preparation receipt history is not an object.");
@@ -299,8 +274,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             if (!existing.isString()) throw conflict("The preparation receipt has no recorded timestamp.");
             return Instant.parse(existing.asString());
         }
-        if (mode == Mode.RUNNING && status != ReviewStatus.RUNNING)
-            throw conflict("This preparation was not accepted before closure.");
+        if (status != ReviewStatus.RUNNING) throw conflict("This preparation was not accepted before closure.");
         receipts.put(packageDigest, RECEIPT_TIME.format(acceptedAt));
         checks.set(PREPARATION_RECEIPTS, receipts);
         if (checks.toString().getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_CHECK_BYTES) {
@@ -331,7 +305,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             Map<UUID, Results.Held> held,
             FeedbackCopiedIdentities.CopiedPeople copied,
             Instant preparedAt,
-            boolean repair,
             @Nullable PageAnswerWindow window) {
         var proposal = selected.draft();
         var existing = feedback.findByIdAndWorkspaceId(proposal.id(), proposal.workspaceId());
@@ -348,7 +321,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
             throw new IllegalArgumentException("Withheld feedback needs a reason.");
         if (proposal.basis().isEmpty()) throw new IllegalArgumentException("Feedback needs an admitted result basis.");
-        var prepared = preparation.prepare(selected, held, existing, repair, window);
+        var prepared = preparation.prepare(selected, held, existing, window);
         var draft = prepared.draft();
         if (draft.state() != FeedbackState.WITHHELD
                 && (draft.body() == null && draft.copies().isEmpty()))
@@ -447,23 +420,16 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                     review.getItemVersion(),
                     read.results().toArray(UUID[]::new),
                     read.feedback().toArray(UUID[]::new));
-        // The repair service binds the original copies before the policy queues its one edit.
-        if (!repair)
-            policy.prepared(
-                    row,
-                    copyDeadline(review, preparedAt),
-                    edges.stream()
-                            .map(edge -> Objects.requireNonNull(held.get(edge.getResultId())))
-                            .toList());
+        policy.prepared(
+                row,
+                copyDeadline(review, preparedAt),
+                edges.stream()
+                        .map(edge -> Objects.requireNonNull(held.get(edge.getResultId())))
+                        .toList());
         preparation.recorded(
                 prepared,
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());
         return preparedReceipt(row, preparedAt);
-    }
-
-    private enum Mode {
-        RUNNING,
-        REPAIR
     }
 
     /** Counted from the review's seal; a review prepares only after it sealed, so its preparation time bounds it. */

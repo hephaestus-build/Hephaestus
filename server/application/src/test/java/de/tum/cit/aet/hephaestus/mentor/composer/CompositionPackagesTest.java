@@ -11,17 +11,16 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class CompositionPackagesTest {
     private static final UUID REVIEW = UUID.randomUUID();
-    private static final FeedbackPackage PROPOSAL =
-            new FeedbackPackage(List.of(), List.of(), true, "history-1", null, null);
+    private static final FeedbackPackage PROPOSAL = new FeedbackPackage(List.of(), List.of(), true, "history-1", null);
 
     @Test
     void shouldBindTheDraftIdToItsReviewAndExactHistoryAndPayload() {
         assertThat(PROPOSAL.draftId(REVIEW)).hasSize(64);
         assertThat(PROPOSAL.draftId(REVIEW)).isNotEqualTo(PROPOSAL.draftId(UUID.randomUUID()));
         assertThat(PROPOSAL.draftId(REVIEW))
-                .isNotEqualTo(new FeedbackPackage(List.of(), List.of(), true, "history-2", null, null).draftId(REVIEW));
+                .isNotEqualTo(new FeedbackPackage(List.of(), List.of(), true, "history-2", null).draftId(REVIEW));
         assertThat(PROPOSAL.draftId(REVIEW))
-                .isNotEqualTo(new FeedbackPackage(List.of(UUID.randomUUID()), List.of(), true, "history-1", null, null)
+                .isNotEqualTo(new FeedbackPackage(List.of(UUID.randomUUID()), List.of(), true, "history-1", null)
                         .draftId(REVIEW));
     }
 }

@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
@@ -67,7 +66,6 @@ public class FeedbackSendService {
     private final List<InlineCommentWriter> notes;
     private final PostedCopyCorrector corrector;
     private final FeedbackReadbackMeters readbacks;
-    private final FeedbackProviderReadback providerReadback;
     private final FeedbackOwnCopyEditor editor;
     private final FeedbackGate gate;
     private final SilentModeQuery silentMode;
@@ -112,7 +110,7 @@ public class FeedbackSendService {
             var target = attempt.actsOnTheWork()
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
-            // A readback only reads the provider back, below.
+            // Only an earlier release queued a readback. It writes nothing, and the finish settles it.
             switch (attempt.action()) {
                 case READBACK -> {}
                 case EDIT -> {
@@ -171,16 +169,6 @@ public class FeedbackSendService {
                     && TransientFailures.isTransientDatabase(failure)) throw failure;
             transactions.error(workspaceId, feedbackId, owner);
             log.warn("Feedback send did not settle: workspaceId={}, feedbackId={}", workspaceId, feedbackId);
-        }
-        try {
-            if (attempt.action() != FeedbackSendAction.RETRACT)
-                providerReadback.capture(workspaceId, feedbackId, owner);
-        } catch (RuntimeException failure) {
-            log.warn(
-                    "Feedback readback capture failed: workspaceId={}, feedbackId={}, errorType={}",
-                    workspaceId,
-                    feedbackId,
-                    failure.getClass().getName());
         }
         var result = transactions.finish(workspaceId, feedbackId, owner);
         // The copy cannot be read back, so waiting would spend every attempt on the same answer.

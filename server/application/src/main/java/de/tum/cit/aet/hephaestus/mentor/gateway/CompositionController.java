@@ -40,14 +40,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 /**
  * The feedback composer's routes of a {@code review_compose} run (ADR 0079, ADR 0069): the next session, each tool
- * call, the stop of the review on the work, and the close. {@link CompositionSessions} renders and checks everything and
+ * call and the close. {@link CompositionSessions} renders and checks everything and
  * keeps what each call decided, and {@link CompositionClosing} closes what the composition left open, so the composer
  * loop in the sandbox holds no provider token and no state that a guardrail depends on. Every write is fenced on the
  * run's current lease in its own transaction; a stale claim answers
@@ -142,9 +141,6 @@ public class CompositionController {
             if (prepared.decision().withheld()
                     || !transcript.useCall(run.fence(), key, request.callId(), name, request.arguments()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "NOT_A_MODEL_TOOL_CALL");
-            // The server never waits for a readback past the run's own end.
-            Instant bound = notAfter(composing);
-            Instant deadline = request.deadline().isBefore(bound) ? request.deadline() : bound;
             var result = sessions.tool(
                     composing.job(),
                     composing.identity(),
@@ -154,21 +150,9 @@ public class CompositionController {
                             name,
                             request.arguments(),
                             request.publicationContext(),
-                            deadline,
                             scope));
             transcript.answered(run.fence(), key, request.callId(), result.text());
             return result;
-        });
-    }
-
-    @PostMapping("/stop")
-    @ReadsContext
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void stop(SandboxRun run, @Valid @RequestBody StopRequest request) {
-        fenced(run, prepared -> {
-            if (!prepared.decision().withheld())
-                sessions.stop(prepared.composing().job(), request.reason());
-            return true;
         });
     }
 
@@ -241,28 +225,14 @@ public class CompositionController {
      * composition's tool trace and its prepared rows.
      *
      * @param publicationContext the session's public history, as the session gave it
-     * @param deadline the composition's deadline
      */
     public record ToolRequest(
             FeedbackDestination destination,
             @NotBlank @Size(max = 256) String callId,
             JsonNode arguments,
             @Nullable String publicationContext,
-            Instant deadline,
             @Nullable @Size(max = 64) String scope,
             @Nullable @Size(max = 64) String sessionId) {}
-
-    /**
-     * Why the review on the work stopped.
-     *
-     * @param reason a cause the composer loop observes, or {@code COMPLETE} when its accepted publication needs no edit
-     */
-    public record StopRequest(String reason) {
-        public StopRequest {
-            if (!"COMPLETE".equals(reason) && !CompositionStop.loopReported(reason))
-                throw new IllegalArgumentException("Not a stop the composer loop reports");
-        }
-    }
 
     /** @param stops the cause each destination stopped with, as the loop observed it; the server records the reason */
     public record CloseRequest(

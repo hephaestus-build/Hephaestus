@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackDeliveryIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
@@ -158,7 +157,6 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 List.of(writer),
                 corrector,
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
-                mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),

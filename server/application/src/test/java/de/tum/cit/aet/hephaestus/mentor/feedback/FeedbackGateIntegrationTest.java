@@ -1347,7 +1347,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         List.of(writer),
                         mock(PostedCopyCorrector.class),
                         new FeedbackReadbackMeters(new SimpleMeterRegistry()),
-                        mock(FeedbackProviderReadback.class),
                         mock(FeedbackOwnCopyEditor.class),
                         gate,
                         mock(SilentModeQuery.class),
@@ -1485,7 +1484,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             });
             var held = holds.hold(ws, ids);
             assertThat(loaded).extracting(Result::getEndedAt).containsOnlyNulls();
-            delivery.prepared(feedback.findById(onWork.getId()).orElseThrow(), null, held.values());
+            delivery.prepared(feedback.findById(onWork.getId()).orElseThrow(), AT, held.values());
         });
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, onWork.getId()))
@@ -1518,7 +1517,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void prepare(Feedback row, Results.Held... held) {
-        delivery.prepared(feedback.findById(row.getId()).orElseThrow(), null, List.of(held));
+        delivery.prepared(feedback.findById(row.getId()).orElseThrow(), AT, List.of(held));
     }
 
     private String deliveryOf(Feedback row) {

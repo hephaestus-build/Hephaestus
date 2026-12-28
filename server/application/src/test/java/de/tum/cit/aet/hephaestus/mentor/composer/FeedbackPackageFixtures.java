@@ -34,7 +34,6 @@ public final class FeedbackPackageFixtures {
                         .toList(),
                 false,
                 null,
-                null,
                 null);
     }
 
@@ -155,7 +154,6 @@ public final class FeedbackPackageFixtures {
                         authored.composition().getFirst(),
                         quiet(destination, result).composition().getFirst()),
                 false,
-                null,
                 null,
                 null);
     }

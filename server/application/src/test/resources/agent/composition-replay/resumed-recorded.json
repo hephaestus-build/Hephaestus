@@ -105,8 +105,7 @@
         }
       } ],
       "publicComposition" : false,
-      "publicationContext" : null,
-      "editOf" : null
+      "publicationContext" : null
     }, {
       "basisResultIds" : [ "30000000-0000-4000-8000-000000000001" ],
       "composition" : [ {
@@ -134,10 +133,8 @@
         "page" : null
       } ],
       "publicComposition" : false,
-      "publicationContext" : null,
-      "editOf" : null
+      "publicationContext" : null
     } ],
-    "reviewStops" : [ ],
     "handedOn" : null,
     "calls" : [ {
       "starts" : [ "check_package", "publish_package" ],

@@ -221,7 +221,7 @@ record FeedbackCardFacts(
             case READY, UNCONFIRMED ->
                 started != null
                         ? Status.timed(FeedbackCardCopyState.POSTING, started)
-                        // The send stores a deadline until its first write. A repair has none.
+                        // The send stores a deadline until its first write. An edit has none.
                         : Status.timed(
                                 FeedbackCardCopyState.STAGED,
                                 openSend(row).map(FeedbackSend::getExpiresAt).orElse(null));

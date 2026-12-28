@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
-import de.tum.cit.aet.hephaestus.mentor.job.FeedbackRepairWake;
+import de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.io.IOException;
@@ -111,7 +111,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
                 LlmModel.class,
                 ComposerTranscript.class,
                 PreparedEvidence.class,
-                FeedbackRepairWake.class)) {
+                CompositionInputsRelease.class)) {
             Path directory = sources.resolve(marker.getPackageName().replace('.', '/'));
             assertThat(directory.resolve(marker.getSimpleName() + ".java")).isRegularFile();
             // The runtime marker is at the root. The other markers are one package below it.

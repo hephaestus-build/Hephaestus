@@ -181,7 +181,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                                     .get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NOT_WRITTEN);
-            preparations.prepareRepair(ws, reviewId, conversation(supportingResult.getId()));
+            store.prepareAll(ws, reviewId, List.of(conversation(supportingResult.getId())));
             assertThat(jdbc.update("""
                     UPDATE feedback SET state = ? WHERE workspace_id = ? AND review_id = ?
                     AND state = 'READY' AND destination = 'CONVERSATION' AND delivered_at IS NULL
@@ -233,9 +233,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     private ReviewTermination reviews;
-
-    @Autowired
-    private FeedbackPreparationStore preparations;
 
     @Autowired
     private FeedbackLineages lineages;
@@ -294,24 +291,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         assertThat(ofWork()).containsExactly("FEEDBACK");
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
-    }
-
-    @Test
-    void shouldReplaceTheReasonWhenARepairWritesTheFeedbackAfterTheEnd() {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
-        complete();
-        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
-
-        preparations.prepareRepair(workspace.getId(), reviewId, conversation(supportingResult.getId()));
-
-        assertThat(ofPerson(developerId)).containsExactly("FEEDBACK");
-        assertThat(ofWork()).as("nothing was written on the work").containsExactly("SILENT:NO_FEEDBACK");
-        // Neither the end told again nor a late reason takes the feedback back.
-        tell(end(FeedbackProducer.LEGACY, ReviewStatus.COMPLETE, null, Set.of(developerId), developerId));
-        inTransaction(
-                () -> silences.toPerson(workspace.getId(), reviewId, developerId, SilenceReason.PERSON_NOT_ELIGIBLE));
-        assertThat(ofPerson(developerId)).containsExactly("FEEDBACK");
     }
 
     /** Each result can have a card of its own, and the review also a comment. */

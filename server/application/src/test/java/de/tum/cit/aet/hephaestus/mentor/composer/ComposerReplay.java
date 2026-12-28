@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,7 +13,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.mentor.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
@@ -28,7 +25,6 @@ import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PracticePageSupportDTO;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PrivateFeedbackHistoryDTO;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PrivateProgressDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
@@ -71,7 +67,6 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.mockito.Answers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -113,14 +108,12 @@ final class ComposerReplay {
      */
     record Outcome(
             JsonNode packages,
-            JsonNode reviewStops,
             @Nullable String handedOn,
             JsonNode calls,
             List<CompositionToolTrace.Decision> decisions) {
         ObjectNode toJson() {
             var node = JSON.objectNode();
             node.set("packages", packages);
-            node.set("reviewStops", reviewStops);
             if (handedOn == null) node.putNull("handedOn");
             else node.put("handedOn", handedOn);
             node.set("calls", calls);
@@ -258,10 +251,8 @@ final class ComposerReplay {
             JsonNode outcome = MAPPER.readTree(printed);
             var packages = JSON.arrayNode();
             state.accepted.forEach(accepted -> packages.add(MAPPER.valueToTree(accepted)));
-            var stops = JSON.arrayNode();
-            state.reviewStops.forEach(stops::add);
             return new Outcome(
-                    packages, stops, outcome.path("handedOn").asString(null), calls, state.trace.decisions(identity));
+                    packages, outcome.path("handedOn").asString(null), calls, state.trace.decisions(identity));
         }
     }
 
@@ -385,11 +376,6 @@ final class ComposerReplay {
         final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
         final ItemDescriptorRegistry items = mock(ItemDescriptorRegistry.class);
         final RunModelAdmission runModels = mock(RunModelAdmission.class);
-        final FeedbackRepair repairs = mock(FeedbackRepair.class, call -> {
-            if (call.getMethod().getReturnType() == FeedbackRepairStatus.class)
-                return new FeedbackRepairStatus(null, FeedbackRepairStatus.State.STOPPED, 0, List.of());
-            return Answers.RETURNS_DEFAULTS.answer(call);
-        });
         final AgentCapacityProperties capacity = new AgentCapacityProperties(
                 Duration.ofMinutes(5),
                 Duration.ofSeconds(60),
@@ -407,7 +393,6 @@ final class ComposerReplay {
         final ReviewJob job = RuntimeReviewTestData.job();
         final AgentRuns runs = mock(AgentRuns.class);
         final List<FeedbackPackage> accepted = new ArrayList<>();
-        final List<String> reviewStops = new ArrayList<>();
         final CompositionToolTrace trace = CompositionTraces.inMemory();
         final ReviewAttemptCustody custody = new ReviewAttemptCustody(runs);
         private final Basis basis;
@@ -450,12 +435,6 @@ final class ComposerReplay {
             when(compositionAdmissions.publishPackage(any(), any()))
                     .thenAnswer(invocation -> accept(invocation.getArgument(1)));
             when(compositionAdmissions.preparedReview(job)).thenAnswer(invocation -> preparedReview());
-            doAnswer(invocation -> {
-                        reviewStops.add(invocation.getArgument(2));
-                        return null;
-                    })
-                    .when(repairs)
-                    .stop(anyLong(), any(), any());
             var inputs = new TreeMap<>(basis.inputs());
             inputs.remove(SandboxLayout.FEEDBACK_COMPOSITION_PATH);
             when(continuation.retainedInputs(job)).thenReturn(inputs);
@@ -469,8 +448,7 @@ final class ComposerReplay {
         }
 
         CompositionSessions sessions() {
-            return new CompositionSessions(
-                    compositionAdmissions, properties, MAPPER, repairs, trace, plans(), runModels, Duration.ZERO);
+            return new CompositionSessions(compositionAdmissions, properties, MAPPER, trace, plans(), runModels);
         }
 
         CompositionClosing closing() {
@@ -478,7 +456,7 @@ final class ComposerReplay {
         }
 
         CompositionClosing closing(MeterRegistry meters) {
-            return new CompositionClosing(compositionAdmissions, capacity, runs, meters, repairs, trace, plans());
+            return new CompositionClosing(compositionAdmissions, capacity, runs, meters, trace, plans());
         }
 
         private CompositionPlans plans() {

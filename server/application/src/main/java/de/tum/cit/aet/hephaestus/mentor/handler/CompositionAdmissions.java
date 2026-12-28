@@ -306,19 +306,6 @@ public class CompositionAdmissions {
                         unreachable.getClass().getName());
             }
         }
-        UUID editTarget = request.editOf();
-        if (editTarget != null) {
-            var listed = publicFeedbackHistory(identity);
-            var own = transactions.execute(status -> {
-                var owned = admission.ownedJob(identity);
-                return composition.ownCopy(owned, editTarget);
-            });
-            if (!Boolean.TRUE.equals(own)
-                    && listed.history().feedback().stream()
-                            .noneMatch(entry -> entry.id().equals(request.editOf())
-                                    && !entry.withdrawn()
-                                    && !entry.bodyUnavailable())) throw new AdmissionConflictException();
-        }
         boolean onWork =
                 request.composition().stream().anyMatch(piece -> piece.destination() == FeedbackDestination.ON_WORK);
         boolean inPrivate =
@@ -354,9 +341,6 @@ public class CompositionAdmissions {
             context.support().stream().map(row -> row.resultId()).forEach(allowed::add);
             if (!allowed.containsAll(request.basisResultIds())) throw new AdmissionConflictException();
             var admitted = projection.admitted(job, rows, onWork);
-            if (request.editOf() != null) {
-                return composition.repair(job, request, admitted, context, publish);
-            }
             if (!publish) {
                 composition.check(
                         job,

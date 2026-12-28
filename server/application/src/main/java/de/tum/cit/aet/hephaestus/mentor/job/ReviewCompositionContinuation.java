@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -43,30 +40,18 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
     private final AttemptCopyReceipts receipts;
     private final ObjectMapper mapper;
     private final ReviewAssignmentStore membership;
-    private final FeedbackRepair repairs;
-    private final AgentCapacityProperties capacity;
-    private final AgentRuns runs;
-    private final ReviewCompositionResume resume;
 
     public ReviewCompositionContinuation(
             ReviewCompositionBasisRepository bases,
             JobEvidenceFiles files,
             AttemptCopyReceipts receipts,
             ObjectMapper mapper,
-            ReviewAssignmentStore membership,
-            FeedbackRepair repairs,
-            AgentCapacityProperties capacity,
-            AgentRuns runs,
-            ReviewCompositionResume resume) {
+            ReviewAssignmentStore membership) {
         this.bases = bases;
         this.files = files;
         this.receipts = receipts;
         this.mapper = mapper;
         this.membership = membership;
-        this.repairs = repairs;
-        this.capacity = capacity;
-        this.runs = runs;
-        this.resume = resume;
     }
 
     public boolean hasStaged(ReviewJob job) {
@@ -253,20 +238,13 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
 
     /**
      * Releases what an ended attempt kept for its composition. An unconfirmed or provider-unavailable composition
-     * cannot resume. After other outcomes a pending repair may resume, and a readable tool trace retains the inputs.
+     * cannot resume. After other outcomes a readable tool trace retains the inputs.
      */
     @Transactional
     @Override
     public void forget(ReviewJob job) {
         if (job.compositionUnrecorded() || job.getOutcome() == RefusalOutcome.PROVIDER_UNAVAILABLE) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
-            return;
-        }
-        // A stopped repair is not pending; reading it again here would see the row from before the stop's update.
-        if (runs.requireFacts(job.run()).spentAttempts() > capacity.reviewRetries())
-            repairs.stop(job.getWorkspaceId(), job.getReviewId(), "RETRIES_EXHAUSTED");
-        else if (repairs.pending(job.getWorkspaceId(), job.getReviewId())) {
-            resume.resumeComposition(job.getWorkspaceId(), job.getReviewId());
             return;
         }
         if (bases.findTrace(job.getWorkspaceId(), job.getId())

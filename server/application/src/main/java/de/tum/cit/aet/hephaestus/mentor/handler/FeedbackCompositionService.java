@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
@@ -65,7 +64,6 @@ public class FeedbackCompositionService {
     private final ResultHistoryQuery history;
     private final HistoryCopies copies;
     private final FeedbackHistoryQuery feedbackHistory;
-    private final FeedbackRepair repairs;
     private final ProductReferenceQuery references;
 
     public PreparedPackage prepare(
@@ -117,47 +115,6 @@ public class FeedbackCompositionService {
             Read context,
             boolean publicAlreadyAccepted) {
         checkedDrafts(job, request, admitted, context, publicAlreadyAccepted);
-    }
-
-    public boolean ownCopy(ReviewJob job, UUID target) {
-        return target.equals(
-                repairs.status(job.getWorkspaceId(), job.getReviewId()).feedbackId());
-    }
-
-    public @Nullable PreparedPackage repair(
-            ReviewJob job,
-            FeedbackPackage request,
-            AdmittedResultProjectionService.Admitted admitted,
-            Read context,
-            boolean publish) {
-        if (!request.publicComposition() || request.editOf() == null) throw new AdmissionConflictException();
-        var drafts = FeedbackDraftBuilder.build(
-                job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
-        if (drafts.size() != 1) throw new AdmissionConflictException();
-        var draft = drafts.getFirst().withCopiedPeople(context.copiedPeople());
-        if (draft.destination() != FeedbackDestination.ON_WORK) throw new AdmissionConflictException();
-        var refusal = feedbackHistory.publicationRefusal(
-                job.getWorkspaceId(),
-                Objects.requireNonNull(draft.itemId()),
-                job.getReviewId(),
-                draft.developerId(),
-                request.publicationContext());
-        if (refusal.isPresent()) throw new PublicationContextRefusedException(refusal.get());
-        String draftId = request.draftId(job.getReviewId());
-        if (!publish) {
-            repairs.check(draft, request.editOf(), draftId);
-            return null;
-        }
-        var receipt = repairs.prepare(draft, request.editOf(), draftId);
-        if (records.publicDigest(job.getWorkspaceId(), job.getId()) == null)
-            records.publicReviewAccepted(
-                    job.getWorkspaceId(),
-                    job.getReviewId(),
-                    job.getId(),
-                    job.getAttempt(),
-                    receipt.preparedAt(),
-                    receipt.packageDigest());
-        return receipt;
     }
 
     private List<FeedbackDraft> checkedDrafts(

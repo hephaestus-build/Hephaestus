@@ -20,7 +20,6 @@ const session: Session = {
 	tools: [],
 	finish: "Decide.",
 	nudge: "Use tools.",
-	accepted: false,
 	fits: true,
 	// One model call: a busy answer that counted as a call would leave none.
 	calls: 1,
@@ -31,7 +30,7 @@ const session: Session = {
 async function compose(busyAnswers: number, deadlineMs: number) {
 	const deadline = new Date(Date.now() + deadlineMs).toISOString();
 	const paths: string[] = [];
-	const stops: unknown[] = [];
+	let close: unknown;
 	let sessions = 0;
 	let requests = 0;
 	await composeReview({
@@ -71,30 +70,30 @@ async function compose(busyAnswers: number, deadlineMs: number) {
 			if (path.endsWith("/tools/publish_package")) {
 				return Response.json({ text: "stored", published: true, ending: "STORED", stop: null });
 			}
-			if (path.endsWith("/stop")) {
-				stops.push(await request.json());
-			}
-			return path.endsWith("/close")
-				? Response.json({ handedOn: null })
-				: new Response(null, { status: 204 });
+			close = await request.json();
+			return Response.json({ handedOn: null });
 		},
 	});
-	return { paths, stops, requests };
+	return { paths, close, requests };
 }
 
 await test("a busy gateway uses no model call of the composition and is no provider failure", async () => {
-	const { paths, stops, requests } = await compose(2, 60_000);
+	const { paths, close, requests } = await compose(2, 60_000);
 
 	assert.equal(requests, 3);
 	assert.ok(paths.includes("/composition/tools/publish_package"));
-	assert.deepEqual(stops, []);
+	assert.deepEqual(close, {
+		stops: { PRACTICE_PAGE: "NO_DECISION", CONVERSATION: "NO_DECISION" },
+	});
 });
 
 await test("a gateway that is busy until the deadline stops the composition for its deadline", async () => {
-	const { paths, stops, requests } = await compose(Number.POSITIVE_INFINITY, 300);
+	const { paths, close, requests } = await compose(Number.POSITIVE_INFINITY, 300);
 
 	assert.ok(requests > 1);
-	assert.deepEqual(stops, [{ reason: "DEADLINE" }]);
+	assert.deepEqual(close, {
+		stops: { ON_WORK: "DEADLINE", PRACTICE_PAGE: "DEADLINE", CONVERSATION: "DEADLINE" },
+	});
 	assert.equal(paths.at(-1), "/composition/close");
 });
 

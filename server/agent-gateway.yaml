@@ -250,94 +250,6 @@ paths:
               schema:
                 type: integer
                 format: int32
-  /internal/agent/runs/{runId}/composition/stop:
-    post:
-      parameters:
-        - in: path
-          name: runId
-          required: true
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
-        - description: The run of the path
-          in: header
-          name: X-Agent-Run
-          required: true
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
-        - description: The epoch of the claim, from the run's assignment
-          in: header
-          name: X-Agent-Epoch
-          required: true
-          schema:
-            type: string
-            pattern: ^[1-9][0-9]{0,8}$
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/StopRequest"
-        required: true
-      responses:
-        "204":
-          description: No Content
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-          description: The body, a header or a parameter is missing or not valid
-        "401":
-          description: The token is missing or not valid, or the sandbox is not live
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-          description: The run is not one of this sandbox, or a run header is missing, is not valid or does not agree with the path, or the run is of a kind that does not have this route
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
-        "410":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-          description: "The inputs of the composition are gone: INPUTS_ERASED or INPUTS_GONE"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-          description: Too many requests, or too many body bytes in flight
-          headers:
-            Retry-After:
-              description: Seconds to wait
-              schema:
-                type: integer
-                format: int32
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-          description: An error of the server
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-          description: The server cannot answer now. A sandbox calls again
-          headers:
-            Retry-After:
-              description: Seconds to wait, when the server names them
-              schema:
-                type: integer
-                format: int32
   /internal/agent/runs/{runId}/composition/tools/{name}:
     post:
       parameters:
@@ -3890,9 +3802,6 @@ components:
       type: object
       description: "One model session of the composition: the review on the work, or one private destination."
       properties:
-        accepted:
-          type: boolean
-          description: whether this destination's publication is already accepted, so that only quiet edits remain
         calls:
           type: integer
           format: int32
@@ -3925,7 +3834,6 @@ components:
           items:
             $ref: "#/components/schemas/Tool"
       required:
-        - accepted
         - calls
         - destination
         - fits
@@ -3961,15 +3869,6 @@ components:
               type: string
           required:
             - explanation
-    StopRequest:
-      type: object
-      description: Why the review on the work stopped.
-      properties:
-        reason:
-          type: string
-          description: a cause the composer loop observes, or <code>COMPLETE</code> when its accepted publication needs no edit
-      required:
-        - reason
     SubmittedResultDTO:
       type: object
       properties:
@@ -4087,10 +3986,6 @@ components:
           type: string
           maxLength: 256
           minLength: 0
-        deadline:
-          type: string
-          format: date-time
-          description: the composition's deadline
         destination:
           $ref: "#/components/schemas/FeedbackDestination"
         publicationContext:
@@ -4107,7 +4002,6 @@ components:
       required:
         - arguments
         - callId
-        - deadline
         - destination
     ToolResult:
       type: object

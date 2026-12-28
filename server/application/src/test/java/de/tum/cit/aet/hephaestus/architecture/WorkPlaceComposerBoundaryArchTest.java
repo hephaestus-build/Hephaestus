@@ -155,10 +155,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("prepareAll", "decide", "retry"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(
-                    PRACTICES_SPI + "FeedbackRepair",
-                    Set.of("prepare"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(
                     PRACTICES_SPI + "ConversationClaims",
                     Set.of("claimConversationCopy"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),

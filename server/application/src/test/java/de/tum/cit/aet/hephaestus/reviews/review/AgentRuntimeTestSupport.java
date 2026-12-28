@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -368,13 +367,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                     composing.job(),
                     composing.identity(),
                     new CompositionSessions.ToolCall(
-                            session.destination(),
-                            tool,
-                            tool,
-                            arguments,
-                            session.publicationContext(),
-                            // Nothing is sent while the writer runs, so there is no answer of the provider to wait for.
-                            Instant.now()));
+                            session.destination(), tool, tool, arguments, session.publicationContext()));
         }
     }
 

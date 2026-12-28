@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -145,7 +144,6 @@ public final class ComposeRunGateway implements AutoCloseable {
                 compositionAdmissions,
                 context.getBean(PracticeReviewProperties.class),
                 context.getBean(JsonMapper.class),
-                context.getBean(FeedbackRepair.class),
                 context.getBean(CompositionToolTrace.class),
                 plans,
                 context.getBean(RunModelAdmission.class));
@@ -154,7 +152,6 @@ public final class ComposeRunGateway implements AutoCloseable {
                 runs.capacity(),
                 runs,
                 context.getBean(MeterRegistry.class),
-                context.getBean(FeedbackRepair.class),
                 context.getBean(CompositionToolTrace.class),
                 plans);
         sandboxes = new AgentSandboxes(

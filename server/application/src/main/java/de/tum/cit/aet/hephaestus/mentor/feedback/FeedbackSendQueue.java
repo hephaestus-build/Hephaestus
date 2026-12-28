@@ -242,7 +242,7 @@ public class FeedbackSendQueue {
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         var action = posting(row, requested, children);
         String ownerPrefix = ownerPrefix(feedbackId);
-        String outboxLane = action == FeedbackSendAction.RETRACT || action == FeedbackSendAction.READBACK
+        String outboxLane = action == FeedbackSendAction.RETRACT
                 ? lane(feedbackId)
                 : target.map(value -> workLane(workspaceId, value)).orElseGet(() -> lane(feedbackId));
         if (action == FeedbackSendAction.RETRACT) selectCorrections(row);

@@ -18,13 +18,12 @@ public record FeedbackPackage(
         List<ComposedFeedback> composition,
         boolean publicComposition,
         @Nullable String publicationContext,
-        @Nullable UUID editOf,
         @JsonIgnore @Nullable PrivateSources sources) {
 
     /** Only the server attaches its own record, after reading the checked proposal back. */
     public FeedbackPackage withSources(@Nullable PrivateSources read) {
         if (publicComposition) throw new IllegalArgumentException("Only a private call has private sources.");
-        return new FeedbackPackage(basisResultIds, composition, false, publicationContext, editOf, read);
+        return new FeedbackPackage(basisResultIds, composition, false, publicationContext, read);
     }
 
     private static final JsonMapper MAPPER = new JsonMapper();

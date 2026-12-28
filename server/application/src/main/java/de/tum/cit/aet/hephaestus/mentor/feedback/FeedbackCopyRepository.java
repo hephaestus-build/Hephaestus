@@ -333,10 +333,6 @@ public class FeedbackCopyRepository {
         return rows.hasNewerSummaryReceipt(workspaceId, feedbackId, externalRef);
     }
 
-    public List<UUID> findResolvedByHephaestus(long workspaceId, Collection<UUID> copyIds) {
-        return rows.findResolvedByHephaestus(workspaceId, copyIds);
-    }
-
     public List<UUID> findClosedAsFixed(long workspaceId, Collection<UUID> copyIds) {
         return rows.findClosedAsFixed(workspaceId, copyIds);
     }

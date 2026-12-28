@@ -110,8 +110,7 @@
         "page" : null
       } ],
       "publicComposition" : true,
-      "publicationContext" : "v1:7:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-      "editOf" : null
+      "publicationContext" : "v1:7:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     }, {
       "basisResultIds" : [ "30000000-0000-4000-8000-000000000001" ],
       "composition" : [ {
@@ -140,8 +139,7 @@
         }
       } ],
       "publicComposition" : false,
-      "publicationContext" : null,
-      "editOf" : null
+      "publicationContext" : null
     }, {
       "basisResultIds" : [ "30000000-0000-4000-8000-000000000002", "30000000-0000-4000-8000-000000000001" ],
       "composition" : [ {
@@ -186,13 +184,11 @@
         "page" : null
       } ],
       "publicComposition" : false,
-      "publicationContext" : null,
-      "editOf" : null
+      "publicationContext" : null
     } ],
-    "reviewStops" : [ ],
     "handedOn" : null,
     "calls" : [ {
-      "starts" : [ "check_package", "publish_package", "edit_own" ],
+      "starts" : [ "check_package", "publish_package" ],
       "messages" : [ {
         "role" : "user",
         "names" : [ "70000000-0000-4000-8000-000000000001", "50000000-0000-4000-8000-000000000001", "70000000-0000-4000-8000-000000000002", "30000000-0000-4000-8000-000000000001", "40000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000002", "40000000-0000-4000-8000-000000000002" ]

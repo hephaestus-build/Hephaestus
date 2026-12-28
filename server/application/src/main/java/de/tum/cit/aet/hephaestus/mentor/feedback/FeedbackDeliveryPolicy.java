@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendStateMachine;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
@@ -21,7 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -98,11 +95,11 @@ public class FeedbackDeliveryPolicy {
     }
 
     /**
-     * Decides a prepared piece. {@code deadline} is set when the review's seal prepared it: a copy on the work that it
-     * then sends on its own starts its first write by then or never ({@link OnWorkCopyDeadline}). A repair has none.
+     * Decides a prepared piece. A copy on the work that is then sent on its own starts its first write by
+     * {@code deadline} or never ({@link OnWorkCopyDeadline}).
      * {@code basis} is what Reviews answered for each result that the piece rests on, which the transaction still holds.
      */
-    public void prepared(Feedback row, @Nullable Instant deadline, Collection<Results.Held> basis) {
+    public void prepared(Feedback row, Instant deadline, Collection<Results.Held> basis) {
         if (row.getState() != FeedbackState.READY) return;
         boolean marked = false;
         boolean ended = false;
@@ -130,10 +127,8 @@ public class FeedbackDeliveryPolicy {
             // The piece has a copy that rests on no marked result; the others end, as a later mark ends them.
             if (marked) copies.withholdIncorrect(row.getWorkspaceId(), row.getId());
             var automatic = check(row, FeedbackCheckStage.AUTOMATIC);
-            if (automatic.allowed()) {
-                if (deadline == null) sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-                else sendQueue.queueBySeal(row, deadline);
-            } else withhold(row, Objects.requireNonNull(automatic.reason()));
+            if (automatic.allowed()) sendQueue.queueBySeal(row, deadline);
+            else withhold(row, Objects.requireNonNull(automatic.reason()));
         }
     }
 }

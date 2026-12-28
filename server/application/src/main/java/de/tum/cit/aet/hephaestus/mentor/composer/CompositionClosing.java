@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.mentor.handler.PublicationContextRefusedExcepti
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.ChecksFull;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
@@ -51,7 +50,6 @@ public class CompositionClosing {
     private final AgentCapacityProperties agentCapacity;
     private final AgentRuns runs;
     private final MeterRegistry meters;
-    private final FeedbackRepair repairs;
     private final CompositionToolTrace toolTrace;
     private final CompositionPlans plans;
 
@@ -60,14 +58,12 @@ public class CompositionClosing {
             AgentCapacityProperties agentCapacity,
             AgentRuns runs,
             MeterRegistry meters,
-            FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans) {
         this.compositionAdmissions = compositionAdmissions;
         this.agentCapacity = agentCapacity;
         this.runs = runs;
         this.meters = meters;
-        this.repairs = repairs;
         this.toolTrace = toolTrace;
         this.plans = plans;
     }
@@ -158,7 +154,7 @@ public class CompositionClosing {
             }
             attempt.tryClose(() -> closePlan(job, identity, scope, own, attempt));
         }
-        return finish(job.getReviewId(), identity, attempt);
+        return finish(identity, attempt);
     }
 
     /** The run can pass on or end unrecorded only after every person's writes have had a chance. */
@@ -204,15 +200,11 @@ public class CompositionClosing {
                                 .anyMatch(destination -> followsPrivateSession(projected, destination, confirmed)))
                 ? plans.current(job, identity, scope, true)
                 : null;
-        close(job.getReviewId(), projected, original == null ? projected : routes(original), confirmed, attempt);
+        close(projected, original == null ? projected : routes(original), confirmed, attempt);
     }
 
     private void close(
-            UUID reviewId,
-            Routes projected,
-            Routes unfiltered,
-            Map<FeedbackDestination, CompositionStop> stops,
-            Attempt attempt) {
+            Routes projected, Routes unfiltered, Map<FeedbackDestination, CompositionStop> stops, Attempt attempt) {
         var plan = projected.plan();
         boolean last = lastAttempt(plan.identity());
         var destinations = new LinkedHashSet<>(projected.open().keySet());
@@ -227,13 +219,7 @@ public class CompositionClosing {
             var owed = routes.open().getOrDefault(destination, List.of());
             var pending = routes.plan().state().nothingNew().getOrDefault(destination, List.of());
             if (destination == FeedbackDestination.ON_WORK
-                    && routes.plan().state().publicReviewed()) {
-                if (cause == CompositionStop.INPUTS_GONE || cause == CompositionStop.INPUTS_ERASED)
-                    stopRepair(plan.identity().workspaceId(), reviewId, cause);
-                else if (projected.plan().state().nothingNew().containsKey(destination))
-                    stopRepair(plan.identity().workspaceId(), reviewId, CompositionStop.NO_DECISION);
-                continue;
-            }
+                    && routes.plan().state().publicReviewed()) continue;
             if (owed.isEmpty() && pending.isEmpty()) continue;
             // The read that next skipped may have recovered. Retry only if the server still owes a session.
             if (plan.scope() != null && !stops.containsKey(destination) && !owed.isEmpty())
@@ -264,14 +250,12 @@ public class CompositionClosing {
         }
     }
 
-    private @Nullable CompositionStop finish(
-            UUID reviewId, ResultAdmissionService.AdmissionIdentity identity, Attempt attempt) {
+    private @Nullable CompositionStop finish(ResultAdmissionService.AdmissionIdentity identity, Attempt attempt) {
         if (attempt.failure != null) throw attempt.failure;
         if (attempt.unrecorded) {
             // A retry cannot free space in the review history. Finish any smaller writes that still fit.
             for (var withholding : attempt.deferred) attempt.tryClose(() -> settle(withholding));
             if (attempt.failure != null) throw attempt.failure;
-            stopRepair(identity.workspaceId(), reviewId, CompositionStop.UNEXPECTED);
             compositionAdmissions.markCompositionUnrecorded(identity);
             return null;
         }
@@ -287,10 +271,6 @@ public class CompositionClosing {
                         "unrecorded",
                         batch.composition().size());
         }
-    }
-
-    private void stopRepair(long workspaceId, UUID reviewId, CompositionStop cause) {
-        if (repairs.pending(workspaceId, reviewId)) repairs.stop(workspaceId, reviewId, cause.name());
     }
 
     private static List<FeedbackPackage> batches(
@@ -360,8 +340,6 @@ public class CompositionClosing {
     /** Closes every open destination with one cause, without composing. */
     public @Nullable CompositionStop withholdOpen(
             ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, CompositionStop stop) {
-        var reviewId = job.getReviewId();
-        repairs.stop(job.getWorkspaceId(), reviewId, stop.name());
         var all = new LinkedHashMap<FeedbackDestination, CompositionStop>();
         for (var destination : FeedbackDestination.values()) all.put(destination, stop);
         var attempt = new Attempt();
@@ -369,7 +347,7 @@ public class CompositionClosing {
         attempt.tryClose(() -> withholdPlan(job, plans.current(job, identity, null, true), all, attempt));
         for (String scope : scopes)
             attempt.tryClose(() -> withholdPlan(job, plans.current(job, identity, scope, true), all, attempt));
-        return finish(reviewId, identity, attempt);
+        return finish(identity, attempt);
     }
 
     private void withholdPlan(
@@ -379,7 +357,7 @@ public class CompositionClosing {
             Attempt attempt) {
         if (plan == null) return;
         var routes = routes(plan);
-        close(job.getReviewId(), routes, routes, confirmed(job, plan, all), attempt);
+        close(routes, routes, confirmed(job, plan, all), attempt);
     }
 
     /**

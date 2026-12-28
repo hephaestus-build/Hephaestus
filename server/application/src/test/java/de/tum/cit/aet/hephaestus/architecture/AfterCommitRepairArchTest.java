@@ -71,14 +71,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     "mentor.job.CompositionInputsRelease.ended",
                     new Repair(
                             RepairKind.DURABLE,
-                            "The publication registry and NotificationRedeliveryJob redeliver the release; ReviewCompositionContinuation.forget stops, resumes or removes only what is still there.",
-                            "delivery.notification.NotificationRedeliveryJob.resubmitFailed",
-                            true)),
-            Map.entry(
-                    "mentor.job.FeedbackRepairWake.observed",
-                    new Repair(
-                            RepairKind.DURABLE,
-                            "The publication registry and NotificationRedeliveryJob redeliver the wake; ReviewCompositionResume.resumeComposition locks and changes only a COMPLETED job.",
+                            "The publication registry and NotificationRedeliveryJob redeliver the release; ReviewCompositionContinuation.forget removes only what is still there.",
                             "delivery.notification.NotificationRedeliveryJob.resubmitFailed",
                             true)),
             Map.entry(
