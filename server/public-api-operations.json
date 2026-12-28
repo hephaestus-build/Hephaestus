@@ -352,6 +352,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/overview/activity",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/person-data/providers",
 		"access": "internal"
 	},

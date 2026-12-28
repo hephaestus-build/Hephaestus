@@ -17,11 +17,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 class InstanceOverviewController {
     private final InstanceOverviewService overview;
+    private final ServerActivityService activity;
 
     @GetMapping("/overview")
     @Operation(summary = "Read the server overview", operationId = "adminGetInstanceOverview")
     public InstanceOverviewDTO get() {
         return overview.overview();
+    }
+
+    @GetMapping("/overview/activity")
+    @Operation(summary = "Read server activity and review queue aggregates", operationId = "adminGetServerActivity")
+    public ServerActivityDTO activity() {
+        return activity.read();
     }
 
     @GetMapping("/workspaces/health")

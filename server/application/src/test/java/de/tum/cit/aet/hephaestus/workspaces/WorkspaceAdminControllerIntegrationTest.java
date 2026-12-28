@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +43,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     private static final String ADMIN_TOKEN = "mock-jwt-token-for-admin-user";
     private static final String MENTOR_TOKEN = "mock-jwt-token-for-mentor-user";
+    private static final String MEMBER_TOKEN = "mock-jwt-token-for-test-user";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -129,25 +132,102 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldRefuseInstanceReadsToAWorkspaceAdmin() {
+    void shouldKeepInstanceReadsWithTheOperator() {
         Workspace workspace = ownedWorkspace("refused-instance-detail");
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
+        ensureMembership(workspace, persistUser("testuser"), WorkspaceRole.MEMBER);
         for (String path : List.of(
                 "/admin/overview",
+                "/admin/overview/activity",
+                "/admin/workspaces",
                 "/admin/workspaces/health",
                 "/admin/workspaces/" + workspace.getId(),
                 "/admin/workspaces/" + workspace.getId() + "/owner-candidates",
                 "/admin/workspaces/" + workspace.getId() + "/usage",
-                "/admin/research-disclosures/availability")) {
+                "/admin/research-disclosures/availability",
+                "/admin/github-installations",
+                "/admin/users",
+                "/admin/person-data/providers",
+                "/admin/failed-events",
+                "/admin/provider-resource-cleanup",
+                "/admin/audit",
+                "/admin/llm/usage",
+                "/admin/login-providers",
+                "/admin/email/status",
+                "/admin/configuration-readiness",
+                "/admin/release",
+                "/admin/settings/silent-mode",
+                "/admin/practice-catalog",
+                "/admin/product-feedback")) {
+            for (String token : List.of(MENTOR_TOKEN, MEMBER_TOKEN)) {
+                webTestClient
+                        .get()
+                        .uri(path)
+                        .headers(h -> h.setBearerAuth(token))
+                        .exchange()
+                        .expectStatus()
+                        .isForbidden();
+            }
             webTestClient
                     .get()
                     .uri(path)
-                    .headers(h -> h.setBearerAuth(MENTOR_TOKEN))
+                    .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
                     .exchange()
                     .expectStatus()
-                    .isForbidden()
-                    .expectBody(Void.class);
+                    .isOk();
         }
+    }
+
+    @Test
+    void shouldCompareFixedActivityPeriodsWithoutPublishingSmallCounts() {
+        Workspace visible = ownedWorkspace("activity-visible");
+        for (int i = 0; i < 5; i++) {
+            ensureMembership(visible, persistUser("activity-member-" + i), WorkspaceRole.MEMBER);
+        }
+        Workspace small = ownedWorkspace("activity-small");
+        var today = Instant.now().truncatedTo(ChronoUnit.DAYS);
+        sourceEvents(visible, today.minus(7, ChronoUnit.DAYS), 5, "current");
+        sourceEvents(visible, today.minus(14, ChronoUnit.DAYS), 7, "previous");
+        sourceEvents(visible, today.minus(6, ChronoUnit.DAYS), 2, "withheld");
+        sourceEvents(small, today.minus(7, ChronoUnit.DAYS), 20, "restricted");
+        sourceEvents(visible, today, 10, "unfinished-day");
+
+        webTestClient
+                .get()
+                .uri("/admin/overview/activity")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.current.length()")
+                .isEqualTo(7)
+                .jsonPath("$.previous.length()")
+                .isEqualTo(7)
+                .jsonPath("$.current[0].incoming")
+                .isEqualTo(5)
+                .jsonPath("$.previous[0].incoming")
+                .isEqualTo(7)
+                .jsonPath("$.current[1].incoming")
+                .hasJsonPath()
+                .jsonPath("$.current[1].incoming")
+                .isEmpty()
+                .jsonPath("$.current[6].incoming")
+                .isEqualTo(0)
+                .jsonPath("$.queue.head")
+                .doesNotHaveJsonPath()
+                .jsonPath("$.current[0].subject")
+                .doesNotHaveJsonPath();
+    }
+
+    private void sourceEvents(Workspace workspace, Instant day, int count, String prefix) {
+        jdbcTemplate.update("""
+                INSERT INTO provider_event (workspace_id, provider, subject, scope_key, delivery_key, payload,
+                    received_at, ended_at, state, attempt, failures, lease_epoch)
+                SELECT ?, 'gitlab', 'private event subject', 'workspace-activity', ? || n, decode('', 'hex'),
+                    ?, now(), 'DONE', 0, 0, 0
+                FROM generate_series(1, ?) AS n
+                """, workspace.getId(), prefix, day.plusSeconds(60).atOffset(ZoneOffset.UTC), count);
     }
 
     @Test
