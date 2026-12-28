@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -38,7 +39,6 @@ public record EveryActivityEvent(
     public static final Instant MERGED = Instant.parse("2026-01-10T04:00:00Z");
     public static final Instant SUBMITTED = Instant.parse("2026-01-10T05:00:00Z");
     public static final Instant RESOLVED = Instant.parse("2026-01-10T06:00:00Z");
-    public static final Instant AUTHORED = Instant.parse("2026-01-10T07:00:00Z");
     public static final Instant ARRIVED = Instant.parse("2026-01-10T08:00:00Z");
 
     public ScmDomainEvent.Event of(ActivityEventType type) {
@@ -47,14 +47,25 @@ public record EveryActivityEvent(
             case PULL_REQUEST_OPENED -> new ScmDomainEvent.PullRequestCreated(pullRequestData(), context);
             case PULL_REQUEST_MERGED -> new ScmDomainEvent.PullRequestMerged(pullRequestData(), context);
             case PULL_REQUEST_CLOSED -> new ScmDomainEvent.PullRequestClosed(pullRequestData(), false, context);
+            case PULL_REQUEST_REOPENED -> new ScmDomainEvent.PullRequestReopened(pullRequestData(), context);
+            case PULL_REQUEST_READY -> new ScmDomainEvent.PullRequestReady(pullRequestData(), context);
+            case PULL_REQUEST_DRAFTED -> new ScmDomainEvent.PullRequestDrafted(pullRequestData(), context);
             case REVIEW_APPROVED -> submitted(PullRequestReview.State.APPROVED);
             case REVIEW_CHANGES_REQUESTED -> submitted(PullRequestReview.State.CHANGES_REQUESTED);
             case REVIEW_COMMENTED -> submitted(PullRequestReview.State.COMMENTED);
+            case REVIEW_DISMISSED ->
+                new ScmDomainEvent.ReviewDismissed(reviewData(PullRequestReview.State.DISMISSED), context);
             case COMMENT_CREATED -> new ScmDomainEvent.CommentCreated(commentData(), pullRequest, context);
             case REVIEW_COMMENT_CREATED ->
                 new ScmDomainEvent.ReviewCommentCreated(reviewCommentData(), pullRequest, context);
+            case REVIEW_THREAD_RESOLVED ->
+                new ScmDomainEvent.ReviewThreadResolved(threadData(PullRequestReviewThread.State.RESOLVED), context);
+            case REVIEW_THREAD_UNRESOLVED ->
+                new ScmDomainEvent.ReviewThreadUnresolved(
+                        threadData(PullRequestReviewThread.State.UNRESOLVED), context);
             case ISSUE_CREATED -> new ScmDomainEvent.IssueCreated(issueData(), context);
             case ISSUE_CLOSED -> new ScmDomainEvent.IssueClosed(issueData(), "completed", context);
+            case ISSUE_REOPENED -> new ScmDomainEvent.IssueReopened(issueData(), context);
         };
     }
 
@@ -143,5 +154,9 @@ public record EveryActivityEvent(
                 UPDATED,
                 pullRequest,
                 repository.id());
+    }
+
+    private ScmEventPayload.ReviewThreadData threadData(PullRequestReviewThread.State state) {
+        return new ScmEventPayload.ReviewThreadData(reviewThread, state, "src/Main.java", 3, RESOLVED, pullRequest);
     }
 }

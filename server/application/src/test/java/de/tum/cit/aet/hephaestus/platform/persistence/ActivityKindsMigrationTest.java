@@ -36,6 +36,7 @@ class ActivityKindsMigrationTest {
         insert(jdbc, 981300, "COMMIT_CREATED");
         insert(jdbc, 981300, "ISSUE_CREATED");
         insert(jdbc, 981301, "ISSUE_REOPENED");
+        insert(jdbc, 981301, "ISSUE_TYPED");
         insert(jdbc, 981301, "PULL_REQUEST_MERGED");
 
         try (var connection = source.getConnection();
@@ -48,9 +49,9 @@ class ActivityKindsMigrationTest {
         }
 
         assertThat(jdbc.queryForList(
-                        "SELECT event_type FROM activity_event WHERE workspace_id IN (981300, 981301) ORDER BY workspace_id",
+                        "SELECT event_type FROM activity_event WHERE workspace_id IN (981300, 981301) ORDER BY workspace_id, event_type",
                         String.class))
-                .containsExactly("ISSUE_CREATED", "PULL_REQUEST_MERGED");
+                .containsExactly("ISSUE_CREATED", "ISSUE_REOPENED", "PULL_REQUEST_MERGED");
         assertThatThrownBy(() -> insert(jdbc, 981301, "COMMIT_CREATED"))
                 .hasMessageContaining("ck_activity_event_event_type");
     }

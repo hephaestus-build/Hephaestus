@@ -15,6 +15,12 @@ public enum ActivityEventType {
     PULL_REQUEST_MERGED("pull_request.merged"),
     /** Pull request closed without merge */
     PULL_REQUEST_CLOSED("pull_request.closed"),
+    /** Pull request reopened - lifecycle tracking */
+    PULL_REQUEST_REOPENED("pull_request.reopened"),
+    /** Pull request marked ready for review (draft->ready transition) */
+    PULL_REQUEST_READY("pull_request.ready"),
+    /** Pull request converted to draft (ready->draft transition) */
+    PULL_REQUEST_DRAFTED("pull_request.drafted"),
 
     // Review Lifecycle (Effectiveness metrics)
     /** Review approved - ends "time to approval" clock */
@@ -23,6 +29,8 @@ public enum ActivityEventType {
     REVIEW_CHANGES_REQUESTED("review.changes_requested"),
     /** Review with comments only (no approval/rejection) */
     REVIEW_COMMENTED("review.commented"),
+    /** Review dismissed - the original review stays counted */
+    REVIEW_DISMISSED("review.dismissed"),
 
     // Comments
     /** Comment created on issue or pull request (general discussion) */
@@ -30,11 +38,19 @@ public enum ActivityEventType {
     /** Inline code review comment created (higher-value feedback) */
     REVIEW_COMMENT_CREATED("review_comment.created"),
 
+    // Review Threads (Code review effectiveness metrics)
+    /** Review thread resolved - indicates addressed feedback */
+    REVIEW_THREAD_RESOLVED("review_thread.resolved"),
+    /** Review thread unresolved - indicates reopened discussion */
+    REVIEW_THREAD_UNRESOLVED("review_thread.unresolved"),
+
     // Issue Lifecycle (Work tracking)
     /** Issue created - drives work creation */
     ISSUE_CREATED("issue.created"),
     /** Issue closed - work completion signal */
-    ISSUE_CLOSED("issue.closed");
+    ISSUE_CLOSED("issue.closed"),
+    /** Issue reopened - work resumption signal */
+    ISSUE_REOPENED("issue.reopened");
 
     private final String value;
 

@@ -173,7 +173,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     @Query(value = CANDIDATES + """
             DELETE FROM activity_event e USING candidate c
             WHERE e.workspace_id=:workspaceId AND e.repository_id=:repositoryId AND e.target_type='issue'
-              AND e.event_type IN ('ISSUE_CREATED','ISSUE_CLOSED') AND e.target_id=c.target_id
+              AND e.event_type IN ('ISSUE_CREATED','ISSUE_CLOSED','ISSUE_REOPENED') AND e.target_id=c.target_id
             """, nativeQuery = true)
     int deleteInvalidIssueEvents(
             @Param("workspaceId") long workspaceId,

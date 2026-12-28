@@ -4,20 +4,24 @@
         <preConditions onFail="HALT">
             <columnExists schemaName="public" tableName="activity_event" columnName="event_type"/>
         </preConditions>
-        <comment>Remove activity events that the Activity page already excludes.</comment>
+        <comment>Remove the retired activity kinds. Keep the recorded history that the work timeline will show.</comment>
         <sql>
 SET LOCAL lock_timeout = '5s';
 DELETE FROM public.activity_event
 WHERE event_type NOT IN (
     'PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'PULL_REQUEST_CLOSED',
     'REVIEW_APPROVED', 'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED',
-    'COMMENT_CREATED', 'REVIEW_COMMENT_CREATED', 'ISSUE_CREATED', 'ISSUE_CLOSED');
+    'COMMENT_CREATED', 'REVIEW_COMMENT_CREATED', 'ISSUE_CREATED', 'ISSUE_CLOSED',
+    'PULL_REQUEST_REOPENED', 'PULL_REQUEST_READY', 'PULL_REQUEST_DRAFTED', 'ISSUE_REOPENED',
+    'REVIEW_DISMISSED', 'REVIEW_THREAD_RESOLVED', 'REVIEW_THREAD_UNRESOLVED');
 ALTER TABLE public.activity_event
     DROP CONSTRAINT ck_activity_event_event_type,
     ADD CONSTRAINT ck_activity_event_event_type CHECK (event_type IN (
         'PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'PULL_REQUEST_CLOSED',
         'REVIEW_APPROVED', 'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED',
-        'COMMENT_CREATED', 'REVIEW_COMMENT_CREATED', 'ISSUE_CREATED', 'ISSUE_CLOSED')) NOT VALID;
+        'COMMENT_CREATED', 'REVIEW_COMMENT_CREATED', 'ISSUE_CREATED', 'ISSUE_CLOSED',
+        'PULL_REQUEST_REOPENED', 'PULL_REQUEST_READY', 'PULL_REQUEST_DRAFTED', 'ISSUE_REOPENED',
+        'REVIEW_DISMISSED', 'REVIEW_THREAD_RESOLVED', 'REVIEW_THREAD_UNRESOLVED')) NOT VALID;
         </sql>
         <rollback><stop>Restore the verified pre-upgrade database backup to recover the removed activity events.</stop></rollback>
     </changeSet>
