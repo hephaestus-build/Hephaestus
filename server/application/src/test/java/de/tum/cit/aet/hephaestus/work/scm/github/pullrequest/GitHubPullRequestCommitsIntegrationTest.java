@@ -595,23 +595,20 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldKeepOneCommitAndRecordNoActivityWhenAListedCommitIsCaptured(boolean mergeFirst) {
+    void shouldKeepOneCommitWhenAListedCommitIsCaptured(boolean mergeFirst) {
         lists(pullRequest(1, Issue.State.OPEN, NOW), commit("a"));
         PullRequest merged = pullRequest(2, Issue.State.OPEN, LONG_AGO);
         service.readCommits(workspaceId, repository, null);
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
         Runnable merge = () -> observe(merged, "main", commit("a"));
         Runnable clone = () -> capture(commit("a"));
 
         (mergeFirst ? merge : clone).run();
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
         (mergeFirst ? clone : merge).run();
         merge.run();
 
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
     }
 
     /** Git and GitHub keep an erased person, so the list and the enrichment both bring them again. */
@@ -926,13 +923,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 new CommitDetailsPersister.Origin(
                         workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, sha -> sha, email -> null),
                 EventAttempt.none());
-    }
-
-    private long commitActs() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM activity_event WHERE workspace_id = ? AND event_type = 'COMMIT_CREATED'",
-                Long.class,
-                workspaceId));
     }
 
     private static String head(PullRequest pullRequest) {

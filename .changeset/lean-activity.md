@@ -2,6 +2,6 @@
 "hephaestus": minor
 ---
 
-Activity exports omit 15 retired event kinds, including commit activity. They keep the recorded events that the work timeline will use. Commit authors still appear on the commits.
+The upgrade deletes 15 retired kinds of stored activity events, including commit events, label changes, edits, and deletions. The deleted events leave personal data exports. Activity pages and the authors on commits stay the same.
 
 **Operators:** Stop all server roles before the upgrade and keep the pre-upgrade backup if you need the retired events.

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
+import java.util.Arrays;
 import java.util.UUID;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
@@ -33,11 +35,13 @@ class ActivityKindsMigrationTest {
                 VALUES (981300, 'one', 'One', 'one', 'ORG', 'ACTIVE'),
                        (981301, 'two', 'Two', 'two', 'ORG', 'ACTIVE')
                 """);
+        var retained = Arrays.stream(ActivityEventType.values()).map(Enum::name).toList();
+        for (String kind : retained) {
+            insert(jdbc, 981300, kind);
+            insert(jdbc, 981301, kind);
+        }
         insert(jdbc, 981300, "COMMIT_CREATED");
-        insert(jdbc, 981300, "ISSUE_CREATED");
-        insert(jdbc, 981301, "ISSUE_REOPENED");
         insert(jdbc, 981301, "ISSUE_TYPED");
-        insert(jdbc, 981301, "PULL_REQUEST_MERGED");
 
         try (var connection = source.getConnection();
                 var liquibase = new Liquibase(
@@ -48,10 +52,11 @@ class ActivityKindsMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, CHANGELOG);
         }
 
-        assertThat(jdbc.queryForList(
-                        "SELECT event_type FROM activity_event WHERE workspace_id IN (981300, 981301) ORDER BY workspace_id, event_type",
-                        String.class))
-                .containsExactly("ISSUE_CREATED", "ISSUE_REOPENED", "PULL_REQUEST_MERGED");
+        for (long workspace : new long[] {981300, 981301}) {
+            assertThat(jdbc.queryForList(
+                            "SELECT event_type FROM activity_event WHERE workspace_id = ?", String.class, workspace))
+                    .containsExactlyInAnyOrderElementsOf(retained);
+        }
         assertThatThrownBy(() -> insert(jdbc, 981301, "COMMIT_CREATED"))
                 .hasMessageContaining("ck_activity_event_event_type");
     }

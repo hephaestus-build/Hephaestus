@@ -50,12 +50,7 @@ public enum ActivityTargetType {
     /**
      * Target is a team (for team created/updated/deleted events).
      */
-    TEAM("team"),
-
-    /**
-     * Target is a git commit.
-     */
-    COMMIT("commit");
+    TEAM("team");
 
     private final String value;
 

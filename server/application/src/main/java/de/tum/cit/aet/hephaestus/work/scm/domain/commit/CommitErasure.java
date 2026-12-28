@@ -101,7 +101,7 @@ public class CommitErasure {
         emails.lock(commitIds);
     }
 
-    /** Marks a commit whose erased actors the provider named, and takes an erased author out of the activity with it. */
+    /** Marks a commit whose erased actors the provider named. */
     public void markActors(long commitId, boolean author, boolean coAuthor, boolean committer) {
         commits.markErased(commitId, author, coAuthor, committer);
     }
