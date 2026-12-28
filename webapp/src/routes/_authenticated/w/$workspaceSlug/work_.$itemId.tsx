@@ -29,10 +29,6 @@ import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-inte
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
-import {
-	countReviewOutcomes,
-	outcomeSlots,
-} from "@/areas/reviews/review-page/review-page-outcomes";
 import { personLevel } from "@/areas/work/activity/activity-search";
 import { WorkPage, type WorkPageProps } from "@/areas/work/activity/WorkPage";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -43,6 +39,10 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+import {
+	countReviewOutcomes,
+	outcomeSlots,
+} from "@/components/practice-vocabulary/review-outcome-counts";
 import {
 	isActiveReview,
 	REVIEW_STATUS_DEFS,

@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { ReviewSummary } from "@/api/types.gen";
-import { outcomeSlots } from "@/areas/reviews/review-page/review-page-outcomes";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
+import { outcomeSlots } from "@/components/practice-vocabulary/review-outcome-counts";
 
 import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";

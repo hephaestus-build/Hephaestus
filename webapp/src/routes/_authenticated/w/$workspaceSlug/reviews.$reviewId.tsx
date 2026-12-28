@@ -18,11 +18,6 @@ import {
 import { ReviewSteps } from "@/areas/reviews/admin/practice-reviews/ReviewSteps";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import {
-	countReviewOutcomes,
-	hasReviewOutcome,
-	type OutcomeFilter,
-} from "@/areas/reviews/review-page/review-page-outcomes";
 import { ReviewPage, type ReviewPageProps } from "@/areas/reviews/review-page/ReviewPage";
 import { withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -31,6 +26,11 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import {
+	countReviewOutcomes,
+	hasReviewOutcome,
+	type OutcomeFilter,
+} from "@/components/practice-vocabulary/review-outcome-counts";
 import {
 	REVIEW_STATUS_DEFS,
 	isActiveReview,

@@ -937,6 +937,7 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 						problems: [],
 						example: null,
 						marks: [],
+						feedback: [],
 						evidence: documentEvidence,
 					})
 				: unknown();

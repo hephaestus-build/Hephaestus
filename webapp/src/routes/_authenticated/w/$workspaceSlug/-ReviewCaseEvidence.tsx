@@ -13,13 +13,13 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
 import { ResultMarkActions } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { problemLevel, resultLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import type { OutcomeFilter } from "@/areas/reviews/review-page/review-page-outcomes";
 import { ReviewEvidenceSlot } from "@/areas/reviews/review-page/ReviewEvidenceSlot";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import type { OutcomeFilter } from "@/components/practice-vocabulary/review-outcome-counts";
 import {
 	REVIEW_PRACTICE_STATUS_DEFS,
 	type ReviewPracticeStatus,

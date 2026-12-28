@@ -8,6 +8,10 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+import {
+	type OutcomeFilter,
+	outcomeSlots,
+} from "@/components/practice-vocabulary/review-outcome-counts";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,7 +20,6 @@ import { useNow } from "@/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 import { itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
-import { type OutcomeFilter, outcomeSlots } from "./review-page-outcomes";
 
 const VIEW_NAMES = {
 	evidence: "Evidence",
