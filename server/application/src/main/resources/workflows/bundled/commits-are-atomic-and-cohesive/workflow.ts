@@ -1,40 +1,88 @@
-import { agent, judge, type Practice, result, work, z } from "@hephaestus/workflow";
+import {
+	decideEach,
+	evidence,
+	notRead,
+	type Practice,
+	problem,
+	type Result,
+	work,
+	z,
+} from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Keep each commit to one change",
 	phases: [{ title: "Read each commit" }],
 };
 
-const report = z.object({
-	commits: z.array(z.object({ sha: z.string(), assessment: z.string().min(1) })),
-	result,
-});
+const verdict = z.discriminatedUnion("says", [
+	z.object({ says: z.literal("COHESIVE"), evidence: z.array(evidence).min(1) }),
+	z.object({ says: z.literal("MIXED"), problem }),
+	z.object({
+		says: z.literal("UNSURE"),
+		question: z.string().min(1),
+		settledBy: z.string().min(1),
+	}),
+]);
 
-export default async function review({ practice }: { practice: Practice }) {
+export default async function review({ practice }: { practice: Practice }): Promise<Result> {
 	const pr = work.as("scm.pull_request");
-	const commits = await pr.commits();
-	if (!commits) {
-		throw new Error("The commit record is unavailable.");
-	}
+	const change = pr.record;
+	const commits = (await pr.commits()) ?? notRead("The commit record is unavailable.");
 	const authored = commits.filter(
-		(commit) => commit.parents.length < 2 && !/^Merge\b/u.test(commit.message),
+		({ parents, message }) => parents.length < 2 && !/^Merge\b/u.test(message),
 	);
-	const pathsInChange = [...pr.change.files.keys()];
-	const facts = JSON.stringify({
-		change: pr.record,
-		commits: authored,
-		pathsInChange,
-	});
-	const assessment = await agent(`${judge(practice)}\nAssess the work in each commit separately.`, {
-		phase: "Read each commit",
-		data: z.json().parse(JSON.parse(facts)),
-		schema: report,
-		check: (answer: z.output<typeof report>) => {
-			const seen = new Set(answer.commits.map(({ sha }) => sha));
-			return answer.commits.length !== authored.length || authored.some(({ sha }) => !seen.has(sha))
-				? "Assess each listed commit once."
-				: undefined;
-		},
-	});
-	return assessment.result;
+	if (authored.length === 0) {
+		return {
+			outcome: "DOES_NOT_APPLY",
+			reason: "The captured series contains no authored commits to assess.",
+			evidence: [change.evidence],
+		};
+	}
+	const paths = (pr.change.files() ?? notRead("The change is unavailable.")).map(
+		({ path }) => path,
+	);
+	const facts = authored.map(({ sha, message, files, evidence: place }) => ({
+		sha,
+		message,
+		evidence: place,
+		files: files.map(({ path, status, oldPath, additions, deletions }) => ({
+			path,
+			status,
+			oldPath: oldPath ?? null,
+			additions: additions ?? null,
+			deletions: deletions ?? null,
+		})),
+	}));
+	const checked = await decideEach(
+		`Assess each commit’s own subject, body, and files.\n\n${practice.text}`,
+		facts,
+		{ phase: "Read each commit", data: { paths }, schema: verdict },
+	);
+	const problems = checked.flatMap(({ verdict: answer }) =>
+		answer.says === "MIXED" ? [answer.problem] : [],
+	);
+	if (problems.length > 0) {
+		return {
+			outcome: "NOT_MET",
+			reason: "Some commits contain separate pieces of work.",
+			problems,
+		};
+	}
+	const open = checked.flatMap(({ verdict: answer }) =>
+		answer.says === "UNSURE" ? [{ question: answer.question, settledBy: answer.settledBy }] : [],
+	);
+	if (open.length > 0) {
+		return {
+			outcome: "COULD_NOT_DETERMINE",
+			reason: "The captured commit records leave some of the work unclear.",
+			open,
+		};
+	}
+	return {
+		outcome: "MET",
+		reason: "Each authored commit contains one logical change.",
+		evidence: checked.flatMap(({ verdict: answer }) =>
+			answer.says === "COHESIVE" ? answer.evidence : [],
+		),
+	};
 }

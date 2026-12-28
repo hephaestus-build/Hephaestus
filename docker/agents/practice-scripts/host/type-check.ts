@@ -75,18 +75,19 @@ export function checkTypes(workflow: WorkflowPackage): Failure | undefined {
 		if (checked.status === 0) {
 			return undefined;
 		}
-		if (checked.error === undefined) {
-			for (const { groups } of checked.stdout.matchAll(DIAGNOSTIC)) {
-				const { file, line, column, message } = groups ?? {};
-				if (
-					file !== undefined &&
-					line !== undefined &&
-					column !== undefined &&
-					message !== undefined &&
-					files.includes(file)
-				) {
-					return failed(message, `${file}:${line}:${column}`);
-				}
+		if (checked.error !== undefined) {
+			return failed("The workflow type check could not finish.");
+		}
+		for (const { groups } of checked.stdout.matchAll(DIAGNOSTIC)) {
+			const { file, line, column, message } = groups ?? {};
+			if (
+				file !== undefined &&
+				line !== undefined &&
+				column !== undefined &&
+				message !== undefined &&
+				files.includes(file)
+			) {
+				return failed(message, `${file}:${line}:${column}`);
 			}
 		}
 		return failed("The workflow type check could not finish.");

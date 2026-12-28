@@ -46,6 +46,7 @@ export interface ReviewComment {
 	outdated: boolean;
 	body: string;
 	author?: string;
+	authorId?: number;
 	/** The provider classified the author as automation (an access token, an app, a service user). */
 	bot: boolean;
 	/** The text may be a Hephaestus copy or a quote; its authorship is not established. */
@@ -60,6 +61,7 @@ export interface ReviewComment {
 export interface GeneralComment {
 	body: string;
 	author?: string;
+	authorId?: number;
 	bot: boolean;
 	quotesHephaestusMarker?: boolean;
 	createdAt?: string;
@@ -84,6 +86,7 @@ export interface ReviewThread {
 export interface ReviewDecision {
 	state: string;
 	author?: string;
+	authorId?: number;
 	bot: boolean;
 	quotesHephaestusMarker?: boolean;
 	submittedAt?: string;
@@ -126,6 +129,8 @@ const linkedWorkItemCaptureSchema = z.object({
 const commentSchema = z.object({
 	body: z.string(),
 	author: z.string().optional(),
+	authorId: z.int().optional(),
+	author_id: z.int().optional(),
 	bot: z.boolean().optional(),
 	quotesHephaestusMarker: z.boolean().optional(),
 	createdAt: z.string().optional(),
@@ -181,6 +186,8 @@ const reviewThreadsSchema = z.object({
 		z.object({
 			state: z.enum(["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"]),
 			author: z.string().optional(),
+			authorId: z.int().optional(),
+			author_id: z.int().optional(),
 			bot: z.boolean().optional(),
 			quotesHephaestusMarker: z.boolean().optional(),
 			submittedAt: z.string().optional(),
@@ -298,6 +305,9 @@ export async function readReviewComments(evidence: RecordReader): Promise<Review
 		outdated: comment.outdated === true,
 		body: comment.body,
 		author: comment.author,
+		...(comment.authorId === undefined && comment.author_id === undefined
+			? {}
+			: { authorId: comment.authorId ?? comment.author_id }),
 		bot: comment.bot === true,
 		...(comment.quotesHephaestusMarker === undefined
 			? {}
@@ -319,6 +329,9 @@ export async function readGeneralComments(
 	return record.comments.map((comment, index) => ({
 		body: comment.body,
 		author: comment.author,
+		...(comment.authorId === undefined && comment.author_id === undefined
+			? {}
+			: { authorId: comment.authorId ?? comment.author_id }),
 		bot: comment.bot === true,
 		...(comment.quotesHephaestusMarker === undefined
 			? {}

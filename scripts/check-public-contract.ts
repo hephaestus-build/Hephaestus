@@ -1,5 +1,5 @@
 /**
- * Fails when a change takes from an operator or a script author what the latest stable release
+ * Fails when a change takes from an operator or a workflow author what the latest stable release
  * promised, unless it heads for a major release. Below 1.0.0 it reads nothing and refuses nothing,
  * so the 1.0 cutovers land freely. docs/contributor/ci-cd.mdx § Public contract gate owns the rules
  * and docs/admin/compatibility-policy.mdx owns the promise.
@@ -22,6 +22,11 @@ import {
 } from "./check-api-compatibility.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
+import {
+	WORKFLOW_ENTRY,
+	workflowAuthorContract,
+	workflowSources,
+} from "./lib/workflow-author-contract.ts";
 import { narrowedChartValues, removedChartValues } from "./verify-changesets.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -30,26 +35,11 @@ const CHART_SCHEMA = "deploy/chart/hephaestus/values.schema.json";
 const ALERT_RULES = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
-const SCRIPT_CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const ROUTE_TREE = "webapp/src/routeTree.gen.ts";
 const PROBLEM_TYPES =
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
 /** The chart templates: each key of the release Secret that they read. */
 const CHART_TEMPLATES = "deploy/chart/hephaestus/templates/";
-
-/**
- * The files that the `exports` map of `docker/agents/practice-scripts/package.json` names: what a
- * practice script can import. A script cannot import any other module.
- */
-const SCRIPT_ENTRY_POINTS = [
-	"docker/agents/practice-scripts/lib/api.ts",
-	"docker/agents/practice-scripts/kits/scm/api.ts",
-	"docker/agents/practice-scripts/kits/chat/index.ts",
-	"docker/agents/practice-scripts/kits/docs/index.ts",
-];
-
-/** The script contract's values that a change may not widen or narrow in a minor release. */
-const CLOSED_CONSTANTS = ["CONTRACT_VERSION", "OUTCOMES", "SEVERITIES"];
 
 /** Routes that the links Hephaestus posted in provider comments, Slack and email point to. */
 export const DEEP_LINKS = [
@@ -59,15 +49,7 @@ export const DEEP_LINKS = [
 	"/unsubscribe",
 ];
 
-const CONTRACT_FILES = [
-	CHART_SCHEMA,
-	ALERT_RULES,
-	API_SPEC,
-	CATALOG,
-	SCRIPT_CONTRACT,
-	PROBLEM_TYPES,
-	...SCRIPT_ENTRY_POINTS,
-];
+const CONTRACT_FILES = [CHART_SCHEMA, ALERT_RULES, API_SPEC, CATALOG, PROBLEM_TYPES];
 
 /** Identifiers in PromQL that are not metrics. */
 const PROMQL_WORDS = new Set([
@@ -397,43 +379,6 @@ const newlyRequiredSecretKeys = (base: string, head: string) => {
 		.toSorted();
 };
 
-/** The names of one `export { … }` list, each under the name that it exports. */
-const namesInList = (list: string) =>
-	list
-		.replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*$/gmu, "")
-		.split(",")
-		.map(
-			(entry) =>
-				entry
-					.trim()
-					.split(/\s+as\s+/u)
-					.at(-1)
-					?.replace(/^type\s+/u, "") ?? "",
-		)
-		.filter((name) => name !== "");
-
-/** What a TypeScript module exports: its declarations, its lists, its default and each `export *`. */
-export function exportedNames(source: string): Set<string> {
-	const declared = source.matchAll(
-		/^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\*?|const\s+enum|const|let|class|interface|type|enum|namespace)\s+(?<name>[A-Za-z_$][\w$]*)/gmu,
-	);
-	const listed = source.matchAll(/^export\s+(?:type\s+)?\{(?<list>[^}]*)\}/gmu);
-	const whole = source.matchAll(/^export\s+\*(?:\s+as\s+[\w$]+)?\s+from\s+["'][^"']+["']/gmu);
-	return new Set([
-		...[...declared].flatMap(({ groups }) => groups?.name ?? []),
-		...[...listed].flatMap(({ groups }) => namesInList(groups?.list ?? "")),
-		...[...whole].map(([statement]) => statement.replaceAll(/\s+/gu, " ")),
-		...(/^export\s+default\b/mu.test(source) ? ["default"] : []),
-	]);
-}
-
-/** The text of `export const name = … as const`, without its spacing. Undefined when it is not there. */
-export function closedConstant(source: string, name: string): string | undefined {
-	return new RegExp(`^export const ${name} = (?<value>[\\s\\S]*?) as const;`, "mu")
-		.exec(source)
-		?.groups?.value?.replaceAll(/\s+/gu, "");
-}
-
 const contentOf = (files: ReadonlyMap<string, string>, file: string) => {
 	const text = files.get(file);
 	if (text === undefined) {
@@ -466,12 +411,15 @@ async function identitiesAt(read: (file: string) => Promise<string>) {
 }
 
 /** Each contract file and each named chart template, as `reader` gives it. */
-const contractFiles = async (reader: (file: string) => Promise<string>, templates: string[]) =>
-	new Map(
-		await Promise.all(
+const contractFiles = async (reader: (file: string) => Promise<string>, templates: string[]) => {
+	const [files, author] = await Promise.all([
+		Promise.all(
 			[...CONTRACT_FILES, ...templates].map(async (file) => [file, await reader(file)] as const),
 		),
-	);
+		workflowSources(reader),
+	]);
+	return new Map([...files, ...author]);
+};
 
 const lost = (before: ReadonlySet<string>, after: ReadonlySet<string>) =>
 	[...before].filter((name) => !after.has(name));
@@ -509,24 +457,26 @@ export function findings(
 		...lost(catalogSlugs(baseOf(CATALOG)), catalogSlugs(headOf(CATALOG))).map(
 			(name) => `The catalog lost ${name}`,
 		),
-		...SCRIPT_ENTRY_POINTS.flatMap((file) =>
-			lost(exportedNames(baseOf(file)), exportedNames(headOf(file))).map(
-				(name) => `${file} no longer exports ${name}`,
-			),
-		),
-		...CLOSED_CONSTANTS.flatMap((name) => {
-			const before = closedConstant(baseOf(SCRIPT_CONTRACT), name);
-			if (before === undefined) {
-				throw new Error(`${SCRIPT_CONTRACT} of the base has no ${name}.`);
-			}
-			const after = closedConstant(headOf(SCRIPT_CONTRACT), name);
-			return before === after
-				? []
-				: [`The script contract's ${name} changed from ${before} to ${String(after)}`];
-		}),
+		...workflowBreaks(base, head),
 		...DEEP_LINKS.filter((route) => !routeTree.includes(`'${route}'`)).map(
 			(route) => `Posted links lead to ${route}, which no route serves`,
 		),
+	];
+}
+
+function workflowBreaks(base: ReadonlyMap<string, string>, head: ReadonlyMap<string, string>) {
+	const before = workflowAuthorContract(base);
+	const after = workflowAuthorContract(head);
+	return [
+		...lost(before.members, after.members).map(
+			(name) => `The workflow author API no longer exposes ${name}`,
+		),
+		...(before.outcomes.join(",") === after.outcomes.join(",")
+			? []
+			: ["The workflow result’s outcomes changed"]),
+		...(before.severities.join(",") === after.severities.join(",")
+			? []
+			: ["The workflow result’s SEVERITIES changed"]),
 	];
 }
 
@@ -561,7 +511,7 @@ async function main(): Promise<void> {
 	if (majorOf(base) < 1) {
 		console.log(`The public contract starts at 1.0.0. The latest release is ${base}.`);
 		// A warning only: a cutover can move these files, and it updates the list before 1.0.0.
-		const missing = [...CONTRACT_FILES, ROUTE_TREE].filter(
+		const missing = [...CONTRACT_FILES, WORKFLOW_ENTRY, ROUTE_TREE].filter(
 			(file) => !existsSync(path.join(ROOT, file)),
 		);
 		for (const file of missing) {

@@ -1,4 +1,4 @@
-import { agent, judge, type Practice, result, work, z } from "@hephaestus/workflow";
+import { notRead, agent, judge, type Practice, result, work, z } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Link the change to its issue",
@@ -27,7 +27,50 @@ export default async function review({ practice }: { practice: Practice }) {
 	const linked = await pr.linkedIssues();
 	const commits = await pr.commits();
 	if (!linked || !commits) {
-		throw new Error("The linked issue or commit record is unavailable.");
+		notRead("The linked issue or commit record is unavailable.");
+	}
+
+	// A bare mention is useful context. Only an adopted issue can make this source necessary.
+	const body = (change.body ?? "").replaceAll(
+		/<!--[\s\S]*?-->|^\s*```[^\n]*\n[\s\S]*?^\s*```[^\n]*|^\s*>.*$|`[^`\n]+`/gmu,
+		" ",
+	);
+	const adoption =
+		/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|implement(?:s|ed)?|address(?:es|ed)?)\s*:?\s*(?<repo>[\w.-]+(?:\/[\w.-]+)+)?#(?<number>[1-9]\d*)(?![\w]|\.\d)/giu;
+	const adopted = [...body.matchAll(adoption), ...(change.title ?? "").matchAll(adoption)];
+	const own = change.repository_full_name.toLowerCase();
+	const numbers = new Set(
+		adopted
+			.filter((match) => (match.groups?.repo ?? own).toLowerCase() === own)
+			.map((match) => Number(match.groups?.number)),
+	);
+	const qualified = new Set(
+		adopted.flatMap(({ groups }) =>
+			groups?.repo === undefined || groups.number === undefined
+				? []
+				: [`${groups.repo.toLowerCase()}#${groups.number}`],
+		),
+	);
+	const branchIssue = /(?:^|\/)(?<number>[1-9]\d*)-/u.exec(change.source_branch)?.groups?.number;
+	const titleIssue = /^\s*\[?#(?<number>[1-9]\d*)(?![\w]|\.\d)/u.exec(change.title ?? "")?.groups
+		?.number;
+	for (const reference of [branchIssue, titleIssue]) {
+		if (reference !== undefined) {
+			numbers.add(Number(reference));
+		}
+	}
+	if (
+		linked.unresolved.some((number) => numbers.has(number)) ||
+		linked.otherRepositories.some(
+			({ reference, closing }) => closing || qualified.has(reference.toLowerCase()),
+		) ||
+		linked.items.some(
+			(item) => item.leftOut === true && (item.how === "closesOnMerge" || numbers.has(item.number)),
+		)
+	) {
+		return notRead(
+			"scm.linked-work-items: The capture does not include an issue this change adopts.",
+		);
 	}
 
 	const origin = /^https?:\/\/[^/]+/iu.exec(change.pr_url)?.[0] ?? "";

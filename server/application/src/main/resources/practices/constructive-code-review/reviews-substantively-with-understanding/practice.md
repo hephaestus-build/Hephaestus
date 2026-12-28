@@ -16,9 +16,9 @@ reads:
     - source: scm.pull-request.comments
       need: COMPLETE
     - source: scm.pull-request.core
-      need: REQUIRED
+      need: COMPLETE
     - source: scm.pull-request.diff
-      need: REQUIRED
+      need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
     - source: scm.review-threads

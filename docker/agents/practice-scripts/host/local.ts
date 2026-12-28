@@ -1,4 +1,5 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
+import { DIFF_SOURCE } from "../kits/scm/sources.ts";
 import { result, type Result } from "../lib/result.ts";
 import { openCapture } from "./capture.ts";
 import type {
@@ -9,6 +10,9 @@ import type {
 	Server,
 	SourcesRead,
 } from "./contract.ts";
+
+const MISSING_PART =
+	"Only a part of this was captured, so nothing can be called missing. If it decides, answer COULD_NOT_DETERMINE and ask for it.";
 
 /** The measurement checks captured quotes and read coverage. Production admission stays in the server. */
 export async function localServer(input: ReviewInput, folder: string) {
@@ -33,9 +37,13 @@ export async function localServer(input: ReviewInput, folder: string) {
 			if (kind === "scm.repository.tree" && input.scope !== "SCAN") {
 				return absence && required && (read[kind]?.searched?.length ?? 0) === 0;
 			}
+			const state = read[kind]?.state;
+			if (kind === DIFF_SOURCE && state === "LISTED" && value.outcome === "DOES_NOT_APPLY") {
+				return capture.entriesCutOff(kind);
+			}
 			return (
-				(read[kind] !== undefined || (required && value.outcome !== "DOES_NOT_APPLY")) &&
-				read[kind]?.state !== "WHOLE"
+				(state !== undefined || (required && value.outcome !== "DOES_NOT_APPLY")) &&
+				state !== "WHOLE"
 			);
 		});
 		if (sources.length > 0) {
@@ -43,11 +51,32 @@ export async function localServer(input: ReviewInput, folder: string) {
 		}
 		if (
 			value.outcome === "DOES_NOT_APPLY" &&
-			!Object.values(read).some(({ state }) => state === "WHOLE")
+			!Object.entries(read).some(
+				([kind, { state }]) =>
+					state === "WHOLE" ||
+					(state === "LISTED" && kind === DIFF_SOURCE && !capture.entriesCutOff(kind)),
+			)
 		) {
 			return "Read at least one source.";
 		}
 		return undefined;
+	}
+	async function missingCheck(key: string, value: Result): Promise<string | undefined> {
+		if (value.outcome !== "NOT_MET") {
+			return;
+		}
+		const missingEvidence = value.problems.flatMap(({ missing, evidence }) =>
+			missing === undefined ? [] : evidence,
+		);
+		const places = missingEvidence.length === 0 ? [] : await server.evidence(key, missingEvidence);
+		return places.some(
+			(item) =>
+				"place" in item &&
+				item.place.source !== "scm.linked-work-items" &&
+				capture.capturedPart(item.place.source),
+		)
+			? MISSING_PART
+			: undefined;
 	}
 	const server: Server = {
 		begin: async ({ key, kind }): Promise<BegunCall> => {
@@ -82,7 +111,7 @@ export async function localServer(input: ReviewInput, folder: string) {
 				}),
 			);
 		},
-		check: async () => undefined,
+		check: missingCheck,
 		save: async (key, value) => {
 			if ("failure" in value) {
 				results.set(key, value);
@@ -98,7 +127,7 @@ export async function localServer(input: ReviewInput, folder: string) {
 						];
 			const checked = await server.evidence(key, evidence);
 			const refused = checked.flatMap((item) => ("refused" in item ? [item.refused] : []));
-			const unread = notRead(key, outcome, value.read);
+			const unread = (await missingCheck(key, outcome)) ?? notRead(key, outcome, value.read);
 			if (refused.length > 0) {
 				results.set(key, { failure: { reason: "NOT_CAPTURED", message: refused.join("\n") } });
 			} else if (unread === undefined) {

@@ -104,7 +104,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Tooling and docs                                              | toolchain and agent-runtime pins, the runner and lint contracts, `gate:agents`, load-test format and syntax, agent specs, instruction mirrors, retired paths, docs format and `docs:lint`, Mermaid parse. The pinned ShellCheck on every tracked `.sh` script and the Git hooks, none of which turns errexit or pipefail off | `vp run gate:agents`, `gate:docs`, `test:agents`, `gate:shell`, `gate:no-legacy` |
 | Quality → Webapp                                                        | `vp check`, presentational components, prose, docs color tokens, retired terms, docs addresses, faults in tests. The Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
-| Quality → Webapp stories (1 of 2) and (2 of 2) | One half of the Storybook interaction tests each, with their accessibility checks. The second half also runs the check of the code editor | `vp run test:webapp:stories` |
+| Quality → Webapp stories (1 of 2) and (2 of 2) | One half of the Storybook interaction tests each, with their accessibility checks | `vp run test:webapp:stories` |
 | Quality → Webapp Storybook build | One Storybook build supplies the `export:assets` diff, the [affected renders](#visual-review) and the [selected plays](#story-plays-in-a-plain-frame). | `vp run --filter webapp build-storybook`, then `vp run --filter webapp export:assets` and the browser checks |
 | Quality → Extension                                                     | `vp check` for `extension/`, retired terms, docs addresses, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
 | Quality → Evals tests | The tests of the `evals` package, only for a pull request and a merge group ([Folder owners](#folder-owners)) | `vp run test:evals` |
@@ -1632,7 +1632,7 @@ Any other pull request builds no image. The merge group builds every changed ima
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
 
 `docker/agents/**` is in both the tooling and the agent-image filters: `test:agents` and
-`typecheck:agents` cover the practice script tree, and the same tree builds the agent image.
+`typecheck:agents` cover the practice workflow tree, and the same tree builds the agent image.
 `test:agents` also covers the agent runtime, so its resources select the tooling filter.
 
 ## Docker layer caching
@@ -2754,17 +2754,17 @@ vp run verification:extension-build  # Production zip, then its manifest check
 vp run format:java:check     # Check formatting
 vp run test:server:unit      # Unit tests
 
-# Agent runtime (Node) — the Pi runner and the practice scripts
-vp run test:agents           # Runner + practice script specs
+# Agent runtime (Node) — the Pi runner and the practice workflows
+vp run test:agents           # Runner + workflow specs
 vp run check:agents           # Format check, oxlint, both typechecks, release-image inventory, scripts/*.test.ts
 vp run fix:agents            # check:agents, applying every safe fix
-vp run typecheck:agents      # Agent + practice script TypeScript
+vp run typecheck:agents      # Agent + workflow TypeScript
 ```
 
 | Issue                                                     | Solution                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Formatting errors                                         | Run `vp run format`, or `vp run format:java` for Java outside your change |
-| Lint errors (agent runtime, practice scripts, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
+| Lint errors (agent runtime, practice workflows, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
 | TypeScript errors                                         | Run `vp run typecheck` to see details          |
 | OpenAPI, configuration reference or ERD out of sync       | See [Generated file drift](#generated-file-drift) |
 | Breaking API change                                       | See [API compatibility](#api-compatibility)    |

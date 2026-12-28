@@ -27,6 +27,10 @@ import { AttemptEndedError, AwayError } from "./contract.ts";
 export const endsAttempt = (error: unknown) =>
 	error instanceof AttemptEndedError || error instanceof AwayError;
 
+const IDLE_MS = 60_000;
+const RSS_SAMPLE_MS = 250;
+export const PROGRAM_MEMORY = 768 * 1024 * 1024;
+
 export interface ProgramRequest {
 	id: number;
 	request: Request;
@@ -43,6 +47,7 @@ interface ProgramActions {
 	signal: AbortSignal;
 	mark: (path: string) => void;
 	log: (line: string, session?: string) => void;
+	markListed: () => void;
 	markChange: (paths: readonly string[]) => void;
 	request: (request: ProgramRequest) => Promise<unknown>;
 	stop: (error: AttemptEndedError | AwayError) => void;
@@ -71,6 +76,42 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 		}
 		done.reject(error);
 	};
+	let idle: ReturnType<typeof setTimeout> | undefined;
+	const watchIdle = () => {
+		clearTimeout(idle);
+		if (!signal.aborted && active.size === 0) {
+			idle = setTimeout(
+				() =>
+					fail(
+						errorWith({
+							reason: "TIME",
+							message: "The workflow ran for one minute without a call.",
+							at,
+						}),
+					),
+				IDLE_MS,
+			);
+		}
+	};
+	watchIdle();
+	const memoryLimit = job.run === true ? 256 * 1024 * 1024 : PROGRAM_MEMORY;
+	let sample: ReturnType<typeof setTimeout> | undefined;
+	async function watchMemory() {
+		const resident = await process.residentBytes();
+		if (resident === null || signal.aborted) {
+			return;
+		}
+		if (resident > memoryLimit) {
+			fail(errorWith({ reason: "LIMIT", message: "The program reached its memory limit.", at }));
+			return;
+		}
+		sample = setTimeout(() => {
+			void watchMemory();
+		}, RSS_SAMPLE_MS);
+	}
+	sample = setTimeout(() => {
+		void watchMemory();
+	}, RSS_SAMPLE_MS);
 	const bad = (message: string) => fail(errorWith({ reason: "WORKFLOW_FAILED", message, at }));
 	logOutput(process, job.file, (line) => {
 		if (!signal.aborted) {
@@ -91,6 +132,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	) {
 		const { id, request, at: place, session, branch } = message;
 		active.add(id);
+		watchIdle();
 		try {
 			const value = await actions.request({
 				id,
@@ -120,13 +162,17 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 			}
 			process.send({ kind: "reply", id, value });
 		} catch (error) {
+			const failure = workflowFailure(error, place);
 			if (endsAttempt(error) || (job.root && request.op === "save")) {
 				fail(error);
+			} else if (!job.root && failure.reason === "LIMIT") {
+				fail(errorWith(failure));
 			} else if (!signal.aborted) {
-				process.send({ kind: "rejected", id, failure: workflowFailure(error, place) });
+				process.send({ kind: "rejected", id, failure });
 			}
 		} finally {
 			active.delete(id);
+			watchIdle();
 		}
 	}
 
@@ -182,6 +228,10 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					actions.mark(message.path);
 					break;
 				}
+				case "change-listed": {
+					actions.markListed();
+					break;
+				}
 				case "change-read": {
 					actions.markChange(message.paths);
 					break;
@@ -217,6 +267,8 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	}
 	const [outcome] = await Promise.allSettled([done.promise] as const);
 	abort[Symbol.dispose]();
+	clearTimeout(idle);
+	clearTimeout(sample);
 	local.abort();
 	for (const resolve of checks.values()) {
 		resolve({ refused: "The workflow ended." });

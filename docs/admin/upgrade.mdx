@@ -36,6 +36,14 @@ A rolling upgrade keeps a ready server, and a stopped upgrade stops every server
 During a stopped upgrade, no server receives provider deliveries.
 [Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
 
+### Reviews that wait during an upgrade
+
+The first upgrade that adds the review engine build marks every queued or running review.
+Each marked review ends at its next claim, including a review that had never started.
+
+On later engine changes, the server ends a review at its next claim if an earlier engine started it.
+A review that has never started can run on the new engine.
+
 ## Switch practice reviews to workflows
 
 Use a [stopped upgrade](#stopped-schema-upgrades). Never run both engines together.

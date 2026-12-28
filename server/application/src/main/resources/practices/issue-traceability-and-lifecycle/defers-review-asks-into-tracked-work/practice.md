@@ -18,7 +18,7 @@ reads:
     - source: scm.general-review-comments
       need: COMPLETE
     - source: scm.linked-work-items
-      need: OPTIONAL
+      need: REQUIRED
     - source: scm.pull-request.comments
       need: COMPLETE
     - source: scm.pull-request.core
@@ -49,6 +49,7 @@ REVIEW FOCUS: a review ask the author defers rather than addresses is turned int
 Judge one thing: when a reviewer asked for something in a thread and the author did not do it in this change, what happened to the ask at the merge? A deferral is tracked when the thread, the body or a comment names an issue for it (`#number`, a link, "tracked in …") or the reviewer explicitly agrees to drop it ("fine to skip", "not needed", a reviewer statement accepting the author's stated reason). An approval given on the condition that the ask be done later ("Approved, as long as you add the tests in a follow-up") keeps the ask alive: it is a deferral that needs a tracked item, never a waiver. A deferral is bare when the ask is resolved or the change merged with only "later", "next PR", "will do" or silence. Judge only asks the author deferred; an ask the author addressed in the diff, or answered with a reason the reviewer accepted, is not a deferral.
 
 ## Applicability
+If an unresolved, inaccessible, or left-out adopted issue could account for a deferral, treat the source as missing.
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when: the pull request is not merged; the complete captured inline and general review record contains no ask the author left unaddressed in the change — every ask was addressed in the diff or answered with a reason the reviewer accepted. A question that requests no change ("what is this for?") is not an ask, whether or not it was answered, and neither is a remark aimed at later work ("something to keep in mind next time") or a suggestion the reviewer plainly leaves to the author's choice: it asks nothing of this change. Polite wording ("could you", "consider", "if possible") does not make a request optional; judge what the reviewer asked of this change. The author is the `author` login of `context/metadata.json`; a comment by any other login is a reviewer's, and a reviewer's own "ignore" or "fine" on an ask — theirs or a bot's — is a waiver. A merged change with at least one deferred ask is the applicability.
 
 ## Sources

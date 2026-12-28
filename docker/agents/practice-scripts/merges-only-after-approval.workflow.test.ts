@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { after, before, fixture } from "./bundled-workflow-fixture.ts";
+import { after, before, fixture, isNotRead } from "./bundled-workflow-fixture.ts";
 
 const run = fixture("merges-only-after-approval");
 const approved = { author: "sable", state: "APPROVED", submittedAt: before };
@@ -65,5 +65,49 @@ void test("a GitLab dismissal describes an approval and does not stand as a requ
 });
 
 void test("a record that is not captured cannot be judged as an empty history", async () => {
-	await assert.rejects(run({}), /review decisions/u);
+	await assert.rejects(run({}), isNotRead);
+	const open = await run({ metadata: { is_merged: false, state: "OPEN" } });
+	assert.equal(open.result.outcome, "DOES_NOT_APPLY");
+});
+
+void test("a decision without a known account can neither approve nor stand as a request", async () => {
+	const unknownApproval = await decide([{ ...approved, author: undefined }], true);
+	const unknownRequest = await decide([{ ...request, author: undefined }], true);
+	const withKnown = await decide([approved, { ...request, author: undefined }]);
+	assert.equal(unknownApproval.result.outcome, "COULD_NOT_DETERMINE");
+	assert.equal(unknownRequest.result.outcome, "COULD_NOT_DETERMINE");
+	assert.equal(withKnown.result.outcome, "COULD_NOT_DETERMINE");
+});
+
+void test("no recorded approval is a lapse only when the history covers the merge", async () => {
+	const capturedHistory = await decide([{ ...approved, submittedAt: after }], true);
+	assert.equal(capturedHistory.result.outcome, "NOT_MET");
+	assert.equal(capturedHistory.result.problems[0]?.severity, "MINOR");
+	const snapshot = await decide([{ ...approved, submittedAt: after }], false);
+	assert.equal(snapshot.result.outcome, "COULD_NOT_DETERMINE");
+});
+
+void test("a valid request before a capture cut cannot blame the merger", async () => {
+	await assert.rejects(
+		run({
+			records: {
+				"review_threads.json": { threads: [], reviewDecisions: [request], truncated: true },
+			},
+		}),
+		isNotRead,
+	);
+});
+
+void test("a captured account id excludes the author’s earlier login", async () => {
+	const { result } = await run({
+		metadata: { author_id: 17 },
+		records: {
+			"review_threads.json": {
+				threads: [],
+				reviewDecisions: [{ ...approved, authorId: 17, author: "old-nori" }],
+				decisionHistoryComplete: true,
+			},
+		},
+	});
+	assert.equal(result.outcome, "NOT_MET");
 });

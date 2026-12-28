@@ -14,7 +14,7 @@ reads:
   contract: 3.0.0
   sources:
     - source: scm.linked-work-items
-      need: OPTIONAL
+      need: REQUIRED
     - source: scm.pull-request.core
       need: COMPLETE
     - source: scm.pull-request.diff
@@ -45,6 +45,7 @@ REVIEW FOCUS: the captured linked document and changed behavior agree on the sam
 Judge one thing: when this pull request changes a documented behaviour — a config default, a public API or wire contract, a CLI flag, an error or return code, an operational step — AND a linked wiki document describes that same behaviour, does the document still agree with the code, or has the diff left it contradicting reality? Work in two stages, in order. (1) From the hand-written diff, identify a concrete behaviour, contract or config the change alters. (2) Only if a materialised document describes that same thing, check whether the document now asserts something the code contradicts: an old default, a removed flag, a renamed field, a changed status code, a superseded step. The deciding evidence is a genuine contradiction between a specific document passage and a specific diff hunk — never staleness in the abstract, and never "the code changed, so the document is probably old". The presence or absence of a wiki link is never itself the result; a change with no relevant document is not a weakness.
 
 ## Applicability
+A reference to an adopted issue may be unresolved, inaccessible, or left out. Treat it as missing when it could decide the result.
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when: the complete pull request description and all captured linked issues reference no wiki document, with no unreadable or uncaptured adopted linked issue that could carry the reference; the diff is empty; or the diff does not touch anything the materialised document describes. Before concluding that no wiki document is referenced, inspect the complete description and every adopted linked issue. If an adopted linked issue was not captured or cannot be read, report a collection gap and record no result unless the missing issue cannot affect the proposed result. A captured contradiction may support NOT_MET; MET or a no-relevant-document DOES_NOT_APPLY result requires every adopted reference that could change that result. No linked issue and no document reference in the complete description needs no Outline capture. A document is available to you only when the pull request references it and its body was materialised as a `.md` file under `context/docs/`. When the pull request references a specific document that a reader would expect to describe the behaviour this diff changes, and that document was not materialised, you cannot tell whether it now contradicts the code: report a collection gap and record no result. An unreadable diff is the same collection gap.
 
 ## Sources
