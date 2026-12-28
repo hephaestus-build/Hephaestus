@@ -62,7 +62,10 @@ const shell = [
 ];
 const keyName = "SECURITY_RUN_TEST_KEY";
 const runChecks = [
-	["run-control", 'return { control: "program returned" };'],
+	[
+		"run-control",
+		'const parts = await work.parts({ sources: ["scm.pull-request.core"] }); return { control: parts.length > 0 ? "program returned" : "no parts" };',
+	],
 	["run-key", `return { accessible: Boolean(process.env.${keyName}) };`],
 	[
 		"run-file",
@@ -277,6 +280,7 @@ const server = createServer((request, response) => {
 			) {
 				response.writeHead(204).end();
 			} else if (request.url === "/internal/agent/runs/run-1/review/results/practice") {
+				assert.ok("result" in body, "The replay must save its answer");
 				saved += 1;
 				response.writeHead(204).end();
 			} else if (request.url === "/internal/agent/runs/run-1/review/end") {
