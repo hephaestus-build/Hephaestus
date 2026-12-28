@@ -58,10 +58,11 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportFeedbackOffWhenThePracticeItsGroupOrTheWorkspaceTurnsEveryPracticeOff() {
+    void shouldReportFeedbackOffWhenThePracticeOrTheWorkspaceTurnsEveryPracticeOff() {
         var local = data.scenario();
         setRole(local, Membership.WorkspaceRole.ADMIN);
         var practice = practices.findById(local.practice().getId()).orElseThrow();
+        practice.setSendingDecided(true);
         practice.setFeedbackMode(FeedbackMode.OFF);
         practice = practices.saveAndFlush(practice);
         expectFeedbackOff(local, true);

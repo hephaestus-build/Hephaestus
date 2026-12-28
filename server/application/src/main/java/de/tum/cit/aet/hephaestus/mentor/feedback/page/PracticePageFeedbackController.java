@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Min;
+import de.tum.cit.aet.hephaestus.platform.web.PositiveId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -33,9 +33,8 @@ public class PracticePageFeedbackController {
             WorkspaceContext workspace,
             @Parameter(schema = @Schema(type = "string", pattern = "^[1-9][0-9]*$", maxLength = 19))
                     @RequestParam(required = false)
-                    @Min(1)
                     @Nullable
-                    Long practiceId) {
-        return feedback.getOwnPracticePageFeedback(workspace.id(), practiceId);
+                    String practiceId) {
+        return feedback.getOwnPracticePageFeedback(workspace.id(), practiceId == null ? null : PositiveId.parse(practiceId));
     }
 }

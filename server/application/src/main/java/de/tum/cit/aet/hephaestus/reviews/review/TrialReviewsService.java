@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -76,7 +77,17 @@ class TrialReviewsService implements TrialReviews {
 
     @Override
     public Page<TrialRun> history(long workspaceId, long practiceId, Pageable page) {
-        return reviews.findTrialHistory(workspaceId, practiceId, page);
+        long reader = PersonAct.fromPrincipal().requireSelf();
+        var rows = reviews.findTrialHistory(workspaceId, practiceId, page);
+        var available = saved.availableTrials(workspaceId, reader, rows.getContent());
+        return rows.map(row -> new TrialRun(
+                row.versionId(),
+                row.reviewId(),
+                Objects.equals(row.requestedById(), reader) && (!row.saved() || available.contains(row.reviewId()))
+                        ? reader : null,
+                row.status(),
+                row.practiceStatus(),
+                row.createdAt()));
     }
 
     @Override

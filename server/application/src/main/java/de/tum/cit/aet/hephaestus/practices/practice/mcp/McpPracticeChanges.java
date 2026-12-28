@@ -89,7 +89,7 @@ public final class McpPracticeChanges {
                  "state": {"type": "string", "enum": [%s], "description": "STOPPED: an admin stopped the practice, so no review uses it until set_practice_state resumes it"},
                  "versionId": {"type": "string", "description": "The version in use now"},
                  "versionNumber": {"type": "integer"},
-                 "feedbackMode": {"type": ["string", "null"], "description": "The practice's own feedback mode. OFF after its first use. Null when it inherits the mode of its group or of the workspace"}}}}}}
+                 "feedbackMode": {"type": ["string", "null"], "description": "The practice's own feedback mode. OFF after its first use. Null when it inherits the workspace mode"}}}}}}
             """.formatted(codes(PracticeState.ACTIVE, PracticeState.STOPPED));
 
     private McpPracticeChanges() {}

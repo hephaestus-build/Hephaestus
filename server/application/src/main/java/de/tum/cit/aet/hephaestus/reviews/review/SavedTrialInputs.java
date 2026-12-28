@@ -13,7 +13,11 @@ import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -52,6 +56,28 @@ public class SavedTrialInputs {
     @Transactional(readOnly = true)
     public boolean available(long workspace, UUID review) {
         return currentState(workspace, review) == State.READY;
+    }
+
+    /** Check each distinct case once, even when the page compares several versions on the same work. */
+    Set<UUID> availableTrials(long workspace, long owner, List<ReviewRepository.HistoryRow> rows) {
+        var ids = rows.stream()
+                .filter(row -> row.saved() && Objects.equals(owner, row.requestedById()))
+                .map(ReviewRepository.HistoryRow::caseId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) return Set.of();
+        var available = cases.findForTrials(workspace, owner, ids).stream()
+                .filter(capture -> stateOf(capture) == State.READY)
+                .collect(Collectors.toMap(CaseAccess.Capture::id, capture -> capture));
+        return rows.stream()
+                .filter(row -> {
+                    var id = row.caseId();
+                    var capture = id == null ? null : available.get(id);
+                    return capture != null && capture.item() == row.itemId() && capture.version().equals(row.itemVersion());
+                })
+                .map(ReviewRepository.HistoryRow::reviewId)
+                .collect(Collectors.toSet());
     }
 
     public enum State {

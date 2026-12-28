@@ -157,19 +157,17 @@ public class PracticeReleaseService {
                     pin,
                     candidate.exact(),
                     SecurityUtils.getCurrentAccountId().orElseThrow());
-            if (candidate.exact()) {
-                commands.put(
-                        new PracticeChanges.Answered(
-                                new PracticeChanges.Target(
-                                        practice.getSlug(),
-                                        Long.parseLong(answer.expectedVersionId()),
-                                        Objects.requireNonNull(version.getId())),
-                                answer.expectation(),
-                                answer.reason()),
-                        candidate.view().testState());
-            }
+            commands.put(
+                    new PracticeChanges.Answered(
+                            new PracticeChanges.Target(
+                                    practice.getSlug(),
+                                    Long.parseLong(answer.expectedVersionId()),
+                                    Objects.requireNonNull(version.getId())),
+                            answer.expectation(),
+                            answer.reason()),
+                    candidate.view().testState());
         }
-        changes.stageCatalog(ctx, commands, channel);
+        var accepted = changes.acceptCatalog(ctx, commands, channel);
         for (var candidate : plan.selected()) {
             var row = candidate.practice();
             // A companion takes the shared package only. Keep an unrelated offer for its other fields open.
@@ -181,7 +179,7 @@ public class PracticeReleaseService {
             practices.save(row);
             auditPractice(ctx, row, before);
         }
-        return plan.selected().stream().map(candidate -> candidate.practice()).toList();
+        return accepted;
     }
 
     @Transactional

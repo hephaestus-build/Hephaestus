@@ -129,6 +129,13 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             """)
     List<UUID> findCaptureIds(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    @NativeQuery("SELECT" + CAPTURE + """
+            FROM calibration_capture c
+            WHERE c.workspace_id=:workspaceId AND c.account_id=:accountId AND c.id IN (:ids)
+            """)
+    List<CaptureRow> findCaptures(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("ids") List<UUID> ids);
+
     /** This projection is also the execution boundary. It never selects the note. */
     @NativeQuery("SELECT" + CAPTURE + """
             FROM calibration_capture c

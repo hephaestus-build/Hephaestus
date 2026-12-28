@@ -34,7 +34,7 @@ class GetPracticeSettingsTool implements McpTool {
                 jsonMapper,
                 "get_practice_settings",
                 "Get practice settings",
-                "Returns the feedback mode of every practice and group in this workspace that sets none, and whether"
+                "Returns the feedback mode of each practice that follows the workspace, and whether"
                         + " that default lets a copy of the feedback appear on the work.",
                 McpTools.NO_INPUT,
                 PracticeSettingsProjection.SCHEMA);

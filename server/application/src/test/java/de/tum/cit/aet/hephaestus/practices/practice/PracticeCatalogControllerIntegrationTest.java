@@ -325,15 +325,25 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var second = new Change(undecided.getId().toString(), group.getSlug(), earlierUndecided, requested);
         var stale = new Change(second.practiceId(), group.getSlug(), requested, requested);
         var path = "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback-modes";
-        changeSending(path, List.of(first, stale)).expectStatus().isEqualTo(412);
-        changeSending(path, List.of(first, second)).expectStatus().isNoContent();
-        changeSending(
-                        path,
-                        List.of(
-                                new Change(first.practiceId(), first.groupSlug(), first.next(), first.expected()),
-                                new Change(second.practiceId(), second.groupSlug(), second.next(), second.expected())))
-                .expectStatus()
-                .isNoContent();
+        String settings = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-settings";
+        var tag = Objects.requireNonNull(readPracticePage(settings).expectStatus().isOk().expectBody()
+                .returnResult().getResponseHeaders().getETag());
+        changeSending(path, tag, List.of(first, stale)).expectStatus().isEqualTo(412).expectBody(Void.class);
+        changeSending(path, tag, List.of(first, second)).expectStatus().isNoContent().expectBody(Void.class);
+        var nextTag = Objects.requireNonNull(client.patch()
+                .uri(settings)
+                .header("If-Match", tag)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("defaultFeedbackMode", "AUTOMATIC", "workCopyEnabled", true))
+                .exchange().expectStatus().isOk().expectBody().returnResult().getResponseHeaders().getETag());
+        var undo = List.of(
+                new Change(first.practiceId(), first.groupSlug(), first.next(), first.expected()),
+                new Change(second.practiceId(), second.groupSlug(), second.next(), second.expected()));
+        changeSending(path, tag, undo).expectStatus().isEqualTo(412).expectBody(Void.class);
+        changeSending(path, nextTag, undo).expectStatus().isNoContent().expectBody(Void.class);
+        changeSending(path, tag, List.of(new Change(second.practiceId(), second.groupSlug(), earlierUndecided,
+                new Settings(null, true, true)))).expectStatus().isEqualTo(412).expectBody(Void.class);
         var restoredChosen = practices
                 .findByIdAndWorkspaceId(chosen.getId(), workspace.getId())
                 .orElseThrow();
@@ -352,12 +362,12 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .isEqualTo(earlierUndecided);
     }
 
-    private WebTestClient.ResponseSpec changeSending(String path, List<Change> changes) {
+    private WebTestClient.ResponseSpec changeSending(String path, String tag, List<Change> changes) {
         return client.patch()
                 .uri(path)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new ChangePracticeSendingRequestDTO(changes))
+                .bodyValue(new ChangePracticeSendingRequestDTO(tag, changes))
                 .exchange();
     }
 

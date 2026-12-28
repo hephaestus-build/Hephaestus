@@ -19,7 +19,10 @@ class PracticeSendingMigrationTest {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
         PracticeMigrationFixture.execute(database, """
                 INSERT INTO practice_group(id, workspace_id, slug, name, feedback_mode, work_copy_enabled)
-                VALUES (992990, 992101, 'delivery-migration', 'Delivery migration', 'AUTOMATIC', false);
+                VALUES (992990, 992101, 'delivery-migration', 'Delivery migration', 'AUTOMATIC', false),
+                       (992991, 992101, 'narrower', 'Narrower', 'OFF', true);
+                UPDATE practice SET group_id = 992991, feedback_mode = 'AUTOMATIC', work_copy_enabled = true WHERE id = 992401;
+                UPDATE practice SET group_id = 992990, feedback_mode = 'OFF', work_copy_enabled = true, position = 1 WHERE id = 992402;
                 UPDATE practice SET group_id = 992990, feedback_mode = NULL, work_copy_enabled = true WHERE id = 992121;
                 """);
 
@@ -33,8 +36,8 @@ class PracticeSendingMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
             assertThat(PracticeMigrationFixture.column(database, """
                     SELECT feedback_mode || '/' || work_copy_enabled || '/' || sending_decided
-                    FROM practice WHERE id = 992121
-                    """)).containsExactly("AUTOMATIC/false/true");
+                    FROM practice WHERE id IN (992121, 992401, 992402) ORDER BY id
+                    """)).containsExactly("AUTOMATIC/false/true", "AUTOMATIC/true/true", "OFF/false/true");
 
             PracticeMigrationFixture.execute(database, "UPDATE practice SET sending_decided = false WHERE id = 992121");
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);

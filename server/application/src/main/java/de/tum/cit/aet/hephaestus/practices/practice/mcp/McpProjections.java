@@ -95,7 +95,7 @@ public final class McpProjections {
             {"type": "object", "required": ["override", "effective", "source", "workCopyEnabled", "workCopyInEffect"], "additionalProperties": false,
              "properties": {"override": {"type": ["string", "null"]}, "effective": {"type": "string"}, "source": {"type": "string"},
                             "workCopyEnabled": {"type": "boolean", "description": "Whether the override lets a copy appear on the work. False drops only that place"},
-                            "workCopyInEffect": {"type": "boolean", "description": "Whether the workspace, the group and the practice all let a copy appear on the work. Only AUTOMATIC posts there"}}}
+                            "workCopyInEffect": {"type": "boolean", "description": "Whether both the workspace and the practice let a copy appear on the work. Only AUTOMATIC posts there"}}}
             """;
 
     public static final String PRACTICE_SCHEMA = practiceSchema("", "");

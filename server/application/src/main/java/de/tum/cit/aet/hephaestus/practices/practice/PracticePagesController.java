@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.PositiveId;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.MemberPracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
-import de.tum.cit.aet.hephaestus.practices.spi.DeliveredPracticeFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -22,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,7 +37,6 @@ public class PracticePagesController {
     private final PracticeVersionService versions;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final CatalogOriginPresenter presenter;
-    private final ObjectProvider<DeliveredPracticeFeedback> delivered;
     private final PracticeFileService files;
 
     @GetMapping
@@ -63,10 +60,9 @@ public class PracticePagesController {
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "getMemberPracticePage")
     public MemberPracticeDTO.Page page(WorkspaceContext ctx, @PathVariable String practiceId) {
-        var practice = practices.getMemberPractice(ctx, practiceId(practiceId));
+        var practice = practices.getMemberPractice(ctx, PositiveId.parse(practiceId));
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
-        if ((practice.isStopped() || FeedbackModeResolver.effectiveModeOf(practice, mode) == FeedbackMode.OFF)
-                && !delivered.getObject().canRead(ctx.id(), practice.getId())) {
+        if (practice.isStopped() || FeedbackModeResolver.effectiveModeOf(practice, mode) == FeedbackMode.OFF) {
             throw new EntityNotFoundException("Practice", practiceId);
         }
         var definition = versions.definitionOf(practice.getCurrentVersion());
@@ -78,24 +74,14 @@ public class PracticePagesController {
     @RequireAtLeastWorkspaceAdmin
     @Operation(operationId = "getAdminPracticePage")
     public PracticeDTO admin(WorkspaceContext ctx, @PathVariable String practiceId) {
-        return presenter.present(ctx.id(), practices.getPracticeForAdmin(ctx, practiceId(practiceId)));
+        return presenter.present(ctx.id(), practices.getPracticeForAdmin(ctx, PositiveId.parse(practiceId)));
     }
 
     @GetMapping("/{practiceId}/files")
     @RequireAtLeastWorkspaceAdmin
     @Operation(operationId = "getPracticePageFiles")
     public Map<String, String> files(WorkspaceContext ctx, @PathVariable String practiceId) {
-        return files.export(ctx, practiceId(practiceId));
-    }
-
-    private static long practiceId(String value) {
-        try {
-            long id = Long.parseLong(value);
-            if (id > 0 && value.equals(Long.toString(id))) return id;
-        } catch (NumberFormatException ignored) {
-            // Report malformed and out-of-range values in the same form.
-        }
-        throw new InvalidInputException("Use a positive identifier.");
+        return files.export(ctx, PositiveId.parse(practiceId));
     }
 
     private static MemberPracticeDTO summary(

@@ -14,7 +14,7 @@ public record PracticeSettingsDTO(
         @NonNull @Schema(description = "Strong entity tag to send in If-Match when updating these settings")
         String etag,
 
-        @NonNull @Schema(description = "The default feedback mode when neither the practice nor its group selects one.")
+        @NonNull @Schema(description = "The default feedback mode when the practice follows the workspace.")
         FeedbackMode defaultFeedbackMode,
 
         @Schema(description = "Raw override; null inherits AUTOMATIC with no copy on the work") @Nullable

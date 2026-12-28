@@ -83,10 +83,11 @@ public class PracticePageWords {
                 .map(piece -> {
                     var support = Objects.requireNonNull(evidence.get(piece.getId()));
                     var practice = practices.get(support.getFirst().practiceId());
+                    // A card shows only while its practice's mode allows the page unasked, so a narrowing hides
+                    // cards already read (ADR 0137 decision 13).
                     if (practice == null
-                            || (piece.getDeliveredAt() == null
-                                    && !FeedbackPlaces.of(mode(practice, workspaceMode))
-                                            .allowsUnasked(FeedbackDestination.PRACTICE_PAGE))) {
+                            || !FeedbackPlaces.of(mode(practice, workspaceMode))
+                                    .allowsUnasked(FeedbackDestination.PRACTICE_PAGE)) {
                         return null;
                     }
                     boolean hidden = withdrawn.containsKey(piece.getId());

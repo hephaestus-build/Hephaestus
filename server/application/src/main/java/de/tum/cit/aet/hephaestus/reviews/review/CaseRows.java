@@ -106,6 +106,15 @@ class CaseRows {
         return find(workspace, owner, id);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public List<Capture> findForTrials(long workspace, long owner, List<UUID> ids) {
+        owners.ofJob(owner);
+        return store.findCaptures(workspace, owner, ids).stream()
+                .map(this::readable)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
     List<Listed> list(long workspace, long owner, @Nullable TimeUuidCursor cursor, int limit) {
         return store
                 .findPage(

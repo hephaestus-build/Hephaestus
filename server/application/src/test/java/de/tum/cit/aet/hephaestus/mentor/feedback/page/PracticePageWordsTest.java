@@ -49,9 +49,10 @@ class PracticePageWordsTest {
         "OFF,        AUTOMATIC, true,  false, false",
         "ON_REQUEST, AUTOMATIC, true,  false, false",
         "AUTOMATIC,  AUTOMATIC, false, false, false",
-        ",           OFF,       true,  true,  true",
-        "OFF,        AUTOMATIC, true,  true,  true",
-        "ON_REQUEST, AUTOMATIC, true,  true,  true",
+        ",           OFF,       true,  true,  false",
+        "OFF,        AUTOMATIC, true,  true,  false",
+        "ON_REQUEST, AUTOMATIC, true,  true,  false",
+        "AUTOMATIC,  AUTOMATIC, true,  true,  true",
         "AUTOMATIC,  AUTOMATIC, false, true,  false"
     })
     void shouldShowDeliveredCardsAndAdmitNewCardsOnlyWhileSending(

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.ChangePracticeSendingReq
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsService;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -58,6 +59,7 @@ public class PracticeService {
     private final JsonMapper mapper;
     private final Clock clock;
     private final ObjectProvider<WorkflowVersionService> packages;
+    private final ObjectProvider<PracticeSettingsService> settings;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
@@ -207,6 +209,9 @@ public class PracticeService {
     @Transactional
     public void changeSending(WorkspaceContext ctx, ChangePracticeSendingRequestDTO request) {
         lock(ctx);
+        if (!settings.getObject().get(ctx).etag().equals(request.settingsEtag())) {
+            throw new PreconditionFailedException();
+        }
         var byId = practices.findAllForCatalog(ctx.id()).stream()
                 .collect(Collectors.toMap(practice -> practice.getId().toString(), Function.identity()));
         var seen = new HashSet<String>();

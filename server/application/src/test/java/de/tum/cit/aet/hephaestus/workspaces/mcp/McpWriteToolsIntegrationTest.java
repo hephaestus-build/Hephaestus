@@ -1461,10 +1461,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         createAndActivate(created);
         groups.createGroup(context(), "mcp-group", new GroupAttributes("MCP group", null, null, null, null), true);
 
+        Map<String, Object> requestOnly = Map.of("slug", "mcp-moded", "feedbackMode", "ON_REQUEST");
+        var original = structured(call(writeToken, "set_practice_feedback_mode", requestOnly));
+        assertThat(original.path("feedbackMode").path("override").asString()).isEqualTo("ON_REQUEST");
         JsonNode off = structured(
                 call(writeToken, "set_practice_feedback_mode", Map.of("slug", "mcp-moded", "feedbackMode", "OFF")));
         assertThat(off.path("feedbackMode").path("override").asString()).isEqualTo("OFF");
         assertThat(off.path("feedbackMode").path("workCopyEnabled").asBoolean()).isTrue();
+        var restored = structured(call(writeToken, "set_practice_feedback_mode", requestOnly));
+        assertThat(restored.path("feedbackMode")).isEqualTo(original.path("feedbackMode"));
         JsonNode copyOff = structured(call(
                 writeToken,
                 "set_practice_feedback_mode",

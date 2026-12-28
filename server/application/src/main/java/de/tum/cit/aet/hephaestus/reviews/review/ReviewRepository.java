@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -31,6 +32,11 @@ import org.springframework.modulith.NamedInterface;
 public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries, ScanMembershipQueries {
     /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
     String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
+
+    record HistoryRow(
+            long versionId, UUID reviewId, @Nullable Long requestedById, ReviewStatus status,
+            ReviewPracticeStatus practiceStatus, Instant createdAt, boolean saved,
+            @Nullable UUID caseId, long itemId, @Nullable String itemVersion) {}
 
     /** SQL counterpart of Review.hiddenFromReviewHistory. The case may already have ended. */
     String IN_REVIEW_HISTORY = "(q." + REVIEWED_WORK
@@ -293,14 +299,16 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialRun(
-            p.practiceVersionId, r.id, r.requestedById, r.status, p.status, r.createdAt)
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository$HistoryRow(
+            p.practiceVersionId, r.id, r.requestedById, r.status, p.status, r.createdAt,
+            coalesce(cast(function('jsonb_extract_path_text', r.checks, 'savedTrial') AS String), 'false') = 'true',
+            r.savedCaseId, r.itemId, r.itemVersion)
         FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
         WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
           AND p.practiceId = :practiceId AND p.practiceVersionId IS NOT NULL
         ORDER BY r.createdAt DESC, r.id DESC
         """)
-    Page<TrialReviews.TrialRun> findTrialHistory(long workspaceId, long practiceId, Pageable page);
+    Page<HistoryRow> findTrialHistory(long workspaceId, long practiceId, Pageable page);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialState(

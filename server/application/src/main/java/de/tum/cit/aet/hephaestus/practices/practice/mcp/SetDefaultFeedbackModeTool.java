@@ -37,8 +37,8 @@ class SetDefaultFeedbackModeTool implements McpTool {
             {"type": "object", "required": ["etag", "defaultFeedbackMode"], "additionalProperties": false,
              "properties": {
                "etag": {"type": "string", "description": "The etag that get_practice_settings returned; nothing is saved if the settings changed since"},
-               "defaultFeedbackMode": {"enum": ["OFF", "AUTOMATIC", null],
-                 "description": "The mode of every practice that follows the workspace. A null value clears the default and turns off copies on the work."},
+               "defaultFeedbackMode": {"enum": ["OFF", "ON_REQUEST", "AUTOMATIC", null],
+                 "description": "OFF, ON_REQUEST or AUTOMATIC for practices that follow the workspace. A null value clears the default and turns off copies on the work."},
                "workCopyEnabled": {"type": ["boolean", "null"],
                  "description": "Whether a copy of the feedback may appear on the work. Omit or null leaves it as it is. With a null defaultFeedbackMode it is ignored and the switch is stored off"}}}
             """;

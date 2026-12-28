@@ -9,6 +9,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public record ChangePracticeSendingRequestDTO(
+        @NotNull @Size(min = 1, max = 64) String settingsEtag,
         @NotNull @Size(min = 1, max = 250) List<@Valid @NotNull Change> changes) {
     public record Change(
             @NotNull @Pattern(regexp = "^[1-9][0-9]{0,18}$") String practiceId,
