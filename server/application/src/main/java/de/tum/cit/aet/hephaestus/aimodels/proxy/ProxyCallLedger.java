@@ -189,7 +189,7 @@ class ProxyCallLedger {
                     var open = runCall(billed, attempt, runId, bound, bill);
                     if (bill.limit() != null
                             && !recorder.agentHasRoom(open, bill.limit())
-                            && !bound.equals(Bound.NOT_SENT)) throw new BudgetHeld(ProxyRefusal.PRACTICE_BUDGET, null);
+                            && !bound.equals(Bound.NOT_SENT)) throw new BudgetHeld(ProxyRefusal.AGENT_LIMIT, null);
                     return write(routing, bound, open);
                 } catch (StepRefused refused) {
                     // Commit the failure before reporting it. Otherwise a previous outage can decide the retry.
