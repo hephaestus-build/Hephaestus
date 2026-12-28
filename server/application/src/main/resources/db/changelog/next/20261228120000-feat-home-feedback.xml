@@ -104,5 +104,8 @@ $$;
 REVOKE ALL ON FUNCTION public.own_mentoring_plans(bigint, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.own_mentoring_plans(bigint, uuid) TO hephaestus_app;
         ]]></sql>
+        <rollback>
+            <stop message="Restore the verified pre-upgrade database backup to reverse the migration of feedback responses and Home activity."/>
+        </rollback>
     </changeSet>
 </databaseChangeLog>
