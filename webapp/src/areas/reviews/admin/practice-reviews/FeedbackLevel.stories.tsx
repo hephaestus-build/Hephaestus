@@ -281,7 +281,7 @@ export const CommentNotFound = meta.story({
 		const panelElement = await settledDrawerPanel();
 		await expectHeaderChip(panelElement, "Delivery unconfirmed");
 		const panel = within(panelElement);
-		panel.getByText(/did not find it there\. It does not count as delivered/u);
+		panel.getByText(/didn’t find it there\. It doesn’t count as delivered/u);
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 		const events = history(panelElement);
 		events.getByText("Summary not found");
@@ -587,7 +587,7 @@ export const ReadyForPracticePages = meta.story({
 		await expect(
 			within(panelElement).getByText(/counts as delivered when they open it/u),
 		).toBeVisible();
-		await expect(within(panelElement).queryByText(/tried again/u)).toBeNull();
+		await expect(within(panelElement).queryByText(/retries the remaining copies/u)).toBeNull();
 	},
 });
 

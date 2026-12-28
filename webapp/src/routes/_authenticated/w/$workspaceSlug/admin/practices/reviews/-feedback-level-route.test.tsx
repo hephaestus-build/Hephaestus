@@ -41,7 +41,7 @@ describe("feedback stored while it awaited approval", () => {
 		renderRouteAtWithRouter(FEEDBACK_LEVEL);
 
 		await screen.findAllByText(
-			/It waited for a workspace admin to approve it/u,
+			/This feedback required workspace admin approval/u,
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);

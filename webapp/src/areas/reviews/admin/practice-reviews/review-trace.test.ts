@@ -237,7 +237,7 @@ describe("what the chain lost", () => {
 // A newer server can send a destination, a state or a review status that this build does not know.
 describe("a trace value that this build does not know", () => {
 	it("names an unknown destination's place in words that read after a verb", () => {
-		const place = "in a place that this version of Hephaestus does not recognize";
+		const place = "in a place that this version of Hephaestus doesn’t recognize";
 		expect(lowerFirst(feedbackLocationDef(piece({ destination: "EMAIL" }), undefined).label)).toBe(
 			place,
 		);

@@ -337,7 +337,7 @@ export const EvidenceHidden = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("The evidence of this result is hidden.");
-		await expect(panel.queryByText(/Nothing was quoted/u)).toBeNull();
+		await expect(panel.queryByText(/No passage was quoted/u)).toBeNull();
 	},
 });
 
@@ -360,7 +360,7 @@ export const EvidenceWithheld = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("The evidence of this result was withheld.")).toBeVisible();
-		await expect(panel.queryByText(/Nothing was quoted/u)).toBeNull();
+		await expect(panel.queryByText(/No passage was quoted/u)).toBeNull();
 		await expect(panel.queryByText("The evidence of this result is hidden.")).toBeNull();
 	},
 });
@@ -612,7 +612,7 @@ export const DoesNotApplyByPathCheck = meta.story({
 		await expect(panel.getByText("No changed path is under docs/.")).toBeVisible();
 		await expect(panel.queryByRole("region", { name: "Evidence" })).not.toBeInTheDocument();
 		await expect(panel.queryByText(RESULT_WORDS_UNAVAILABLE)).not.toBeInTheDocument();
-		await expect(panel.queryByText(/could not be verified/u)).not.toBeInTheDocument();
+		await expect(panel.queryByText(/couldn’t be verified/u)).not.toBeInTheDocument();
 	},
 });
 
@@ -637,7 +637,7 @@ export const WithheldObservation = meta.story({
 			}),
 		).toBeVisible();
 		await expect(panel.getByText(RESULT_WORDS_UNAVAILABLE)).toBeVisible();
-		await expect(panel.queryByText(/Nothing was quoted/u)).not.toBeInTheDocument();
+		await expect(panel.queryByText(/No passage was quoted/u)).not.toBeInTheDocument();
 		panel.getByText(reviewResultDetail.practiceName);
 	},
 });
@@ -682,7 +682,7 @@ export const HiddenProblemEvidence = meta.story({
 		panel.getAllByText(
 			"Quoted evidence is hidden because access to its sources couldn’t be verified.",
 		);
-		await expect(panel.queryByText(/Nothing was quoted/u)).not.toBeInTheDocument();
+		await expect(panel.queryByText(/No passage was quoted/u)).not.toBeInTheDocument();
 	},
 });
 

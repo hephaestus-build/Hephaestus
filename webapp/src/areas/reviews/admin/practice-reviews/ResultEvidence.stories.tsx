@@ -283,6 +283,6 @@ export const HiddenSource = meta.story({
 		canvas.getByText(
 			"Quoted evidence is hidden because access to its sources couldn’t be verified.",
 		);
-		await expect(canvas.queryByText(/Nothing was quoted/u)).toBeNull();
+		await expect(canvas.queryByText(/No passage was quoted/u)).toBeNull();
 	},
 });

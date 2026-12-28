@@ -39,7 +39,7 @@ describe("why a practice stands where it does", () => {
 			"The review gave no usable answer for this practice.",
 		);
 		expect(planned({ status: "WITHHELD", reason: "CALL_UNKNOWN" }).reason).toBe(
-			"Couldn’t confirm a model call after a retry.",
+			"Hephaestus could not confirm a model call after a retry.",
 		);
 		// A practice that lacks a linked issue names that, and not a lost run.
 		expect(planned({ status: "WITHHELD", reason: "LINKED_WORK_NOT_ACCESSIBLE" }).reason).toBe(

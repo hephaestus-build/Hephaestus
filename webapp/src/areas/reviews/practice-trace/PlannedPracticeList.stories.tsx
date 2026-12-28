@@ -82,7 +82,7 @@ export const MostlyWithheld = meta.story({
 			1,
 		);
 		// Withheld feedback is another thing, so the list says which one it means.
-		await expect(canvas.getByText(/It says nothing about feedback\./u)).toBeVisible();
+		await expect(canvas.getByText(/Feedback delivery is tracked separately\./u)).toBeVisible();
 	},
 });
 
