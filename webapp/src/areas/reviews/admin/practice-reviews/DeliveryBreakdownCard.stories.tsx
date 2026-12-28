@@ -88,8 +88,8 @@ export const Default = meta.story({
 			"On GitHub: 8",
 			"On GitLab: 2",
 			"In Hephaestus: 4",
-			"Partly delivered: 1",
 		]);
+		await expect(rowsOf(canvas, "Partial deliveries")).toEqual(["Partly delivered: 1"]);
 		await expect(rowsOf(canvas, "Withheld by reason")).toEqual([
 			"The work moved on: 2",
 			"Policy or settings: 1",
@@ -207,7 +207,7 @@ export const OneSplitFailed = meta.story({
 	args: { withheld: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load withheld feedback by reason");
-		await expect(rowsOf(canvas, "Delivered")).toHaveLength(4);
+		await expect(rowsOf(canvas, "Delivered")).toHaveLength(3);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });

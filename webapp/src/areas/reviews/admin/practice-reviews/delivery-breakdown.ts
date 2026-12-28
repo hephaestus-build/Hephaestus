@@ -13,7 +13,7 @@ import { type OutcomeScope, type ReviewListTarget, scopeSearch } from "./review-
 
 /**
  * The delivery states the Feedback tile counts as delivered. Feedback of which only some copies
- * posted is failed or unconfirmed, so the table counts it in its own Partly delivered row.
+ * posted is failed or unconfirmed, so its count stands apart from the locations.
  */
 export const DELIVERED_STATES = ["DELIVERED"] as const;
 
@@ -35,9 +35,12 @@ function isWithholdingReason(reason: string): reason is WithholdingReason {
 	return Object.hasOwn(WITHHOLDING_REASON_DEFS, reason);
 }
 
-export function deliveredByLocation(counts: DeliveredCounts, scope: OutcomeScope): BreakdownRow[] {
-	const located = statusValues(FEEDBACK_LOCATION_DEFS).flatMap((location): BreakdownRow[] => {
-		const count = counts.byLocation.find((entry) => entry.reason === location)?.count ?? 0;
+export function deliveredByLocation(
+	byLocation: readonly ReasonCount[],
+	scope: OutcomeScope,
+): BreakdownRow[] {
+	return statusValues(FEEDBACK_LOCATION_DEFS).flatMap((location): BreakdownRow[] => {
+		const count = byLocation.find((entry) => entry.reason === location)?.count ?? 0;
 		return count === 0
 			? []
 			: [
@@ -56,27 +59,30 @@ export function deliveredByLocation(counts: DeliveredCounts, scope: OutcomeScope
 					},
 				];
 	});
-	if (counts.partlyDelivered === 0) {
-		return located;
+}
+
+export function partiallyDelivered(
+	count: number | null,
+	scope: OutcomeScope,
+): BreakdownRow | undefined {
+	if (count === 0) {
+		return undefined;
 	}
-	return [
-		...located,
-		{
-			key: "PARTLY_DELIVERED",
-			def: {
-				...DELIVERY_STATE_DEFS.UNCONFIRMED,
-				label: "Partly delivered",
-				description:
-					"Part of this feedback appeared on the work. Another part failed or is not confirmed.",
-			},
-			count: counts.partlyDelivered,
-			...(counts.partlyDelivered === null
-				? {}
-				: {
-						target: { list: "feedback", search: { ...scopeSearch(scope), partlyDelivered: true } },
-					}),
+	return {
+		key: "PARTLY_DELIVERED",
+		def: {
+			...DELIVERY_STATE_DEFS.UNCONFIRMED,
+			label: "Partly delivered",
+			description:
+				"Part of this feedback appeared on the work. Another part failed or is not confirmed.",
 		},
-	];
+		count,
+		...(count === null
+			? {}
+			: {
+					target: { list: "feedback", search: { ...scopeSearch(scope), partlyDelivered: true } },
+				}),
+	};
 }
 
 export function withheldByReason(

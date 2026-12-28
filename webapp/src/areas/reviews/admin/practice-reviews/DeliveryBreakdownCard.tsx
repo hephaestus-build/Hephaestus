@@ -25,6 +25,7 @@ import {
 	type BreakdownRow,
 	type DeliveredCounts,
 	deliveredByLocation,
+	partiallyDelivered,
 	withheldByReason,
 } from "./delivery-breakdown";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -75,6 +76,16 @@ export function DeliveryBreakdownCard({
 }: DeliveryBreakdownCardProps) {
 	const feedback =
 		overview.status === "ready" && !overview.stale ? overview.overview.feedback : undefined;
+	const locations = breakdownState(delivered, feedback?.delivered);
+	const partial =
+		locations.status === "ready"
+			? partiallyDelivered(
+					feedback?.failed === null || feedback?.unconfirmed === null
+						? null
+						: locations.counts.partlyDelivered,
+					scope,
+				)
+			: undefined;
 	return (
 		<Card size="sm" className="w-full" role="region" aria-label="Delivered and withheld">
 			<CardHeader>
@@ -100,22 +111,10 @@ export function DeliveryBreakdownCard({
 					<div className="grid grid-cols-1 gap-x-6 gap-y-4 @md:grid-cols-2">
 						<BreakdownTable
 							caption="Delivered"
-							countTotal={({ byLocation }) => byLocation.reduce((sum, row) => sum + row.count, 0)}
 							what="delivered feedback by where it appeared"
-							state={breakdownState(delivered, feedback?.delivered)}
+							state={locations}
 							empty={`Nothing delivered ${range.during}`}
-							rows={(counts) =>
-								deliveredByLocation(
-									{
-										...counts,
-										partlyDelivered:
-											feedback?.failed === null || feedback?.unconfirmed === null
-												? null
-												: counts.partlyDelivered,
-									},
-									scope,
-								)
-							}
+							rows={({ byLocation }) => deliveredByLocation(byLocation, scope)}
 							workspaceSlug={workspaceSlug}
 						/>
 						<BreakdownTable
@@ -128,16 +127,25 @@ export function DeliveryBreakdownCard({
 						/>
 					</div>
 				)}
-				<div
-					role="group"
-					aria-label="Failures"
-					className="mt-auto grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1 border-t pt-3"
-				>
-					<RateLine
-						workspaceSlug={workspaceSlug}
-						rate={DELIVERY_FAILURE_RATE}
-						group={failedDeliveries}
-					/>
+				<div className="mt-auto space-y-2 border-t pt-3">
+					{partial && (
+						<Table aria-label="Partial deliveries">
+							<TableBody>
+								<BreakdownTableRow row={partial} workspaceSlug={workspaceSlug} />
+							</TableBody>
+						</Table>
+					)}
+					<div
+						role="group"
+						aria-label="Failures"
+						className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1"
+					>
+						<RateLine
+							workspaceSlug={workspaceSlug}
+							rate={DELIVERY_FAILURE_RATE}
+							group={failedDeliveries}
+						/>
+					</div>
 				</div>
 			</CardContent>
 		</Card>
@@ -205,7 +213,6 @@ function BreakdownTable<T>({
 	state,
 	empty,
 	rows,
-	countTotal,
 	workspaceSlug,
 }: {
 	caption: string;
@@ -213,7 +220,6 @@ function BreakdownTable<T>({
 	state: BreakdownState<T>;
 	empty: string;
 	rows: (counts: T) => BreakdownRow[];
-	countTotal?: (counts: T) => number;
 	workspaceSlug: string;
 }) {
 	let body: ReactNode = null;
@@ -239,8 +245,7 @@ function BreakdownTable<T>({
 		);
 	} else {
 		const shown = rows(state.counts);
-		total =
-			countTotal?.(state.counts) ?? sumText(shownSum(shown.map((row) => shownFigure(row.count))));
+		total = sumText(shownSum(shown.map((row) => shownFigure(row.count))));
 		body =
 			shown.length === 0 ? (
 				<p className={OVERVIEW_TYPE.empty}>{empty}</p>
