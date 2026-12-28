@@ -632,13 +632,75 @@ const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 };
 
 const ws = `*/workspaces/${WORKSPACE}`;
-function courseWorkspaceHandlers(role: WorkspaceMembership["role"]) {
+function practiceDetailReads(
+	workspace: string,
+	practices: typeof setupPractices,
+	canAdminister: boolean,
+) {
+	const read = (slug: string | readonly string[] | undefined, history: boolean) => {
+		if (!canAdminister) {
+			return new HttpResponse(null, { status: 403 });
+		}
+		const practice = practices.find((candidate) => candidate.slug === slug);
+		if (!practice) {
+			return new HttpResponse(null, { status: 404 });
+		}
+		return HttpResponse.json(history ? [practice.currentVersion] : practice);
+	};
+	return [
+		http.get(`${workspace}/practices/:practiceSlug/versions`, ({ params }) =>
+			read(params.practiceSlug, true),
+		),
+		http.get(`${workspace}/practices/:practiceSlug`, ({ params }) =>
+			read(params.practiceSlug, false),
+		),
+	];
+}
+
+function conversationReads(
+	path: string,
+	shown: Conversation,
+	messages: CursorPageDtoConversationEntry,
+) {
+	return [
+		// Every conversation read names the scope it answered in.
+		http.get(`${path}/conversation`, () =>
+			HttpResponse.json(shown, {
+				headers: { "X-Conversation-Scope-Epoch": String(shown.scopeEpoch) },
+			}),
+		),
+		http.get(`${path}/conversation/entries`, () =>
+			HttpResponse.json(messages, {
+				headers: { "X-Conversation-Scope-Epoch": String(shown.scopeEpoch) },
+			}),
+		),
+		// Keep the capture on one moment without reconnecting.
+		http.get(
+			`${path}/conversation/events`,
+			() =>
+				new HttpResponse("retry: 3600000\n\n", {
+					headers: { "Content-Type": "text/event-stream" },
+				}),
+		),
+	];
+}
+
+const emptyConversation: Conversation = {
+	activeTurns: [],
+	latestSeq: 0,
+	scopeEpoch: 0,
+	threads: [],
+};
+
+function courseWorkspaceHandlers(role: WorkspaceMembership["role"], canAdminister: boolean) {
 	return focusedCourses.flatMap((course, index) => {
 		const coursePath = `*/workspaces/${course.slug}`;
 		const { provider } = course.work[0].item;
 		const reviewed = new Set(
 			course.practices.map(({ workspacePracticeSlug }) => workspacePracticeSlug),
 		);
+		const practices = setupPractices.filter(({ slug }) => reviewed.has(slug));
+		const groupSlugs = new Set<string>(course.groups.map(({ slug }) => slug));
 		const stores = new Set(course.work.map(({ item }) => item.container));
 		const workspaceId = course.slug === "seminar" ? 2 : 40 + index;
 		const connectionId = provider === "OUTLINE" ? 21 : 40;
@@ -685,8 +747,12 @@ function courseWorkspaceHandlers(role: WorkspaceMembership["role"]) {
 				}),
 			),
 			http.get(`${coursePath}/model-assignments`, () => HttpResponse.json(agents)),
-			http.get(`${coursePath}/practices`, () =>
-				HttpResponse.json(setupPractices.filter(({ slug }) => reviewed.has(slug))),
+			http.get(`${coursePath}/practices`, () => HttpResponse.json(practices)),
+			http.get(`${coursePath}/practices/definition-options`, () =>
+				HttpResponse.json(mockPracticeDefinitionOptions),
+			),
+			http.get(`${coursePath}/practice-groups`, () =>
+				HttpResponse.json(feedbackModes.groups.filter(({ slug }) => groupSlugs.has(slug))),
 			),
 			http.get(`${coursePath}/practices/feedback-modes`, () =>
 				HttpResponse.json(
@@ -702,6 +768,8 @@ function courseWorkspaceHandlers(role: WorkspaceMembership["role"]) {
 							},
 				),
 			),
+			...practiceDetailReads(coursePath, practices, canAdminister),
+			...conversationReads(coursePath, emptyConversation, { content: [] }),
 		];
 	});
 }
@@ -709,9 +777,10 @@ function courseWorkspaceHandlers(role: WorkspaceMembership["role"]) {
 /** The API answers that the user-guide screens need, for a reader with this workspace role. */
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
 	let { getStartedHidden } = onboarding;
+	const canAdminister = instanceAdmin || role === "ADMIN" || role === "OWNER";
 	return [
 		...overviewHandlers(role, instanceAdmin),
-		...courseWorkspaceHandlers(role),
+		...courseWorkspaceHandlers(role, canAdminister),
 		http.get("*/user", () =>
 			HttpResponse.json(
 				instanceAdmin
@@ -822,21 +891,10 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
 		http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
 		http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
-		// Every conversation read names the scope it answered in.
-		http.get(`${ws}/conversation`, () =>
-			HttpResponse.json(conversation, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
-		),
-		http.get(`${ws}/conversation/entries`, () =>
-			HttpResponse.json(entries, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
-		),
-		// An open stream with no events: each screen shows one moment. The long retry keeps the browser
-		// from reconnecting, and from showing that live updates paused, while it captures.
-		http.get(
-			`${ws}/conversation/events`,
-			() =>
-				new HttpResponse("retry: 3600000\n\n", {
-					headers: { "Content-Type": "text/event-stream" },
-				}),
+		...practiceDetailReads(ws, setupPractices, canAdminister),
+		...conversationReads(ws, conversation, entries),
+		http.get("*/workspaces/:workspaceSlug/mcp-grants", () =>
+			canAdminister ? HttpResponse.json([]) : new HttpResponse(null, { status: 403 }),
 		),
 	];
 };

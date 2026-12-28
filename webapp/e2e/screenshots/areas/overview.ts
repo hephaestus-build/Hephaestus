@@ -119,6 +119,10 @@ function pageOf<T>(rows: readonly T[], query: URLSearchParams) {
 	};
 }
 
+function emptyPage({ request }: { request: Request }) {
+	return HttpResponse.json(pageOf([], new URL(request.url).searchParams));
+}
+
 function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	const { practices } = course;
 	const model = orbitCourse.models;
@@ -666,19 +670,19 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		},
 		integrations: { connected: [], faults: [] },
 		practicesChosen: false,
-		firstReviewAvailable: harbourCourse.reviews.some(({ completedAt }) => Boolean(completedAt)),
+		firstReviewAvailable: false,
 		practiceUpdates: { total: 0 },
 		commentDelivery: { failed: false, unconfirmed: false },
 	} satisfies Wire<WorkspaceOverview>;
 
 	function harbourReads() {
 		const ws = `*/workspaces/${harbourCourse.slug}`;
-		const review = harbourCourse.reviews[0];
 		const list = `${ws}/practices/reviews`;
 		const noTiming = { count: 0, medianSeconds: null, p90Seconds: null };
 		return [
 			http.get(`${ws}/overview`, () => HttpResponse.json(harbourOverview)),
 			http.get(`${ws}/overview/attention`, () => HttpResponse.json(false)),
+			http.get(`${ws}/notices`, () => HttpResponse.json([])),
 			http.get(`${ws}/connections/catalog`, () => HttpResponse.json([])),
 			http.get(`${ws}/model-assignments`, () => HttpResponse.json([])),
 			http.get(`${ws}/practices`, () => HttpResponse.json([])),
@@ -703,13 +707,12 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					instanceTotalCostUsd: 0,
 				}),
 			),
-			http.get(list, ({ request }) =>
-				HttpResponse.json(
-					pageOf(
-						inWindow(review.createdAt, new URL(request.url).searchParams) ? [review] : [],
-						new URL(request.url).searchParams,
-					),
-				),
+			http.get(list, emptyPage),
+			http.get(`${list}/results`, emptyPage),
+			http.get(`${list}/problems`, emptyPage),
+			http.get(`${list}/feedback`, emptyPage),
+			http.get(`${list}/tab-counts`, () =>
+				HttpResponse.json({ reviews: 0, results: 0, problems: 0, feedback: 0 }),
 			),
 			http.get(`${list}/queue`, () =>
 				HttpResponse.json({
@@ -733,7 +736,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					finishedAfterMergeStartedByMerge: 0,
 					finishedShares: null,
 					finishedSharesUnavailable: "NO_MEASURED_TIME",
-					from: search.get("from") ?? review.createdAt,
+					from: search.get("from") ?? NOW.toISOString(),
 					model: noTiming,
 					posted: noTiming,
 					preparation: noTiming,
@@ -748,18 +751,17 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			}),
 			http.get(`${list}/overview`, ({ request }) => {
 				const search = new URL(request.url).searchParams;
-				const from = search.get("from") ?? `${review.createdAt.slice(0, 10)}T00:00:00.000Z`;
+				const from = search.get("from") ?? `${daysAgo(29).slice(0, 10)}T00:00:00.000Z`;
 				const to =
 					search.get("to") ?? new Date(new Date(NOW).setUTCHours(24, 0, 0, 0)).toISOString();
-				const inRange = inWindow(review.createdAt, search);
-				const time = reviewBuckets(from, to, inRange ? [review] : [], [], []);
+				const time = reviewBuckets(from, to, [], [], []);
 				return HttpResponse.json({
 					bucket: time.bucket,
 					buckets: time.buckets,
 					from,
 					to,
 					reviews: {
-						complete: inRange ? 1 : 0,
+						complete: 0,
 						cancelled: 0,
 						failed: 0,
 						partial: 0,
@@ -770,7 +772,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					practices: [],
 					results: outcomes([]),
 					resultsMarkedIncorrect: 0,
-					workKinds: inRange ? { [review.item.kind]: 1 } : {},
+					workKinds: {},
 				} satisfies Wire<ReviewOverview>);
 			}),
 		];

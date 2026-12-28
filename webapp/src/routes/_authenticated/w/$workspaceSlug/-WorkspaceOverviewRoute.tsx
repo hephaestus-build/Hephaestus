@@ -37,6 +37,7 @@ import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/Workspa
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { useDrawerOpener } from "@/components/patterns/details/drawer/use-drawer-opener";
 import { useNow } from "@/hooks/use-now";
 import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -103,6 +104,7 @@ function OverviewDetails(
 	const { range, detail } = route.useSearch();
 	const stack = parsePracticeReviewLevels(detail);
 	const controls = useDetailStack();
+	const opener = useDrawerOpener(stack.length > 0);
 	const setSearch = useSearchState();
 	const { getUserId } = useAuth();
 	const nowMs = useNow();
@@ -254,6 +256,7 @@ function OverviewDetails(
 						workspaceSlug={workspaceSlug}
 						pageLabel={PAGE_LABELS["workspace-overview"]}
 						stack={stack}
+						opener={opener}
 						onClose={controls.close}
 						onOpenOverTrace={(record) => {
 							const [trace, over] = stack;
