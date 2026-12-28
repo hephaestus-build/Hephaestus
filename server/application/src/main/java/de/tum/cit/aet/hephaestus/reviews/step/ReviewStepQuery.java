@@ -87,7 +87,7 @@ public class ReviewStepQuery {
             return frozen.entrySet().stream()
                     .flatMap(entry -> {
                         var path = List.of(entry.getKey().split("/"));
-                        var name = path[path.size() - 1];
+                        var name = path.getLast();
                         if (path.size() == 1 && (name.equals("review") || name.equals("default")))
                             return name.equals("default") || practiceSlugs == null
                                     ? Stream.of(new ReviewCallsDTO.WorkflowDTO(null, name, entry.getValue()))
@@ -132,7 +132,7 @@ public class ReviewStepQuery {
 
     private static String workflowName(String entry) {
         var parts = List.of(entry.split("/"));
-        return parts[parts.size() - 2];
+        return parts.get(parts.size() - 2);
     }
 
     private List<ReviewStepView> read(

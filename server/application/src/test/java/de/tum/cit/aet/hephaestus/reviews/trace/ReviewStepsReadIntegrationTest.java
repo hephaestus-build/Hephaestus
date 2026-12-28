@@ -120,7 +120,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(hidden.toString());
 
         owner.update(
-                "UPDATE review_step SET reader_id=? WHERE workspace_id=? AND id=?",
+                "UPDATE review_step SET reader_id=?,kind='AGENT',model='STRONG' WHERE workspace_id=? AND id=?",
                 reader,
                 workspace(scenario),
                 hidden);

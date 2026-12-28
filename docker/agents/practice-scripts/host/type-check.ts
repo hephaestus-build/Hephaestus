@@ -7,7 +7,7 @@ import path from "node:path";
 import type { Failure, WorkflowPackage } from "./contract.ts";
 
 const FILE = /^(?:[\w-]+\/)*[\w.-]+\.ts$/u;
-const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error TS\d+: (.*)$/gmu;
+const DIAGNOSTIC = /^(?<file>.+?)\((?<line>\d+),(?<column>\d+)\): error TS\d+: (?<message>.*)$/gmu;
 const require = createRequire(import.meta.url);
 
 function failed(message: string, at = "workflow.ts:1:1"): Failure {
@@ -16,8 +16,11 @@ function failed(message: string, at = "workflow.ts:1:1"): Failure {
 
 /** Checks saved sources with the release's declarations, without loading or running the program. */
 export function checkTypes(workflow: WorkflowPackage): Failure | undefined {
-	const files = Object.keys(workflow.files).sort();
-	if (!files.includes("workflow.ts") || files.some((file) => !FILE.test(file) || file.includes(".."))) {
+	const files = Object.keys(workflow.files).toSorted();
+	if (
+		!files.includes("workflow.ts") ||
+		files.some((file) => !FILE.test(file) || file.includes(".."))
+	) {
 		return failed("The workflow needs workflow.ts and valid TypeScript file paths.");
 	}
 	const directory = mkdtempSync(path.join(tmpdir(), "workflow-types-"));
@@ -31,7 +34,11 @@ export function checkTypes(workflow: WorkflowPackage): Failure | undefined {
 			mkdirSync(path.dirname(destination), { recursive: true });
 			writeFileSync(destination, source);
 		}
-		const compiler = path.join(path.dirname(require.resolve("typescript/package.json")), "bin", "tsc");
+		const compiler = path.join(
+			path.dirname(require.resolve("typescript/package.json")),
+			"bin",
+			"tsc",
+		);
 		const declarations = path.resolve(import.meta.dirname, "../lib/index.d.ts");
 		const entry = existsSync(declarations)
 			? declarations
@@ -54,19 +61,32 @@ export function checkTypes(workflow: WorkflowPackage): Failure | undefined {
 				files,
 			}),
 		);
-		const checked = spawnSync(process.execPath, [compiler, "--pretty", "false", "--project", "tsconfig.json"], {
-			cwd: directory,
-			env: {},
-			encoding: "utf8",
-			timeout: 20_000,
-			maxBuffer: 256 * 1024,
-		});
+		const checked = spawnSync(
+			process.execPath,
+			[compiler, "--pretty", "false", "--project", "tsconfig.json"],
+			{
+				cwd: directory,
+				env: {},
+				encoding: "utf8",
+				timeout: 20_000,
+				maxBuffer: 256 * 1024,
+			},
+		);
 		if (checked.status === 0) {
 			return undefined;
 		}
-		for (const [, file, line, column, message] of (checked.stdout ?? "").matchAll(DIAGNOSTIC)) {
-			if (file !== undefined && message !== undefined && files.includes(file)) {
-				return failed(message, `${file}:${line}:${column}`);
+		if (checked.error === undefined) {
+			for (const { groups } of checked.stdout.matchAll(DIAGNOSTIC)) {
+				const { file, line, column, message } = groups ?? {};
+				if (
+					file !== undefined &&
+					line !== undefined &&
+					column !== undefined &&
+					message !== undefined &&
+					files.includes(file)
+				) {
+					return failed(message, `${file}:${line}:${column}`);
+				}
 			}
 		}
 		return failed("The workflow type check could not finish.");
