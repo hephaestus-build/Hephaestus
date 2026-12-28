@@ -24,14 +24,7 @@ const mockWorkspace = {
 type Scope = StoryContext["canvas"];
 
 const MEMBER_ENTRIES = ["Ask Hephaestus", "Work", "Practices", "People"];
-const ADMIN_ENTRIES = [
-	"Reviews",
-	"Mentoring",
-	"Integrations",
-	"AI models",
-	"Settings",
-	"Team projects",
-];
+const ADMIN_ENTRIES = ["Reviews", "Mentoring", "Integrations", "AI models", "Settings"];
 const SERVER_ENTRIES = [
 	"Overview",
 	"Workspaces",

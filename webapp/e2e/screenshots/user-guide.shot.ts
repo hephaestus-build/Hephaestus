@@ -15,7 +15,8 @@ import { THEME_COOKIE } from "@/runtime/theme/theme-cookie";
 import { useFixtureApi } from "./fixture-api.ts";
 import { BASE_URL } from "./server.ts";
 import { settled } from "./settled.ts";
-import { handlers, NOW, WORKSPACE } from "./workspace.ts";
+import { NOW, WORKSPACE } from "./story.ts";
+import { handlers } from "./workspace.ts";
 
 const OUTPUT = path.resolve(import.meta.dirname, "../../../docs/public/img/user");
 const API = "http://api.test";

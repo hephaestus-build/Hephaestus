@@ -28,7 +28,8 @@ import type { WorkspaceMembership } from "@/api/types.gen";
 
 import { watchCspViolations } from "./fixtures.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
-import { handlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
+import { NOW, WORKSPACE } from "./screenshots/story.ts";
+import { handlers } from "./screenshots/workspace.ts";
 import { E2E_BASE_URL } from "./urls.ts";
 
 declare global {
@@ -459,4 +460,4 @@ async function instrument(page: Page, role: WorkspaceMembership["role"], answer:
 	};
 }
 
-export { WORKSPACE } from "./screenshots/workspace.ts";
+export { WORKSPACE } from "./screenshots/story.ts";

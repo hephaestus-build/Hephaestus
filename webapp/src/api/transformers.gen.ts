@@ -1587,6 +1587,24 @@ const workItemSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const workItemListSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => workItemSchemaResponseTransformer(item));
+	return data;
+};
+
+const openWorkSchemaResponseTransformer = (data: any) => {
+	data.issues = workItemListSchemaResponseTransformer(data.issues);
+	data.pullRequests = workItemListSchemaResponseTransformer(data.pullRequests);
+	data.reviewRequests = workItemListSchemaResponseTransformer(data.reviewRequests);
+	data.teamReviewRequests = workItemListSchemaResponseTransformer(data.teamReviewRequests);
+	return data;
+};
+
+export const getOpenWorkResponseTransformer = async (data: any): Promise<GetOpenWorkResponse> => {
+	data = openWorkSchemaResponseTransformer(data);
+	return data;
+};
+
 const activityWorkSchemaResponseTransformer = (data: any) => {
 	data.lastOccurredAt = new Date(data.lastOccurredAt);
 	if (data.work) {
@@ -1619,24 +1637,6 @@ export const getOwnActivityWorkListResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnActivityWorkListResponse> => {
 	data = activityWorkListSchemaResponseTransformer(data);
-	return data;
-};
-
-const workItemListSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => workItemSchemaResponseTransformer(item));
-	return data;
-};
-
-const openWorkSchemaResponseTransformer = (data: any) => {
-	data.issues = workItemListSchemaResponseTransformer(data.issues);
-	data.pullRequests = workItemListSchemaResponseTransformer(data.pullRequests);
-	data.reviewRequests = workItemListSchemaResponseTransformer(data.reviewRequests);
-	data.teamReviewRequests = workItemListSchemaResponseTransformer(data.teamReviewRequests);
-	return data;
-};
-
-export const getOpenWorkResponseTransformer = async (data: any): Promise<GetOpenWorkResponse> => {
-	data = openWorkSchemaResponseTransformer(data);
 	return data;
 };
 
