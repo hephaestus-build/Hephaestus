@@ -279,7 +279,6 @@ public class SecurityConfig {
             http.addFilterBefore(staleAuthCookieFilter, BearerTokenAuthenticationFilter.class);
         }
 
-        http.addFilterBefore(new RemovedUserViewFilter(), CsrfFilter.class);
         http.addFilterBefore(new PublicActivityReadFilter(), CsrfFilter.class);
         http.csrf(csrf -> csrf.spa()
                 .csrfTokenRepository(csrfTokenRepository())
@@ -383,26 +382,6 @@ public class SecurityConfig {
         });
 
         return http.build();
-    }
-
-    /**
-     * View as user sent these headers (ADR 0164). A tab still open on it gets 400 before any other check, signed in or
-     * not, so it never shows the administrator's own pages under another person's name.
-     */
-    private static final class RemovedUserViewFilter extends OncePerRequestFilter {
-        @Override
-        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
-                throws ServletException, IOException {
-            if (request.getHeader("X-User-View-Workspace") != null
-                    || request.getHeader("X-User-View-Account") != null) {
-                var problem = ProblemDetail.forStatus(400);
-                problem.setTitle("Removed request headers");
-                problem.setDetail("Reload the page.");
-                ProblemResponse.write(response, problem);
-                return;
-            }
-            chain.doFilter(request, response);
-        }
     }
 
     /**

@@ -211,7 +211,7 @@ public class ReviewLiveQueryService {
         var ids = List.of(review.getId());
         boolean progressOnly =
                 grant.scope() == Scope.TEAM && !review.getStatus().isTerminal();
-        // Staff see only RESULT_WITHHELD for a personal refusal. The person's own route stays scoped to their work.
+        // A refusal can belong to another person's part of the work, so the person's own route names none.
         Map<Long, String> refusals =
                 progressOnly || (grant.scope() == Scope.OWN && review.getAudience() == ReviewAudience.PERSONAL)
                         ? Map.of()
@@ -223,6 +223,7 @@ public class ReviewLiveQueryService {
                 .map(row -> {
                     var count = counts.get(row.getPracticeId());
                     boolean counted = grant.scope() == Scope.PRACTICES_AND_COUNTS;
+                    var reason = row.shownReason(refusals.get(row.getPracticeId()));
                     long listed = count == null ? 0 : count.getListed();
                     var stage = ReviewPracticeSummaries.stage(review, row, count);
                     // Every item of an ended practice is finished, whether a result waits for it or not.
@@ -235,8 +236,9 @@ public class ReviewLiveQueryService {
                             stage,
                             progressOnly
                                     ? null
-                                    : ReviewWithholdings.shownToStaff(
-                                            review.getAudience(), row.shownReason(refusals.get(row.getPracticeId()))),
+                                    : grant.scope() == Scope.TEAM
+                                            ? ReviewWithholdings.outsideAdministration(reason)
+                                            : reason,
                             counted ? Math.toIntExact(listed) : null,
                             counted ? Math.toIntExact(listed - pending) : null);
                 })

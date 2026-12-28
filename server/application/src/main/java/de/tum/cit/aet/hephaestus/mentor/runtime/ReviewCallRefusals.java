@@ -79,13 +79,6 @@ public final class ReviewCallRefusals {
         return result instanceof CommitResult.Settled settled ? settled.end() : null;
     }
 
-    /** What a person chose about AI is private to them, so a line that names the review reads as for other authority. */
-    private static String shownToStaff(MentorAttempt.@Nullable EndReason end) {
-        if (end == null) return "NONE";
-        return (end == MentorAttempt.EndReason.CONSENT_CHANGED ? MentorAttempt.EndReason.AUTHORIZATION_CHANGED : end)
-                .name();
-    }
-
     private static void log(
             ReviewModelCalls.Call call,
             String reason,
@@ -100,7 +93,7 @@ public final class ReviewCallRefusals {
                 .addKeyValue("mentor.attempt.id", call.attemptId())
                 .addKeyValue("mentor.attempt.epoch", call.leaseEpoch())
                 .addKeyValue("mentor.call.reason", reason)
-                .addKeyValue("mentor.attempt.end_reason", shownToStaff(end))
+                .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name())
                 .log(message);
     }
 

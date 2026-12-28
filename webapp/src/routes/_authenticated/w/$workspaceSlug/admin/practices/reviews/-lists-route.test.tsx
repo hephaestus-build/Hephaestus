@@ -422,14 +422,12 @@ describe("practice review list routes", () => {
 	it("expands a withholding family to the stop reasons the endpoint filters on", async () => {
 		const { feedbackUrls } = recordRequests();
 
-		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?withheldFamily=["NOT_SHOWN"]',
-		);
+		renderRouteAtWithRouter('/w/acme/admin/practices/reviews/feedback?withheldFamily=["PERSON"]');
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		const reasons = values(feedbackUrls.at(-1), "stopReason");
-		expect(reasons).toContain("NOT_SENT_AGAIN");
-		expect(reasons).not.toContain("NOT_SHOWN");
+		expect(reasons).toContain("REACTED_DISAGREE");
+		expect(reasons).not.toContain("PERSON");
 		expect(feedbackUrls.at(-1)?.searchParams.get("withheldFamily")).toBeNull();
 	});
 

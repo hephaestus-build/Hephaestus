@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -18,8 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Counts delivered feedback, and reads the feedback of a research export with its basis, decisions and responses. Only
- * the person sees their disagreement, its existence included, so a disagreement leaves as no resolution.
+ * Reads the feedback of a research export with its basis, decisions and responses. The dataset can leave the workspace,
+ * so a disagreement leaves as no resolution.
  *
  * <p>The feedback of the window is read in pages of keys, and each page passes the audience rule of
  * {@code FeedbackRepository#findShownIds} before it counts. So no more than one page of candidates and the feedback that
@@ -34,29 +33,17 @@ class MentorFiguresAdapter implements MentorFigures {
 
     private final ResearchFeedbackRepository rows;
     private final FeedbackRepository feedback;
-    private final DeliveredFeedbackRepository counts;
     private final int page;
 
     @Autowired
-    MentorFiguresAdapter(
-            ResearchFeedbackRepository rows, FeedbackRepository feedback, DeliveredFeedbackRepository counts) {
-        this(rows, feedback, counts, PAGE);
+    MentorFiguresAdapter(ResearchFeedbackRepository rows, FeedbackRepository feedback) {
+        this(rows, feedback, PAGE);
     }
 
-    MentorFiguresAdapter(
-            ResearchFeedbackRepository rows,
-            FeedbackRepository feedback,
-            DeliveredFeedbackRepository counts,
-            int page) {
+    MentorFiguresAdapter(ResearchFeedbackRepository rows, FeedbackRepository feedback, int page) {
         this.rows = rows;
         this.feedback = feedback;
-        this.counts = counts;
         this.page = page;
-    }
-
-    @Override
-    public List<Delivered> delivered(LocalDate from, LocalDate through) {
-        return counts.count(from.atStartOfDay(), through.atStartOfDay());
     }
 
     @Override

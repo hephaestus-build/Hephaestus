@@ -42,6 +42,7 @@ class ReviewPracticeSummaries {
 
     /** What one page of reviews reads about its practices. */
     final class Reads {
+        private final boolean onMemberRoutes;
         private final Set<Long> visible;
         private final Map<UUID, List<ReviewPractice>> assignmentsByReview;
         private final Map<Long, PresentPractice> slugs;
@@ -51,6 +52,7 @@ class ReviewPracticeSummaries {
         private final Map<UUID, Map<Long, String>> candidateRefusals;
 
         private Reads(long ws, List<UUID> ids, boolean onMemberRoutes) {
+            this.onMemberRoutes = onMemberRoutes;
             assignmentsByReview =
                     assignments.findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(ws, ids).stream()
                             .collect(Collectors.groupingBy(ReviewPractice::getReviewId));
@@ -94,6 +96,7 @@ class ReviewPracticeSummaries {
                         var v = PracticeVersionFacts.pinned(versionById, a.getPracticeId(), a.getPracticeVersionId());
                         var count = stored.get(a.getPracticeId());
                         var stage = stage(review, a, count);
+                        var reason = a.shownReason(refusals.get(a.getPracticeId()));
                         return new ReviewPracticeDTO(
                                 slug,
                                 practiceName(v),
@@ -102,8 +105,7 @@ class ReviewPracticeSummaries {
                                         : a.getPracticeVersionId().toString(),
                                 v == null ? null : v.number(),
                                 stage,
-                                ReviewWithholdings.shownToStaff(
-                                        review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
+                                onMemberRoutes ? ReviewWithholdings.outsideAdministration(reason) : reason,
                                 itemCounts(review, stage, count),
                                 results.apply(a.getPracticeId()),
                                 a.getLevel());

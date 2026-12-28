@@ -302,7 +302,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             AccountAiChoiceController.class,
             FeatureFlagController.class,
             // Who runs the server and its support resources: instance values that every signed-in person reads,
-            // also before they join a workspace (ADR 0125 decision 10).
+            // also before they join a workspace.
             OperatorStatementController.class,
             // The caller's own account or membership: their notification choices across their memberships, their own
             // product feedback reports (to read them, and to count them for the rate limit of a new one), and their own
@@ -366,8 +366,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // ActivityControllerIntegrationTest proves the not-found answers and that two public workspaces never
             // see each other's rows.
             PublicActivityController.class,
-            // Hephaestus in numbers: instance totals that passed the disclosure rules of ADR 0153, read from the global
-            // usage_release table. PublicUsageControllerIntegrationTest proves the switch and the withdrawals.
+            // Hephaestus in numbers: three totals of the instance.
             PublicUsageController.class);
 
     @Nested

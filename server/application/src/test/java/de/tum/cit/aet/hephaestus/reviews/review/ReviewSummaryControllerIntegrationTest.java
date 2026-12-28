@@ -620,15 +620,11 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0);
     }
 
-    /**
-     * ADR 0125 decision 1: what a person set for themselves is private. The same review, with only its stored reasons
-     * changed from a person's setting to another cause, gives staff the same bytes on every route.
-     */
+    /** An admin reads the stored reason, also when a person's own setting stopped the review (ADR 0202 rule 1). */
     @ParameterizedTest
     @EnumSource(names = {"PERSONAL", "OPERATIONAL"})
-    void shouldGiveStaffTheSameAnswersWhetherOrNotAPersonsSettingStoppedTheReview(ReviewAudience audience) {
-        boolean personal = audience == ReviewAudience.PERSONAL;
-        var result = personal
+    void shouldTellAnAdminThatAPersonsSettingStoppedTheReview(ReviewAudience audience) {
+        var result = audience == ReviewAudience.PERSONAL
                 ? data.result(scenario, ResultOutcome.MET, Instant.now())
                 : data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
         var job = data.job(result);
@@ -647,9 +643,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("item", result.getItemId())
                 .update();
 
-        var byAnotherCause = staffAnswers(
-                result, job, event, "ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE", "MODEL_UNAVAILABLE", "The model is off.");
-        var byASetting = staffAnswers(
+        var answers = staffAnswers(
                 result,
                 job,
                 event,
@@ -658,12 +652,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 "MEMBER_AI_DECLINED",
                 "The AI choice of a person of this review does not allow it.");
 
-        assertThat(byASetting).isEqualTo(byAnotherCause);
-        String answers = String.join("\n", byASetting);
-        assertThat(answers).contains("ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE");
-        assertThat(answers.contains("No review model was available for this work."))
-                .as("only the jobs say it, and a personal review shows none")
-                .isEqualTo(!personal);
+        assertThat(answers).allSatisfy(answer -> assertThat(answer).contains("CONSENT_WITHHELD"));
+        assertThat(answers.getLast()).contains("MEMBER_AI_DECLINED");
     }
 
     private List<String> staffAnswers(
@@ -688,7 +678,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         return Stream.of(
                         "/practices/reviews",
                         "/practices/reviews/" + result.getReviewId(),
-                        "/practices/reviews/" + result.getReviewId() + "/coverage",
                         "/practices/items/" + result.getItemId() + "/trace")
                 .map(path -> Objects.requireNonNull(get(path)
                         .expectStatus()

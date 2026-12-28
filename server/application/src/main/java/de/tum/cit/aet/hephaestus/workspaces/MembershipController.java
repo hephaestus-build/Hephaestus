@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.accounts.auth.validation.AccountId;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AppointOwnerRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.PublicActivityAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
@@ -30,8 +32,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
@@ -58,6 +62,7 @@ public class MembershipController {
 
     private final MembershipService workspaceMembershipService;
     private final AccountReferenceService accounts;
+    private final AccountPublicActivity publicActivityChoices;
     private final MembershipReviewSelection selections;
     private final OwnerAppointmentService ownerAppointments;
 
@@ -115,14 +120,14 @@ public class MembershipController {
         var references = accounts.references(context.id(), accountIds);
         var selectable = selections.selectableAccountIds(context.id(), accountIds);
         var inScope = selections.peopleScopeAdmits(context.id(), selectable);
-        var answered = workspaceMembershipService.publicActivityAnswered(context.id(), page.getContent());
+        var publicActivity = publicActivity(context.id(), page.getContent());
         return ResponseEntity.ok(OffsetPageDTO.from(page.map(member -> toDTO(
                 member,
                 member.getRole(),
                 Objects.requireNonNull(references.get(member.getAccountId())),
                 selectable.contains(member.getAccountId()),
                 inScope.contains(member.getAccountId()),
-                answered.get(Objects.requireNonNull(member.getAccountId()))))));
+                publicActivity.get(Objects.requireNonNull(member.getAccountId()))))));
     }
 
     @PostMapping("/assign")
@@ -244,9 +249,20 @@ public class MembershipController {
                 accounts.reference(workspaceId, accountId),
                 selectable.contains(accountId),
                 selections.peopleScopeAdmits(workspaceId, selectable).contains(accountId),
-                workspaceMembershipService
-                        .publicActivityAnswered(workspaceId, List.of(member))
-                        .get(accountId));
+                publicActivity(workspaceId, List.of(member)).get(accountId));
+    }
+
+    private Map<Long, PublicActivityAnswer> publicActivity(long workspaceId, List<Membership> members) {
+        var answered = workspaceMembershipService.publicActivityAnswered(workspaceId, members);
+        var shown = publicActivityChoices.visibleAmong(answered.keySet());
+        return answered.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        member -> !member.getValue()
+                                ? PublicActivityAnswer.NOT_ANSWERED
+                                : shown.contains(member.getKey())
+                                        ? PublicActivityAnswer.SHOWN
+                                        : PublicActivityAnswer.HIDDEN));
     }
 
     private WorkspaceMembershipDTO toDTO(
@@ -255,7 +271,7 @@ public class MembershipController {
             AccountRefDTO account,
             boolean eligible,
             boolean inScope,
-            @Nullable Boolean publicActivityAnswered) {
+            @Nullable PublicActivityAnswer publicActivity) {
         return new WorkspaceMembershipDTO(
                 account,
                 role,
@@ -265,6 +281,6 @@ public class MembershipController {
                 member.isHidden(),
                 eligible,
                 inScope,
-                publicActivityAnswered);
+                publicActivity);
     }
 }

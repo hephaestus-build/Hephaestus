@@ -6,9 +6,8 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * Why a review request cannot start, worded once for every surface. A client reads the label code; the text is the
- * fallback. A person's AI choice has its own code only for that person, because the choice is private (ADR
- * 0125 decision 1). Anyone else's request starts a review that withholds the practices, and their trial reads
- * {@link #CANNOT_TRY}.
+ * fallback. {@link #OWN_AI_CHOICE} is for the person whose own AI choice stops the request. Anyone else's request
+ * starts a review that withholds the practices, and their trial reads {@link #CANNOT_TRY}.
  */
 @NamedInterface(name = "review", propagate = false)
 public enum ReviewRefusal {

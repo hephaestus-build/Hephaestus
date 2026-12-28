@@ -24,8 +24,8 @@ import tools.jackson.databind.ObjectMapper;
  * versions with their project team.
  *
  * <p>The export fields hold the versions with their titles and extents and the person's own notes, and the captured
- * work only as ids, kinds and digests: the work is the team's and can hold other members' words. No route returns them
- * (ADR 0164); a request's preview counts the rows. The random source key is one of those ids, because it points at the
+ * work only as ids, kinds and digests: the work is the team's and can hold other members' words. No route returns them;
+ * a request's preview counts the rows. The random source key is one of those ids, because it points at the
  * person's submission until an erasure. After it, the key stays with the team's work and names no person.
  *
  * <p>The stores are live: a version submitted between the preview and the request goes too. The note store runs before

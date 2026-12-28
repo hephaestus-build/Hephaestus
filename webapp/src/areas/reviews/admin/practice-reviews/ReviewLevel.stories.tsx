@@ -535,19 +535,6 @@ export const NothingPostedOnTheWork = meta.story({
 	},
 });
 
-/** A reason that can be private to a person stays unnamed, also in this line. */
-export const NothingPostedForAReasonNotShown = meta.story({
-	args: {
-		review: ready(onlyWithheld),
-		nothingPosted: nothingPostedSentence([{ state: "WITHHELD", stopReason: "NOT_SENT_AGAIN" }]),
-	},
-	play: async () => {
-		await expect(factValue(await settledDrawerPanel(), "Feedback")).toHaveTextContent(
-			"Nothing was posted on the work. Hephaestus does not show the reason here.",
-		);
-	},
-});
-
 export const Running = meta.story({
 	args: { review: ready(reviewDetailRunning) },
 	play: async () => {

@@ -39,8 +39,7 @@ class ConfigAuditRecorder implements AuditLog, PersonalSpaceAuditErasure {
                 || action instanceof AdminAction.SilentModeChanged
                 || action instanceof AdminAction.OperatorStatementChanged
                 || action instanceof AdminAction.PublicActivityChanged
-                || action instanceof AdminAction.PublicUsageChanged
-                || action instanceof AdminAction.PublicUsageWithdrawn;
+                || action instanceof AdminAction.PublicUsageChanged;
     }
 
     @Override

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -106,9 +105,8 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("OFF");
     }
 
-    /** An event without consent waits before it expires. One that no practice could review is withheld at once. */
     @Test
-    void shouldShowStaffTheSameEventWhetherOrNotAPersonsSettingKeptItFromAReview(@Autowired JdbcTemplate jdbc) {
+    void shouldTellAnAdminWhyAnEventStartedNoReview(@Autowired JdbcTemplate jdbc) {
         var workspace = scenario.workspace().getId();
         var item = scenario.item().getId();
         var event = UUID.randomUUID();
@@ -127,7 +125,6 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(body(path))
                 .contains("\"state\":\"WAITING\"", "MODEL_UNAVAILABLE", "\"retryAt\":\"2026-09-11T13:15:00Z\"");
 
-        var shown = new ArrayList<String>();
         for (var stored : List.of(
                 List.of("WAITING", "CONSENT_WITHHELD"),
                 List.of("EXPIRED", "CONSENT_WITHHELD"),
@@ -141,12 +138,8 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                                     workspace,
                                     event))
                     .isEqualTo(1);
-            shown.add(body(path));
+            assertThat(body(path)).contains(event.toString(), "\"state\":\"" + stored.get(0) + "\"", stored.get(1));
         }
-
-        assertThat(shown).containsOnly(shown.getLast());
-        assertThat(shown.getLast()).doesNotContain("retryAt");
-        assertThat(shown.getLast()).contains(event.toString(), "\"state\":\"WITHHELD\"", "NO_ACTIVE_PRACTICE");
     }
 
     @Test
@@ -181,7 +174,7 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHideTheReasonOfAPersonalRefusalFromStaffAndKeepTheMembersTrace(@Autowired JdbcTemplate jdbc) {
+    void shouldTellAnAdminTheReasonOfAPersonalRefusalAndKeepTheMembersTrace(@Autowired JdbcTemplate jdbc) {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
         String item = "/practices/items/" + result.getItemId();
         String own = item + "/own-trace?reviewId=" + result.getReviewId();
@@ -189,7 +182,6 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
         refuseObservationOfASecondPractice(result, jdbc);
 
         assertThat(body(own)).isEqualTo(before);
-        assertThat(body(item + "/trace")).doesNotContain("quote_unverified");
         get(item + "/trace")
                 .expectStatus()
                 .isOk()
@@ -197,7 +189,7 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.practices.length()")
                 .isEqualTo(2)
                 .jsonPath("$.practices[*].withheldReasons[*].reason")
-                .isEqualTo("RESULT_WITHHELD")
+                .isEqualTo("quote_unverified")
                 .jsonPath("$.practices[?(@.results != null)]")
                 .isEmpty();
         get("/practices/reviews/" + result.getReviewId())
@@ -207,7 +199,7 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.practices.length()")
                 .isEqualTo(2)
                 .jsonPath("$.practices[?(@.reason=='quote_unverified')]")
-                .isEmpty();
+                .isNotEmpty();
     }
 
     /** Adds a done practice to the review of {@code result}, whose observation Hephaestus refused. */

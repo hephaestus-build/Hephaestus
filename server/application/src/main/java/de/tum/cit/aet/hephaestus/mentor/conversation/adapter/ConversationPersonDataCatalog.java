@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -26,29 +25,12 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 // The conversation store deletes the person's conversations through OWN_CONVERSATIONS. An entry or a turn references
 // its conversation with the conversation's account and cascades on delete, so it goes with them.
-// The two support-share stores delete the person's shares and the shares addressed to them.
-@ErasesColumns({
-    "conversation.account_id",
-    "conversation_entry.account_id",
-    "conversation_turn.account_id",
-    "support_share.account_id",
-    "support_share.recipient_account_id"
-})
-@PersonDataStores({
-    "conversation_entry_feedback_copy",
-    "conversation_entry",
-    "conversation_turn",
-    "conversation",
-    ConversationPersonDataCatalog.SUPPORT_SHARE,
-    ConversationPersonDataCatalog.SUPPORT_SHARE_RECEIVED
-})
+@ErasesColumns({"conversation.account_id", "conversation_entry.account_id", "conversation_turn.account_id"})
+@PersonDataStores({"conversation_entry_feedback_copy", "conversation_entry", "conversation_turn", "conversation"})
 public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorStores {
 
     /** The person's conversations: the account's main conversations and their threads. */
     static final String OWN_CONVERSATIONS = "SELECT c.id FROM conversation c WHERE c.account_id = :account";
-
-    static final String SUPPORT_SHARE = "support_share";
-    static final String SUPPORT_SHARE_RECEIVED = "support_share_received";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -90,32 +72,6 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                                 + "slack_channel_id,created_at,last_activity_at,last_read_at",
                         "id",
                         "",
-                        -90),
-                // A support share holds no text: ids, times and a digest. An account stays as a tombstone, so its
-                // foreign keys never cascade. Both stores are live, so an erasure reads the rows again, and the
-                // preview's keys still decide what an export of the request shows.
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        SUPPORT_SHARE,
-                        "support_share",
-                        "t.account_id = :account",
-                        "id,recipient_account_id,workspace_id,turn_id,text_digest,created_at,expires_at,revoked_at,"
-                                + "read_count,last_read_at",
-                        "id",
-                        "",
-                        990),
-                // A share that another person addressed to the person names its sharer: the export shows only when.
-                // A share to oneself is the person's own, in the store above.
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        SUPPORT_SHARE_RECEIVED,
-                        "support_share",
-                        "t.recipient_account_id = :account AND t.account_id <> :account",
-                        "id,created_at,expires_at",
-                        "id",
-                        "",
-                        995));
+                        -90));
     }
 }

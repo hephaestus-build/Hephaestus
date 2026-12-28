@@ -90,7 +90,7 @@ const addressOf = (href: string) => {
 /**
  * Measures how a document's page loads and route views felt, and sends each measurement once. The
  * app measures only on an instance whose operator turned page experience metrics on, and only for a
- * document that started on a signed-in page outside a user view: the server counts only signed-in
+ * document that started on a signed-in page: the server counts only signed-in
  * readers, and a refused report would start session recovery. Until both are known, the app does not
  * load `web-vitals`, whose module observes resource timings when it loads.
  *

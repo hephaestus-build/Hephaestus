@@ -80,7 +80,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0147](0147-capacity-degrades-gracefully-and-a-question-is-never-refused-for-load.md) Give an interactive question priority over a queued digest when capacity returns.
 - [0150](0150-an-outcome-renders-from-rows-as-an-item-card-or-a-citation-token.md) An outcome renders from rows, as an item card or a citation token.
 - [0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) Each external write has one delivery key, and is read back, never retried blindly.
-- [0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md) Release public instance figures once each half-year.
 - [0154](0154-a-conversation-stores-no-output-of-a-context-tool.md) Store a note in place of each context tool output.
 - [0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) The mentor core keeps what the person saves, and each answer shows what it used.
 - [0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) The mentor orders commitments per person and answers per request.

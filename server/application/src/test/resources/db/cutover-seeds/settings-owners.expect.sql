@@ -36,7 +36,7 @@ $$;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM operator_statement WHERE id = 1 AND name = 'Seeded University'
-            AND statement_url = 'https://example.org/operator' AND not_employer
+            AND statement_url = 'https://example.org/operator'
             AND support_resources = 'Ask the counselling service') THEN
         RAISE EXCEPTION 'The stored operator statement did not survive the upgrade';
     END IF;
@@ -49,9 +49,8 @@ $$;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT FROM public_usage_policy WHERE id = 1 AND NOT public_usage_allowed
-            AND public_usage_withdrawn = '["2026-04"]') THEN
-        RAISE EXCEPTION 'The stored switch or withdrawal of Hephaestus in numbers did not survive the upgrade';
+    IF NOT EXISTS (SELECT FROM public_usage_policy WHERE id = 1 AND NOT public_usage_allowed) THEN
+        RAISE EXCEPTION 'The stored switch of Hephaestus in numbers did not survive the upgrade';
     END IF;
 END
 $$;

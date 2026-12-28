@@ -287,8 +287,6 @@ try {
 		ALTER TABLE instance_settings RENAME CONSTRAINT "public_usage_policyPK" TO instance_settings_pkey;
 		ALTER TABLE instance_settings RENAME CONSTRAINT ck_public_usage_policy_singleton TO ck_instance_settings_singleton;
 		ALTER TABLE instance_settings
-			RENAME CONSTRAINT ck_public_usage_policy_withdrawn TO ck_instance_settings_public_usage_withdrawn;
-		ALTER TABLE instance_settings
 			ADD COLUMN silent_mode_engaged boolean DEFAULT true NOT NULL,
 			ADD COLUMN silent_mode_reason varchar(500),
 			ADD COLUMN silent_mode_changed_at timestamp(6) with time zone,

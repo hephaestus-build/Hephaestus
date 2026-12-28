@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.PrivateReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -158,11 +157,9 @@ class ReviewPermissionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepAPrivateEndOfAPersonPrivate() {
-        doReturn(new ServingAnswer.PrivateEnd(PrivateReason.NO_AI, Set.of(SHOWN)))
-                .when(members)
-                .mayServe(any());
-        assertThat(permission.ask(job.run())).isEqualTo(new Never(Why.AI_CHOICE, null));
+    void shouldNameTheAiChoiceThatEndsAReview() {
+        doReturn(new ServingAnswer.Ended(EndReason.NO_AI)).when(members).mayServe(any());
+        assertThat(permission.ask(job.run())).isEqualTo(new Never(Why.AI_CHOICE, EndReason.NO_AI));
     }
 
     /** Such a claim records what keeps the models from the work, so that reason must not end it first. */
@@ -173,7 +170,7 @@ class ReviewPermissionTest extends BaseUnitTest {
         doReturn(false).when(policy).permitsAi(anyLong(), any(), any());
         assertThat(permission.askToWithhold(job.run())).as("an AI choice").isEqualTo(new May(EVERY));
 
-        aboutPeople(new ServingAnswer.PrivateEnd(PrivateReason.NO_AI, Set.of(SHOWN)));
+        aboutPeople(new ServingAnswer.Ended(EndReason.NO_AI));
         assertThat(permission.askToWithhold(job.run())).as("No AI").isEqualTo(new May(EVERY));
         aboutPeople(new ServingAnswer.Ended(EndReason.TEAM_AI_OFF));
         assertThat(permission.askToWithhold(job.run())).as("the team mentor").isEqualTo(new May(EVERY));
@@ -185,7 +182,7 @@ class ReviewPermissionTest extends BaseUnitTest {
         assertThat(permission.askToWithhold(job.run())).isEqualTo(new Never(Why.NOT_SERVED, EndReason.PERSON_GONE));
 
         // No AI is the first reason that the answer names, and the workspace is paused too.
-        aboutPeople(new ServingAnswer.PrivateEnd(PrivateReason.NO_AI, Set.of(SHOWN)));
+        aboutPeople(new ServingAnswer.Ended(EndReason.NO_AI));
         doReturn(new ServingAnswer.Wait(WaitReason.PAUSED))
                 .when(members)
                 .mayServe(argThat(work -> work.audience() instanceof Members.Nobody));

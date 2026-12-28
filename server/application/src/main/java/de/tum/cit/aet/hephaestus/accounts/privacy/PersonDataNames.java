@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * The name and the logins of the person of a request, so that an administrator can check the IDs (ADR 0197, amendment of
- * 2026-12-24). They are read for each answer and written nowhere from here.
+ * The name and the logins of the person of a request, so that an administrator can check the IDs.
+ * They are read for each answer and written nowhere from here.
  */
 @Component
 @ConditionalOnServerRole

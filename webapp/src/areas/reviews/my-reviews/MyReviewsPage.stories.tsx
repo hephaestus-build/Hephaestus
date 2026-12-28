@@ -131,10 +131,10 @@ export const NoObservation = meta.story({
 						},
 						{ slug: "docs", name: "Documentation", status: "WITHHELD", reason: "PRACTICE_STOPPED" },
 						{
-							slug: "privacy",
-							name: "Private work",
+							slug: "handover",
+							name: "Clear handover",
 							status: "WITHHELD",
-							reason: "ROLE_UNAVAILABLE",
+							reason: "CONSENT_WITHHELD",
 						},
 					],
 				},
@@ -143,7 +143,9 @@ export const NoObservation = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("The reason for withholding this practice is private."),
+			canvas.getByText(
+				"Not reviewed: consent to read this work is missing. It says nothing about the work.",
+			),
 		).toBeVisible();
 	},
 });

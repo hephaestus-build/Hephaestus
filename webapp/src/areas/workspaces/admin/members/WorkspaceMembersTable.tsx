@@ -20,10 +20,7 @@ import { type ReactElement, useMemo, useRef, useState } from "react";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
 import type { TeamInfo } from "@/api/types.gen";
-import {
-	MEMBER_PUBLIC_ACTIVITY_DEFS,
-	memberPublicActivity,
-} from "@/areas/workspaces/vocabulary/member-public-activity-defs";
+import { MEMBER_PUBLIC_ACTIVITY_DEFS } from "@/areas/workspaces/vocabulary/member-public-activity-defs";
 import {
 	ACCOUNT_STATUS_LABELS,
 	accountStatusLabel,
@@ -34,6 +31,7 @@ import {
 } from "@/components/patterns/results/data-table";
 import { DataTableHeader, DataTableCells } from "@/components/patterns/results/DataTableHeader";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import { Badge } from "@/components/ui/badge";
@@ -217,19 +215,12 @@ function RoleSourceNote({ member, providerLabel, onFollowProvider, pending }: Ro
 	);
 }
 
-/**
- * Whether a member still has to answer the public activity question. A member who answered draws no
- * badge, and the answer itself is never shown.
- */
 function PublicActivityStatus({ row }: { row: WorkspaceMemberRow }) {
-	if (row.membership.publicActivityAnswered === null) {
+	const answer = row.membership.publicActivity;
+	if (answer === null) {
 		return null;
 	}
-	const status = memberPublicActivity(row.membership);
-	if (status === null) {
-		return <span className="sr-only">Answered</span>;
-	}
-	const def = MEMBER_PUBLIC_ACTIVITY_DEFS[status];
+	const def = definitionFor(MEMBER_PUBLIC_ACTIVITY_DEFS, answer);
 	return (
 		<StatusTooltip
 			openOnTap
@@ -339,9 +330,7 @@ export function WorkspaceMembersTable({
 }: WorkspaceMembersTableProps) {
 	const showUpdating = useSpinDelay(updating, { delay: 1000, minDuration: 0 });
 	// The server answers for a workspace admin, and only where the workspace publishes public activity.
-	const showsPublicActivity = members.some(
-		({ membership }) => membership.publicActivityAnswered !== null,
-	);
+	const showsPublicActivity = members.some(({ membership }) => membership.publicActivity !== null);
 	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
 	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
 	// so a fresh array here writes the sorting atom every time the parent re-renders.

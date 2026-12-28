@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.contract;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -10,32 +9,17 @@ import org.jspecify.annotations.Nullable;
 /** Facts about stored reviews for a caller that checks who may see them. These reads do not grant access. */
 public interface Reviews {
     /**
-     * The raw counts of each half-year from the one that starts at {@code from} through the one that starts at
-     * {@code through}, over all workspaces, from event time in UTC. Trials, team reviews and private reviews count nowhere. A figure
-     * that counts nothing in a half-year has no entry. The counts are not fit to publish: the caller hides small
-     * numbers.
+     * The totals of this instance today. Trials, team reviews and private reviews count nowhere. The caller decides
+     * whether the totals are fit to publish.
      */
-    List<Usage> usage(LocalDate from, LocalDate through);
+    Usage usage();
 
     /**
-     * One figure of one half-year. No workspace, person or record is named.
-     *
-     * @param period the first month of the half-year, such as {@code 2026-04}
-     * @param workspaces how many workspaces add to the figure, and 0 for {@link Figure#DISTINCT_PEOPLE}
-     * @param largest the largest part that one workspace adds, and 0 for {@link Figure#DISTINCT_PEOPLE}
+     * @param workspaces workspaces with at least one result
+     * @param people people with at least one result, each counted once
+     * @param work pieces of work with at least one result
      */
-    record Usage(String period, Figure figure, long workspaces, long total, long largest) {}
-
-    enum Figure {
-        /** The practices of each review, counted once for each review. */
-        PRACTICE_REVIEWS,
-        /** Pull requests with a judged or reused practice, counted in each workspace. */
-        REVIEWED_WORK,
-        /** People with a result, counted in each workspace. */
-        REVIEWED_PEOPLE,
-        /** People with a result, counted once each. A person can work in two workspaces. */
-        DISTINCT_PEOPLE
-    }
+    record Usage(long workspaces, long people, long work) {}
 
     /**
      * The named reviews of this workspace and the practices of each one, for a research export. The caller names only

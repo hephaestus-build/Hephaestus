@@ -246,7 +246,7 @@ function adaMembership(
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivityAnswered: null,
+		publicActivity: null,
 	};
 }
 

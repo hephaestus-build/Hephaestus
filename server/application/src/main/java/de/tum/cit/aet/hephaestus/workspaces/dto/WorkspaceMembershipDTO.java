@@ -39,8 +39,7 @@ public record WorkspaceMembershipDTO(
         boolean inReviewScope,
 
         @Schema(
-                description = "Whether the member answered the public activity question in this workspace, without"
-                        + " the answer. Null unless the reader is a workspace admin, the workspace publishes"
-                        + " public activity, and the member has not left.")
+                description = "What the member answered to the public activity question. Null unless the reader is a"
+                        + " workspace admin, the workspace publishes public activity, and the member has not left.")
         @Nullable
-        Boolean publicActivityAnswered) {}
+        PublicActivityAnswer publicActivity) {}

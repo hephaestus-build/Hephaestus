@@ -432,9 +432,7 @@ function WorkspaceSettingsPage() {
 			// again as soon as the write settles; the read after it runs in the background.
 			queryClient.setQueryData(getPublicUsagePolicyQueryKey(), data);
 			setPublicUsagePublished(data.allowed);
-			toast.success(data.allowed ? "Hephaestus in numbers is on" : "Hephaestus in numbers is off", {
-				description: "Reload the page after 5 minutes to see the change.",
-			});
+			toast.success(data.allowed ? "Hephaestus in numbers is on" : "Hephaestus in numbers is off");
 			void queryClient.invalidateQueries({ queryKey: getPublicUsageQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
 			// The switch and the statement are one settings row, whose version is the revision of the statement.
@@ -468,8 +466,6 @@ function WorkspaceSettingsPage() {
 			status: "ready",
 			allowed: usagePolicy.allowed,
 			pending: usagePolicyMutation.isPending,
-			withdrawals: usagePolicy.withdrawals,
-			withdrawalsUnreadable: usagePolicy.withdrawalsUnreadable,
 			refreshFailure: usagePolicyQuery.isError
 				? {
 						error: usagePolicyQuery.error,

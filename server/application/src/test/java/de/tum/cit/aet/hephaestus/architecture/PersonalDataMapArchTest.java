@@ -79,7 +79,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_namespace_erasure_connection",
             // The server origin, confirmation time and hold name no person. The audit event records the admin.
             "connection_public_address",
-            // The switch of the public usage page and its withdrawals, no account.
+            // The switch of the public usage page, no account.
             "public_usage_policy",
             // What an admin wrote for everybody: who runs the server and where people find help. These texts can name a
             // person, but no column refers to an account or a contributor, so no erasure can select them. An instance
@@ -205,8 +205,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "pull_request_requested_team",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
-            // Rounded instance totals of a half-year that passed the floors of 5 people and 5 workspaces (ADR 0153).
-            "usage_release",
             "provider_event_step", // Event ids and step names contain no person data.
             "repository_to_monitor",
             "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.

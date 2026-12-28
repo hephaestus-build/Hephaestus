@@ -131,12 +131,9 @@ final class MaySpeak {
                     case WORKSPACE_GONE, SWITCHED_OFF -> FeedbackStopReason.WORKSPACE_DISABLED;
                     case PERSON_GONE, NOT_ACTIVE -> FeedbackStopReason.RECIPIENT_UNAVAILABLE;
                     case NOT_A_MEMBER, LEFT_SINCE, NOT_REVIEWED -> FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
-                    case TEAM_AI_OFF -> FeedbackStopReason.NO_AI;
+                    case TEAM_AI_OFF, NO_AI -> FeedbackStopReason.NO_AI;
+                    case CHOOSE_FIRST -> destination == FeedbackDestination.ON_WORK ? FeedbackStopReason.NO_AI : null;
                 };
-            case ServingAnswer.PrivateEnd end ->
-                end.reason() == ServingAnswer.PrivateReason.NO_AI || destination == FeedbackDestination.ON_WORK
-                        ? FeedbackStopReason.NO_AI
-                        : null;
         };
     }
 

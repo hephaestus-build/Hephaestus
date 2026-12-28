@@ -11,7 +11,7 @@ package de.tum.cit.aet.hephaestus;
  * @param deploymentEnvironment The name of this deployment, such as {@code production}.
  * @param commit                The source commit of the release, or empty.
  * @param browserFaultReports   Whether the web app reports the faults that readers meet.
- * @param publicUsage           Whether Hephaestus in numbers is on (ADR 0153), so the footer links to it without a
+ * @param publicUsage           Whether Hephaestus in numbers is on, so the footer links to it without a
  *                              read of the page's figures.
  */
 record WebAppConfig(

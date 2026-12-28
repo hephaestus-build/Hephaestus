@@ -14,11 +14,7 @@ export interface OperatorStatementSectionProps {
 	state: OperatorStatementState;
 }
 
-/**
- * Who runs this server, in the operator's words, and where a person finds human help. The promise
- * about the employer shows only when the operator has declared that it is not the employer: never
- * while the statement loads or cannot be read.
- */
+/** Who runs this server, in the operator's words, and where a person finds human help. */
 export function OperatorStatementSection({ state }: OperatorStatementSectionProps) {
 	return (
 		<Section title="Who runs this server" size="lg">
@@ -64,9 +60,6 @@ function Statement({ statement }: { statement: OperatorStatement }) {
 						</p>
 					)}
 				</div>
-			)}
-			{statement.notEmployer && statement.name !== undefined && (
-				<p>{statement.name} is not your employer. Your employer sees nothing about you.</p>
 			)}
 			<div className="space-y-1">
 				<h3 className="font-medium">Where to find help</h3>

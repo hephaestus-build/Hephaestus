@@ -1754,7 +1754,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
-     * B12: hiding one's public activity takes away no access (ADR 0051, ADR 0093), so a hidden member's stream opens and
+     * B12: hiding one's public activity takes away no access (ADR 0093), so a hidden member's stream opens and
      * sends their frames, as the reads answer them.
      */
     @Test

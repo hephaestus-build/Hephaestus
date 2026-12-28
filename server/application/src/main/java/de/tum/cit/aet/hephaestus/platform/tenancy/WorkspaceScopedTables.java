@@ -110,7 +110,7 @@ public class WorkspaceScopedTables {
             "connection_public_address",
             // Silent mode stops the sends of every workspace; one row for the instance
             "silent_mode",
-            // The switch and the withdrawals of the public usage page; one row for the instance
+            // The switch of the public usage page; one row for the instance
             "public_usage_policy",
             // Who runs this server, and when its database was last restored; one row each for the instance
             "operator_statement",
@@ -122,9 +122,6 @@ public class WorkspaceScopedTables {
             "github_webhook_redelivery_position",
             // The rollouts of this instance; no tenant dimension exists
             "release_activation",
-            // Hephaestus in numbers (ADR 0153): instance totals after the disclosure rules, never a raw or
-            // per-workspace count
-            "usage_release",
             // Event ids and step names; each row is owned by its provider event and deleted with it.
             "provider_event_step",
             // Native-account email subscriptions are independent of workspace membership.

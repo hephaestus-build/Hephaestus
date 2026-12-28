@@ -63,10 +63,12 @@ export const Default = meta.story({
 		// A withheld row says why in the words the "Why withheld" filter offers, and its precise reason
 		// on hover.
 		await expect(canvas.getAllByText("The work moved on").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByText("Reason not shown")).toHaveLength(2);
+		await expect(canvas.getAllByText("The person’s choice")).toHaveLength(2);
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 		await expect(
-			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
+			canvas.getAllByTitle(
+				"The person disagreed with the same feedback before, so it was not sent again.",
+			),
 		).toHaveLength(2);
 		// No text is previewed, private or not.
 		await expect(canvas.queryByText(/Before this thread scrolls away/u)).toBeNull();

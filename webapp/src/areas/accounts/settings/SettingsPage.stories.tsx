@@ -106,7 +106,7 @@ const dangerZoneProps = {
 } satisfies SettingsPageProps["dangerZoneProps"];
 
 const operatorStatementProps = {
-	state: { status: "ready", statement: { name: "Example University", notEmployer: true } },
+	state: { status: "ready", statement: { name: "Example University" } },
 } satisfies SettingsPageProps["operatorStatementProps"];
 
 const defaultSlackPreferencesProps = {

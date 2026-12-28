@@ -34,8 +34,8 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
 A minimum count applies only where numbers leave a workspace: 5 people on the public usage page, and 20 in a research dataset.
 The product does not explain what it hides.
 
-**The code on 2026-12-28 still follows the old rule in many places.** The pages for users and admins describe that code.
-[#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and the branch `feat/admins-see-plain-facts` changes the other admin pages. A later pull request removes the rest. Each one changes the pages that describe its part.
+**The code on 2026-12-28 still follows the old rule in some places.** The pages for users and admins describe that code.
+[#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and the branch `feat/admins-see-plain-facts` changes the other admin pages. Each one changes the pages that describe its part.
 
 ## Consequences
 
@@ -47,7 +47,7 @@ The product does not explain what it hides.
 
 ## Confirmation
 
-`StaffRoutesReturnNoPrivateContentTest` fails when an admin route returns a type of the conversation, a plan or a goal. It still guards more than rule 2.
+`StaffRoutesReturnNoPrivateContentTest` fails when an admin route returns a type of the conversation, a plan or a goal.
 `DataIsolationArchitectureTest` guards the separate workspaces of rule 4.
 
 Rule 3 gets one short test with the branch `feat/admins-see-plain-facts`: it fails when a list for admins sorts or totals outcomes by person. Until that test is on main, review catches it.

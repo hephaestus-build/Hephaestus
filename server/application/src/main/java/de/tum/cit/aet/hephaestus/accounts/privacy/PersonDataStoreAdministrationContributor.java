@@ -62,7 +62,7 @@ final class PersonDataStoreAdministrationContributor implements PersonDataCatalo
                 key.columns().get("account"));
     }
 
-    /** The administrator's own part of each receipt: what the store held is the other person's (ADR 0197). */
+    /** The administrator's own part of each receipt: what the store held is the other person's. */
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         List<JsonNode> rows = new ArrayList<>();

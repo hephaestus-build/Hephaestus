@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.SlackConversationInfo;
+import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackOptOutDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -172,6 +174,40 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(events.get(0).getToState()).isEqualTo(ConsentState.ACTIVATING);
         assertThat(events.get(0).getActorAccountId()).isEqualTo(adminUserId());
         assertThat(events.get(0).getReason()).isEqualTo("pilot go");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNameThePeopleOfTheWorkspaceWhoOptedOut() {
+        ensureAdminMembership(workspace);
+        Workspace other = createWorkspace(
+                "slack-other-" + System.nanoTime(),
+                "Other",
+                "other-org",
+                AccountType.ORG,
+                persistUser("other-owner-" + System.nanoTime()));
+        Instant decided = Instant.parse("2020-01-01T00:00:00Z");
+        for (var choice : List.of(
+                List.of(workspace.getId(), "U-OUT", true),
+                List.of(workspace.getId(), "U-IN", false),
+                List.of(other.getId(), "U-OTHER", true)))
+            jdbc.update(
+                    "INSERT INTO slack_participant_consent (workspace_id, slack_user_id, ingestion_opted_out, decided_at)"
+                            + " VALUES (?,?,?,?)",
+                    choice.get(0),
+                    choice.get(1),
+                    choice.get(2),
+                    Timestamp.from(decided));
+
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/slack/channels/opt-outs", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(SlackOptOutDTO.class)
+                .isEqualTo(List.of(new SlackOptOutDTO("U-OUT", null, decided)));
     }
 
     @Test

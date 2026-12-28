@@ -19,12 +19,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -265,9 +263,8 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A refusal can name the outcome that the review tried to record, so it stays out as the outcome does. */
     @Test
-    void shouldTellStaffWhyAResultWasWithheldOnlyWhenTheyReadTheResultsOfTheReview() {
+    void shouldTellAnAdminWhyAResultWasWithheldOnEachReview() {
         var other = data.onOtherWork(scm);
         var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
         data.withheldAtCreation(other, personal);
@@ -286,32 +283,31 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         }
 
         for (var result : List.of(personal, shown)) {
-            var expected = result.getId().equals(shown.getId()) ? refusal : ReviewStopReason.RESULT_WITHHELD.name();
             var review = "/practices/reviews/" + result.getReviewId();
             get(review)
                     .expectStatus()
                     .isOk()
                     .expectBody()
                     .jsonPath("$.practices[?(@.status == 'WITHHELD')].reason")
-                    .isEqualTo(expected);
+                    .isEqualTo(refusal);
             get("/practices/reviews?reviewId=" + result.getReviewId())
                     .expectStatus()
                     .isOk()
                     .expectBody()
                     .jsonPath("$.content[0].practices[?(@.status == 'WITHHELD')].reason")
-                    .isEqualTo(expected);
+                    .isEqualTo(refusal);
             get(review + "/coverage")
                     .expectStatus()
                     .isOk()
                     .expectBody()
                     .jsonPath("$.practices[?(@.item.status == 'WITHHELD')].item.reason")
-                    .isEqualTo(expected);
+                    .isEqualTo(refusal);
             get("/practices/items/" + result.getItemId() + "/trace")
                     .expectStatus()
                     .isOk()
                     .expectBody()
                     .jsonPath("$.practices[*].withheldReasons[*].reason")
-                    .isEqualTo(expected);
+                    .isEqualTo(refusal);
         }
     }
 
@@ -575,7 +571,6 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     /** What each reader that counts or lists results holds of the person's reviews. */
     private Map<String, Object> countsWith(long person, Instant at) {
-        var period = LocalDate.of(2025, 4, 1);
         var from = at.minusSeconds(600);
         var to = at.plusSeconds(600);
         var found = researchResults.read(ws, Set.of(person), from, to, 100).orElseThrow();
@@ -599,13 +594,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 "activity of the workspace",
                 results.developersSince(ws, Instant.EPOCH).contains(person),
                 "public figures",
-                reviews.usage(period, period).stream()
-                        .filter(count -> count.total() > 0)
-                        .collect(Collectors.toMap(Reviews.Usage::figure, Reviews.Usage::total)),
-                "public figure of feedback",
-                mentor.delivered(period, period).stream()
-                        .mapToLong(MentorFigures.Delivered::total)
-                        .sum(),
+                reviews.usage(),
                 "research results",
                 found.results().stream().map(ResearchResults.ResultRow::id).toList(),
                 "research feedback",

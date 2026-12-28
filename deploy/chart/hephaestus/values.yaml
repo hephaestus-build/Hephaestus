@@ -423,7 +423,7 @@ config:
   publicActivity:
     enabled: false
     repositoryVisibilityMaxAge: 48h
-  # Hephaestus in numbers: a public page of instance totals, released once each half-year. An instance
+  # Hephaestus in numbers: a public page with the current totals of the instance. An instance
   # admin can change it with PUT /api/admin/settings/public-usage: docs/admin/public-usage.mdx.
   publicUsage:
     enabled: false

@@ -1,10 +1,7 @@
-package de.tum.cit.aet.hephaestus.operations.usage;
+package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -12,33 +9,20 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** The public usage figures count no team review and no trial, their people or their feedback (ADR 0167 decision 3). */
-class TeamReviewUsageCountIntegrationTest extends BaseIntegrationTest {
+/** The public totals count each person once, and nothing of a team review (ADR 0167 decision 3) or a trial. */
+class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
     private static final Instant DURING = Instant.parse("2025-06-01T10:00:00Z");
-    private static final UsagePeriod PERIOD = new UsagePeriod(LocalDate.of(2025, 4, 1));
 
     @Autowired
     private ReviewIntegrationData data;
 
     @Autowired
-    private UsageReleaseStore releases;
-
-    @Autowired
     private Reviews reviews;
-
-    @Autowired
-    private MentorFigures mentor;
-
-    @Autowired
-    private PublicUsagePolicy policy;
 
     @Autowired
     private JdbcClient jdbc;
@@ -49,8 +33,7 @@ class TeamReviewUsageCountIntegrationTest extends BaseIntegrationTest {
         Scenario scm = data.scenario();
         long ws = scm.workspace().getId();
         var rows = new TeamReviewRows(jdbc);
-        var shown = data.result(scm, ResultOutcome.NOT_MET, DURING);
-        rows.feedback(shown.getReviewId(), shown, "ON_WORK", "DELIVERED", null, true);
+        data.result(scm, ResultOutcome.NOT_MET, DURING);
         var onlyInTeams = data.member(ws);
         var ofTeam = data.result(
                 new Scenario(
@@ -60,21 +43,19 @@ class TeamReviewUsageCountIntegrationTest extends BaseIntegrationTest {
                         data.onOtherWork(scm).item()),
                 ResultOutcome.NOT_MET,
                 DURING);
-        rows.feedback(ofTeam.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
-        var before = totals();
+        var before = reviews.usage();
 
         rows.readBy(ofTeam.getReviewId(), rows.team(ws, Objects.requireNonNull(onlyInTeams.getId())));
-        var after = totals();
+        var after = reviews.usage();
 
-        assertEachFigureLostOne(before, after);
+        assertThat(after).isEqualTo(new Reviews.Usage(before.workspaces(), before.people() - 1, before.work() - 1));
     }
 
     @Test
     void shouldCountNothingOfATrial() {
         Scenario scm = data.scenario();
         var tried = data.result(scm, ResultOutcome.NOT_MET, DURING);
-        new TeamReviewRows(jdbc).feedback(tried.getReviewId(), tried, "ON_WORK", "DELIVERED", null, true);
-        var before = totals();
+        var before = reviews.usage();
 
         // A review keeps the kind that it was created with, so the seeded review is rewritten.
         jdbc.sql("SET LOCAL session_replication_role = replica;"
@@ -83,16 +64,35 @@ class TeamReviewUsageCountIntegrationTest extends BaseIntegrationTest {
                 .param(tried.getReviewId())
                 .update();
 
-        assertEachFigureLostOne(before, totals());
+        assertThat(reviews.usage())
+                .isEqualTo(new Reviews.Usage(before.workspaces() - 1, before.people() - 1, before.work() - 1));
     }
 
-    private static void assertEachFigureLostOne(Map<String, Long> before, Map<String, Long> after) {
-        for (var figure : new String[] {"PRACTICE_REVIEWS", "REVIEWED_PEOPLE", "FEEDBACK_DELIVERED", "DISTINCT_PEOPLE"})
-            assertThat(after.getOrDefault(figure, 0L)).as(figure).isEqualTo(before.getOrDefault(figure, 0L) - 1);
-    }
+    @Test
+    void shouldCountAPersonOfTwoWorkspacesOnce() {
+        Scenario first = data.scenario();
+        Scenario second = data.scenario();
+        data.result(first, ResultOutcome.MET, DURING);
+        data.result(second, ResultOutcome.MET, DURING);
+        var before = reviews.usage();
+        jdbc.sql(
+                        "INSERT INTO membership(workspace_id,account_id,role,hidden,review_selected,public_activity_seen,joined_at)"
+                                + " VALUES (?,?,'MEMBER',false,false,false,now())")
+                .params(
+                        second.workspace().getId(),
+                        Objects.requireNonNull(first.account().getId()))
+                .update();
 
-    private Map<String, Long> totals() {
-        return new UsageReleaser(releases, reviews, mentor, policy)
-                .counts(PERIOD, PERIOD).stream().collect(Collectors.toMap(UsageCount::figure, UsageCount::total));
+        data.result(
+                new Scenario(
+                        second.workspace(),
+                        first.account(),
+                        second.practice(),
+                        data.onOtherWork(second).item()),
+                ResultOutcome.MET,
+                DURING);
+
+        assertThat(reviews.usage())
+                .isEqualTo(new Reviews.Usage(before.workspaces(), before.people(), before.work() + 1));
     }
 }

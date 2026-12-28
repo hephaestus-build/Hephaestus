@@ -242,7 +242,8 @@ public class ProductItemQuery {
             } catch (ItemCaptureException unavailable) {
                 // Work that its source no longer shows, as current() named it; any other code is the read's failure.
                 if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED
-                        || unavailable.code().shownToStaff() == ItemCaptureCode.ITEM_NOT_VISIBLE)
+                        || unavailable.code() == ItemCaptureCode.ITEM_NOT_VISIBLE
+                        || unavailable.code() == ItemCaptureCode.CONSENT_WITHHELD)
                     return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
                 throw unavailable;
             }
@@ -257,9 +258,8 @@ public class ProductItemQuery {
             log.info(
                     "Current source fingerprints unreadable: itemId={}, captureCode={}",
                     item.itemId(),
-                    unavailable.code().shownToStaff());
-            return new FingerprintRead(
-                    Map.of(), unavailable.code().shownToStaff().name());
+                    unavailable.code());
+            return new FingerprintRead(Map.of(), unavailable.code().name());
         }
     }
 

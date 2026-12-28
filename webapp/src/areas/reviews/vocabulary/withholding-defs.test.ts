@@ -8,7 +8,7 @@ import {
 	withholdingReasonSentence,
 } from "./withholding-defs";
 
-const withheld = (stopReason: "WORK_COPY_OFF" | "NOT_SENT_AGAIN") => ({
+const withheld = (stopReason: "WORK_COPY_OFF" | "NO_AI") => ({
 	state: "WITHHELD",
 	stopReason,
 });
@@ -20,15 +20,9 @@ describe("why a review posted nothing on the work", () => {
 		);
 	});
 
-	it("does not say why when the reason can be private", () => {
-		expect(nothingPostedSentence([withheld("NOT_SENT_AGAIN")])).toBe(
-			"Nothing was posted on the work. Hephaestus does not show the reason here.",
-		);
-	});
-
 	it("points to the feedback when the reasons differ", () => {
-		expect(nothingPostedSentence([withheld("WORK_COPY_OFF"), withheld("NOT_SENT_AGAIN")])).toBe(
-			"Nothing was posted on the work. The withheld feedback gives each reason that Hephaestus shows here.",
+		expect(nothingPostedSentence([withheld("WORK_COPY_OFF"), withheld("NO_AI")])).toBe(
+			"Nothing was posted on the work. Each piece of withheld feedback gives its reason.",
 		);
 	});
 

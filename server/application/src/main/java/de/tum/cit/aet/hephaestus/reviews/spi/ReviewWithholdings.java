@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -145,22 +144,11 @@ public final class ReviewWithholdings {
             .toList());
 
     /**
-     * The reason as staff read it. What a person set for themselves is private (ADR 0125 decision 1), so a consent that is
-     * not in place reads as a role that no eligible person holds.
+     * The reason for a reader who is not an admin of the workspace: a teammate, or a research dataset. It is null when a
+     * person's own choice held the practice back, because only a workspace admin reads who turned AI off (ADR 0202).
      */
-    public static @Nullable String shownToStaff(@Nullable String stored) {
-        return CONSENT_WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
-    }
-
-    /**
-     * The reason as staff read it on a review with this audience. Staff do not read the observations of a personal
-     * review (ADR 0125). A candidate refusal can name the outcome that the review tried to record, so there it says only
-     * that the result was withheld.
-     */
-    public static @Nullable String shownToStaff(ReviewAudience audience, @Nullable String stored) {
-        return audience == ReviewAudience.PERSONAL && CandidateRefusal.isWireValue(stored)
-                ? ReviewStopReason.RESULT_WITHHELD.name()
-                : shownToStaff(stored);
+    public static @Nullable String outsideAdministration(@Nullable String stored) {
+        return CONSENT_WITHHELD.equals(stored) ? null : stored;
     }
 
     private ReviewWithholdings() {}

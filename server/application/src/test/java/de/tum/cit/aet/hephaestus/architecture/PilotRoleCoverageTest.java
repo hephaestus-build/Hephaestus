@@ -55,8 +55,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.release.RunningRelease",
             "operations.feature.FeatureFlagController",
             "operations.feature.FeatureFlagService",
-            "operations.usage.PublicUsageService",
-            "operations.usage.PublicUsageWithdrawals",
             // Product feedback ports for erasure, purge and the workspace and issue adapters.
             "operations.productfeedback.DestinationSettings",
             "operations.productfeedback.FeedbackAccountErasureAdapter",

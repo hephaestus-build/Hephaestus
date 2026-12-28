@@ -77,6 +77,7 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "ProviderEventErrorHandler.retryCounters",
                     "ProviderLimits.observed",
                     "ProviderLimits.unnamed",
+                    "PublicUsageService.counted",
                     "RevocationAwareJwtDecoder.cache",
                     "ReviewPoolAdmission.held",
                     "ReviewPoolAdmission.startingAge",

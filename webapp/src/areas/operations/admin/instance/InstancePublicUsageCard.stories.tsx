@@ -1,6 +1,5 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
-import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { Stateful } from "@/stories/stateful";
 
@@ -17,8 +16,6 @@ const meta = preview.meta({
 			status: "ready",
 			allowed: false,
 			pending: false,
-			withdrawals: [],
-			withdrawalsUnreadable: false,
 		},
 		onAllowedChange: fn(),
 	},
@@ -44,13 +41,13 @@ function StatefulCard(args: InstancePublicUsageCardProps) {
 	);
 }
 
-/** Turning the page on asks first, because anyone can then read the released half-years. */
+/** Turning the page on asks first, because anyone can then read the totals. */
 export const Off = meta.story({
 	render: (args) => <StatefulCard {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("The page hides all figures within 5 minutes.")).toBeVisible();
+		await expect(canvas.getByText("Nobody can see the totals.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
-		await expect(await screen.findByRole("alertdialog")).toHaveTextContent("keep a copy");
+		await expect(await screen.findByRole("alertdialog")).toHaveTextContent("without signing in");
 		await expect(args.onAllowedChange).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole("button", { name: "Publish figures" }));
 		await expect(args.onAllowedChange).toHaveBeenCalledWith(true);
@@ -78,8 +75,6 @@ export const Saving = meta.story({
 			status: "ready",
 			allowed: true,
 			pending: true,
-			withdrawals: [],
-			withdrawalsUnreadable: false,
 		},
 	},
 	play: async ({ args, canvas, userEvent }) => {
@@ -100,8 +95,6 @@ export const TurnOff = meta.story({
 			status: "ready",
 			allowed: true,
 			pending: false,
-			withdrawals: [],
-			withdrawalsUnreadable: false,
 		},
 	},
 	render: (args) => <StatefulCard {...args} />,
@@ -109,24 +102,6 @@ export const TurnOff = meta.story({
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
 		await expect(args.onAllowedChange).toHaveBeenCalledWith(false);
 		await expect(canvas.getByRole("switch", { name: SWITCH })).not.toBeChecked();
-	},
-});
-
-/** On, with a withdrawn half-year and a withdrawn figure, which stay hidden for good. */
-export const OnWithWithdrawals = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			allowed: true,
-			pending: false,
-			withdrawals: [{ period: "2026-04" }, { period: "2025-10", figure: "REVIEWED_PEOPLE" }],
-			withdrawalsUnreadable: false,
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
-		await expect(canvas.getByText("2026-04: the whole half-year")).toBeVisible();
-		await expect(canvas.getByText("2025-10: Developers whose work was reviewed")).toBeVisible();
 	},
 });
 
@@ -155,52 +130,11 @@ export const RefreshFailed = meta.story({
 			status: "ready",
 			allowed: true,
 			pending: false,
-			withdrawals: [],
-			withdrawalsUnreadable: false,
 			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This setting may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
-	},
-});
-
-/** A stored withdrawal that cannot be read hides every figure, and the card says the list may be incomplete. */
-export const WithdrawalsUnreadable = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			allowed: true,
-			pending: false,
-			withdrawals: [{ period: "2026-04" }],
-			withdrawalsUnreadable: true,
-		},
-	},
-	render: (args) => (
-		<ApplyAlertUpdate>
-			{(updated) => (
-				<InstancePublicUsageCard
-					{...args}
-					state={
-						args.state.status === "ready"
-							? {
-									...args.state,
-									withdrawalsUnreadable: updated && args.state.withdrawalsUnreadable,
-								}
-							: args.state
-					}
-				/>
-			)}
-		</ApplyAlertUpdate>
-	),
-	play: async ({ canvas, userEvent }) => {
-		await expectAlertUpdate(canvas, "The page hides every figure", async () =>
-			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
-		);
-		await expect(canvas.getByText(/may be incomplete/u)).toBeVisible();
-		await expect(
-			canvas.queryByText("Anyone can see published totals without signing in."),
-		).not.toBeInTheDocument();
 	},
 });

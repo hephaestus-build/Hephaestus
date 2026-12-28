@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository.ChannelMessages;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -11,11 +13,13 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -25,16 +29,19 @@ import org.springframework.stereotype.Component;
 public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
+    private final SlackMessageRepository messageRepository;
     private final SlackSyncProperties properties;
     private final SlackCalls calls;
     private final Clock clock;
 
     public SlackConnectionSyncStateProvider(
             SlackMonitoredChannelRepository monitoredChannelRepository,
+            SlackMessageRepository messageRepository,
             SlackSyncProperties properties,
             SlackCalls calls,
             Clock clock) {
         this.monitoredChannelRepository = monitoredChannelRepository;
+        this.messageRepository = messageRepository;
         this.properties = properties;
         this.calls = calls;
         this.clock = clock;
@@ -71,21 +78,21 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
                 false);
     }
 
-    /**
-     * Each monitored channel without its stored message count. A person's opt-out deletes their messages, so in a
-     * quiet channel the count falling would tell an admin who opted out.
-     */
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
+        String team = ref.providerAccountId();
+        if (team == null) return List.of();
+        var messages = messageRepository.countByChannel(ref.workspaceId(), team).stream()
+                .collect(Collectors.toMap(ChannelMessages::getChannelId, ChannelMessages::getMessages));
         return monitoredChannelRepository
                 .findByWorkspaceIdAndConsentStateNot(ref.workspaceId(), ConsentState.REVOKED)
                 .stream()
-                .filter(channel -> channel.getSlackTeamId().equals(ref.providerAccountId()))
-                .map(SlackConnectionSyncStateProvider::toResourceState)
+                .filter(channel -> channel.getSlackTeamId().equals(team))
+                .map(channel -> toResourceState(channel, messages.getOrDefault(channel.getSlackChannelId(), 0L)))
                 .toList();
     }
 
-    private static SyncResourceState toResourceState(SlackMonitoredChannel channel) {
+    private static SyncResourceState toResourceState(SlackMonitoredChannel channel, long messages) {
         String name = channel.getChannelName() != null ? channel.getChannelName() : channel.getSlackChannelId();
         Instant lastSyncedAt = SlackTs.toInstant(channel.getLastHistorySyncedTs());
         return new SyncResourceState(
@@ -95,8 +102,8 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
                 SyncResourceState.Type.CHANNEL,
                 channel.getConsentState().name(),
                 lastSyncedAt,
-                null,
-                List.of(),
+                messages,
+                List.of(new SyncResourceCount(SyncResourceCount.KEY_MESSAGES, "Messages", messages, lastSyncedAt)),
                 null,
                 channel.getLastSyncError(),
                 null,

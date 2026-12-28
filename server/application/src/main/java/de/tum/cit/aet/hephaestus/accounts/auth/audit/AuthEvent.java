@@ -10,8 +10,6 @@ import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
-import java.util.Map;
-import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -20,9 +18,6 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Monthly partition retention is the only deletion; authorized erasure can redact personal fields.
@@ -103,32 +98,8 @@ public class AuthEvent {
     @Column(name = "elevated_via_instance_admin", nullable = false)
     private boolean elevatedViaInstanceAdmin;
 
-    /**
-     * Counts of people that earlier research entries carry. A count can describe fewer than 5 people (ADR 0125
-     * decision 14). The ledger is append-only, so the rows keep them.
-     */
-    private static final Map<EventType, Set<String>> WITHHELD_DETAILS = Map.of(
-            EventType.RESEARCH_DATASET_RELEASED, Set.of("participants", "results", "feedback"),
-            EventType.RESEARCH_REMOVAL_RECORDED, Set.of("removedParticipants"));
-
-    /** The stored details without the members that no reader may show. */
-    public @Nullable String getDetails() {
-        Set<String> withheld = WITHHELD_DETAILS.get(eventType);
-        if (details == null || withheld == null) {
-            return details;
-        }
-        try {
-            return JsonMapper.shared().readTree(details) instanceof ObjectNode entry
-                    ? entry.remove(withheld).toString()
-                    : details;
-        } catch (JacksonException e) {
-            // Text that is not a JSON object carries no member to withhold.
-            return details;
-        }
-    }
-
     public enum EventType {
-        /** A read through View as user, which ADR 0164 removed. Only earlier rows carry it. */
+        /** A read through View as user, which is removed. Only earlier rows carry it. */
         USER_VIEW,
         LOGIN,
         PASSKEY_CHANGED,
@@ -200,13 +171,14 @@ public class AuthEvent {
         PUBLIC_ADDRESS_CONFIRMED,
         // An instance admin stopped provider changes until the next confirmation.
         PROVIDER_CHANGES_HELD,
-        // Who runs this server, its declaration that it is not the employer, and its support resources.
+        // Who runs this server and its support resources.
         OPERATOR_STATEMENT_CHANGED,
         // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.
         PERSON_DATA_NAMESPACE_REMEDIED,
         PUBLIC_ACTIVITY_CHANGED,
-        // The public usage page: turned on or off, or a released period or figure withdrawn for good (ADR 0153).
+        // The public usage page was turned on or off.
         PUBLIC_USAGE_CHANGED,
+        // Only in rows of earlier releases, where an admin could withdraw a figure of that page.
         PUBLIC_USAGE_WITHDRAWN,
         // Where instance product feedback is filed: GLOBAL, and it changes where personal data goes.
         PRODUCT_FEEDBACK_DESTINATIONS_CHANGED,

@@ -27,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Answers an access request in the person's own data exports (ADR 0164 decision 2). The instance admin never receives
+ * Answers an access request in the person's own data exports. The instance admin never receives
  * the records: only the person downloads them. The request stores no copy, so each download renders the rows that the
  * preview froze and that the person's current scope still selects, as they are then.
  */

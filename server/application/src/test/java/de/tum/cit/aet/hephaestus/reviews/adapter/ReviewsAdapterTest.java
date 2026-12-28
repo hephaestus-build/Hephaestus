@@ -22,11 +22,11 @@ class ReviewsAdapterTest extends BaseUnitTest {
         var practices = List.of(ran("CONSENT_WITHHELD"), ran("NO_RECORDED_RESULT"), ran("UNLISTED_CODE"), ran(null));
         when(rows.reviewPractices(eq(7L), any())).thenReturn(practices);
 
-        var read = new ReviewsAdapter(mock(UsageReleaseRepository.class), rows).forResearch(7L, Set.of());
+        var read = new ReviewsAdapter(mock(UsageRepository.class), rows).forResearch(7L, Set.of());
 
         assertThat(read.practices())
                 .extracting(ReviewPracticeRow::reason)
-                .containsExactly("ROLE_UNAVAILABLE", "NO_RECORDED_RESULT", "UNLISTED_CODE", null);
+                .containsExactly(null, "NO_RECORDED_RESULT", "UNLISTED_CODE", null);
     }
 
     private static ResearchRowsRepository.ReviewPracticeRow ran(@Nullable String reason) {

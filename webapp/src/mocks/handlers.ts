@@ -224,14 +224,12 @@ export const handlers = [
 	http.get("*/user/public-activity", () => HttpResponse.json({ visible: true })),
 	// Hephaestus in numbers is off unless a test or story turns it on.
 	http.get("*/public/usage", () => notFound()),
-	http.get("*/admin/settings/public-usage", () =>
-		HttpResponse.json({ allowed: false, withdrawals: [] }),
-	),
+	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: false })),
 	// The operator has said nothing yet, and no workspace has its own support resources.
-	http.get("*/operator", () => HttpResponse.json({ notEmployer: false })),
+	http.get("*/operator", () => HttpResponse.json({})),
 	http.get("*/workspaces/:workspaceSlug/support-resources", () => HttpResponse.json({})),
 	http.get("*/admin/settings/operator", () =>
-		HttpResponse.json({ notEmployer: false, etag: '"0"' }, { headers: { ETag: '"0"' } }),
+		HttpResponse.json({ etag: '"0"' }, { headers: { ETag: '"0"' } }),
 	),
 	// The data belongs to this server's address unless a test says so.
 	http.get("*/admin/settings/public-address", () =>

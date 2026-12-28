@@ -30,11 +30,6 @@ class OperatorStatement {
     @Column(name = "statement_url", length = 2000)
     private @Nullable String statementUrl;
 
-    /** The operator's declaration that it is not the employer of the people who use this server. */
-    @Column(name = "not_employer", nullable = false)
-    @ColumnDefault("false")
-    private boolean notEmployer;
-
     /** Where a person finds human help, in the operator's words (ADR 0157 decision 12). Plain text with links. */
     @Column(name = "support_resources", length = 4000)
     private @Nullable String supportResources;

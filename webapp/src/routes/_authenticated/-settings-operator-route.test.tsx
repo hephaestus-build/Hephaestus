@@ -12,16 +12,13 @@ beforeEach(() => {
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
-const promise = /Your employer sees nothing about you/u;
-
 describe("who runs this server on the settings page", () => {
-	it("shows the operator's words, and the promise only when the operator declares it", async () => {
+	it("shows the operator's words", async () => {
 		server.use(
 			http.get("*/operator", () =>
 				HttpResponse.json({
 					name: "Example University",
 					statementUrl: "https://example.org/operator",
-					notEmployer: true,
 					supportResources: "Ask the counselling service at https://example.org/help",
 				}),
 			),
@@ -33,7 +30,7 @@ describe("who runs this server on the settings page", () => {
 			{ name: "Who runs this server" },
 			ROUTE_RENDER_WAIT,
 		);
-		await within(region).findByText(promise, undefined, ROUTE_RENDER_WAIT);
+		await within(region).findByText(/Example University/u, undefined, ROUTE_RENDER_WAIT);
 		expect(within(region).getByRole("link", { name: /Read their statement/u })).toHaveProperty(
 			"href",
 			"https://example.org/operator",
@@ -44,41 +41,7 @@ describe("who runs this server on the settings page", () => {
 		);
 	});
 
-	it("never shows the promise when the operator has not declared it", async () => {
-		server.use(
-			http.get("*/operator", () =>
-				HttpResponse.json({ name: "Example University", notEmployer: false }),
-			),
-		);
-
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
-		await within(region).findByText(/Example University/u, undefined, ROUTE_RENDER_WAIT);
-		expect(within(region).queryByText(promise)).toBeNull();
-	});
-
-	it("never shows the promise for a declaration without a name", async () => {
-		server.use(http.get("*/operator", () => HttpResponse.json({ notEmployer: true })));
-
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
-		await within(region).findByText(
-			/No operator details are available/u,
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		expect(within(region).queryByText(promise)).toBeNull();
-	});
-
-	it("never shows the promise when the statement cannot be read", async () => {
+	it("says that it could not find who runs this server", async () => {
 		server.use(
 			http.get("*/operator", () =>
 				HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
@@ -96,6 +59,5 @@ describe("who runs this server on the settings page", () => {
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
-		expect(within(region).queryByText(promise)).toBeNull();
 	});
 });

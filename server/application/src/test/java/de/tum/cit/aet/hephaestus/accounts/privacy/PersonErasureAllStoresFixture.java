@@ -173,20 +173,6 @@ final class PersonErasureAllStoresFixture {
                 "READY",
                 "payload",
                 CANARY.getBytes(StandardCharsets.UTF_8));
-        row(
-                "support_share",
-                "account_id",
-                account,
-                "recipient_account_id",
-                account,
-                "workspace_id",
-                workspace,
-                "turn_id",
-                UUID.randomUUID(),
-                "created_at",
-                now,
-                "expires_at",
-                later);
         row("notification_subscription", "account_id", account, "kind", "WORKSPACE_ALERTS", "enabled", true);
         UUID report = UUID.randomUUID();
         row(
@@ -1345,24 +1331,6 @@ final class PersonErasureAllStoresFixture {
                     "payload",
                     "{\"kind\":\"ROLE_CHANGED\",\"event\":" + event + "}");
         }
-    }
-
-    /** A share that another person addressed to the person: erasure deletes it with the person's received shares. */
-    void seedReceivedSupportShare(long account, long sharer, long workspace) {
-        row(
-                "support_share",
-                "account_id",
-                sharer,
-                "recipient_account_id",
-                account,
-                "workspace_id",
-                workspace,
-                "turn_id",
-                UUID.randomUUID(),
-                "created_at",
-                Timestamp.from(Instant.now()),
-                "expires_at",
-                Timestamp.from(Instant.now().plusSeconds(86400)));
     }
 
     void seedScm(long user, long provider, long base) {

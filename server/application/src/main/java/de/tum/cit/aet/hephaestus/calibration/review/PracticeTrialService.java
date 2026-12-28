@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -159,7 +158,7 @@ public class PracticeTrialService {
         boolean mayReadTeam = !teamWork || targets.mayReadTeamDetail(workspaceId, review, accountId);
         var storedReport = review.report();
         boolean removed = storedReport == null || targets.readEndedVersion(workspaceId, review);
-        var reason = member == null ? null : ReviewWithholdings.shownToStaff(member.reason());
+        var reason = member == null ? null : member.reason();
         var report = removed ? null : json.treeToValue(Objects.requireNonNull(storedReport), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
                 ? null

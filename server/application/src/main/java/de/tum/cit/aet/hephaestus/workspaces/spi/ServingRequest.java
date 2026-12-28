@@ -4,14 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.PrivateReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -72,13 +69,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
             Account.Status account,
             Belonging workspace,
             boolean hidden,
-            @Nullable AiChoice aiChoice) {
-        /** Says nothing about the person. A log line can hold it beside the answer, which would tell their AI choice. */
-        @Override
-        public String toString() {
-            return "Person";
-        }
-    }
+            @Nullable AiChoice aiChoice) {}
 
     /**
      * Whether a person belongs to the workspace or to the project team.
@@ -95,24 +86,12 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
     public ServingAnswer answer() {
         var ends = ends();
         if (!ends.isEmpty()) return new ServingAnswer.Ended(ends.iterator().next());
-        var people = people();
-        var noAi = accounts(people, person -> person.aiChoice() == AiChoice.NO_AI);
-        if (!noAi.isEmpty()) return new ServingAnswer.PrivateEnd(PrivateReason.NO_AI, noAi);
-        // No AI ended above, so only a missing choice leaves a person no model.
-        var scope = use.scope(space.kind());
-        var undecided =
-                accounts(people, person -> scope.models(person.aiChoice()).isEmpty());
-        if (!undecided.isEmpty()) return new ServingAnswer.PrivateEnd(PrivateReason.CHOOSE_FIRST, undecided);
         if (space.state() == SpaceState.PAUSED) return new ServingAnswer.Wait(WaitReason.PAUSED);
         if (space.state() == SpaceState.CLOSING) return new ServingAnswer.Wait(WaitReason.CLOSING);
         // The kind of workspace limits every use: a personal space uses no model of an undeclared kind.
         var models = EnumSet.copyOf(ServingUse.REVIEW.scope(space.kind()).modelsForNobody());
-        for (var person : people) models.retainAll(scope.models(person.aiChoice()));
+        for (var person : people()) models.retainAll(use.scope(space.kind()).models(person.aiChoice()));
         return new ServingAnswer.Go(models);
-    }
-
-    private static Set<Long> accounts(List<Person> people, Predicate<Person> matches) {
-        return people.stream().filter(matches).map(Person::accountId).collect(Collectors.toUnmodifiableSet());
     }
 
     private List<Person> people() {
@@ -123,7 +102,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         };
     }
 
-    /** Every reason that ends the work and is not about an AI choice, the strongest first. */
+    /** Every reason that ends the work, the strongest first. */
     private Set<EndReason> ends() {
         var ends = EnumSet.noneOf(EndReason.class);
         if (space.state() == SpaceState.GONE) ends.add(EndReason.WORKSPACE_GONE);
@@ -140,6 +119,8 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
             }
             if (use != ServingUse.WROTE_IN) addEnds(ends, person.workspace(), EndReason.NOT_A_MEMBER);
             if (use == ServingUse.REVIEW && person.hidden()) ends.add(EndReason.NOT_REVIEWED);
+            if (person.aiChoice() == AiChoice.NO_AI) ends.add(EndReason.NO_AI);
+            else if (use.scope(space.kind()).models(person.aiChoice()).isEmpty()) ends.add(EndReason.CHOOSE_FIRST);
         }
         return ends;
     }

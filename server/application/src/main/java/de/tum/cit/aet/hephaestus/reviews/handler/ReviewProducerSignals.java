@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
 import org.slf4j.Logger;
@@ -41,14 +40,7 @@ public class ReviewProducerSignals {
                 .addKeyValue("review.id", chosen.reviewId())
                 .addKeyValue("job.id", chosen.jobId())
                 .addKeyValue("feedback.producer", producer)
-                .addKeyValue(
-                        "feedback.producer.reason",
-                        shownToStaff(chosen.reason()).name().toLowerCase(Locale.ROOT))
+                .addKeyValue("feedback.producer.reason", reason)
                 .log("Review producer chosen");
-    }
-
-    /** The record names the review, and a person's AI choice is private: it reads as an owner whom no write admits. */
-    private static FeedbackProducerReason shownToStaff(FeedbackProducerReason reason) {
-        return reason == FeedbackProducerReason.AUTHOR_NOT_CONSENTING ? FeedbackProducerReason.OWNER_REFUSED : reason;
     }
 }
