@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorErasureRemovals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -68,13 +66,12 @@ import tools.jackson.databind.ObjectMapper;
     "mentor_owner.account_id"
 })
 public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
-    private static final List<String> LOCK_ORDER =
-            List.of("mentor_source", "mentor_request", "mentor_event", "mentor_effect", "mentor_message");
     private static final String PERSONAL = "t.owner_kind = 'PERSONAL' AND t.account_id = :account";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final MentorErasureRemovals removals;
+    private final MentorErasureLocks locks;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -197,14 +194,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             Long account = frozenScope.accountId();
-            if (account != null) {
-                for (String table : LOCK_ORDER) {
-                    jdbc.queryForList(
-                            "SELECT id FROM " + table + " WHERE account_id = :account ORDER BY id FOR UPDATE",
-                            Map.of("account", account),
-                            UUID.class);
-                }
-            }
+            if (account != null) locks.lockAll(account);
             return super.erase(selection, frozenScope);
         }
     }

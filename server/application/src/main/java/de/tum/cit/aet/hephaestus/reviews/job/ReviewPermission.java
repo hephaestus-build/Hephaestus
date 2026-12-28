@@ -283,8 +283,9 @@ public class ReviewPermission {
                 && !review.getBoardReview()
                 && !people.isEmpty()
                 && reviewed.stream().allMatch(row -> row.getAccountId() != null);
-        Members.Audience audience =
-                board ? new Members.Board() : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
+        Members.Audience audience = board
+                ? new Members.Board(Objects.requireNonNull(review.getAccountId()))
+                : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
         var requestedAt = review.getRequestedAt();
         if (mayBeHidden && people.size() == 1)
             return ask.apply(new Members.Work(workspaceId, audience, ServingUse.REVIEW, requestedAt));

@@ -47,8 +47,8 @@ public interface Members {
         }
     }
 
-    /** A board that a review reads: shared work of nobody in particular. */
-    record Board() implements Audience {}
+    /** A board that a review reads. It is about nobody, and it goes on for the member who asked. */
+    record Board(long askedBy) implements Audience {}
 
     record Nobody() implements Audience {}
 }

@@ -73,10 +73,9 @@ class ServingRequestTest extends BaseUnitTest {
     private static Audience audience(String audience, @Nullable String people) {
         if (audience.equals("nobody")) return new Nobody();
         var cells = people == null ? List.<String>of() : List.of(people.split("; ", -1));
-        if (audience.equals("board")) return new Board();
         var named = new ArrayList<Person>();
         for (var cell : cells) named.add(person(named.size() + 1, cell));
-        return new People(named);
+        return audience.equals("board") ? new Board(named.getFirst()) : new People(named);
     }
 
     private static Person person(long id, String cell) {
@@ -150,9 +149,11 @@ class ServingRequestTest extends BaseUnitTest {
     void shouldAnswerAStartedReviewAsItsStartWithoutAskingWhetherThePersonIsHidden() {
         for (var space : spaces()) {
             for (var audience : audiences(space, ServingUse.STARTED_REVIEW)) {
-                var shown = audience instanceof People(var people)
-                        ? new People(List.of(shown(people.getFirst())))
-                        : audience;
+                var shown = switch (audience) {
+                    case People(var people) -> new People(List.of(shown(people.getFirst())));
+                    case Board(var askedBy) -> new Board(shown(askedBy));
+                    case Nobody nobody -> nobody;
+                };
                 assertThat(new ServingRequest(space, audience, ServingUse.STARTED_REVIEW, REQUESTED).answer())
                         .isEqualTo(new ServingRequest(space, shown, ServingUse.REVIEW, REQUESTED).answer());
             }
@@ -198,8 +199,8 @@ class ServingRequestTest extends BaseUnitTest {
         assertRefused(team, new Nobody(), ServingUse.PERSONAL_QUESTION);
         assertRefused(team, new Nobody(), ServingUse.WROTE_IN);
         assertRefused(team, new People(List.of(PLAIN, PLAIN)), ServingUse.WROTE_IN);
-        assertRefused(team, new Board(), ServingUse.PERSONAL_QUESTION);
-        assertRefused(personal, new Board(), ServingUse.REVIEW);
+        assertRefused(team, new Board(PLAIN), ServingUse.PERSONAL_QUESTION);
+        assertRefused(personal, new Board(PLAIN), ServingUse.REVIEW);
     }
 
     private static void assertRefused(Space space, Audience audience, ServingUse use) {
@@ -234,7 +235,7 @@ class ServingRequestTest extends BaseUnitTest {
                 .collect(Collectors.toCollection(ArrayList::new));
         if (use.isReview()) {
             audiences.add(new Nobody());
-            if (space.kind() == WorkspaceKind.TEAM) audiences.add(new Board());
+            if (space.kind() == WorkspaceKind.TEAM) persons().map(Board::new).forEach(audiences::add);
         }
         return audiences;
     }
@@ -243,7 +244,7 @@ class ServingRequestTest extends BaseUnitTest {
         return switch (audience) {
             case Nobody _ -> List.of();
             case People(var people) -> people;
-            case Board _ -> List.of();
+            case Board(var askedBy) -> List.of(askedBy);
         };
     }
 

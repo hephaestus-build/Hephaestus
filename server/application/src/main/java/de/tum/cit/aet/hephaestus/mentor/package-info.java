@@ -87,7 +87,6 @@
             "workspaces::event",
             "workspaces::events",
             "workspaces::resource",
-            "workspaces::review",
             "workspaces::settings",
             "workspaces::spi",
         })

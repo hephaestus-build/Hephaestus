@@ -55,8 +55,8 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         }
     }
 
-    /** Reviews of boards use the workspace model. */
-    public record Board() implements Audience {}
+    /** A review of a board. It is about nobody, and it goes on for the member who asked and sent the copy. */
+    public record Board(Person askedBy) implements Audience {}
 
     /** Work that is about no person, such as a scan. */
     public record Nobody() implements Audience {}
@@ -119,7 +119,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         return switch (audience) {
             case Nobody _ -> List.of();
             case People(var people) -> people;
-            case Board _ -> List.of();
+            case Board(var askedBy) -> List.of(askedBy);
         };
     }
 

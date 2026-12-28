@@ -109,7 +109,9 @@ class MembersAdapter implements Members {
         return switch (work.audience()) {
             case Nobody _ -> new ServingRequest.Nobody();
             case People(var ids) -> new ServingRequest.People(people(work.workspaceId(), ids, standings));
-            case Board _ -> new ServingRequest.Board();
+            case Board(long askedBy) ->
+                new ServingRequest.Board(
+                        people(work.workspaceId(), Set.of(askedBy), standings).getFirst());
         };
     }
 
@@ -133,7 +135,8 @@ class MembersAdapter implements Members {
 
     private static Set<Long> accountIds(Work work) {
         return switch (work.audience()) {
-            case Nobody _, Board _ -> Set.of();
+            case Nobody _ -> Set.of();
+            case Board(long askedBy) -> Set.of(askedBy);
             case People(var ids) -> ids;
         };
     }
