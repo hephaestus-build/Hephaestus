@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.io.Serial;
@@ -43,7 +42,6 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
     private final JobEvidenceFiles files;
     private final AttemptCopyReceipts receipts;
     private final ObjectMapper mapper;
-    private final ReviewAssignmentStore membership;
     private final FeedbackRepair repairs;
     private final AgentCapacityProperties capacity;
     private final AgentRuns runs;
@@ -54,7 +52,6 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
             JobEvidenceFiles files,
             AttemptCopyReceipts receipts,
             ObjectMapper mapper,
-            ReviewAssignmentStore membership,
             FeedbackRepair repairs,
             AgentCapacityProperties capacity,
             AgentRuns runs,
@@ -63,15 +60,10 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
         this.files = files;
         this.receipts = receipts;
         this.mapper = mapper;
-        this.membership = membership;
         this.repairs = repairs;
         this.capacity = capacity;
         this.runs = runs;
         this.resume = resume;
-    }
-
-    public boolean hasStaged(ReviewJob job) {
-        return membership.hasStaged(job.getWorkspaceId(), job.getReviewId(), job.getId());
     }
 
     public void holdRecoveryCustody() {

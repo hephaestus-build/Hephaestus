@@ -161,7 +161,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
@@ -3411,7 +3410,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             context.getBean(JobEvidenceFiles.class),
                             context.getBean(AttemptCopyReceipts.class),
                             context.getBean(ObjectMapper.class),
-                            context.getBean(ReviewAssignmentStore.class),
                             context.getBean(FeedbackRepair.class),
                             capacity,
                             agentRuns,

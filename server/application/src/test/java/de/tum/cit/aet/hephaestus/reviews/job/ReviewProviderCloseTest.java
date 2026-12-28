@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -84,7 +83,6 @@ class ReviewProviderCloseTest {
                 mock(JobEvidenceFiles.class),
                 receipts,
                 mapper,
-                mock(ReviewAssignmentStore.class),
                 repairs,
                 capacity,
                 runs,
