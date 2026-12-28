@@ -22,10 +22,14 @@ import tools.jackson.databind.JsonNode;
 @RawObservationAccess
 @Table(
         name = "review_step",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_review_step_key",
-                        columnNames = {"job_id", "workspace_id", "evidence_copy_id", "call_key"}))
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_review_step_key",
+                    columnNames = {"job_id", "workspace_id", "evidence_copy_id", "call_key"}),
+            @UniqueConstraint(
+                    name = "uk_review_step_parent",
+                    columnNames = {"job_id", "workspace_id", "evidence_copy_id", "id"})
+        })
 @Getter
 @NoArgsConstructor
 public class ReviewStep {
@@ -41,8 +45,18 @@ public class ReviewStep {
     @Column(name = "call_key", nullable = false, length = 64)
     private String callKey;
 
+    @Column(name = "input_digest", nullable = false, length = 64)
+    private String inputDigest;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private ReviewStepKind kind;
+
     @Column(name = "parent_id")
     private @Nullable UUID parentId;
+
+    @Column(name = "reader_id")
+    private @Nullable UUID readerId;
 
     @Column(name = "practice_id")
     private @Nullable Long practiceId;
@@ -51,9 +65,15 @@ public class ReviewStep {
     @Column(length = 6)
     private ReviewStepView.@Nullable Model model;
 
+    @Column(length = 128)
+    private @Nullable String phase;
+
+    @Column(length = 255)
+    private @Nullable String branch;
+
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private ReviewStepKind kind;
+    @Column(length = 6)
+    private ReviewStepView.@Nullable Effort effort;
 
     /** The {@code person_evidence_copy} that the job read by then: an output counts only for the same copy. */
     @Column(name = "evidence_copy_id", nullable = false)
@@ -76,8 +96,11 @@ public class ReviewStep {
     @Column(length = 32)
     private ReviewStepView.@Nullable FailureReason reason;
 
-    @Column(name = "started_at", nullable = false)
-    private Instant startedAt;
+    @Column(name = "asked_at", nullable = false)
+    private Instant askedAt;
+
+    @Column(name = "started_at")
+    private @Nullable Instant startedAt;
 
     @Column(name = "ended_at")
     private @Nullable Instant endedAt;

@@ -8,36 +8,52 @@ import org.springframework.web.server.ResponseStatusException;
 
 final class ReviewCallSchema {
     private static final String REQUIRED = """
-        "id","parentId","kind","practiceSlug","phase","label","state","model","startedAt","endedAt",
-        "inputTokens","outputTokens","failureReason","contentState"
+        "id","key","input","parentId","attempt","kind","practiceSlug","phase","branch","label","state","model","modelName",
+        "effort","askedAt","startedAt","endedAt","modelCalls","inputTokens","cachedTokens","outputTokens","cost",
+        "refusedAnswers","failureReason","contentState"
         """;
     private static final String PROPERTIES = """
-        "id": {"type":"string","format":"uuid"},
-        "parentId": {"type":["string","null"]},
-        "kind": {"enum":["AGENT","WORKFLOW"]},
+        "id":{"type":"string","format":"uuid"},
+        "key":{"type":["string","null"]},
+        "input":{"type":["string","null"]},
+        "parentId":{"type":["string","null"]},
+        "attempt":{"type":["integer","null"]},
+        "kind":{"enum":["AGENT","WORKFLOW"]},
         "practiceSlug":{"type":["string","null"]},
         "phase":{"type":["string","null"]},
+        "branch":{"type":["string","null"]},
         "label":{"type":["string","null"]},
         "state":{"enum":["RUNNING","SUCCEEDED","FAILED","STOPPED"]},
-        "model":{"enum":["quick","strong",null]},
-        "startedAt":{"type":"string"},
+        "model":{"enum":["QUICK","STRONG",null]},
+        "modelName":{"type":["string","null"]},
+        "effort":{"enum":["LOW","MEDIUM","HIGH",null]},
+        "askedAt":{"type":"string"},
+        "startedAt":{"type":["string","null"]},
         "endedAt":{"type":["string","null"]},
-        "inputTokens":{"type":"integer"},
-        "outputTokens":{"type":"integer"},
+        "modelCalls":{"type":["integer","null"]},
+        "inputTokens":{"type":["integer","null"]},
+        "cachedTokens":{"type":["integer","null"]},
+        "outputTokens":{"type":["integer","null"]},
+        "cost":{"type":["object","null"]},
+        "refusedAnswers":{"type":["integer","null"]},
         "failureReason":{"type":["string","null"]},
         "contentState":{"enum":["KEPT","DELETED","HIDDEN"]}
         """;
 
     static final String ROW = schema("", "");
     static final String OPENED = schema("""
-        ,"answer","refused","failure","log"
+        ,"asked","did","answer","places","refused","failure","log","read"
         """, """
-        ,"answer":{},
-        "refused":{"type":"array","items":{"type":"object","required":["answer","reason"],
-          "properties":{"answer":{},"reason":{"type":"string"}}}},
+        ,"asked":{"type":["object","null"]},
+        "did":{"type":"array","items":{"type":"object"}},
+        "answer":{},
+        "places":{"type":"array","items":{"type":"object"}},
+        "refused":{"type":"array","items":{"type":"object","required":["at","answer","reasons"],
+          "properties":{"at":{"type":"integer"},"answer":{},"reasons":{"type":"array","items":{"type":"string"}}}}},
         "failure":{"type":["object","null"],"required":["reason","message","at"],"properties":{
           "reason":{"type":"string"},"message":{"type":"string"},"at":{"type":["string","null"]}}},
-        "log":{"type":"array","items":{"type":"string"}}
+        "log":{"type":"array","items":{"type":"object"}},
+        "read":{"type":"array","items":{"type":"object"}}
         """);
 
     private ReviewCallSchema() {}

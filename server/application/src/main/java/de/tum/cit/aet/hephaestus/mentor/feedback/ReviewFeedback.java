@@ -28,10 +28,14 @@ import org.jspecify.annotations.Nullable;
 @Table(
         name = "review_feedback",
         // The database counts two rows without an account as the same (NULLS NOT DISTINCT).
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_review_feedback_audience",
-                        columnNames = {"review_id", "audience", "account_id"}),
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_review_feedback_audience",
+                    columnNames = {"review_id", "audience", "account_id"}),
+            @UniqueConstraint(
+                    name = "uk_review_feedback_id_workspace",
+                    columnNames = {"id", "workspace_id"})
+        },
         indexes = {
             @Index(name = "idx_review_feedback_review", columnList = "review_id, workspace_id"),
             @Index(name = "idx_review_feedback_account", columnList = "account_id"),

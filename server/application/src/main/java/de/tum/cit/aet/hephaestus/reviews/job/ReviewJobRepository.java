@@ -631,6 +631,18 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
     @Query("SELECT j FROM ReviewJob j WHERE j.id = :id")
     Optional<ReviewJob> lockById(@Param("id") UUID id);
 
+    @Modifying
+    @Query(value = """
+        UPDATE review_step s SET status='STOPPED', ended_at=j.completed_at,
+            reason=CASE WHEN j.status='TIMED_OUT' THEN 'TIME'
+                        WHEN j.outcome='PROVIDER_UNAVAILABLE' THEN 'PROVIDER_AWAY'
+                        ELSE 'INTERRUPTED' END
+        FROM review_job j
+        WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND j.id=s.job_id AND j.workspace_id=s.workspace_id
+          AND s.status='RUNNING' AND j.status NOT IN ('QUEUED','RUNNING') AND j.completed_at IS NOT NULL
+        """, nativeQuery = true)
+    int closeCalls(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
+
     /** @return rows updated (0 or 1); 0 means a concurrent transition won. */
     @WorkspaceAgnostic("ID-based status transition; job ID from workspace-scoped context")
     @Modifying(flushAutomatically = true, clearAutomatically = true)

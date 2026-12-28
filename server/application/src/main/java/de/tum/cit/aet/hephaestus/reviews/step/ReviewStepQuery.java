@@ -7,7 +7,9 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.State;
@@ -65,6 +67,13 @@ public class ReviewStepQuery {
         return read(workspaceId, reviewId, id, null).stream().findFirst();
     }
 
+    /** A place can point to another retained call of this job and copy. */
+    public Set<UUID> visibleOrigins(long workspaceId, UUID id, Set<UUID> candidates) {
+        if (candidates.isEmpty()) return Set.of();
+        owners.ofWorkspaceJob(workspaceId);
+        return steps.visibleOrigins(workspaceId, id, candidates);
+    }
+
     public List<ReviewCallsDTO.WorkflowDTO> workflows(
             long workspaceId, UUID reviewId, @Nullable Set<String> practiceSlugs) {
         owners.ofWorkspaceJob(workspaceId);
@@ -84,8 +93,15 @@ public class ReviewStepQuery {
                             return name.equals("default") || practiceSlugs == null
                                     ? Stream.of(new ReviewCallsDTO.WorkflowDTO(null, name, entry.getValue()))
                                     : Stream.empty();
-                        if (!shown.containsValue(path.get(0))) return Stream.empty();
-                        return Stream.of(new ReviewCallsDTO.WorkflowDTO(path.get(0), name, entry.getValue()));
+                        var owner = shown.entrySet().stream()
+                                .filter(version -> path.get(0).equals(version.getValue())
+                                        || (version.getValue().equals("default")
+                                                && path.get(0).equals("practice-" + version.getKey())))
+                                .map(Map.Entry::getValue)
+                                .findFirst()
+                                .orElse(null);
+                        if (owner == null) return Stream.empty();
+                        return Stream.of(new ReviewCallsDTO.WorkflowDTO(owner, name, entry.getValue()));
                     })
                     .toList();
         var metadata = new ArrayList<ReviewCallsDTO.WorkflowDTO>();
@@ -156,20 +172,40 @@ public class ReviewStepQuery {
 
     private ReviewStepView view(Row row, @Nullable String slug, @Nullable UUID parent) {
         String model = row.getModel();
+        String effort = row.getEffort();
         String reason = row.getReason();
         String content = row.getContent();
+        var cost = row.getCostUsd();
+        var costView = row.getModelCalls() == 0
+                ? null
+                : new ReviewCostDTO(
+                        cost == null || !row.getPriced() ? null : cost.toPlainString(),
+                        row.getPriced(),
+                        row.getIncludesUpperBound());
         return new ReviewStepView(
                 row.getId(),
                 row.getJobId(),
+                row.getKey(),
+                row.getInput(),
+                row.getAttempt(),
                 parent,
                 ReviewStepKind.valueOf(row.getKind()),
                 slug,
+                row.getPhase(),
+                row.getBranch(),
                 model == null ? null : Model.valueOf(model),
+                row.getModelName(),
+                effort == null ? null : Effort.valueOf(effort),
                 State.valueOf(row.getStatus()),
+                row.getAskedAt(),
                 row.getStartedAt(),
                 row.getEndedAt(),
+                row.getModelCalls(),
                 row.getInputTokens(),
+                row.getCachedTokens(),
                 row.getOutputTokens(),
+                costView,
+                row.getRefusedAnswers(),
                 reason == null ? null : FailureReason.valueOf(reason),
                 content == null ? null : json.readTree(content));
     }
