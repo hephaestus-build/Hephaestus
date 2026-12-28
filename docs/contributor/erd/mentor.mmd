@@ -613,53 +613,6 @@ erDiagram
         VARCHAR(32) last_reviewed_ts
     }
 
-    TeamAdvice {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID team_id UK "NOT NULL"
-        BIGINT practice_id FK,UK "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(24) retire_reason
-        TIMESTAMPTZ retired_at
-        BIGINT version "NOT NULL"
-        INTEGER latest_revision
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    TeamAdviceDecisionSource {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID team_id FK "NOT NULL"
-        UUID revision_id FK,UK "NOT NULL"
-        UUID decision_id UK "NOT NULL"
-    }
-
-    TeamAdviceRevision {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID team_id FK,UK "NOT NULL"
-        UUID advice_id FK,UK "NOT NULL"
-        INTEGER number UK "NOT NULL"
-        TEXT text
-        UUID review_id "NOT NULL"
-        INTEGER cited_count "NOT NULL"
-        INTEGER source_count "NOT NULL"
-        TIMESTAMPTZ written_at "NOT NULL"
-        TIMESTAMPTZ stale_at
-    }
-
-    TeamAdviceSource {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID team_id FK "NOT NULL"
-        UUID revision_id FK,UK "NOT NULL"
-        UUID result_id FK,UK "NOT NULL"
-        UUID problem_id UK
-        UUID version_id "NOT NULL"
-        BOOLEAN cited "NOT NULL"
-        INTEGER ordinal "NOT NULL"
-    }
-
     TeamMessage {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -667,16 +620,10 @@ erDiagram
         UUID thread_id FK,UK "NOT NULL"
         BIGINT seq UK "NOT NULL"
         VARCHAR(16) kind "NOT NULL"
-        BIGINT author_account_id FK
-        UUID request_id
-        VARCHAR(16) status
+        UUID request_id "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
         TEXT body
         VARCHAR(64) body_digest
-        UUID choice_problem_id
-        BIGINT choice_practice_id
-        TEXT choice_problem_identity
-        JSONB choice
-        JSONB revisits
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ redacted_at
     }
@@ -740,13 +687,11 @@ erDiagram
     Connection["Connection · Connections"]
     Item["Item · Work"]
     Membership["Membership · Workspaces"]
-    Practice["Practice · Practices"]
     Problem["Problem · Reviews"]
     ProjectTeam["ProjectTeam · Workspaces"]
     Result["Result · Reviews"]
     Review["Review · Reviews"]
     ReviewJob["ReviewJob · Reviews"]
-    TeamResult["TeamResult · Reviews"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -838,12 +783,6 @@ erDiagram
     Account ||--o{ SlackPersonalContextGrant : has
     Connection ||--o{ SlackPersonalContextGrant : has
     Workspace ||--o{ SlackThread : has
-    Practice ||--o{ TeamAdvice : has
-    TeamAdviceRevision ||--o{ TeamAdviceDecisionSource : has
-    TeamAdvice ||--o{ TeamAdviceRevision : has
-    TeamResult ||--o{ TeamAdviceSource : has
-    TeamAdviceRevision ||--o{ TeamAdviceSource : has
-    Account ||--o{ TeamMessage : has
     TeamThread ||--o{ TeamMessage : has
     TeamMessage ||--o{ TeamMessageSource : has
     ProjectTeam ||--o{ TeamThread : has
@@ -874,11 +813,9 @@ erDiagram
     class Connection referenceEntity
     class Item referenceEntity
     class Membership referenceEntity
-    class Practice referenceEntity
     class Problem referenceEntity
     class ProjectTeam referenceEntity
     class Result referenceEntity
     class Review referenceEntity
     class ReviewJob referenceEntity
-    class TeamResult referenceEntity
     class Workspace referenceEntity

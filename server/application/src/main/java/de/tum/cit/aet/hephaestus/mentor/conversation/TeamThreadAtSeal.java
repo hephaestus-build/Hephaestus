@@ -12,8 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Opens the discussion of a team review in the seal's own transaction, so that a member can ask about the review before
- * Hephaestus posts into it. It holds only the team's key, which the thread's row takes anyway, and never waits for it:
+ * Opens the discussion of a team review in the seal's own transaction. It holds only the team's key, which the thread's row takes anyway, and never waits for it:
  * a removal does not conflict, and a team that another transaction deletes gets no thread. The seal holds rows that a
  * delete of a team takes after the team, so waiting there could cost the seal.
  *

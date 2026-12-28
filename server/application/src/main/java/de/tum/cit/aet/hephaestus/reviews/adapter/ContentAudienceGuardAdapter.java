@@ -43,7 +43,10 @@ class ContentAudienceGuardAdapter implements ContentAudienceGuard {
 
     @Override
     public boolean mayReadReview(long workspaceId, UUID reviewId, long accountId) {
-        return inAudienceForOwnWords(workspaceId, reviewId, accountId) && teamMentoring(workspaceId);
+        return reviews.findTeamOfReview(workspaceId, reviewId, ReviewAudience.TEAM)
+                        .filter(team -> inTeam(workspaceId, team, accountId))
+                        .isPresent()
+                && teamMentoring(workspaceId);
     }
 
     @Override
@@ -56,13 +59,6 @@ class ContentAudienceGuardAdapter implements ContentAudienceGuard {
                 .map(TeamObservation::resultId)
                 .collect(Collectors.toUnmodifiableSet());
         return found.isEmpty() || teamMentoring(workspaceId) ? found : Set.of();
-    }
-
-    @Override
-    public boolean inAudienceForOwnWords(long workspaceId, UUID reviewId, long accountId) {
-        return reviews.findTeamOfReview(workspaceId, reviewId, ReviewAudience.TEAM)
-                .filter(team -> inTeam(workspaceId, team, accountId))
-                .isPresent();
     }
 
     private boolean inTeam(long workspaceId, UUID teamId, long accountId) {

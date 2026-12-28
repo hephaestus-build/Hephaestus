@@ -80,18 +80,8 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "SELECT id FROM result WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceResults(long ws);
 
-    @Query(
-            value = "SELECT EXISTS(SELECT 1 FROM team_advice_revision WHERE workspace_id=:ws AND text IS NOT NULL)",
-            nativeQuery = true)
-    boolean hasTeamGuidanceText(long ws);
-
     @Query(value = "SELECT EXISTS(SELECT 1 FROM review WHERE workspace_id=:ws AND audience='TEAM')", nativeQuery = true)
     boolean hasTeamReview(long ws);
-
-    /** Deletes the workspace's team guidance; its revisions and sources go with it (ON DELETE CASCADE). */
-    @Modifying
-    @Query(value = "DELETE FROM team_advice WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceTeamAdvice(long ws);
 
     @Modifying
     @Query(value = "DELETE FROM growth_point WHERE workspace_id=:ws", nativeQuery = true)

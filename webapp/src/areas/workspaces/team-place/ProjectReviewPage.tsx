@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
@@ -14,20 +14,13 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
-import type {
-	TeamAnchor,
-	TeamCitation,
-	TeamEntryData,
-	TeamMemberWords,
-} from "./team-place-entries";
+import type { TeamAnchor, TeamMentorMessageData, TeamCitation } from "./team-place-entries";
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
-import { problemAnchorId, TeamChoicePoint, type TeamChoicePointProps } from "./TeamChoicePoint";
 import { TeamCitations } from "./TeamCitations";
-import { TeamMemberMessage } from "./TeamMemberMessage";
 import { TeamMentorMessage } from "./TeamMentorMessage";
 import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
 
-/** Where focus goes when the discussion loads and Retry leaves, or a taken-back question takes its button along. */
+/** Where focus goes when the discussion loads and Retry leaves. */
 export const DISCUSSION_HEADING_ID = "project-review-discussion-heading";
 
 /** The review's title, which takes focus when a withdrawal takes its own button off the page. */
@@ -50,7 +43,7 @@ export type ProjectObservationsState =
 	| { status: "gone" };
 
 /** The review's discussion, oldest message first. A review without a discussion has no message. */
-export type ProjectDiscussionState = PanelState<{ entries: readonly TeamEntryData[] }>;
+export type ProjectDiscussionState = PanelState<{ entries: readonly TeamMentorMessageData[] }>;
 
 export type ProjectReviewState = PanelState<{
 	review: TeamThreadData;
@@ -64,22 +57,15 @@ export type ProjectReviewState = PanelState<{
 
 export type ProjectProblem = ProjectObservation["problems"][number];
 
+/** The element that names a problem. */
+export const problemAnchorId = (problemId: string) => `problem-${problemId}`;
+
 export interface ProjectReviewPageProps {
 	state: ProjectReviewState;
-	/** The team's decisions, below the observations. Only a review whose content is shown has them. */
-	decisions?: ReactNode;
-	/** What a member does about one problem, such as opening the form that records a decision on it. */
-	problemDecision?: (problem: ProjectProblem, observation: ProjectObservation) => ReactNode;
-	/** A choice can open the same form as the problem above, or link back to its draft. */
-	choiceAction?: (problemId: string) => TeamChoicePointProps["decision"];
 	/** Opens one cited place in the version that the review read, such as a router `Link`. */
 	anchorLink: (anchor: TeamAnchor) => ReactElement;
 	/** Withdraws the reviewed version. Shown only while the version's content is. */
 	withdraw?: ReactElement;
-	/** The form that asks Hephaestus in the discussion. Shown below the messages once they have loaded. */
-	askQuestion?: ReactNode;
-	/** What the reader can do with a member's message, such as taking back their own question. */
-	memberMessageAction?: (message: TeamMemberWords) => ReactNode;
 	/** The team project's sealed reviews. */
 	reviews: TeamThreadListState;
 	/** Opens one review, such as a router `Link`. */
@@ -136,15 +122,7 @@ export function ProjectReviewPage({
 	);
 }
 
-function ReviewBody({
-	state,
-	decisions,
-	problemDecision,
-	choiceAction,
-	anchorLink,
-	askQuestion,
-	memberMessageAction,
-}: Omit<ProjectReviewPageProps, "withdraw" | "reviews" | "reviewLink" | "teamLink">) {
+function ReviewBody({ state, anchorLink }: Pick<ProjectReviewPageProps, "state" | "anchorLink">) {
 	if (state.status === "loading") {
 		return (
 			<div aria-hidden className="flex flex-col gap-4">
@@ -177,13 +155,8 @@ function ReviewBody({
 		<>
 			<ProjectReviewComparison state={state.comparison} />
 			<Section title="Observations">
-				<Observations
-					state={state.observations}
-					problemDecision={problemDecision}
-					anchorLink={anchorLink}
-				/>
+				<Observations state={state.observations} anchorLink={anchorLink} />
 			</Section>
-			{decisions}
 			{/* The server answers 404 once the reviewed version has ended, so no discussion is read or shown then. */}
 			<Section
 				title={
@@ -193,13 +166,7 @@ function ReviewBody({
 				}
 				description="Only current team members can read this discussion."
 			>
-				<Discussion
-					state={state.discussion}
-					choiceAction={choiceAction}
-					anchorLink={anchorLink}
-					askQuestion={askQuestion}
-					memberMessageAction={memberMessageAction}
-				/>
+				<Discussion state={state.discussion} anchorLink={anchorLink} />
 			</Section>
 		</>
 	);
@@ -207,14 +174,8 @@ function ReviewBody({
 
 function Discussion({
 	state,
-	choiceAction,
 	anchorLink,
-	askQuestion,
-	memberMessageAction,
-}: { state: ProjectDiscussionState } & Pick<
-	ProjectReviewPageProps,
-	"choiceAction" | "anchorLink" | "askQuestion" | "memberMessageAction"
->) {
+}: { state: ProjectDiscussionState } & Pick<ProjectReviewPageProps, "anchorLink">) {
 	const keepFocusOnDiscussion = useFocusOnLeave(DISCUSSION_HEADING_ID);
 	switch (state.status) {
 		case "loading": {
@@ -235,39 +196,21 @@ function Discussion({
 			return (
 				<div className="flex flex-col gap-6">
 					{state.entries.length === 0 ? (
-						<p className="text-sm text-muted-foreground">No messages in this review yet.</p>
+						<p className="text-sm text-muted-foreground">No messages in this review.</p>
 					) : (
 						// A div list, as the settings lists are: Safari drops the role of a marker-less native list.
 						<div role="list" className="flex flex-col gap-4">
 							{state.entries.map((entry, index) => (
-								<div key={entry.message.id} role="listitem">
-									{entry.kind === "MEMBER" ? (
-										<TeamMemberMessage
-											message={entry.message}
-											action={
-												entry.message.deleted ? undefined : memberMessageAction?.(entry.message)
-											}
-										/>
-									) : (
-										<TeamMentorMessage
-											subject={`Team discussion message ${index + 1}`}
-											message={entry.message}
-											anchorLink={anchorLink}
-										>
-											{entry.message.choicePoint !== undefined && (
-												<TeamChoicePoint
-													choicePoint={entry.message.choicePoint}
-													decision={choiceAction?.(entry.message.choicePoint.problemId)}
-													anchorLink={anchorLink}
-												/>
-											)}
-										</TeamMentorMessage>
-									)}
+								<div key={entry.id} role="listitem">
+									<TeamMentorMessage
+										subject={`Team discussion message ${index + 1}`}
+										message={entry}
+										anchorLink={anchorLink}
+									/>
 								</div>
 							))}
 						</div>
 					)}
-					{askQuestion}
 				</div>
 			);
 		}
@@ -276,12 +219,8 @@ function Discussion({
 
 function Observations({
 	state,
-	problemDecision,
 	anchorLink,
-}: { state: ProjectObservationsState } & Pick<
-	ProjectReviewPageProps,
-	"problemDecision" | "anchorLink"
->) {
+}: { state: ProjectObservationsState } & Pick<ProjectReviewPageProps, "anchorLink">) {
 	switch (state.status) {
 		case "loading": {
 			return <Skeleton aria-hidden className="h-24 w-full" />;
@@ -331,9 +270,6 @@ function Observations({
 											>
 												{problem.summary}
 											</span>
-											{problemDecision !== undefined && (
-												<div className="my-2">{problemDecision(problem, observation)}</div>
-											)}
 										</li>
 									))}
 								</ul>

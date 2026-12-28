@@ -203,11 +203,6 @@ enum TableScope {
             case TEAM ->
                 Set.of(
                         "mentor_team_owner",
-                        "team_advice",
-                        "team_advice_decision_source",
-                        "team_advice_revision",
-                        "team_advice_source",
-                        "team_decision",
                         "team_item",
                         "team_message",
                         "team_message_source",

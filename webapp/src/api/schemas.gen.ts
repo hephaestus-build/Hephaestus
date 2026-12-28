@@ -998,27 +998,6 @@ export const AroundMilestonePlanMomentSchema = {
 	],
 } as const;
 
-export const AskTeamQuestionRequestSchema = {
-	type: "object",
-	description:
-		"A member's question to Hephaestus about a team review. The team reads it under the member's name",
-	properties: {
-		requestKey: {
-			type: "string",
-			format: "uuid",
-			description:
-				"A new id for each question. The same id and text again answers with the stored question, so a retried request never asks twice",
-		},
-		text: {
-			type: "string",
-			description: "The member's own words, stored as sent",
-			maxLength: 4000,
-			pattern: "[\\s\\S]*\\S[\\s\\S]*",
-		},
-	},
-	required: ["requestKey", "text"],
-} as const;
-
 export const AssignRoleRequestSchema = {
 	type: "object",
 	properties: {
@@ -2775,7 +2754,7 @@ export const ConversationAnswerRefSchema = {
 export const ConversationAnswerRefKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GOAL", "WORK_ITEM", "OBSERVATION", "ADVICE", "PROBLEM", "DECISION", "MESSAGE"],
+	examples: ["GOAL", "WORK_ITEM", "OBSERVATION", "ADVICE", "PROBLEM", "MESSAGE"],
 } as const;
 
 export const ConversationAnswerUseSchema = {
@@ -15075,36 +15054,6 @@ export const RecordResearchRemovalsSchema = {
 	required: ["participantKeys"],
 } as const;
 
-export const RecordTeamDecisionRequestSchema = {
-	type: "object",
-	description:
-		"A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem",
-	properties: {
-		note: {
-			type: "string",
-			description: "The member's own words. Leave it out for no note",
-			maxLength: 2000,
-			minLength: 0,
-			pattern: "[\\s\\S]*\\S[\\s\\S]*",
-		},
-		problemId: {
-			type: "string",
-			format: "uuid",
-			description: "The problem that the decision is about",
-		},
-		state: {
-			$ref: "#/components/schemas/TeamDecisionState",
-		},
-		supersedes: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The current decision about this problem, which this one replaces. Leave it out for the first decision about the problem",
-		},
-	},
-	required: ["problemId", "state"],
-} as const;
-
 export const RecoverPasskeyRequestSchema = {
 	type: "object",
 	properties: {
@@ -22063,69 +22012,14 @@ export const TeamAnchorSchema = {
 
 export const TeamAnswerUseSchema = {
 	type: "object",
-	description: "What Hephaestus used for a message, as counts from rows.",
+	description: "The number of distinct observations behind the feedback.",
 	properties: {
-		decisions: {
-			type: "integer",
-			format: "int32",
-		},
-		messages: {
-			type: "integer",
-			format: "int32",
-		},
 		observations: {
 			type: "integer",
 			format: "int32",
 		},
 	},
-	required: ["decisions", "messages", "observations"],
-} as const;
-
-export const TeamAuthorSchema = {
-	type: "object",
-	description:
-		"A member as the discussion shows them. A member who left the team keeps their name, and <code>former</code> is true.",
-	properties: {
-		accountId: {
-			type: "integer",
-			format: "int64",
-		},
-		displayName: {
-			type: "string",
-		},
-		former: {
-			type: "boolean",
-		},
-		you: {
-			type: "boolean",
-		},
-	},
-	required: ["former", "you"],
-} as const;
-
-export const TeamChoicePointSchema = {
-	type: "object",
-	description:
-		"The one strategy choice that a review leaves the team on one problem. Two or three options.",
-	properties: {
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamCitation",
-			},
-		},
-		options: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamOption",
-			},
-		},
-		problemId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["citations", "options", "problemId"],
+	required: ["observations"],
 } as const;
 
 export const TeamCitationSchema = {
@@ -22147,94 +22041,10 @@ export const TeamCitationSchema = {
 	required: ["available", "observationId"],
 } as const;
 
-export const TeamDecisionSchema = {
-	type: "object",
-	description:
-		"The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id",
-	properties: {
-		author: {
-			$ref: "#/components/schemas/TeamDecisionAuthor",
-			description: "Who recorded the decision. Null when that person's account is erased",
-		},
-		chainId: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The first decision about the problem. Every later decision about it keeps this id",
-		},
-		decidedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-			description: "This decision. A decision that replaces it names this id",
-		},
-		note: {
-			type: "string",
-			description: "The words of the member who recorded the decision. Null when they wrote none",
-		},
-		problem: {
-			$ref: "#/components/schemas/TeamDecisionProblem",
-			description:
-				"The problem that the decision is about. Null when you cannot read it now, for example because its version was withdrawn or ended. The decision itself stays",
-		},
-		state: {
-			$ref: "#/components/schemas/TeamDecisionState",
-		},
-	},
-	required: ["chainId", "decidedAt", "id", "state"],
-} as const;
-
-export const TeamDecisionAuthorSchema = {
-	type: "object",
-	description: "The member who recorded a team decision",
-	properties: {
-		displayName: {
-			type: "string",
-		},
-		former: {
-			type: "boolean",
-			description: "Whether that person is no longer a member of the team",
-		},
-		you: {
-			type: "boolean",
-			description: "Whether you recorded it",
-		},
-	},
-	required: ["displayName", "former", "you"],
-} as const;
-
-export const TeamDecisionProblemSchema = {
-	type: "object",
-	description: "The problem that a team decision is about, as you can read it now",
-	properties: {
-		problemId: {
-			type: "string",
-			format: "uuid",
-		},
-		summary: {
-			type: "string",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-			description: "The submitted version that the problem was found in",
-		},
-	},
-	required: ["problemId", "summary", "versionId"],
-} as const;
-
-export const TeamDecisionStateSchema = {
-	type: "string",
-	enum: ["OPEN", "ACTED_ON", "DISMISSED"],
-} as const;
-
 export const TeamDiscussionSchema = {
 	type: "object",
 	description:
-		"The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
+		"The discussion of one team review, as a reader reads it. It names no person, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
 	properties: {
 		entries: {
 			$ref: "#/components/schemas/CursorPageDTOTeamEntry",
@@ -22274,8 +22084,21 @@ export const TeamElementSchema = {
 export const TeamEntrySchema = {
 	type: "object",
 	description:
-		"One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,\n and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts\n <code>createdAt</code> to a date only outside a union.",
+		"Feedback on a team review. The body and citations are absent when the evidence is unavailable.",
 	properties: {
+		answerUse: {
+			$ref: "#/components/schemas/TeamAnswerUse",
+		},
+		body: {
+			type: "string",
+			description: "Only when COMPOSED",
+		},
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamCitation",
+			},
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -22284,23 +22107,15 @@ export const TeamEntrySchema = {
 			type: "string",
 			format: "uuid",
 		},
-		kind: {
-			$ref: "#/components/schemas/TeamMessageKind",
-		},
-		member: {
-			$ref: "#/components/schemas/TeamMemberPart",
-			description: "Only for the kind MEMBER",
-		},
-		mentor: {
-			$ref: "#/components/schemas/TeamMentorPart",
-			description: "Only for the kinds REVIEW_FEEDBACK and ANSWER",
-		},
 		seq: {
 			type: "integer",
 			format: "int64",
 		},
+		status: {
+			$ref: "#/components/schemas/TeamMentorMessageStatus",
+		},
 	},
-	required: ["createdAt", "id", "kind", "seq"],
+	required: ["answerUse", "citations", "createdAt", "id", "seq", "status"],
 } as const;
 
 export const TeamInfoSchema = {
@@ -22406,84 +22221,9 @@ export const TeamLeftOutSchema = {
 	required: ["code", "count"],
 } as const;
 
-export const TeamMemberPartSchema = {
-	type: "object",
-	description:
-		"A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has\n no author and no text, and nothing shows it as anyone's.",
-	properties: {
-		answerState: {
-			$ref: "#/components/schemas/TeamQuestionAnswerState",
-			description:
-				"WAITING while Hephaestus can still answer the question, NOT_ANSWERED when no answer comes. Absent once the answer is in the discussion, for a question without a request, and for a message that is not a question",
-		},
-		author: {
-			$ref: "#/components/schemas/TeamAuthor",
-		},
-		deleted: {
-			type: "boolean",
-		},
-		text: {
-			type: "string",
-		},
-	},
-	required: ["deleted"],
-} as const;
-
 export const TeamMentorMessageStatusSchema = {
 	type: "string",
 	enum: ["COMPOSED", "NOT_COMPOSED", "STALE"],
-} as const;
-
-export const TeamMentorPartSchema = {
-	type: "object",
-	description:
-		"Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read\n it. It then has no body, citations, choice or revisits, and its list of what it used is empty.",
-	properties: {
-		answerUse: {
-			$ref: "#/components/schemas/TeamAnswerUse",
-		},
-		body: {
-			type: "string",
-			description: "Only when COMPOSED",
-		},
-		choicePoint: {
-			$ref: "#/components/schemas/TeamChoicePoint",
-		},
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamCitation",
-			},
-		},
-		revisits: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamRevisit",
-			},
-		},
-		status: {
-			$ref: "#/components/schemas/TeamMentorMessageStatus",
-		},
-	},
-	required: ["answerUse", "citations", "revisits", "status"],
-} as const;
-
-export const TeamMessageKindSchema = {
-	type: "string",
-	enum: ["MEMBER", "REVIEW_FEEDBACK", "ANSWER"],
-} as const;
-
-export const TeamOptionSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "string",
-		},
-		text: {
-			type: "string",
-		},
-	},
-	required: ["id", "text"],
 } as const;
 
 export const TeamPrivacySchema = {
@@ -22761,11 +22501,6 @@ export const TeamProjectWorkEndSchema = {
 	required: ["keepAfterEnd"],
 } as const;
 
-export const TeamQuestionAnswerStateSchema = {
-	type: "string",
-	enum: ["WAITING", "NOT_ANSWERED"],
-} as const;
-
 export const TeamRefSchema = {
 	type: "object",
 	description: "A team, by name",
@@ -22823,40 +22558,6 @@ export const TeamReviewSetupSchema = {
 		},
 	},
 	required: ["id", "practiceIds"],
-} as const;
-
-export const TeamRevisitSchema = {
-	type: "object",
-	description:
-		"What a later review says about a decision that the team recorded. The decision itself is read where it lives.",
-	properties: {
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamCitation",
-			},
-		},
-		conclusion: {
-			$ref: "#/components/schemas/TeamRevisitConclusion",
-		},
-		decisionId: {
-			type: "string",
-			format: "uuid",
-		},
-		decisionRecordId: {
-			type: "string",
-			format: "uuid",
-		},
-		statement: {
-			type: "string",
-		},
-	},
-	required: ["citations", "conclusion", "decisionId", "decisionRecordId", "statement"],
-} as const;
-
-export const TeamRevisitConclusionSchema = {
-	type: "string",
-	enum: ["CHANGE_SHOWN", "STILL_UNCERTAIN", "TRADE_OFF", "FULLY_EVIDENCED"],
 } as const;
 
 export const TeamSnapshotSchema = {

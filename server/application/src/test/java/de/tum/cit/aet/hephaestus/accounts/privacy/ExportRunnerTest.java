@@ -74,7 +74,6 @@ class ExportRunnerTest extends BaseUnitTest {
                         "notificationPreferences",
                         "passkeys",
                         "conversationMessages",
-                        "teamMessages",
                         "feedbackReceived",
                         "feedbackResponses",
                         "personalGoal",

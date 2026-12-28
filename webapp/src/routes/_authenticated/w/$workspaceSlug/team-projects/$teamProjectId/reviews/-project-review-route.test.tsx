@@ -3,15 +3,12 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
 
 import {
 	compareTeamReviewQueryKey,
 	getTeamDiscussionInfiniteQueryKey,
-	getTeamProjectQueryKey,
 	getTeamReviewFileCoverageQueryKey,
 	getTeamReviewQueryKey,
-	listTeamDecisionsQueryKey,
 	listTeamReviewResultsInfiniteQueryKey,
 	listTeamReviewsInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -23,14 +20,11 @@ import type {
 	ReviewProblem,
 	ReviewResult,
 	ReviewSummary,
-	TeamDecision,
 	TeamDiscussion,
 	TeamEntry,
-	TeamProjectView,
 	Workspace,
 } from "@/api/types.gen";
-import { formatDateTime, type Wire } from "@/lib/dates";
-import { problemType } from "@/lib/problem-detail";
+import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
@@ -41,9 +35,7 @@ import {
 	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
-import { type Answer, failed, never, ok, serve } from "@/test/serve";
-
-import { WAITING_QUESTION_REFRESH_MS } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
+import { type Answer, failed, ok, serve } from "@/test/serve";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
 const OTHER_TEAM = "7a000000-0000-4000-8000-000000000002";
@@ -241,42 +233,18 @@ function discussion(
 
 const AT = (minute: number) => `2026-12-02T10:${String(minute).padStart(2, "0")}:00Z`;
 
-function memberEntry(
-	seq: number,
-	text: string,
-	author: NonNullable<Wire<TeamEntry>["member"]>["author"],
-): Wire<TeamEntry> {
+function mentorEntry(seq: number, mentor: Partial<Wire<TeamEntry>> = {}): Wire<TeamEntry> {
 	return {
 		id: `7c000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
 		seq,
-		kind: "MEMBER",
 		createdAt: AT(seq),
-		member: { author, deleted: false, text },
+		answerUse: { observations: 0 },
+		body: "Hephaestus wrote this.",
+		citations: [],
+		status: "COMPOSED",
+		...mentor,
 	};
 }
-
-function mentorEntry(
-	seq: number,
-	kind: "REVIEW_FEEDBACK" | "ANSWER",
-	mentor: Partial<NonNullable<Wire<TeamEntry>["mentor"]>> = {},
-): Wire<TeamEntry> {
-	return {
-		id: `7c000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
-		seq,
-		kind,
-		createdAt: AT(seq),
-		mentor: {
-			answerUse: { decisions: 0, messages: 0, observations: 0 },
-			body: "Hephaestus wrote this.",
-			citations: [],
-			revisits: [],
-			status: "COMPOSED",
-			...mentor,
-		},
-	};
-}
-
-const TURING = { accountId: 2, displayName: "Alan Turing", former: false, you: false };
 
 const workspace = (teamMentorEnabled: boolean) =>
 	({
@@ -314,13 +282,9 @@ const serverError = failed(500);
 const forbidden = failed(403);
 /** The 409 for a request that met another change in progress: no problem type, and the same request can succeed. */
 const busy = failed(409);
-/** The 409 for a Record that names a decision that is no longer the current one. */
-const conflict = failed(409, { type: problemType("changed-since-shown") });
 const removed: Answer = () => new HttpResponse(null, { status: 204 });
 
 const TEAM_ADDRESS = `*/workspaces/acme/team-projects/${TEAM}`;
-const DECISIONS = `${TEAM_ADDRESS}/decisions`;
-const QUESTIONS = `*/workspaces/acme/reviews/${SECOND}/discussion/questions`;
 
 /** What the server answers for one review whose content is shown, and for its team. */
 function servePage(review: Wire<ReviewSummary> = second) {
@@ -332,12 +296,6 @@ function servePage(review: Wire<ReviewSummary> = second) {
 		comparison: serve("get", `${address}/compare`, ok(comparison("FIRST_REVIEW"))),
 		discussion: serve("get", `${address}/discussion`, ok(discussion([]))),
 		coverage: serve("get", `${TEAM_ADDRESS}/reviews/${review.id}/coverage`, ok(fileCoverage)),
-		decisions: serve("get", DECISIONS, ok([])),
-		team: serve(
-			"get",
-			TEAM_ADDRESS,
-			ok({ id: TEAM, name: "Wayfinding", members: [] } satisfies TeamProjectView),
-		),
 	};
 }
 
@@ -351,9 +309,6 @@ const readsOf = (page: ServedPage) =>
 
 const cursorsOf = ({ requests }: ServedPage["reviews"]) =>
 	requests.map(({ url }) => url.searchParams.get("cursor"));
-
-const problemIdsOf = ({ requests }: ServedPage["decisions"]) =>
-	requests.map(({ url }) => url.searchParams.get("problemId"));
 
 /** Answers the first page, or the next page to a request with the cursor. */
 const pages =
@@ -380,8 +335,6 @@ const KEYS = {
 	comparison: compareTeamReviewQueryKey({ path: reviewPath }),
 	discussion: getTeamDiscussionInfiniteQueryKey({ path: reviewPath }),
 	coverage: getTeamReviewFileCoverageQueryKey({ path: { ...teamPath, reviewId: SECOND } }),
-	decisions: listTeamDecisionsQueryKey({ path: teamPath }),
-	team: getTeamProjectQueryKey({ path: { workspaceSlug: "acme", teamId: TEAM } }),
 } satisfies Record<keyof ServedPage, QueryKey>;
 
 const stateOf = (queryClient: QueryClient, queryKey: QueryKey) =>
@@ -395,13 +348,6 @@ async function reread(queryClient: QueryClient, queryKey: QueryKey) {
 }
 
 type User = ReturnType<typeof userEvent.setup>;
-
-/** Puts the text in at once, because each typed key renders the whole page. */
-async function fill(user: User, field: HTMLElement, text: string) {
-	await user.clear(field);
-	await user.click(field);
-	await user.paste(text);
-}
 
 const title = (version: number) => `\u2068Journey map\u2069, version ${version}`;
 const GONE = "Evidence no longer available";
@@ -418,50 +364,12 @@ const notFoundShown = () => screen.queryByRole("heading", { name: "We could not 
 function expectNothingOfTheReview() {
 	expect(document.body.textContent).not.toMatch(/Journey map|caregiver/u);
 	const { practiceName } = observation;
-	for (const text of [
-		...OPTION_TEXTS,
-		"Hephaestus wrote this.",
-		practiceName,
-		laterObservation.practiceName,
-	]) {
+	for (const text of ["Hephaestus wrote this.", practiceName, laterObservation.practiceName]) {
 		expect(document.body.textContent).not.toContain(text);
 	}
 }
 
-const OPTION_ONE = "Verify the current step-free route to the return point.";
-const OPTION_TWO = "Compare another return point that has a documented route.";
-const OPTIONS = [
-	{ id: "0d000000-0000-4000-8000-000000000001", text: OPTION_ONE },
-	{ id: "0d000000-0000-4000-8000-000000000002", text: OPTION_TWO },
-];
-const OPTION_TEXTS = [OPTION_ONE, OPTION_TWO, ...OPTIONS.map(({ id }) => id)];
-
-const PROBLEM = "0c000000-0000-4000-8000-000000000001";
 const PROBLEM_SUMMARY = "The caregiver has no lane.";
-
-/** Hephaestus's feedback, with a choice for the team on one problem. */
-function choiceEntry(problemId = PROBLEM) {
-	return mentorEntry(1, "REVIEW_FEEDBACK", {
-		choicePoint: {
-			problemId,
-			options: OPTIONS,
-			citations: [
-				{
-					observationId: observation.id,
-					available: true,
-					anchor: {
-						versionId: "v-2",
-						versionSequence: 2,
-						snapshotId: "0e000000-0000-4000-8000-000000000001",
-						elementId: "12:40",
-						label: "Students × Define",
-					},
-				},
-			],
-		},
-	});
-}
-
 describe("the list of the team's reviews", () => {
 	it("opens the newest sealed review once every page is read, and drops the open one", async () => {
 		const page = servePage();
@@ -642,12 +550,7 @@ describe("the project review page", () => {
 
 		await findTitle("Version 2");
 		screen.getByText(REVIEW_GONE);
-		for (const name of [
-			"Observations",
-			"What changed since the last review",
-			"Team decisions",
-			"Discussion",
-		]) {
+		for (const name of ["Observations", "What changed since the last review", "Discussion"]) {
 			expect(screen.queryByRole("heading", { name })).toBeNull();
 		}
 		expect(screen.queryByRole("button", { name: /^Record|^Withdraw/u })).toBeNull();
@@ -693,7 +596,7 @@ function expectBothPanelsLoading() {
 	expect(screen.queryByText(GONE)).toBeNull();
 }
 
-const cached = memberEntry(1, "A message that was cached.", TURING);
+const cached = mentorEntry(1, { body: "A message that was cached." });
 
 describe("the reviewed work ends", () => {
 	it("says that the evidence is gone only after the discussion answers, and shows the not-found view when it answers 404", async () => {
@@ -769,25 +672,10 @@ describe("the reviewed work ends", () => {
 /** Each message of the discussion. */
 const messagesIn = (region: HTMLElement) => within(region).getAllByRole("listitem");
 
-function messageAt(region: HTMLElement, index: number) {
-	const message = messagesIn(region)[index];
-	if (message === undefined) {
-		throw new Error(`The discussion has no message ${index}.`);
-	}
-	return within(message);
-}
-
-const HOPPER = { accountId: 3, displayName: "Grace Hopper", former: true, you: false };
-
 describe("the review's discussion", () => {
 	it("shows every page of it, oldest first, and keeps out what may not be shown", async () => {
 		const user = userEvent.setup();
 		const page = servePage();
-		page.team.answer = ok({
-			id: TEAM,
-			name: "Wayfinding",
-			members: [{ displayName: "Alan Turing" }, { displayName: "Grace Hopper" }],
-		} satisfies TeamProjectView);
 		page.discussion.answer = serverError;
 		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
 
@@ -798,28 +686,14 @@ describe("the review's discussion", () => {
 
 		page.discussion.answer = pages(
 			ok(
-				discussion(
-					[
-						mentorEntry(1, "REVIEW_FEEDBACK", { body: "The review found two open needs." }),
-						memberEntry(2, "Which need do we take first?", TURING),
-						mentorEntry(3, "ANSWER", { body: "Start with the caregiver." }),
-						// The page cannot name the message of an entry with the wrong part, or with both parts.
-						{ ...mentorEntry(4, "ANSWER", { body: "Skipped: an answer." }), kind: "MEMBER" },
-						{ ...memberEntry(5, "Skipped: a question.", TURING), kind: "ANSWER" },
-						{
-							...mentorEntry(5, "ANSWER", { body: "Skipped: both." }),
-							...memberEntry(5, "Skipped: both.", TURING),
-						},
-					],
-					{ nextCursor: "next" },
-				),
+				discussion([mentorEntry(1, { body: "The review found two open needs." })], {
+					nextCursor: "next",
+				}),
 			),
 			ok(
 				discussion([
-					{ ...memberEntry(6, "", TURING), member: { deleted: true } },
-					memberEntry(7, "I wrote this before I left.", HOPPER),
-					mentorEntry(8, "REVIEW_FEEDBACK", { status: "NOT_COMPOSED", body: undefined }),
-					mentorEntry(9, "ANSWER", {
+					mentorEntry(8, { status: "NOT_COMPOSED", body: undefined }),
+					mentorEntry(9, {
 						status: "STALE",
 						body: "Words that must not show.",
 						citations: [
@@ -836,47 +710,30 @@ describe("the review's discussion", () => {
 							},
 						],
 					}),
-					{
-						...memberEntry(10, "What about the lane?", TURING),
-						member: {
-							author: TURING,
-							deleted: false,
-							text: "What about the lane?",
-							answerState: "NOT_ANSWERED",
-						},
-					},
 				]),
 			),
 		);
 		await user.click(within(region).getByRole("button", { name: "Retry" }));
 
-		await within(region).findByText("What about the lane?");
+		await within(region).findByText("The review found two open needs.");
 		await waitFor(() => expect(document.activeElement?.textContent).toBe("Discussion"));
 		expect(cursorsOf(page.discussion)).toStrictEqual([null, null, "next"]);
 		const messages = messagesIn(region);
 		expect(messages.map((message) => message.textContent)).toStrictEqual([
 			expect.stringMatching(/Hephaestus[^]*The review found two open needs\./u),
-			expect.stringMatching(/Alan Turing[^]*Which need do we take first\?/u),
-			expect.stringMatching(/Hephaestus[^]*Start with the caregiver\./u),
-			"This message was removed",
-			expect.stringMatching(/Grace Hopper[^]*I wrote this before I left\./u),
 			expect.stringContaining("Hephaestus is not mentoring this review."),
 			expect.stringContaining(
 				"This message is hidden because something it rests on is no longer available.",
 			),
-			expect.stringMatching(/What about the lane\?[^]*Hephaestus did not answer this question\./u),
 		]);
-		expect(messages[3]?.querySelector("img, [data-slot='avatar']")).toBeNull();
-		expect(messages[5]?.textContent).not.toMatch(/Alan Turing|Grace Hopper/u);
 		expect(region.textContent).not.toMatch(
 			/Skipped|Former member|Words that must not show|A cited label/u,
 		);
-		within(region).getByRole("textbox", { name: "Your question" });
+		expect(within(region).queryByRole("textbox")).toBeNull();
 
-		// A review without a discussion takes no question.
 		page.discussion.answer = ok({ entries: { content: [] } });
 		await reread(queryClient, KEYS.discussion);
-		await within(region).findByText("No messages in this review yet.");
+		await within(region).findByText("No messages in this review.");
 		expect(within(region).queryByRole("alert")).toBeNull();
 		expect(within(region).queryByRole("textbox", { name: "Your question" })).toBeNull();
 	});
@@ -894,15 +751,7 @@ interface NotFoundCase {
 	reads: string[];
 }
 
-const EVERY_READ = [
-	"comparison",
-	"decisions",
-	"discussion",
-	"results",
-	"review",
-	"reviews",
-	"team",
-];
+const EVERY_READ = ["comparison", "discussion", "results", "review", "reviews"];
 
 const NOT_FOUND: Record<string, NotFoundCase> = {
 	"the id is not a review id": { path: `${PAGE}/not-a-review`, reads: [] },
@@ -945,13 +794,6 @@ const NOT_FOUND: Record<string, NotFoundCase> = {
 		},
 		reads: EVERY_READ,
 	},
-	"the reader may not read the team project": {
-		path: `${PAGE}/${SECOND}`,
-		setup: ({ team }) => {
-			team.answer = notFound;
-		},
-		reads: EVERY_READ,
-	},
 	"the reader may not read the covered review": {
 		path: COVERAGE_PAGE,
 		setup: ({ review }) => {
@@ -971,10 +813,9 @@ const NOT_FOUND: Record<string, NotFoundCase> = {
 	},
 };
 
-/** The case's own answers, with a discussion that would show the choice of Hephaestus. */
 function serveNotFound({ review, setup }: NotFoundCase) {
 	const page = servePage(review);
-	page.discussion.answer = ok(discussion([choiceEntry()]));
+	page.discussion.answer = ok(discussion([mentorEntry(1)]));
 	setup?.(page);
 	return page;
 }
@@ -1017,439 +858,6 @@ describe("the one not-found view", () => {
 	});
 });
 
-const RECORDED = {
-	id: "d1000000-0000-4000-8000-000000000001",
-	chainId: "d1000000-0000-4000-8000-000000000001",
-	state: "ACTED_ON",
-	note: "We will check the route to the return point.",
-	decidedAt: "2026-12-03T10:00:00Z",
-	author: { displayName: "Ada Lovelace", you: true, former: false },
-	problem: { problemId: PROBLEM, versionId: "v-2", summary: PROBLEM_SUMMARY },
-} satisfies Wire<TeamDecision>;
-/** A decision of a teammate that arrives while the page is open. */
-const newer = (day: number, note: string) =>
-	({
-		...RECORDED,
-		id: `d1000000-0000-4000-8000-0000000000${day}`,
-		state: "DISMISSED",
-		note,
-		decidedAt: `2026-12-${day}T10:00:00Z`,
-		author: { displayName: "Alan Turing", you: false, former: false },
-	}) satisfies Wire<TeamDecision>;
-/** The decision that the team recorded on version 1 of the work, about this review's problem as it stood then. */
-const EARLIER = {
-	...RECORDED,
-	id: "d1000000-0000-4000-8000-000000000003",
-	decidedAt: "2026-12-01T10:00:00Z",
-	problem: {
-		problemId: "0c000000-0000-4000-8000-000000000099",
-		versionId: "v-1",
-		summary: PROBLEM_SUMMARY,
-	},
-} satisfies Wire<TeamDecision>;
-
-const PROBLEM_2 = "0c000000-0000-4000-8000-000000000002";
-const PROBLEM_2_SUMMARY = "The map has no return route.";
-const RECORDED_2 = {
-	...RECORDED,
-	id: "d1000000-0000-4000-8000-000000000011",
-	note: "We will draw the return route.",
-	problem: { problemId: PROBLEM_2, versionId: "v-2", summary: PROBLEM_2_SUMMARY },
-} satisfies Wire<TeamDecision>;
-
-/** The review's observation with a second problem under it. */
-const twoProblems = ok({
-	content: [
-		{
-			...observation,
-			problemCount: 2,
-			problems: [
-				...observation.problems,
-				{ id: PROBLEM_2, severity: "MAJOR", summary: PROBLEM_2_SUMMARY },
-			],
-		},
-	],
-});
-
-/** Answers the read of the decisions of each problem from its own answer. */
-const byProblem =
-	(upper: Answer, lower: Answer): Answer =>
-	async (request) =>
-		new URL(request.url).searchParams.get("problemId") === PROBLEM_2
-			? lower(request)
-			: upper(request);
-
-/** The problem's own line of the observation, which holds its Record opener or its form. */
-async function findProblem(problemSummary: string) {
-	const label = await screen.findByText(
-		problemSummary,
-		{ selector: "li li > span" },
-		ROUTE_RENDER_WAIT,
-	);
-	const item = label.closest("li");
-	if (item === null) {
-		throw new Error("A problem is a list item.");
-	}
-	return within(item);
-}
-
-type Scope = Awaited<ReturnType<typeof findProblem>>;
-
-const FORM = { name: "Record a team decision" };
-const FIRST_DECISION = "Record a decision";
-const NEW_DECISION = "Record a new decision";
-const CHANGED = "Someone recorded a newer decision. Check it, then record yours again.";
-const BUSY = "Another change is in progress. Try again.";
-const NOT_RECORDED = "Your decision was not recorded. Try again.";
-const COULD_NOT_LOAD = "Team decisions could not load";
-const NONE_YET = { name: "No team decisions on this review yet" };
-const replaces = ({ decidedAt }: Wire<TeamDecision>) =>
-	`Replaces the decision from ${formatDateTime(new Date(decidedAt))}`;
-
-const noteIn = (scope: Scope) => scope.getByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
-const recordIn = (scope: Scope) => scope.getByRole("button", { name: "Record" });
-const waits = (button: HTMLElement) => button.getAttribute("aria-disabled") === "true";
-
-/** What the page tells about a Record button that waits: the text that its description points to. */
-function waitReason(button: HTMLElement) {
-	const id = button.getAttribute("aria-describedby");
-	return id === null ? undefined : document.getElementById(id)?.textContent;
-}
-
-async function openForm(user: User, opener = FIRST_DECISION) {
-	const problem = await findProblem(PROBLEM_SUMMARY);
-	await user.click(await problem.findByRole("button", { name: opener }, ROUTE_RENDER_WAIT));
-	return within(await problem.findByRole("form", FORM));
-}
-
-/** Opens the forms of both problems, each with a note. */
-async function openBothForms(user: User) {
-	const upper = await findProblem(PROBLEM_SUMMARY);
-	const lower = await findProblem(PROBLEM_2_SUMMARY);
-	await user.click(await upper.findByRole("button", { name: FIRST_DECISION }, ROUTE_RENDER_WAIT));
-	await user.click(await lower.findByRole("button", { name: FIRST_DECISION }, ROUTE_RENDER_WAIT));
-	await fill(user, noteIn(upper), "We will check.");
-	await fill(user, noteIn(lower), "We will draw it.");
-	return { upper, lower };
-}
-
-/** The words of the decision that has this note. */
-async function findRecord(note: string) {
-	const words = await screen.findByText(note, { selector: "article *" });
-	return words.closest("article")?.textContent;
-}
-
-const recordedBy = () => screen.getByText(/^Recorded by /u).textContent;
-
-describe("the team's decisions on the project review page", () => {
-	it("names the decision that is current for the problem, and a new record replaces it", async () => {
-		const user = userEvent.setup();
-		const page = servePage();
-		const firstRead = deferred();
-		page.decisions.answer = held(firstRead.promise, serverError);
-		const records = serve("post", DECISIONS, ok(newer(21, "Recorded.")));
-		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-
-		// While the first read runs, the page claims nothing and offers no Record.
-		const problem = await findProblem(PROBLEM_SUMMARY);
-		screen.getByRole("heading", { name: "Team decisions" });
-		await waitFor(() => expect(stateOf(queryClient, KEYS.team)?.status).toBe("success"));
-		await waitFor(() => expect(page.decisions.requests).toHaveLength(1));
-		await nextFrame();
-		expect(screen.queryByRole("heading", NONE_YET)).toBeNull();
-		expect(problem.queryByRole("button")).toBeNull();
-		firstRead.resolve();
-		await screen.findByText(COULD_NOT_LOAD);
-		screen.getByRole("heading", { level: 1, name: title(2) });
-		expect(screen.queryByRole("heading", NONE_YET)).toBeNull();
-
-		page.decisions.answer = ok([RECORDED]);
-		await user.click(screen.getByRole("button", { name: "Retry" }));
-		const record = within(
-			await screen.findByRole("article", { name: `Team decision: ${PROBLEM_SUMMARY}` }),
-		);
-		record.getByText("Acted on");
-		record.getByText(RECORDED.note);
-		record.getByText(observation.practiceName);
-		expect(record.getByText(/^Recorded by /u).textContent).toMatch(
-			/^Recorded by Ada Lovelace · .* · version 2$/u,
-		);
-
-		page.decisions.answer = ok([{ ...RECORDED, author: undefined }]);
-		await reread(queryClient, KEYS.decisions);
-		await waitFor(() => expect(recordedBy()).toMatch(/^Recorded by a former member · /u));
-
-		page.decisions.answer = ok([EARLIER]);
-		await reread(queryClient, KEYS.decisions);
-		await waitFor(() =>
-			expect(recordedBy()).toMatch(/^Recorded by Ada Lovelace · .* · version 1$/u),
-		);
-		// The server resolves the chain from this review's problem, so the page never matches problem ids itself.
-		expect(new Set(problemIdsOf(page.decisions))).toStrictEqual(new Set([PROBLEM]));
-		const form = await openForm(user, NEW_DECISION);
-		form.getByText(replaces(EARLIER));
-		await fill(user, noteIn(form), "Version 2 has a lane.");
-
-		// The version of the next decision was withdrawn, so the server sends no problem for it.
-		const withdrawn = { ...newer(15, "No version to name."), problem: undefined };
-		page.decisions.answer = ok([withdrawn]);
-		await user.click(recordIn(form));
-		const nameless = await findRecord(withdrawn.note);
-		expect(nameless).toContain(PROBLEM_SUMMARY);
-		expect(nameless).toMatch(/Recorded by Alan Turing/u);
-		expect(nameless).not.toContain(" · version");
-		await waitFor(() => expect(screen.queryByRole("form", FORM)).toBeNull());
-		const next = await openForm(user, NEW_DECISION);
-		next.getByText(replaces(withdrawn));
-		await fill(user, noteIn(next), "Version 2 has a route.");
-		await user.click(recordIn(next));
-		await waitFor(() => expect(records.requests).toHaveLength(2));
-		expect(records.requests.map(({ body }) => body)).toStrictEqual([
-			{
-				problemId: PROBLEM,
-				state: "ACTED_ON",
-				note: "Version 2 has a lane.",
-				supersedes: EARLIER.id,
-			},
-			{
-				problemId: PROBLEM,
-				state: "DISMISSED",
-				note: "Version 2 has a route.",
-				supersedes: withdrawn.id,
-			},
-		]);
-	});
-
-	it("records a decision only with an explicit Record, once, exactly as it was sent", async () => {
-		const user = userEvent.setup();
-		const page = servePage();
-		const answer = deferred();
-		const records = serve("post", DECISIONS, held(answer.promise, ok(RECORDED)));
-		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-		await screen.findByRole("heading", NONE_YET, ROUTE_RENDER_WAIT);
-		expect(screen.queryAllByRole("article")).toStrictEqual([]);
-
-		const form = await openForm(user);
-		form.getByText("First decision for this problem");
-		const note = noteIn(form);
-		const record = recordIn(form);
-		// A consequential control says what it does (ADR 0170), and typing in the form sends nothing.
-		expect(record.dataset.agentConfirm).toMatch(/^Records this decision with your note\./u);
-		await fill(user, note, "a".repeat(2031));
-		await user.click(record);
-		await form.findByText("2,031 of 2,000 characters. Shorten the note.");
-		await fill(user, note, "We will check the route.");
-		await user.click(form.getByRole("radio", { name: /^Acted on/u }));
-		await nextFrame();
-		expect(records.requests).toStrictEqual([]);
-
-		// Two activations that run before the pending render both reach the same handler.
-		act(() => {
-			record.click();
-			record.click();
-		});
-		await form.findByRole("button", { name: "Recording…" });
-		await user.type(note, " More.");
-		await user.click(form.getByRole("radio", { name: /^Dismissed/u }));
-		expect(note.value).toBe("We will check the route.");
-		expect(form.getByRole("radio", { name: /^Acted on/u }).getAttribute("aria-checked")).toBe(
-			"true",
-		);
-
-		page.decisions.answer = ok([RECORDED]);
-		answer.resolve();
-		await screen.findByRole("article", { name: /Team decision/u });
-		await waitFor(() => expect(screen.queryByRole("form", FORM)).toBeNull());
-		screen.getByRole("button", { name: NEW_DECISION });
-		await nextFrame();
-		expect(screen.queryByText(CHANGED)).toBeNull();
-		expect(records.requests.map(({ body }) => body)).toStrictEqual([
-			{ problemId: PROBLEM, state: "ACTED_ON", note: "We will check the route." },
-		]);
-	});
-
-	it("keeps the form and its note through a teammate's decision, failed reads and refused Records", async () => {
-		const user = userEvent.setup();
-		const page = servePage();
-		const records = serve("post", DECISIONS, conflict);
-		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-		const form = await openForm(user);
-		const element = screen.getByRole("form", FORM);
-		const note = noteIn(form);
-		await fill(user, note, "We walked the route.");
-
-		page.decisions.answer = serverError;
-		await reread(queryClient, KEYS.decisions);
-		await screen.findByText(COULD_NOT_LOAD);
-		form.getByText("First decision for this problem");
-		const outOfScope = newer(10, "Out of scope for the course.");
-		page.decisions.answer = ok([outOfScope]);
-		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await findRecord(outOfScope.note);
-		await form.findByText(replaces(outOfScope));
-
-		// The decision changed again: Record runs until the list is read again, and the note stays as it was sent.
-		const inScope = newer(11, "In scope again.");
-		const reload = deferred();
-		page.decisions.answer = held(reload.promise, ok([inScope]));
-		const before = page.decisions.requests.length;
-		await waitFor(() => expect(waits(recordIn(form))).toBe(false));
-		await user.click(recordIn(form));
-		await waitFor(() => expect(page.decisions.requests).toHaveLength(before + 1));
-		await user.type(note, " It has a lane.");
-		expect(note.value).toBe("We walked the route.");
-		reload.resolve();
-		await screen.findByText(CHANGED);
-		expect(screen.queryByText(BUSY)).toBeNull();
-		await findRecord(inScope.note);
-		await user.type(note, " It has a lane.");
-
-		// This time the reload fails, so a Record would name a decision that may be old.
-		page.decisions.answer = serverError;
-		await user.click(recordIn(form));
-		await screen.findByText(COULD_NOT_LOAD);
-		await screen.findByText(CHANGED);
-		await waitFor(() => expect(waits(recordIn(form))).toBe(true));
-		expect(waitReason(recordIn(form))).toBe(
-			"The team’s decisions could not load. Retry them, then record yours.",
-		);
-		await user.click(recordIn(form));
-		await nextFrame();
-		expect(records.requests).toHaveLength(2);
-		const withRoute = newer(12, "Now with a route.");
-		page.decisions.answer = ok([withRoute]);
-		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await findRecord(withRoute.note);
-		await waitFor(() => expect(waits(recordIn(form))).toBe(false));
-
-		records.answer = busy;
-		await user.click(recordIn(form));
-		await screen.findByText(BUSY);
-		expect(screen.queryByText(CHANGED)).toBeNull();
-		expect(screen.getByRole("form", FORM)).toBe(element);
-		expect(note.value).toBe("We walked the route. It has a lane.");
-		records.answer = ok(RECORDED);
-		await user.click(recordIn(form));
-		await waitFor(() => expect(screen.queryByRole("form", FORM)).toBeNull());
-		const record = { problemId: PROBLEM, state: "OPEN" };
-		const again = { ...record, note: "We walked the route. It has a lane." };
-		expect(records.requests.map(({ body }) => body)).toStrictEqual([
-			{ ...record, note: "We walked the route.", supersedes: outOfScope.id },
-			{ ...again, supersedes: inScope.id },
-			{ ...again, supersedes: withRoute.id },
-			{ ...again, supersedes: withRoute.id },
-		]);
-	});
-
-	it("reads and records each problem on its own, one Record at a time", async () => {
-		const user = userEvent.setup();
-		const page = servePage();
-		page.results.answer = twoProblems;
-		page.decisions.answer = serverError;
-		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-		await screen.findByText(COULD_NOT_LOAD, {}, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(page.decisions.requests).toHaveLength(2));
-		const lower = await findProblem(PROBLEM_2_SUMMARY);
-
-		// One Retry reads every failed read again, and a slow one holds only its own problem.
-		const slow = deferred();
-		page.decisions.answer = byProblem(ok([]), held(slow.promise, ok([])));
-		await waitFor(() =>
-			expect(screen.getByRole("button", { name: "Retry" }).getAttribute("aria-disabled")).not.toBe(
-				"true",
-			),
-		);
-		await user.click(screen.getByRole("button", { name: "Retry" }));
-		const ready = await findProblem(PROBLEM_SUMMARY);
-		await ready.findByRole("button", { name: FIRST_DECISION });
-		await waitFor(() => expect(page.decisions.requests).toHaveLength(4));
-		expect(new Set(problemIdsOf(page.decisions).slice(2))).toStrictEqual(
-			new Set([PROBLEM, PROBLEM_2]),
-		);
-		expect(lower.queryByRole("button")).toBeNull();
-		expect(screen.queryByRole("heading", NONE_YET)).toBeNull();
-		slow.resolve();
-
-		const { upper } = await openBothForms(user);
-		const answer = deferred();
-		const records = serve("post", DECISIONS, held(answer.promise, serverError));
-		const upperRecord = recordIn(upper);
-		const lowerRecord = recordIn(lower);
-		act(() => {
-			upperRecord.click();
-			lowerRecord.click();
-		});
-		await upper.findByRole("button", { name: "Recording…" });
-		await waitFor(() => expect(waits(lowerRecord)).toBe(true));
-		expect(waitReason(lowerRecord)).toBe(
-			"Another decision is being recorded. Record this one when that is done.",
-		);
-		await user.click(lowerRecord);
-		await user.type(noteIn(lower), " More.");
-		expect(noteIn(lower).value).toBe("We will draw it.");
-		answer.resolve();
-		await upper.findByText(NOT_RECORDED);
-		await waitFor(() => expect(waits(lowerRecord)).toBe(false));
-		expect(lower.queryByText(NOT_RECORDED)).toBeNull();
-		expect(records.requests).toHaveLength(1);
-
-		records.answer = ok(RECORDED);
-		await user.click(recordIn(upper));
-		await waitFor(() => expect(upper.queryByRole("form")).toBeNull());
-		expect(noteIn(lower).value).toBe("We will draw it.");
-
-		// A read that is refused does not hide the Retry of one that can be read again.
-		page.decisions.answer = byProblem(forbidden, serverError);
-		await reread(queryClient, KEYS.decisions);
-		await screen.findByText(COULD_NOT_LOAD);
-		await waitFor(() => expect(waits(lowerRecord)).toBe(true));
-		page.decisions.answer = byProblem(forbidden, ok([RECORDED_2]));
-		await user.click(await screen.findByRole("button", { name: "Retry" }));
-		await waitFor(() => expect(waits(lowerRecord)).toBe(false));
-		await user.click(lowerRecord);
-		await waitFor(() => expect(records.requests).toHaveLength(3));
-		expect(records.requests.map(({ body }) => body)).toStrictEqual([
-			{ problemId: PROBLEM, state: "OPEN", note: "We will check." },
-			{ problemId: PROBLEM, state: "OPEN", note: "We will check." },
-			{
-				problemId: PROBLEM_2,
-				state: "OPEN",
-				note: "We will draw it.",
-				supersedes: RECORDED_2.id,
-			},
-		]);
-	});
-
-	it("says that the decisions of a refused problem cannot be shown, and checks the team project again", async () => {
-		const user = userEvent.setup();
-		const page = servePage();
-		page.results.answer = twoProblems;
-		page.decisions.answer = byProblem(ok([]), notFound);
-		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-
-		const refused = await findProblem(PROBLEM_2_SUMMARY);
-		await refused.findByText(
-			"Hephaestus cannot show decisions for this problem.",
-			{},
-			ROUTE_RENDER_WAIT,
-		);
-		expect(refused.queryByRole("button")).toBeNull();
-		screen.getByRole("heading", { level: 1, name: title(2) });
-		expect(screen.queryByRole("heading", NONE_YET)).toBeNull();
-		await waitFor(() => expect(page.team.requests).toHaveLength(2));
-		// The other problem still works.
-		const form = await openForm(user);
-		form.getByText("First decision for this problem");
-
-		// The member lost the team: the next refusal shows the not-found view.
-		page.team.answer = notFound;
-		await reread(queryClient, KEYS.decisions);
-		await findNotFound();
-		expect(page.team.requests).toHaveLength(3);
-		expectNothingOfTheReview();
-	});
-});
-
 const WITHDRAW = { name: "Withdraw this version" };
 
 async function withdrawShownVersion(user: User, version = 2) {
@@ -1465,29 +873,15 @@ const mutationStates = (queryClient: QueryClient) =>
 		.map(({ state }) => state.status);
 
 describe("a refused write", () => {
-	it("shows the not-found view at once when a Record or a withdrawal answers 404", async () => {
+	it("shows the not-found view when a withdrawal answers 404", async () => {
 		const user = userEvent.setup();
-		const answer = deferred();
 		servePage(first);
-		const page = servePage();
-		page.results.answer = twoProblems;
-		const records = serve("post", DECISIONS, held(answer.promise, notFound));
-		const { router } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-		const { upper, lower } = await openBothForms(user);
-		page.decisions.answer = never;
-		await user.click(recordIn(upper));
-		await user.click(recordIn(lower));
-		answer.resolve();
-		await findNotFound();
-		expectNothingOfTheReview();
-		expect(records.requests).toHaveLength(1);
-
 		serve("delete", `${TEAM_ADDRESS}/versions/v-1`, notFound);
-		page.decisions.answer = ok([]);
-		await act(async () => router.history.push(`${PAGE}/${FIRST}`));
+		renderRouteAtWithRouter(`${PAGE}/${FIRST}`);
 		await findTitle(title(1));
 		await withdrawShownVersion(user, 1);
 		await findNotFound();
+		expect(screen.queryByRole("button", WITHDRAW)).toBeNull();
 		expectNothingOfTheReview();
 	});
 
@@ -1497,13 +891,10 @@ describe("a refused write", () => {
 		servePage();
 		const withdrawal = deferred();
 		serve("delete", `${TEAM_ADDRESS}/versions/v-2`, held(withdrawal.promise, busy));
-		const record = deferred();
-		serve("post", DECISIONS, held(record.promise, notFound));
 		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
 		const openVersion = async (version: number) => {
 			await user.click(await screen.findByRole("link", { name: title(version) }));
 			await findTitle(title(version));
-			await screen.findByRole("heading", { name: "Team decisions" });
 		};
 
 		await withdrawShownVersion(user);
@@ -1513,16 +904,10 @@ describe("a refused write", () => {
 		await screen.findByRole("button", WITHDRAW);
 		expect(screen.queryByText(/was not withdrawn/u)).toBeNull();
 
-		const form = await openForm(user);
-		await fill(user, noteIn(form), "We will check.");
-		await user.click(recordIn(form));
 		await openVersion(2);
 		await screen.findByText(/was not withdrawn/u);
-		record.resolve();
-		await waitFor(() => expect(mutationStates(queryClient)).toStrictEqual(["error", "error"]));
 		await nextFrame();
 		expect(notFoundShown()).toBeNull();
-		screen.getByRole("heading", { name: "Team decisions" });
 	});
 });
 
@@ -1586,315 +971,5 @@ describe("withdrawing the reviewed version", () => {
 			texts.filter((text) => /recorded no observations|We could not find this page/u.test(text)),
 		).toStrictEqual([]);
 		expect(withdrawals.requests).toHaveLength(4);
-	});
-});
-
-const ADA = { accountId: 1, displayName: "Ada Lovelace", former: false, you: true };
-
-/** The reader's own question, which waits for its answer. */
-const waitingQuestion = (seq: number, text: string): Wire<TeamEntry> => ({
-	...memberEntry(seq, text, ADA),
-	member: { author: ADA, deleted: false, text, answerState: "WAITING" },
-});
-
-const askBody = z.strictObject({ requestKey: z.uuid(), text: z.string() });
-
-async function ask(user: User, region: HTMLElement, text: string) {
-	await fill(user, within(region).getByRole("textbox", { name: "Your question" }), text);
-	await user.click(within(region).getByRole("button", { name: "Ask" }));
-}
-
-describe("asking Hephaestus in the discussion", () => {
-	it("keeps a refused question and says why, and shows a posted one at once", async () => {
-		const user = userEvent.setup();
-		const page = servePage();
-		const questions = serve("post", QUESTIONS, failed(400));
-		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-		const region = await findRegion("Discussion");
-		const field = await within(region).findByRole<HTMLTextAreaElement>(
-			"textbox",
-			{ name: "Your question" },
-			ROUTE_RENDER_WAIT,
-		);
-		within(region).getByText(/also members who join later/u);
-		within(region).getByText(/even if you turned off AI in your settings/u);
-
-		const unconfirmed = "We could not confirm that your question was posted. Try again.";
-		for (const [answer, text, reason] of [
-			[
-				failed(400),
-				"\u200B",
-				"Your question was not posted. Write it with letters or other characters that a reader can see.",
-			],
-			[
-				failed(429, { detail: "Wait for the answers to your earlier questions." }),
-				"And the second lane?",
-				"Wait for the answers to your earlier questions.",
-			],
-			[
-				notFound,
-				"Is the caregiver lane done?",
-				"Your question was not posted. Hephaestus cannot take questions from you in this discussion.",
-			],
-			[serverError, "Why did the lane fail?", unconfirmed],
-		] as const) {
-			questions.answer = answer;
-			await ask(user, region, text);
-			await within(region).findByText(reason);
-			expect(field.value).toBe(text);
-			screen.getByRole("heading", { level: 1, name: title(2) });
-		}
-
-		// The same text repeats its request, so the server stores it once. Changed text is a new question.
-		await user.click(within(region).getByRole("button", { name: "Ask" }));
-		await waitFor(() => expect(questions.requests).toHaveLength(5));
-		await within(region).findByText(unconfirmed);
-		// The server stored this one, but its answer did not arrive.
-		const stored = waitingQuestion(8, "Why did the second lane fail?");
-		page.discussion.answer = ok(discussion([stored]));
-		await ask(user, region, "Why did the second lane fail?");
-		await within(region).findByText(/Hephaestus has not answered yet/u);
-		await within(region).findByText(unconfirmed);
-		const [lost, repeated, changed] = questions.requests
-			.slice(3)
-			.map(({ body }) => askBody.parse(body));
-		expect(lost?.text).toBe("Why did the lane fail?");
-		expect(repeated).toStrictEqual(lost);
-		expect(changed?.text).toBe("Why did the second lane fail?");
-		expect(changed?.requestKey).not.toBe(lost?.requestKey);
-
-		// The reads after the Ask are held, so the question shows from the answer of the Ask alone.
-		const readAgain = deferred();
-		const posted = waitingQuestion(9, "Which part should we test first?");
-		page.discussion.answer = held(readAgain.promise, ok(discussion([stored, posted])));
-		questions.answer = ok(posted);
-		await ask(user, region, "  Which part should we test first?  ");
-		await within(region).findByText("Which part should we test first?", {
-			selector: "[role=listitem] *",
-		});
-		await waitFor(() => expect(field.value).toBe(""));
-		expect(within(region).getAllByText(/Hephaestus has not answered yet/u)).toHaveLength(2);
-		readAgain.resolve();
-
-		// The server counts an emoji as one character, so 4,000 with one of them still go.
-		await ask(user, region, `${"a".repeat(3999)}😀`);
-		await waitFor(() => expect(questions.requests).toHaveLength(8));
-		await waitFor(() => expect(field.value).toBe(""));
-		await ask(user, region, `${"a".repeat(4000)}😀`);
-		await within(region).findByText("4,001 of 4,000 characters. Shorten your question.");
-		expect(questions.requests).toHaveLength(8);
-		expect(questions.requests[6]?.body).toHaveProperty("text", "Which part should we test first?");
-	});
-
-	it("reads the discussion again while a question waits, and stops once it has its answer", async ({
-		onTestFinished,
-	}) => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
-		const page = servePage();
-		page.discussion.answer = ok(discussion([waitingQuestion(2, "What about the lane?")]));
-		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-		const region = await findRegion("Discussion");
-		await within(region).findByText(/Hephaestus has not answered yet/u, {}, ROUTE_RENDER_WAIT);
-		page.discussion.answer = ok(
-			discussion([
-				memberEntry(2, "What about the lane?", ADA),
-				mentorEntry(3, "ANSWER", { body: "Test the lane with a caregiver." }),
-			]),
-		);
-
-		await vi.advanceTimersByTimeAsync(WAITING_QUESTION_REFRESH_MS);
-
-		await within(region).findByText("Test the lane with a caregiver.", {}, ROUTE_RENDER_WAIT);
-		expect(within(region).queryByText(/Hephaestus has not answered yet/u)).toBeNull();
-		const answered = page.discussion.requests.length;
-		await vi.advanceTimersByTimeAsync(3 * WAITING_QUESTION_REFRESH_MS);
-		expect(page.discussion.requests).toHaveLength(answered);
-	});
-});
-
-describe("taking back a question", () => {
-	it("is offered only on the reader's own question, and claims only what the server confirms", async () => {
-		const user = userEvent.setup();
-		const page = servePage();
-		const texts = ["Did we test the lane?", "Did we test the route?", "Did we test the map?"];
-		const own = texts.map((text, index) => memberEntry(2 + index, text, ADA));
-		/** The server's view after the first `count` questions are taken back. */
-		const without = (count: number) =>
-			ok(
-				discussion([
-					...own.slice(0, count).map((entry) => ({ ...entry, member: { deleted: true } })),
-					...own.slice(count),
-					memberEntry(9, "Which lane first?", TURING),
-				]),
-			);
-		page.discussion.answer = without(0);
-		const takenBack = serve("delete", `${QUESTIONS}/:messageId`, serverError);
-		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-		const region = await findRegion("Discussion");
-		await within(region).findByText("Which lane first?", {}, ROUTE_RENDER_WAIT);
-		const message = (index: number) => messageAt(region, index);
-		const confirmIn = async (index: number, button: string) => {
-			await user.click(await message(index).findByRole("button", { name: "Take back" }));
-			const dialog = await screen.findByRole("alertdialog", { name: "Take back your question?" });
-			await user.click(within(dialog).getByRole("button", { name: button }));
-			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-		};
-		expect(within(region).getAllByRole("button", { name: "Take back" })).toHaveLength(3);
-		expect(message(3).queryByRole("button")).toBeNull();
-
-		await confirmIn(0, "Cancel");
-		message(0).getByText("Did we test the lane?");
-		expect(takenBack.requests).toStrictEqual([]);
-
-		// Neither answer says what became of the question.
-		const unconfirmed = "We could not confirm that your question was taken back. Try again.";
-		await confirmIn(0, "Take back question");
-		await message(0).findByText(unconfirmed);
-		message(0).getByText("Did we test the lane?");
-		takenBack.answer = failed(503);
-		await confirmIn(1, "Take back question");
-		await message(1).findByText(unconfirmed);
-		message(1).getByText("Did we test the route?");
-		expect(message(0).queryByText(unconfirmed)).toBeNull();
-
-		// A 404 shows what the discussion then says.
-		takenBack.answer = notFound;
-		page.discussion.answer = without(1);
-		await confirmIn(0, "Take back question");
-		await message(0).findByText("This message was removed");
-		expect(within(region).queryByText(unconfirmed)).toBeNull();
-
-		// Both answers mean that the question is empty, so the page shows it before the discussion is read again.
-		for (const [index, answer] of [
-			[1, failed(503, { type: problemType("journal-pending") })],
-			[2, removed],
-		] as const) {
-			const readAgain = deferred();
-			takenBack.answer = answer;
-			page.discussion.answer = held(readAgain.promise, without(index + 1));
-			const before = page.discussion.requests.length;
-			await confirmIn(index, "Take back question");
-			await message(index).findByText("This message was removed");
-			expect(within(region).queryByText(String(texts[index]))).toBeNull();
-			expect(within(region).queryByText(unconfirmed)).toBeNull();
-			await waitFor(() => expect(page.discussion.requests.length).toBeGreaterThan(before));
-			readAgain.resolve();
-		}
-		expect(takenBack.requests.map(({ url }) => url.pathname.split("/").at(-1))).toStrictEqual(
-			[0, 1, 0, 1, 2].map((index) => own[index]?.id),
-		);
-	});
-});
-
-describe("the choice that Hephaestus offers the team", () => {
-	it("opens the form of its problem, and puts no option in the note or the request", async () => {
-		const user = userEvent.setup();
-		const page = servePage();
-		page.discussion.answer = ok(discussion([choiceEntry()]));
-		const firstRead = deferred();
-		page.decisions.answer = held(firstRead.promise, ok([]));
-		const records = serve("post", DECISIONS, ok(RECORDED));
-		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-		const shown = await findRegion("A choice for the team");
-		const choice = within(shown);
-		expect(shown.closest("[role=listitem]")?.textContent).toContain("Hephaestus wrote this.");
-		const options = () =>
-			[...shown.querySelectorAll(":scope > ul > li")].map((item) => item.textContent);
-		expect(options()).toStrictEqual([OPTION_ONE, OPTION_TWO]);
-		expect(choice.getByRole("group", { name: "Cited in the work" }).textContent).toContain(
-			"Students × Define in version 2",
-		);
-		choice.getByText("Hephaestus proposes these options. A member records the team’s decision.");
-
-		// A form names the decision that it replaces and the team that reads it, so it waits for both reads.
-		await waitFor(() => expect(stateOf(queryClient, KEYS.team)?.status).toBe("success"));
-		await waitFor(() => expect(page.decisions.requests).toHaveLength(1));
-		await nextFrame();
-		expect(choice.queryByRole("button")).toBeNull();
-		firstRead.resolve();
-		const opener = { name: FIRST_DECISION };
-		await choice.findByRole("button", opener);
-		const team = deferred();
-		page.team.answer = held(team.promise, page.team.answer);
-		act(() => {
-			void queryClient.resetQueries({ queryKey: KEYS.team });
-		});
-		await waitFor(() => expect(choice.queryByRole("button")).toBeNull());
-		team.resolve();
-		const openChoice = await choice.findByRole("button", opener);
-
-		expect(screen.queryByRole("form", FORM)).toBeNull();
-		await user.click(openChoice);
-		const problem = await findProblem(PROBLEM_SUMMARY);
-		const form = within(await problem.findByRole("form", FORM));
-		const focusedProblem = document.activeElement;
-		expect(focusedProblem?.textContent).toBe(PROBLEM_SUMMARY);
-		expect(focusedProblem?.id).toBe(`problem-${PROBLEM}`);
-		const note = noteIn(form);
-		expect(note.value).toBe("");
-		expect(note.placeholder).toBe(
-			"What will you try, why, and what would you look for in the next version?",
-		);
-		await user.click(form.getByRole("button", { name: "Use the template" }));
-		await user.type(note, "We will check the route.");
-		const words = note.value;
-		expect(words).toMatch(/We will check the route\.$/u);
-		await user.click(form.getByRole("radio", { name: /^Acted on/u }));
-		// Returning to the draft is a link to the same problem, not another form.
-		const resume = choice.getByRole("link", { name: "Continue your decision" });
-		expect(resume.getAttribute("href")).toBe(`#problem-${PROBLEM}`);
-		await user.click(resume);
-		expect(note.value).toBe(words);
-		expect(OPTION_TEXTS.filter((text) => words.includes(text))).toStrictEqual([]);
-		await nextFrame();
-		expect(records.requests).toStrictEqual([]);
-		page.decisions.answer = ok([RECORDED]);
-		await user.click(recordIn(form));
-		await findRecord(RECORDED.note);
-
-		// The next form starts on the state of the team's decision, and names it as the one it replaces.
-		await waitFor(() => expect(screen.queryByRole("form", FORM)).toBeNull());
-		await user.click(choice.getByRole("button", opener));
-		const next = within(await problem.findByRole("form", FORM));
-		expect(next.getByRole("radio", { name: /^Acted on/u }).getAttribute("aria-checked")).toBe(
-			"true",
-		);
-		await fill(user, noteIn(next), "Version 2 has a lane.");
-		await user.click(recordIn(next));
-		await waitFor(() => expect(records.requests).toHaveLength(2));
-		expect(records.requests.map(({ body }) => body)).toStrictEqual([
-			{ problemId: PROBLEM, state: "ACTED_ON", note: words },
-			{
-				problemId: PROBLEM,
-				state: "ACTED_ON",
-				note: "Version 2 has a lane.",
-				supersedes: RECORDED.id,
-			},
-		]);
-
-		// No button for a problem that the page does not list, or that the server will not show.
-		await waitFor(() => expect(screen.queryByRole("form", FORM)).toBeNull());
-		page.discussion.answer = ok(discussion([choiceEntry("0c000000-0000-4000-8000-0000000000ff")]));
-		await reread(queryClient, KEYS.discussion);
-		await waitFor(() => expect(choice.queryByRole("button")).toBeNull());
-		expect(options()).toStrictEqual([OPTION_ONE, OPTION_TWO]);
-		page.discussion.answer = ok(discussion([choiceEntry()]));
-		await reread(queryClient, KEYS.discussion);
-		await choice.findByRole("button", opener);
-		page.decisions.answer = notFound;
-		await reread(queryClient, KEYS.decisions);
-		await screen.findByText("Hephaestus cannot show decisions for this problem.");
-		expect(choice.queryByRole("button")).toBeNull();
-		expect(options()).toStrictEqual([OPTION_ONE, OPTION_TWO]);
-
-		page.discussion.answer = ok(discussion([mentorEntry(1, "REVIEW_FEEDBACK")]));
-		await reread(queryClient, KEYS.discussion);
-		await waitFor(() =>
-			expect(screen.queryByRole("region", { name: "A choice for the team" })).toBeNull(),
-		);
-		screen.getByText("Hephaestus wrote this.");
 	});
 });

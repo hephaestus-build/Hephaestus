@@ -43,7 +43,6 @@ import type {
 	ReviewFileCoverage,
 	ReviewResult,
 	ReviewSummary,
-	TeamDecision,
 	WorkspaceProviders,
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
@@ -574,19 +573,6 @@ const teamReviewObservation = {
 	withheld: false,
 } satisfies Wire<ReviewResult>;
 
-const teamDecision = {
-	chainId: "d1000000-0000-4000-8000-000000000001",
-	decidedAt: sealedAt,
-	id: "d1000000-0000-4000-8000-000000000001",
-	note: "We will add a lane for the caregiver.",
-	problem: {
-		problemId: TEAM_PROBLEM_ID,
-		summary: "The caregiver has no lane.",
-		versionId: "v-1",
-	},
-	state: "ACTED_ON",
-} satisfies Wire<TeamDecision>;
-
 const teamVersion = {
 	available: true,
 	itemId: 501,
@@ -1078,31 +1064,12 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/discussion`, () =>
 			HttpResponse.json({
-				// The reader's own question, so the sweep reaches its Take back.
-				entries: {
-					content: [
-						{
-							id: "7b000000-0000-4000-8000-000000000002",
-							seq: 1,
-							kind: "MEMBER",
-							createdAt: "2026-01-01T00:00:00Z",
-							member: {
-								author: { accountId: 1, displayName: "Ada", you: true, former: false },
-								text: "Which part should we test first?",
-								deleted: false,
-								answerState: "WAITING",
-							},
-						},
-					],
-				},
+				entries: { content: [] },
 				threadId: "7b000000-0000-4000-8000-000000000001",
 			} satisfies Wire<TeamDiscussion>),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
 			HttpResponse.json({ content: [teamReviewObservation] }),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/decisions`, () =>
-			HttpResponse.json([teamDecision]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/versions`, () =>
 			HttpResponse.json({ content: [teamVersion] }),

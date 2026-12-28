@@ -47,9 +47,6 @@ Mentor SlackMessageTime x1
 Mentor SlackParticipantConsentGate x1
 Mentor SlackPersonalContextGrantRepository x1
 Mentor SlackSendException x4
-Mentor team_advice_revision database-reads x1
-Mentor team_advice_revision database-writes x1
-Mentor team_advice_source database-reads x1
 Mentor team_message database-reads x1
 Mentor team_message database-writes x1
 Mentor team_message_source database-reads x1

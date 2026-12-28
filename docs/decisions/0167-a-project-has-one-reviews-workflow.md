@@ -300,3 +300,11 @@ The practice still reads Method changed, and the setup still reads changed.
 The SARIF export still gives no baseline for such a review. The report of a closed review does not change.
 
 **Confirmation:** `SetupReviewChangeIntegrationTest#shouldMatchProblemsAcrossModelsAndReadNoneAsAbsent`.
+
+## Update — 2026-12-27: no team questions, decisions or guidance
+
+Hephaestus no longer stores or shows the questions, decisions or guidance of a team ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
+Decision 3 no longer applies to them. It still decides who reads a team review, its results and the feedback in its discussion.
+The person's own export holds no message of a team discussion, because only Hephaestus writes there.
+
+**Confirmation:** `TeamDiscussionIntegrationTest` and `TeamQuestionsRemovalMigrationTest`.
