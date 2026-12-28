@@ -19,7 +19,6 @@ const session: Session = {
 	tools: [],
 	finish: "Decide.",
 	nudge: "Use tools.",
-	accepted: false,
 	fits: true,
 	calls: 12,
 	publicationContext: "v1:1:history",
@@ -124,23 +123,24 @@ void test("a call after the inputs went stops the review with that cause, and a 
 		}
 		return path.endsWith("/close") ? json({ handedOn: null }) : new Response(null, { status: 204 });
 	});
-	const stops: unknown[] = [];
+	let close: unknown;
 
 	await compose(async (input, init) => {
 		const request = new Request(input, init);
-		if (request.url.endsWith("/stop")) {
-			stops.push(await request.json());
+		if (request.url.endsWith("/close")) {
+			close = await request.json();
 		}
 		return fetch(input, init);
 	});
 
-	assert.deepEqual(stops, [{ reason: "INPUTS_GONE" }]);
+	assert.deepEqual(close, {
+		stops: { ON_WORK: "INPUTS_GONE", PRACTICE_PAGE: "INPUTS_GONE", CONVERSATION: "INPUTS_GONE" },
+	});
 	assert.deepEqual(paths, [
 		"/composition/next",
 		"/llm/chat/completions",
 		"/composition/tools/check_package",
 		"/llm/chat/completions",
-		"/composition/stop",
 		"/composition/next",
 		"/composition/close",
 	]);
@@ -266,7 +266,6 @@ void test("a composition starts no step that its longest step so far cannot fini
 		"/composition/next",
 		"/llm/chat/completions",
 		"/composition/tools/check_package",
-		"/composition/stop",
 		"/composition/close",
 	]);
 });
@@ -326,7 +325,6 @@ void test("a reply's second call does not start when the first left no room for 
 		"/composition/next",
 		"/llm/chat/completions",
 		"/composition/tools/check_package",
-		"/composition/stop",
 		"/composition/close",
 	]);
 });
@@ -456,9 +454,8 @@ void test("a keyless private session from an older server stays keyless", async 
 for (const [scenario, review, pageCalls, contextWindow] of [
 	["a provider failure that spends the allowance on the page", "none", 12],
 	["a failed public review on the last attempt", "failed", 12],
-	["a provider failure after publishing the review", "published", 12],
 	["a page failure followed by two undecided conversation calls", "none", 10],
-	["a completed review with no calls left", "complete", 12],
+	["a review published with the last call", "published", 12],
 	["a page failure followed by a conversation that does not fit", "none", 10, "conversation"],
 	["a failed review followed by a final page stop on the last call", "failed", 1, "page"],
 ] as const) {
@@ -466,8 +463,7 @@ for (const [scenario, review, pageCalls, contextWindow] of [
 		void test(`${scenario} closes the ${scope === undefined ? "keyless" : "scoped"} sessions with their own cause`, async () => {
 			const lastAttempt = review === "failed";
 			const reviewCalls = contextWindow === "page" ? 11 : 12;
-			const completed = review === "complete";
-			const published = completed || review === "published";
+			const published = review === "published";
 			const other = "d".repeat(64);
 			const sessions = [
 				...(review === "none"
@@ -503,33 +499,29 @@ for (const [scenario, review, pageCalls, contextWindow] of [
 					if (request.url.endsWith("/chat/completions")) {
 						const count = (calls.at(-1) ?? 0) + 1;
 						calls[calls.length - 1] = count;
-						const publish = active?.destination === "ON_WORK" && published && count === 1;
+						const publish = active?.destination === "ON_WORK" && published && count === 12;
 						const finalPage = contextWindow === "page" && active?.destination === "PRACTICE_PAGE";
-						if (!publish && !completed && !finalPage && active?.destination !== "CONVERSATION") {
+						if (!published && !finalPage && active?.destination !== "CONVERSATION") {
 							return new Response(null, { status: 503 });
 						}
 						const call = toolCall();
 						if (publish) {
 							call.function.name = "publish_package";
 						}
-						const toolCalls = completed && count === 12 ? [] : [call];
 						return json({
-							choices: [{ message: { role: "assistant", content: null, tool_calls: toolCalls } }],
+							choices: [{ message: { role: "assistant", content: null, tool_calls: [call] } }],
 						});
 					}
 					if (request.url.includes("/tools/")) {
 						return json({
 							text: "checked",
 							published: request.url.endsWith("/publish_package"),
-							ending: null,
+							ending: request.url.endsWith("/publish_package") ? "STORED" : null,
 							stop:
 								contextWindow === "page" && active?.destination === "PRACTICE_PAGE"
 									? "CONTEXT_WINDOW"
 									: null,
 						});
-					}
-					if (request.url.endsWith("/stop")) {
-						return new Response(null, { status: 204 });
 					}
 					close = await request.json();
 					return json({ handedOn: null });
@@ -540,7 +532,7 @@ for (const [scenario, review, pageCalls, contextWindow] of [
 				review === "none"
 					? [pageCalls, contextWindow === "conversation" ? 0 : 12 - pageCalls]
 					: [reviewCalls, 12 - reviewCalls, 0];
-			const cause = completed ? "STEP_LIMIT" : "PROVIDER";
+			const cause = published ? "STEP_LIMIT" : "PROVIDER";
 			const page = contextWindow === "page" ? "CONTEXT_WINDOW" : cause;
 			const conversation = contextWindow === "conversation" ? "CONTEXT_WINDOW" : cause;
 			const stops = lastAttempt ? { ON_WORK: "PROVIDER" } : {};

@@ -8,9 +8,8 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Releases what a review kept for its composition once a composition attempt ended: it stops a repair whose retries
- * are spent, resumes a pending one, or removes the inputs. It runs after the end commits and in its own transaction
- * (transactions.mdx § 4), and the publication registry delivers it again after a failure.
+ * Releases what a review kept for its composition once a composition attempt ended. It runs after the end commits and
+ * in its own transaction (transactions.mdx § 4), and the publication registry delivers it again after a failure.
  */
 @Component
 @ConditionalOnServerRole

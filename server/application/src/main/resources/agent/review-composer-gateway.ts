@@ -73,7 +73,6 @@ export interface Session {
 	tools: Tool[];
 	finish: string | null;
 	nudge: string;
-	accepted: boolean;
 	fits: boolean;
 	calls: number;
 	publicationContext: string | null;
@@ -141,9 +140,7 @@ export interface Client {
 			arguments: unknown;
 			publicationContext: string | null;
 		},
-		deadline: string,
 	) => Promise<ToolAnswer>;
-	stop: (reason: Stop | "COMPLETE") => Promise<void>;
 	close: (
 		stops: Map<Destination, Stop>,
 		sessionStops?: Map<string, Stop>,
@@ -200,12 +197,9 @@ export function compositionClient(gateway: Gateway): Client {
 			});
 			return response.status === 204 ? null : asNext(await json(response));
 		},
-		async tool(name, call, deadline) {
-			const response = await post(`/tools/${encodeURIComponent(name)}`, { ...call, deadline });
+		async tool(name, call) {
+			const response = await post(`/tools/${encodeURIComponent(name)}`, call);
 			return asToolAnswer(await json(response));
-		},
-		async stop(reason) {
-			await post("/stop", { reason });
 		},
 		async close(stops, sessionStops) {
 			const response = await post("/close", {
@@ -348,7 +342,6 @@ function asSession(value: unknown, sessionId: unknown): Session {
 		!Array.isArray(value.tools) ||
 		!isNullableString(finish) ||
 		typeof value.nudge !== "string" ||
-		typeof value.accepted !== "boolean" ||
 		typeof value.fits !== "boolean" ||
 		typeof value.calls !== "number" ||
 		!isNullableString(publicationContext)
@@ -382,7 +375,6 @@ function asSession(value: unknown, sessionId: unknown): Session {
 		tools: value.tools.map(asTool),
 		finish,
 		nudge: value.nudge,
-		accepted: value.accepted,
 		fits: value.fits,
 		calls: value.calls,
 		publicationContext,

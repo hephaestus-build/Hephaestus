@@ -54,7 +54,6 @@ FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc CHECKED_IN_J
 FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdOrderByPositionAsc CHECKED_IN_JAVA the copies of one piece the caller holds: writers and the pipeline, and FeedbackReadService.detail, which reads the piece through the FEEDBACK_READABLE query first
 FeedbackCopyRows#findByWorkspaceIdAndIdIn ALL_ROWS NEVER_SERVED a removal reads the copies that copyIdsAbout found, to lock and change them
 FeedbackCopyRows#findClosedAsFixed CHECKED_IN_JAVA callers pass copies of pieces they already hold: public history renders rows that FeedbackHistoryQueryService read under BoardFeedbackAudience.feedbackShown; readback and the repeated-summary check write; ids only
-FeedbackCopyRows#findResolvedByHephaestus ALL_ROWS NEVER_SERVED provider readback reads which copies were resolved, for the piece it reads back
 FeedbackCopyRows#findUnsettledConversationClaims ALL_ROWS NEVER_SERVED the conversation claims find claims that never settled, to settle them
 FeedbackCopyRows#hasNewerSummaryReceipt ALL_ROWS NEVER_SERVED repair and the posted-copy corrector ask whether a newer summary was posted; a boolean
 FeedbackCopyRows#hasWriteFence ALL_ROWS NEVER_SERVED the gate, decisions and supersession ask whether a copy is being written; a boolean
@@ -90,7 +89,6 @@ FeedbackRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, Feedba
 FeedbackRepository#findByWorkspaceIdAndDeveloperIdAndDestinationAndStateOrderByCreatedAtDescIdDesc ALL_ROWS NEVER_SERVED the writer checks which queued pieces it can replace and a board review has no feedback row
 FeedbackRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA FeedbackCardService reads the on-work feedback of the reviews whose practice-page feedback findShownByIds returned under FeedbackAudience.SHOWN, by their composed ids, and the rows that findSuperseded returned under it; FeedbackOfResultsAdapter reads the ids that findReadableIds returned under BoardAudience.FEEDBACK_READABLE
 FeedbackRepository#findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc ONE_REVIEW the pieces of one review that its route or writer already holds: preparation, repair, the answer of a review to its comment, and the feedback checks route, which answers 404 for a BOARD review the reader may not read
-FeedbackRepository#findDeliveredOnWorkOfOtherReviews ALL_ROWS NEVER_BOARD the readback finds the pieces on one work item; a board review has no feedback row
 FeedbackRepository#findExpiredConversation ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper expires pieces; it serves no row
 FeedbackRepository#findLastConfirmedSummary ALL_ROWS NEVER_SERVED the composer's repeated-summary check compares with the addressee's own last confirmed summary; it serves no row
 FeedbackRepository#findNewestEdits ONE_REVIEW FeedbackCardService follows the repair edits of the cards' on-work feedback (rows of reviews whose practice-page feedback findShownByIds returned, or that findSuperseded returned under FeedbackAudience.SHOWN)
@@ -223,7 +221,6 @@ ReviewItemRepository#practicesReusedInFull ALL_ROWS NEVER_SERVED closure reads w
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text
 ReviewJobRepository#findReviewedPeople ALL_ROWS NEVER_SERVED the recheck of a running review reads for whom the review is; no row reaches a reader
-ReviewJobRepository#lockResumableComposition ALL_ROWS NEVER_SERVED the job runtime locks a completed job whose composition can resume
 ReviewLineageRepository#findResultsOfReview ONE_REVIEW ReviewLineageService admits only operational reviews through staffLineage or findForStaff
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same item

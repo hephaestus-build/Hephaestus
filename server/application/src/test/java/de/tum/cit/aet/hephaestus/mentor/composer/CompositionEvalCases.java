@@ -334,13 +334,9 @@ final class CompositionEvalCases {
         return listed.isEmpty() ? List.of(result) : listed;
     }
 
-    /** Why the loop decided nothing: the cause that handed the attempt on, the review's stop, or no decision. */
+    /** Why the loop decided nothing: the cause that handed the attempt on, or no decision. */
     private static String failure(ComposerReplay.Outcome outcome) {
-        if (outcome.handedOn() != null) return outcome.handedOn();
-        String stop = null;
-        for (JsonNode reviewStop : outcome.reviewStops())
-            if (!"COMPLETE".equals(reviewStop.asString())) stop = reviewStop.asString();
-        return Objects.requireNonNullElse(stop, "NO_DECISION");
+        return Objects.requireNonNullElse(outcome.handedOn(), "NO_DECISION");
     }
 
     // ---------------------------------------------------------------- the scenario
