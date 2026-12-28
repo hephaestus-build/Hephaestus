@@ -1,7 +1,10 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
-import { reviewSteps } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
+import {
+	callJournal,
+	reviewCalls,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { MyReviewsPage } from "./MyReviewsPage";
 
@@ -73,8 +76,8 @@ export const Running = meta.story({
 		await expect(canvas.queryByText("Met")).not.toBeInTheDocument();
 	},
 });
-/** The steps come one after the other while the review runs. */
-export const RunningWithSteps = meta.story({
+/** The page lists calls while the review is still running. */
+export const RunningWithCalls = meta.story({
 	args: {
 		detail: {
 			status: "ready",
@@ -95,12 +98,28 @@ export const RunningWithSteps = meta.story({
 				},
 			},
 		},
-		steps: { status: "ready", steps: reviewSteps },
+		calls: {
+			status: "ready",
+			journal: callJournal(
+				trace.review.id,
+				reviewCalls.map((call) => ({
+					...call,
+					contentState: "HIDDEN",
+					modelName: null,
+					attempt: null,
+					modelCalls: null,
+					inputTokens: null,
+					cachedTokens: null,
+					outputTokens: null,
+					refusedAnswers: null,
+				})),
+			),
+		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Steps" })).toBeVisible();
-		await expect(canvas.getByRole("list", { name: "Steps" })).toHaveTextContent(
-			/read-linked-issue/u,
+		await expect(canvas.getByRole("heading", { name: "Review calls" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Review calls" })).toHaveTextContent(
+			/Check issue link/u,
 		);
 	},
 });

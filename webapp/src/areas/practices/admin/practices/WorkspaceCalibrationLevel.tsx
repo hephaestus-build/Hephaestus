@@ -292,7 +292,7 @@ function VersionResult({ test }: { test: VersionTest }) {
 					))}
 				</>
 			)}
-			{test.steps}
+			{test.calls}
 		</Section>
 	);
 }

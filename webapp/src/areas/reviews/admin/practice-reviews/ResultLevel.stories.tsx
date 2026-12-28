@@ -788,3 +788,21 @@ export const WithItsFeedback = meta.story({
 		await expect(list.queryByText("Ready for conversation")).toBeNull();
 	},
 });
+
+export const ReadingFacts = meta.story({
+	args: {
+		result: ready({
+			...reviewResultDetail,
+			facts: {
+				read: [{ source: "scm.pull-request.diff", read: 1, of: 2, missed: ["src/clock.ts"] }],
+				agents: { asked: 1, failed: 0 },
+				notCaptured: [],
+			},
+		}),
+	},
+	play: async ({ userEvent }) => {
+		const panel = within(await settledDrawerPanel());
+		await userEvent.click(panel.getByRole("button", { name: "Read 1 of 2 files" }));
+		await expect(panel.getByText("src/clock.ts")).toBeVisible();
+	},
+});

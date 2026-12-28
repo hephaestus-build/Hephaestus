@@ -6,7 +6,7 @@ import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
 	PERSONAL_OUTCOMES,
-	PERSONAL_STEPS,
+	PERSONAL_CALLS,
 	UTC_DAY_TITLE,
 	WITHHELD_CONTENT,
 } from "@/areas/reviews/vocabulary/review-content-state";
@@ -51,10 +51,10 @@ import {
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
+import { callJournal } from "./review-call-fixtures";
 import { reviewLevel } from "./review-levels";
-import { reviewSteps } from "./review-step-fixtures";
+import { CALLS_DESCRIPTION } from "./ReviewCalls";
 import { ReviewLevel, type ReviewLevelProps, JOBS_EXPIRED } from "./ReviewLevel";
-import { STEPS_DESCRIPTION } from "./ReviewSteps";
 
 const ready = (review: ReviewDetail): ReviewLevelProps["review"] => ({ status: "ready", review });
 
@@ -271,7 +271,7 @@ export const PersonalReview = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getAllByText(PERSONAL_OUTCOMES, { exact: false })).toHaveLength(2);
-		await expect(panel.getByText(PERSONAL_STEPS)).toBeVisible();
+		await expect(panel.getByText(PERSONAL_CALLS)).toBeVisible();
 		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent("Private");
 		await expect(panel.getByRole("table", { name: PRACTICES })).not.toHaveTextContent(
 			/No observation|Met|Not met/u,
@@ -1080,44 +1080,44 @@ export const FoldedFeedbackChecksFail = meta.story({
 	},
 });
 
-/** The results stand above the steps of the program, which say what it did and prove no read. */
-export const WithSteps = meta.story({
-	args: { steps: { status: "ready", steps: reviewSteps } },
+/** Observations appear before the review calls. */
+export const WithCalls = meta.story({
+	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id) } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
-		await expect(headings.indexOf("Steps")).toBe(headings.indexOf("Every practice") + 1);
-		await expect(panel.getByText(STEPS_DESCRIPTION)).toBeVisible();
-		await expect(panel.getByText("read-linked-issue")).toBeVisible();
+		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf("Every practice") + 1);
+		await expect(panel.getByText(CALLS_DESCRIPTION)).toBeVisible();
+		await expect(panel.getByText("Check issue link")).toBeVisible();
 	},
 });
 
-/** A review from before programs stored steps looks as it did. */
-export const WithoutSteps = meta.story({
-	args: { steps: { status: "ready", steps: [] } },
+/** A review with no recorded calls has no call section. */
+export const WithoutCalls = meta.story({
+	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id, []) } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: "Steps" })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "Review calls" })).toBeNull();
 	},
 });
 
-export const StepsLoading = meta.story({
-	args: { steps: { status: "loading" } },
+export const CallsLoading = meta.story({
+	args: { calls: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: "Steps" })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "Review calls" })).toBeNull();
 	},
 });
 
-export const StepsFailed = meta.story({
-	args: { steps: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
+export const CallsFailed = meta.story({
+	args: { calls: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the steps")).toBeVisible();
+		await expect(panel.getByText("We could not load the review calls")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
-		await expect(args.steps?.status === "error" && args.steps.onRetry).toHaveBeenCalledOnce();
+		await expect(args.calls?.status === "error" && args.calls.onRetry).toHaveBeenCalledOnce();
 	},
 });
 

@@ -5,7 +5,7 @@ import { z } from "zod";
 import {
 	getOwnItemTraceOptions,
 	listMyReviewsOptions,
-	listMyReviewStepsOptions,
+	listMyReviewCallsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoMyReview, FollowedItemTrace } from "@/api/types.gen";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
@@ -78,19 +78,19 @@ function MyReviewsRoute() {
 	});
 	useQueryReadRefusal(options.queryKey, detail.isError, detail.error);
 	const active = detail.data !== undefined && isActiveReview(detail.data.live.status);
-	const stepsOptions = listMyReviewStepsOptions({
+	const callsOptions = listMyReviewCallsOptions({
 		path: { workspaceSlug, reviewId: reviewId ?? "" },
 		query: { itemId: itemId ?? "" },
 	});
-	const steps = useQuery({
-		...stepsOptions,
+	const calls = useQuery({
+		...callsOptions,
 		enabled: detail.data !== undefined && !refused(detail) && !refused(list),
 		staleTime: 0,
 		gcTime: 0,
 		refetchInterval: reviewRefetchInterval(() => active),
 	});
-	useQueryReadRefusal(stepsOptions.queryKey, steps.isError, steps.error);
-	useInvalidateOnSettle(reviewId, active, [listOptions.queryKey, stepsOptions.queryKey]);
+	useQueryReadRefusal(callsOptions.queryKey, calls.isError, calls.error);
+	useInvalidateOnSettle(reviewId, active, [listOptions.queryKey, callsOptions.queryKey]);
 	return (
 		<MyReviewsPage
 			reviews={lastRead(list)}
@@ -103,11 +103,11 @@ function MyReviewsRoute() {
 			onSelect={(key) => patch({ review: key })}
 			onPage={(next) => patch({ after: next, review: undefined })}
 			detail={lastRead(detail)}
-			steps={
-				refused(steps)
-					? undefined
-					: lastReadState(steps, (data) => ({ status: "ready" as const, steps: data.steps }))
-			}
+			calls={lastReadState(calls, (journal) =>
+				journal.reviewId === reviewId
+					? { status: "ready" as const, journal }
+					: { status: "loading" as const },
+			)}
 			profile={
 				reviewId !== undefined && practicesEnabled === true ? (
 					<Link
