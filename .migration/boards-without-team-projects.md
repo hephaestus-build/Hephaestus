@@ -18,7 +18,7 @@ An answer in a person's own conversation that quoted team work stays.
 The reviews, feedback and conversations of each person stay, and so do the teams from GitHub and GitLab.
 A board that a member sent to a review of their own stays with its reviews until its 90 days end, but no page and no plugin shows it any more.
 When that member asked, nobody else could read the review, so each of these boards gets a new key.
-The member still finds the observations in their data export. On the same FigJam board, the next review starts a new list.
+The member still finds the observations in their data export. **Delete what I sent** in the plugin does not reach these copies. On the same FigJam board, the next review starts a new list.
 
 A server of the previous release still writes the removed tables, so none can run beside the new release.
 The new release cannot show or export the deleted data. The way back is the database backup from this window, with the previous release.
