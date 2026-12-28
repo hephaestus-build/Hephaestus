@@ -73,8 +73,13 @@ export function WorkspaceOverviewRoute() {
 	const retry = () => {
 		query.refetch().catch(noop);
 	};
+	const checkedAt = state.status === "ready" ? state.overview.checkedAt.getTime() : undefined;
 	const props = {
 		workspaceSlug,
+		deliveryWindow:
+			checkedAt === undefined
+				? undefined
+				: rangeScope(reviewRangeStart(checkedAt, "30d"), checkedAt),
 		member: overviewMember,
 		state,
 		onRetry: retry,
@@ -90,7 +95,7 @@ export function WorkspaceOverviewRoute() {
 function OverviewDetails(
 	props: Pick<
 		React.ComponentProps<typeof WorkspaceOverviewPage>,
-		"workspaceSlug" | "member" | "state" | "onRetry" | "retrying"
+		"workspaceSlug" | "member" | "state" | "onRetry" | "retrying" | "deliveryWindow"
 	>,
 ) {
 	const { workspaceSlug, onRetry } = props;

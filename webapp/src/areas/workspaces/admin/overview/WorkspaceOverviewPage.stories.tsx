@@ -145,6 +145,7 @@ export const PartUnchecked = meta.story({
 
 export const DeliveryProblems = meta.story({
 	args: {
+		deliveryWindow: { from: "2026-09-21", to: "2026-10-20", utcDates: true },
 		state: {
 			status: "ready",
 			overview: { ...healthy, commentDelivery: { failed: true, unconfirmed: true } },
@@ -154,7 +155,7 @@ export const DeliveryProblems = meta.story({
 		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Open delivery failures" })).toHaveAttribute(
 			"href",
-			expect.stringContaining("state=FAILED"),
+			expect.stringMatching(/from=2026-09-21.*state=FAILED/u),
 		);
 		await expect(canvas.getByRole("link", { name: "Open unconfirmed deliveries" })).toHaveAttribute(
 			"href",

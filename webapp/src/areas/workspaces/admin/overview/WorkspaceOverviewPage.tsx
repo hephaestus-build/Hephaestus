@@ -3,9 +3,6 @@ import { CircleHelp, ClipboardCheck, PauseCircle, TriangleAlert } from "lucide-r
 import type { ReactElement, ReactNode } from "react";
 
 import type { WorkspaceOverview } from "@/api/types.gen";
-import { rangeScope, scopeSearch } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
-import type { FeedbackSearch } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
 import {
@@ -41,6 +38,17 @@ export type WorkspaceOverviewState =
 	| { status: "error"; error: unknown }
 	| { status: "ready"; overview: WorkspaceOverview; refreshFailed?: boolean };
 
+interface DeliveryWindow {
+	from?: string;
+	to?: string;
+	utcDates?: true;
+}
+
+type DeliverySearch = DeliveryWindow & {
+	destination: "ON_WORK"[];
+	state: ("FAILED" | "UNCONFIRMED")[];
+};
+
 interface WorkspaceOverviewPageProps {
 	workspaceSlug: string;
 	state: WorkspaceOverviewState;
@@ -49,6 +57,7 @@ interface WorkspaceOverviewPageProps {
 	member?: boolean;
 	reviewActivity?: ReactNode;
 	setupDetails?: ReactNode;
+	deliveryWindow?: DeliveryWindow;
 	integrationStatus?: ReactNode;
 	budgetStatus?: ReactNode;
 	additionalUnchecked?: readonly string[];
@@ -376,8 +385,8 @@ function repairConnection(
 
 function repairFault(
 	{ title, page, delivery }: Fault,
-	checkedAt: Date,
-	link: (page: PageId, search?: Partial<FeedbackSearch>) => ReactElement,
+	window: DeliveryWindow | undefined,
+	link: (page: PageId, search?: DeliverySearch) => ReactElement,
 ) {
 	const label = definitionFor(repairLabels, page, `Open ${entryLabel(page)}`);
 	if (delivery === undefined) {
@@ -391,10 +400,9 @@ function repairFault(
 			),
 		};
 	}
-	const now = checkedAt.getTime();
-	const search = {
-		...scopeSearch(rangeScope(reviewRangeStart(now, "30d"), now)),
-		destination: ["ON_WORK" as const],
+	const search: DeliverySearch = {
+		...window,
+		destination: ["ON_WORK"],
 		state: [delivery],
 	};
 	return {
@@ -481,6 +489,7 @@ export function WorkspaceOverviewPage({
 	member = true,
 	reviewActivity,
 	setupDetails,
+	deliveryWindow,
 	integrationStatus,
 	budgetStatus,
 	additionalUnchecked,
@@ -499,7 +508,7 @@ export function WorkspaceOverviewPage({
 		}),
 	];
 	const links = new Map(entries.flatMap(({ pages }) => pages.map(({ id, link }) => [id, link])));
-	const link = (page: PageId, search?: Partial<FeedbackSearch>) => (
+	const link = (page: PageId, search?: DeliverySearch) => (
 		<Link {...links.get(page)} search={search} />
 	);
 	const overview = state.status === "ready" ? state.overview : undefined;
@@ -568,9 +577,7 @@ export function WorkspaceOverviewPage({
 							...connectionFaults.map((fault) =>
 								repairConnection(fault, workspaceSlug, link("integrations")),
 							),
-							...workspaceFaults(overview).map((fault) =>
-								repairFault(fault, overview.checkedAt, link),
-							),
+							...workspaceFaults(overview).map((fault) => repairFault(fault, deliveryWindow, link)),
 						]}
 					/>
 					{updateCount > 0 && (
