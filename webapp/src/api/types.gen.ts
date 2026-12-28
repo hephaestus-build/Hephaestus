@@ -28877,6 +28877,43 @@ export type RemoveOwnFeedbackCommentResponses = {
 	200: unknown;
 };
 
+export type ClearOwnFeedbackRatingData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating";
+};
+
+export type ClearOwnFeedbackRatingErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearOwnFeedbackRatingError =
+	ClearOwnFeedbackRatingErrors[keyof ClearOwnFeedbackRatingErrors];
+
+export type ClearOwnFeedbackRatingResponses = {
+	/**
+	 * OK
+	 */
+	200: FeedbackResponse;
+};
+
+export type ClearOwnFeedbackRatingResponse =
+	ClearOwnFeedbackRatingResponses[keyof ClearOwnFeedbackRatingResponses];
+
 export type RateOwnFeedbackData = {
 	body: FeedbackRatingRequest;
 	path: {

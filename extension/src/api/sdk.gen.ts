@@ -281,6 +281,9 @@ import type {
 	ClearConversationVoteData,
 	ClearConversationVoteErrors,
 	ClearConversationVoteResponses,
+	ClearOwnFeedbackRatingData,
+	ClearOwnFeedbackRatingErrors,
+	ClearOwnFeedbackRatingResponses,
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
@@ -11038,6 +11041,28 @@ export const removeOwnFeedbackComment = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/comment-removal",
+		...options,
+	});
+
+/**
+ * Take back your rating of feedback
+ */
+export const clearOwnFeedbackRating = <ThrowOnError extends boolean = false>(
+	options: Options<ClearOwnFeedbackRatingData, ThrowOnError>,
+): RequestResult<ClearOwnFeedbackRatingResponses, ClearOwnFeedbackRatingErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		ClearOwnFeedbackRatingResponses,
+		ClearOwnFeedbackRatingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating",
 		...options,
 	});
 

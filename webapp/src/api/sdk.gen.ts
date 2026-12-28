@@ -111,6 +111,7 @@ export { checkPracticeFiles } from "./sdk/checkPracticeFiles.gen.js";
 export { checkResearchRemovals } from "./sdk/checkResearchRemovals.gen.js";
 export { claimGitHubInstallation } from "./sdk/claimGitHubInstallation.gen.js";
 export { clearConversationVote } from "./sdk/clearConversationVote.gen.js";
+export { clearOwnFeedbackRating } from "./sdk/clearOwnFeedbackRating.gen.js";
 export { clearOwnFeedbackResponse } from "./sdk/clearOwnFeedbackResponse.gen.js";
 export { clearTeamProjectWorkEnd } from "./sdk/clearTeamProjectWorkEnd.gen.js";
 export { clearTeamWorkRetention } from "./sdk/clearTeamWorkRetention.gen.js";

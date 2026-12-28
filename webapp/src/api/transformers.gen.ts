@@ -46,6 +46,7 @@ import type {
 	CancelReviewResponse,
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
+	ClearOwnFeedbackRatingResponse,
 	ClearOwnFeedbackResponseResponse,
 	CompareTeamReviewResponse,
 	CompleteOwnMilestoneResponse,
@@ -3481,6 +3482,13 @@ export const getFeedbackCardResponseTransformer = async (
 	data: any,
 ): Promise<GetFeedbackCardResponse> => {
 	data = feedbackCardSchemaResponseTransformer(data);
+	return data;
+};
+
+export const clearOwnFeedbackRatingResponseTransformer = async (
+	data: any,
+): Promise<ClearOwnFeedbackRatingResponse> => {
+	data = feedbackResponseSchemaResponseTransformer(data);
 	return data;
 };
 

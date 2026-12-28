@@ -263,6 +263,7 @@ export { checkPracticeFilesMutation } from "./react-query/checkPracticeFiles.gen
 export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemovals.gen.js";
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen.js";
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen.js";
+export { clearOwnFeedbackRatingMutation } from "./react-query/clearOwnFeedbackRating.gen.js";
 export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen.js";
 export { clearTeamProjectWorkEndMutation } from "./react-query/clearTeamProjectWorkEnd.gen.js";
 export { clearTeamWorkRetentionMutation } from "./react-query/clearTeamWorkRetention.gen.js";
