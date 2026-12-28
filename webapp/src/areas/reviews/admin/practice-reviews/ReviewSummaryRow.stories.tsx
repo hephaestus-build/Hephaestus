@@ -44,17 +44,19 @@ const meta = preview.meta({
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	args: { review: completed },
 	decorators: [
-		(Story, { args }: StoryContext<ReviewSummaryRowProps>) => (
-			<ReviewDayTable
-				aria-label="Practice reviews, newest first"
-				timeLabel="Created"
-				columns={REVIEW_SUMMARY_COLUMNS}
-				reviews={[args.review]}
-				dateOf={(entry) => entry.createdAt}
-				reviewKey={(entry) => entry.id}
-				renderRow={() => <Story />}
-				empty={null}
-			/>
+		(Story, { args, parameters }: StoryContext<ReviewSummaryRowProps>) => (
+			<div className={parameters.frameClassName as string | undefined}>
+				<ReviewDayTable
+					aria-label="Practice reviews, newest first"
+					timeLabel="Created"
+					columns={REVIEW_SUMMARY_COLUMNS}
+					reviews={[args.review]}
+					dateOf={(entry) => entry.createdAt}
+					reviewKey={(entry) => entry.id}
+					renderRow={() => <Story />}
+					empty={null}
+				/>
+			</div>
 		),
 	],
 });
@@ -209,7 +211,7 @@ export const Narrow = meta.story({
 
 /** The widest table that still stacks its rows, such as in a wide panel. */
 export const StackedAtItsWidest = meta.story({
-	decorators: [(Story) => <div className="w-167.5">{Story()}</div>],
+	parameters: { frameClassName: "w-167.5" },
 	play: expectButtonsAboveLink,
 });
 
