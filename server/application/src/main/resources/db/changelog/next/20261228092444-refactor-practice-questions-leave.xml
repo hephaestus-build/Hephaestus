@@ -1,21 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798449884000-1" author="hephaestus">
-        <comment>Current versions must be readable. Give each practice with questions a new version with no reviewer and no workflow, so it cannot start a different review after a resume. Stop an active practice and record why. Old versions and proposals keep the instructions that their authors wrote, even when this release cannot read them. New digests use version 7 as before for definitions without questions. The digest check still admits version 8 for stored history. Remove answers from trial reports, staged results and model step outputs. No table has a column for the answers.</comment>
+        <comment>Current practice definitions must be readable. If a practice in a workspace or in the instance catalog has questions, stop the upgrade and name the practice. Earlier versions and proposals stay as saved. Definitions without questions keep their version 7 digests. Remove the field from the stored catalog bases because the new server reads these bases as practice definitions.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
-SET LOCAL row_security = off;
-LOCK TABLE public.catalog_entry, public.practice, public.practice_version IN SHARE ROW EXCLUSIVE MODE;
 
 DO $$
 DECLARE
-    entry_slug text;
+    affected_practice text;
 BEGIN
-    SELECT slug INTO entry_slug FROM public.catalog_entry
-    WHERE entry_type = 'PRACTICE' AND (definition->'definition') ? 'questions'
-    ORDER BY slug LIMIT 1;
+    SELECT name INTO affected_practice
+    FROM (
+        SELECT 'catalog practice ' || slug AS name
+        FROM public.catalog_entry
+        WHERE entry_type = 'PRACTICE' AND (definition->'definition') ? 'questions'
+        UNION ALL
+        SELECT 'practice ' || p.slug || ' in workspace ' || w.slug AS name
+        FROM public.practice p
+        JOIN public.workspace w ON w.id = p.workspace_id
+        JOIN public.practice_version v
+          ON (v.workspace_id, v.practice_id, v.id) = (p.workspace_id, p.id, p.current_version_id)
+        WHERE v.definition ? 'questions'
+    ) affected
+    ORDER BY name LIMIT 1;
     IF FOUND THEN
-        RAISE EXCEPTION 'Catalog practice % has questions. Replace its questions with review instructions or a workflow before you upgrade.', entry_slug;
+        RAISE EXCEPTION '% has questions. Before you upgrade, remove the questions or use a workflow.', affected_practice;
     END IF;
 END $$;
 
@@ -178,60 +187,11 @@ CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS charac
  )::text,'UTF8')),'hex'))::varchar(96)
 $$;
 
-DO $$
-DECLARE
-    previous record;
-    replacement_id bigint;
-BEGIN
-    FOR previous IN
-        SELECT p.id AS practice_id, p.workspace_id, p.state, v.id AS version_id,
-            v.identity_key, jsonb_set(v.definition - 'questions', '{reviewedBy}',
-                (v.definition->'reviewedBy') || '{"by":"NOBODY","humanReason":null}'::jsonb) AS definition
-        FROM public.practice p
-        JOIN public.practice_version v
-          ON (v.workspace_id, v.practice_id, v.id) = (p.workspace_id, p.id, p.current_version_id)
-        WHERE v.definition ? 'questions'
-    LOOP
-        INSERT INTO public.practice_version (workspace_id, practice_id, number, definition, identity_key, comparability_class)
-        SELECT previous.workspace_id, previous.practice_id, max(v.number) + 1, previous.definition,
-            previous.identity_key, CASE WHEN previous.identity_key IS NOT NULL
-                THEN public.practice_review_digest(previous.definition) END
-        FROM public.practice_version v
-        WHERE v.workspace_id = previous.workspace_id AND v.practice_id = previous.practice_id
-        RETURNING id INTO replacement_id;
-
-        IF previous.state <> 'DRAFT' THEN
-            INSERT INTO public.practice_version_publication
-                (practice_version_id, workspace_id, practice_id, compared_version_id, published_at, channel, test_state)
-            VALUES (replacement_id, previous.workspace_id, previous.practice_id, previous.version_id,
-                CURRENT_TIMESTAMP, 'UPGRADE', 'NOT_NEEDED');
-        END IF;
-
-        UPDATE public.practice
-        SET current_version_id = replacement_id,
-            state = CASE WHEN state = 'ACTIVE' THEN 'STOPPED' ELSE state END,
-            stopped_at = CASE WHEN state = 'ACTIVE' THEN CURRENT_TIMESTAMP ELSE stopped_at END
-        WHERE workspace_id = previous.workspace_id AND id = previous.practice_id;
-
-        INSERT INTO public.config_audit_event
-            (workspace_id, actor_kind, entity_type, entity_id, action, changed_keys, new_value)
-        VALUES (previous.workspace_id, 'SYSTEM', 'PRACTICE_DEFINITION', previous.practice_id::text, 'UPDATED',
-            CASE WHEN previous.state = 'ACTIVE' THEN ARRAY['state', 'versionId', 'reviewDigest']
-                 ELSE ARRAY['versionId', 'reviewDigest'] END, 'Practice questions were removed');
-    END LOOP;
-END $$;
-
 UPDATE public.catalog_entry SET base = base #- '{definition,questions}'
 WHERE entry_type = 'PRACTICE' AND (base->'definition') ? 'questions';
 UPDATE public.practice SET catalog_base = catalog_base #- '{definition,questions}'
 WHERE (catalog_base->'definition') ? 'questions';
-UPDATE public.review SET report = report - 'questions'
-WHERE origin = 'TRIAL' AND report ? 'questions';
-UPDATE public.review_item SET staged_payload = staged_payload #- '{evidence,questions}'
-WHERE (staged_payload->'evidence') ? 'questions';
-UPDATE public.review_step SET content = content #- '{output,answers}'
-WHERE kind = 'AGENT' AND (content->'output') ?& ARRAY['candidate', 'files', 'complete', 'answers'];
         ]]></sql>
-        <rollback><stop>Restore the verified pre-upgrade database backup to recover answers and the previous current versions.</stop></rollback>
+        <rollback><stop>Restore the verified pre-upgrade database backup to recover the previous database functions and catalog bases.</stop></rollback>
     </changeSet>
 </databaseChangeLog>
