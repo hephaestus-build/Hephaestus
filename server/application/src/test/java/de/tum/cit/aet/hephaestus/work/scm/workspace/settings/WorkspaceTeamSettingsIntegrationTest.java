@@ -244,7 +244,15 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         Team child = createTeam("platform-ui", organization);
         child.setParentId(team.getId());
         teamRepository.saveAndFlush(child);
-        createTeam("foreign", "another-org");
+        Team foreign = createTeam("foreign", "another-org");
+        User otherOwner = persistUser("team-list-other-owner");
+        Workspace other = createWorkspace("team-list-other", "Other", "another-org", AccountType.ORG, otherOwner);
+        other.setOrganizationId(foreign.getOrganizationId());
+        workspaceRepository.saveAndFlush(other);
+        // A setting can remain after a team moves to another organization.
+        var staleSetting = new WorkspaceTeamSettings(other.getId(), team);
+        staleSetting.setHidden(true);
+        teamSettingsRepository.saveAndFlush(staleSetting);
         User member = persistUser("team-list-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         for (Team joined : List.of(team, secret, child)) {
