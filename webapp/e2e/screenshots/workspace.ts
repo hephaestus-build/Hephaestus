@@ -944,6 +944,18 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			}
 			return new HttpResponse(null, { status: 400 });
 		}),
+		http.get(`${ws}/passkey-policy`, () =>
+			HttpResponse.json({ required: false, assuranceEnforced: true, instanceRequired: false }),
+		),
+		http.get(`${ws}/public-activity`, () =>
+			HttpResponse.json({
+				enabled: false,
+				allowSearchEngines: false,
+				contributorsWithoutAccount: false,
+			}),
+		),
+		http.get(`${ws}/activity/hidden-contributors`, () => HttpResponse.json([])),
+		http.get(`${ws}/support-resources`, () => HttpResponse.json({})),
 		http.get(`${ws}/work-options`, () => HttpResponse.json(orbitWorkOptions)),
 		http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
 		http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),

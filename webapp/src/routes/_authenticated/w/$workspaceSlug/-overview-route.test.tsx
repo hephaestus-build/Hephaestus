@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 
 import {
 	busyReviewQueue,
@@ -26,28 +25,6 @@ beforeAll(
 
 beforeEach(() => {
 	server.use(
-		http.get("*/workspaces/acme/overview/mentoring", () =>
-			HttpResponse.json({
-				asOf: new Date(),
-				turns: 1,
-				knownParticipants: 1,
-
-				testDays: [],
-				days: [],
-				active: [],
-			}),
-		),
-		http.get("*/workspaces/acme/practice-trials/comparisons/active", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/llm/usage", () => HttpResponse.json(usageReport())),
-		http.get("*/workspaces/acme/llm/usage/period", () =>
-			HttpResponse.json({
-				from: new Date(),
-				to: new Date(),
-				partialHistory: false,
-				totals: [],
-				models: [],
-			}),
-		),
 		http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole: "APP_USER" })),
 		http.get("*/workspaces/acme/conversation", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces", () =>

@@ -1,34 +1,58 @@
 {
 	"accepted": [
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 1635,
+			"load": "entry",
+			"growthBytes": 1234,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
-			"reason": "Integrations shares connection health and repair details with Workspace Overview."
+			"reason": "The sidebar checks whether an admin needs to act and links to the workspace overview."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 5046,
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
+			"growthBytes": 11954,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
-			"reason": "The conversation bundle holds the AI refusal notice and its repair links so the app shell does not load them."
+			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 152388,
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
+			"growthBytes": 11995,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
-			"reason": "Workspace Overview loads on its own route when an admin opens it."
+			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 237323,
+			"growthBytes": 1315,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
-			"reason": "The existing lazy Your Practices tab remains separate from the app entry after review details move to an on-demand load."
+			"reason": "The first review links admins to the next setup step on Overview."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
-			"growthBytes": 225348,
+			"growthBytes": 225123,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
-			"reason": "Workspace Overview and the Reviews lists load their shared details only when a reader opens them."
+			"reason": "The review drawer loads on demand so the Overview page can open a review without loading the report upfront."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 1881,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "The conversation shows when a model is unavailable and where an admin can fix it."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 128624,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Workspace admins load the live queue, setup steps, feedback breakdown and cost charts when they open Overview."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 1110,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "The conversation shows when a model is unavailable and where an admin can fix it."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"growthBytes": 11976,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		}
 	]
 }
