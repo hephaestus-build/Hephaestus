@@ -9053,7 +9053,6 @@ export type ReviewJob = {
 	availableAt: string;
 	completedAt: string | null;
 	errorMessage: string | null;
-	exitCode: null | number;
 	id: string;
 	processingStatus: ProcessingStatus;
 	startedAt: string | null;
@@ -9266,16 +9265,9 @@ export type ReviewPracticeCounts = {
 };
 
 /**
- * The one state a status display shows for a practice of a review. RESULT_PENDING: the practice is finished, as the review's progress counts it, and the review did not accept its result yet. It does not say what the practice found, nor whether it found anything.
+ * The one state a status display shows for a practice of a review. A practice is DONE or WITHHELD as soon as it ended, while the review can still run.
  */
-export type ReviewPracticeStage =
-	| "QUEUED"
-	| "READY"
-	| "RUNNING"
-	| "RESULT_PENDING"
-	| "DONE"
-	| "WITHHELD"
-	| "FAILED";
+export type ReviewPracticeStage = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
 
 export type ReviewPracticeStatus = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
 

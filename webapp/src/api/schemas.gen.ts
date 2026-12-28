@@ -19277,10 +19277,6 @@ export const ReviewJobSchema = {
 		errorMessage: {
 			type: ["string", "null"],
 		},
-		exitCode: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -19304,7 +19300,6 @@ export const ReviewJobSchema = {
 		"availableAt",
 		"completedAt",
 		"errorMessage",
-		"exitCode",
 		"id",
 		"processingStatus",
 		"startedAt",
@@ -19877,8 +19872,8 @@ export const ReviewPracticeCountsSchema = {
 export const ReviewPracticeStageSchema = {
 	type: "string",
 	description:
-		"The one state a status display shows for a practice of a review. RESULT_PENDING: the practice is finished, as the review's progress counts it, and the review did not accept its result yet. It does not say what the practice found, nor whether it found anything.",
-	enum: ["QUEUED", "READY", "RUNNING", "RESULT_PENDING", "DONE", "WITHHELD", "FAILED"],
+		"The one state a status display shows for a practice of a review. A practice is DONE or WITHHELD as soon as it ended, while the review can still run.",
+	enum: ["QUEUED", "READY", "RUNNING", "DONE", "WITHHELD", "FAILED"],
 } as const;
 
 export const ReviewPracticeStatusSchema = {

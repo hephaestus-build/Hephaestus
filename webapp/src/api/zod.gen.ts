@@ -5655,11 +5655,6 @@ export const zReviewJob = z.object({
 	availableAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	errorMessage: z.string().nullable(),
-	exitCode: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
 	id: z.uuid(),
 	processingStatus: zProcessingStatus,
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
@@ -5878,13 +5873,12 @@ export const zReviewPracticeCounts = z.object({
 });
 
 /**
- * The one state a status display shows for a practice of a review. RESULT_PENDING: the practice is finished, as the review's progress counts it, and the review did not accept its result yet. It does not say what the practice found, nor whether it found anything.
+ * The one state a status display shows for a practice of a review. A practice is DONE or WITHHELD as soon as it ended, while the review can still run.
  */
 export const zReviewPracticeStage = z.enum([
 	"QUEUED",
 	"READY",
 	"RUNNING",
-	"RESULT_PENDING",
 	"DONE",
 	"WITHHELD",
 	"FAILED",

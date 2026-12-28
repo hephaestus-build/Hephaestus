@@ -267,7 +267,6 @@ erDiagram
         JSONB config_snapshot "NOT NULL"
         JSONB capture
         JSONB output
-        INTEGER exit_code
         TEXT error_message
         VARCHAR(32) cancellation_reason
         INTEGER admission_attempt
@@ -284,8 +283,6 @@ erDiagram
         VARCHAR(16) feedback_producer
         VARCHAR(32) feedback_producer_reason
         VARCHAR(32) outcome
-        VARCHAR(20) measured_status
-        TEXT measured_error
         INTEGER attempt "NOT NULL"
         UUID evidence_copy_id
     }

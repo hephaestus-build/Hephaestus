@@ -3018,17 +3018,12 @@ components:
         protocolVersion:
           type: integer
           format: int32
-        resultByteBudget:
-          type: integer
-          format: int64
-          description: the most that the result may hold, as {@link SandboxOutputArchive SandboxOutputArchive} reads it
         workspaceByteBudget:
           type: integer
           format: int64
           description: the maximum size of the download and of the decoded tar
       required:
         - protocolVersion
-        - resultByteBudget
         - workspaceByteBudget
     CheckedEvidence:
       type: object
@@ -3284,9 +3279,7 @@ components:
           minLength: 0
         cause:
           type: string
-          description: |-
-            the hand-on cause that the server answered a composition loop's close, or the crash of a review
-                 program; <code>null</code> for none
+          description: why a review or composition stopped, or <code>null</code> for none
         outcome:
           type: string
           enum:
