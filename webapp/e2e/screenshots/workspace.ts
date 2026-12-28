@@ -5,7 +5,7 @@
  */
 import { HttpResponse, http } from "msw";
 import { handlers as overviewHandlers } from "./areas/overview";
-import { focusedCourses, previewWorkspaces } from "./workspace-list";
+import { focusedCourses, previewWorkspaces } from "./areas/workspace-list";
 
 import type {
 	ConnectionSyncStatus,

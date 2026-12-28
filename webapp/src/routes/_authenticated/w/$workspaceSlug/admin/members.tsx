@@ -28,10 +28,11 @@ import { WorkspaceChangeRoleDialog } from "@/areas/workspaces/admin/members/Work
 import { WorkspaceMembersPage } from "@/areas/workspaces/admin/members/WorkspaceMembersPage";
 import type { WorkspaceMembersTableView } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
 import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/WorkspaceRemoveMemberDialog";
+import { workspaceAdminState } from "@/areas/workspaces/admin/workspace-admin-state";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { accountName } from "@/lib/account-name";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";

@@ -1,5 +1,5 @@
 import { ScanSearchIcon, TriangleAlertIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactElement, useState } from "react";
 
 import { cn } from "cn";
 import type { ReviewPracticeCounts } from "@/api/types.gen";
@@ -56,7 +56,7 @@ export interface PracticeCountsTableProps {
 	workspaceSlug?: string;
 	scope?: OutcomeScope;
 	/** A five-row summary with its own practice links and result strips. */
-	summary?: (counts: ReviewPracticeCounts, links?: CountLinks) => ReactNode;
+	summary?: (counts: ReviewPracticeCounts, links?: CountLinks) => ReactElement;
 	/**
 	 * The workspace's practices, to tell which are turned off today; absent while they load, when
 	 * none is hidden.

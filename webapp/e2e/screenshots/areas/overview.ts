@@ -29,7 +29,7 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
-import { previewWorkspaces } from "../workspace-list";
+import { previewWorkspaces } from "./workspace-list";
 
 type OverviewCourse = typeof orbitCourse | typeof studioCourse;
 
@@ -278,8 +278,8 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const kind = query.get("itemKind");
 		const reviewId = query.get("reviewId");
 		const statuses = query.getAll("status");
-		return sorted.filter((review) => {
-			return (
+		return sorted.filter(
+			(review) =>
 				inWindow(review.createdAt, query) &&
 				(reviewId == null || review.id === reviewId) &&
 				(item === null || item === review.item.id) &&
@@ -287,9 +287,8 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				(queueState === null ||
 					(queueState === "RUNNING" && review.status === "RUNNING") ||
 					(queueState === "WAITING" && review.status === "QUEUED")) &&
-				(statuses.length === 0 || statuses.includes(review.status))
-			);
-		});
+				(statuses.length === 0 || statuses.includes(review.status)),
+		);
 	}
 
 	function practiceFilter(query: URLSearchParams) {
