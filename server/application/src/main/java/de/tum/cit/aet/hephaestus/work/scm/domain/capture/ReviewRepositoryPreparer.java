@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import java.io.Serial;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -219,6 +220,9 @@ public class ReviewRepositoryPreparer {
     }
 
     static final class NoReviewBase extends ItemCaptureException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
         NoReviewBase() {
             super(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned commits have no review base");
         }
