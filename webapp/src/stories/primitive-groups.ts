@@ -37,7 +37,7 @@ export const groups = [
 	{
 		name: "Search and selection",
 		hint: "Find a match, or choose from a list.",
-		parts: ["Select", "Select Search", "Listbox", "Command"],
+		parts: ["Autocomplete", "Select", "Select Search", "Listbox", "Command"],
 	},
 	{
 		name: "Overlays",

@@ -13,7 +13,18 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/components/ui/accordion";
+import {
+	Autocomplete,
+	AutocompleteClear,
+	AutocompleteContent,
+	AutocompleteControl,
+	AutocompleteEmpty,
+	AutocompleteInput,
+	AutocompleteItem,
+	AutocompleteList,
+} from "@/components/ui/autocomplete";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
 	Popover,
 	PopoverTrigger,
@@ -30,6 +41,31 @@ import { controlPreviews } from "./ControlPreviews";
 import { dataPreviews } from "./DataPreviews";
 import { navigationPreviews } from "./NavigationPreviews";
 import { precisionPreviews } from "./PrecisionPreviews";
+
+const branches = ["main", "release/2026.1", "release/2026.2", "feature/search-preview"];
+
+function TargetBranch() {
+	return (
+		<Field>
+			<FieldLabel>Target branch</FieldLabel>
+			<Autocomplete>
+				<AutocompleteControl>
+					<AutocompleteInput placeholder="For example, release" />
+					<AutocompleteClear aria-label="Clear target branch" />
+				</AutocompleteControl>
+				<AutocompleteContent>
+					<AutocompleteList>
+						{branches.map((branch) => (
+							<AutocompleteItem key={branch} value={branch} />
+						))}
+					</AutocompleteList>
+					<AutocompleteEmpty>No matching branch. You can use this name.</AutocompleteEmpty>
+				</AutocompleteContent>
+			</Autocomplete>
+			<FieldDescription>Choose a branch or enter another name.</FieldDescription>
+		</Field>
+	);
+}
 
 function FormatText() {
 	const [alignment, setAlignment] = useState(["start"]);
@@ -95,6 +131,7 @@ export const previews = {
 			]}
 		/>
 	),
+	Autocomplete: <TargetBranch />,
 	Toolbar: <FormatText />,
 	...controlPreviews,
 	...navigationPreviews,
