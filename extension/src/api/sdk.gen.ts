@@ -13001,8 +13001,6 @@ export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>
 
 /**
  * List workspace users and the teams they belong to
- *
- * Workspace admins can list users and their teams.
  */
 export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetUsersWithTeamsData, ThrowOnError>,
