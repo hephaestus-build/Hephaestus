@@ -105,9 +105,9 @@ describe("Workspace practices", () => {
 		table.getByRole("img", {
 			name: "28 developers in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
 		});
-		// A split with a part of 1 to 4 shows only its total, with no You bracket.
+		// Parts of one or two developers show as they are.
 		table.getByRole("img", {
-			name: "28 developers in this workspace. Their split stays hidden to protect small counts.",
+			name: "28 developers in this workspace: 2 Needs attention, 1 Mixed feedback, 4 Going well, 21 none yet. You are in the part with no standing yet.",
 		});
 		expect(overviewReads()).toHaveLength(1);
 		expect(profileReads()).toStrictEqual([]);

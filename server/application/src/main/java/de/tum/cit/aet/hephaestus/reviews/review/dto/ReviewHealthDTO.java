@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
@@ -112,8 +111,6 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
     public record ScopeEvidenceDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) int selectedRepositories,
 
-            @PeopleCount(exactBecause = "Workspace admins can see who is selected in the member list.")
-            @Schema(requiredMode = RequiredMode.REQUIRED)
-            int selectedPeople)
+            @Schema(requiredMode = RequiredMode.REQUIRED) int selectedPeople)
             implements Evidence {}
 }
