@@ -637,6 +637,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody());
     }
 
+    private WebTestClient.ResponseSpec activeComparisons(long reader) {
+        return http.get()
+                .uri(comparisons() + "/active")
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + reader))
+                .exchange();
+    }
+
     private WebTestClient.ResponseSpec report(UUID id, long reader) {
         return http.get()
                 .uri(comparisons() + "/" + id)
@@ -657,6 +664,17 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         var key = UUID.randomUUID();
         var started = compared(body, key);
         assertThat(started.reviewIds()).hasSize(2).doesNotHaveDuplicates();
+        activeComparisons(requester())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(1)
+                .jsonPath("$[0].comparisonId")
+                .isEqualTo(started.comparisonId().toString())
+                .jsonPath("$[0].running")
+                .isEqualTo(false);
+        activeComparisons(student).expectStatus().isForbidden().expectBody(Void.class);
         assertThat(compared(body, key)).isEqualTo(started);
         compare(comparing(saved), key, requester())
                 .expectStatus()
@@ -825,6 +843,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         join(team, other);
         compare(body, key, other).expectStatus().isNotFound().expectBody(Void.class);
         report(id, other).expectStatus().isNotFound().expectBody(Void.class);
+        activeComparisons(other)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(0);
         var another = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
         memberships.createMembership(another.workspace(), requester(), WorkspaceRole.ADMIN);
         http.get()
@@ -847,6 +871,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         UUID trial = completed(read(firstReview(started)));
         leave();
         report(id, requester()).expectStatus().isNotFound().expectBody(Void.class);
+        activeComparisons(requester())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(0);
         assertThat(compared(body, key)).isEqualTo(started);
         compare(body, UUID.randomUUID(), requester())
                 .expectStatus()

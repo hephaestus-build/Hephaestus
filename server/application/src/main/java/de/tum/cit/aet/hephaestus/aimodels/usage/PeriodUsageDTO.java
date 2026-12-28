@@ -1,0 +1,35 @@
+package de.tum.cit.aet.hephaestus.aimodels.usage;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+/** Confirmed charges, grouped by payer and model. No turn, account or request identifiers. */
+public record PeriodUsageDTO(
+        @NonNull Instant from,
+        @NonNull Instant to,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Earlier ledger rows may have expired.")
+        boolean partialHistory,
+
+        @NonNull List<Total> totals,
+        @NonNull List<Model> models) {
+
+    @Schema(name = "PeriodFundingTotalDTO")
+    public record Total(
+            @NonNull String funding,
+            @NonNull BigDecimal confirmedUsd,
+            @NonNull Long unmeasured) {}
+
+    @Schema(name = "PeriodModelUsageDTO")
+    public record Model(
+            @NonNull String funding,
+            @Nullable String model,
+            @NonNull BigDecimal confirmedUsd,
+            @NonNull Long unmeasured,
+            @NonNull Long inputTokens,
+            @NonNull Long outputTokens) {}
+}

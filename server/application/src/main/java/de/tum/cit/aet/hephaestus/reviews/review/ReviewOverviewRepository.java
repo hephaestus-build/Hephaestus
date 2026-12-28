@@ -23,7 +23,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             value = "SELECT min(" + TeamAudience.REVIEW_LISTED_AT + ") FROM review q WHERE q.workspace_id=:ws" + " AND "
                     + ReviewRepository.IN_REVIEW_HISTORY,
             nativeQuery = true)
-    Optional<Instant> first(long ws, long reader, String readableTeams);
+    Optional<Instant> first(long ws, @Nullable Long reader, String readableTeams);
 
     @Query(value = """
         SELECT r.practice_id AS practiceId, r.outcome, count(*) AS count
@@ -35,15 +35,15 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
     @Query(
             value = """
-                WITH pieces AS (SELECT DISTINCT f.id,f.state,f.review_id,r.practice_id FROM feedback f
+                WITH pieces AS (SELECT DISTINCT f.id,f.state,r.practice_id FROM feedback f
                   JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                   JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
                   WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + " AND " + TeamAudience.STAFF_RESULT + """
                 )
-                SELECT practice_id AS practiceId,state,count(*) AS count,count(DISTINCT review_id) AS reviews
+                SELECT practice_id AS practiceId,state,count(*) AS count
                 FROM pieces GROUP BY practice_id,state
                 UNION ALL
-                SELECT NULL AS practiceId,f.state,count(*) AS count,count(DISTINCT f.review_id) AS reviews FROM feedback f
+                SELECT NULL AS practiceId,f.state,count(*) AS count FROM feedback f
                 WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
                     + TeamAudience.FEEDBACK_READABLE + """
                 GROUP BY f.state
@@ -72,14 +72,14 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     + ReviewRepository.IN_REVIEW_HISTORY + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW
                     + " GROUP BY 1",
             nativeQuery = true)
-    List<StatusCount> statuses(long ws, long reader, Instant from, Instant to, String readableTeams);
+    List<StatusCount> statuses(long ws, @Nullable Long reader, Instant from, Instant to, String readableTeams);
 
     @Query(
             value = "SELECT q.item_kind AS kind,count(*) AS count FROM review q WHERE q.workspace_id=:ws AND "
                     + ReviewRepository.IN_REVIEW_HISTORY + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW
                     + " GROUP BY 1 ORDER BY 2 DESC, 1",
             nativeQuery = true)
-    List<WorkKindCount> workKinds(long ws, long reader, Instant from, Instant to, String readableTeams);
+    List<WorkKindCount> workKinds(long ws, @Nullable Long reader, Instant from, Instant to, String readableTeams);
 
     interface WorkKindCount {
         String getKind();
@@ -93,11 +93,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
      */
     @Query(
             value = """
-                    SELECT 'FEEDBACK' AS cell,CAST(NULL AS bigint) AS practiceId,count(DISTINCT f.review_id) AS reviews FROM feedback f
-                    WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + """
-
-                    UNION ALL
-                    SELECT 'PRACTICE',r.practice_id,count(DISTINCT r.review_id) FROM result r
+                    SELECT 'PRACTICE' AS cell,r.practice_id AS practiceId,count(DISTINCT r.review_id) AS reviews FROM result r
                     WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s"""
                     + TeamAudience.STAFF_RESULT + " GROUP BY r.practice_id" + """
 
@@ -116,27 +112,31 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     @Query(
             value = """
                     WITH dates AS (
-                      SELECT 'REVIEW' AS kind,q.id AS review_id,\s""" + TeamAudience.REVIEW_LISTED_AT + """
+                      SELECT 'REVIEW' AS kind,\s""" + TeamAudience.REVIEW_LISTED_AT + """
                     AS at FROM review q WHERE q.workspace_id=:ws AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND "
                     + TeamAudience.REVIEW_LISTED_IN_WINDOW + """
 
-                    UNION ALL SELECT 'RESULT',r.review_id,r.recorded_at FROM result r WHERE r.workspace_id=:ws
+                    UNION ALL SELECT 'RESULT',r.recorded_at FROM result r WHERE r.workspace_id=:ws
                       AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.STAFF_RESULT + """
-                    UNION ALL SELECT 'FEEDBACK',f.review_id,f.created_at FROM feedback f WHERE f.workspace_id=:ws
+                    UNION ALL SELECT 'FEEDBACK',f.created_at FROM feedback f WHERE f.workspace_id=:ws
                       AND f.created_at>=:from AND f.created_at<:to AND\s"""
                     + TeamAudience.FEEDBACK_READABLE + """
                     )
                     SELECT width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket,
-                      count(DISTINCT review_id) AS cellReviews,
                       count(*) FILTER(WHERE kind='REVIEW') AS reviews,
                       count(*) FILTER(WHERE kind='RESULT') AS results,
-                      count(*) FILTER(WHERE kind='FEEDBACK') AS feedback,
-                      count(DISTINCT review_id) FILTER(WHERE kind='FEEDBACK') AS feedbackReviews
+                      count(*) FILTER(WHERE kind='FEEDBACK') AS feedback
                     FROM dates GROUP BY bucket
                     """,
             nativeQuery = true)
     List<BucketCount> buckets(
-            long ws, long reader, Instant from, Instant to, Long[] starts, String readableTeams, String endedReviews);
+            long ws,
+            @Nullable Long reader,
+            Instant from,
+            Instant to,
+            Long[] starts,
+            String readableTeams,
+            String endedReviews);
 
     interface OutcomeCount {
         @Nullable
@@ -154,8 +154,6 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         FeedbackState getState();
 
         int getCount();
-
-        int getReviews();
     }
 
     interface MarkedCount {
@@ -183,14 +181,10 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     interface BucketCount {
         int getBucket();
 
-        int getCellReviews();
-
         int getReviews();
 
         int getResults();
 
         int getFeedback();
-
-        int getFeedbackReviews();
     }
 }

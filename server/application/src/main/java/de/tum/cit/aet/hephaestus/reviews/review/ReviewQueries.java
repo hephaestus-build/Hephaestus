@@ -17,9 +17,10 @@ public interface ReviewQueries {
             long workspaceId,
             ReviewFilterParams filter,
             @Nullable UUID setupId,
-            long trialRequesterId,
+            @Nullable Long trialRequesterId,
             TeamContent content,
             Pageable page);
 
-    long countMatching(long workspaceId, ReviewFilterParams filter, long trialRequesterId, TeamContent content);
+    long countMatching(
+            long workspaceId, ReviewFilterParams filter, @Nullable Long trialRequesterId, TeamContent content);
 }

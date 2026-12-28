@@ -52,6 +52,15 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "runs", propagate = false)
 public class AgentRuns {
 
+    @Transactional(readOnly = true)
+    public MentoringActivityDTO mentoring(long workspaceId, Instant start, Instant end) {
+        var active = runs.activeMentoring(workspaceId).stream()
+                .map(row -> new MentoringActivityDTO.Active(
+                        row.getOperation(), row.getState(), row.getAmount(), row.getSince(), row.getHold()))
+                .toList();
+        return new MentoringActivityDTO(runs.databaseClock(), runs.countTurns(workspaceId, start, end), active);
+    }
+
     private static final Logger log = LoggerFactory.getLogger(AgentRuns.class);
 
     /**

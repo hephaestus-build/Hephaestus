@@ -1487,7 +1487,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var range = new TimeRangeFilterParams(from, to);
         output.set(
                 "overview",
-                mapper.valueToTree(admin.getPracticeReviewOverview(workspaceContext, range, false)
+                mapper.valueToTree(admin.getPracticeReviewOverview(workspaceContext, range, false, true)
                         .getBody()));
         output.set(
                 "timing",

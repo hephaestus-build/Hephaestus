@@ -2,13 +2,20 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO.Operation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +39,9 @@ public class ReviewQueueService {
     private final ReviewContentStates contentStates;
     private final TeamReaders readers;
     private final ReviewSummaryQueryService summaries;
+    private final ReviewItemRepository assignments;
+    private final WorkItems work;
+    private final RepositoryReadAccess repositories;
 
     @Transactional(readOnly = true)
     public ReviewQueueTotals totals(long workspaceId, long readerAccountId) {
@@ -57,12 +67,29 @@ public class ReviewQueueService {
                                         ? ReviewStatus.QUEUED
                                         : ReviewStatus.RUNNING,
                                 (first, second) -> first)));
-        var states = contentStates.forReader(
-                workspaceId,
-                reviews.findByWorkspaceIdAndIdIn(
-                        workspaceId,
-                        snapshot.head().stream().map(job -> job.reviewId()).collect(Collectors.toSet())));
+        var page = reviews.findByWorkspaceIdAndIdIn(
+                workspaceId, snapshot.head().stream().map(job -> job.reviewId()).collect(Collectors.toSet()));
+        var states = contentStates.forReader(workspaceId, page);
+        var trials = page.stream()
+                .filter(review -> review.getKind() == ReviewKind.TRIAL)
+                .map(review -> review.getId())
+                .collect(Collectors.toSet());
+        var scm = items.entrySet().stream()
+                .filter(entry -> entry.getValue().kind().startsWith("scm."))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+        var sources = work.repositorySources(workspaceId, scm);
+        var allowed =
+                repositories.confirmedForAll(workspaceId, Set.copyOf(sources.values()), () -> List.of(readerAccountId));
+        var visible = snapshot.head().stream()
+                .filter(job -> states.get(job.reviewId()) == ReviewContentState.SHOWN)
+                .filter(job -> !scm.contains(job.itemId())
+                        || (sources.containsKey(job.itemId()) && allowed.contains(sources.get(job.itemId()))))
+                .map(job -> job.reviewId())
+                .collect(Collectors.toSet());
+        var people = people(workspaceId, visible);
         var head = snapshot.head().stream()
+                .filter(job -> !scm.contains(job.itemId()) || visible.contains(job.reviewId()))
                 .map(job -> {
                     // A job whose review row is gone names no work.
                     var state = states.getOrDefault(job.reviewId(), ReviewContentState.HIDDEN);
@@ -74,7 +101,14 @@ public class ReviewQueueService {
                             job.heldForBudget(),
                             state == ReviewContentState.SHOWN ? item : ReviewContentStates.withheld(item, false),
                             job.since(),
-                            state == ReviewContentState.UNAVAILABLE ? null : progress.get(job.reviewId()));
+                            state == ReviewContentState.UNAVAILABLE ? null : progress.get(job.reviewId()),
+                            state != ReviewContentState.SHOWN
+                                    ? null
+                                    : trials.contains(job.reviewId())
+                                            ? Operation.CALIBRATION
+                                            : job.composing() ? Operation.MENTORING : Operation.REVIEW,
+                            people.get(job.reviewId()),
+                            job.delayReason());
                 })
                 .toList();
         return new ReviewQueueDTO(
@@ -87,6 +121,23 @@ public class ReviewQueueService {
                 snapshot.finishedLastHour(),
                 snapshot.finishedLastDay(),
                 snapshot.finishedLastDay() / 24.0);
+    }
+
+    private Map<UUID, List<ReviewPersonDTO>> people(long ws, Set<UUID> visible) {
+        if (visible.isEmpty()) return Map.of();
+        var rows = assignments.subjects(ws, visible);
+        var names = references.developers(
+                ws,
+                rows.stream()
+                        .map(ReviewItemRepository.Subject::getPerson)
+                        .distinct()
+                        .toList());
+        return rows.stream()
+                .filter(row -> names.containsKey(row.getPerson()))
+                .collect(Collectors.groupingBy(
+                        ReviewItemRepository.Subject::getReviewId,
+                        Collectors.mapping(
+                                row -> Objects.requireNonNull(names.get(row.getPerson())), Collectors.toList())));
     }
 
     private long count(long workspaceId, long reader, ReviewQueueState queueState) {

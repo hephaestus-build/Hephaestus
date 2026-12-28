@@ -60,7 +60,7 @@ public class ReviewOverviewController {
                     + " review that the reader cannot read by the UTC day of it, results by when they were recorded"
                     + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
                     + " its length. Review and result counts are exact. Results leave out personal reviews."
-                    + " A feedback count read from 1 to 4 reviews is null, as is a total that could reveal it."
+                    + " Feedback counts include only readable pieces."
                     + WHOLE_DAYS,
             operationId = "getReviewOverview")
     @ApiResponse(responseCode = "200", description = "Practice reviews counted")
@@ -74,8 +74,11 @@ public class ReviewOverviewController {
     public ResponseEntity<ReviewOverviewDTO> getPracticeReviewOverview(
             WorkspaceContext workspaceContext,
             @ParameterObject TimeRangeFilterParams range,
-            @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
-        long reader = SecurityUtils.getCurrentAccountId().orElseThrow();
+            @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime,
+            @Parameter(description = "Exclude Calibration tests from the review counts")
+                    @RequestParam(defaultValue = "false")
+                    boolean liveOnly) {
+        Long reader = liveOnly ? null : SecurityUtils.getCurrentAccountId().orElseThrow();
         TimeRange counted =
                 allTime ? overviewService.allTime(workspaceContext.id(), reader, range.to()) : range.toRange(clock);
         return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted));
@@ -86,7 +89,7 @@ public class ReviewOverviewController {
             summary = "Measure how long each stage of the practice reviews in a time range took",
             description = "The median and 90th percentile of each stage, over the reviews created in the range,"
                     + " and the reviews that need a look. A team review that the reader cannot read is left out, as"
-                    + " its stage times are exact. A stage measured on 1 to 4 reviews is null. Queue waits and"
+                    + " its stage times are exact. Queue waits and"
                     + " budget holds are counted as they stand now, whenever the review was requested." + WHOLE_DAYS,
             operationId = "getReviewTiming")
     @ApiResponse(responseCode = "200", description = "Practice reviews measured")

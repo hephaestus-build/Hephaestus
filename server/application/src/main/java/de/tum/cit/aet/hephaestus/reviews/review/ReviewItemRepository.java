@@ -43,6 +43,21 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     Set<Long> practicesReusedInFull(long workspaceId, UUID reviewId);
 
+    /** The people the review checks, independent of who requested it. */
+    @Query(value = """
+        SELECT DISTINCT review_id AS reviewId, CAST(detail->>'developerId' AS bigint) AS person
+        FROM review_item WHERE workspace_id=:workspaceId AND review_id IN (:ids)
+          AND detail->>'developerId' IS NOT NULL AND state<>'WITHHELD'
+        ORDER BY review_id,person
+        """, nativeQuery = true)
+    List<Subject> subjects(long workspaceId, Collection<UUID> ids);
+
+    interface Subject {
+        UUID getReviewId();
+
+        long getPerson();
+    }
+
     /** The people whose practices the review took up. A practice that planning withheld has no job and names nobody here. */
     @Query(value = """
         SELECT DISTINCT CAST(detail->>'developerId' AS bigint) FROM review_item

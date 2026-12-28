@@ -140,6 +140,49 @@ export const ActionKindSchema = {
 	],
 } as const;
 
+export const ActiveComparisonSchema = {
+	type: "object",
+	description: "A saved comparison stays active until its last test ends.",
+	properties: {
+		comparisonId: {
+			type: "string",
+			format: "uuid",
+		},
+		running: {
+			type: "boolean",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["comparisonId", "running", "startedAt"],
+} as const;
+
+export const ActiveMentoringSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int64",
+		},
+		hold: {
+			type: "string",
+		},
+		operation: {
+			type: "string",
+		},
+		since: {
+			type: "string",
+			format: "date-time",
+		},
+		state: {
+			type: "string",
+		},
+	},
+	required: ["count", "operation", "since", "state"],
+} as const;
+
 export const ActivityActionSchema = {
 	type: "object",
 	description: "How often one kind of activity happened on a piece of work",
@@ -9833,6 +9876,27 @@ export const MembershipWorkspaceRoleSchema = {
 	enum: ["OWNER", "ADMIN", "MEMBER"],
 } as const;
 
+export const MentoringActivitySchema = {
+	type: "object",
+	properties: {
+		active: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ActiveMentoring",
+			},
+		},
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		turns: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["active", "asOf", "turns"],
+} as const;
+
 export const MentoringPlanSchema = {
 	type: "object",
 	description: "A Mentoring Plan as the admins of its workspace see it.",
@@ -11746,6 +11810,86 @@ export const PasskeyStatusSchema = {
 		"verified",
 		"workspaceAdminRequired",
 	],
+} as const;
+
+export const PeriodFundingTotalSchema = {
+	type: "object",
+	properties: {
+		confirmedUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		funding: {
+			type: "string",
+		},
+		unmeasured: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["confirmedUsd", "funding", "unmeasured"],
+} as const;
+
+export const PeriodModelUsageSchema = {
+	type: "object",
+	properties: {
+		confirmedUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		funding: {
+			type: "string",
+		},
+		inputTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		model: {
+			type: "string",
+		},
+		outputTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		unmeasured: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["confirmedUsd", "funding", "inputTokens", "outputTokens", "unmeasured"],
+} as const;
+
+export const PeriodUsageSchema = {
+	type: "object",
+	description:
+		"Confirmed charges, grouped by payer and model. No turn, account or request identifiers.",
+	properties: {
+		from: {
+			type: "string",
+			format: "date-time",
+		},
+		models: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PeriodModelUsage",
+			},
+		},
+		partialHistory: {
+			type: "boolean",
+			description: "Earlier ledger rows may have expired.",
+		},
+		to: {
+			type: "string",
+			format: "date-time",
+		},
+		totals: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PeriodFundingTotal",
+			},
+		},
+	},
+	required: ["from", "models", "partialHistory", "to", "totals"],
 } as const;
 
 export const PersonDataAdminPersonDataStoreStateSchema = {
@@ -18019,8 +18163,7 @@ export const ReviewBoundResultSchema = {
 
 export const ReviewBucketSchema = {
 	type: "object",
-	description:
-		"One UTC day, week or month. Review and result counts are exact. The small-count floor applies to feedback.",
+	description: "One UTC day, week or month of workspace activity.",
 	properties: {
 		feedback: {
 			type: ["null", "integer"],
@@ -19333,8 +19476,7 @@ export const ReviewOriginSchema = {
 
 export const ReviewOverviewSchema = {
 	type: "object",
-	description:
-		"Exact review and result counts for one window. Results leave out personal reviews. The small-count floor applies to feedback.",
+	description: "Counts for one window. Results leave out personal reviews.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -19411,7 +19553,7 @@ export const ReviewOverviewSchema = {
 
 export const ReviewOverviewFeedbackCountsSchema = {
 	type: "object",
-	description: "Feedback by delivery state. A count read from 1 to 4 reviews is null",
+	description: "Readable feedback by delivery state.",
 	properties: {
 		delivered: {
 			type: ["null", "integer"],
@@ -20023,6 +20165,9 @@ export const ReviewQueueSchema = {
 export const ReviewQueueItemSchema = {
 	type: "object",
 	properties: {
+		delayReason: {
+			type: ["string", "null"],
+		},
 		heldForBudget: {
 			type: "boolean",
 		},
@@ -20032,6 +20177,24 @@ export const ReviewQueueItemSchema = {
 		jobId: {
 			type: "string",
 			format: "uuid",
+		},
+		operation: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkspaceRunOperation",
+					description: "The operation for this visible work. No private conversation is included.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The operation for this visible work. No private conversation is included.",
+		},
+		people: {
+			type: ["null", "array"],
+			items: {
+				$ref: "#/components/schemas/ReviewPerson",
+			},
 		},
 		progress: {
 			anyOf: [
@@ -20055,7 +20218,18 @@ export const ReviewQueueItemSchema = {
 			$ref: "#/components/schemas/ReviewJobStatus",
 		},
 	},
-	required: ["heldForBudget", "item", "jobId", "progress", "reviewId", "since", "status"],
+	required: [
+		"delayReason",
+		"heldForBudget",
+		"item",
+		"jobId",
+		"operation",
+		"people",
+		"progress",
+		"reviewId",
+		"since",
+		"status",
+	],
 } as const;
 
 export const ReviewQueueStateSchema = {
@@ -21302,7 +21476,6 @@ export const ReviewTimingSchema = {
 		feedbackWithheldAsMerged: {
 			type: ["null", "integer"],
 			format: "int64",
-			description: "Null when the feedback comes from 1 to 4 reviews",
 		},
 		finished: {
 			$ref: "#/components/schemas/ReviewTimingStage",
@@ -21310,14 +21483,10 @@ export const ReviewTimingSchema = {
 		finishedAfterMerge: {
 			type: ["null", "integer"],
 			format: "int64",
-			description:
-				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedAfterMergeStartedByMerge: {
 			type: ["null", "integer"],
 			format: "int64",
-			description:
-				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedShares: {
 			anyOf: [
@@ -21418,8 +21587,7 @@ export const ReviewTimingSchema = {
 
 export const ReviewTimingStageSchema = {
 	type: "object",
-	description:
-		"One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.",
+	description: "Measured samples. Median and p90 are absent without a measurement.",
 	properties: {
 		count: {
 			type: ["null", "integer"],
@@ -27208,6 +27376,11 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceRunOperationSchema = {
+	type: "string",
+	enum: ["REVIEW", "MENTORING", "CALIBRATION"],
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {

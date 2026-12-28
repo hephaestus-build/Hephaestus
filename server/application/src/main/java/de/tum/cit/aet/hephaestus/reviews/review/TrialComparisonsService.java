@@ -27,6 +27,7 @@ class TrialComparisonsService implements TrialComparisons {
     private final CaseHold hold;
     private final AvailableCases cases;
     private final CaseRows rows;
+    private final CaseAccess access;
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
     private final ReviewRecorder recorder;
@@ -68,10 +69,23 @@ class TrialComparisonsService implements TrialComparisons {
             var plan = admitted.checkBudget(selection.plan());
             // A detached trial must still refuse live capture.
             plan.checks().put("savedTrial", true);
+            plan.checks().put("comparisonId", id.toString());
             var read = new ReviewSourceReads.UnlockedRead(Map.of(), selection.sources(), Map.of());
             recorder.record(trial, selection.workspace(), selection.pinned(), plan, read, capture.id());
         }
         return new ComparisonStartedDTO(id, ids(trials(ws, owner, id)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActiveComparisonDTO> active(PersonAct act, long ws) {
+        long owner = owners.fromPrincipal(act);
+        return reviews.activeComparisons(ws, owner).stream()
+                .filter(row -> rows.find(ws, owner, row.getCaseId())
+                        .filter(c -> access.check(c, false) == CaseAccess.Access.AVAILABLE)
+                        .isPresent())
+                .map(row -> new ActiveComparisonDTO(row.getComparisonId(), row.getStartedAt(), row.getRunning()))
+                .toList();
     }
 
     @Override

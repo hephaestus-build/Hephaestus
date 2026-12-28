@@ -19,6 +19,23 @@ export const zAccountStatus = z.string();
  */
 export const zActionKind = z.string();
 
+/**
+ * A saved comparison stays active until its last test ends.
+ */
+export const zActiveComparison = z.object({
+	comparisonId: z.uuid(),
+	running: z.boolean(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zActiveMentoring = z.object({
+	count: z.int(),
+	hold: z.string().optional(),
+	operation: z.string(),
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: z.string(),
+});
+
 export const zActivityBreakdown = z.object({
 	approvals: z
 		.int()
@@ -3066,6 +3083,12 @@ export const zAssignRoleRequest = z.object({
 	role: zMembershipWorkspaceRole,
 });
 
+export const zMentoringActivity = z.object({
+	active: z.array(zActiveMentoring),
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	turns: z.int(),
+});
+
 export const zMentoringPlanPerson = z.object({
 	accountId: z.string(),
 	name: z.string(),
@@ -3478,6 +3501,32 @@ export const zPasskeyStatus = z.object({
 	recoveryRequired: z.boolean(),
 	verified: z.boolean(),
 	workspaceAdminRequired: z.boolean(),
+});
+
+export const zPeriodFundingTotal = z.object({
+	confirmedUsd: z.number(),
+	funding: z.string(),
+	unmeasured: z.int(),
+});
+
+export const zPeriodModelUsage = z.object({
+	confirmedUsd: z.number(),
+	funding: z.string(),
+	inputTokens: z.int(),
+	model: z.string().optional(),
+	outputTokens: z.int(),
+	unmeasured: z.int(),
+});
+
+/**
+ * Confirmed charges, grouped by payer and model. No turn, account or request identifiers.
+ */
+export const zPeriodUsage = z.object({
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	models: z.array(zPeriodModelUsage),
+	partialHistory: z.boolean(),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	totals: z.array(zPeriodFundingTotal),
 });
 
 export const zPersonDataAdminPersonDataStoreState = z.enum(["NOT_DONE", "DONE", "NOT_CONFIRMED"]);
@@ -5485,7 +5534,7 @@ export const zReviewBoundFeedback = z.object({
 });
 
 /**
- * One UTC day, week or month. Review and result counts are exact. The small-count floor applies to feedback.
+ * One UTC day, week or month of workspace activity.
  */
 export const zReviewBucket = z.object({
 	feedback: z
@@ -5739,7 +5788,7 @@ export const zReviewOn = z.object({
 export const zReviewOrigin = z.string();
 
 /**
- * Feedback by delivery state. A count read from 1 to 4 reviews is null
+ * Readable feedback by delivery state.
  */
 export const zReviewOverviewFeedbackCounts = z.object({
 	delivered: z
@@ -6127,28 +6176,6 @@ export const zReviewProgress = z.object({
 	stage: zReviewStage,
 });
 
-export const zReviewQueueItem = z.object({
-	heldForBudget: z.boolean(),
-	item: zItemRef,
-	jobId: z.uuid(),
-	progress: zReviewProgress.nullable(),
-	reviewId: z.uuid(),
-	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	status: zReviewJobStatus,
-});
-
-export const zReviewQueue = z.object({
-	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	finishedLastDay: z.int(),
-	finishedLastHour: z.int(),
-	finishedPerHourLastDay: z.number(),
-	head: z.array(zReviewQueueItem),
-	heldForBudget: z.int(),
-	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	running: z.int(),
-	waiting: z.int(),
-});
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name. Where the review stands.
  */
@@ -6437,7 +6464,7 @@ export const zReviewTimeShares = z.object({
 export const zReviewTimeSharesUnavailable = z.enum(["WITHHELD", "RETRIED", "NO_MEASURED_TIME"]);
 
 /**
- * One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.
+ * Measured samples. Median and p90 are absent without a measurement.
  */
 export const zReviewTimingStage = z.object({
 	count: z.int().nullable(),
@@ -7771,7 +7798,7 @@ export const zSetTeamWorkRetentionRequest = z.object({
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
 /**
- * Exact review and result counts for one window. Results leave out personal reviews. The small-count floor applies to feedback.
+ * Counts for one window. Results leave out personal reviews.
  */
 export const zReviewOverview = z.object({
 	bucket: zTimeBucketSize,
@@ -9819,6 +9846,33 @@ export const zReviewSettings = z.object({
 export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
+});
+
+export const zWorkspaceRunOperation = z.enum(["REVIEW", "MENTORING", "CALIBRATION"]);
+
+export const zReviewQueueItem = z.object({
+	delayReason: z.string().nullable(),
+	heldForBudget: z.boolean(),
+	item: zItemRef,
+	jobId: z.uuid(),
+	operation: zWorkspaceRunOperation.nullable(),
+	people: z.array(zReviewPerson).nullable(),
+	progress: zReviewProgress.nullable(),
+	reviewId: z.uuid(),
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	status: zReviewJobStatus,
+});
+
+export const zReviewQueue = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	finishedLastDay: z.int(),
+	finishedLastHour: z.int(),
+	finishedPerHourLastDay: z.number(),
+	head: z.array(zReviewQueueItem),
+	heldForBudget: z.int(),
+	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	running: z.int(),
+	waiting: z.int(),
 });
 
 /**

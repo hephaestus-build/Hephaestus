@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -246,7 +247,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 totals.waiting(),
                 readable.length == 0 ? null : oldestWait(workspaceId, readable, held),
                 totals.held(),
-                headLimit == 0 || readable.length == 0 ? List.of() : head(workspaceId, readable, headLimit),
+                headLimit == 0 || readable.length == 0 ? List.of() : head(workspaceId, readable, headLimit, asOf),
                 totals.hour(),
                 totals.day());
     }
@@ -259,7 +260,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 .orElse(null);
     }
 
-    private List<ReviewQueueJob> head(long workspaceId, UUID[] reviewIds, int limit) {
+    private List<ReviewQueueJob> head(long workspaceId, UUID[] reviewIds, int limit, Instant asOf) {
         var first = runs.earliestAvailable(workspaceId, runtime.openRuns(workspaceId, reviewIds), limit).stream()
                 .collect(Collectors.toMap(AgentRunFacts::runId, Function.identity()));
         if (first.isEmpty()) return List.of();
@@ -277,8 +278,20 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                         row.job().status(),
                         row.job().status() == ReviewJobStatus.QUEUED
                                 && row.run().hold() == AgentRunHold.BUDGET,
-                        row.run().availableAt()))
+                        since(row.run(), asOf),
+                        row.run().kind() == AgentRunKind.REVIEW_COMPOSE,
+                        delayReason(row.run(), asOf)))
                 .toList();
+    }
+
+    private static Instant since(AgentRunFacts run, Instant asOf) {
+        if (run.state() == AgentRunState.LEASED && run.startedAt() != null) return run.startedAt();
+        return run.hold() != null || run.availableAt().isAfter(asOf) ? run.createdAt() : run.availableAt();
+    }
+
+    private static @Nullable String delayReason(AgentRunFacts run, Instant asOf) {
+        if (run.hold() != null) return run.hold().name();
+        return run.state() == AgentRunState.QUEUED && run.availableAt().isAfter(asOf) ? "SCHEDULED" : null;
     }
 
     @Override

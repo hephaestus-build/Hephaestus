@@ -9,9 +9,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(
-        description = "Exact review and result counts for one window. Results leave out personal reviews."
-                + " The small-count floor applies to feedback.")
+@Schema(description = "Counts for one window. Results leave out personal reviews.")
 public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,

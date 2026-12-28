@@ -192,7 +192,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldExposeRealQueueReferencesAndTheEstablishedCompletionRate() {
+    void shouldOmitWorkWithoutRepositoryAccessAndKeepTheCompletionRate() {
         var result = data.result(scenario, ResultOutcome.MET, FROM, ReviewStatus.RUNNING);
         var jobId = data.job(result);
         RuntimeJobTestData.moveJob(
@@ -211,7 +211,14 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                         FROM.minusSeconds(20),
                         1,
                         List.of(new ReviewQueueJob(
-                                jobId, result.getReviewId(), result.getItemId(), ReviewJobStatus.QUEUED, true, FROM)),
+                                jobId,
+                                result.getReviewId(),
+                                result.getItemId(),
+                                ReviewJobStatus.QUEUED,
+                                true,
+                                FROM,
+                                false,
+                                null)),
                         4,
                         48));
         get("/queue")
@@ -226,10 +233,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0)
                 .jsonPath("$.finishedPerHourLastDay")
                 .isEqualTo(2.0)
-                .jsonPath("$.head[0].reviewId")
-                .isEqualTo(result.getReviewId().toString())
-                .jsonPath("$.head[0].item.id")
-                .isEqualTo(Long.toString(result.getItemId()));
+                .jsonPath("$.head")
+                .isEmpty();
     }
 
     @Test
@@ -294,7 +299,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
 
     /** A stage, a part of the shares and a merge count each count reviews, not measurements. */
     @Test
-    void shouldWithholdEachTimingFigureThatFewerThanFiveReviewsGive() {
+    void shouldShowMeasuredTimingsWithFewerThanFiveReviews() {
         when(runtime.timing(eq(scenario.workspace().getId()), eq(FROM), eq(TO), any()))
                 .thenReturn(new ReviewTimingSnapshot(
                         Map.of(
@@ -318,24 +323,24 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.queue.count")
-                .isEmpty()
+                .isEqualTo(9)
                 .jsonPath("$.queue.medianSeconds")
-                .isEmpty()
+                .isEqualTo(10.0)
                 .jsonPath("$.queue.p90Seconds")
-                .isEmpty()
-                .jsonPath("$.totalShares")
-                .isEmpty()
+                .isEqualTo(20.0)
+                .jsonPath("$.totalShares.queue")
+                .isEqualTo(0.2)
                 .jsonPath("$.finishedShares.model")
                 .isEqualTo(0.4)
                 .jsonPath("$.waitingLong")
                 .isEqualTo(1)
                 .jsonPath("$.finishedAfterMerge")
-                .isEmpty()
+                .isEqualTo(7)
                 // One review finished after the merge that the merge did not start.
                 .jsonPath("$.finishedAfterMergeStartedByMerge")
-                .isEmpty()
+                .isEqualTo(6)
                 .jsonPath("$.feedbackWithheldAsMerged")
-                .isEmpty();
+                .isEqualTo(12);
     }
 
     @Test

@@ -742,6 +742,31 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     List<DailyAggregate> aggregateByDay(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
+    @Query(
+            value =
+                    "SELECT e.funding_source AS funding, e.model AS model, COALESCE(SUM(" + CONFIRMED
+                            + "), 0) AS confirmedUsd, COUNT(*) FILTER (WHERE " + UNKNOWN + " OR " + BOUNDED
+                            + ") AS unmeasured, SUM(e.input_tokens) AS inputTokens, SUM(e.output_tokens) AS outputTokens"
+                            + " FROM llm_usage_event e WHERE e.workspace_id=:workspaceId AND e.occurred_at>=:from"
+                            + " AND e.occurred_at<:to GROUP BY e.funding_source,e.model ORDER BY e.funding_source,confirmedUsd DESC,e.model",
+            nativeQuery = true)
+    List<PeriodModel> periodModels(long workspaceId, Instant from, Instant to);
+
+    interface PeriodModel {
+        String getFunding();
+
+        @Nullable
+        String getModel();
+
+        BigDecimal getConfirmedUsd();
+
+        long getUnmeasured();
+
+        long getInputTokens();
+
+        long getOutputTokens();
+    }
+
     String REPORT_MONTH = "(CAST(:from AS timestamptz) AT TIME ZONE 'UTC')::date";
     String LIVE_MONTH = REPORT_MONTH + " = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date";
 

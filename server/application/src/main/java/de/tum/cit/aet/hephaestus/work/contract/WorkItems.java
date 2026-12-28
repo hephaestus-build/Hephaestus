@@ -29,6 +29,9 @@ public interface WorkItems {
     @Nullable
     Long repositoryItemId(long workspaceId, long itemId);
 
+    /** Maps work items to the source repository that owns each of them. */
+    Map<Long, Long> repositorySources(long workspaceId, Set<Long> itemIds);
+
     List<Long> activeRepositoryIds(long workspaceId, long sourceId);
 
     /** Active items in id order, optionally restricted to events in the half-open interval. */

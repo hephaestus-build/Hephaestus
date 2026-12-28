@@ -530,6 +530,27 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    @Query(value = """
+        SELECT CAST(q.checks->>'comparisonId' AS uuid) AS comparisonId, q.saved_case_id AS caseId,
+               MIN(q.created_at) AS startedAt, BOOL_OR(q.status='RUNNING') AS running
+          FROM review q
+         WHERE q.workspace_id=:ws AND q.requested_by_id=:owner AND q.kind='TRIAL'
+           AND q.saved_case_id IS NOT NULL AND q.checks->>'savedTrial'='true'
+           AND q.checks->>'comparisonId' IS NOT NULL AND q.status IN ('QUEUED','RUNNING')
+         GROUP BY q.checks->>'comparisonId', q.saved_case_id ORDER BY MIN(q.created_at), comparisonId
+        """, nativeQuery = true)
+    List<ActiveComparison> activeComparisons(long ws, long owner);
+
+    interface ActiveComparison {
+        UUID getComparisonId();
+
+        UUID getCaseId();
+
+        Instant getStartedAt();
+
+        boolean getRunning();
+    }
+
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
     @Query(
             value =

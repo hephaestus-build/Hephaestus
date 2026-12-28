@@ -97,7 +97,11 @@ public class ReviewSummaryQueryService {
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewSummaryDTO> list(
-            long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, Pageable page) {
+            long workspaceId,
+            ReviewFilterParams filter,
+            @Nullable UUID setupId,
+            @Nullable Long trialRequesterId,
+            Pageable page) {
         // The readable teams decide which rows sort and filter by their UTC day, and what a practice
         // filter reads.
         var content = pageReferences.teamContent(workspaceId);
@@ -107,7 +111,7 @@ public class ReviewSummaryQueryService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public long count(long workspaceId, ReviewFilterParams filter, long accountId) {
+    public long count(long workspaceId, ReviewFilterParams filter, @Nullable Long accountId) {
         return reviews.countMatching(workspaceId, filter, accountId, pageReferences.teamContent(workspaceId));
     }
 

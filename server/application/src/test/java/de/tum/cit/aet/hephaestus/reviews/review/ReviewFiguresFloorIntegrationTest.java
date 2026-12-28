@@ -25,7 +25,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The admin figures count whole UTC days. Feedback and timing figures keep the floor in ADR 0125 decision 14.
+ * The admin figures count whole UTC days. Each readable piece counts, even on a quiet day.
  */
 class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     private static final Instant DAY = Instant.parse("2026-03-10T00:00:00Z");
@@ -52,7 +52,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowOneReadableReviewAndResultAndWithholdSmallFeedback() {
+    void shouldShowOneReadableReviewAndResultAndFeedback() {
         reviewWithFeedback(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
 
         var overview = body("/overview" + ONE_DAY);
@@ -65,18 +65,19 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.at("/practices/0/results/met").asInt()).isOne();
         assertThat(overview.at("/results/met").asInt()).isOne();
         assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isZero();
-        for (var figure : List.of("/feedback", "/buckets/0/feedback", "/practices/0/feedback"))
-            assertThat(overview.at(figure).isNull()).as(figure).isTrue();
+        assertThat(overview.at("/feedback/delivered").asInt()).isOne();
+        assertThat(overview.at("/buckets/0/feedback").asInt()).isOne();
+        assertThat(overview.at("/practices/0/feedback/delivered").asInt()).isOne();
     }
 
     @Test
-    void shouldWithholdFeedbackInABucketContainingOneReview() {
+    void shouldShowZeroFeedbackForOneReviewWithoutFeedback() {
         timed(scenario, DAY.plusSeconds(3600));
 
         var overview = body("/overview" + ONE_DAY);
 
         assertThat(overview.at("/buckets/0/reviews").asInt()).isOne();
-        assertThat(overview.at("/buckets/0/feedback").isNull()).isTrue();
+        assertThat(overview.at("/buckets/0/feedback").asInt()).isZero();
         assertThat(overview.at("/feedback/withheld").isInt()).isTrue();
         assertThat(overview.at("/feedback/withheld").asInt()).isZero();
     }
@@ -146,14 +147,15 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                 ResultMarkKind.INCORRECT,
                 Objects.requireNonNull(scenario.account().getId()));
 
-        var overview = body("/overview" + ONE_DAY);
-        var list = body(ONE_DAY + "&itemKind=scm.pull_request&status=COMPLETE");
+        var overview = body("/overview" + ONE_DAY + "&liveOnly=true");
+        var list = body(ONE_DAY + "&itemKind=scm.pull_request&status=COMPLETE&liveOnly=true");
 
+        // An item revision is listed at its creation time. Its personal result stays private.
         assertThat(list.path("totalElements").asInt()).isEqualTo(2);
-        assertThat(list.at("/content/1/id").asString())
+        assertThat(list.at("/content/0/id").asString())
                 .isEqualTo(privateResult.getReviewId().toString());
-        assertThat(list.at("/content/1/contentState").asString()).isEqualTo("HIDDEN");
-        assertThat(list.at("/content/1/createdAt").asString()).isEqualTo(DAY.toString());
+        assertThat(list.at("/content/0/createdAt").asString())
+                .isEqualTo(DAY.plusSeconds(7200).toString());
         assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(2);
         assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(2);
         assertThat(overview.at("/workKinds/scm.pull_request").asInt()).isEqualTo(2);
@@ -166,7 +168,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountResultsByTheReviewsBehindThemAndNotByTheirNumber() {
+    void shouldCountEachPieceFromTheSameReview() {
         var result = review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
         var rows = new TeamReviewRows(jdbc);
         IntStream.range(0, 5)
@@ -174,8 +176,8 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
 
         var overview = body("/overview" + ONE_DAY);
 
-        assertThat(overview.at("/feedback").isNull()).isTrue();
-        assertThat(overview.at("/buckets/0/feedback").isNull()).isTrue();
+        assertThat(overview.at("/feedback/delivered").asInt()).isEqualTo(5);
+        assertThat(overview.at("/buckets/0/feedback").asInt()).isEqualTo(5);
     }
 
     @Test
@@ -206,21 +208,21 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveNoTimingFigureForOneReviewInAPeriod() {
+    void shouldTimeOneReviewInAPeriod() {
         timed(scenario, DAY.plusSeconds(3600));
 
         var timing = body("/timing" + ONE_DAY);
 
         for (var stage : List.of("asked", "queue", "finished")) {
-            assertThat(timing.at("/" + stage + "/count").isNull()).as(stage).isTrue();
-            assertThat(timing.at("/" + stage + "/medianSeconds").isNull())
+            assertThat(timing.at("/" + stage + "/count").asInt()).as(stage).isOne();
+            assertThat(timing.at("/" + stage + "/medianSeconds").isNumber())
                     .as(stage)
                     .isTrue();
-            assertThat(timing.at("/" + stage + "/p90Seconds").isNull())
+            assertThat(timing.at("/" + stage + "/p90Seconds").isNumber())
                     .as(stage)
                     .isTrue();
         }
-        assertThat(timing.get("finishedShares").isNull()).isTrue();
+        assertThat(timing.get("finishedShares").isObject()).isTrue();
         assertThat(timing.get("totalShares").isNull()).isTrue();
     }
 
@@ -245,24 +247,23 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithholdTheContainingTimingStageWhenItsRemainderIsSmall() {
+    void shouldCountTheWaitingReviewOnlyInTheStagesItReached() {
         IntStream.range(0, 5).forEach(i -> timed(data.onOtherWork(scenario), DAY.plusSeconds(3600L + i)));
         long developer = Objects.requireNonNull(scenario.account().getId());
         data.activeReview(scenario, developer, ReviewStatus.QUEUED, DAY.plusSeconds(7200), developer);
 
         var timing = body("/timing" + ONE_DAY);
 
-        assertThat(timing.at("/asked/count").isNull()).isTrue();
-        assertThat(timing.at("/asked/medianSeconds").isNull()).isTrue();
+        assertThat(timing.at("/asked/count").asInt()).isEqualTo(6);
+        assertThat(timing.at("/asked/medianSeconds").isNumber()).isTrue();
         assertThat(timing.at("/finished/count").asInt()).isEqualTo(5);
     }
 
     @Test
-    void shouldApplyTheDocumentedPerResponseScopeOfAdr0125Decision14() {
+    void shouldCountEachWindowIndependently() {
         IntStream.range(0, 5).forEach(i -> timed(data.onOtherWork(scenario), DAY.plusSeconds(3600L + i)));
         timed(scenario, DAY.plusSeconds(90_000));
 
-        // ADR 0125 decision 14 applies the floor per response, so overlapping windows can differ by one.
         var oneDay = body("/timing" + ONE_DAY);
         var twoDays = body("/timing?from=2026-03-10T00:00:00Z&to=2026-03-12T00:00:00Z");
 
@@ -271,15 +272,15 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithholdCompletionSharesWhenOnlyOneReviewRunsPastPublicAcceptance() {
+    void shouldMeasureCompletionWhenOneReviewRunsPastPublicAcceptance() {
         IntStream.range(0, 5).forEach(i -> timedWithComment(data.onOtherWork(scenario), i == 0 ? 60 : 0));
 
         var timing = body("/timing" + ONE_DAY);
 
         assertThat(timing.at("/totalShares/queue").isNumber()).isTrue();
         assertThat(timing.at("/finished/count").asInt()).isEqualTo(5);
-        assertThat(timing.get("finishedShares").isNull()).isTrue();
-        assertThat(timing.get("finishedSharesUnavailable").asString()).isEqualTo("WITHHELD");
+        assertThat(timing.get("finishedShares").isObject()).isTrue();
+        assertThat(timing.get("finishedSharesUnavailable").isNull()).isTrue();
     }
 
     @Test

@@ -36,7 +36,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
             long ws,
             ReviewFilterParams filter,
             @Nullable UUID setupId,
-            long trialRequesterId,
+            @Nullable Long trialRequesterId,
             TeamContent content,
             Pageable page) {
         var selection = selection(ws, filter, setupId, trialRequesterId, content);
@@ -61,7 +61,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter, long trialRequesterId, TeamContent content) {
+    public long countMatching(
+            long ws, ReviewFilterParams filter, @Nullable Long trialRequesterId, TeamContent content) {
         return count(selection(ws, filter, null, trialRequesterId, content));
     }
 
@@ -76,11 +77,17 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     private Selection selection(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, TeamContent content) {
-        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND " + ReviewRepository.IN_REVIEW_HISTORY);
+            long ws,
+            ReviewFilterParams filter,
+            @Nullable UUID setupId,
+            @Nullable Long trialRequesterId,
+            TeamContent content) {
+        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND ");
+        where.append(
+                trialRequesterId == null ? "q." + ReviewRepository.REVIEWED_WORK : ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        params.put("reader", trialRequesterId);
+        if (trialRequesterId != null) params.put("reader", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
         add(where, params, "q.item_kind=:itemKind", "itemKind", filter.itemKind());

@@ -47,48 +47,46 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdTheBucketFeedbackTotalWhenAStateIsWithheld() {
-        cells(cell("FEEDBACK", null, 6));
+    void shouldCountOneFailureInTheBucketAndRange() {
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 5), feedback(null, FeedbackState.FAILED, 1));
-        buckets(bucket(1, 6, 6, 0, 6));
+        buckets(bucket(1, 6, 0, 6));
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
         var feedback = overview.feedback();
         assertThat(feedback).isNotNull();
         assertThat(feedback.delivered()).isEqualTo(5);
-        assertThat(feedback.failed()).isNull();
-        assertThat(overview.buckets().getFirst().feedback()).isNull();
+        assertThat(feedback.failed()).isOne();
+        assertThat(overview.buckets().getFirst().feedback()).isEqualTo(6);
     }
 
     @Test
-    void shouldWithholdTheRangeFeedbackBreakdownWhenABucketIsWithheld() {
-        cells(cell("FEEDBACK", null, 6));
+    void shouldIncludeTheSingleReviewInTheLastBucket() {
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 6));
-        buckets(bucket(1, 5, 5, 0, 5), bucket(2, 1, 1, 0, 1));
+        buckets(bucket(1, 5, 0, 5), bucket(2, 1, 0, 1));
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
-        assertThat(overview.feedback()).isNull();
+        assertThat(overview.feedback()).isNotNull();
         assertThat(overview.buckets().getFirst().feedback()).isEqualTo(5);
-        assertThat(overview.buckets().getLast().feedback()).isNull();
+        assertThat(overview.buckets().getLast().feedback()).isOne();
     }
 
     @Test
-    void shouldWithholdTheRangeFeedbackStateAndBucketTotalWhenAPracticeStateIsWithheld() {
-        cells(cell("FEEDBACK", null, 6), cell("PRACTICE", PRACTICE, 1), cell("PRACTICE", 3L, 5));
+    void shouldCountEachPieceOnceAcrossPractices() {
+        cells(cell("PRACTICE", PRACTICE, 1), cell("PRACTICE", 3L, 5));
         feedbackRows(
                 feedback(null, FeedbackState.DELIVERED, 6),
                 feedback(PRACTICE, FeedbackState.DELIVERED, 1),
                 feedback(3L, FeedbackState.DELIVERED, 5));
-        buckets(bucket(1, 6, 6, 0, 6));
+        buckets(bucket(1, 6, 0, 6));
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
         var feedback = overview.feedback();
         assertThat(feedback).isNotNull();
-        assertThat(feedback.delivered()).isNull();
-        assertThat(overview.buckets().getFirst().feedback()).isNull();
+        assertThat(feedback.delivered()).isEqualTo(6);
+        assertThat(overview.buckets().getFirst().feedback()).isEqualTo(6);
     }
 
     @Test
@@ -178,18 +176,15 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         when(row.getPracticeId()).thenReturn(practice);
         when(row.getState()).thenReturn(state);
         when(row.getCount()).thenReturn(reviews);
-        when(row.getReviews()).thenReturn(reviews);
         return row;
     }
 
-    private static BucketCount bucket(int index, int reviews, int listed, int results, int feedback) {
+    private static BucketCount bucket(int index, int listed, int results, int feedback) {
         var row = projection(BucketCount.class);
         when(row.getBucket()).thenReturn(index);
-        when(row.getCellReviews()).thenReturn(reviews);
         when(row.getReviews()).thenReturn(listed);
         when(row.getResults()).thenReturn(results);
         when(row.getFeedback()).thenReturn(feedback);
-        when(row.getFeedbackReviews()).thenReturn(feedback);
         return row;
     }
 

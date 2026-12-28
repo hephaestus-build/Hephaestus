@@ -63,6 +63,23 @@ export type AccountStatus = string;
 export type ActionKind = string;
 
 /**
+ * A saved comparison stays active until its last test ends.
+ */
+export type ActiveComparison = {
+	comparisonId: string;
+	running: boolean;
+	startedAt: Date;
+};
+
+export type ActiveMentoring = {
+	count: number;
+	hold?: string;
+	operation: string;
+	since: Date;
+	state: string;
+};
+
+/**
  * How often one kind of activity happened on a piece of work
  */
 export type ActivityAction = {
@@ -5140,6 +5157,12 @@ export type MembershipRoleSource = "PROVIDER" | "PERSON";
 
 export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 
+export type MentoringActivity = {
+	active: Array<ActiveMentoring>;
+	asOf: Date;
+	turns: number;
+};
+
 /**
  * A Mentoring Plan as the admins of its workspace see it.
  */
@@ -6166,6 +6189,35 @@ export type PasskeyStatus = {
 	recoveryRequired: boolean;
 	verified: boolean;
 	workspaceAdminRequired: boolean;
+};
+
+export type PeriodFundingTotal = {
+	confirmedUsd: number;
+	funding: string;
+	unmeasured: number;
+};
+
+export type PeriodModelUsage = {
+	confirmedUsd: number;
+	funding: string;
+	inputTokens: number;
+	model?: string;
+	outputTokens: number;
+	unmeasured: number;
+};
+
+/**
+ * Confirmed charges, grouped by payer and model. No turn, account or request identifiers.
+ */
+export type PeriodUsage = {
+	from: Date;
+	models: Array<PeriodModelUsage>;
+	/**
+	 * Earlier ledger rows may have expired.
+	 */
+	partialHistory: boolean;
+	to: Date;
+	totals: Array<PeriodFundingTotal>;
 };
 
 export type PersonDataAdminPersonDataStoreState = "NOT_DONE" | "DONE" | "NOT_CONFIRMED";
@@ -8682,7 +8734,7 @@ export type ReviewBoundResult = {
 };
 
 /**
- * One UTC day, week or month. Review and result counts are exact. The small-count floor applies to feedback.
+ * One UTC day, week or month of workspace activity.
  */
 export type ReviewBucket = {
 	feedback: null | number;
@@ -9130,7 +9182,7 @@ export type ReviewOn = {
 export type ReviewOrigin = string;
 
 /**
- * Exact review and result counts for one window. Results leave out personal reviews. The small-count floor applies to feedback.
+ * Counts for one window. Results leave out personal reviews.
  */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
@@ -9151,7 +9203,7 @@ export type ReviewOverview = {
 };
 
 /**
- * Feedback by delivery state. A count read from 1 to 4 reviews is null
+ * Readable feedback by delivery state.
  */
 export type ReviewOverviewFeedbackCounts = {
 	delivered: null | number;
@@ -9356,9 +9408,15 @@ export type ReviewQueue = {
 };
 
 export type ReviewQueueItem = {
+	delayReason: string | null;
 	heldForBudget: boolean;
 	item: ItemRef;
 	jobId: string;
+	/**
+	 * The operation for this visible work. No private conversation is included.
+	 */
+	operation: WorkspaceRunOperation | null;
+	people: null | Array<ReviewPerson>;
 	progress: ReviewProgress | null;
 	reviewId: string;
 	since: Date;
@@ -9786,18 +9844,9 @@ export type ReviewTimeSharesUnavailable = "WITHHELD" | "RETRIED" | "NO_MEASURED_
 
 export type ReviewTiming = {
 	asked: ReviewTimingStage;
-	/**
-	 * Null when the feedback comes from 1 to 4 reviews
-	 */
 	feedbackWithheldAsMerged: null | number;
 	finished: ReviewTimingStage;
-	/**
-	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
-	 */
 	finishedAfterMerge: null | number;
-	/**
-	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
-	 */
 	finishedAfterMergeStartedByMerge: null | number;
 	finishedShares: ReviewTimeShares | null;
 	/**
@@ -9821,7 +9870,7 @@ export type ReviewTiming = {
 };
 
 /**
- * One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.
+ * Measured samples. Median and p90 are absent without a measurement.
  */
 export type ReviewTimingStage = {
 	count: null | number;
@@ -13005,6 +13054,8 @@ export type WorkspaceReviewScope = {
 	repositories: ReviewScopeMode;
 	selectedRepositories: Array<ReviewScopeRepository>;
 };
+
+export type WorkspaceRunOperation = "REVIEW" | "MENTORING" | "CALIBRATION";
 
 /**
  * One workspace's Slack preferences of the signed-in person.
@@ -25387,6 +25438,50 @@ export type GetLlmUsageReportResponses = {
 export type GetLlmUsageReportResponse =
 	GetLlmUsageReportResponses[keyof GetLlmUsageReportResponses];
 
+export type GetPeriodUsageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Inclusive lower bound; defaults to seven days before to. A range spans at most 400 days.
+		 */
+		from?: Date;
+		/**
+		 * Exclusive upper bound; defaults to now
+		 */
+		to?: Date;
+		allTime?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/llm/usage/period";
+};
+
+export type GetPeriodUsageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPeriodUsageError = GetPeriodUsageErrors[keyof GetPeriodUsageErrors];
+
+export type GetPeriodUsageResponses = {
+	/**
+	 * OK
+	 */
+	200: PeriodUsage;
+};
+
+export type GetPeriodUsageResponse = GetPeriodUsageResponses[keyof GetPeriodUsageResponses];
+
 export type ListMcpClientGrantsData = {
 	body?: never;
 	path: {
@@ -26764,6 +26859,52 @@ export type GetWorkspaceOverviewAttentionResponses = {
 export type GetWorkspaceOverviewAttentionResponse =
 	GetWorkspaceOverviewAttentionResponses[keyof GetWorkspaceOverviewAttentionResponses];
 
+export type GetMentoringActivityData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Inclusive lower bound; defaults to seven days before to. A range spans at most 400 days.
+		 */
+		from?: Date;
+		/**
+		 * Exclusive upper bound; defaults to now
+		 */
+		to?: Date;
+		allTime?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/overview/mentoring";
+};
+
+export type GetMentoringActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMentoringActivityError =
+	GetMentoringActivityErrors[keyof GetMentoringActivityErrors];
+
+export type GetMentoringActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: MentoringActivity;
+};
+
+export type GetMentoringActivityResponse =
+	GetMentoringActivityResponses[keyof GetMentoringActivityResponses];
+
 export type GetWorkspacePasskeyPolicyData = {
 	body?: never;
 	path: {
@@ -28107,6 +28248,42 @@ export type StartPracticeComparisonResponses = {
 
 export type StartPracticeComparisonResponse =
 	StartPracticeComparisonResponses[keyof StartPracticeComparisonResponses];
+
+export type GetActivePracticeComparisonsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/active";
+};
+
+export type GetActivePracticeComparisonsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivePracticeComparisonsError =
+	GetActivePracticeComparisonsErrors[keyof GetActivePracticeComparisonsErrors];
+
+export type GetActivePracticeComparisonsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ActiveComparison>;
+};
+
+export type GetActivePracticeComparisonsResponse =
+	GetActivePracticeComparisonsResponses[keyof GetActivePracticeComparisonsResponses];
 
 export type PlanPracticeComparisonData = {
 	body: ComparisonRequest;
@@ -29582,6 +29759,7 @@ export type ListReviewsData = {
 		sort?: ReviewListSort;
 		queueState?: ReviewQueueState;
 		itemKind?: string;
+		liveOnly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews";
 };
@@ -30056,6 +30234,10 @@ export type GetReviewOverviewData = {
 		 * True counts all of the workspace's practice reviews: from the UTC day of the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
 		 */
 		allTime?: boolean;
+		/**
+		 * Exclude Calibration tests from the review counts
+		 */
+		liveOnly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/overview";
 };
@@ -30439,6 +30621,7 @@ export type GetReviewTabCountsData = {
 		groupSlug?: string;
 		from?: Date;
 		to?: Date;
+		liveOnly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/tab-counts";
 };

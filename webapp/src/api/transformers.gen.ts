@@ -65,6 +65,7 @@ import type {
 	ExchangeClientSignInResponse,
 	FollowProviderRoleResponse,
 	GetAccountAiChoiceResponse,
+	GetActivePracticeComparisonsResponse,
 	GetActivityPeopleResponse,
 	GetActivityPersonResponse,
 	GetActivityPersonWorkListResponse,
@@ -88,6 +89,7 @@ import type {
 	GetItemFactsResponse,
 	GetItemTraceResponse,
 	GetLlmUsageReportResponse,
+	GetMentoringActivityResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
 	GetOpenWorkResponse,
@@ -107,6 +109,7 @@ import type {
 	GetOwnResultResponse,
 	GetOwnReviewResponse,
 	GetPasskeyStatusResponse,
+	GetPeriodUsageResponse,
 	GetPracticeComparisonResponse,
 	GetPracticeGroupResponse,
 	GetPracticeResponse,
@@ -2414,6 +2417,19 @@ export const getLlmUsageReportResponseTransformer = async (
 	return data;
 };
 
+const periodUsageSchemaResponseTransformer = (data: any) => {
+	data.from = new Date(data.from);
+	data.to = new Date(data.to);
+	return data;
+};
+
+export const getPeriodUsageResponseTransformer = async (
+	data: any,
+): Promise<GetPeriodUsageResponse> => {
+	data = periodUsageSchemaResponseTransformer(data);
+	return data;
+};
+
 const mcpClientGrantSchemaResponseTransformer = (data: any) => {
 	if (data.approvedAt) {
 		data.approvedAt = new Date(data.approvedAt);
@@ -2630,6 +2646,24 @@ export const getWorkspaceOverviewResponseTransformer = async (
 	data: any,
 ): Promise<GetWorkspaceOverviewResponse> => {
 	data = workspaceOverviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const activeMentoringSchemaResponseTransformer = (data: any) => {
+	data.since = new Date(data.since);
+	return data;
+};
+
+const mentoringActivitySchemaResponseTransformer = (data: any) => {
+	data.active = data.active.map((item: any) => activeMentoringSchemaResponseTransformer(item));
+	data.asOf = new Date(data.asOf);
+	return data;
+};
+
+export const getMentoringActivityResponseTransformer = async (
+	data: any,
+): Promise<GetMentoringActivityResponse> => {
+	data = mentoringActivitySchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2914,6 +2948,18 @@ export const editPracticeCaseNoteResponseTransformer = async (
 	data: any,
 ): Promise<EditPracticeCaseNoteResponse> => {
 	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+const activeComparisonSchemaResponseTransformer = (data: any) => {
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+export const getActivePracticeComparisonsResponseTransformer = async (
+	data: any,
+): Promise<GetActivePracticeComparisonsResponse> => {
+	data = data.map((item: any) => activeComparisonSchemaResponseTransformer(item));
 	return data;
 };
 

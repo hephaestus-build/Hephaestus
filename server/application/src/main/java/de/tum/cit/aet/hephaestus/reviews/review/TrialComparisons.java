@@ -17,6 +17,9 @@ public interface TrialComparisons {
     /** Queues a test of each version. The same key and request return the comparison that they already started. */
     ComparisonStartedDTO start(PersonAct act, long ws, UUID key, ComparisonRequestDTO request);
 
+    /** The caller's active comparisons, only while the saved work remains readable. */
+    List<ActiveComparisonDTO> active(PersonAct act, long ws);
+
     /** Cancels one test. The other test goes on. */
     void cancelTrial(PersonAct act, long ws, UUID trial);
 

@@ -27,6 +27,35 @@ import org.springframework.data.repository.query.Param;
  */
 interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
+    /** Aggregate only. A workspace read never selects a conversation, a participant or the run key. */
+    @Query(value = """
+        SELECT CASE WHEN kind='FEEDBACK' THEN 'FEEDBACK' ELSE 'TURN' END AS operation,
+               state, hold_reason AS hold, COUNT(*) AS amount,
+               MIN(CASE WHEN state='LEASED' THEN COALESCE(started_at,created_at) ELSE created_at END) AS since
+        FROM agent_run WHERE workspace_id=:ws AND kind IN ('TURN','ANSWER','FEEDBACK') AND state IN ('QUEUED','LEASED')
+        GROUP BY 1,state,hold_reason ORDER BY 1,state,hold_reason
+        """, nativeQuery = true)
+    List<ActiveMentoring> activeMentoring(long ws);
+
+    interface ActiveMentoring {
+        String getOperation();
+
+        String getState();
+
+        long getAmount();
+
+        Instant getSince();
+
+        @Nullable
+        String getHold();
+    }
+
+    @Query(value = """
+        SELECT COUNT(*) FROM agent_run WHERE workspace_id=:ws AND kind IN ('TURN','ANSWER')
+        AND created_at>=:start AND created_at<:end
+        """, nativeQuery = true)
+    long countTurns(long ws, Instant start, Instant end);
+
     /** How the end of a claim settles a call it left open. */
     String SETTLE = """
             UPDATE llm_usage_event

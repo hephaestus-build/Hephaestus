@@ -6,9 +6,7 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(
-        description =
-                "One UTC day, week or month. Review and result counts are exact. The small-count floor applies to feedback.")
+@Schema(description = "One UTC day, week or month of workspace activity.")
 public record ReviewBucketDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
 
