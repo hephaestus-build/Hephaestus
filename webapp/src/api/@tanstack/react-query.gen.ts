@@ -720,6 +720,10 @@ export {
 	getStoppedGitLabProjectsQueryKey,
 } from "./react-query/getStoppedGitLabProjects.gen.js";
 export {
+	getUsageBreakdownOptions,
+	getUsageBreakdownQueryKey,
+} from "./react-query/getUsageBreakdown.gen.js";
+export {
 	getUserFeaturesOptions,
 	getUserFeaturesQueryKey,
 } from "./react-query/getUserFeatures.gen.js";
@@ -849,6 +853,10 @@ export {
 	listInstanceProviderResourceCleanupsQueryKey,
 } from "./react-query/listInstanceProviderResourceCleanups.gen.js";
 export {
+	listLatestFeedbackPostsOptions,
+	listLatestFeedbackPostsQueryKey,
+} from "./react-query/listLatestFeedbackPosts.gen.js";
+export {
 	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
 } from "./react-query/listLinkedIdentities.gen.js";
@@ -955,6 +963,10 @@ export {
 	listProductFeedbackNeedsActionOptions,
 	listProductFeedbackNeedsActionQueryKey,
 } from "./react-query/listProductFeedbackNeedsAction.gen.js";
+export {
+	listRecentModelUsageOptions,
+	listRecentModelUsageQueryKey,
+} from "./react-query/listRecentModelUsage.gen.js";
 export {
 	listResearchReservedDaysOptions,
 	listResearchReservedDaysQueryKey,

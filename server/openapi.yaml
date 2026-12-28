@@ -13341,6 +13341,62 @@ paths:
       summary: Get the workspace's LLM usage report for one month
       tags:
       - LLM Usage
+  /workspaces/{workspaceSlug}/llm/usage/breakdown:
+    get:
+      operationId: getUsageBreakdown
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Inclusive lower bound; defaults to seven days before to. A range
+          spans at most 400 days.
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - description: Exclusive upper bound; defaults to now
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodUsage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Break down charges by practice, kind of work and review"
+      tags:
+      - LLM Usage
   /workspaces/{workspaceSlug}/llm/usage/period:
     get:
       operationId: getPeriodUsage
@@ -13396,6 +13452,43 @@ paths:
           description: A problem. Its type names the kind.
       summary: Read confirmed workspace AI spend by model and payer for whole UTC
         days
+      tags:
+      - LLM Usage
+  /workspaces/{workspaceSlug}/llm/usage/recent-models:
+    get:
+      operationId: listRecentModelUsage
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecentModelUsage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Closed calls by model in the last seven days
       tags:
       - LLM Usage
   /workspaces/{workspaceSlug}/mcp-grants:
@@ -18919,6 +19012,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOReviewFeedback"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - feedback-review
+  /workspaces/{workspaceSlug}/practices/reviews/feedback/latest-posts:
+    get:
+      operationId: listLatestFeedbackPosts
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LatestFeedbackPost"
           description: OK
         "4XX":
           content:
@@ -25679,6 +25808,9 @@ components:
           type: string
           format: date-time
           description: Most recent successful job's finish time
+        lastSyncedResource:
+          $ref: "#/components/schemas/SyncResourceState"
+          description: "Resource with the latest successful sync, if known"
         nextScheduledSyncAt:
           type: string
           format: date-time
@@ -25689,6 +25821,12 @@ components:
         resourceCounts:
           $ref: "#/components/schemas/ResourceCounts"
           description: Resource-level rollup
+        successfulDays:
+          type: array
+          description: "Successful syncs per UTC day for the last seven days, including\
+            \ today"
+          items:
+            $ref: "#/components/schemas/SuccessfulSyncDay"
         webhookRegistered:
           type: boolean
           description: Whether the vendor webhook registration is present; null if
@@ -30059,6 +30197,24 @@ components:
       - SENT
       - UNCONFIRMED
       - NOT_SENT
+    LatestFeedbackPost:
+      type: object
+      description: A confirmed comment on work that the reader may see.
+      properties:
+        feedbackId:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        location:
+          $ref: "#/components/schemas/FeedbackLocation"
+        postedAt:
+          type: string
+          format: date-time
+      required:
+      - feedbackId
+      - location
+      - postedAt
     LatestRelease:
       type: object
       description: |-
@@ -30717,6 +30873,10 @@ components:
           format: decimal
           description: "Spend on this workspace's own connected provider(s) for this\
             \ job type, in USD."
+        reasoningTokens:
+          type: integer
+          format: int64
+          description: Reasoning tokens already included in output.
         totalCalls:
           type: integer
           format: int64
@@ -30739,6 +30899,7 @@ components:
       - jobType
       - outputTokens
       - ownProviderTotalCostUsd
+      - reasoningTokens
       - totalCalls
       - unpricedEventCount
     LoginProviderDependentAccounts:
@@ -32600,17 +32761,25 @@ components:
         cacheWriteTokens:
           type: integer
           format: int64
+        cancelledUsd:
+          type: number
+          format: decimal
         confirmedUsd:
           type: number
           format: decimal
         day:
           type: string
           format: date-time
+        failedUsd:
+          type: number
+          format: decimal
         funding:
           type: string
         inputTokens:
           type: integer
           format: int64
+        itemKind:
+          type: string
         model:
           type: string
         operation:
@@ -32618,10 +32787,15 @@ components:
         outputTokens:
           type: integer
           format: int64
+        practice:
+          type: string
         reasoningTokens:
           type: integer
           format: int64
           description: Reasoning tokens already included in output.
+        reviewId:
+          type: string
+          format: uuid
         unmeasured:
           type: integer
           format: int64
@@ -36208,6 +36382,66 @@ components:
       - HIGH
       - XHIGH
       - MAX
+    RecentModelUsage:
+      type: object
+      description: Closed calls in the last seven days. Only calls with a recorded
+        end contribute to the mean.
+      properties:
+        cacheReadTokens:
+          type: integer
+          format: int64
+        cacheWriteTokens:
+          type: integer
+          format: int64
+        calls:
+          type: integer
+          format: int64
+        costUsd:
+          type: number
+          format: decimal
+        day:
+          type: string
+          format: date-time
+        failures:
+          type: integer
+          format: int64
+        incompleteCost:
+          type: boolean
+        inputTokens:
+          type: integer
+          format: int64
+        meanSeconds:
+          type: number
+          format: decimal
+        model:
+          type: string
+        modelId:
+          type: integer
+          format: int64
+        operation:
+          type: string
+        outputTokens:
+          type: integer
+          format: int64
+        scope:
+          $ref: "#/components/schemas/LlmModelScope"
+        timedCalls:
+          type: integer
+          format: int64
+      required:
+      - cacheReadTokens
+      - cacheWriteTokens
+      - calls
+      - costUsd
+      - day
+      - failures
+      - incompleteCost
+      - inputTokens
+      - modelId
+      - operation
+      - outputTokens
+      - scope
+      - timedCalls
     ReconnectGitLabRequest:
       type: object
       description: Reconnect the GitLab group that this workspace was created with.
@@ -42064,6 +42298,18 @@ components:
       required:
       - practicesStopped
       - slugs
+    SuccessfulSyncDay:
+      type: object
+      properties:
+        amount:
+          type: integer
+          format: int64
+        day:
+          type: string
+          format: date-time
+      required:
+      - amount
+      - day
     SupportResources:
       type: object
       description: "The support resources that apply in one workspace: its own text,\

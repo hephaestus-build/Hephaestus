@@ -29,6 +29,21 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
 
     Optional<SyncJob> findByIdAndWorkspaceId(Long id, long workspaceId);
 
+    @Query(value = """
+        SELECT date_trunc('day', finished_at, 'UTC') AS day, count(*) AS amount
+        FROM sync_job
+        WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND finished_at>=:since
+          AND status IN ('SUCCEEDED','SUCCEEDED_WITH_WARNINGS')
+        GROUP BY 1 ORDER BY 1
+        """, nativeQuery = true)
+    List<SyncDay> successfulDays(long workspaceId, long connectionId, Instant since);
+
+    interface SyncDay {
+        Instant getDay();
+
+        long getAmount();
+    }
+
     /** Job history page. Callers supply the sort (see {@code SyncStatusService}, {@code createdAt} desc). */
     Page<SyncJob> findByConnectionIdAndWorkspaceId(long connectionId, long workspaceId, Pageable pageable);
 

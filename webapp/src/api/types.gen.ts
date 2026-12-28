@@ -1396,6 +1396,10 @@ export type ConnectionSyncStatus = {
 	 */
 	lastSuccessfulSyncAt?: Date;
 	/**
+	 * Resource with the latest successful sync, if known
+	 */
+	lastSyncedResource?: SyncResourceState;
+	/**
 	 * When the next periodic reconciliation is expected
 	 */
 	nextScheduledSyncAt?: Date;
@@ -1407,6 +1411,10 @@ export type ConnectionSyncStatus = {
 	 * Resource-level rollup
 	 */
 	resourceCounts: ResourceCounts;
+	/**
+	 * Successful syncs per UTC day for the last seven days, including today
+	 */
+	successfulDays?: Array<SuccessfulSyncDay>;
 	/**
 	 * Whether the vendor webhook registration is present; null if not applicable/unknown
 	 */
@@ -4123,6 +4131,16 @@ export type LastEmail = {
 export type LastEmailResult = "SENT" | "UNCONFIRMED" | "NOT_SENT";
 
 /**
+ * A confirmed comment on work that the reader may see.
+ */
+export type LatestFeedbackPost = {
+	feedbackId: string;
+	item?: ItemRef;
+	location: FeedbackLocation;
+	postedAt: Date;
+};
+
+/**
  * A published release. <code>schemaMigrations</code> is the flag the release workflow publishes for
  * that one release and is absent when the notes carry none; it says nothing about releases
  * between the running one and this one.
@@ -4635,6 +4653,10 @@ export type LlmUsageByJobType = {
 	 * Spend on this workspace's own connected provider(s) for this job type, in USD.
 	 */
 	ownProviderTotalCostUsd: number;
+	/**
+	 * Reasoning tokens already included in output.
+	 */
+	reasoningTokens: number;
 	/**
 	 * LLM API calls that the proxy served. Practice reviews and conversation turns both include every assistant call in an internal tool loop.
 	 */
@@ -5832,17 +5854,22 @@ export type PeriodFundingTotal = {
 export type PeriodModelUsage = {
 	cacheReadTokens: number;
 	cacheWriteTokens: number;
+	cancelledUsd?: number;
 	confirmedUsd: number;
 	day: Date;
+	failedUsd?: number;
 	funding: string;
 	inputTokens: number;
+	itemKind?: string;
 	model?: string;
 	operation: string;
 	outputTokens: number;
+	practice?: string;
 	/**
 	 * Reasoning tokens already included in output.
 	 */
 	reasoningTokens: number;
+	reviewId?: string;
 	unmeasured: number;
 };
 
@@ -7641,6 +7668,27 @@ export type ReasonCount = {
 };
 
 export type ReasoningEffort = "NONE" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "XHIGH" | "MAX";
+
+/**
+ * Closed calls in the last seven days. Only calls with a recorded end contribute to the mean.
+ */
+export type RecentModelUsage = {
+	cacheReadTokens: number;
+	cacheWriteTokens: number;
+	calls: number;
+	costUsd: number;
+	day: Date;
+	failures: number;
+	incompleteCost: boolean;
+	inputTokens: number;
+	meanSeconds?: number;
+	model?: string;
+	modelId: number;
+	operation: string;
+	outputTokens: number;
+	scope: LlmModelScope;
+	timedCalls: number;
+};
 
 /**
  * Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.
@@ -10268,6 +10316,11 @@ export type StoppedPracticesEvidence = {
 	 * The slugs of the first 20 of them
 	 */
 	slugs: Array<string>;
+};
+
+export type SuccessfulSyncDay = {
+	amount: number;
+	day: Date;
 };
 
 /**
@@ -23602,6 +23655,51 @@ export type GetLlmUsageReportResponses = {
 export type GetLlmUsageReportResponse =
 	GetLlmUsageReportResponses[keyof GetLlmUsageReportResponses];
 
+export type GetUsageBreakdownData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Inclusive lower bound; defaults to seven days before to. A range spans at most 400 days.
+		 */
+		from?: Date;
+		/**
+		 * Exclusive upper bound; defaults to now
+		 */
+		to?: Date;
+		allTime?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/llm/usage/breakdown";
+};
+
+export type GetUsageBreakdownErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetUsageBreakdownError = GetUsageBreakdownErrors[keyof GetUsageBreakdownErrors];
+
+export type GetUsageBreakdownResponses = {
+	/**
+	 * OK
+	 */
+	200: PeriodUsage;
+};
+
+export type GetUsageBreakdownResponse =
+	GetUsageBreakdownResponses[keyof GetUsageBreakdownResponses];
+
 export type GetPeriodUsageData = {
 	body?: never;
 	path: {
@@ -23645,6 +23743,42 @@ export type GetPeriodUsageResponses = {
 };
 
 export type GetPeriodUsageResponse = GetPeriodUsageResponses[keyof GetPeriodUsageResponses];
+
+export type ListRecentModelUsageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/llm/usage/recent-models";
+};
+
+export type ListRecentModelUsageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListRecentModelUsageError =
+	ListRecentModelUsageErrors[keyof ListRecentModelUsageErrors];
+
+export type ListRecentModelUsageResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<RecentModelUsage>;
+};
+
+export type ListRecentModelUsageResponse =
+	ListRecentModelUsageResponses[keyof ListRecentModelUsageResponses];
 
 export type ListMcpClientGrantsData = {
 	body?: never;
@@ -28077,6 +28211,42 @@ export type ListReviewFeedbackResponses = {
 
 export type ListReviewFeedbackResponse =
 	ListReviewFeedbackResponses[keyof ListReviewFeedbackResponses];
+
+export type ListLatestFeedbackPostsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/latest-posts";
+};
+
+export type ListLatestFeedbackPostsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListLatestFeedbackPostsError =
+	ListLatestFeedbackPostsErrors[keyof ListLatestFeedbackPostsErrors];
+
+export type ListLatestFeedbackPostsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<LatestFeedbackPost>;
+};
+
+export type ListLatestFeedbackPostsResponse =
+	ListLatestFeedbackPostsResponses[keyof ListLatestFeedbackPostsResponses];
 
 export type CountReviewFeedbackByLocationData = {
 	body?: never;

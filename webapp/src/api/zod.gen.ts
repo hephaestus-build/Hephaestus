@@ -2412,6 +2412,16 @@ export const zEmailStatus = z.object({
 });
 
 /**
+ * A confirmed comment on work that the reader may see.
+ */
+export const zLatestFeedbackPost = z.object({
+	feedbackId: z.uuid(),
+	item: zItemRef.optional(),
+	location: zFeedbackLocation,
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
  * A published release. <code>schemaMigrations</code> is the flag the release workflow publishes for
  * that one release and is absent when the notes carry none; it says nothing about releases
  * between the running one and this one.
@@ -2758,6 +2768,7 @@ export const zLlmUsageByJobType = z.object({
 	jobType: z.string(),
 	outputTokens: z.int(),
 	ownProviderTotalCostUsd: z.number(),
+	reasoningTokens: z.int(),
 	totalCalls: z.int(),
 	unpricedEventCount: z.int(),
 });
@@ -3280,14 +3291,19 @@ export const zPeriodFundingTotal = z.object({
 export const zPeriodModelUsage = z.object({
 	cacheReadTokens: z.int(),
 	cacheWriteTokens: z.int(),
+	cancelledUsd: z.number().optional(),
 	confirmedUsd: z.number(),
 	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	failedUsd: z.number().optional(),
 	funding: z.string(),
 	inputTokens: z.int(),
+	itemKind: z.string().optional(),
 	model: z.string().optional(),
 	operation: z.string(),
 	outputTokens: z.int(),
+	practice: z.string().optional(),
 	reasoningTokens: z.int(),
+	reviewId: z.uuid().optional(),
 	unmeasured: z.int(),
 });
 
@@ -4706,6 +4722,27 @@ export const zCreateWorkspaceLlmModelRequest = z.object({
 	reasoningEffort: zReasoningEffort.optional(),
 	slug: z.string().min(0).max(63).optional(),
 	upstreamModelId: z.string().min(0).max(256),
+});
+
+/**
+ * Closed calls in the last seven days. Only calls with a recorded end contribute to the mean.
+ */
+export const zRecentModelUsage = z.object({
+	cacheReadTokens: z.int(),
+	cacheWriteTokens: z.int(),
+	calls: z.int(),
+	costUsd: z.number(),
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	failures: z.int(),
+	incompleteCost: z.boolean(),
+	inputTokens: z.int(),
+	meanSeconds: z.number().optional(),
+	model: z.string().optional(),
+	modelId: z.int(),
+	operation: z.string(),
+	outputTokens: z.int(),
+	scope: zLlmModelScope,
+	timedCalls: z.int(),
 });
 
 /**
@@ -7091,6 +7128,11 @@ export const zReviewHealth = z.object({
 	problems: z.array(zReviewHealthProblem),
 });
 
+export const zSuccessfulSyncDay = z.object({
+	amount: z.int(),
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
 export const zSupportResourcesSource = z.enum(["WORKSPACE", "INSTANCE"]);
 
 /**
@@ -7165,27 +7207,6 @@ export const zSyncJob = z.object({
 });
 
 /**
- * Unified sync-observability status for one connection
- */
-export const zConnectionSyncStatus = z.object({
-	activeJob: zSyncJob.optional(),
-	backfill: zBackfillSummary.optional(),
-	backfillSupported: z.boolean(),
-	connectionId: z.int(),
-	connectionState: zConnectionState,
-	freshness: zSyncFreshness,
-	health: zConnectionHealth,
-	kind: zIntegrationKind,
-	lastEventProcessedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	lastJob: zSyncJob.optional(),
-	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	nextScheduledSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	rateLimit: zRateLimitSnapshot.optional(),
-	resourceCounts: zResourceCounts,
-	webhookRegistered: z.boolean().optional(),
-});
-
-/**
  * One numbered page of a list
  */
 export const zOffsetPageDtoSyncJob = z.object({
@@ -7248,6 +7269,29 @@ export const zSyncResourceState = z.object({
 	state: z.string(),
 	type: zSyncResourceStateType,
 	upstreamCount: z.int().optional(),
+});
+
+/**
+ * Unified sync-observability status for one connection
+ */
+export const zConnectionSyncStatus = z.object({
+	activeJob: zSyncJob.optional(),
+	backfill: zBackfillSummary.optional(),
+	backfillSupported: z.boolean(),
+	connectionId: z.int(),
+	connectionState: zConnectionState,
+	freshness: zSyncFreshness,
+	health: zConnectionHealth,
+	kind: zIntegrationKind,
+	lastEventProcessedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	lastJob: zSyncJob.optional(),
+	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	lastSyncedResource: zSyncResourceState.optional(),
+	nextScheduledSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	rateLimit: zRateLimitSnapshot.optional(),
+	resourceCounts: zResourceCounts,
+	successfulDays: z.array(zSuccessfulSyncDay).optional(),
+	webhookRegistered: z.boolean().optional(),
 });
 
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);

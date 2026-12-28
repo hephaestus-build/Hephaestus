@@ -205,15 +205,23 @@ class SyncStatusServiceTest extends BaseUnitTest {
         void resourceNeverSynced_countsAsPending() {
             Instant fresh = Instant.now();
             withResources(
-                    List.of(resource(1L, fresh, null), resource(2L, null, null), resource(3L, null, null)),
+                    List.of(
+                            resource(1L, fresh, null),
+                            resource(2L, null, null),
+                            resource(3L, null, null),
+                            resource(4L, fresh.minusSeconds(1), null)),
                     Duration.ofHours(1));
 
-            var counts = service.getStatus(WORKSPACE_ID, CONNECTION_ID).resourceCounts();
+            var status = service.getStatus(WORKSPACE_ID, CONNECTION_ID);
+            assertThat(status.lastSyncedResource())
+                    .isNotNull()
+                    .satisfies(resource -> assertThat(resource.id()).isEqualTo(1L));
+            var counts = status.resourceCounts();
 
             // Defined on the absence of a timestamp, not on a provider's status vocabulary — so it means
             // the same thing for a repository, a Slack channel and an Outline collection.
             assertThat(counts.pending()).isEqualTo(2L);
-            assertThat(counts.total()).isEqualTo(3L);
+            assertThat(counts.total()).isEqualTo(4L);
         }
 
         @Test
@@ -378,6 +386,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         assertThat(status.health()).isEqualTo(ConnectionHealth.HEALTHY);
         assertThat(status.webhookRegistered()).isNull();
         assertThat(status.rateLimit()).isNull();
+        assertThat(status.lastSyncedResource()).isNull();
         assertThat(status.resourceCounts().total()).isZero();
     }
 

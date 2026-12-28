@@ -586,6 +586,45 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     @Test
     @WithAdminUser
+    void shouldShowOnlyConfirmedPostsOnReadableWorkInThisWorkspace() {
+        var sent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        summary(sent, FeedbackCopyState.POSTED);
+        var pending = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
+        summary(pending, FeedbackCopyState.WRITE_STARTED);
+        jdbc.update(
+                "UPDATE feedback SET item_tool='GITHUB' WHERE workspace_id=? AND id IN (?,?)",
+                workspace.getId(),
+                sent.getId(),
+                pending.getId());
+        latestPosts(route())
+                .jsonPath("$[0].feedbackId")
+                .isEqualTo(sent.getId().toString())
+                .jsonPath("$[0].location")
+                .isEqualTo("GITHUB")
+                .jsonPath("$[0].postedAt")
+                .exists()
+                .jsonPath("$[1]")
+                .doesNotExist();
+        var other = createWorkspace(
+                "other-posts", "Other workspace", "posts-org", AccountType.ORG, persistUser("posts-owner"));
+        ensureAdminMembership(other);
+        latestPosts("/workspaces/" + other.getWorkspaceSlug() + "/practices/reviews/feedback")
+                .jsonPath("$")
+                .isEmpty();
+    }
+
+    private WebTestClient.BodyContentSpec latestPosts(String path) {
+        return client.get()
+                .uri(path + "/latest-posts")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody();
+    }
+
+    @Test
+    @WithAdminUser
     void shouldHideAnotherWorkspacesFeedbackEvenFromAnInstanceAdministrator() {
         var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
         var other = createWorkspace(
@@ -623,6 +662,13 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         client.get()
                 .uri(route())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        client.get()
+                .uri(route() + "/latest-posts")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()

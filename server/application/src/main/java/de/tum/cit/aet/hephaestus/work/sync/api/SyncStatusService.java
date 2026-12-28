@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -150,6 +152,22 @@ public class SyncStatusService {
                 providerDetails.rateLimit() == null ? null : RateLimitSnapshotDTO.from(providerDetails.rateLimit()),
                 backfillSupported,
                 providerDetails.backfill() == null ? null : BackfillSummaryDTO.from(providerDetails.backfill()),
+                resources.stream()
+                        .filter(resource -> resource.lastSyncedAt() != null)
+                        .max(Comparator.comparing(
+                                        SyncResourceState::lastSyncedAt,
+                                        Comparator.nullsFirst(Comparator.naturalOrder()))
+                                .thenComparing(SyncResourceState::id))
+                        .map(resource -> SyncResourceStateDTO.from(resource, providerDetails.syncInterval(), now))
+                        .orElse(null),
+                syncJobRepository
+                        .successfulDays(
+                                workspaceId,
+                                connectionId,
+                                now.truncatedTo(ChronoUnit.DAYS).minus(6, ChronoUnit.DAYS))
+                        .stream()
+                        .map(row -> new ConnectionSyncStatusDTO.SyncDay(row.getDay(), row.getAmount()))
+                        .toList(),
                 resourceCounts);
     }
 

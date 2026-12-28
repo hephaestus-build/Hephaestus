@@ -707,21 +707,83 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         BigDecimal getOwnProviderUpperBoundUsd();
     }
 
+    /** A provider alias may refer to several models. Use the catalog identity frozen at the call. */
+    @Query(value = """
+        SELECT CASE WHEN e.applied_workspace_model_id IS NULL THEN 'SHARED' ELSE 'WORKSPACE' END AS scope,
+          coalesce(e.applied_workspace_model_id,e.applied_instance_model_id) AS modelId,
+          max(e.model) AS model, date_trunc('day',e.occurred_at,'UTC') AS day,
+          CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION'
+             WHEN e.job_type='MODEL_CAPABILITY_PROBE' THEN 'TEST'
+             WHEN a.kind IN ('REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK')
+                OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'
+             WHEN q.kind IS NOT NULL OR e.job_type='PRACTICE_REVIEW' THEN 'REVIEW' ELSE 'OTHER' END AS operation,
+          sum(e.input_tokens) AS inputTokens, sum(e.output_tokens) AS outputTokens,
+          sum(e.cache_read_tokens) AS cacheReadTokens, sum(e.cache_write_tokens) AS cacheWriteTokens,
+          count(*) FILTER (WHERE e.ended_at>=e.started_at) AS timedCalls,
+          sum(e.total_calls) AS calls, count(e.call_failure) AS failures,
+          avg(extract(epoch FROM e.ended_at-e.started_at)) FILTER (WHERE e.ended_at>=e.started_at) AS meanSeconds,
+          coalesce(sum(\s""" + CONFIRMED + """
+          ),0) AS costUsd, bool_or(e.pricing_state='UNPRICED') AS incompleteCost
+        FROM llm_usage_event e
+        LEFT JOIN review q ON q.workspace_id=e.workspace_id AND q.id=e.review_id
+        LEFT JOIN agent_run a ON a.workspace_id=e.workspace_id AND a.id=e.run_id
+        WHERE e.workspace_id=:workspaceId AND e.occurred_at>=:since AND e.occurred_at<:until
+          AND e.call_state='ENDED' AND e.funding_source IN ('INSTANCE','WORKSPACE')
+          AND (e.applied_workspace_model_id IS NOT NULL OR e.applied_instance_model_id IS NOT NULL)
+        GROUP BY e.applied_workspace_model_id,e.applied_instance_model_id,4,5 ORDER BY 4,1,2,5
+        """, nativeQuery = true)
+    List<RecentModel> recentModels(long workspaceId, Instant since, Instant until);
+
+    interface RecentModel {
+        @Nullable
+        String getModel();
+
+        Instant getDay();
+
+        String getOperation();
+
+        long getInputTokens();
+
+        long getOutputTokens();
+
+        long getCacheReadTokens();
+
+        long getCacheWriteTokens();
+
+        long getTimedCalls();
+
+        String getScope();
+
+        long getModelId();
+
+        long getCalls();
+
+        long getFailures();
+
+        @Nullable
+        BigDecimal getMeanSeconds();
+
+        BigDecimal getCostUsd();
+
+        boolean getIncompleteCost();
+    }
+
     @Query(
-            value = "SELECT e.job_type AS jobType, COALESCE(SUM(e.cost_usd) FILTER (WHERE"
-                    + " e.pricing_state = 'PRICED' AND e.funding_source = 'INSTANCE'), 0) AS"
-                    + " pricedTotalCostUsd, COALESCE(SUM(e.cost_usd) FILTER (WHERE"
-                    + " e.pricing_state = 'PRICED' AND e.funding_source = 'WORKSPACE'), 0) AS"
-                    + " byoTotalCostUsd, "
-                    + UNPRICED_RUNS
-                    + " AS unpricedEventCount, SUM(e.input_tokens) AS inputTokens,"
-                    + " SUM(e.output_tokens) AS outputTokens, SUM(e.cache_read_tokens) AS"
-                    + " cacheReadTokens, SUM(e.cache_write_tokens) AS cacheWriteTokens,"
-                    + " SUM(e.total_calls) AS totalCalls, "
-                    + RUNS
-                    + " AS events FROM llm_usage_event e WHERE e.workspace_id ="
-                    + " :workspaceId AND e.occurred_at >= :from AND e.occurred_at < :to"
-                    + " GROUP BY e.job_type ORDER BY pricedTotalCostUsd DESC",
+            value =
+                    "SELECT CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' ELSE e.job_type END AS jobType, COALESCE(SUM(e.cost_usd) FILTER (WHERE"
+                            + " e.pricing_state = 'PRICED' AND e.funding_source = 'INSTANCE'), 0) AS"
+                            + " pricedTotalCostUsd, COALESCE(SUM(e.cost_usd) FILTER (WHERE"
+                            + " e.pricing_state = 'PRICED' AND e.funding_source = 'WORKSPACE'), 0) AS"
+                            + " byoTotalCostUsd, "
+                            + UNPRICED_RUNS
+                            + " AS unpricedEventCount, SUM(e.input_tokens) AS inputTokens,"
+                            + " SUM(e.output_tokens) AS outputTokens, SUM(e.cache_read_tokens) AS"
+                            + " cacheReadTokens, SUM(e.cache_write_tokens) AS cacheWriteTokens,"
+                            + " SUM(e.reasoning_tokens) AS reasoningTokens, SUM(e.total_calls) AS totalCalls, "
+                            + RUNS
+                            + " AS events FROM llm_usage_event e LEFT JOIN review q ON q.workspace_id=e.workspace_id AND q.id=e.review_id WHERE e.workspace_id ="
+                            + " :workspaceId AND e.occurred_at >= :from AND e.occurred_at < :to"
+                            + " GROUP BY 1 ORDER BY pricedTotalCostUsd DESC",
             nativeQuery = true)
     List<JobTypeAggregate> aggregateByJobType(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
@@ -747,19 +809,44 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     "SELECT e.funding_source AS funding, e.model AS model, date_trunc('day', e.occurred_at, 'UTC') AS day,"
                             + " CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' WHEN a.kind IN ('REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK')"
                             + " OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'"
-                            + " WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation, COALESCE(SUM("
+                            + " WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation,"
+                            + " CASE WHEN :details AND (q.audience='OPERATIONAL' OR q.kind='TRIAL' OR q.id IS NULL) THEN coalesce(v.name, p.slug) END AS practice,"
+                            + " CASE WHEN :details AND q.audience='OPERATIONAL' THEN q.item_kind END AS itemKind,"
+                            + " CASE WHEN :details AND q.audience='OPERATIONAL' AND q.kind IN ('ITEM','SCAN') THEN q.id END AS reviewId,"
+                            + " SUM(" + CONFIRMED
+                            + ") FILTER (WHERE :details AND a.stop_reason IN ('FAILED','ATTEMPTS_EXHAUSTED','DEADLINE')) AS failedUsd,"
+                            + " SUM(" + CONFIRMED
+                            + ") FILTER (WHERE :details AND a.stop_reason='CANCELLED') AS cancelledUsd,"
+                            + " COALESCE(SUM("
                             + CONFIRMED
                             + "), 0) AS confirmedUsd, COUNT(*) FILTER (WHERE " + UNKNOWN + " OR " + BOUNDED
                             + ") AS unmeasured, SUM(e.input_tokens) AS inputTokens, SUM(e.output_tokens) AS outputTokens,"
                             + " SUM(e.cache_read_tokens) AS cacheReadTokens, SUM(e.cache_write_tokens) AS cacheWriteTokens,"
                             + " SUM(e.reasoning_tokens) AS reasoningTokens FROM llm_usage_event e LEFT JOIN review q ON q.workspace_id=e.workspace_id AND q.id=e.review_id"
                             + " LEFT JOIN agent_run a ON a.workspace_id=e.workspace_id AND a.id=e.run_id"
+                            + " LEFT JOIN practice p ON :details AND p.workspace_id=e.workspace_id AND p.id=e.practice_id"
+                            + " LEFT JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.practice_id=p.id AND v.id=p.current_version_id"
                             + " WHERE e.workspace_id=:workspaceId AND e.occurred_at>=:from"
-                            + " AND e.occurred_at<:to GROUP BY 1,2,3,4 ORDER BY 3,4,1,2",
+                            + " AND e.occurred_at<:to GROUP BY 1,2,3,4,5,6,7 ORDER BY 3,4,1,2,5,6,7",
             nativeQuery = true)
-    List<PeriodModel> periodModels(long workspaceId, Instant from, Instant to);
+    List<PeriodModel> periodModels(long workspaceId, Instant from, Instant to, boolean details);
 
     interface PeriodModel {
+        @Nullable
+        String getPractice();
+
+        @Nullable
+        String getItemKind();
+
+        @Nullable
+        UUID getReviewId();
+
+        @Nullable
+        BigDecimal getFailedUsd();
+
+        @Nullable
+        BigDecimal getCancelledUsd();
+
         Instant getDay();
 
         String getOperation();
@@ -855,6 +942,8 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         long getCacheReadTokens();
 
         long getCacheWriteTokens();
+
+        long getReasoningTokens();
 
         long getTotalCalls();
 

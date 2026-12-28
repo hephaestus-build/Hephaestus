@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCheckDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.LatestFeedbackPostDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -59,6 +60,12 @@ public class FeedbackReviewController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
         return OffsetPageDTO.from(reader.list(workspace.id(), filter, PageRequest.of(page, size)));
+    }
+
+    @GetMapping("/feedback/latest-posts")
+    @Operation(operationId = "listLatestFeedbackPosts")
+    public List<LatestFeedbackPostDTO> latestPosts(WorkspaceContext workspace) {
+        return reader.latestPosts(workspace.id());
     }
 
     @GetMapping("/feedback/locations")

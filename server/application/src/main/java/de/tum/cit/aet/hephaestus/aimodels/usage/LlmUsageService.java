@@ -7,13 +7,17 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelScope;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -39,6 +43,30 @@ public class LlmUsageService {
     /** Display-only; no number it produces is ever compared against a budget. */
     private final FxRateLookup fxRateLookup;
 
+    @Transactional(readOnly = true)
+    public List<RecentModelUsageDTO> recentModels(long workspaceId, Instant until) {
+        return usageRepository
+                .recentModels(workspaceId, until.truncatedTo(ChronoUnit.DAYS).minus(Duration.ofDays(6)), until)
+                .stream()
+                .map(row -> new RecentModelUsageDTO(
+                        LlmModelScope.valueOf(row.getScope()),
+                        row.getModelId(),
+                        row.getModel(),
+                        row.getDay(),
+                        row.getOperation(),
+                        row.getInputTokens(),
+                        row.getOutputTokens(),
+                        row.getCacheReadTokens(),
+                        row.getCacheWriteTokens(),
+                        row.getTimedCalls(),
+                        row.getCalls(),
+                        row.getFailures(),
+                        row.getMeanSeconds(),
+                        row.getCostUsd(),
+                        row.getIncompleteCost()))
+                .toList();
+    }
+
     public LlmUsageService(
             LlmUsageEventRepository usageRepository,
             WorkspaceQueries workspaceQueries,
@@ -57,13 +85,18 @@ public class LlmUsageService {
     }
 
     @Transactional(readOnly = true)
-    public PeriodUsageDTO period(long workspaceId, TimeRange range, boolean partialHistory) {
-        var models = usageRepository.periodModels(workspaceId, range.from(), range.to()).stream()
+    public PeriodUsageDTO period(long workspaceId, TimeRange range, boolean partialHistory, boolean details) {
+        var models = usageRepository.periodModels(workspaceId, range.from(), range.to(), details).stream()
                 .map(row -> new PeriodUsageDTO.Model(
                         row.getDay(),
                         row.getOperation(),
                         row.getFunding(),
                         row.getModel(),
+                        row.getPractice(),
+                        row.getItemKind(),
+                        row.getReviewId(),
+                        row.getFailedUsd(),
+                        row.getCancelledUsd(),
                         row.getConfirmedUsd(),
                         row.getUnmeasured(),
                         row.getInputTokens(),
@@ -107,6 +140,7 @@ public class LlmUsageService {
                                 row.getOutputTokens(),
                                 row.getCacheReadTokens(),
                                 row.getCacheWriteTokens(),
+                                row.getReasoningTokens(),
                                 row.getTotalCalls(),
                                 row.getEvents()))
                         .toList();

@@ -28,6 +28,9 @@ public record LlmUsageByJobTypeDTO(
         @NonNull Long cacheReadTokens,
         @NonNull Long cacheWriteTokens,
 
+        @NonNull @Schema(description = "Reasoning tokens already included in output.")
+        Long reasoningTokens,
+
         @NonNull
         @Schema(
                 description = "LLM API calls that the proxy served. Practice reviews and conversation turns both "

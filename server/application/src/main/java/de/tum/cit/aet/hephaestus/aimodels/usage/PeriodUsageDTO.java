@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -30,6 +31,11 @@ public record PeriodUsageDTO(
             @NonNull String operation,
             @NonNull String funding,
             @Nullable String model,
+            @Nullable String practice,
+            @Nullable String itemKind,
+            @Nullable UUID reviewId,
+            @Nullable BigDecimal failedUsd,
+            @Nullable BigDecimal cancelledUsd,
             @NonNull BigDecimal confirmedUsd,
             @NonNull Long unmeasured,
             @NonNull Long inputTokens,
