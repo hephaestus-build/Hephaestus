@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackClosedBy;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
@@ -25,7 +26,9 @@ import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -53,7 +56,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 public class PracticePageFeedbackService {
 
-    /** How long the page shows a closed card. */
     public static final Duration CLOSED_CARD_STAYS = Duration.ofDays(30);
 
     /** Newest first, as {@link FeedbackRepository#findReadablePracticePage} orders the feedback. */
@@ -105,9 +107,12 @@ public class PracticePageFeedbackService {
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
         Instant now = clock.instant();
-        // The gate and the page check the same evidence, so they share one read of its sources.
         var page = resultVisibility.asOneRead(
-                workspaceId, () -> page(workspaceId, words.worded(workspaceId, locked, true), now, stays));
+                workspaceId, () -> page(workspaceId, words.worded(workspaceId, locked, true), now)
+                        .stream()
+                        .filter(card -> card.withdrawn() || stays.contains(card.feedback().getId())
+                                || card.closedAt() == null || !card.closedAt().plus(CLOSED_CARD_STAYS).isBefore(now))
+                        .toList());
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
                         card.evidence().stream().map(ResultFacts::itemId),
@@ -144,6 +149,76 @@ public class PracticePageFeedbackService {
         return shown.values().stream().sorted(NEWEST_FIRST).toList();
     }
 
+    public record HomeFeedbackPreviewDTO(
+            @org.jspecify.annotations.NonNull UUID id,
+            @org.jspecify.annotations.NonNull String headline,
+            @org.jspecify.annotations.NonNull String practice,
+            @org.jspecify.annotations.NonNull String practiceSlug,
+            @org.jspecify.annotations.NonNull Instant preparedAt,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean isNew,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean open) {}
+
+    @Transactional(readOnly = true)
+    public List<HomeFeedbackPreviewDTO> previews(long workspaceId, long accountId) {
+        return resultVisibility.asOneRead(workspaceId, () -> page(workspaceId,
+                        words.worded(workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(accountId)), false),
+                        clock.instant()).stream()
+                .map(card -> {
+                    var feedback = card.feedback();
+                    var title = Objects.requireNonNull(card.practice().current().title());
+                    var headline = card.withdrawn() ? null : PracticePageFeedbackBody.headlineOf(feedback.getBody());
+                    return new HomeFeedbackPreviewDTO(feedback.getId(), headline == null ? title : headline,
+                            title, card.practice().slug(), feedback.getCreatedAt(), feedback.getSeenAt() == null,
+                            !card.withdrawn() && card.closedAt() == null && feedback.getState() != FeedbackState.REPLACED);
+                }).toList());
+    }
+
+    @Transactional
+    public PracticePageFeedbackDTO readCard(long workspaceId, UUID id) {
+        long accountId = currentDeveloperLookup.currentDeveloperIdElseThrow();
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) {
+            throw unknown(id);
+        }
+        var rows = lockedAsTheyStand(workspaceId, feedbackRepository.findShownByIds(List.of(id), workspaceId)
+                .stream().filter(row -> row.getDeveloperId() == accountId
+                        && row.getDestination() == FeedbackDestination.PRACTICE_PAGE
+                        && (row.getState() == FeedbackState.READY || row.getState() == FeedbackState.DELIVERED
+                                || (row.getState() == FeedbackState.REPLACED && row.getDeliveredAt() != null))).toList());
+        var now = clock.instant();
+        var card = resultVisibility.asOneRead(workspaceId,
+                        () -> page(workspaceId, words.worded(workspaceId, rows, true), now))
+                .stream().findFirst().orElseThrow(() -> unknown(id));
+        var references = items.items(workspaceId, Stream.concat(
+                        card.evidence().stream().map(ResultFacts::itemId),
+                        card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId))
+                .collect(Collectors.toSet()));
+        var copy = cards.copies(workspaceId, accountId, List.of(id), false).cards().get(id);
+        var readAt = card.feedback().getDeliveredAt();
+        if (!card.withdrawn() && card.feedback().getState() == FeedbackState.READY
+                && store.recordFirstRead(card.feedback(), accountId, now)) {
+            readAt = now;
+        }
+        return toCard(card, references, readAt, copy == null ? null : copy.summary());
+    }
+
+    @Transactional
+    public void markSeen(long workspaceId, Collection<UUID> ids) {
+        long accountId = currentDeveloperLookup.currentDeveloperIdElseThrow();
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) return;
+        var rows = feedbackRepository.findShownByIds(ids, workspaceId).stream()
+                .filter(row -> row.getDeveloperId() == accountId
+                        && row.getDestination() == FeedbackDestination.PRACTICE_PAGE
+                        && (row.getState() == FeedbackState.READY || row.getState() == FeedbackState.DELIVERED
+                                || (row.getState() == FeedbackState.REPLACED && row.getDeliveredAt() != null)))
+                .toList();
+        var shown = words.withWords(workspaceId, rows);
+        if (!shown.isEmpty()) feedbackRepository.markSeen(workspaceId, accountId, shown, clock.instant());
+    }
+
+    private static EntityNotFoundException unknown(UUID id) {
+        return new EntityNotFoundException("Feedback", id.toString());
+    }
+
     /**
      * The same feedback, locked for the first-read record and read as it stands under the lock. The rows leave the
      * persistence context first, because a query hands back a managed entity as it was loaded, not as the lock found it.
@@ -178,7 +253,7 @@ public class PracticePageFeedbackService {
         Map<Long, Integer> counts = new LinkedHashMap<>();
         for (long developerId : developerIds) {
             counts.put(developerId, (int)
-                    page(workspaceId, byDeveloper.getOrDefault(developerId, List.of()), clock.instant(), Set.of())
+                    page(workspaceId, byDeveloper.getOrDefault(developerId, List.of()), clock.instant())
                             .stream()
                             .filter(card -> !card.withdrawn() && card.closedAt() == null)
                             .count());
@@ -196,11 +271,7 @@ public class PracticePageFeedbackService {
             @Nullable FeedbackClosedBy closedBy,
             boolean withdrawn) {}
 
-    /**
-     * The cards that show their words. A card leaves once it has been closed for longer than {@link #CLOSED_CARD_STAYS},
-     * unless its ID is in {@code stays}: its copy on the work stays.
-     */
-    private List<Card> page(long workspaceId, List<PracticePageWords.Worded> worded, Instant now, Set<UUID> stays) {
+    private List<Card> page(long workspaceId, List<PracticePageWords.Worded> worded, Instant now) {
         if (worded.isEmpty()) {
             return List.of();
         }
@@ -234,12 +305,6 @@ public class PracticePageFeedbackService {
                             PracticePageFeedbackBasis.resolvedByDeveloperAt(closureAnswer),
                             changed.get(piece.getId()),
                             PracticePageFeedbackBasis.disagreedAt(closureAnswer));
-                    if (!hidden
-                            && !stays.contains(piece.getId())
-                            && closure != null
-                            && closure.at().plus(CLOSED_CARD_STAYS).isBefore(now)) {
-                        return null;
-                    }
                     return new Card(
                             piece,
                             shown.evidence(),

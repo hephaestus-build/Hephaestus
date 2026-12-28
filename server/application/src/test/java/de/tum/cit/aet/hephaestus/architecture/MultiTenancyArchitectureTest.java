@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import de.tum.cit.aet.hephaestus.mentor.plan.HomeController;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
@@ -313,6 +314,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The caller's own memberships: the workspaces come from their active membership rows, and each one is
             // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
             WorkAcrossWorkspacesController.class,
+            HomeController.class,
             // The records that an instance admin delivered for the caller's access request: a delivery answers only
             // the account that its preview froze, across every workspace, and 404 to anyone else
             // (PersonDataDeliveryIntegrationTest).

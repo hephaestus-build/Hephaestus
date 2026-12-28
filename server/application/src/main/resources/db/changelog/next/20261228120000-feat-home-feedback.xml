@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="home-feedback-1" author="hephaestus">
+        <addColumn tableName="feedback_response">
+            <column name="answer_id" type="UUID"/>
+            <column name="answered_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="rated_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="rating_note" type="TEXT"/>
+        </addColumn>
+        <sql>
+            WITH changes AS (
+                SELECT id, workspace_id, feedback_id, created_at, resolution, usefulness, comment,
+                       row_number() OVER history AS position,
+                       lag(resolution) OVER history AS last_resolution,
+                       lag(usefulness) OVER history AS last_usefulness,
+                       lag(comment) OVER history AS last_comment
+                FROM feedback_response
+                WINDOW history AS (PARTITION BY workspace_id, feedback_id ORDER BY created_at, id)
+            ), acts AS (
+                SELECT *,
+                       max(CASE WHEN resolution IS DISTINCT FROM last_resolution THEN position END) OVER history AS answer_position,
+                       max(CASE WHEN usefulness IS DISTINCT FROM last_usefulness
+                                OR (resolution IS NULL AND comment IS DISTINCT FROM last_comment)
+                                THEN position END) OVER history AS rating_position
+                FROM changes
+                WINDOW history AS (PARTITION BY workspace_id, feedback_id ORDER BY position)
+            )
+            UPDATE feedback_response r
+            SET answer_id = CASE WHEN a.resolution IS NOT NULL THEN answer.id END,
+                answered_at = CASE WHEN a.resolution IS NOT NULL THEN answer.created_at END,
+                rated_at = CASE WHEN a.usefulness IS NOT NULL THEN rating.created_at END,
+                rating_note = CASE WHEN a.resolution IS NULL THEN a.comment END,
+                comment = CASE WHEN a.resolution IS NOT NULL THEN a.comment END
+            FROM acts a
+            LEFT JOIN changes answer ON answer.workspace_id = a.workspace_id
+                 AND answer.feedback_id = a.feedback_id AND answer.position = a.answer_position
+            LEFT JOIN changes rating ON rating.workspace_id = a.workspace_id
+                 AND rating.feedback_id = a.feedback_id AND rating.position = a.rating_position
+            WHERE r.id = a.id AND r.workspace_id = a.workspace_id;
+        </sql>
+        <addColumn tableName="feedback">
+            <column name="seen_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <sql>UPDATE feedback SET seen_at = clock_timestamp() WHERE state IN ('READY', 'DELIVERED', 'REPLACED');</sql>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.mentoring_plan_version ADD COLUMN home_new boolean NOT NULL DEFAULT false;
+ALTER TABLE public.mentoring_plan_version ALTER COLUMN home_new SET DEFAULT true;
+CREATE TABLE public.mentoring_plan_seen (
+    account_id bigint NOT NULL,
+    plan_id uuid NOT NULL,
+    version integer NOT NULL,
+    workspace_id bigint NOT NULL,
+    PRIMARY KEY (account_id, plan_id, version),
+    CONSTRAINT sfk_mentoring_plan_seen_account FOREIGN KEY (account_id)
+        REFERENCES public.account(id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentoring_plan_seen_plan FOREIGN KEY (plan_id, workspace_id)
+        REFERENCES public.mentoring_plan(id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_mentoring_plan_seen_plan ON public.mentoring_plan_seen (plan_id, workspace_id);
+ALTER TABLE public.mentoring_plan_seen ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentoring_plan_seen_owner ON public.mentoring_plan_seen TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+DROP FUNCTION public.own_mentoring_plans(bigint, uuid);
+CREATE FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid)
+    RETURNS TABLE(plan_id uuid, document jsonb, contact_id bigint, version integer, in_audience boolean, home_new boolean)
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    -- The lock is a statement of its own: a read joined to it could answer from a snapshot taken before the wait.
+    IF p_held IS NOT NULL THEN
+        PERFORM FROM public.mentoring_plan p WHERE p.id = p_held AND p.workspace_id = p_workspace FOR SHARE;
+    END IF;
+    RETURN QUERY
+        SELECT p.id, v.document, contact.account_id, v.number,
+               p.audience = 'WORKSPACE' OR EXISTS (
+                   SELECT FROM public.mentoring_plan_person a
+                   WHERE a.plan_id = p.id AND a.workspace_id = p.workspace_id
+                     AND a.account_id = public.current_owner_account() AND a.role = 'AUDIENCE'),
+               v.home_new AND NOT EXISTS (
+                   SELECT FROM public.mentoring_plan_seen s
+                   WHERE s.workspace_id = p.workspace_id AND s.plan_id = p.id
+                     AND s.account_id = public.current_owner_account() AND s.version = v.number)
+        FROM public.mentoring_plan p
+        JOIN public.mentoring_plan_version v
+            ON v.plan_id = p.id AND v.number = p.published_version AND v.workspace_id = p.workspace_id
+        LEFT JOIN public.mentoring_plan_person contact
+            ON contact.plan_id = p.id AND contact.workspace_id = p.workspace_id AND contact.role = 'CONTACT'
+        WHERE p.workspace_id = p_workspace
+          AND EXISTS (SELECT FROM public.membership m
+                      WHERE m.workspace_id = p.workspace_id AND m.account_id = public.current_owner_account()
+                        AND m.left_at IS NULL)
+          AND (p.audience = 'WORKSPACE'
+               OR EXISTS (SELECT FROM public.mentoring_plan_person named
+                          WHERE named.plan_id = p.id AND named.workspace_id = p.workspace_id
+                            AND named.account_id = public.current_owner_account()
+                            AND named.role IN ('AUDIENCE', 'CONTACT')));
+END
+$$;
+REVOKE ALL ON FUNCTION public.own_mentoring_plans(bigint, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.own_mentoring_plans(bigint, uuid) TO hephaestus_app;
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>

@@ -22,7 +22,11 @@ record OwnMentoringPlanDTO(
         String contactName,
 
         @Schema(requiredMode = RequiredMode.REQUIRED, description = "True when you are that person")
-        boolean youAreContact) {
+        boolean youAreContact,
+
+        @Schema(requiredMode = RequiredMode.REQUIRED) boolean inAudience,
+        @Schema(requiredMode = RequiredMode.REQUIRED) int publishedVersion,
+        @Schema(requiredMode = RequiredMode.REQUIRED) boolean homeNew) {
 
     @Schema(name = "OwnMilestone")
     record OwnMilestoneDTO(

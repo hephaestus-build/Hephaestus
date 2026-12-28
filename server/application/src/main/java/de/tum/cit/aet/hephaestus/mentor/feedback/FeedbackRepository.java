@@ -115,6 +115,13 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
+    @Modifying
+    @Query("""
+        UPDATE Feedback f SET f.seenAt = :seenAt
+        WHERE f.workspaceId = :workspaceId AND f.developerId = :accountId AND f.id IN :ids AND f.seenAt IS NULL
+        """)
+    void markSeen(long workspaceId, long accountId, Collection<UUID> ids, Instant seenAt);
+
     /** Feedback by id, as today's routes show it: a team review's feedback reads as unknown. */
     default Optional<Feedback> findShown(UUID id, long workspaceId) {
         return findShownByIds(List.of(id), workspaceId).stream().findFirst();
