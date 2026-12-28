@@ -460,7 +460,7 @@ it("shows a sent message at once and keeps its request id when a failed send is 
 	held.resolve();
 
 	await screen.findByText(
-		"Message not sent Hephaestus is still answering. Wait for an answer before you send more messages.",
+		"Message not sent — Hephaestus is still answering. Wait for an answer before you send more messages.",
 	);
 	await userEvent.click(screen.getByRole("button", { name: /^Retry \(/u }));
 	await waitFor(() => expect(fake.submissions).toHaveLength(1));

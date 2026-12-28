@@ -414,7 +414,10 @@ describe("an admin prepares a Mentoring Plan", () => {
 			people: [{ accountId: "1", name: "Ada Lovelace" }],
 		};
 		await act(async () => queryClient.invalidateQueries());
-		await within(await byRole("list", { name: "Selected members" })).findByText("Ada Lovelace");
+		const audience = within(await byRole("region", { name: "Plan audience" }));
+		await within(await audience.findByRole("list", { name: "Selected members" })).findByText(
+			"Ada Lovelace",
+		);
 		await user.click(dialog.getByRole("button", { name: "Save audience" }));
 
 		await dialog.findByText("Someone else changed this plan");
