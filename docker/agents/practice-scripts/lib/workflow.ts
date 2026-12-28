@@ -13,58 +13,59 @@ export type Json =
 	| readonly Json[]
 	| { readonly [key: string]: Json };
 
+/** A source that a practice can declare, such as "scm.pull-request.diff". */
+export type Source = string;
+
 export type ModelChoice = "quick" | "strong";
 export type Effort = "low" | "medium" | "high";
 
 /** A literal: the server reads it without running the file. */
 export interface Meta {
 	name: string;
-	description?: string;
 	phases: readonly { title: string; detail?: string }[];
-	/** The models that `agent()` may ask for, also in the workflows that this one calls. Default `["strong"]`. */
-	models?: readonly ModelChoice[];
+	/** Empty when the workflow is only code and calls no agent. */
+	models?: readonly [];
 }
 
 /** One practice of the review, as the server froze it. */
 export interface Practice {
-	/** The only name of the practice in this review that a workflow sees. */
+	/** The only name of the practice in this review that a workflow sees: its slug. */
 	readonly key: string;
-	readonly slug: string;
 	readonly name: string;
-	/** What the practice asks, in the words of its author. */
-	readonly criteria: string;
-	/** What the practice says it cannot judge. */
-	readonly limits: readonly string[];
+	/** Name, person, criteria and what the practice does not cover. Put it into every prompt. */
+	readonly text: string;
 	/** The person of the review in this work, such as the author of a pull request or a reviewer. Null for a scan. */
-	readonly about: { readonly role: string; readonly name: string } | null;
-	/** The name for `workflow()`: "default", or the practice's own. */
-	readonly workflow: string;
+	readonly person: { readonly role: string; readonly name: string } | null;
+	readonly sources: readonly { readonly kind: Source; readonly required: boolean }[];
 }
 
 /** Captured work that fits one agent. The host adds its text to the prompt, so the host knows what an agent got. */
 export interface Part {
-	readonly id: string;
 	readonly title: string;
-	readonly sources: readonly string[];
+	readonly sources: readonly Source[];
+	/** The files, or the captured texts of a work without files. */
+	readonly paths: readonly string[];
 	readonly characters: number;
 }
 
 export interface AgentOptions {
 	label?: string;
-	/** The title of a phase of `meta`. Default: the phase that `phase()` started last. */
+	/** The title of a phase of `meta`. Needed when `meta` has more than one. */
 	phase?: string;
+	/** Default "strong". Without a quick model, the strong one serves both. */
 	model?: ModelChoice;
+	/** Default "medium". The host takes the nearest that the model knows. */
 	effort?: Effort;
 	/** The host adds the text with its line numbers, marked as captured work. */
 	work?: Part | readonly Part[];
 	/** Answers of other agents, or facts. Marked as data too, so quoted words never stand in the task. */
 	data?: Json;
-	/** Default true: the agent can read and search the captured work of the practice. */
+	/** Default true: read, grep, find and run on the captured work of the practice. What they show never counts as read. */
 	tools?: boolean;
 }
 
-/** A reason goes back to the agent as an error of its answer tool. It must not change anything: it can run again. */
-export type Check<T> = (answer: T) => string | undefined | Promise<string | undefined>;
+/** Runs on the places of the server. A reason goes back to the agent as an error of its answer tool. It can run again. */
+export type Check<T> = (answer: T) => string | undefined;
 
 /** One agent with its own context. It throws when the agent does not answer: a failure is never an empty answer. */
 export interface Agent {
@@ -94,13 +95,23 @@ export interface Pipeline {
 	): Promise<C[]>;
 }
 
-/** Runs a workflow in the same package, in its own process. */
-export type CallWorkflow = <T = unknown>(name: string, args?: Json) => Promise<T>;
+/**
+ * Runs a workflow of the same version, one level deep, with the practice, sources, rights and limits of the caller. It
+ * runs in the process of the caller: in a second one, all callers could hold every place and wait for each other.
+ */
+export type CallWorkflow = <T = unknown>(
+	name: string,
+	args?: Json,
+	options?: Pick<AgentOptions, "label" | "phase">,
+) => Promise<T>;
 
+/** Tokens to plan with. The numbers come from the journal, so a resumed review reads the same ones. */
 export interface Budget {
-	/** Tokens. Null without a limit. The server holds the limit; this only shows it. */
+	/** The share of this practice, frozen with the review. Null without a limit. The limit itself is the server's. */
 	readonly total: number | null;
+	/** What the answered agents of this practice used. */
 	spent: () => number;
+	/** Infinity without a limit. */
 	remaining: () => number;
 }
 
@@ -111,7 +122,11 @@ export interface Work {
 	as: <K extends keyof WorkViews>(kind: K) => WorkViews[K];
 	/**
 	 * The work in parts that fit one agent: a change by file, a board by section, a document by heading, a conversation by
-	 * messages. Without `sources`, it is all that the practice reads, but not the repository: search that. `atMost` leaves the rest out, and says so in the log: the practice can then not be met.
+	 * messages. Without `sources`, it is all that the practice reads, but not the repository: search that. What `files`
+	 * leaves out stands beside the result. Without any captured text, the list is empty.
 	 */
-	parts: (options?: { sources?: readonly string[]; atMost?: number }) => Promise<Part[]>;
+	parts: (options?: {
+		sources?: readonly Source[];
+		files?: (path: string) => boolean;
+	}) => Promise<Part[]>;
 }
