@@ -850,7 +850,7 @@ export function WorkspaceMembersTable({
 	}
 
 	return (
-		<div className="w-full space-y-4">
+		<div className="@container/member-list w-full space-y-4">
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 				<Label htmlFor="member-search" className="sr-only">
 					Search members
@@ -1042,8 +1042,11 @@ export function WorkspaceMembersTable({
 				)}
 			</Table>
 
-			<div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-				<div role="status" className="order-2 text-sm text-muted-foreground sm:order-1">
+			<div className="flex flex-col items-center justify-between gap-4 @3xl/member-list:flex-row">
+				<div
+					role="status"
+					className="order-2 text-sm text-muted-foreground @3xl/member-list:order-1"
+				>
 					{/* No count until the members are in: "0 of 0" while loading would read as a result. */}
 					{!loading && (
 						<span>
@@ -1058,7 +1061,7 @@ export function WorkspaceMembersTable({
 						</span>
 					)}
 				</div>
-				<div className="order-1 flex w-full min-w-0 flex-col items-center gap-4 sm:order-2 sm:w-auto sm:flex-1 sm:flex-row sm:justify-end sm:gap-6">
+				<div className="order-1 grid w-full min-w-0 items-center justify-items-center gap-4 @3xl/member-list:order-2 @3xl/member-list:w-auto @3xl/member-list:flex-1 @3xl/member-list:grid-cols-[auto_minmax(17rem,1fr)] @3xl/member-list:gap-6">
 					<div className="flex items-center gap-2">
 						<Label
 							id="member-rows-per-page-label"

@@ -106,7 +106,7 @@ export const Default = meta.story({
 		await expect(headings).toStrictEqual([
 			"Latest activity",
 			"Who worked together?",
-			"Repository activity by person",
+			"Project activity by person",
 			"Automation",
 		]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
@@ -209,7 +209,7 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		// The people say it once; recent activity does not say it again.
-		await expect(canvas.getByText("No repository activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 		await expect(
 			canvas.queryByRole("heading", { name: "Latest activity" }),
 		).not.toBeInTheDocument();

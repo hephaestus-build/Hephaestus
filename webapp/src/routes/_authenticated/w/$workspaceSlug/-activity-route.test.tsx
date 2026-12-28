@@ -324,7 +324,7 @@ describe("Your activity", () => {
 
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
 		await screen.findByText(/A sync is still running/u, undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("No repository activity in this range");
+		screen.getByText("No project activity in this range");
 		expect(progress).toHaveLength(1);
 	});
 
@@ -1342,12 +1342,12 @@ describe("Workspace activity", () => {
 		const section = heading.closest("section");
 		assert(section);
 		const chart = await within(section).findByRole("group", { name: "Shared work timeline" });
-		await within(chart).findByText("Approved · Bob");
+		await within(chart).findByTitle("Approved · Bob");
 		await user.click(within(chart).getByText("Events for #21"));
 		const log = within(chart).getByRole("list", { name: "Events for #21" });
 		const [opened, approved] = within(log).getAllByRole("listitem");
-		expect(opened).toHaveTextContent("Ada");
-		expect(approved).toHaveTextContent("Bob");
+		expect(opened?.textContent).toContain("Ada");
+		expect(approved?.textContent).toContain("Bob");
 		expect(
 			readsOf("/activity/work/21/events").map(({ searchParams }) =>
 				Object.fromEntries(searchParams),
@@ -1378,7 +1378,20 @@ describe("Workspace activity", () => {
 								createdAt: "2026-09-25T09:00:00Z",
 							},
 							feedback: [],
-							results: [{ outcome: "MET", problems: [], recordedAt: "2026-09-25T09:00:00Z" }],
+							results: [
+								{
+									id: "20001",
+									practiceName: "Explain why you chose the method",
+									item: {
+										id: "4001",
+										label: "Method: comparing two archives",
+										kind: "docs.document",
+									},
+									outcome: "MET",
+									problems: [],
+									recordedAt: "2026-09-25T09:00:00Z",
+								},
+							],
 						},
 					],
 					totalPages: 1,
@@ -1390,7 +1403,7 @@ describe("Workspace activity", () => {
 		const review = await screen.findByRole("link", { name: "Method: comparing two archives" });
 		expect(review.getAttribute("href")).toContain("/w/acme/my-reviews?review=");
 		expect(screen.queryByRole("tab", { name: "Workspace" })).toBeNull();
-		expect(screen.getByRole("list", { name: "Practice outcomes" })).toBeVisible();
+		expect(screen.getByRole("list", { name: "Practice outcomes" }).textContent).toContain("met");
 		expect(readsOf("/practice-profile/reviews")).toHaveLength(1);
 		expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
 		expect(screen.queryByRole("table", { name: "People" })).toBeNull();

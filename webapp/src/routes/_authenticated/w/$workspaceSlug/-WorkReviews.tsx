@@ -21,7 +21,7 @@ export function WorkReviews({ workspaceSlug }: { workspaceSlug: string }) {
 			label: review.item.title ?? review.item.label,
 			at: review.completedAt ?? review.createdAt,
 			status: review.status,
-			outcomes: results.map(({ outcome }) => outcome),
+			results,
 		})),
 		hasMore: totalPages > 1,
 	}));

@@ -8,7 +8,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { OWN_REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
-import { formatDateTime } from "@/lib/dates";
+import { DATE_LOCALE } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 
 export interface WorkReview {
@@ -17,8 +17,13 @@ export interface WorkReview {
 	label: string;
 	at: Date;
 	status: ReviewStatus;
-	outcomes: readonly ResultOutcome[];
+	results: readonly { id: string; practiceName: string; outcome: ResultOutcome }[];
 }
+
+const reviewTime = new Intl.DateTimeFormat(DATE_LOCALE, {
+	dateStyle: "medium",
+	timeStyle: "short",
+});
 
 interface WorkReviewListProps {
 	state: PanelState<{ reviews: readonly WorkReview[]; hasMore: boolean }>;
@@ -53,20 +58,33 @@ export function WorkReviewList({ state, reviewLink, allReviews }: WorkReviewList
 												className="block text-sm text-muted-foreground"
 												dateTime={review.at.toISOString()}
 											>
-												{formatDateTime(review.at)}
+												{reviewTime.format(review.at)}
 											</time>
 										</div>
 										<StatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, review.status)} />
 									</div>
-									{review.outcomes.length > 0 && (
-										<OutcomeStrip
-											label="Practice outcomes"
-											slots={Object.entries(OUTCOME_DEFS).map(([key, def]) => ({
-												key,
-												def,
-												count: review.outcomes.filter((outcome) => outcome === key).length,
-											}))}
-										/>
+									{review.results.length > 0 && (
+										<>
+											<OutcomeStrip
+												label="Practice outcomes"
+												slots={Object.entries(OUTCOME_DEFS).map(([key, def]) => ({
+													key,
+													def,
+													count: review.results.filter(({ outcome }) => outcome === key).length,
+												}))}
+											/>
+											<ul className="space-y-1" aria-label="Practices in this review">
+												{review.results.map(({ id, practiceName, outcome }) => (
+													<li
+														key={id}
+														className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm"
+													>
+														<span>{practiceName}</span>
+														<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
+													</li>
+												))}
+											</ul>
+										</>
 									)}
 								</li>
 							))}
@@ -75,8 +93,7 @@ export function WorkReviewList({ state, reviewLink, allReviews }: WorkReviewList
 					</>
 				))}
 			<p className="text-sm text-muted-foreground">
-				Hephaestus counts project activity from GitHub and GitLab. Documents appear here with their
-				reviews.
+				Reviews of your documents and other work appear here when they have practice outcomes.
 			</p>
 		</Section>
 	);

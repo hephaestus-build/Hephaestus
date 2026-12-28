@@ -167,10 +167,10 @@ export function useActivityFacets({ enabled = true, ...scope }: ActivityRequest)
 export function useActivityPerson({
 	userId,
 	own = false,
+	comparePrevious = own,
 	enabled = true,
 	...scope
-}: ActivityRequest &
-	(
+}: ActivityRequest & { comparePrevious?: boolean } & (
 		| { own: true; userId?: never }
 		| { own?: false; userId: number | undefined }
 	)): ActivityOverviewState {
@@ -204,7 +204,7 @@ export function useActivityPerson({
 		placeholderData: keepSameSubject({ workspaceSlug, userId, team, repo }),
 	});
 	const current = query.isPlaceholderData ? undefined : query.data;
-	const before = current && previousPeriod(period, current);
+	const before = comparePrevious && current ? previousPeriod(period, current) : undefined;
 	const earlierOptions = optionsFor({ ...scopeQuery(scope), ...before?.query });
 	const earlier = useQuery({
 		...earlierOptions,

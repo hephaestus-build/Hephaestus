@@ -56,9 +56,7 @@ export function getProviderTerms(provider: ProviderType): ProviderTerminology {
 }
 
 /** The current ledger describes activity on the code host's projects or repositories. */
-export function projectActivityLabel(provider: ProviderType): string {
-	return `${getProviderTerms(provider).repository} activity`;
-}
+export const PROJECT_ACTIVITY_LABEL = "Project activity";
 
 /**
  * A pull request or issue as its provider writes it: "Hephaestus #2310", "Hephaestus !42", and the

@@ -33,10 +33,7 @@ import { goneWorkVisual, workStateVisual } from "./work-state-defs";
 
 /** The work facts a timeline renders; public reads need no account or review metadata. */
 export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOccurredAt"> & {
-	work?: Pick<
-		WorkItem,
-		"type" | "state" | "isDraft" | "number" | "title" | "htmlUrl" | "createdAt"
-	> & {
+	work?: Pick<WorkItem, "type" | "state" | "isDraft" | "number" | "title" | "htmlUrl"> & {
 		id?: number;
 		repository?: Pick<RepositoryInfo, "name">;
 		author?: Pick<UserInfo, "login" | "name">;

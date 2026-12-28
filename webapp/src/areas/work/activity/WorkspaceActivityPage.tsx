@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import {
 	getProviderTerms,
-	projectActivityLabel,
+	PROJECT_ACTIVITY_LABEL,
 	type ProviderType,
 } from "@/lib/provider/provider-terms";
 
@@ -180,7 +180,7 @@ export function WorkspaceActivityPage({
 						)}
 						<Section
 							size="lg"
-							title={`${projectActivityLabel(providerType)} by person`}
+							title={`${PROJECT_ACTIVITY_LABEL} by person`}
 							description={contributionsNote(providerType)}
 						>
 							<ActivityPeopleTable

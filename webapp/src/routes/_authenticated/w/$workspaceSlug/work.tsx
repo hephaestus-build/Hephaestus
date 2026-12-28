@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Suspense } from "react";
+import { lazy, Suspense } from "react";
 
 import { getOpenWorkOptions, getOwnActivityOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
@@ -15,7 +15,6 @@ import { TabView } from "@/components/patterns/page/TabView";
 import { workspaceIdentity } from "@/lib/account-name";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
-import { lazyComponent } from "@/lib/lazy-component";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageTitle } from "@/lib/page-title";
 import { hasScmActivity } from "@/lib/provider/provider-terms";
@@ -25,7 +24,7 @@ import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 import { workTabs } from "./-work-tabs";
 
-const workReviews = lazyComponent(async () => (await import("./-WorkReviews")).WorkReviews);
+const WorkReviews = lazy(async () => ({ default: (await import("./-WorkReviews")).WorkReviews }));
 
 /** Work that waits for them now counts as their own, also with nothing done in the period. */
 async function hasOpenWork(
@@ -94,8 +93,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	loader: async ({ context, deps }) => {
 		if (hasScmActivity(context.workspace?.providerType)) {
 			await loadTab(deps.view);
-		} else {
-			await workReviews.preload();
 		}
 	},
 	head: ({ match }) => ({
@@ -114,10 +111,9 @@ function Work() {
 	const { workspace } = Route.useRouteContext();
 	const { workspaceSlug } = Route.useParams();
 	if (!hasScmActivity(workspace?.providerType)) {
-		const Reviews = workReviews.current();
 		return (
-			<Suspense fallback={null}>
-				<Reviews workspaceSlug={workspaceSlug} />
+			<Suspense fallback={<p role="status">Loading Work…</p>}>
+				<WorkReviews workspaceSlug={workspaceSlug} />
 			</Suspense>
 		);
 	}

@@ -9,7 +9,8 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DATE_LOCALE, formatZonedDayTime } from "@/lib/dates";
+import { getInitials } from "@/lib/avatar";
+import { durationBetween, formatZonedDayTime } from "@/lib/dates";
 import { readRetry } from "@/lib/panel-state";
 import { type ProviderType, workReference } from "@/lib/provider/provider-terms";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -19,15 +20,6 @@ import { ACTIVITY_KIND_DEFS } from "./activity-kind-defs";
 import { periodQuery } from "./activity-period";
 import { ACTIVITY_TONES } from "./activity-tones";
 import type { ActivityWorkLogItem } from "./ActivityWorkLog";
-
-const axisTime = new Intl.DateTimeFormat(DATE_LOCALE, {
-	month: "short",
-	day: "numeric",
-	hour: "2-digit",
-	minute: "2-digit",
-	hourCycle: "h23",
-	timeZone: "UTC",
-});
 
 type WorkEventView = {
 	scope: ActivityScope;
@@ -43,61 +35,32 @@ export function WorkspaceWorkHandoffs({
 }) {
 	const shown = items.filter(({ work }) => work?.id !== undefined).slice(0, 3);
 	if (shown.length === 0) return null;
-	const from = Math.min(
-		...shown.map(({ work, lastOccurredAt }) => (work?.createdAt ?? lastOccurredAt).getTime()),
-	);
-	const to = Math.max(
-		from + 60_000,
-		...shown.map(({ lastOccurredAt }) => lastOccurredAt.getTime()),
-	);
-	const axis = { from, to };
 	return (
 		<div className="space-y-2">
 			<p className="text-sm text-muted-foreground">
-				Up to three recent pieces of shared work. Times are in UTC.
+				Each line runs from the first to the last recorded event for that work. A merge or close
+				counts for the author.
 			</p>
-			<div
-				className="overflow-x-auto rounded-lg border"
-				aria-label="Shared work timeline"
-				role="group"
-			>
-				<div className="min-w-[44rem] divide-y">
-					<div
-						className="grid grid-cols-[13rem_1fr] items-end gap-3 px-3 py-2 text-xs text-muted-foreground"
-						aria-hidden
-					>
-						<span>Work</span>
-						<div className="mx-16 flex justify-between gap-2">
-							{[from, (from + to) / 2, to].map((time) => (
-								<span key={time}>{axisTime.format(time)}</span>
-							))}
-						</div>
-					</div>
-					{shown.map((item) => (
-						<WorkEventSequence key={item.id} item={item} axis={axis} {...view} />
-					))}
-				</div>
+			<div className="divide-y rounded-lg border" aria-label="Shared work timeline" role="group">
+				{shown.map((item) => (
+					<WorkEventSequence key={item.id} item={item} {...view} />
+				))}
 			</div>
-			<p className="text-xs text-muted-foreground">
-				A merge or close counts for the author. Open Events for every recorded action.
-			</p>
 		</div>
 	);
 }
 
 function WorkEventSequence({
 	item,
-	axis,
 	...view
 }: WorkEventView & {
 	item: ActivityWorkLogItem;
-	axis: { from: number; to: number };
 }) {
 	const { work } = item;
 	if (work?.id === undefined) return null;
 	const reference = workReference(view.providerType, work);
 	return (
-		<div className="grid grid-cols-[13rem_1fr] gap-x-3 px-3 py-2">
+		<div className="grid gap-x-3 px-3 py-2 sm:grid-cols-[13rem_minmax(0,1fr)]">
 			<div className="flex flex-col gap-1 py-1 text-sm font-medium">
 				{work.htmlUrl !== undefined ? (
 					<InlineLink size="sm" href={work.htmlUrl} external>
@@ -109,7 +72,12 @@ function WorkEventSequence({
 					</span>
 				)}
 			</div>
-			<WorkEvents workId={work.id} reference={reference} axis={axis} {...view} />
+			<WorkEvents
+				workId={work.id}
+				reference={reference}
+				lastOccurredAt={item.lastOccurredAt}
+				{...view}
+			/>
 		</div>
 	);
 }
@@ -117,14 +85,14 @@ function WorkEventSequence({
 function WorkEvents({
 	workId,
 	reference,
-	axis,
+	lastOccurredAt,
 	scope,
 	providerType,
 	personLink,
 }: WorkEventView & {
 	workId: number;
 	reference: string;
-	axis: { from: number; to: number };
+	lastOccurredAt: Date;
 }) {
 	const path = { workspaceSlug: scope.workspaceSlug, workId };
 	const query = {
@@ -157,10 +125,10 @@ function WorkEvents({
 			{rows.length === 0 ? (
 				<p className="text-sm text-muted-foreground">No visible events in this range.</p>
 			) : (
-				<EventMarks events={rows} axis={axis} providerType={providerType} />
+				<EventMarks events={rows} lastOccurredAt={lastOccurredAt} providerType={providerType} />
 			)}
 			{rows.length > 0 && (
-				<details className="col-span-2 space-y-3">
+				<details className="col-span-full space-y-3">
 					<summary className={`w-fit cursor-pointer rounded-sm text-sm font-medium ${FOCUS_RING}`}>
 						Events for {reference}
 					</summary>
@@ -203,52 +171,62 @@ function WorkEvents({
 
 function EventMarks({
 	events,
-	axis,
+	lastOccurredAt,
 	providerType,
 }: {
 	events: readonly ActivityWorkEvent[];
-	axis: { from: number; to: number };
+	lastOccurredAt: Date;
 	providerType: ProviderType;
 }) {
+	const first = events[0]?.occurredAt;
+	if (first === undefined) return null;
+	const start = first.getTime();
+	const length = Math.max(0, lastOccurredAt.getTime() - start);
 	const lanes: number[] = [];
 	const marks = events.slice(0, 6).map((event) => {
-		const offset = Math.min(
-			1,
-			Math.max(0, (event.occurredAt.getTime() - axis.from) / (axis.to - axis.from)),
-		);
-		const free = lanes.findIndex((last) => offset - last >= 0.24);
+		const offset = length === 0 ? 0 : Math.min(1, (event.occurredAt.getTime() - start) / length);
+		const free = lanes.findIndex((last) => offset - last >= 0.17);
 		const lane = free === -1 ? lanes.length : free;
 		lanes[lane] = offset;
 		return { event, offset, lane };
 	});
 	return (
-		<div className="py-2" aria-hidden>
-			<div
-				className="relative mx-16 border-t border-border"
-				style={{ height: `${lanes.length * 22 + 7}px` }}
-			>
-				{marks.map(({ event, offset, lane }) => {
-					const definition = ACTIVITY_KIND_DEFS[event.kind];
-					const label = definition.label;
-					const Icon = definition.icon(providerType);
-					return (
-						<div
-							key={event.id}
-							className="absolute flex -translate-x-1/2 items-center gap-1 rounded-sm bg-background px-1 text-xs whitespace-nowrap"
-							style={{ left: `${offset * 100}%`, top: `${lane * 22 + 4}px` }}
-							title={`${label} · ${event.person.name}`}
-						>
-							<Icon size={14} className={ACTIVITY_TONES[definition.tone].text} />
-							<span>
-								{label} · {event.person.name.split(" ")[0]}
-							</span>
-						</div>
-					);
-				})}
+		<div className="flex items-start gap-5 py-3" aria-hidden>
+			<div className="min-w-0 flex-1 px-4">
+				<div
+					className="relative border-t border-border"
+					style={{ height: `${lanes.length * 22 + 7}px` }}
+				>
+					{marks.map(({ event, offset, lane }) => {
+						const definition = ACTIVITY_KIND_DEFS[event.kind];
+						const Icon = definition.icon(providerType);
+						const description = `${definition.label} · ${event.person.name}`;
+						return (
+							<div
+								key={event.id}
+								className="absolute -top-1"
+								style={{ left: `${offset * 100}%` }}
+								title={description}
+							>
+								<span className="block size-2 -translate-x-1/2 rounded-full bg-current" />
+								<span
+									className="absolute left-0 flex -translate-x-1/2 items-center gap-1 rounded bg-background px-0.5 text-xs font-medium tabular-nums"
+									style={{ top: `${lane * 22 + 8}px` }}
+								>
+									<Icon size={14} className={ACTIVITY_TONES[definition.tone].text} />
+									{getInitials(event.person.name, event.person.login)}
+								</span>
+							</div>
+						);
+					})}
+				</div>
+				{events.length > marks.length && (
+					<span className="text-xs text-muted-foreground">First {marks.length} events shown</span>
+				)}
 			</div>
-			{events.length > marks.length && (
-				<span className="text-xs text-muted-foreground">First {marks.length} events shown</span>
-			)}
+			<span className="min-w-14 text-right text-xs text-muted-foreground tabular-nums">
+				{durationBetween(first, lastOccurredAt)}
+			</span>
 		</div>
 	);
 }

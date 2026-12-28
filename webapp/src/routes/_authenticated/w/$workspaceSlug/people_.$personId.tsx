@@ -64,6 +64,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people_/$personId")({
 	head: pageHead("Person"),
+	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	validateSearch: activityPeriodSearchSchema.extend({
 		...detailStackSchema(SELF_ACTIVITY_LEVEL_KINDS).shape,
 		team: z.coerce.string().min(1).optional().catch(undefined),
@@ -97,7 +98,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people_/$
 
 function Person() {
 	const params = Route.useParams();
-	const { workspaceSlug, personId } = params;
+	const { workspaceSlug } = params;
 	const options = getWorkspacePersonOptions({ path: params });
 	const profile = useQuery(options);
 	useQueryReadRefusal(options.queryKey, profile.isError, profile.error);
@@ -109,6 +110,7 @@ function Person() {
 	const provider = (chromeWorkspace ?? administrationWorkspace)?.providerType;
 	const providerType = toScmProviderType(provider);
 	const person = profile.isError ? undefined : profile.data;
+	const ownProfile = person !== undefined && getUserId() === person.id;
 	const userId = person?.workAuthorId ?? undefined;
 	const category = search.category === "all" ? undefined : ACTIVITY_CATEGORY_DEFS[search.category];
 	const stack = parseActivityStack(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
@@ -128,7 +130,7 @@ function Person() {
 		search.team,
 		search.repo,
 	);
-	const overview = useActivityPerson(scope);
+	const overview = useActivityPerson({ ...scope, comparePrevious: ownProfile });
 	const selectedWeek = selectedActivityWeek(overview, search.week);
 	const changeWeek = (week: string | undefined) => {
 		void navigate({ search: (previous) => ({ ...previous, week }), resetScroll: false });
@@ -180,7 +182,7 @@ function Person() {
 					status: "ready" as const,
 					person: profilePerson,
 				}))}
-				own={getUserId() === personId}
+				own={ownProfile}
 				adminActions={adminActions}
 				work={
 					unavailableScope ??

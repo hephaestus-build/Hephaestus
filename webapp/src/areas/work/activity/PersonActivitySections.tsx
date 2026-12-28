@@ -4,7 +4,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { projectActivityLabel, type ProviderType } from "@/lib/provider/provider-terms";
+import { PROJECT_ACTIVITY_LABEL, type ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import { type ActivityPeriod, periodLabel } from "./activity-period";
@@ -79,7 +79,7 @@ export function PersonActivitySections({
 				level={level}
 				size="lg"
 				title={periodLabel(period)}
-				description={projectActivityLabel(providerType)}
+				description={PROJECT_ACTIVITY_LABEL}
 				actions={periodActions}
 			>
 				{summary}

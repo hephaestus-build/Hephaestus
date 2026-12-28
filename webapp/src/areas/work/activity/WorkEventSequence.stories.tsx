@@ -22,7 +22,6 @@ const meta = preview.meta({
 					title: "Retry the ingest client with backoff",
 					state: "OPEN",
 					isDraft: false,
-					createdAt: new Date("2026-10-19T08:00:00Z"),
 				},
 			},
 		],
@@ -57,7 +56,8 @@ export const RecordedEvents = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(await canvas.findByText("Approved · Mina")).toBeVisible();
+		await expect(await canvas.findByTitle("Approved · Mina Sato")).toBeVisible();
+		await expect(canvas.getByText("5 h")).toBeVisible();
 		await userEvent.click(canvas.getByText("Events for #214"));
 		const list = canvas.getByRole("list", { name: "Events for #214" });
 		await expect(list).toHaveTextContent(/Alex Rivera.*Mina Sato/u);

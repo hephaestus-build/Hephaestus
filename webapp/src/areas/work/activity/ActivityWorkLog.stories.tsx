@@ -247,7 +247,7 @@ export const Empty = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No repository activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 	},
 });
 
@@ -266,7 +266,7 @@ export const EmptyWhileSyncing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No repository activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 		await expect(canvas.getByText(/A sync is still running/u)).toBeVisible();
 	},
 });

@@ -253,7 +253,7 @@ export const Search = meta.story({
 export const Empty = meta.story({
 	args: { state: readyPeople(peopleOf([])) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No repository activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 	},
 });
 
@@ -280,7 +280,7 @@ export const StaleEmpty = meta.story({
 	args: { state: { status: "ready", people: peopleOf([]), stale: true } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("No repository activity in this range").closest("[aria-busy='true']"),
+			canvas.getByText("No project activity in this range").closest("[aria-busy='true']"),
 		).not.toBeNull();
 	},
 });
@@ -339,7 +339,7 @@ export const RefreshFailedEmpty = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not refresh people");
-		await expect(canvas.getByText("No repository activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onRetryRefresh).toHaveBeenCalledOnce();
 	},

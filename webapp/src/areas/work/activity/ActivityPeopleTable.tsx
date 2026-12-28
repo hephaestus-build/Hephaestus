@@ -28,7 +28,7 @@ import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import {
 	getProviderTerms,
-	projectActivityLabel,
+	PROJECT_ACTIVITY_LABEL,
 	type ProviderType,
 } from "@/lib/provider/provider-terms";
 import { nameOrder } from "@/lib/text";
@@ -464,7 +464,7 @@ function emptyTitle(
 	}
 	return filtered
 		? `No activity in these ${getProviderTerms(providerType).repositories.toLowerCase()} in this range`
-		: `No ${projectActivityLabel(providerType).toLowerCase()} in this range`;
+		: `No ${PROJECT_ACTIVITY_LABEL.toLowerCase()} in this range`;
 }
 
 /** "12 people", or what a search leaves of them: "3 of 12 people". */

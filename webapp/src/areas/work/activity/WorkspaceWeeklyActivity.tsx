@@ -5,7 +5,7 @@ import { useWorkspaceSummary } from "@/areas/work/hooks/use-workspace-summary";
 import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
-import { projectActivityLabel, type ProviderType } from "@/lib/provider/provider-terms";
+import { PROJECT_ACTIVITY_LABEL, type ProviderType } from "@/lib/provider/provider-terms";
 
 import { selectedActivityWeek } from "./activity-buckets";
 import { ActivityWeeklySummary, type ActivityWeekPicker } from "./ActivityWeeklySummary";
@@ -42,20 +42,16 @@ export function WorkspaceWeeklyActivity({
 		Object.values(summary.overview.tally).every((count) => count === 0)
 	) {
 		return periodPicker === undefined ? null : (
-			<Section size="lg" title={projectActivityLabel(providerType)} actions={periodPicker}>
+			<Section size="lg" title={PROJECT_ACTIVITY_LABEL} actions={periodPicker}>
 				<p className="text-sm text-muted-foreground">
-					No {projectActivityLabel(providerType).toLowerCase()} in this range.
+					No {PROJECT_ACTIVITY_LABEL.toLowerCase()} in this range.
 				</p>
 			</Section>
 		);
 	}
 	return (
 		<>
-			<Section
-				size="lg"
-				title={`${projectActivityLabel(providerType)} by week`}
-				actions={periodPicker}
-			>
+			<Section size="lg" title={`${PROJECT_ACTIVITY_LABEL} by week`} actions={periodPicker}>
 				<ActivityWeeklySummary
 					state={summary}
 					week={week}

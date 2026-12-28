@@ -16,7 +16,14 @@ const meta = preview.meta({
 					label: "Outline: reading on small screens",
 					status: "COMPLETE",
 					at: new Date("2026-10-12T10:00:00Z"),
-					outcomes: ["MET", "MET", "COULD_NOT_DETERMINE"],
+					results: [
+						{ id: "20001", practiceName: "Explain why you chose the method", outcome: "MET" },
+						{
+							id: "20002",
+							practiceName: "Document the limits of the method",
+							outcome: "COULD_NOT_DETERMINE",
+						},
+					],
 				},
 			],
 		},
@@ -31,6 +38,7 @@ export const DocumentReviews = meta.story({
 			canvas.getByRole("link", { name: "Outline: reading on small screens" }),
 		).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Practice outcomes" })).toBeVisible();
+		await expect(canvas.getByText("Explain why you chose the method")).toBeVisible();
 	},
 });
 
