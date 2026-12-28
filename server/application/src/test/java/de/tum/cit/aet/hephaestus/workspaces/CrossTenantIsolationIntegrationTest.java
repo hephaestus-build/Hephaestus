@@ -615,7 +615,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         @Test
         void shouldReadOpenWorkOnlyInTheCallersWorkspace() {
-            connectActivitySource(workspaceB, ensureGitHubProvider());
+            CrossTenantIsolationIntegrationTest.this.connectActivitySource(workspaceB, ensureGitHubProvider());
             String token = "mock-jwt-member-" + accountId(bobOnlyB);
             webTestClient
                     .get()
