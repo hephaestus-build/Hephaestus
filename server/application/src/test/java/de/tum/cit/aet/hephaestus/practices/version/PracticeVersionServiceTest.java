@@ -31,7 +31,6 @@ class PracticeVersionServiceTest extends BaseUnitTest {
             versions,
             MAPPER,
             pins,
-            mock(PracticeIdentities.class),
             digests,
             mock(StoredWorkflows.class),
             mock(PracticeFiles.class));
