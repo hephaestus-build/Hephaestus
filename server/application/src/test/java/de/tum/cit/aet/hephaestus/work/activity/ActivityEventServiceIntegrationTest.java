@@ -475,7 +475,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     ActivityTargetType.ISSUE,
                     2L);
             String nobody = "\"repositoryId\":" + testRepository.getId();
-            stored(NAME, false, "issue.deleted", "2026-01-10T08:00:00Z", nobody, "issue", 3, null);
+            stored(NAME, false, "issue.reopened", "2026-01-10T08:00:00Z", nobody, "issue", 3, null);
             stored(NAME, true, "commit.created", "2026-01-10T07:00:00Z", waiting, "commit", 4, null);
             stored(OTHER_EVENT, false, "commit.created", "2026-01-10T07:00:00Z", waiting, "commit", 5, null);
 
@@ -487,7 +487,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                             "pull_request.merged:1:1768017600000",
                             "pull_request.ready:1:1:ready",
                             "issue.closed:2:1768014000500",
-                            "issue.deleted:3:1768032000000");
+                            "issue.reopened:3:1768032000000");
             assertThat(activityEventRepository.findAll())
                     .filteredOn(act -> act.getEventType() == ActivityEventType.PULL_REQUEST_MERGED)
                     .singleElement()
