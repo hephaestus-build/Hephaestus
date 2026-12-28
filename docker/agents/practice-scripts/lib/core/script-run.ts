@@ -8,7 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { HostMessage } from "./ipc.ts";
 
-const CHILD_HEAP_MB = 256;
+const CHILD_HEAP_MB = 512;
 /** Time reserved to settle a program and its requests. */
 export const RETURN_MS = 5000;
 const STOP_STEP_MS = 1000;
@@ -110,10 +110,10 @@ export const CLOSE_FAILURE =
 	"the program did not close after IPC exit, IPC disconnect, SIGTERM, and SIGKILL";
 
 /** The Node flags of a program's process: it reads the given folders, writes nothing and has a bounded heap. */
-export const programFlags = (readable: readonly string[]): string[] => [
+export const programFlags = (readable: readonly string[], run = false): string[] => [
 	"--permission",
 	...readable.map((dir) => `--allow-fs-read=${dir}`),
-	`--max-old-space-size=${CHILD_HEAP_MB}`,
+	`--max-old-space-size=${run ? 256 : CHILD_HEAP_MB}`,
 ];
 
 /** Logs what the process prints, line by line and up to a bound. */

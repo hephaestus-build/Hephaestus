@@ -1,19 +1,22 @@
 import type { Result } from "./result.ts";
-import type { Practice } from "./workflow.ts";
+import type { AgentOptions, Practice } from "./workflow.ts";
 
-export type Save = (practice: Practice, result: Result | Error) => Promise<void>;
-let saveResult: Save | undefined;
+export interface ReviewRuntime {
+	review: (practice: Practice, options?: Pick<AgentOptions, "phase" | "label">) => Promise<Result>;
+	save: (practice: Practice, result: unknown) => Promise<void>;
+}
+let bound: ReviewRuntime | undefined;
 
-export function bindSave(save: Save): void {
-	if (saveResult !== undefined) {
+export function bindReview(value: ReviewRuntime): void {
+	if (bound !== undefined) {
 		throw new Error("The review already has a runtime.");
 	}
-	saveResult = save;
+	bound = value;
 }
 
-export function saveRuntime(): Save {
-	if (saveResult === undefined) {
-		throw new Error("Only review.ts can save a result.");
+export function reviewRuntime(): ReviewRuntime {
+	if (bound === undefined) {
+		throw new Error("Only review.ts can review and save a practice.");
 	}
-	return saveResult;
+	return bound;
 }

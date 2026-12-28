@@ -105,9 +105,11 @@ function staged(_t: TestContext, boardJson: unknown, snapshot: string | null, ki
 		itemEvidence: {
 			path: "context/snapshot/main.txt",
 			line: 1,
+			added: false,
 			quote: snapshot?.split("\n")[0] ?? "",
 		},
 		diff: null,
+		markChange: () => undefined,
 		mark: (path) => {
 			read.add(path);
 		},
@@ -125,6 +127,14 @@ function staged(_t: TestContext, boardJson: unknown, snapshot: string | null, ki
 	return { work, read };
 }
 
+function captured<T>(value: T | null): T {
+	assert.notEqual(value, null);
+	if (value === null) {
+		throw new Error("The board is absent.");
+	}
+	return value;
+}
+
 async function unavailable(promise: Promise<unknown>, message: RegExp) {
 	await assert.rejects(promise, (error: unknown) => {
 		assert.ok(error instanceof Error, String(error));
@@ -136,8 +146,8 @@ async function unavailable(promise: Promise<unknown>, message: RegExp) {
 
 void test("the board item record matches the server's contract and keeps bigint ids", () => {
 	assert.deepEqual(boardRecordSchema.parse(item), item);
-	const captured = { ...item, kind: "design.board" };
-	assert.deepEqual(boardRecordSchema.parse(captured), captured);
+	const design = { ...item, kind: "design.board" };
+	assert.deepEqual(boardRecordSchema.parse(design), design);
 	assert.equal(boardRecordSchema.safeParse({ ...item, id: 1 }).success, false);
 	assert.equal(boardRecordSchema.safeParse({ ...item, kind: "docs.document" }).success, false);
 });
@@ -150,7 +160,7 @@ void test("the team kit refuses a kind other than a board", async (t) => {
 void test("the team kit reads a board that a member captured as it reads a team's board", async (t) => {
 	const { work } = staged(t, board(), text(), "design.board");
 	const view = work.as("design.board");
-	const elements = await view.elements();
+	const elements = captured(await view.elements());
 	assert.equal(view.record.kind, "design.board");
 	assert.equal(elements.length, 10);
 });
@@ -158,13 +168,13 @@ void test("the team kit reads a board that a member captured as it reads a team'
 void test("the team kit reads the board as typed records and cites an element's lines in the text", async (t) => {
 	const { work, read } = staged(t, board(), text());
 	const view = work.as("team.board");
-	const elements = await view.elements();
+	const elements = captured(await view.elements());
 
 	assert.deepEqual(
 		elements.map((element) => element.id),
 		["8:1", "8:1/0/0", "8:1/0/1", "8:1/1/0", "8:1/1/1", "8:2", "8:3", "8:4", "8:5", "8:6"],
 	);
-	const tree = await view.tree();
+	const tree = captured(await view.tree());
 	assert.deepEqual(
 		tree.map((node) => [node.element.id, node.children.map((child) => child.element.id)]),
 		[
@@ -177,7 +187,7 @@ void test("the team kit reads the board as typed records and cites an element's 
 		],
 	);
 
-	const tables = await view.tables();
+	const tables = captured(await view.tables());
 	const table = tables.get("8:1");
 	assert.ok(table !== undefined);
 	assert.deepEqual([table.rows, table.columns], [2, 2]);
@@ -203,7 +213,7 @@ void test("the team kit reads the board as typed records and cites an element's 
 	);
 	assert.equal(tables.get("8:2"), undefined);
 
-	const connections = await view.connections();
+	const connections = captured(await view.connections());
 	assert.deepEqual(
 		connections.map(({ connector, from, to }) => [
 			connector.id,
@@ -222,6 +232,7 @@ void test("the team kit reads the board as typed records and cites an element's 
 	assert.deepEqual(note.evidence, {
 		path: "context/snapshot/main.txt",
 		line: 6,
+		added: false,
 		quote: "Sticky note in Gains × Use: Refunds",
 	});
 	assert.deepEqual([...read], ["context/board.json", "context/snapshot/main.txt"]);
@@ -247,10 +258,10 @@ void test("a note whose text imitates a cell label, header, label line or cell i
 	const shape = async (over: string, off: string) => {
 		const { work } = staged(t, board(over, off), text(over, off));
 		const view = work.as("team.board");
-		const tables = await view.tables();
+		const tables = captured(await view.tables());
 		const table = tables.get("8:1");
-		const elements = await view.elements();
-		const connections = await view.connections();
+		const elements = captured(await view.elements());
+		const connections = captured(await view.connections());
 		return {
 			elements: elements.map(({ id, parent, firstLine, lastLine, kind }) => [
 				id,
@@ -259,7 +270,7 @@ void test("a note whose text imitates a cell label, header, label line or cell i
 				lastLine,
 				kind,
 			]),
-			tree: ids(await view.tree()),
+			tree: ids(captured(await view.tree())),
 			grid: grid(table),
 			cells: table?.cells.map((placed) => placed.cell.text),
 			unplaced: table?.unplaced.map((note) => note.id),
@@ -334,7 +345,7 @@ void test("a table with a huge declared size and one cell reads as that one cell
 		limitations: [],
 	};
 	const { work } = staged(t, huge, "Table\nLast\nHere\nOver");
-	const tables = await work.as("team.board").tables();
+	const tables = captured(await work.as("team.board").tables());
 	const table = tables.get("8:1");
 	assert.ok(table !== undefined);
 	assert.deepEqual([table.rows, table.columns], [100_000, 100_000]);
@@ -386,7 +397,7 @@ void test("a table of no rows or no columns reads as a table without cells", asy
 	};
 	const { work } = staged(t, empty, "Table\nTable");
 	const view = work.as("team.board");
-	const tables = await view.tables();
+	const tables = captured(await view.tables());
 	for (const id of ["8:1", "8:2"]) {
 		const table = tables.get(id);
 		assert.ok(table !== undefined, id);
@@ -409,9 +420,9 @@ void test("a table of no rows or no columns reads as a table without cells", asy
 
 void test("a board that was not captured or does not hold together stops the script as unavailable", async (t) => {
 	const absent = staged(t, null, text());
-	await unavailable(absent.work.as("team.board").elements(), /board .* was not captured/u);
+	assert.equal(await absent.work.as("team.board").elements(), null);
 	const textless = staged(t, board(), null);
-	await unavailable(textless.work.as("team.board").tables(), /text .* was not captured/u);
+	assert.equal(await textless.work.as("team.board").tables(), null);
 	const broken = (index: number, change: Record<string, unknown>) => {
 		const value = board();
 		value.elements[index] = { ...value.elements[index], ...change };

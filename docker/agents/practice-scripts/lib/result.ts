@@ -8,20 +8,24 @@ const words = z.string().trim().min(1);
  * looks for the quote, and `agent()` returns the server's place. In any schema, an object with a `path` and a `quote` is
  * evidence. The object is not strict, because a place of the server comes back in a result; the server asks again.
  */
-export const evidence = z
-	.object({
-		path: words.describe("The path of the text, as the work or a tool names it"),
-		line: z.int().positive().optional().describe("The number of the first line of the quote"),
-		quote: words.describe("Copied exactly. One element of a board for each quote"),
-		removed: z.literal(true).optional().describe("The change removes this line"),
-	})
-	.transform((place) => ({
-		...place,
-		line: place.line ?? 1,
+export const quote = z.object({
+	path: words.describe("The path of the text, as the work or a tool names it"),
+	line: z.int().positive().optional().describe("The number of the first line of the quote"),
+	quote: words.describe("Copied exactly. One element of a board for each quote"),
+	removed: z.literal(true).optional().describe("The change removes this line"),
+});
+export type EvidenceQuote = z.infer<typeof quote>;
+
+export const evidence = quote
+	.loose()
+	.transform(({ path, quote: text, line, removed, added, from }) => ({
+		path,
+		quote: text,
+		line: line ?? 1,
+		...(removed === true ? { removed } : {}),
 		/** The change adds a line of the quote. Only the server sets it. */
-		added: false as boolean,
-		/** The row of the call that returned this place. Only the host sets it. Absent when the program quoted it itself. */
-		from: undefined as string | undefined,
+		added: added === true,
+		...(typeof from === "string" ? { from } : {}),
 	}));
 export type Evidence = z.infer<typeof evidence>;
 
@@ -59,7 +63,7 @@ export const result = z.discriminatedUnion("outcome", [
 		reason,
 		outcome: z.literal("MET"),
 		evidence: z.array(evidence).min(1).describe(SUBJECT),
-		example: z.strictObject({ evidence, note: words }).optional(),
+		example: z.strictObject({ evidence: evidence.describe(SUBJECT), note: words }).optional(),
 	}),
 	z.strictObject({ reason, outcome: z.literal("NOT_MET"), problems: z.array(problem).min(1) }),
 	z.strictObject({
