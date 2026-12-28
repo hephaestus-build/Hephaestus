@@ -19,17 +19,17 @@ export interface ProviderTerminology {
 }
 
 const TERMS = {
-    UNKNOWN: {
-        displayName: "Source",
-        pullRequest: "Pull or merge request",
-        pullRequests: "Pull or merge requests",
-        pullRequestSigil: "",
-        pullRequestShort: "PR or MR",
-        pullRequestsShort: "PRs or MRs",
-        repository: "Repository or project",
-        repositories: "Repositories or projects",
-        organization: "Organization or group",
-    },
+	UNKNOWN: {
+		displayName: "Source",
+		pullRequest: "Pull or merge request",
+		pullRequests: "Pull or merge requests",
+		pullRequestSigil: "",
+		pullRequestShort: "PR or MR",
+		pullRequestsShort: "PRs or MRs",
+		repository: "Repository or project",
+		repositories: "Repositories or projects",
+		organization: "Organization or group",
+	},
 	GITHUB: {
 		displayName: "GitHub",
 		pullRequest: "Pull request",
@@ -75,7 +75,7 @@ export function workReference(
 }
 
 const SLUGS = {
- UNKNOWN: "unknown",
+	UNKNOWN: "unknown",
 	GITHUB: "github",
 	GITLAB: "gitlab",
 } as const satisfies Record<ProviderType, ProviderSlug>;
@@ -86,5 +86,5 @@ export function getProviderSlug(provider: ProviderType): ProviderSlug {
 }
 
 export function toScmProviderType(provider: string | null | undefined): ProviderType {
-    return provider === "GITLAB" || provider === "GITHUB" ? provider : "UNKNOWN";
+	return provider === "GITLAB" || provider === "GITHUB" ? provider : "UNKNOWN";
 }

@@ -31,7 +31,7 @@ export interface WorkSeenIn<TRef extends WorkRef = WorkRef> {
  */
 export function workSeenIn<TRef extends WorkRef>(
 	refs: readonly TRef[],
- options: readonly WorkOption[] = [],
+	options: readonly WorkOption[] = [],
 ): WorkSeenIn<TRef> | undefined {
 	const distinct = new Map(refs.map((ref) => [workKey(ref), ref]));
 	const pieces = [...distinct.values()];
