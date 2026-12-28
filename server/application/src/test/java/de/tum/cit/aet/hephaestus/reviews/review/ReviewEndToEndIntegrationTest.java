@@ -209,6 +209,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
          */
         THE_SYNC_READS_THE_HEAD_STATUS,
         A_REMARK_ARRIVES,
+        A_REVIEW_COMMAND_ARRIVES,
+        A_COMMENT_WITH_A_REVIEW_COMMAND_ARRIVES,
         /** A new head replaces the version that the occasion recorded. */
         A_COMMIT_IS_PUSHED
     }
@@ -944,6 +946,21 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldWithholdThePracticeAsReplacedWhenARemarkArrivesAfterTheCapture() {
         assertReplaced(review(Between.A_REMARK_ARRIVES));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCompleteTheReviewWhenAReviewCommandArrivesAfterTheCapture(IdentityProviderType provider) {
+        var reviewed = review(provider, Asked.BY_REQUEST, Between.A_REVIEW_COMMAND_ARRIVES);
+        assertThat(reviewed.review()).containsEntry("stop_reason", null);
+        assertMeasured(reviewed);
+    }
+
+    @Test
+    void shouldWithholdThePracticeWhenAReviewCommandArrivesWithOtherTextAfterTheCapture() {
+        assertReplaced(review(Between.A_COMMENT_WITH_A_REVIEW_COMMAND_ARRIVES));
     }
 
     @ParameterizedTest
@@ -2706,8 +2723,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         base.script(),
                         base.scan(),
                         base.lineNotes(),
-                        base.guidance(),
-                        null),
+                        base.guidance()),
                 null,
                 0,
                 null));
@@ -2940,6 +2956,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             pull.getHeadRefOid(),
                             pull.getId());
                 case A_REMARK_ARRIVES -> remark(pull, developer, "A later remark", "2026-10-01T12:00:00Z");
+                case A_REVIEW_COMMAND_ARRIVES -> remark(pull, developer, "/hephaestus review", "2026-10-01T12:00:00Z");
+                case A_COMMENT_WITH_A_REVIEW_COMMAND_ARRIVES ->
+                    remark(pull, developer, "/hephaestus review please", "2026-10-01T12:00:00Z");
                 case A_COMMIT_IS_PUSHED ->
                     jdbc.update("UPDATE issue SET head_ref_oid=? WHERE id=?", "c".repeat(40), pull.getId());
             }
@@ -3197,8 +3216,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 base.script(),
                 base.scan(),
                 base.lineNotes(),
-                base.guidance(),
-                null);
+                base.guidance());
         Practice practice = practiceVersions.create(
                 new PracticeVersionService.NewPractice(workspace.getId(), slug, kind, definition, null, 0, null));
         practice.setFeedbackMode(FeedbackMode.OFF);

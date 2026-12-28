@@ -104,7 +104,6 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                 Set.of(),
                 Set.of(),
                 Set.of(),
-                Set.of(),
                 false);
     }
 }

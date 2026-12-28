@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -138,11 +137,7 @@ class SandboxDatabaseLossAnswerTest extends BaseUnitTest {
                 now.plusSeconds(60),
                 now.plusSeconds(30));
         return MockMvcBuilders.standaloneSetup(new ResultAdmissionController(
-                        answers,
-                        failures,
-                        mock(AttemptServerErrors.class),
-                        mock(AgentRunAuthority.class),
-                        mock(ResultCorrections.class)))
+                        answers, failures, mock(AttemptServerErrors.class), mock(AgentRunAuthority.class)))
                 .setControllerAdvice(new AgentGatewayErrors(), new GlobalControllerAdvice())
                 .build()
                 .perform(post("/internal/llm/admit-results")

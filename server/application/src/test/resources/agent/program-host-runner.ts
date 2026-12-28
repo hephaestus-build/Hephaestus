@@ -63,7 +63,12 @@ export const INVALID_PROGRAM = "export default { workflow: null };\n";
 
 /** The one package of a staged practice, by its slug. */
 export const PACKAGE_DIGEST = "d".repeat(64);
-const PACKAGE_STEPS = { "read-record": "READ", "check-practice": "AGENT", decide: "CODE" };
+const PACKAGE_STEPS = {
+	"read-record": "READ",
+	"check-practice": "AGENT",
+	"check-again": "AGENT",
+	decide: "CODE",
+};
 
 /** A package that reads, and then does `each` for its practice with what the read returned. */
 function readingProgram(read: string, each: string, imports = ""): string {
@@ -269,8 +274,6 @@ export const sessionScriptSchema = z.strictObject({
 	reads: z.string().optional(),
 	/** A file that a scan's session also reads with its governed reader. Pi then checks what the session submits. */
 	scanReads: z.string().optional(),
-	/** On the real SDK: the answer_question arguments of its model calls, one per call, in place of a result. */
-	answers: z.array(z.unknown()).optional(),
 	/** On the real SDK: the tool that each model call calls, in turn, over all sessions of the practice. */
 	calls: z.array(scriptedToolSchema).optional(),
 	/**
@@ -302,8 +305,6 @@ export interface StagedPractice {
 	readsSources?: readonly string[];
 	/** Context paths make the runner measure its practices one at a time, on the serial path. */
 	contextPaths?: readonly string[];
-	/** A practice with questions is reviewed one question per model call. */
-	questions?: readonly { key: string; text: string }[];
 	session?: SessionScript;
 }
 
@@ -401,7 +402,6 @@ export function stagePractices(
 					slug,
 					readsSources = ["scm.pull-request.core", "scm.pull-request.diff"],
 					contextPaths,
-					questions,
 				}) => ({
 					slug,
 					name: "Authentication review",
@@ -410,7 +410,6 @@ export function stagePractices(
 					practiceId: "17",
 					versionId: "7",
 					...(contextPaths === undefined ? {} : { contextPaths }),
-					...(questions === undefined ? {} : { questions }),
 				}),
 			),
 		),
@@ -665,7 +664,6 @@ function seenByProvider(request: unknown) {
 			field(field(tool, "function"), "name"),
 		),
 		toolChoice: field(request, "tool_choice") ?? null,
-		question: /## Question (?<at>\d+) of/u.exec(turn)?.groups?.at ?? null,
 		correction: turn.includes("### Correction"),
 		system: textOf(request, "system", "developer"),
 		turn,
@@ -673,20 +671,16 @@ function seenByProvider(request: unknown) {
 }
 
 /**
- * The model submits the harness's candidate, then ends its turn once the tool has answered. A practice whose session
- * script has answers gets the next of them for each call of a question session instead.
+ * The model submits the harness's candidate, then ends its turn once the tool has answered.
  */
-function modelAnswer(request: unknown, answers: unknown[]): string {
+function modelAnswer(request: unknown): string {
 	const messages = field(request, "messages");
 	const answered =
 		Array.isArray(messages) && messages.some((message) => field(message, "role") === "tool");
 	if (answered) {
 		return answerStream({ content: "Done." }, "stop");
 	}
-	const next = answers.shift();
-	return next === undefined
-		? toolCallStream("call-1", { tool: "submit_result", args: SESSION_CANDIDATE })
-		: toolCallStream("call-1", { tool: "answer_question", args: next });
+	return toolCallStream("call-1", { tool: "submit_result", args: SESSION_CANDIDATE });
 }
 
 /** A model's answer that calls one tool. */
@@ -747,9 +741,6 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	// admission, or with PI_HOST_MODEL=refuses it refuses each call, so the review ends as the model unreachable.
 	let stagedResults = 0;
 	const scripts = sessionScripts(cwd);
-	const answersOf = new Map(
-		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.answers ?? [])]]),
-	);
 	const callCounts = new Map<string, number>();
 	const callsOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.calls ?? [])]]),
@@ -770,7 +761,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
 			const refusals = scripts[String(practiceSlug)]?.checkRefusals ?? [];
 			capture("checked", { body: request });
-			return Response.json({ practiceSlug, correctable: refusals.length > 0, refusals });
+			return Response.json({ practiceSlug, refusals });
 		}
 		if (url.endsWith("/stage-result")) {
 			const outcomes: unknown[] = [field(request, "results"), field(request, "nonResults")].flatMap(
@@ -810,9 +801,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		const call = callsOf.get(asked.slug)?.shift();
 		called += 1;
 		const answer =
-			call === undefined
-				? modelAnswer(request, answersOf.get(asked.slug) ?? [])
-				: toolCallStream(`call-${called}`, call);
+			call === undefined ? modelAnswer(request) : toolCallStream(`call-${called}`, call);
 		armFailingRead();
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	};
@@ -1147,10 +1136,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	// first call, or for good when null. Each refusal moves the clock over the second that the runner then waits.
 	const startRefusals = parseJson(process.env.PI_HOST_START_REFUSED ?? "{}");
 	const refusedSince = new Map<string, number>();
-	const grantedCorrections = new Map<string, string>();
 	const lostChecks = new Map<string, number>();
 	const checkResult = (init?: RequestInit): Response => {
-		// A repeated check keeps its first grant.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
 		assert.ok(isJsonObject(request));
@@ -1158,23 +1145,14 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 		assert.ok(Array.isArray(results) && results.length === 1);
 		const practiceSlug = String(field(results[0], "practiceSlug"));
 		capture("checked", { body: request });
-		const checked = JSON.stringify(field(results[0], "candidate"));
 		const script = scripts[practiceSlug];
 		const refusals = script?.checkRefusals ?? [];
-		const refused = refusals.length > 0;
-		if (refused && !grantedCorrections.has(practiceSlug)) {
-			grantedCorrections.set(practiceSlug, checked);
-		}
 		const lost = lostChecks.get(practiceSlug) ?? 0;
 		if (lost < (script?.checkFailures ?? 0)) {
 			lostChecks.set(practiceSlug, lost + 1);
 			throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
 		}
-		return Response.json({
-			practiceSlug,
-			correctable: refused && grantedCorrections.get(practiceSlug) === checked,
-			refusals,
-		});
+		return Response.json({ practiceSlug, refusals });
 	};
 	// PI_HOST_REAL_SERVER: LLM_PROXY_URL names a server that answers the runner itself.
 	const answersItself = hasText(process.env.PI_HOST_REAL_SERVER);

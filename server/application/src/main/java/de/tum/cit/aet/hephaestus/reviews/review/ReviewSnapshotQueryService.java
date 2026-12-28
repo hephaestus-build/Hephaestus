@@ -179,15 +179,12 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
         for (var assignment : rows) {
             var v = PracticeVersionFacts.pinned(
                     versionById, assignment.getPracticeId(), assignment.getPracticeVersionId());
-            if (v != null && assignment.getMethod() != null) {
-                pinned.add(new PinnedPractice(
-                        assignment.getPracticeId(),
-                        v.id(),
-                        json.convertValue(v.definition(), PracticeDefinition.class),
-                        v.reviewDigest(),
-                        assignment.getMethod(),
-                        assignment.getLevel()));
-            }
+            var method = assignment.getMethod();
+            if (v == null || method == null) continue;
+            var definition = PracticeDefinition.readable(json, v.definition());
+            if (definition == null) continue;
+            pinned.add(new PinnedPractice(
+                    assignment.getPracticeId(), v.id(), definition, v.reviewDigest(), method, assignment.getLevel()));
         }
         return List.copyOf(pinned);
     }

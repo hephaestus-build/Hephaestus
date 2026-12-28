@@ -50,7 +50,6 @@ public final class PracticeRunnerProfile implements PiRunnerProfile {
             "pi-runner-usage.js",
             "pi-runner-retry.js",
             "pi-runner-scope.js",
-            "pi-question-review.js",
             "pi-admitted-results.js",
             "pi-session-lifecycle.js",
             "pi-session-reads.js",

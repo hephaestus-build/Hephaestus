@@ -11,12 +11,12 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -85,6 +85,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     ReviewPracticeQueries queries;
 
     @Autowired
+    ReviewablePractices reviewable;
+
+    @Autowired
     PracticeVersions contract;
 
     @Autowired
@@ -141,6 +144,70 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(queries.idsInUse(workspace, Set.of(own.getSlug(), foreign.getSlug(), "missing")))
                 .containsOnlyKeys(own.getSlug())
                 .containsEntry(own.getSlug(), id);
+    }
+
+    @Test
+    void shouldOmitForeignVersionsWhenReadingContents() {
+        var own = create("contents-own");
+        var foreign = create("contents-foreign");
+        long workspace = own.getWorkspace().getId();
+        long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
+        long foreignPin = Objects.requireNonNull(foreign.getCurrentVersion().getId());
+
+        var content = reviewable.contents(workspace, Set.of(pin, foreignPin));
+        assertThat(content).containsOnlyKeys(pin);
+        var version = Objects.requireNonNull(content.get(pin));
+        assertThat(version.practiceId()).isEqualTo(own.getId());
+        assertThat(version.name()).isEqualTo(DefinitionTestFixtures.definition().name());
+        assertThat(version.criteria())
+                .isEqualTo(DefinitionTestFixtures.definition().criteria());
+    }
+
+    @Test
+    void shouldReturnNoContentsWhenOnlyAnUnknownVersionIsRequested() {
+        var own = create("contents-unknown");
+        assertThat(reviewable.contents(own.getWorkspace().getId(), Set.of(-1L))).isEmpty();
+    }
+
+    @Test
+    void shouldMarkAnUnknownItemKindWithoutEventsOrAboutAsUnsupported() {
+        var own = create("contents-unknown-kind");
+        long workspace = own.getWorkspace().getId();
+        var board = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "board", new ItemKind("team.board"), DefinitionTestFixtures.teamBoard(), null, 0, null));
+        long pin = Objects.requireNonNull(board.getCurrentVersion().getId());
+        // Simulate a practice stored when its item kind had a descriptor.
+        transactions.executeWithoutResult(ignored -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update(
+                    "UPDATE practice SET kind = ? WHERE workspace_id = ? AND id = ?",
+                    "old.board",
+                    workspace,
+                    board.getId());
+        });
+
+        var content = Objects.requireNonNull(
+                reviewable.contents(workspace, Set.of(pin)).get(pin));
+        assertThat(content.about()).isNull();
+        assertThat(content.unsupported().events()).isEmpty();
+        assertThat(content.unsupported().about()).isNull();
+        assertThat(content.unsupported().itemKind()).isTrue();
+    }
+
+    @Test
+    void shouldOmitAnUnreadableHistoricalVersionWhenReadingContents() {
+        var own = create("contents-historical");
+        long workspace = own.getWorkspace().getId();
+        long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
+        long old = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,
+                    comparability_class)
+                SELECT workspace_id, practice_id, 9, jsonb_set(definition, '{reviewOn}', '"gone"'),
+                    identity_key, comparability_class
+                FROM practice_version WHERE workspace_id = ? AND id = ? RETURNING id
+                """, Long.class, workspace, pin));
+
+        assertThat(reviewable.contents(workspace, Set.of(pin, old))).containsOnlyKeys(pin);
     }
 
     @Test
@@ -463,27 +530,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(contract.matching(workspace, foreign.getSlug(), null)).isEmpty();
         assertThat(contract.matching(foreignWorkspace, null, "matching-group")).isEmpty();
         assertThat(contract.matching(workspace, null, null)).isEmpty();
-    }
-
-    @Test
-    void shouldGiveTheQuestionsOfAVersionByTheirKey() {
-        var plain = create("questions");
-        long plainId = Objects.requireNonNull(plain.getCurrentVersion().getId());
-        var asking = versions.append(
-                plain,
-                DefinitionTestFixtures.withQuestions(
-                        DefinitionTestFixtures.definition(),
-                        List.of(
-                                new PracticeQuestion("names-goal", "Does it name the goal?"),
-                                new PracticeQuestion("names-risk", "Does it name the risk?"))),
-                null);
-        long askingId = Objects.requireNonNull(asking.getId());
-
-        var answer = contract.versions(plain.getWorkspace().getId(), Set.of(plainId, askingId));
-
-        assertThat(Objects.requireNonNull(answer.get(askingId)).questions())
-                .isEqualTo(Map.of("names-goal", "Does it name the goal?", "names-risk", "Does it name the risk?"));
-        assertThat(Objects.requireNonNull(answer.get(plainId)).questions()).isEmpty();
     }
 
     @Test

@@ -67,7 +67,7 @@ export function practiceHeaderExtension(practiceId: string, stepId?: string): Ex
 
 /**
  * Require one tool, by name, when the session must answer with it: the recording tool after exploration has ended,
- * except for a response that may read what a refusal named, and the answer tool on every call of a question session.
+ * except for a response that may read what a refusal named.
  * Null requires none.
  */
 export function submissionExtension(

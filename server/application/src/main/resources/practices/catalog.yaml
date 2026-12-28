@@ -86,6 +86,7 @@ groups:
           classes:
             - - v7:61c258e8c4e1596afe50fffa465ab6c66c5ecbc87c0abef2869c168fb9d5705c
               - v0:e7df290f3b500223154748af6c01e04681e76f6c9ba578fd0b396df093f1b2eb
+              - v0:dac258e41832512953138353e80aeec972caaeaeb98ef48b7443b86747ee1cc8
       - slug: keeps-the-test-suite-honest
   - slug: code-craftsmanship
     name: Writing maintainable code
@@ -163,6 +164,7 @@ groups:
           classes:
             - - v7:7b4a30c122074bbf594951e7f3794dca50a342e38cb2b178b3ba1a026e19a76e
               - v0:f4b6576fe9969e5cc9eb9270f2fd88f5406e6a0ab5d0dd900996c156a2b8b9e4
+              - v0:d7f92587fcc2c3952a0a4fbecc65f723dbc9c73aa7929e2d83a9063913e126ec
       - slug: change-keeps-linked-docs-consistent
       - slug: published-decisions-name-the-alternatives
   - slug: delivery-and-version-control-discipline

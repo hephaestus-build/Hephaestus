@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -71,11 +70,7 @@ class SandboxBusyAnswerTest extends BaseUnitTest {
                 now.plusSeconds(30));
 
         var response = gateway(new ResultAdmissionController(
-                        answers,
-                        failures,
-                        mock(AttemptServerErrors.class),
-                        mock(AgentRunAuthority.class),
-                        mock(ResultCorrections.class)))
+                        answers, failures, mock(AttemptServerErrors.class), mock(AgentRunAuthority.class)))
                 .perform(post("/internal/llm/admit-results")
                         .principal(new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes()))
                         .contentType(MediaType.APPLICATION_JSON)

@@ -156,7 +156,6 @@ public class OpenAPIConfiguration {
             "ReviewLimit",
             "ScanDefinition",
             "PracticeGuidance",
-            "PracticeQuestion",
             "PracticeVisual",
             "PracticeGuide",
             "PracticeDefinitionField",

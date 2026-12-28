@@ -400,8 +400,7 @@ class PracticesAcrossWorkspaceServiceTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance(),
-                        null));
+                        definition.guidance()));
         return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current(), false, null);
     }
 }

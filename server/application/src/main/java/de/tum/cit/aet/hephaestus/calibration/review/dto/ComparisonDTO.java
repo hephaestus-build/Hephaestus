@@ -30,8 +30,7 @@ public record ComparisonDTO(
             @Nullable String reason,
             @Nullable Long elapsedSeconds,
             @Nullable BigDecimal cost,
-            @Nullable TrialOutcomeDTO outcome,
-            @NonNull List<TrialQuestionAnswerDTO> questions) {
+            @Nullable TrialOutcomeDTO outcome) {
         public static Test of(TrialDTO trial, @Nullable String model, @Nullable BigDecimal cost) {
             var outcome = trial.outcome();
             var state = switch (trial.status()) {
@@ -61,8 +60,7 @@ public record ComparisonDTO(
                     reason,
                     elapsed,
                     cost,
-                    finished ? outcome : null,
-                    finished ? trial.questions() : List.of());
+                    finished ? outcome : null);
         }
     }
 }

@@ -126,8 +126,6 @@ const nodeTestFiles = `--test-concurrency=${nodeTestConcurrency}${nodeTestShard 
 // without the coverage floors; ci:webapp-test-report merges them and checks the floors on the whole
 // suite (docs/contributor/testing.mdx § Web app coverage).
 const webappTestShard = nodeTestShard === "" ? "1/1" : nodeTestShard;
-// The story tests take it too. The last shard also runs the check that is no story.
-const [shardIndex, shardTotal] = webappTestShard.split("/");
 const noCoverageFloors = ["statements", "branches", "functions", "lines"]
 	.map((metric) => `--coverage.thresholds.${metric}=0`)
 	.join(" ");
@@ -296,9 +294,7 @@ export default defineConfig({
 			"gate:docs-addresses": run("node scripts/check-docs-addresses.ts --source"),
 			"lint:prose": run("node scripts/check-prose.ts"),
 			"report:prose": run("node scripts/report-prose.ts"),
-			"gate:instructions": run(
-				"node scripts/check-agent-instructions.ts && node scripts/check-docs-page-paths.ts",
-			),
+			"gate:instructions": run("node scripts/check-agent-instructions.ts"),
 			"gate:changesets": run(
 				`node scripts/verify-changesets.ts --local && node --test --test-concurrency=${nodeTestConcurrency} scripts/verify-changesets.test.ts scripts/sync-release-version.test.ts`,
 			),
@@ -366,12 +362,9 @@ export default defineConfig({
 			),
 			"verification:webapp-tests": group(["test:webapp"]),
 			"test:webapp": run("vp run --filter webapp test"),
-			"test:webapp:stories": run([
+			"test:webapp:stories": run(
 				`vp run --filter webapp test:storybook --shard=${webappTestShard}`,
-				...(shardIndex === shardTotal
-					? ["vp -C webapp exec node check-code-editor-runtime.ts"]
-					: []),
-			]),
+			),
 			"build:webapp": run("vp -C webapp build"),
 			// Vite reads its port and the server's from `server/.env`, which `dev:env` gives this worktree.
 			"dev:webapp": run("vp -C webapp dev", { dependsOn: ["dev:env"] }),

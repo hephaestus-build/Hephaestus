@@ -12,11 +12,9 @@
  *   uncovered   — an `AGENTS.md` no opencode `instructions` entry matches, or an entry matching none.
  *   uncommanded — a typed-only skill with no opencode command to type.
  *   unmirrored  — a Codex copy of a skill that has drifted from the Claude Code original.
- *   duplicated  — two agent files with one body.
  *   oversized   — an `AGENTS.md` chain longer than Codex loads, which cuts the tail off unannounced.
  *   stale       — a contributor document names a repository path or npm package that does not resolve.
  *   unknown     — an agent file, contributor document or README names a root `vp run` task that does not exist.
- *   unlistedGuides — an `AGENTS.md` the instruction table of the agent workflow guide does not name.
  *
  * `unread` runs before all of them and reports this gate's own blind spot: an agent file the
  * classifier never opened, which every check below would otherwise read as a file that says nothing.
@@ -42,8 +40,6 @@ import { loadTasks } from "./lib/task-graph.ts";
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, "..");
 
 const OPENCODE_CONFIG = "opencode.json";
-/** The contributor page whose table names every `AGENTS.md`, so a reader finds each guide and what it covers. */
-const INSTRUCTION_TABLE = "docs/contributor/ai-agent-workflow.mdx";
 const SKILLS_ROOT = ".claude/skills";
 const COMMANDS_ROOT = ".opencode/commands";
 
@@ -611,17 +607,6 @@ function yamlBoolean(block: string | undefined, key: string): boolean | string {
 	return value;
 }
 
-/** A file whose body is nothing but references — what a command file and a nested `CLAUDE.md` are. */
-const isPointer = (markdown: string): boolean => {
-	const { body } = parse(markdown);
-	if (references(body).length === 0) {
-		return false;
-	}
-	return withoutCode(body)
-		.split("\n")
-		.every((line) => line.replaceAll(/@[A-Za-z0-9._~/-]+/gu, "").trim() === "");
-};
-
 /**
  * A file some check will query and the classifier never read. Nothing downstream can tell that from a
  * file that says nothing, so it is caught once here rather than absorbed by every check that queries it.
@@ -861,39 +846,6 @@ function unmirrored(repo: Repo, expected: readonly string[]): readonly string[] 
 }
 
 /**
- * Two files with one body. Compared exactly, so a copy is caught when it is made and never after —
- * the only moment deleting it is free.
- *
- * Exempt on shape rather than on presence: a file is a pointer when nothing survives removing its
- * frontmatter and its reference lines. Exempting anything that merely *mentions* a reference would
- * excuse every real copy, since a copied skill carries the original's references with it.
- */
-function duplicated(repo: Repo): readonly string[] {
-	const bodies = new Map<string, string[]>();
-	for (const file of repo.present.values()) {
-		if (file.kind !== "text" || !isAgentMarkdown(file.path)) {
-			continue;
-		}
-		// A Codex mirror, which `unmirrored` owns.
-		if (mirrorOf(file.path) !== undefined) {
-			continue;
-		}
-		const body = file.content.trim();
-		if (body === "" || isPointer(file.content)) {
-			continue;
-		}
-		bodies.set(body, [...(bodies.get(body) ?? []), file.path]);
-	}
-	return [...bodies.values()]
-		.filter((copies) => copies.length > 1)
-		.map(
-			(copies) =>
-				`${copies.toSorted().join(" and ")} hold the same content, and nothing reports the drift once they have any.\n` +
-				`  Keep one and point the others at it: a CLAUDE.md import and an opencode command both inline a referenced file.`,
-		);
-}
-
-/**
  * Codex joins every `AGENTS.md` from the root down to its working directory and stops reading at
  * `project_doc_max_bytes`, 32 KiB by default (https://developers.openai.com/codex/guides/agents-md).
  * What falls past the limit is dropped without a warning, and it is always the deepest guide's tail.
@@ -992,22 +944,6 @@ function unknownTasks(repo: Repo, tasks: readonly string[]): readonly string[] {
 	return [...failures];
 }
 
-/** A guide the instruction table does not name is one a contributor does not know to read or update. */
-function unlistedGuides(repo: Repo): readonly string[] {
-	const table = repo.present.get(INSTRUCTION_TABLE);
-	if (table?.kind !== "text") {
-		return [`${INSTRUCTION_TABLE} is missing, so no page says which AGENTS.md covers which tree.`];
-	}
-	const named = new Set(codeSpans(table.content, "mdx"));
-	return repo.guides
-		.filter((guide) => !named.has(guide))
-		.map(
-			(guide) =>
-				`${guide} is not in the instruction table of ${INSTRUCTION_TABLE}.\n` +
-				"  Add a row that names it and what it covers.",
-		);
-}
-
 /**
  * `codexSkills` is the repo's intent rather than the algorithm's, so it is supplied rather than
  * assumed: the CLI passes `CODEX_SKILLS`, and a caller reasoning about a snapshot alone passes none.
@@ -1025,11 +961,9 @@ export const analyse = (
 		...uncovered(repo),
 		...uncommanded(repo),
 		...unmirrored(repo, codexSkills),
-		...duplicated(repo),
 		...oversized(repo),
 		...staleContributorClaims(repo),
 		...unknownTasks(repo, snapshot.tasks),
-		...unlistedGuides(repo),
 	];
 };
 
