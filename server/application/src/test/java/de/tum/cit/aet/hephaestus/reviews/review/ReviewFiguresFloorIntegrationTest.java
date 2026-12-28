@@ -130,7 +130,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                     personal,
                     ResultMarkKind.INCORRECT,
                     Objects.requireNonNull(scenario.account().getId()));
-            new TeamReviewRows(jdbc)
+            new BoardReviewRows(jdbc)
                     .feedback(personal.getReviewId(), personal, "PRACTICE_PAGE", "DELIVERED", null, true);
         });
         var after = body("/overview" + ONE_DAY);
@@ -195,7 +195,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountResultsByTheReviewsBehindThemAndNotByTheirNumber() {
         var result = review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
-        var rows = new TeamReviewRows(jdbc);
+        var rows = new BoardReviewRows(jdbc);
         IntStream.range(0, 5)
                 .forEach(i -> rows.feedback(result.getReviewId(), result, "PRACTICE_PAGE", "DELIVERED", null, true));
 
@@ -397,13 +397,13 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                 .param("completed", Timestamp.from(completed))
                 .param("id", job)
                 .update();
-        var rows = new TeamReviewRows(jdbc);
+        var rows = new BoardReviewRows(jdbc);
         rows.postedCopy(result, rows.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true));
     }
 
     private void reviewWithFeedback(Scenario of, ResultOutcome outcome, Instant at) {
         var result = review(of, outcome, at);
-        new TeamReviewRows(jdbc).feedback(result.getReviewId(), result, "PRACTICE_PAGE", "DELIVERED", null, true);
+        new BoardReviewRows(jdbc).feedback(result.getReviewId(), result, "PRACTICE_PAGE", "DELIVERED", null, true);
     }
 
     private Scenario otherPractice(String slug) {

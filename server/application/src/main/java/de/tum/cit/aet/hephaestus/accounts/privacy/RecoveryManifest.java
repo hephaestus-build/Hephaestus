@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.FailureReason;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -102,9 +101,7 @@ record RecoveryManifest(
         Map<String, Object> refs = PrivacyJournalReferences.parse(Objects.requireNonNull(fact.refs()), strict);
         PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
         Instant recordedAt = fact.recordedAt();
-        // The last end of a workspace or a team project wins, so its facts need the order that the journal recorded.
-        if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
-                || (recordedAt != null && recordedAt.isAfter(now))
+        if ((recordedAt != null && recordedAt.isAfter(now))
                 || PrivacyJournalReferences.hasFutureEvent(fact.kind(), refs, now)) {
             throw new IllegalStateException();
         }

@@ -14,7 +14,6 @@ import type {
 	ReviewPair,
 	ReviewPairStatus,
 } from "@/api/types.gen";
-import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
 
 import { FileCoverageTree } from "./FileCoverageTree";
 
@@ -56,7 +55,6 @@ const PIPELINE: ReviewCoverageFile = {
 const COVERAGE: ReviewFileCoverage = {
 	reviewId: "review-1",
 	status: "CLOSED",
-	contentState: "SHOWN",
 	practices: [LICENSE, TESTS, DOCS],
 	files: [
 		PIPELINE,
@@ -133,7 +131,7 @@ export const OpensTheObservation = meta.story({
 	},
 });
 
-/** A team review whose observation this reader may not open: the row keeps its mark and has no link. */
+/** A review whose observation this reader may not open: the row keeps its mark and has no link. */
 export const ObservationNotOpenable = meta.story({
 	args: {
 		state: {
@@ -250,20 +248,6 @@ export const ExcludedNoLongerKnown = meta.story({
 			canvas.getByText("This review does not list the files it left out."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/0 files/u)).toBeNull();
-	},
-});
-
-/** The reviewed version is gone: no paths, and the cause is not named. */
-export const Unavailable = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			coverage: { ...COVERAGE, contentState: "UNAVAILABLE", files: [], practices: [] },
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(WITHHELD_CONTENT.UNAVAILABLE)).toBeVisible();
-		await expect(canvas.queryByRole("tree")).toBeNull();
 	},
 });
 

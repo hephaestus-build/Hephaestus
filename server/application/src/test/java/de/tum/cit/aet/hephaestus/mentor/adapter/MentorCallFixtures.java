@@ -18,17 +18,18 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.Optional;
 
 /** The Mentor's real answers to the model proxy for its attempts, over a proxy test's own mocks. */
 public final class MentorCallFixtures {
     public static final int WORK_MARGIN = MentorAttemptCalls.WORK_MARGIN;
-    public static final int TEAM_CALLS_PER_EPOCH = MentorAttemptCalls.TEAM_CALLS_PER_EPOCH;
+    public static final int BOARD_CALLS_PER_EPOCH = MentorAttemptCalls.BOARD_CALLS_PER_EPOCH;
 
     private MentorCallFixtures() {}
 
@@ -37,10 +38,10 @@ public final class MentorCallFixtures {
             MentorDispatchFence fence,
             RunModelRoutes routes,
             RunModelAdmission models,
-            TeamAiReviewCheck teamAi,
+            BoardReviewUse sharedWorkAi,
             ReviewSnapshotQuery reviews,
             RunModelUsage usage) {
-        return calls(sources, fence, routes, models, teamAi, reviews, usage, mock(SealedAdmissions.class));
+        return calls(sources, fence, routes, models, sharedWorkAi, reviews, usage, mock(SealedAdmissions.class));
     }
 
     public static CallOwner calls(
@@ -48,12 +49,23 @@ public final class MentorCallFixtures {
             MentorDispatchFence fence,
             RunModelRoutes routes,
             RunModelAdmission models,
-            TeamAiReviewCheck teamAi,
+            BoardReviewUse sharedWorkAi,
             ReviewSnapshotQuery reviews,
             RunModelUsage usage,
             SealedAdmissions admissions) {
         return new MentorAttemptCalls(
-                sources, fence, new MentorReviewRoutes(routes, models, teamAi), teamAi, reviews, usage, admissions);
+                sources,
+                fence,
+                new MentorReviewRoutes(routes, models, sharedWorkAi),
+                sharedWorkAi,
+                reviews,
+                usage,
+                admissions);
+    }
+
+    public static ReviewRouteAdmission reviewRoutes(
+            RunModelRoutes routes, RunModelAdmission models, BoardReviewUse reviewUse) {
+        return new MentorReviewRoutes(routes, models, reviewUse);
     }
 
     /** A sealed review's calls on {@code gateway}; every frozen route still stands. */

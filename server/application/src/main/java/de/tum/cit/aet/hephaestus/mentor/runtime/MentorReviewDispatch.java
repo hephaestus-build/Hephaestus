@@ -13,7 +13,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Checks the team's review lease and route in the transaction that admits a model call. */
+/** Checks the board's review lease and route in the transaction that admits a model call. */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class MentorReviewDispatch implements MentorDispatchFence {
     private final MentorCallSourceRepository sources;
     private final TransactionTemplate transactions;
-    private final MentorTeamAttempts teams;
+    private final MentorBoardAttempts boards;
 
     @Override
     public Admission send(
@@ -30,10 +30,10 @@ class MentorReviewDispatch implements MentorDispatchFence {
             return Objects.requireNonNull(transactions.execute(status -> {
                 // Whose attempt it is never changes, so this read needs no fence: each fence below checks the lease.
                 var source = sources.source(attemptId, leaseEpoch).orElse(null);
-                if (session != ReviewModelCalls.Session.TEAM
+                if (session != ReviewModelCalls.Session.BOARD
                         || source == null
-                        || !teams.currentReview(
-                                new ReviewScope.Team(source.getWorkspaceId(), source.getTeamId()),
+                        || !boards.currentReview(
+                                new ReviewScope.Board(source.getWorkspaceId(), source.getBoardId()),
                                 attemptId,
                                 leaseEpoch,
                                 route.catalog(),

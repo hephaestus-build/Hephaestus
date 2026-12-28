@@ -11,16 +11,16 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The mentor rows of a workspace belong to many accounts and teams, so no owner scope reaches them all: owner functions
+ * The mentor rows of a workspace belong to many accounts and boards, so no owner scope reaches them all: owner functions
  * erase them. A Slack disconnect or restore erases the Slack questions through the Slack content eraser, and a
  * workspace purge erases every row here. A disconnect also erases the Slack places with their answers, and a purge
  * every place of the workspace. A second call erases nothing.
  *
- * <p>The purge runs this after the Slack content eraser and before it deletes the reviews and the project teams. It locks
- * every mentor row of the workspace in the order of every mentor eraser, as a member's erasure does, so the two wait
- * for each other instead of deadlocking (transactions.mdx § 6). The deletion of a review or a team then finds no mentor
- * request, event, attempt, effect or source. Only a team's ordering row ({@code mentor_team_owner}) goes with its team:
- * it names no person, and no member's erasure locks it.
+ * <p>The purge runs this after the Slack content eraser and before it deletes the reviews and the boards. It locks
+ * every mentor row of the workspace in the order of every mentor eraser, as a person's erasure does, so the two wait
+ * for each other instead of deadlocking (transactions.mdx § 6). The deletion of a review or a board then finds no mentor
+ * request, event, attempt, effect or source. Only a board's ordering row ({@code mentor_board_owner}) goes with its
+ * board: it names no person, and no person's erasure locks it.
  */
 @Component
 @ConditionalOnServerRole

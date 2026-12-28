@@ -64,8 +64,8 @@ class RunModelRoutesAdapter implements RunModelRoutes {
     }
 
     @Override
-    public boolean isTeamModel(long workspaceId, ModelTarget model) {
-        return routing.isTeamModel(workspaceId, ref(model));
+    public boolean isSharedWorkModel(long workspaceId, ModelTarget model) {
+        return routing.isSharedWorkModel(workspaceId, ref(model));
     }
 
     // Routing reads only the assignments of workspaceId, so the route names that workspace.

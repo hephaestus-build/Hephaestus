@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -37,20 +36,20 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             owners.ofWorkspaceJob(11);
             assertThatThrownBy(() -> owners.ofWorkspaceJob(12)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofJob(13)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> owners.ofTeamJob(11, UUID.randomUUID())).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> owners.ofBoardJob(11, 15)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofWorkPlaceJob(11, 14)).isInstanceOf(IllegalStateException.class);
         });
     }
 
     @Test
-    void shouldRefuseAWorkspaceAfterAnAccountTeamOrWorkPlace() {
+    void shouldRefuseAWorkspaceAfterAnAccountBoardOrWorkPlace() {
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(status -> {
             owners.ofJob(13);
             assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
         });
         transaction.executeWithoutResult(status -> {
-            owners.ofTeamJob(11, UUID.randomUUID());
+            owners.ofBoardJob(11, 15);
             assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
         });
         transaction.executeWithoutResult(status -> {

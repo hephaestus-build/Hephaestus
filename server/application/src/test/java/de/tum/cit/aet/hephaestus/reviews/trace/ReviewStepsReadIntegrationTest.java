@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
@@ -59,7 +59,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     private ReviewAdmissionData admissions;
 
     @Autowired
-    private TeamStorageData teams;
+    private BoardStorageData boards;
 
     @Autowired
     private ResultRepository results;
@@ -354,36 +354,15 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowNoStepsOnceTheSubmittedVersionEnded() {
-        scenario = data.scenario();
-        admin = ReviewIntegrationData.memberToken(scenario);
-        var course = scenario.workspace();
-        teams.teamMentoring(course, true);
-        long reader = Objects.requireNonNull(scenario.account().getId());
-        UUID team = teams.team(course, reader);
-        long board = teams.teamItem(course, team, "team.board");
-        UUID version = teams.version(course, board, reader);
-        UUID id = teams.result(
-                scenario,
-                "TEAM",
-                team,
-                "SUBMITTED_VERSION",
-                teams.item(course, "team.board", board),
-                version.toString(),
-                null);
-        var result = results.findByIdAndWorkspaceId(id, workspace(scenario)).orElseThrow();
+    void shouldShowNoStepsOfABoardReviewToStaff() {
+        var board = boards.review(
+                scenario, Objects.requireNonNull(scenario.account().getId()), WORDS, Instant.now());
+        var result = results.findByIdAndWorkspaceId(board.resultId(), workspace(scenario))
+                .orElseThrow();
         var read = ReviewStepFixtures.store(
                 workspace(scenario), data.job(result), "read", ReviewStepStatus.SUCCEEDED, null);
         String steps = steps(result.getReviewId());
-        assertThat(ok(steps).path("contentState").asString()).isEqualTo("SHOWN");
-        assertThat(ok(steps).path("steps").size()).isEqualTo(1);
-        ok(steps + "/" + read);
-
-        jdbc.sql("UPDATE team_item_version SET state='WITHDRAWN',title=NULL WHERE id=:id")
-                .param("id", version)
-                .update();
-
-        assertThat(ok(steps).path("contentState").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(ok(steps).path("contentState").asString()).isEqualTo("HIDDEN");
         assertThat(ok(steps).path("steps").isEmpty()).isTrue();
         notFound(steps + "/" + read);
     }

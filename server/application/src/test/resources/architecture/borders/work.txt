@@ -43,10 +43,6 @@ Mentor SlackMessageTime
 Mentor SlackParticipantConsentGate
 Mentor SlackPersonalContextGrantRepository
 Mentor SlackSendException
-Mentor team_message database-reads
-Mentor team_message database-writes
-Mentor team_message_source database-reads
-Mentor team_message_source database-writes
 Reviews ReviewCompleted
 Reviews ReviewRepositoryScope
 Reviews ReviewRepositoryTarget

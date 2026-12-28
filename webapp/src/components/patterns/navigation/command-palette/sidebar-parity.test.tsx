@@ -172,7 +172,6 @@ describe("the palette, the sidebar and the account menu", () => {
 const OPENED_ELSEWHERE = new Set([
 	// A posted link, an invitation, or a program that asks for access.
 	"/integrations",
-	"/join/$workspaceSlug/confirm",
 	"/mcp/authorize",
 	"/pair",
 	"/verify-passkey",
@@ -184,13 +183,6 @@ const OPENED_ELSEWHERE = new Set([
 	// Get started, Your settings, and the conversation.
 	"/w/$workspaceSlug/example",
 	"/w/$workspaceSlug/onboarding",
-	// The team's own invitation, or a bookmark.
-	"/w/$workspaceSlug/admin/team-projects",
-	"/w/$workspaceSlug/team-projects/$teamProjectId",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage",
-	"/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId",
 	// It opens the settings.
 	"/w/$workspaceSlug/admin",
 ]);
