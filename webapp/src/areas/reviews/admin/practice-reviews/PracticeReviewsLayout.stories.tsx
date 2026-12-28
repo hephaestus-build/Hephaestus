@@ -250,7 +250,7 @@ export const TabCountsLoading = meta.story({
 /** Feedback reads the reviews and belongs to Mentoring, so its page has the name and tabs of Mentoring. */
 export const FeedbackOfMentoring = meta.story({
 	args: { entry: "sent-feedback", counts: { reviews: 1688, feedback: 1_234_567 } },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/feedback" } },
+	parameters: { router: { initialUrl: "/w/demo/mentoring" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Mentoring");
 		const tabs = within(canvas.getByRole("navigation", { name: "Mentoring" }));
@@ -259,7 +259,7 @@ export const FeedbackOfMentoring = meta.story({
 		await expect(feedback).toHaveAccessibleDescription("1,234,567");
 		await expect(tabs.getByRole("link", { name: "Plans" })).toHaveAttribute(
 			"href",
-			"/w/demo/admin/mentoring-plans",
+			"/w/demo/plans",
 		);
 	},
 });

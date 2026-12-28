@@ -167,9 +167,9 @@ it("replaces a saved legacy default and saves the workspace's copy choice with i
 	]);
 });
 
-it("opens failed comments from an earlier delivery link", async () => {
+it("opens failed comments from a delivery link", async () => {
 	const commentRequests = serveFeedback();
-	renderRouteAt('/w/acme/admin/practices/reviews/feedback?state=["FAILED"]');
+	renderRouteAt(`${page}?failed=true#comments-on-the-work`);
 
 	await screen.findByRole("radio", { name: "Failed (2)", checked: true }, ROUTE_RENDER_WAIT);
 	await waitFor(() =>
@@ -216,4 +216,11 @@ it("keeps the review scope when opening Reviews from feedback history", async ()
 	expect(address.searchParams.get("from")).toBe("2026-10-13");
 	expect(address.searchParams.get("to")).toBe("2026-10-19");
 	expect(address.searchParams.get("utc")).toBe("true");
+});
+
+it("sends old feedback addresses to the missing-page notice", async () => {
+	renderRouteAt("/w/acme/admin/practices/reviews/feedback");
+	await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+	const home = screen.getByRole("link", { name: "Go to the home page" });
+	expect(home).toHaveAttribute("href", "/");
 });

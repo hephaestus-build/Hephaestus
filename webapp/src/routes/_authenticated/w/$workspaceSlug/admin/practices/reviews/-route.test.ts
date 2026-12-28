@@ -16,7 +16,7 @@ beforeAll(
 			"/w/acme/admin/practices/reviews/problems",
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/results",
-			"/w/acme/admin/practices/reviews/feedback",
+			"/w/acme/mentoring",
 			"/w/acme/admin/practices/review",
 		),
 	ROUTE_RENDER_WAIT.timeout,
@@ -137,7 +137,7 @@ describe("practice review routes", () => {
 	});
 
 	it("marks only Feedback as current among the tabs of Mentoring", async () => {
-		renderRouteAtWithRouter(`${REVIEWS}/feedback`);
+		renderRouteAtWithRouter("/w/acme/mentoring");
 		const navigation = await sectionNavigation("Mentoring");
 		const currentLinks = within(navigation).getAllByRole("link", { current: "page" });
 		expect(currentLinks).toStrictEqual([sectionLink(navigation, "Feedback")]);
