@@ -289,7 +289,8 @@ export function PracticeMoveControl({
 			]}
 			value={null}
 			disabled={disabled}
-			onValueChange={(value) => {
+			onValueChange={(value, details) => {
+				details.cancel();
 				if (value !== null) {
 					void onMove(value === "" ? null : value);
 				}

@@ -19,7 +19,6 @@ import {
 	practicesSearchSchema,
 } from "./-practices-search";
 import { practicesTabs } from "./-practices-tabs";
-import { figuresRead, overviewRead } from "./-workspace-practices-reads";
 
 /** Behind an import of its own, because what both tabs share would otherwise load with every page. */
 async function loadTab(view: PageView) {
@@ -94,6 +93,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 			context.workspaceFigures &&
 			context.administrationWorkspace === undefined
 		) {
+			const { figuresRead, overviewRead } = await import("./-workspace-practices-reads");
 			prefetchPageRead(context.queryClient, overviewRead(params.workspaceSlug));
 			prefetchPageRead(
 				context.queryClient,

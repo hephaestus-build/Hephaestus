@@ -18,6 +18,7 @@ import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 
+import { NOBODY_YET, splitTotalText } from "./across-workspace-copy";
 import { WorkspacePracticeRow } from "./WorkspacePracticeRow";
 import { SplitLegend, WorkspaceSplitBar } from "./WorkspaceSplitBar";
 
@@ -63,8 +64,9 @@ export function WorkspacePracticeList({
 		({ split, rows }) =>
 			(split?.people ?? 0) >= 5 || rows.some(({ split: ownSplit }) => (ownSplit?.people ?? 0) >= 5),
 	);
+	const allExpanded = groups.reduce((count, group) => count + group.rows.length, 0) <= 8;
 	return (
-		<PageLayout>
+		<PageLayout className="gap-4">
 			<PageHeader title="Practices" actions={actions} />
 			{comparison}
 			{standingError}
@@ -111,41 +113,74 @@ export function WorkspacePracticeList({
 				({ group, rows, split, yourStanding, yourBasis, hidden, actions: groupActions }, index) => {
 					const name = group?.name ?? "Ungrouped";
 					const visual = group ? getGroupVisual(group.icon, group.color) : undefined;
+					const heading = visual ? (
+						<GroupName name={name} icon={visual.Icon} pill={visual.pill} />
+					) : (
+						name
+					);
 					return (
-						<Section
-							key={group?.slug ?? ""}
-							title={
-								visual ? <GroupName name={name} icon={visual.Icon} pill={visual.pill} /> : name
-							}
-							actions={groupActions}
+						<Collapsible
+							key={`${group?.slug ?? ""}:${String(hasFilters)}`}
+							defaultOpen={allExpanded || index === 0 || hasFilters || editing !== undefined}
 						>
-							{hidden === true && (
-								<p className="text-sm text-muted-foreground">Hidden from members</p>
-							)}
-							{editing === undefined && split && (
-								<div className="max-w-sm space-y-1">
-									{hasFilters && <p className="text-xs text-muted-foreground">Whole group</p>}
-									<WorkspaceSplitBar split={split} yourStanding={yourStanding} />
-									{yourBasis && <StandingBasisNote basis={yourBasis} />}
-								</div>
-							)}
-							{group !== null && groupDetails?.(group)}
-							{rows.length > 0 && (
-								<Collapsible
-									key={hasFilters ? "filtered" : "all"}
-									defaultOpen={index === 0 || hasFilters || editing !== undefined}
-								>
-									<CollapsibleSummary>Practices in {name}</CollapsibleSummary>
+							<Section
+								size="sm"
+								className="space-y-2"
+								title={
+									rows.length > 0 ? (
+										<CollapsibleSummary aria-label={`Practices in ${name}`}>
+											{heading}
+											<span className="text-xs text-muted-foreground tabular-nums">
+												{rows.length}
+											</span>
+										</CollapsibleSummary>
+									) : (
+										heading
+									)
+								}
+								actions={
+									<div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+										{hidden === true && (
+											<span className="text-xs text-muted-foreground">Hidden from members</span>
+										)}
+										{editing === undefined && split && (
+											<div className="min-w-36 space-y-0.5">
+												{split.people === null || split.people === 0 ? (
+													<p className="text-xs text-muted-foreground">
+														{split.people === null ? splitTotalText(split) : NOBODY_YET}
+													</p>
+												) : (
+													<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet />
+												)}
+												{hasFilters && <p className="text-xs text-muted-foreground">Whole group</p>}
+											</div>
+										)}
+										{group !== null && groupDetails?.(group)}
+										{groupActions}
+									</div>
+								}
+							>
+								{editing === undefined && yourBasis && <StandingBasisNote basis={yourBasis} />}
+								{rows.length > 0 && (
 									<CollapsibleContent>
 										<ItemGroup variant="outline" aria-label={name}>
 											{rows.map(({ id, ...row }) => (
-												<WorkspacePracticeRow key={id} {...row} quietSplit />
+												<WorkspacePracticeRow
+													key={id}
+													{...row}
+													quietSplit
+													split={
+														split?.people === null && row.split?.people === null
+															? undefined
+															: row.split
+													}
+												/>
 											))}
 										</ItemGroup>
 									</CollapsibleContent>
-								</Collapsible>
-							)}
-						</Section>
+								)}
+							</Section>
+						</Collapsible>
 					);
 				},
 			)}

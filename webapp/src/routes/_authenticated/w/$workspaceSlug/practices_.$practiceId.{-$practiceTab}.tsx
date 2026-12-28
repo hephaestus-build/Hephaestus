@@ -16,6 +16,10 @@ import {
 	setPracticeState,
 } from "@/api/sdk.gen";
 import type { FeedbackMode, Practice, PracticeVersion } from "@/api/types.gen";
+import {
+	PRACTICE_FEEDBACK_VIEWS,
+	type PracticeFeedbackView,
+} from "@/areas/mentor/feedback/feedback-search";
 import { OwnFeedbackCopy } from "@/areas/mentor/feedback/OwnFeedbackCopy";
 import {
 	feedbackCardsOf,
@@ -34,6 +38,7 @@ import {
 	WorkspaceExpectation,
 	type Answer,
 } from "@/areas/practices/admin/practices/WorkspaceExpectation";
+import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import { WorkspacePracticeFiles } from "@/areas/practices/admin/practices/WorkspacePracticeFiles";
 import { WorkspacePracticeForm } from "@/areas/practices/admin/practices/WorkspacePracticeForm";
 import { WorkspacePracticeInstructions } from "@/areas/practices/admin/practices/WorkspacePracticeInstructions";
@@ -46,6 +51,7 @@ import { PracticePage } from "@/areas/practices/practice-guidance/PracticePage";
 import { PracticeReviewPeriods } from "@/areas/reviews/admin/practice-reviews/PracticeReviewPeriods";
 import { practiceTimeframe } from "@/areas/reviews/practice-profile/practice-level-slots";
 import { REVIEW_TIMEFRAMES } from "@/areas/reviews/practice-profile/practice-profile-search";
+import { PracticeWorkReviewHistory } from "@/areas/reviews/practice-profile/PracticeWorkReviewHistory";
 import {
 	SplitLegend,
 	WorkspaceSplitBar,
@@ -61,6 +67,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -98,12 +105,7 @@ import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { loadedPages, pageContents } from "@/runtime/tanstack-query/list-pages";
-import {
-	PersonalPracticeHistory,
-	PRACTICE_FEEDBACK_VIEWS,
-	SelectedPracticeResults,
-	type PracticeFeedbackView,
-} from "./-PersonalPracticeHistory";
+import { PersonalPracticeHistory, SelectedPracticeResults } from "./-PersonalPracticeHistory";
 import { PracticeCatalogUpdate } from "./-PracticeCatalogUpdate";
 import {
 	useOwnPracticeTest,
@@ -296,7 +298,19 @@ function PracticeRoute() {
 	if (tab === "guide") {
 		content = (
 			<>
-				<PracticeGuidePanel admin={admin} member={member} standings={reads.standings.data} />
+				<PracticeGuidePanel
+					admin={admin}
+					member={member}
+					standings={reads.standings.data}
+					options={reads.guideOptions.data}
+				/>
+				{canReadOwn && (admin !== undefined || member !== undefined) && (
+					<PrivateGuideHistory
+						workspaceSlug={workspaceSlug}
+						practiceSlug={admin?.slug ?? member?.practice.slug ?? ""}
+						go={go}
+					/>
+				)}
 				{admin && canReadOwn && admin.state !== "DRAFT" && (
 					<PracticeReviewHistory workspaceSlug={workspaceSlug} practiceSlug={admin.slug} />
 				)}
@@ -304,7 +318,7 @@ function PracticeRoute() {
 					<PracticeGuideEditor
 						admin={admin}
 						workspaceSlug={workspaceSlug}
-						workflow={reads.workflow.data}
+						workflowRead={reads.workflow}
 						startEditing={search.editGuide === true}
 						go={go}
 					/>
@@ -362,10 +376,12 @@ function PracticeGuidePanel({
 	admin,
 	member,
 	standings,
+	options,
 }: {
 	admin: Practice | undefined;
 	member: MemberPracticePage | undefined;
 	standings: PracticeReads["standings"]["data"];
+	options: PracticeReads["guideOptions"]["data"];
 }) {
 	const definition = admin?.currentVersion.definition;
 	const guidance = definition?.guidance ?? member?.guidance;
@@ -378,43 +394,51 @@ function PracticeGuidePanel({
 		.find((practice) => practice.practiceSlug === practiceSlug);
 	const split = standing?.split;
 
+	const useFullDefinition = definition != null && options !== undefined && admin !== undefined;
+	const basicGuide = guidance && practiceSlug !== undefined && (
+		<PracticeGuidance
+			words={guidance}
+			guidance={{ status: "ready", practiceSlug, guide: guidance.guide, visual: guidance.visual }}
+		/>
+	);
 	return (
 		<>
 			{admin === undefined && member?.practice.sendsFeedback === false && (
 				<p className="text-sm text-muted-foreground">
-					Hephaestus does not send feedback on this practice.
+					Automatic feedback is off for this practice.
 				</p>
 			)}
-			{guidance && practiceSlug !== undefined && (
-				<PracticeGuidance
-					words={guidance}
-					guidance={{
-						status: "ready",
-						practiceSlug,
-						guide: guidance.guide,
-						visual: guidance.visual,
-					}}
+			{useFullDefinition ? (
+				<WorkspacePracticeDefinitionPreview
+					slug={admin.slug}
+					kind={admin.kind}
+					definition={definition}
+					options={options}
 				/>
+			) : (
+				basicGuide
 			)}
-			<Section title="How it is checked">
-				<dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
-					{kind !== undefined && (
-						<>
-							<dt className="text-muted-foreground">Work</dt>
-							<dd className="inline-flex items-center gap-2">
-								<WorkIcon aria-hidden className="size-4" />
-								{itemKindLabel(kind)}
-							</dd>
-						</>
-					)}
-					{reviewedBy !== undefined && (
-						<>
-							<dt className="text-muted-foreground">Reviewed by</dt>
-							<dd>{REVIEWED_BY_LABELS[reviewedBy]}</dd>
-						</>
-					)}
-				</dl>
-			</Section>
+			{!useFullDefinition && (
+				<Section title="How it is checked">
+					<dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+						{kind !== undefined && (
+							<>
+								<dt className="text-muted-foreground">Work</dt>
+								<dd className="inline-flex items-center gap-2">
+									<WorkIcon aria-hidden className="size-4" />
+									{itemKindLabel(kind)}
+								</dd>
+							</>
+						)}
+						{reviewedBy !== undefined && (
+							<>
+								<dt className="text-muted-foreground">Reviewed by</dt>
+								<dd>{REVIEWED_BY_LABELS[reviewedBy]}</dd>
+							</>
+						)}
+					</dl>
+				</Section>
+			)}
 			{split && (split.people ?? 0) >= 5 && (
 				<Section title="In this workspace">
 					<div className="max-w-sm">
@@ -428,6 +452,41 @@ function PracticeGuidePanel({
 	);
 }
 
+function PrivateGuideHistory({
+	workspaceSlug,
+	practiceSlug,
+	go,
+}: {
+	workspaceSlug: string;
+	practiceSlug: string;
+	go: GoToTab;
+}) {
+	const history = useOwnPracticeResults(workspaceSlug, practiceSlug);
+	const latest = pageContents(loadedPages(history.data)).slice(0, 3);
+	if (latest.length === 0) {
+		return null;
+	}
+	return (
+		<PracticeWorkReviewHistory
+			state={{ status: "ready", results: latest }}
+			feedback={[]}
+			onSelect={(id) => {
+				void go("feedback", { historyResult: id });
+			}}
+			more={
+				<Button
+					variant="outline"
+					onClick={() => {
+						void go("feedback");
+					}}
+				>
+					See your full history
+				</Button>
+			}
+		/>
+	);
+}
+
 function PracticeReviewHistory({
 	workspaceSlug,
 	practiceSlug,
@@ -435,13 +494,7 @@ function PracticeReviewHistory({
 	workspaceSlug: string;
 	practiceSlug: string;
 }) {
-	const day = 24 * 60 * 60 * 1000;
-	const midnight = Math.floor(useNow() / day) * day;
-	const cut = midnight - 7 * day;
-	const { previous, current } = usePracticeReviewPeriods(workspaceSlug, [
-		{ from: new Date(cut - 7 * day), to: new Date(cut) },
-		{ from: new Date(cut), to: new Date(midnight) },
-	]);
+	const { previous, current } = usePracticeReviewPeriods(workspaceSlug);
 	const load = combinePanelStates([queryLoadState(previous), queryLoadState(current)]);
 	return (
 		<PracticeReviewPeriods
@@ -471,19 +524,30 @@ function PracticeReviewHistory({
 function PracticeGuideEditor({
 	admin,
 	workspaceSlug,
-	workflow,
+	workflowRead,
 	startEditing,
 	go,
 }: {
 	admin: Practice;
 	workspaceSlug: string;
-	workflow: PracticeReads["workflow"]["data"];
+	workflowRead: PracticeReads["workflow"];
 	startEditing: boolean;
 	go: GoToTab;
 }) {
 	const [editing, setEditing] = useState(startEditing);
-	const reads = usePracticeEditorReads(workspaceSlug, editing);
+	const [seed, setSeed] = useState<{
+		version: PracticeVersion;
+		baseVersionId: string | undefined;
+		expectedVersionId: string;
+	}>();
+	const [reloading, setReloading] = useState(false);
 	const change = usePracticeChange(workspaceSlug);
+	const dismiss = () => {
+		setEditing(false);
+		setSeed(undefined);
+		change.reset();
+	};
+	const reads = usePracticeEditorReads(workspaceSlug, editing);
 	if (!editing) {
 		return (
 			<Button variant="outline" className="self-start" onClick={() => setEditing(true)}>
@@ -492,7 +556,10 @@ function PracticeGuideEditor({
 		);
 	}
 	const { definition, groups } = reads;
-	const failure = [definition, groups].find((query) => query.isError);
+	const failure = [definition, groups, workflowRead].find(
+		(query) => query.isError && query.data === undefined,
+	);
+	const workflow = workflowRead.data;
 	if (failure) {
 		return (
 			<PracticePartState state={queryLoadState(failure)} title="We could not load the editor" />
@@ -501,21 +568,64 @@ function PracticeGuideEditor({
 	if (definition.data === undefined || groups.data === undefined || workflow === undefined) {
 		return <Skeleton className="h-28 w-full" />;
 	}
-	const { candidate } = workflow;
-	const initialData = candidate === undefined ? admin : { ...admin, currentVersion: candidate };
+	const seedFor = (read: NonNullable<PracticeReads["workflow"]["data"]>) => ({
+		version: read.candidate ?? read.current ?? admin.currentVersion,
+		baseVersionId: read.candidate?.id,
+		expectedVersionId: read.expectedVersionId,
+	});
+	const draft = seed ?? seedFor(workflow);
+	if (seed === undefined) {
+		setSeed(draft);
+	}
+	const stale = isProblemType(change.error, "practice-version-changed");
+	async function loadLatest() {
+		setReloading(true);
+		try {
+			const latest = await workflowRead.refetch({ throwOnError: true });
+			if (latest.data !== undefined) {
+				setSeed(seedFor(latest.data));
+				change.reset();
+			}
+		} catch (error) {
+			toast.error("We could not load the latest version", { description: problemDetailOf(error) });
+		}
+		setReloading(false);
+	}
 	const path = { workspaceSlug, practiceSlug: admin.slug };
 	return (
 		<Section title="Edit guide and details">
 			<WorkspacePracticeForm
+				key={`${draft.expectedVersionId}:${draft.version.id}`}
 				mode="edit"
 				lockGroup
 				workspaceSlug={workspaceSlug}
-				initialData={initialData}
+				initialData={{ ...admin, currentVersion: draft.version }}
 				groups={groups.data}
 				definitionOptions={definition.data}
-				pending={change.isPending}
+				pending={change.isPending || reloading}
+				notice={
+					stale && (
+						<Alert variant="destructive">
+							<AlertTitle>Someone saved a newer version</AlertTitle>
+							<AlertDescription>
+								Keep editing here or load the latest version and discard these edits.
+							</AlertDescription>
+							<AlertAction>
+								<Button
+									variant="outline"
+									pending={reloading}
+									onClick={() => {
+										void loadLatest();
+									}}
+								>
+									Load latest version
+								</Button>
+							</AlertAction>
+						</Alert>
+					)
+				}
 				cancel={
-					<Button variant="ghost" onClick={() => setEditing(false)}>
+					<Button variant="ghost" onClick={dismiss}>
 						Cancel
 					</Button>
 				}
@@ -526,13 +636,13 @@ function PracticeGuideEditor({
 							...inlinePasskey,
 							body: {
 								definition: request.definition,
-								baseVersionId: candidate?.id,
-								expectedVersionId: workflow.expectedVersionId,
+								baseVersionId: draft.baseVersionId,
+								expectedVersionId: draft.expectedVersionId,
 							},
 							throwOnError: true,
 						});
 					});
-					setEditing(false);
+					dismiss();
 					await go("versions");
 				}}
 			/>

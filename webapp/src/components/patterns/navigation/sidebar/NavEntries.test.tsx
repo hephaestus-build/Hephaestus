@@ -30,6 +30,7 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/w/acme/people", "People"],
 	["/w/acme/admin/members", "People"],
 	["/w/acme/admin/teams", "People"],
+	["/w/acme/practices/214/versions", "Practices"],
 	["/w/acme/admin/practices", "Practices"],
 	["/w/acme/admin/practices/releases", "Practices"],
 	// These lie below Practice setup or differ from each other by one character.

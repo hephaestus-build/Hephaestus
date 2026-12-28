@@ -13,6 +13,7 @@ import { useState } from "react";
 import { setPracticeState } from "@/api/sdk.gen";
 import type {
 	MemberPractice,
+	ReviewOverview,
 	Practice,
 	PracticeGroup,
 	PracticeProposal,
@@ -21,6 +22,8 @@ import type {
 import { WorkspaceCatalogOriginBadge } from "@/areas/practices/admin/practices/WorkspaceCatalogOriginBadge";
 import { useBulkReviewerChange } from "@/areas/practices/hooks/use-bulk-reviewer-change";
 import { PRACTICE_TRIAL_STATE_DEFS } from "@/areas/practices/vocabulary/practice-trial-state-defs";
+import { resultSlots, slotsTotal } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
 import {
 	type PracticeListGroup,
 	WorkspacePracticeList,
@@ -31,6 +34,7 @@ import { EditList } from "@/components/patterns/results/EditList";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,10 +48,12 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Textarea } from "@/components/ui/textarea";
 import { Toggle } from "@/components/ui/toggle";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { toUtcDayParam } from "@/lib/date-range-search";
 import { itemKindLabel } from "@/lib/item-kinds";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
 import { isProblemType } from "@/lib/problem-detail";
+import { exactCount } from "@/lib/small-counts";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
@@ -55,7 +61,7 @@ import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
 import { PracticeMoveControl, usePracticeListGroups } from "./-PracticeListGroups";
 import { usePracticeSendingBatch } from "./-PracticeSendingBatch";
-import { usePracticeListReads } from "./-workspace-practices-reads";
+import { usePracticeListReads, usePracticeReviewPeriods } from "./-workspace-practices-reads";
 import { WorkspacePracticeComparison } from "./-WorkspacePracticeComparison";
 import { useRefreshPractices } from "./admin/practices/-refresh-practices";
 
@@ -159,6 +165,7 @@ function practiceGroups(
 		groups: readonly PracticeGroup[];
 		workspaceSlug: string;
 		href: string;
+		rowOutcomes: (practiceSlug: string) => React.ReactNode;
 		selection: (
 			practice: Practice,
 		) => NonNullable<PracticeListGroup["rows"][number]["selection"]> | undefined;
@@ -233,10 +240,12 @@ function practiceGroups(
 			),
 			split: standing?.split,
 			yourStanding: standing?.yourStanding ?? undefined,
-			metadata: managed ? (
-				<PracticeManagementFacts practice={managed} proposal={proposal} />
-			) : undefined,
-			state: state === null ? undefined : <StatusBadge def={state} />,
+			...managementOf(managed, proposal),
+			outcomes: options.rowOutcomes(practice.slug),
+			state:
+				state === null || state === DECISIONS.update || state === DECISIONS.draft ? undefined : (
+					<StatusBadge def={state} />
+				),
 			actions:
 				hasUpdate || proposal ? (
 					<InlineLink
@@ -279,39 +288,117 @@ function withGroupStanding(group: PracticeListGroup, standing: WorkspaceGroupSpl
 	};
 }
 
-function PracticeManagementFacts({
-	practice,
-	proposal,
-}: {
-	practice: Practice;
-	proposal: PracticeProposal | undefined;
-}) {
+function managementOf(practice: Practice | undefined, proposal: PracticeProposal | undefined) {
+	if (practice === undefined) {
+		return {};
+	}
 	const reviewer = practice.currentVersion.definition?.reviewedBy;
 	const why = reviewer?.humanReason?.description;
 	const mode = practice.feedbackMode;
-	let sending = "Not sending yet";
-	if (practice.sendingDecided) {
-		sending = FEEDBACK_MODE_LABELS[mode.effective];
-		if (mode.override === null) {
-			sending += " · follows the workspace";
-		}
+	const sending = practice.sendingDecided
+		? FEEDBACK_MODE_LABELS[mode.effective]
+		: "Not sending yet";
+	return {
+		sending: (
+			<>
+				<span className="block">{sending}</span>
+				{practice.sendingDecided && mode.override === null && <span>Workspace default</span>}
+			</>
+		),
+		version:
+			practice.state === "DRAFT" ? "Draft" : `In use · Version ${practice.currentVersion.number}`,
+		metadata: (
+			<div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+				{reviewer && <span>Reviewed by {REVIEWED_BY_LABELS[reviewer.by]}</span>}
+				{hasText(why) && <span>{why}</span>}
+				{practice.catalogOrigin.state !== "UPDATE_WAITING" && (
+					<WorkspaceCatalogOriginBadge origin={practice.catalogOrigin} kind="practice" />
+				)}
+				{proposal && (
+					<StatusBadge def={definitionFor(PRACTICE_TRIAL_STATE_DEFS, proposal.trialState)} />
+				)}
+			</div>
+		),
+	};
+}
+
+function practiceRowOutcomes(
+	workspaceSlug: string,
+	practiceSlug: string,
+	current: ReviewOverview | undefined,
+	previous: ReviewOverview | undefined,
+) {
+	const recent = current?.practices.find((row) => row.practiceSlug === practiceSlug)?.results;
+	if (current === undefined || recent === undefined) {
+		return;
 	}
+	if (recent === null) {
+		return <span className="text-xs text-muted-foreground">Outcomes hidden</span>;
+	}
+	const slots = resultSlots(recent, {
+		practiceSlug,
+		from: toUtcDayParam(current.from),
+		to: toUtcDayParam(new Date(current.to.getTime() - 24 * 60 * 60 * 1000)),
+	});
+	const earlier = previous?.practices.find((row) => row.practiceSlug === practiceSlug)?.results;
+	const before = earlier == null ? undefined : exactCount(slotsTotal(resultSlots(earlier)));
+	const after = exactCount(slotsTotal(slots));
+	const delta = before === undefined || after === undefined ? undefined : after - before;
 	return (
-		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-			{reviewer && <span>Reviewed by {REVIEWED_BY_LABELS[reviewer.by]}</span>}
-			{hasText(why) && <span>{why}</span>}
-			<span>{sending}</span>
-			<span>
-				{practice.state === "DRAFT"
-					? "Draft"
-					: `In use · Version ${practice.currentVersion.number}`}
-			</span>
-			<WorkspaceCatalogOriginBadge origin={practice.catalogOrigin} kind="practice" />
-			{proposal && (
-				<StatusBadge def={definitionFor(PRACTICE_TRIAL_STATE_DEFS, proposal.trialState)} />
+		<div className="space-y-1 text-xs text-muted-foreground [&_svg]:size-3 [&_ul]:gap-x-2 [&_ul]:text-xs">
+			<OutcomeStrip
+				label="Outcomes in the last 30 days"
+				slots={slots.map((slot) => ({
+					...slot,
+					link: slot.target && (
+						<ReviewListLink workspaceSlug={workspaceSlug} destination={slot.target} />
+					),
+				}))}
+			/>
+			{delta !== undefined && (
+				<p>
+					{delta === 0
+						? "Same count as previous 30 days"
+						: `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} than previous 30 days`}
+				</p>
 			)}
 		</div>
 	);
+}
+
+function useRowOutcomes(workspaceSlug: string, enabled: boolean) {
+	const { current, previous } = usePracticeReviewPeriods(workspaceSlug, 30, enabled);
+	return {
+		row: (slug: string) =>
+			enabled && !current.isError
+				? practiceRowOutcomes(
+						workspaceSlug,
+						slug,
+						current.data,
+						previous.isError ? undefined : previous.data,
+					)
+				: undefined,
+		error: enabled && current.isError && (
+			<QueryErrorAlert
+				title="We could not load recent review outcomes"
+				error={current.error}
+				pending={current.isFetching}
+				onRetry={() => {
+					void current.refetch();
+				}}
+			/>
+		),
+	};
+}
+
+function listFilters(query: string, kind: string | undefined, decision: boolean | undefined) {
+	const text = query.trim().toLowerCase();
+	return {
+		query: text,
+		kind,
+		decision: decision === true,
+		active: text.length > 0 || kind !== undefined || decision === true,
+	};
 }
 
 export function WorkspacePractices() {
@@ -329,6 +416,7 @@ export function WorkspacePractices() {
 	const refresh = useRefreshPractices(workspaceSlug);
 	const passkey = reads.admin.isError && isProblemType(reads.admin.error, "passkey-required");
 	const useAdminRows = isAdmin && !passkey;
+	const outcomes = useRowOutcomes(workspaceSlug, useAdminRows && canReadOwn && !editing);
 	const change = useMutation({
 		mutationFn: async ({
 			practices,
@@ -386,28 +474,18 @@ export function WorkspacePractices() {
 			}
 			return next;
 		});
-	const query = practiceQuery.trim().toLowerCase();
-	const hasFilters = query.length > 0 || practiceKind !== undefined || practiceDecision === true;
-	const groupRows = practiceGroups(
-		data,
-		reads,
-		{
-			query,
-			kind: practiceKind,
-			decision: practiceDecision === true,
-			active: hasFilters,
-		},
-		{
-			workspaceSlug,
-			href,
-			groups: adminGroups,
-			actions: editing ? groupControls.actions : undefined,
-			selection: ({ id }) =>
-				editing
-					? { checked: selected.has(id), onChange: (checked) => choose([id], checked) }
-					: undefined,
-		},
-	);
+	const filter = listFilters(practiceQuery, practiceKind, practiceDecision);
+	const groupRows = practiceGroups(data, reads, filter, {
+		workspaceSlug,
+		href,
+		groups: adminGroups,
+		actions: editing ? groupControls.actions : undefined,
+		rowOutcomes: outcomes.row,
+		selection: ({ id }) =>
+			editing
+				? { checked: selected.has(id), onChange: (checked) => choose([id], checked) }
+				: undefined,
+	});
 	const visibleIds = new Set(groupRows.flatMap(({ rows }) => rows.map(({ id }) => id)));
 	const chosen = (useAdminRows ? (reads.admin.data ?? []) : []).filter(
 		({ id }) => visibleIds.has(id) && selected.has(id),
@@ -453,7 +531,7 @@ export function WorkspacePractices() {
 						resetScroll: false,
 					});
 				}}
-				hasFilters={hasFilters}
+				hasFilters={filter.active}
 				onReset={reset}
 				filters={
 					<>
@@ -547,7 +625,8 @@ export function WorkspacePractices() {
 								}))}
 								value={null}
 								disabled={chosen.length === 0 || reviewers.bulk !== null}
-								onValueChange={(value) => {
+								onValueChange={(value, details) => {
+									details.cancel();
 									void setReviewer(value);
 								}}
 							>
@@ -607,6 +686,7 @@ export function WorkspacePractices() {
 				comparison={
 					<>
 						{sending.undo}
+						{outcomes.error}
 						{canReadOwn && !editing && <WorkspacePracticeComparison />}
 					</>
 				}
@@ -642,7 +722,7 @@ export function WorkspacePractices() {
 											/>
 										}
 									>
-										Open group details
+										Details
 									</InlineLink>
 								)}
 							{useAdminRows && current.length > 0 && (
