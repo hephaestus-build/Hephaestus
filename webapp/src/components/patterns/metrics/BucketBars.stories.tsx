@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { formatCostUsd } from "@/lib/money";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -76,5 +77,22 @@ export const ThreeDigitPeak = meta.story({
 		await expect(peak.getBoundingClientRect().height).toBeLessThanOrEqual(
 			Number.parseFloat(getComputedStyle(peak).lineHeight),
 		);
+	},
+});
+
+/** Inspection ends on blur. Fractional values use the same units on the chart and its readout. */
+export const MeasuredSpend = meta.story({
+	args: {
+		inspectable: true,
+		name: "AI spend",
+		formatValue: formatCostUsd,
+		rows: days([0.24, 0.12, 0.48]),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		await userEvent.keyboard("{Home}");
+		await expect(canvas.getByText("$0.24")).toBeVisible();
+		await userEvent.tab();
+		await expect(canvas.queryByText("$0.24")).toBeNull();
 	},
 });

@@ -28,6 +28,9 @@ export interface BucketBarsProps {
 	/** The aligned preceding counts, when both windows have comparable buckets. */
 	previous?: readonly (number | null)[];
 	showAxis?: boolean;
+	/** Inspect a date by keyboard or touch without setting a page filter. */
+	inspectable?: boolean;
+	formatValue?: (value: number) => string;
 	selected?: number;
 	onSelect?: (start: number) => void;
 }
@@ -45,18 +48,27 @@ export function BucketBars({
 	fill,
 	previous,
 	showAxis = true,
+	inspectable = false,
+	formatValue = String,
 	selected,
 	onSelect,
 	withheldLabel = "Count withheld",
 }: BucketBarsProps) {
 	const nowMs = useNow();
 	const [hovered, setHovered] = useState<number>();
+	const [cursor, setCursor] = useState<number>();
+	const [focused, setFocused] = useState(false);
+	const position = inspectable
+		? Math.min(cursor ?? rows.length - 1, rows.length - 1)
+		: rows.findIndex(({ start }) => start === selected);
+	const inspected = hovered ?? (focused && inspectable ? rows[position]?.start : undefined);
+	const marked = inspected ?? selected;
 	const tracked = trackRows(rows);
 	const peak = Math.max(0, ...tracked.map(({ count }) => count));
-	const scale = Math.max(1, peak, ...(previous?.map((count) => count ?? 0) ?? []));
+	const scale = Math.max(peak, ...(previous?.map((count) => count ?? 0) ?? [])) || 1;
 	const peakAt = peakIndex(tracked.map(({ count }) => count));
 	const height = (count: number) => `${(count / scale) * 100}%`;
-	const shown = rows.findIndex(({ start }) => start === hovered);
+	const shown = rows.findIndex(({ start }) => start === inspected);
 	const detail = rows[shown];
 	const earlier = previous?.[shown];
 	const first = rows.at(0);
@@ -86,7 +98,7 @@ export function BucketBars({
 							data-slot={count === null ? undefined : "bucket-track"}
 							className={cn(
 								"relative h-full w-4/5 max-w-6 rounded-t-sm",
-								start === selected && "ring-1 ring-foreground ring-inset",
+								start === marked && "ring-1 ring-foreground ring-inset",
 								count !== null && "bg-muted",
 							)}
 						>
@@ -95,7 +107,7 @@ export function BucketBars({
 									className="absolute bottom-0 left-0 h-(--bar-height) w-full rounded-t-sm bg-(--bar-color) motion-safe:transition-colors motion-safe:duration-150"
 									style={{
 										"--bar-height": height(count),
-										"--bar-color": start === selected ? "var(--color-foreground)" : fill,
+										"--bar-color": start === marked ? "var(--color-foreground)" : fill,
 									}}
 								/>
 							)}
@@ -118,10 +130,10 @@ export function BucketBars({
 					data-slot="peak-label"
 					className="pointer-events-none absolute top-0 left-(--peak-left) -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
 					style={{
-						"--peak-left": `clamp(2ch, ${((peakAt + 0.5) / rows.length) * 100}%, 100% - 2ch)`,
+						"--peak-left": `clamp(min(5ch,50%), ${((peakAt + 0.5) / rows.length) * 100}%, max(50%, 100% - 5ch))`,
 					}}
 				>
-					{peak}
+					{formatValue(peak)}
 				</span>
 			)}
 			{detail !== undefined && (
@@ -132,37 +144,47 @@ export function BucketBars({
 					}}
 				>
 					<span className="text-sm font-semibold tabular-nums">
-						{detail.count ?? withheldLabel}
+						{detail.count === null ? withheldLabel : formatValue(detail.count)}
 					</span>
 					<span className="text-muted-foreground">
 						{name} · {utcBucketLabel(new Date(detail.start), bucket, span)}
 					</span>
 					{earlier != null && (
-						<span className="text-muted-foreground">Previous period: {earlier}</span>
+						<span className="text-muted-foreground">Previous period: {formatValue(earlier)}</span>
 					)}
 				</div>
 			)}
 		</div>
 	);
-	const position = rows.findIndex(({ start }) => start === selected);
+
 	return (
 		<div className="min-w-0 space-y-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-ring">
-			{onSelect && position !== -1 && rows.length > 1 ? (
+			{(inspectable || onSelect) && position !== -1 && rows.length > 1 ? (
 				<Slider<number>
 					min={0}
 					max={rows.length - 1}
 					value={position}
 					thumbAlignment="center"
+					onFocus={() => setFocused(true)}
+					onBlur={() => {
+						setFocused(false);
+						setCursor(undefined);
+					}}
 					format={(index) => {
 						const row = rows[index];
 						return row
-							? `${utcBucketLabel(new Date(row.start), bucket, span)}, ${name} ${row.count ?? withheldLabel}`
+							? `${utcBucketLabel(new Date(row.start), bucket, span)}, ${name} ${row.count === null ? withheldLabel : formatValue(row.count)}`
 							: "";
 					}}
 					onValueChange={(index) => {
 						const row = rows[index];
 						if (row) {
-							onSelect(row.start);
+							if (inspectable) {
+								setHovered(undefined);
+								setCursor(index);
+								setFocused(true);
+							}
+							onSelect?.(row.start);
 						}
 					}}
 				>
