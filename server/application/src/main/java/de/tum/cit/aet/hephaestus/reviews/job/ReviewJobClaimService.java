@@ -43,6 +43,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnAgentRuntime
@@ -420,6 +421,17 @@ public class ReviewJobClaimService {
             // if a practice opens after this claim.
             job.setCallPoolId(null);
             if (!programsOnly) config = models.withSessionLimit(config, 0);
+        }
+        if (!composing) {
+            var frozen = (ObjectNode) config.deepCopy();
+            var planningBudget = job.getConfigSnapshot().get(ReviewJob.PLANNING_BUDGET);
+            if (planningBudget != null) frozen.set(ReviewJob.PLANNING_BUDGET, planningBudget);
+            else if (model != null) {
+                var tokens = budgets.planningTokens(job.getWorkspaceId(), model.json());
+                if (tokens == null) frozen.putNull(ReviewJob.PLANNING_BUDGET);
+                else frozen.put(ReviewJob.PLANNING_BUDGET, tokens.longValue() / Math.max(1, assigned.size()));
+            } else frozen.putNull(ReviewJob.PLANNING_BUDGET);
+            config = frozen;
         }
         job.start(Instant.now());
         job.setConfigSnapshot(config);

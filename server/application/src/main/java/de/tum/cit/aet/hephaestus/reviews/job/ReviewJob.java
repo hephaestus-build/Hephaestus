@@ -172,6 +172,8 @@ public class ReviewJob {
     @Column(name = "config_snapshot", nullable = false, columnDefinition = "jsonb")
     private JsonNode configSnapshot;
 
+    public static final String PLANNING_BUDGET = "planningBudgetTokens";
+
     public static JsonNode programConfig(@Nullable JsonNode feedback) {
         var config = JsonNodeFactory.instance
                 .objectNode()

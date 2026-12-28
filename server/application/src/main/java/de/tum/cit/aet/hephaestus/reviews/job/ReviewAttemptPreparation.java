@@ -230,10 +230,8 @@ public class ReviewAttemptPreparation {
                             published.promptDigest());
             if (published == null) {
                 var files = new HashMap<>(agentSpec.inputFiles());
-                int contextTokens =
-                        model == null ? 128_000 : Objects.requireNonNullElse(model.contextWindow(), 128_000);
-                files.putAll(reviewInputs.build(
-                        owned(jobId, fence), preparedInputs, workDeadline, sessionLimit, contextTokens));
+                files.putAll(
+                        reviewInputs.build(owned(jobId, fence), preparedInputs, workDeadline, sessionLimit, model));
                 agentSpec = new PracticeSandboxSpec(
                         agentSpec.image(),
                         agentSpec.command(),

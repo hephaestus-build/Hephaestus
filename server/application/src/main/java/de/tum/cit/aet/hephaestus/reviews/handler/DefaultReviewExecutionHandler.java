@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
@@ -254,7 +255,13 @@ public class DefaultReviewExecutionHandler {
                     captureDecisions.add(new ReviewCaptureDecision(
                             assignment.practice().practiceId(),
                             decision.ready() ? ReviewPracticeStatus.READY : ReviewPracticeStatus.WITHHELD,
-                            decision.ready() ? null : ReviewStopReason.READINESS_REFUSED.name(),
+                            decision.ready()
+                                    ? null
+                                    : decision.checks().stream()
+                                                    .anyMatch(check -> check.reasons()
+                                                            .contains(SourceReadinessReason.SOURCE_INCOMPLETE))
+                                            ? ReviewStopReason.EVIDENCE_NOT_READ.name()
+                                            : ReviewStopReason.READINESS_REFUSED.name(),
                             captureFacts(
                                     decision,
                                     checks.get(decision.practiceSlug()),
@@ -511,7 +518,7 @@ public class DefaultReviewExecutionHandler {
                                     default -> {}
                                 }
                             }
-                        } else if (read.need() == ReadNeed.COMPLETE && !available.readsAsComplete())
+                        } else if (read.need() == ReadNeed.COMPLETE && CapturedEvidence.entriesCutOff(available))
                             missing.add(SourceReadinessReason.SOURCE_INCOMPLETE);
                     }
                     return new SourceReadinessCheck(

@@ -44,9 +44,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import jakarta.validation.Validator;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -59,9 +59,12 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -78,7 +81,7 @@ public class ReviewAnswers {
     private final ResultAdmissionService admission;
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads files;
-    private final ItemDescriptorRegistry items;
+    private final Validator validator;
 
     public ReviewAnswers(
             List<CitationVerifier> verifiers,
@@ -87,7 +90,7 @@ public class ReviewAnswers {
             ResultAdmissionService admission,
             ReviewJobAssignments assignments,
             EvidenceFileReads files,
-            ItemDescriptorRegistry items) {
+            Validator validator) {
         var byKind = new HashMap<ItemKind, CitationVerifier>();
         for (var verifier : verifiers)
             for (var kind : verifier.kinds())
@@ -99,7 +102,7 @@ public class ReviewAnswers {
         this.admission = admission;
         this.assignments = assignments;
         this.files = files;
-        this.items = items;
+        this.validator = validator;
     }
 
     List<Answer.CheckedEvidence> evidence(AdmissionIdentity identity, Answer.EvidenceRequest request) {
@@ -112,7 +115,7 @@ public class ReviewAnswers {
                         var citation = captured.locate(value, reasons);
                         return citation == null
                                 ? new Answer.CheckedEvidence(null, String.join(" ", reasons))
-                                : new Answer.CheckedEvidence(place(citation), null);
+                                : new Answer.CheckedEvidence(place(citation, captured.added(citation)), null);
                     })
                     .toList();
         });
@@ -128,30 +131,56 @@ public class ReviewAnswers {
                             assignment,
                             assignments.review(job).kind(),
                             request.result(),
-                            request.read());
+                            null,
+                            request.searched());
                 })
                 .refused();
     }
 
     public void save(AdmissionIdentity identity, String practice, Answer.End end, Runnable requireAuthority) {
-        if ((end.failure() == null) == (end.result() == null) || (end.read() == null) != (end.result() == null))
-            throw refuse("Give a result with its reads or give one failure.");
-        admission.saveAnswer(identity, practice, mapper.valueToTree(end), requireAuthority, (job, assignment) -> {
-            if (end.failure() != null) {
-                var failure = end.failure();
+        save(identity, practice, mapper.valueToTree(end), requireAuthority);
+    }
+
+    void save(AdmissionIdentity identity, String practice, JsonNode body, Runnable requireAuthority) {
+        admission.saveAnswer(identity, practice, body, requireAuthority, (job, assignment) -> {
+            try {
+                var end = mapper.treeToValue(body, Answer.End.class);
+                if (end == null
+                        || !validator.validate(end).isEmpty()
+                        || (end.failure() == null) == (end.result() == null)
+                        || (end.read() == null) != (end.result() == null))
+                    return new ResultAdmissionService.PracticeEnd(
+                            null,
+                            ReviewStopReason.WORKFLOW_FAILED,
+                            "Return a valid result with its reads or give one failure.");
+                if (end.failure() != null) {
+                    var failure = end.failure();
+                    return new ResultAdmissionService.PracticeEnd(
+                            null,
+                            stop(job, assignment, failure.reason()),
+                            masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()));
+                }
+                var verdict = assess(
+                        new ReviewJobOutput.AttemptEvidence(job, files),
+                        assignment,
+                        assignments.review(job).kind(),
+                        Objects.requireNonNull(end.result()),
+                        Objects.requireNonNull(end.read()));
+                if (verdict.refused() != null)
+                    return new ResultAdmissionService.PracticeEnd(
+                            null,
+                            verdict.notRead() ? ReviewStopReason.EVIDENCE_NOT_READ : ReviewStopReason.WORKFLOW_FAILED,
+                            verdict.refused());
+                return new ResultAdmissionService.PracticeEnd(verdict.candidate(), null, null);
+            } catch (JacksonException invalid) {
+                return new ResultAdmissionService.PracticeEnd(
+                        null, ReviewStopReason.WORKFLOW_FAILED, "Return a result with its reads or give one failure.");
+            } catch (JobDeliveryException refused) {
                 return new ResultAdmissionService.PracticeEnd(
                         null,
-                        stop(job, assignment, failure.reason()),
-                        masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()));
+                        ReviewStopReason.WORKFLOW_FAILED,
+                        Objects.requireNonNullElse(refused.getMessage(), "The workflow returned an invalid answer."));
             }
-            var verdict = assess(
-                    new ReviewJobOutput.AttemptEvidence(job, files),
-                    assignment,
-                    assignments.review(job).kind(),
-                    Objects.requireNonNull(end.result()),
-                    Objects.requireNonNull(end.read()));
-            if (verdict.refused() != null) throw refuse(verdict.refused());
-            return new ResultAdmissionService.PracticeEnd(verdict.candidate(), null, null);
         });
     }
 
@@ -162,7 +191,8 @@ public class ReviewAnswers {
     private static ReviewStopReason stop(
             ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.FailureReason reason) {
         return switch (reason) {
-            case NOT_CAPTURED -> ReviewStopReason.EVIDENCE_NOT_READ;
+            case NOT_CAPTURED -> ReviewStopReason.READINESS_REFUSED;
+            case NOT_READ -> ReviewStopReason.EVIDENCE_NOT_READ;
             case NO_ACCESS -> {
                 var capture = job.getCapture();
                 if (capture != null
@@ -197,14 +227,25 @@ public class ReviewAnswers {
     }
 
     record Verdict(
-            @Nullable ResultCandidate candidate, @Nullable String refused) {}
+            @Nullable ResultCandidate candidate, @Nullable String refused, boolean notRead) {}
 
     Verdict assess(
             ReviewEvidence files,
             ReviewAssignmentSnapshot assignment,
             ReviewKind kind,
             Answer.Result result,
-            Map<String, Answer.Read> read) {
+            Map<String, Answer.SourceRead> read) {
+        var tree = read.get(TREE.value());
+        return assess(files, assignment, kind, result, read, tree == null ? List.of() : tree.patterns());
+    }
+
+    private Verdict assess(
+            ReviewEvidence files,
+            ReviewAssignmentSnapshot assignment,
+            ReviewKind kind,
+            Answer.Result result,
+            @Nullable Map<String, Answer.SourceRead> read,
+            List<String> searched) {
         var captured = new Capture(files, assignment);
         var errors = new LinkedHashSet<String>();
         if (result.reason().length() > 10_000) errors.add("Use at most 10,000 characters for the reason.");
@@ -219,27 +260,14 @@ public class ReviewAnswers {
         if (result.example() != null && result.outcome() != ResultOutcome.MET)
             errors.add("Give an example only for MET.");
 
-        var whole = captured.sources.keySet().stream()
-                .filter(source -> read.get(source.value()) == Answer.Read.WHOLE
-                        && captured.evidence.availableSources().contains(source))
-                .toList();
         boolean claimsAbsence = result.findings().stream().anyMatch(problem -> problem.missing() != null);
-        var itemSources = result.outcome() == ResultOutcome.COULD_NOT_DETERMINE
-                ? items.descriptorFor(assignment.item().kind())
-                        .orElseThrow()
-                        .evidence()
-                        .itemSources()
-                : Set.<SourceKind>of();
         var required = captured.sources.entrySet().stream()
                 .filter(entry -> entry.getValue() != ReadNeed.OPTIONAL)
                 .map(Map.Entry::getKey)
-                .filter(source -> claimsAbsence || !source.equals(TREE))
-                .filter(source -> result.outcome() != ResultOutcome.COULD_NOT_DETERMINE || itemSources.contains(source))
                 .toList();
-        if (result.outcome() != ResultOutcome.NOT_MET || claimsAbsence) {
-            for (var source : required)
-                if (!whole.contains(source)) errors.add("Read all of " + source.value() + " before making this claim.");
-        }
+        boolean needsRepositorySearch = claimsAbsence && assignment.item().path() == null && required.contains(TREE);
+        if (read == null && needsRepositorySearch && searched.stream().noneMatch(pattern -> !pattern.isBlank()))
+            errors.add("Search all of the repository before claiming something is missing.");
 
         Function<Answer.Evidence, @Nullable EvidenceCitation> locate = value -> captured.locate(value, errors);
         var citations = located(result.citations(), locate);
@@ -250,27 +278,36 @@ public class ReviewAnswers {
         for (var problem : result.findings()) {
             var witnesses = located(problem.evidence(), locate);
             if (problem.what().length() > 160) errors.add("Use at most 160 characters for what each problem shows.");
-            if (problem.why().length() > 4_000)
+            if (problem.why() != null && problem.why().length() > 4_000)
                 errors.add("Use at most 4,000 characters for why each problem matters.");
-            if (problem.next() != null && problem.next().length() > 1_000)
-                errors.add("Use at most 1,000 characters for each next step.");
             if (problem.evidence().isEmpty()) errors.add("Quote at least one place for each problem.");
             if (problem.missing() != null && problem.missing().isBlank()) errors.add("Name what is missing.");
-            if (problem.next() != null && problem.next().isBlank()) errors.add("Give a next step or leave it out.");
-            captured.checkProblem(kind, problem, witnesses, errors);
+            captured.checkProblem(kind, witnesses, errors);
             if (problem.missing() != null) missing.add(masked(problem.missing()));
             problems.add(new ProblemCandidate(
                     problems.size(),
                     null,
                     problem.severity(),
                     masked(problem.what()),
-                    masked(problem.why()),
+                    masked(Objects.requireNonNullElseGet(
+                            problem.why(),
+                            () -> Objects.requireNonNullElse(
+                                    assignment
+                                            .practice()
+                                            .definition()
+                                            .guidance()
+                                            .whyItMatters(),
+                                    ""))),
                     witnesses,
                     new StateBasis(""),
-                    maskedNullable(problem.next())));
+                    null));
         }
-        if (!errors.isEmpty()) return new Verdict(null, String.join(" ", errors));
-        var coverage = captured.coverage(whole, read);
+        captured.checkAuthor(result, citations, exampleCitation, errors);
+        if (!errors.isEmpty()) return new Verdict(null, String.join(" ", errors), false);
+        if (read == null) return new Verdict(null, null, false);
+        var notRead = captured.unread(result.outcome(), claimsAbsence, required, read, needsRepositorySearch, searched);
+        if (notRead != null) return new Verdict(null, notRead, true);
+        var coverage = captured.coverage(read);
         var evidence = new ResultEvidence(
                 citations,
                 missing.isEmpty()
@@ -279,7 +316,7 @@ public class ReviewAnswers {
                                 required,
                                 String.join(", ", missing),
                                 "Captured material from the required sources",
-                                null),
+                                searched.isEmpty() ? null : masked(String.join(", ", searched))),
                 result.outcome() == ResultOutcome.DOES_NOT_APPLY
                         ? new InapplicabilityWarrant(required, "The practice applies", masked(result.reason()), null)
                         : null,
@@ -304,7 +341,8 @@ public class ReviewAnswers {
                                 : new ResultExample(exampleCitation, masked(example.note())),
                         coverage,
                         problems),
-                null);
+                null,
+                false);
     }
 
     private static List<EvidenceCitation> located(
@@ -317,7 +355,7 @@ public class ReviewAnswers {
         return List.copyOf(found);
     }
 
-    private static Answer.Place place(EvidenceCitation citation) {
+    private static Answer.Place place(EvidenceCitation citation, boolean added) {
         return new Answer.Place(
                 citation.path(),
                 citation.startLine(),
@@ -325,7 +363,8 @@ public class ReviewAnswers {
                 citation.quote(),
                 citation.sourceKind().value(),
                 citation.side() == CitationSide.OLD ? true : null,
-                citation.anchor() == null ? null : citation.anchor().labelAtCapture());
+                citation.anchor() == null ? null : citation.anchor().labelAtCapture(),
+                added);
     }
 
     private final class Capture {
@@ -350,22 +389,83 @@ public class ReviewAnswers {
             return evidence.capturedWhole(source) && !evidence.leftPartOut(source);
         }
 
-        HostCoverage coverage(List<SourceKind> whole, Map<String, Answer.Read> read) {
+        @Nullable
+        String unread(
+                ResultOutcome outcome,
+                boolean claimsAbsence,
+                List<SourceKind> required,
+                Map<String, Answer.SourceRead> read,
+                boolean needsRepositorySearch,
+                List<String> searched) {
+            var opened = sources.keySet().stream()
+                    .filter(source -> !source.equals(TREE) && read.containsKey(source.value()))
+                    .sorted(Comparator.comparing(SourceKind::value))
+                    .toList();
+            var needed = new LinkedHashSet<SourceKind>();
+            needed.addAll(opened);
+            if (outcome != ResultOutcome.DOES_NOT_APPLY)
+                required.stream().filter(source -> !source.equals(TREE)).forEach(needed::add);
+            var missing = new ArrayList<String>();
+            for (var source : needed) {
+                var measurement = read.get(source.value());
+                if (measurement == null
+                        || measurement.state() != Answer.Read.WHOLE
+                        || !evidence.availableSources().contains(source)
+                        || claimsAbsence && (evidence.entriesCutOff(source) || measurement.leftOut() != null))
+                    missing.add(source.value());
+            }
+            if (needsRepositorySearch
+                    && (searched.stream().noneMatch(pattern -> !pattern.isBlank())
+                            || evidence.entriesCutOff(TREE)
+                            || !evidence.availableSources().contains(TREE))) missing.add(TREE.value());
+            if (!missing.isEmpty()) return "The review did not read all of " + String.join(", ", missing) + ".";
+            if (outcome == ResultOutcome.DOES_NOT_APPLY && opened.isEmpty())
+                return "The review did not read any of the practice's sources.";
+            return null;
+        }
+
+        HostCoverage coverage(Map<String, Answer.SourceRead> read) {
             var receipts = new ArrayList<ReadReceipt>();
             var omissions = new ArrayList<CoverageOmission>();
-            var sourcesRead = new LinkedHashMap<String, String>();
+            var sourcesRead = new LinkedHashMap<String, JsonNode>();
             for (var source : sources.keySet().stream()
                     .sorted(Comparator.comparing(SourceKind::value))
                     .toList()) {
                 var measurement = read.get(source.value());
-                if (measurement != null) sourcesRead.put(source.value(), measurement.name());
-                if (!whole.contains(source) || !whole(source)) {
+                if (measurement != null)
+                    sourcesRead.put(
+                            source.value(),
+                            mapper.valueToTree(new Answer.SourceRead(
+                                    measurement.state(),
+                                    maskedNullable(measurement.leftOut()),
+                                    measurement.gaps() == null
+                                            ? null
+                                            : measurement.gaps().stream()
+                                                    .map(ReviewAnswers::masked)
+                                                    .toList(),
+                                    measurement.patterns().stream()
+                                            .map(ReviewAnswers::masked)
+                                            .toList())));
+                if (measurement == null
+                        || measurement.state() != Answer.Read.WHOLE
+                        || !whole(source)
+                        || measurement.leftOut() != null
+                        || measurement.gaps() != null && !measurement.gaps().isEmpty()) {
                     var reason = !evidence.availableSources().contains(source)
                             ? OmissionReason.UNAVAILABLE
-                            : measurement == Answer.Read.PART || evidence.leftPartOut(source)
+                            : measurement != null && measurement.state() == Answer.Read.PART
+                                            || evidence.leftPartOut(source)
                                     ? OmissionReason.TRUNCATED
                                     : OmissionReason.SELECTION;
-                    omissions.add(new CoverageOmission(source.value(), 1, reason, null));
+                    var items = new ArrayList<String>();
+                    if (measurement != null) {
+                        if (measurement.leftOut() != null) items.add(masked(measurement.leftOut()));
+                        if (measurement.gaps() != null)
+                            measurement.gaps().stream()
+                                    .map(ReviewAnswers::masked)
+                                    .forEach(items::add);
+                    }
+                    omissions.add(new CoverageOmission(source.value(), 1, reason, items.isEmpty() ? null : items));
                     continue;
                 }
                 evidence.files().entrySet().stream()
@@ -402,6 +502,10 @@ public class ReviewAnswers {
             if (prior != null) return prior;
             String path = value.path().strip();
             String quote = value.quote().strip();
+            if (quote.contains("…")) {
+                errors.add("Give two quotes.");
+                return null;
+            }
             if (Boolean.FALSE.equals(value.removed())) {
                 errors.add("Use removed only when quoting a removed line.");
                 return null;
@@ -496,6 +600,12 @@ public class ReviewAnswers {
             return citation;
         }
 
+        boolean added(EvidenceCitation citation) {
+            return citation.side() != CitationSide.OLD
+                    && verifier != null
+                    && verifier.hasChangedLine(domainCheck(List.of(citation)));
+        }
+
         private String sourcePath(SourceKind source, CitableText text) {
             String path = text.path();
             String record = text.stagedPath().startsWith("context/citable-records/") && path.contains("#/")
@@ -537,21 +647,32 @@ public class ReviewAnswers {
                     List.of());
         }
 
-        void checkProblem(
-                ReviewKind kind, Answer.Problem problem, List<EvidenceCitation> citations, Set<String> errors) {
+        void checkProblem(ReviewKind kind, List<EvidenceCitation> citations, Set<String> errors) {
             String path = assignment.item().path();
             if (kind == ReviewKind.SCAN
                     && path != null
                     && citations.stream().noneMatch(citation -> path.equals(citation.path())))
                 errors.add("Quote the file this scan reviews.");
-            if (assignment.item().kind().value().startsWith("scm.pull_request")
+            if (assignment.item().kind().value().equals("scm.pull_request")
                     && verifier != null
-                    && problem.missing() == null
                     && citations.stream()
                             .anyMatch(citation -> citation.sourceKind().equals(DIFF)
                                     || citation.sourceKind().equals(TREE))
                     && !verifier.hasChangedLine(domainCheck(citations)))
-                errors.add("Quote a line added or removed by this change or name what is missing.");
+                errors.add("If the change did not cause it, leave it out.");
+            checkAuthor(citations, errors);
+        }
+
+        void checkAuthor(
+                Answer.Result result,
+                List<EvidenceCitation> citations,
+                @Nullable EvidenceCitation example,
+                Set<String> errors) {
+            if (result.outcome() == ResultOutcome.MET) checkAuthor(citations, errors);
+            if (example != null) checkAuthor(List.of(example), errors);
+        }
+
+        void checkAuthor(List<EvidenceCitation> citations, Set<String> errors) {
             Long person = assignment.developerId();
             if (person == null) return;
             String item = assignment.item().kind().value();
@@ -613,45 +734,91 @@ public class ReviewAnswers {
 
     private record Match(int start, int end, int firstLine, int lastLine) {}
 
-    /** A quote keeps its own coordinates even when a tool rendered its whitespace differently. */
+    private record Folded(String text, int[] starts, int[] ends) {}
+
+    private static final Pattern MARKS = Pattern.compile("(?m)^[+\\- ]?\\d+\\| ?");
+    private static final Pattern ENTITY = Pattern.compile("&(?:#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);");
+
+    /** A quote keeps its own coordinates when a tool rendered its whitespace or masked a credential. */
     private static void locations(String text, String quote, Consumer<Match> found) {
-        var rendered = new StringBuilder(text.length());
-        var offsets = new int[text.length()];
-        normalize(text, rendered, offsets);
-        var phrase = new StringBuilder(quote.length());
-        normalize(quote, phrase, null);
-        if (phrase.isEmpty()) return;
-        String needle = phrase.toString();
+        String needle = fold(quote, false).text();
+        if (needle.isEmpty()) return;
+        var direct = fold(text, false);
+        if (emitMatches(text, direct, needle, found)) return;
+        var unmarked = fold(MARKS.matcher(quote).replaceAll(""), false).text();
+        if (!needle.equals(unmarked) && emitMatches(text, direct, unmarked, found)) return;
+        if (quote.contains("***")) {
+            var masked = fold(text, true);
+            if (!emitMatches(text, masked, needle, found) && !needle.equals(unmarked))
+                emitMatches(text, masked, unmarked, found);
+        }
+    }
+
+    private static boolean emitMatches(String text, Folded body, String needle, Consumer<Match> found) {
+        if (needle.isEmpty()) return false;
         int line = 1;
         int offset = 0;
-        for (int at = rendered.indexOf(needle); at >= 0; at = rendered.indexOf(needle, at + 1)) {
-            int start = offsets[at];
-            int end = offsets[at + needle.length() - 1] + 1;
+        boolean matched = false;
+        for (int at = body.text().indexOf(needle); at >= 0; at = body.text().indexOf(needle, at + 1)) {
+            int start = body.starts()[at];
+            int end = body.ends()[at + needle.length() - 1];
             while (offset < start) if (text.charAt(offset++) == '\n') line++;
             int last = line;
             for (int i = start; i < end; i++) if (text.charAt(i) == '\n') last++;
             found.accept(new Match(start, end, line, last));
+            matched = true;
         }
+        return matched;
     }
 
-    private static void normalize(String value, StringBuilder normalized, int @Nullable [] offsets) {
-        boolean space = false;
-        int spaceAt = 0;
-        for (int i = 0; i < value.length(); i++) {
-            char next = value.charAt(i);
-            if (Character.isWhitespace(next) || Character.isSpaceChar(next)) {
-                if (!space) spaceAt = i;
-                space = true;
-                continue;
+    private static Folded fold(String value, boolean redact) {
+        var normalized = new StringBuilder(value.length());
+        var starts = new int[value.length()];
+        var ends = new int[value.length()];
+        var redactions = redact ? CredentialForm.maskedRanges(value) : List.<CredentialForm.MaskedRange>of();
+        int redaction = 0;
+        int spaceAt = -1;
+        var entity = ENTITY.matcher(value);
+        for (int offset = 0; offset < value.length(); ) {
+            while (redaction < redactions.size() && redactions.get(redaction).start() < offset) redaction++;
+            int start = offset;
+            String rendered;
+            if (redaction < redactions.size() && redactions.get(redaction).start() == offset) {
+                var match = redactions.get(redaction++);
+                offset = match.end();
+                rendered = match.replacement();
+            } else if (value.charAt(offset) == '&'
+                    && entity.region(offset, Math.min(value.length(), offset + 32))
+                            .lookingAt()) {
+                offset = entity.end();
+                rendered = entity.group().equals("&apos;") ? "'" : HtmlUtils.htmlUnescape(entity.group());
+            } else {
+                rendered = value.substring(offset, ++offset);
             }
-            if (space && !normalized.isEmpty()) {
-                if (offsets != null) offsets[normalized.length()] = spaceAt;
-                normalized.append(' ');
+            for (int i = 0; i < rendered.length(); i++) {
+                char next = rendered.charAt(i);
+                if (Character.isWhitespace(next) || Character.isSpaceChar(next)) {
+                    if (spaceAt < 0) spaceAt = start;
+                    continue;
+                }
+                if (spaceAt >= 0 && !normalized.isEmpty()) {
+                    starts[normalized.length()] = spaceAt;
+                    ends[normalized.length()] = start;
+                    normalized.append(' ');
+                }
+                starts[normalized.length()] = start;
+                ends[normalized.length()] = offset;
+                normalized.append(
+                        switch (next) {
+                            case '‘', '’' -> (char) 39;
+                            case '“', '”' -> '"';
+                            case '‐', '‑', '‒', '–', '—', '−' -> '-';
+                            default -> next;
+                        });
+                spaceAt = -1;
             }
-            if (offsets != null) offsets[normalized.length()] = i;
-            normalized.append(next);
-            space = false;
         }
+        return new Folded(normalized.toString(), starts, ends);
     }
 
     private static boolean touchesLeftOutWords(String text, int start, int end) {

@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.submission.adapter.TeamCitationVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
@@ -48,7 +47,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -300,8 +298,12 @@ class ReviewAnswersTest extends BaseUnitTest {
                 null,
                 null);
 
-        var measured =
-                answers.assess(files, assignment, ReviewKind.ITEM, answer, Map.of(DOC.value(), Answer.Read.WHOLE));
+        var measured = answers.assess(
+                files,
+                assignment,
+                ReviewKind.ITEM,
+                answer,
+                Map.of(DOC.value(), new Answer.SourceRead(Answer.Read.WHOLE, null, null, null)));
         assertThat(measured.refused()).isNull();
         assertThat(Objects.requireNonNull(measured.candidate()).coverage())
                 .isInstanceOfSatisfying(HostCoverage.class, proof -> {
@@ -349,7 +351,7 @@ class ReviewAnswersTest extends BaseUnitTest {
         var assignment = document(DOC);
         register(DOC, "doc.txt", "doc.txt", "Run the command.\n");
         var answers = captured(assignment.item().kind(), List.of());
-        var read = Map.of(DOC.value(), Answer.Read.PART);
+        var read = Map.of(DOC.value(), new Answer.SourceRead(Answer.Read.PART, null, null, null));
         var met = new Answer.Result(
                 ResultOutcome.MET,
                 "The steps are present.",
@@ -359,7 +361,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 null);
 
         assertThat(answers.assess(files, assignment, ReviewKind.ITEM, met, read).refused())
-                .contains("Read all of docs.document.core");
+                .contains("did not read all of docs.document.core");
         assertThat(answers.assess(
                                 files,
                                 assignment,
@@ -367,8 +369,13 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 finding("doc.txt", null, "Run the command.", null, "the expected output"),
                                 read)
                         .refused())
-                .contains("Read all of docs.document.core");
-        var measured = answers.assess(files, assignment, ReviewKind.ITEM, met, Map.of(DOC.value(), Answer.Read.WHOLE));
+                .contains("did not read all of docs.document.core");
+        var measured = answers.assess(
+                files,
+                assignment,
+                ReviewKind.ITEM,
+                met,
+                Map.of(DOC.value(), new Answer.SourceRead(Answer.Read.WHOLE, null, null, null)));
         assertThat(Objects.requireNonNull(measured.candidate()).coverage())
                 .isInstanceOfSatisfying(HostCoverage.class, proof -> {
                     assertThat(proof.complete()).isTrue();
@@ -411,8 +418,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 "A reader needs to know what to do.",
                 Severity.MINOR,
                 List.of(new Answer.Evidence(path, line, quote, removed)),
-                missing,
-                "Clarify the step.");
+                missing);
     }
 
     private static de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation citation(ReviewAnswers.Verdict verdict) {
@@ -517,6 +523,6 @@ class ReviewAnswersTest extends BaseUnitTest {
                 mock(ResultAdmissionService.class),
                 mock(ReviewJobAssignments.class),
                 mock(EvidenceFileReads.class),
-                new ItemDescriptorRegistry(List.of(new DocumentItemDescriptor())));
+                mock(jakarta.validation.Validator.class));
     }
 }

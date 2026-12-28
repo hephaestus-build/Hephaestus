@@ -30,7 +30,8 @@ public final class Answer {
             String quote,
             String source,
             @Nullable Boolean removed,
-            @Nullable String label) {}
+            @Nullable String label,
+            boolean added) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record CheckedEvidence(
@@ -41,18 +42,28 @@ public final class Answer {
 
     public enum Read {
         WHOLE,
-        PART,
-        NONE
+        PART
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record SourceRead(
+            @NotNull Read state,
+            @Nullable String leftOut,
+            @Nullable List<@NotNull String> gaps,
+            @Nullable List<@NotNull String> searched) {
+        List<String> patterns() {
+            return searched == null ? List.of() : searched;
+        }
     }
 
     public record Check(
             @NotBlank String practice,
             @NotNull @Valid Result result,
-            @NotNull Map<String, @NotNull Read> read) {}
+            @NotNull List<@NotNull String> searched) {}
 
     public record End(
             @Valid @Nullable Result result,
-            @Nullable Map<String, @NotNull Read> read,
+            @Nullable Map<String, @NotNull @Valid SourceRead> read,
             @Valid @Nullable Failure failure) {
         public End {
             read = read == null ? null : Collections.unmodifiableMap(new TreeMap<>(read));
@@ -61,6 +72,7 @@ public final class Answer {
 
     public enum FailureReason {
         NOT_CAPTURED,
+        NOT_READ,
         NO_ACCESS,
         MODEL_FAILED,
         TIME,
@@ -101,9 +113,8 @@ public final class Answer {
 
     public record Problem(
             @NotBlank String what,
-            @NotBlank String why,
+            @Nullable String why,
             @NotNull Severity severity,
             @NotNull List<@NotNull @Valid Evidence> evidence,
-            @Nullable String missing,
-            @Nullable String next) {}
+            @Nullable String missing) {}
 }

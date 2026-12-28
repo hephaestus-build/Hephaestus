@@ -138,6 +138,7 @@ public class ReviewRunKind implements RunOwner {
 
     /** Checked before the claim loads the plan or asks anything that can hold the review. */
     boolean rejectOtherEngine(ReviewJob job, AgentRunFence fence) {
+        if (ResultAdmissionService.isAdmitted(job)) return false;
         var check = engines.check(job.getWorkspaceId(), job.getReviewId());
         if (check == ReviewEngines.Check.BUSY) runs.defer(fence, AgentRuns.Deferral.LOCKED);
         return check != ReviewEngines.Check.SAME;

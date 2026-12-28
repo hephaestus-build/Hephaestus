@@ -348,7 +348,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                 .path("id")
                 .asString();
         for (var practice : input.path("practices")) {
-            String slug = practice.path("slug").asString();
+            String slug = practice.path("key").asString();
             if (loss.compareAndSet(Loss.AFTER_FIRST_START, null)) {
                 handOn(base, token, "SERVER_UNAVAILABLE");
                 return Loss.AFTER_FIRST_START;
@@ -359,7 +359,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                 put(base + "/review/results/" + slug, token, failure);
                 continue;
             }
-            if (!practice.path("models").isEmpty() && workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) {
+            if (workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) {
                 var call = mapper.createObjectNode()
                         .put("key", ProvenanceDigest.sha256Hex(slug.getBytes(StandardCharsets.UTF_8)))
                         .put("kind", "AGENT")
@@ -395,7 +395,7 @@ final class ReviewSandboxStub implements SandboxClaims {
             var end = (ObjectNode) mapper.valueToTree(answer.end());
             var read = end.withObject("read");
             for (var source : practice.path("sources"))
-                read.put(source.path("kind").asString(), "WHOLE");
+                read.putObject(source.path("kind").asString()).put("state", "WHOLE");
             put(base + "/review/results/" + slug, token, end);
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE, null)) return Loss.AFTER_FIRST_STAGE;
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE_AT_DEADLINE, null)) {

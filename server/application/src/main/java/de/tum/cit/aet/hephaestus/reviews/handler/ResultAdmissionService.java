@@ -120,8 +120,8 @@ public class ResultAdmissionService {
                     .filter(value -> value.practiceSlug().equals(practice))
                     .findFirst()
                     .orElseThrow(() -> new JobDeliveryException("Choose a practice assigned to this attempt."));
+            if (staging.alreadySaved(job, assignment)) return;
             String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(end));
-            if (staging.alreadySaved(job, assignment, digest)) return;
             if (isAdmitted(job)) throw new StaleAttemptException();
             var checked = check.apply(job, assignment);
             requireAuthority.run();
