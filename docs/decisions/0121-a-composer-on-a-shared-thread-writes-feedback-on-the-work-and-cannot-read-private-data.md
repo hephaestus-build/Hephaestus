@@ -109,7 +109,7 @@ Option 4.
 - [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decision 11 changes. The seal writes an inbox item for the work place. A composer turn on `conversation:<work place id>` composes, not a `REVIEW_COMPOSE` run in the review's sandbox.
 - ADR 0086 decision 2 loses the `REVIEW_COMPOSE` run kind after the cutover.
 - ADR 0086 decision 12 stays and grows. The tools return staged drafts, and `reply_on_work` joins them.
-- ADR 0086 decision 13 stays: one notifying write and at most 12 model calls.
+- ADR 0086 decision 13 stays: one notifying write, and the limits of model calls.
 - ADR 0137 (proposed in #4863) decision 10 points here. The `allowSevereExclusion` policy belongs to the Exclude command of decision 8.
 - [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work runs `review_compose` in the review's sandbox. So does its update on the review run kinds. The composer now runs in the sandbox of its work place.
 

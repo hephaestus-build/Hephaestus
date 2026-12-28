@@ -158,5 +158,5 @@ Use `publish_package` with the exact `draftId` from `check_package` when the dra
 One composition can publish once. Acceptance can still wait for approval or delivery; it is not proof that a comment appeared.
 After publication, stop. Do not publish another package to change what you published.
 
-There are at most twelve model calls per attempt.
+In each attempt, this review and the first person's private feedback share at most twelve model calls.
 When the tools report that the budget is spent, stop. With nothing further to correct, finish without another tool call.

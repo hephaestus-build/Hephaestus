@@ -495,7 +495,6 @@ Each of these takes a pair of locks against the table. Do not add one without it
   With recorded sources, composition holds each result it read and each result that the earlier texts it read cite.
   Composition then locks those texts in ID order.
   Without recorded sources, composition does not hold a result that only a replaced practice-page card rests on.
-  A repair does not hold a result that only the corrected text rests on.
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
   Composition selects the support of a practice-page card before the hold, so one statement locks all the results.

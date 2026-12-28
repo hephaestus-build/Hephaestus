@@ -34,7 +34,7 @@ public enum CompositionStop {
     PUBLICATION_REFUSED(false),
     /** The model decided nothing for the destination, within its calls and after it was asked once more. */
     NO_DECISION(false),
-    /** The model-call or quiet-edit budget is spent. Posted copies stay in place. */
+    /** The model-call budget is spent. Posted copies stay in place. */
     STEP_LIMIT(false),
     /** The inputs the review was measured from are no longer retained. */
     INPUTS_GONE(false),

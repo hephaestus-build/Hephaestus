@@ -60,8 +60,8 @@ The [pipeline guide](../contributor/practice-review-pipeline.mdx) and the [revie
     Enforced by: `AgentRunsIntegrationTest#shouldContinueAnEndedRunAsTheNextStepOfItsWorkWithoutSpendingAnAttempt` and `FeedbackCompositionInputsTest#shouldKeepScanBackfillAndUnsupportedRequestsQuiet`.
 12. **The composer has tools and no provider token.** It has `check_package` and `publish_package`. The tools refuse an entry without an admitted, current result. They also refuse a claim from a withholding, and a thread that a person resolved. The server writes, and a retry reads back by the draft ID instead of posting again.
     Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldCheckWithoutPreparingFeedbackAndRefusePublicationAfterItsLeaseExpires` and `EarlierEditIntegrationTest#shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit`.
-13. **One notifying write.** A review makes one GitHub review or one GitLab bulk publication, and a later review adds a new comment. An attempt has at most 12 model calls. Then `STEP_LIMIT` stops it, and a posted copy stays.
-    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldPublishAndEndTheComposeRunThroughTheModelProxy`.
+13. **One notifying write.** A review makes one GitHub review or one GitLab bulk publication, and a later review adds a new comment. In each attempt, the review on the work and the first person's private sessions share 12 model calls. Each further person's private sessions share 8. Then `STEP_LIMIT` stops the open sessions, and a posted copy stays.
+    Enforced by: `GitHubLineNoteWriterTest#shouldSubmitSummaryLineAndFileCopiesInOneNotifyingReview`, `GitLabBulkPublicationTest#shouldPublishTheSummaryAndAllDraftNotesWithOneBulkNotification` and the `STEP_LIMIT` cases of `review-composer.spec.ts`.
 14. **Each composition stop is recorded.** A destination that is not composed records `NOT_COMPOSED` or a more specific reason on its feedback row. If no attempt confirms every destination, the review closes Partial with `COMPOSITION_UNCONFIRMED`.
     Enforced by: `AgentOrphanRecoveryIntegrationTest#shouldCloseAnAdmittedReviewAsPartialWhenEveryAttemptIsLost`.
 15. **Delivery checks again.** The check refuses an entry whose result is no longer current. At send, the [delivery check](../contributor/practice-review-pipeline.mdx) withholds feedback and records changes to the sources, the practice or both. A missing proof withholds it with `UNCORROBORATED` and never says that the work changed.
@@ -423,7 +423,6 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
   - The writer reads who resolved a thread.
     A thread that another account resolved is a person's, even when no event told the server.
     The server hands it over, and it never reopens it.
-  - A readback of a thread that the server resolved itself does not mark its feedback human-controlled.
 - **Permission.** Before it writes, the server checks that the evidence of the note still permits practice feedback delivery.
   It checks again just before the write, after it asked the provider who the account is.
   It also checks that the feedback is not withdrawn and that the developer's data is not held.

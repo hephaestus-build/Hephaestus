@@ -1448,7 +1448,7 @@ The composition run continues the review's attempt count.
 Its first claim sets the work deadline from `composition-timeout`.
 The time that the run waits in the queue does not count.
 A later claim of the same run keeps that deadline.
-Every destination, model call and provider readback uses that deadline.
+Every destination and model call uses that deadline.
 
 The run reserves one more minute for the composer to record its stop and close before the driver aborts.
 The composer measures each of its steps: a session, a check and a model call.

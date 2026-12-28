@@ -94,8 +94,13 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
@@ -103,12 +108,14 @@ import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -590,6 +597,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review SET status='COMPLETE',completed_at=clock_timestamp() WHERE workspace_id=? AND id=?",
                 job.getWorkspaceId(),
                 job.getReviewId());
+        UUID waiting = postedFeedbackWithReadback(job);
+        var before = storedFeedback(waiting);
 
         assertThat(claimLeased(jobs.findById(job.getId()).orElseThrow())).isEmpty();
 
@@ -598,6 +607,52 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
         assertThat(parentStatus(job)).isEqualTo("COMPLETE");
+        assertThat(storedFeedback(waiting)).isEqualTo(before);
+    }
+
+    /**
+     * Posted feedback of the job's review as the last release left it when the composer could still correct the comment:
+     * the composition has the provider's readback and no stop.
+     */
+    private UUID postedFeedbackWithReadback(ReviewJob job) {
+        var item = jdbc.queryForMap(
+                "SELECT item_id, item_kind FROM review WHERE workspace_id=? AND id=?",
+                job.getWorkspaceId(),
+                job.getReviewId());
+        var developer = accounts.saveAndFlush(new Account("Developer"));
+        var at = Instant.now();
+        var posted = Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(job.getWorkspaceId())
+                .reviewId(job.getReviewId())
+                .itemId((Long) item.get("item_id"))
+                .itemKind((String) item.get("item_kind"))
+                .developerId(Objects.requireNonNull(developer.getId()))
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.DELIVERED)
+                .body("Check the exception type.")
+                .createdAt(at)
+                .deliveredAt(at)
+                .build();
+        var copy = RetainedFeedbackTestData.posted(
+                posted, FeedbackCopyKind.SUMMARY, 0, "PRR_posted", "https://github.com/review/posted");
+        context.getBean(FeedbackRepository.class).saveAndFlush(posted);
+        context.getBean(FeedbackCopyRepository.class).saveAndFlush(copy);
+        jdbc.update("""
+                UPDATE feedback SET composition=jsonb_build_object('readback', jsonb_build_array(jsonb_build_object(
+                    'copyId', CAST(? AS text), 'status', 'FOUND', 'body', body, 'renderedBody', '<p>' || body || '</p>',
+                    'anchor', NULL, 'resolved', false, 'outdated', false)))
+                WHERE id=?
+                """, copy.getId(), posted.getId());
+        return posted.getId();
+    }
+
+    private String storedFeedback(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT jsonb_build_array(to_jsonb(f), to_jsonb(c))::text
+                FROM feedback f JOIN feedback_copy c ON c.workspace_id=f.workspace_id AND c.feedback_id=f.id
+                WHERE f.id=?
+                """, String.class, id));
     }
 
     @ParameterizedTest

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans;
@@ -77,7 +78,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -91,17 +91,17 @@ import tools.jackson.databind.json.JsonMapper;
  * The sandbox gateway of {@code review_compose} runs, as a small application of its own over the test's PostgreSQL:
  * the real pull, run and composition routes behind the gateway's security chain, with the real composition kind. Only
  * the provider behind the model proxy is scripted. {@link #drive} runs the sandbox's real Node driver against it for
- * one run, with the sandbox's own token.
+ * one run, with the sandbox's own token. Closing it sends what the runs published.
  */
 public final class ComposeRunGateway implements AutoCloseable {
     private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
     private static final Path DRIVER = Path.of("src/test/resources/agent/review-compose-sandbox.ts");
     private static final Path FORGED_CALLS = Path.of("src/test/resources/agent/review-compose-forged-calls.ts");
 
+    private final ApplicationContext context;
     private final ConfigurableApplicationContext gateway;
     private final AgentSandboxes sandboxes;
     private final FakeSandboxClaims claims = new FakeSandboxClaims();
-    private final ScheduledTaskRegistrar outbox = new ScheduledTaskRegistrar();
     private final int port;
 
     /**
@@ -125,6 +125,7 @@ public final class ComposeRunGateway implements AutoCloseable {
             ReviewMemberAiPolicy policy,
             ReviewAttemptCustody custody,
             Object modelEndpoint) {
+        this.context = context;
         var runs = context.getBean(AgentRuns.class);
         var transactions = context.getBean(TransactionTemplate.class);
         var jobs = context.getBean(ReviewJobRepository.class);
@@ -229,9 +230,6 @@ public final class ComposeRunGateway implements AutoCloseable {
                 "--" + RuntimeRole.AGENT_ENABLED_PROPERTY + "=true",
                 "--hephaestus.sandbox.gateway.port=0");
         port = gateway.getBean(SandboxGatewayConnector.class).port();
-        // The isolated test context has no scheduler; composition waits for the outbox's provider readback.
-        outbox.addFixedDelayTask(context.getBean(ActionExecutor.class)::runDue, Duration.ofSeconds(1));
-        outbox.afterPropertiesSet();
     }
 
     /** The token of the review sandbox of {@code subjectKey}, as its claim gives it to the sandbox. */
@@ -276,10 +274,14 @@ public final class ComposeRunGateway implements AutoCloseable {
         return ended.output();
     }
 
+    /**
+     * Ends the gateway and then sends what its runs published. A run ends without waiting for its comment, and the test
+     * context has no scheduler for the outbox.
+     */
     @Override
     public void close() {
-        outbox.destroy();
         gateway.close();
+        ActionTestSupport.drain(context.getBean(ActionExecutor.class), context.getBean(JdbcTemplate.class));
     }
 
     /**

@@ -678,7 +678,7 @@ The JVM composer, `ReviewModelGateway` and `CompositionCapacity` are removed, as
 
 A composition run gets a deadline when it is created.
 Its work window starts after the retry delay, and its run reserves one minute after the work deadline to record its stop and close.
-Model calls, composer tools and provider readback share the work deadline.
+Model calls and composer tools share the work deadline.
 A free requeue keeps the deadline.
 A charged retry or lost lease continues on a new run with the same attempt budget.
 

@@ -14,7 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * What a note of a piece on the work cites: the problems that its composition support names, each by the practice of
- * its result and its identity. The public history and the readback read notes this way.
+ * its result and its identity. The public history reads notes this way.
  */
 final class NoteCitations {
     private NoteCitations() {}
