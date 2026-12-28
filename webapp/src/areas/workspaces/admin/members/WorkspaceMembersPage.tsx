@@ -125,6 +125,11 @@ export function WorkspaceMembersPage({
 								<Button
 									disabled={invitation.pending}
 									variant="outline"
+									data-agent-confirm={
+										invitation.copy
+											? "Replaces the invitation link and stops the current link for everyone."
+											: "Creates a link that lets people join this workspace."
+									}
 									onClick={invitation.replace}
 								>
 									{invitation.copy ? "Replace link" : "Create invitation link"}
@@ -133,6 +138,7 @@ export function WorkspaceMembersPage({
 									<Button
 										disabled={invitation.pending}
 										variant="outline"
+										data-agent-confirm="Revokes the workspace invitation link for everyone."
 										onClick={invitation.revoke}
 									>
 										Revoke link

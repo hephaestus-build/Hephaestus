@@ -126,7 +126,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncMetadata> getSyncMetadata(Long scopeId) {
-        return scope.workspace(scopeId).map(workspace -> toSyncMetadata(workspace, scope.scopeTimes(scopeId)));
+        return scope.workspace(scopeId)
+                .flatMap(workspace -> Optional.ofNullable(workspace.accountLogin())
+                        .map(login -> toSyncMetadata(workspace, login, scope.scopeTimes(scopeId))));
     }
 
     @Override
@@ -134,13 +136,8 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         scope.recordScopeSynced(scopeId, SyncedPart.valueOf(syncType.name()), syncedAt);
     }
 
-    private static SyncMetadata toSyncMetadata(SyncedWorkspace workspace, WorkspaceSyncStates.Times times) {
-        // The organization login is the workspace's accountLogin, with no lookup of a linked organization.
-        // The accountLogin is always the GitHub account (org or user) that owns the repositories,
-        // so it's safe to use for organization-level operations like team sync.
-        // For user accounts, the team sync will simply find no teams (which is expected).
-        String orgLogin = workspace.accountLogin();
-
+    private static SyncMetadata toSyncMetadata(
+            SyncedWorkspace workspace, String orgLogin, WorkspaceSyncStates.Times times) {
         return new SyncMetadata(
                 workspace.id(),
                 workspace.displayName(),
@@ -241,7 +238,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         return scope.syncScopes(kind).stream()
                 .<SyncSession>mapMulti((ws, sessions) -> {
                     try {
-                        sessions.accept(toSyncSession(ws));
+                        toSyncSession(ws).ifPresent(sessions);
                     } catch (CredentialUnreadableException e) {
                         log.error(
                                 "Skipping workspace from sync enumeration: reason=credentialUnreadable,"
@@ -257,10 +254,12 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind) {
-        return scope.syncScope(scopeId, kind).map(this::toSyncSession);
+        return scope.syncScope(scopeId, kind).flatMap(this::toSyncSession);
     }
 
-    private SyncSession toSyncSession(SyncedWorkspace workspace) {
+    private Optional<SyncSession> toSyncSession(SyncedWorkspace workspace) {
+        String login = workspace.accountLogin();
+        if (login == null) return Optional.empty();
         List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
                 .flatMap(rtm -> SyncTargetFactory.create(rtm, sources).stream())
                 .toList();
@@ -273,14 +272,14 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
                 workspaceId, workspace.slug(), workspace.displayName(), installationId);
 
-        return new SyncSession(
+        return Optional.of(new SyncSession(
                 workspaceId,
                 workspace.slug(),
                 workspace.displayName(),
-                workspace.accountLogin(),
+                login,
                 installationId,
                 serverUrl,
                 syncTargets,
-                syncContext);
+                syncContext));
     }
 }

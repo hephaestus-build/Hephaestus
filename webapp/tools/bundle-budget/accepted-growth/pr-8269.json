@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
+			"growthBytes": 1040,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8269",
+			"reason": "Workspace creation now includes the name and address form and shares its validation with GitLab setup."
+		},
+		{
+			"load": "src/routes/_authenticated/workspaces/new/index.tsx?tsr-split=component",
+			"growthBytes": 14734,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8269",
+			"reason": "Workspace creation now includes the name and address form and shares its validation with GitLab setup."
+		}
+	]
+}

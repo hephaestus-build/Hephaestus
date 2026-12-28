@@ -90,6 +90,9 @@ function membershipPage(
 
 function mockMembersRoute(members: Wire<WorkspaceMembership>[] = [ADA, SAM]) {
 	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+			HttpResponse.json({ available: false }),
+		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
@@ -873,6 +876,11 @@ describe("removing a member", () => {
 		let members = [ADA, SAM];
 		mockOwnerRoute();
 		server.use(
+			http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+				HttpResponse.json(
+					removed.length ? { available: true } : { available: true, token: "invitation" },
+				),
+			),
 			http.get("*/workspaces", () => {
 				removedAtWorkspacesRead.push(removed.length);
 				return HttpResponse.json([WORKSPACE]);
@@ -889,6 +897,7 @@ describe("removing a member", () => {
 		renderRouteAt("/w/acme/admin/members");
 		const user = userEvent.setup();
 
+		await screen.findByRole("button", { name: "Copy link" }, ROUTE_RENDER_WAIT);
 		const dialog = await chooseRemove(user, "Sam Unclaimed");
 		within(dialog).getByText(/loses access to this workspace/u);
 		// The workspace has a GitHub connection, whose next sync adds back a person it still lists.
@@ -901,6 +910,7 @@ describe("removing a member", () => {
 
 		await screen.findByText("You removed Sam Unclaimed from this workspace");
 		expect(removed).toStrictEqual(["8"]);
+		await screen.findByRole("button", { name: "Create invitation link" });
 		await waitFor(() => expect(removedAtWorkspacesRead.at(-1)).toBe(1));
 		// Focus returns to the member's Actions menu, which stays focusable while the removal is out.
 		await waitFor(() =>

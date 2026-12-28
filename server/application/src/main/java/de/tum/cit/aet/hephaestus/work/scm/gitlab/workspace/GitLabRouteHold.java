@@ -71,7 +71,7 @@ class GitLabRouteHold {
         return workspaceScopeFilter.isGroupRepositoryAllowed(accountLogin(workspaceId), repositoryPath);
     }
 
-    private String accountLogin(long workspaceId) {
+    private @Nullable String accountLogin(long workspaceId) {
         return workspace(workspaceId).getAccountLogin();
     }
 

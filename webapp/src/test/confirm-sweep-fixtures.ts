@@ -757,6 +757,9 @@ export function workspaceHandlers() {
 				},
 			]),
 		),
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+			HttpResponse.json({ available: false }),
+		),
 		http.get("*/workspaces/:workspaceSlug/members", () => HttpResponse.json(page(mockMemberships))),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(teams)),
 		http.get("*/workspaces/:workspaceSlug/config-audit/count", () =>
