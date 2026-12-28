@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -47,6 +49,7 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -293,7 +296,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldOmitTrialsAndPrivateSubmissionsEvenForTheNamedMember() {
+    void shouldOmitTrialsAndBoardReviewsEvenForTheNamedMember() {
         long account = Objects.requireNonNull(scenario.account().getId());
         var trial = data.activeReview(
                 scenario,
@@ -303,21 +306,19 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 account,
                 ReviewKind.TRIAL,
                 ReviewVersionKind.ITEM_REVISION);
-        var submission = data.activeReview(
-                data.onOtherWork(scenario),
-                account,
-                ReviewStatus.QUEUED,
-                Instant.now(),
-                account,
-                ReviewKind.ITEM,
-                ReviewVersionKind.SUBMITTED_VERSION);
+        var board = data.onOtherWork(
+                scenario,
+                new ItemKind("design.board"),
+                BoardRows.board(scenario.workspace().getId()));
+        var boardReview = data.activeReview(board, account, ReviewStatus.QUEUED, Instant.now(), account);
+        new BoardReviewRows(JdbcClient.create(jdbc)).asBoardReview(boardReview.getId());
         get("/my-reviews")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content.length()")
                 .isEqualTo(0);
-        for (var review : List.of(trial, submission)) {
+        for (var review : List.of(trial, boardReview)) {
             get("/practices/items/" + review.getItemId() + "/own-trace?reviewId=" + review.getId())
                     .expectStatus()
                     .isNotFound();

@@ -176,6 +176,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(time(got, "createdAt")).isEqualTo(DAY);
         assertThat(time(got, "completedAt")).isEqualTo(DAY);
         assertThat(got.path("practices")).isEmpty();
+        assertThat(got.path("linkedIssueNotes")).isEmpty();
     }
 
     @ParameterizedTest
@@ -214,8 +215,10 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                         "stopReason",
                         "item",
                         "practices",
+                        "linkedIssueNotes",
                         "jobCount",
                         "activeJobCount");
+        assertThat(answer.path("linkedIssueNotes")).isEqualTo(detail.path("linkedIssueNotes"));
         assertThat(answer.path("status")).isEqualTo(page.path("status"));
         assertThat(answer.path("status").asString()).isEqualTo("PARTIAL");
         assertThat(answer.path("practices")).hasSize(2);
