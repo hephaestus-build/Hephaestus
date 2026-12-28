@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,7 +62,8 @@ class ReviewQueueServiceTest extends BaseUnitTest {
             mock(ReviewSummaryQueryService.class),
             assignments,
             work,
-            repositories);
+            repositories,
+            mock(OwnerScope.class));
 
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {
@@ -109,8 +112,8 @@ class ReviewQueueServiceTest extends BaseUnitTest {
 
     private ReviewQueueDTO withProfile() {
         when(runtime.nextJobs(WORKSPACE, now, Set.of(review), 3)).thenReturn(List.of(job));
-        when(reviews.reviewFlow(eq(WORKSPACE), any(), eq(now.minusSeconds(3600)), eq(now)))
-                .thenReturn(new ReviewRepository.ReviewFlow(1, 0));
+        when(reviews.traffic(eq(WORKSPACE), any(), eq(now.minusSeconds(21600)), eq(now)))
+                .thenReturn(Collections.nCopies(6, mock(ReviewFlowQueries.Hour.class)));
         return service.queue(WORKSPACE, READER, true);
     }
 

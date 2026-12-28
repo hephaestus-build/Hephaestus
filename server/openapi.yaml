@@ -41297,6 +41297,130 @@ components:
       - reviewId
       - status
       - truncated
+    ReviewFlow:
+      type: object
+      description: A snapshot of work the reader can time. An open review can have
+        several jobs.
+      properties:
+        active:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewFlowRun"
+        drainSeconds:
+          type: integer
+          format: int64
+        growingSince:
+          type: string
+          format: date-time
+        holds:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewFlowHold"
+        pace:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewFlowHour"
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewFlowStage"
+        timeouts:
+          type: integer
+          format: int64
+        verdict:
+          $ref: "#/components/schemas/ReviewPaceVerdict"
+      required:
+      - active
+      - holds
+      - pace
+      - stages
+      - timeouts
+      - verdict
+    ReviewFlowHold:
+      type: object
+      properties:
+        amount:
+          type: integer
+          format: int64
+        oldest:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        recent:
+          type: integer
+          format: int64
+      required:
+      - amount
+      - oldest
+      - reason
+      - recent
+    ReviewFlowHour:
+      type: object
+      description: One hour. Open counts reviews at the end of the hour. Finished
+        counts complete and partial reviews.
+      properties:
+        arrived:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        finished:
+          type: integer
+          format: int64
+        open:
+          type: integer
+          format: int64
+        other:
+          type: integer
+          format: int64
+        start:
+          type: string
+          format: date-time
+      required:
+      - arrived
+      - failed
+      - finished
+      - open
+      - other
+      - start
+    ReviewFlowRun:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ReviewQueueItem"
+        since:
+          type: string
+          format: date-time
+        stage:
+          type: string
+      required:
+      - item
+      - since
+      - stage
+    ReviewFlowStage:
+      type: object
+      description: Duration in seconds at the 50th and 90th percentiles of successful
+        first attempts over 30 days.
+      properties:
+        amount:
+          type: integer
+          format: int64
+        median:
+          type: number
+          format: double
+        name:
+          type: string
+        oldest:
+          type: string
+          format: date-time
+        p90:
+          type: number
+          format: double
+      required:
+      - amount
+      - name
     ReviewHealth:
       type: object
       description: Current problems with review operation or workspace configuration
@@ -41791,6 +41915,16 @@ components:
       - doesNotApply
       - met
       - notMet
+    ReviewPaceVerdict:
+      type: string
+      enum:
+      - IDLE
+      - ACTIVE
+      - KEEPING_UP
+      - RECOVERING
+      - FALLING_BEHIND
+      - STALLED
+      - BLOCKED
     ReviewPair:
       type: object
       description: "One planned pair of a review: what became of one practice on one\
@@ -42379,6 +42513,8 @@ components:
         finished:
           type: integer
           format: int64
+        flow:
+          $ref: "#/components/schemas/ReviewFlow"
         groups:
           type: array
           items:
@@ -42390,6 +42526,7 @@ components:
       required:
       - arrived
       - finished
+      - flow
       - groups
       - next
     ReviewQueueState:

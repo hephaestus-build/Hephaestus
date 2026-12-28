@@ -48,7 +48,10 @@ public record ReviewQueueDTO(
             List<Group> groups,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            List<ReviewQueueItemDTO> next) {}
+            List<ReviewQueueItemDTO> next,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            ReviewFlowDTO flow) {}
 
     @Schema(
             name = "ReviewQueueGroupDTO",

@@ -27,7 +27,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
 
 @NamedInterface(name = "review", propagate = false)
-public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries, ScanMembershipQueries {
+public interface ReviewRepository
+        extends JpaRepository<Review, UUID>, ReviewQueries, ReviewFlowQueries, ScanMembershipQueries {
     /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
     String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
 
@@ -634,15 +635,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
         long getOlder();
     }
-
-    @Query(value = """
-        SELECT count(*) FILTER (WHERE q.created_at>:hour AND q.created_at<=:now),
-               count(*) FILTER (WHERE q.completed_at>:hour AND q.completed_at<=:now)
-        FROM review q WHERE q.workspace_id=:ws AND (q.created_at>:hour OR q.completed_at>:hour)
-          AND q.kind IN ('ITEM','SCAN') AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
-    ReviewFlow reviewFlow(long ws, String readableTeams, Instant hour, Instant now);
-
-    record ReviewFlow(long arrived, long finished) {}
 
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
     @Query(

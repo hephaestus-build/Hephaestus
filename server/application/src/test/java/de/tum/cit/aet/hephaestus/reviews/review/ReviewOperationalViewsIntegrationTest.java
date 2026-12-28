@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -32,6 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     private static final Instant FROM = Instant.parse("2026-03-10T00:00:00Z");
@@ -200,7 +202,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldOmitWorkWithoutRepositoryAccessAndKeepTheCompletionRate() {
+    void shouldOmitWorkWithoutRepositoryAccessAndKeepTheCompletionRate(
+            @Autowired TransactionTemplate transactions, @Autowired OwnerScope owners) {
         var result = data.result(scenario, ResultOutcome.MET, FROM, ReviewStatus.RUNNING);
         var jobId = data.job(result);
         RuntimeJobTestData.moveJob(
@@ -229,6 +232,18 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                                 null)),
                         4,
                         48));
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(result.getWorkspaceId());
+            jdbcTemplate.update(
+                    """
+ INSERT INTO review_occasion(id,event_id,item_id,workspace_id,name,state,reason,occurred_at,decided_at)
+ SELECT id,id,?,?,'test','WAITING','MODEL_UNAVAILABLE',?,? FROM (SELECT gen_random_uuid() id FROM generate_series(1,4000)) items
+ """,
+                    result.getItemId(),
+                    result.getWorkspaceId(),
+                    Timestamp.from(FROM.minusSeconds(100)),
+                    Timestamp.from(FROM));
+        });
         get("/queue?profile=true")
                 .expectStatus()
                 .isOk()
@@ -239,6 +254,14 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1)
                 .jsonPath("$.heldForBudget")
                 .isEqualTo(0)
+                .jsonPath("$.profile.flow.verdict")
+                .isEqualTo("BLOCKED")
+                .jsonPath("$.profile.flow.holds[0].amount")
+                .isEqualTo(4000)
+                .jsonPath("$.profile.flow.holds[0].recent")
+                .isEqualTo(4000)
+                .jsonPath("$.profile.flow.pace.length()")
+                .isEqualTo(6)
                 .jsonPath("$.profile.groups[0].state")
                 .isEqualTo("WAITING")
                 .jsonPath("$.profile.groups[0].operation")

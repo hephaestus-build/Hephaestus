@@ -3931,7 +3931,42 @@ const reviewQueueItemSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const reviewFlowRunSchemaResponseTransformer = (data: any) => {
+	data.item = reviewQueueItemSchemaResponseTransformer(data.item);
+	data.since = new Date(data.since);
+	return data;
+};
+
+const reviewFlowHoldSchemaResponseTransformer = (data: any) => {
+	data.oldest = new Date(data.oldest);
+	return data;
+};
+
+const reviewFlowHourSchemaResponseTransformer = (data: any) => {
+	data.start = new Date(data.start);
+	return data;
+};
+
+const reviewFlowStageSchemaResponseTransformer = (data: any) => {
+	if (data.oldest) {
+		data.oldest = new Date(data.oldest);
+	}
+	return data;
+};
+
+const reviewFlowSchemaResponseTransformer = (data: any) => {
+	data.active = data.active.map((item: any) => reviewFlowRunSchemaResponseTransformer(item));
+	if (data.growingSince) {
+		data.growingSince = new Date(data.growingSince);
+	}
+	data.holds = data.holds.map((item: any) => reviewFlowHoldSchemaResponseTransformer(item));
+	data.pace = data.pace.map((item: any) => reviewFlowHourSchemaResponseTransformer(item));
+	data.stages = data.stages.map((item: any) => reviewFlowStageSchemaResponseTransformer(item));
+	return data;
+};
+
 const reviewQueueProfileSchemaResponseTransformer = (data: any) => {
+	data.flow = reviewFlowSchemaResponseTransformer(data.flow);
 	data.next = data.next.map((item: any) => reviewQueueItemSchemaResponseTransformer(item));
 	return data;
 };

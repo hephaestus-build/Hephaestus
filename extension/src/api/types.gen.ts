@@ -9060,6 +9060,56 @@ export type ReviewFileCoverage = {
 };
 
 /**
+ * A snapshot of work the reader can time. An open review can have several jobs.
+ */
+export type ReviewFlow = {
+	active: Array<ReviewFlowRun>;
+	drainSeconds?: number;
+	growingSince?: string;
+	holds: Array<ReviewFlowHold>;
+	pace: Array<ReviewFlowHour>;
+	stages: Array<ReviewFlowStage>;
+	timeouts: number;
+	verdict: ReviewPaceVerdict;
+};
+
+export type ReviewFlowHold = {
+	amount: number;
+	oldest: string;
+	reason: string;
+	recent: number;
+};
+
+/**
+ * One hour. Open counts reviews at the end of the hour. Finished counts complete and partial reviews.
+ */
+export type ReviewFlowHour = {
+	arrived: number;
+	failed: number;
+	finished: number;
+	open: number;
+	other: number;
+	start: string;
+};
+
+export type ReviewFlowRun = {
+	item: ReviewQueueItem;
+	since: string;
+	stage: string;
+};
+
+/**
+ * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
+ */
+export type ReviewFlowStage = {
+	amount: number;
+	median?: number;
+	name: string;
+	oldest?: string;
+	p90?: number;
+};
+
+/**
  * Current problems with review operation or workspace configuration
  */
 export type ReviewHealth = {
@@ -9284,6 +9334,15 @@ export type ReviewOverviewResultCounts = {
 	notMet: null | number;
 };
 
+export type ReviewPaceVerdict =
+	| "IDLE"
+	| "ACTIVE"
+	| "KEEPING_UP"
+	| "RECOVERING"
+	| "FALLING_BEHIND"
+	| "STALLED"
+	| "BLOCKED";
+
 /**
  * One planned pair of a review: what became of one practice on one item.
  */
@@ -9504,6 +9563,7 @@ export type ReviewQueueItem = {
 export type ReviewQueueProfile = {
 	arrived: number;
 	finished: number;
+	flow: ReviewFlow;
 	groups: Array<ReviewQueueGroup>;
 	next: Array<ReviewQueueItem>;
 };

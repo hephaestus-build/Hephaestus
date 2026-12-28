@@ -5720,6 +5720,36 @@ export const zFeedbackAfterReview = z.object({
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
+export const zReviewFlowHold = z.object({
+	amount: z.int(),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reason: z.string(),
+	recent: z.int(),
+});
+
+/**
+ * One hour. Open counts reviews at the end of the hour. Finished counts complete and partial reviews.
+ */
+export const zReviewFlowHour = z.object({
+	arrived: z.int(),
+	failed: z.int(),
+	finished: z.int(),
+	open: z.int(),
+	other: z.int(),
+	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
+ */
+export const zReviewFlowStage = z.object({
+	amount: z.int(),
+	median: z.number().optional(),
+	name: z.string(),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	p90: z.number().optional(),
+});
+
 export const zReviewHealthCode = z.enum([
 	"QUEUE_STALLED",
 	"QUEUE_HELD_FOR_BUDGET",
@@ -5917,6 +5947,16 @@ export const zReviewOverviewResultCounts = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
 });
+
+export const zReviewPaceVerdict = z.enum([
+	"IDLE",
+	"ACTIVE",
+	"KEEPING_UP",
+	"RECOVERING",
+	"FALLING_BEHIND",
+	"STALLED",
+	"BLOCKED",
+]);
 
 export const zReviewPairStatus = z.enum(["LISTED", "JUDGED", "REUSED", "WITHHELD", "NOT_REVIEWED"]);
 
@@ -9996,12 +10036,33 @@ export const zReviewQueueItem = z.object({
 	tokens: z.int().nullable(),
 });
 
+export const zReviewFlowRun = z.object({
+	item: zReviewQueueItem,
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	stage: z.string(),
+});
+
+/**
+ * A snapshot of work the reader can time. An open review can have several jobs.
+ */
+export const zReviewFlow = z.object({
+	active: z.array(zReviewFlowRun),
+	drainSeconds: z.int().optional(),
+	growingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	holds: z.array(zReviewFlowHold),
+	pace: z.array(zReviewFlowHour),
+	stages: z.array(zReviewFlowStage),
+	timeouts: z.int(),
+	verdict: zReviewPaceVerdict,
+});
+
 /**
  * Live reviews requested and closed in the last hour, queue groups and the next eligible jobs. Excludes reviews with hidden timestamps.
  */
 export const zReviewQueueProfile = z.object({
 	arrived: z.int(),
 	finished: z.int(),
+	flow: zReviewFlow,
 	groups: z.array(zReviewQueueGroup),
 	next: z.array(zReviewQueueItem),
 });

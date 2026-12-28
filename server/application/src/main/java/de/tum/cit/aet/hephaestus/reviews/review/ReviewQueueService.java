@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewQueueService {
@@ -45,6 +47,7 @@ public class ReviewQueueService {
     private final ReviewItemRepository assignments;
     private final WorkItems work;
     private final RepositoryReadAccess repositories;
+    private final OwnerScope owners;
 
     @Transactional(readOnly = true)
     public ReviewQueueTotals totals(long workspaceId, long readerAccountId) {
@@ -66,7 +69,18 @@ public class ReviewQueueService {
         var snapshot = runtime.queue(workspaceId, clock.instant(), HEAD_SIZE, readable);
         var now = snapshot.asOf();
         var next = profile ? runtime.nextJobs(workspaceId, now, readable, 3) : List.<ReviewQueueJob>of();
-        var jobs = Stream.concat(snapshot.head().stream(), next.stream())
+        if (profile) owners.ofWorkspaceJob(workspaceId);
+        var flow = profile
+                ? ReviewFlow.read(
+                        reviews,
+                        workspaceId,
+                        TeamReaders.parameter(readers.readableTeams(workspaceId)),
+                        readable.toArray(UUID[]::new),
+                        now)
+                : null;
+        var jobs = Stream.concat(
+                        Stream.concat(snapshot.head().stream(), next.stream()),
+                        flow == null ? Stream.empty() : flow.jobs().stream())
                 .distinct()
                 .toList();
         var items = references.items(
@@ -142,12 +156,9 @@ public class ReviewQueueService {
                 .toList();
         Instant oldest = snapshot.oldestWaitingSince();
         ReviewQueueDTO.Profile details = null;
-        if (profile) {
-            var flow = reviews.reviewFlow(
-                    workspaceId,
-                    TeamReaders.parameter(readers.readableTeams(workspaceId)),
-                    now.minusSeconds(3600),
-                    now);
+        long waiting = count(workspaceId, readerAccountId, ReviewQueueState.WAITING);
+        long held = count(workspaceId, readerAccountId, ReviewQueueState.HELD);
+        if (flow != null) {
             var distribution = reviews.queueGroups(
                     workspaceId, readable.toArray(UUID[]::new), now, now.minusSeconds(60), now.minusSeconds(300));
             oldest = distribution.stream()
@@ -165,20 +176,21 @@ public class ReviewQueueService {
                             g.getOlder()))
                     .toList();
             details = new ReviewQueueDTO.Profile(
-                    flow.arrived(),
-                    flow.finished(),
+                    flow.pace().getLast().arrived(),
+                    flow.pace().getLast().finished(),
                     groups,
                     next.stream()
                             .map(job -> rows.get(job.jobId()))
                             .filter(Objects::nonNull)
-                            .toList());
+                            .toList(),
+                    flow.describe(now, oldest, waiting, held, rows));
         }
         return new ReviewQueueDTO(
                 snapshot.asOf(),
                 count(workspaceId, readerAccountId, ReviewQueueState.RUNNING),
-                count(workspaceId, readerAccountId, ReviewQueueState.WAITING),
+                waiting,
                 oldest,
-                count(workspaceId, readerAccountId, ReviewQueueState.HELD),
+                held,
                 head,
                 snapshot.finishedLastHour(),
                 snapshot.finishedLastDay(),
