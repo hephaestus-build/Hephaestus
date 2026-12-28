@@ -645,6 +645,7 @@
 			"value": "VersionContent.Unsupported",
 			"parts": [
 				"notByHephaestus: boolean",
+				"itemKind: boolean",
 				"events: List<String>",
 				"about: String?",
 				"itemReads: VersionContent.UnsupportedReads?",
