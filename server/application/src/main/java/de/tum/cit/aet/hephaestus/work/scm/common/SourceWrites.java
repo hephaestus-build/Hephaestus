@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -29,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @RequiredArgsConstructor
-public class SourceWrites {
+public class SourceWrites implements SyncRunWriteCheck {
     /** How often a write that another transaction blocks is tried again. Use it only outside a transaction. */
     public static final RetryPolicy CONTENTION = RetryPolicy.builder()
             .includes(PessimisticLockingFailureException.class)
@@ -139,7 +140,7 @@ public class SourceWrites {
         });
     }
 
-    /** Holds the active connection for a job write that has no provider read grant. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void checkWithConnection() {
         checkActiveRun();
