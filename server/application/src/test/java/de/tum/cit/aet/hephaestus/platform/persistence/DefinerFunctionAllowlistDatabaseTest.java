@@ -39,12 +39,10 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",
             "public.erase_calibration_captures(ws bigint, captures uuid[])",
             "public.erase_calibration_sources(ws bigint, kinds text, items bigint[])",
-            "public.erase_cases_of_captured_version()",
             "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
             "public.card_command_keys(feedback_ids uuid[])",
             "public.card_command_export(command_keys jsonb)",
             "public.delete_board_feedback_of_source()",
-            "public.lock_board_feedback_before_source_delete()",
             "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",
             "public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[])",
             "public.keep_feedback_copy_locations(p_workspace bigint, copy_ids uuid[], locators text[],"

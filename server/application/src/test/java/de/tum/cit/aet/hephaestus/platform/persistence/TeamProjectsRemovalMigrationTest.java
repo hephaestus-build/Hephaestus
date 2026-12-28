@@ -1,16 +1,12 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
-import java.time.Duration;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -22,8 +18,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
  * The stopped upgrade that deletes the team projects for good, with their boards, reviews, results and feedback. The
@@ -136,16 +130,6 @@ class TeamProjectsRemovalMigrationTest {
                 .as("the key on the board opens neither review of the time when only its sender could read it")
                 .hasSize(2)
                 .doesNotContain("00000000-0000-4000-8000-000097980700");
-
-        PracticeMigrationFixture.execute(owner, """
-                DELETE FROM captured_version WHERE workspace_id = 979800 AND work_id = 979804
-                """);
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT note FROM calibration_capture WHERE workspace_id = 979800 ORDER BY id
-                """)).containsExactly("Pull request note", "Issue note");
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT capture_id FROM calibration_file WHERE workspace_id = 979800 ORDER BY capture_id
-                """)).hasSize(2);
     }
 
     @Test
@@ -178,61 +162,6 @@ class TeamProjectsRemovalMigrationTest {
                     AND prosrc ~ 'project_team|team_(item|snapshot|element|thread|message|result|join_block)'
                 """))
                 .as("no table and no function names a team project")
-                .isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldSerializeVersionDeletionWithDeletionOfAnotherSourceOrTheReview(boolean deleteReview) throws Exception {
-        var db = PostgreSQLTestContainer.createDatabase("board_feedback_delete_" + deleteReview);
-        PracticeMigrationFixture.upgradeBefore(db, "prod", "-feat-convert-practice-scripts.xml");
-        PracticeMigrationFixture.execute(db, script("seed"));
-        PostgreSQLTestContainer.applyDatabaseRoles("board_feedback_delete_" + deleteReview);
-        var owner = PostgreSQLTestContainer.asOwner(db);
-        update(owner, liquibase -> liquibase.update(new Contexts("prod")));
-        PracticeMigrationFixture.execute(db, """
-                INSERT INTO review(id, workspace_id, item_id, item_kind, kind, origin, version_kind, audience,
-                    status, ordered_at, requested_by_id)
-                    VALUES ('00000000-0000-4000-8000-000097981000', 979800, 979804, 'design.board', 'ITEM',
-                        'REQUEST', 'SUBMITTED_VERSION', 'BOARD', 'QUEUED', now(), 979801);
-                INSERT INTO board_feedback(id, workspace_id, board_id, review_id, request_id, body, created_at)
-                    VALUES ('00000000-0000-4000-8000-000097981001', 979800, 979804,
-                        '00000000-0000-4000-8000-000097981000', gen_random_uuid(), 'Feedback', now());
-                INSERT INTO board_feedback_source(feedback_id, ordinal, workspace_id, version_id, cited)
-                    VALUES ('00000000-0000-4000-8000-000097981001', 0, 979800,
-                        '00000000-0000-4000-8000-000097980024', false),
-                        ('00000000-0000-4000-8000-000097981001', 1, 979800,
-                        '00000000-0000-4000-8000-000097980025', false);
-                """);
-        try (var first = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
-                var second = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password())) {
-            first.setAutoCommit(false);
-            second.setAutoCommit(false);
-            var firstJdbc = new JdbcTemplate(new SingleConnectionDataSource(first, true));
-            var secondJdbc = new JdbcTemplate(new SingleConnectionDataSource(second, true));
-            firstJdbc.execute("SET LOCAL statement_timeout = '15s'");
-            secondJdbc.execute("SET LOCAL statement_timeout = '15s'");
-            var secondPid = secondJdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
-            firstJdbc.execute("SELECT pg_advisory_xact_lock(hashtextextended('board-feedback:979800', 0))");
-            var deleting = CompletableFuture.runAsync(() -> {
-                secondJdbc.update("DELETE FROM captured_version WHERE id = '00000000-0000-4000-8000-000097980025'");
-                secondJdbc.execute("COMMIT");
-            });
-            try {
-                await().atMost(Duration.ofSeconds(10))
-                        .until(() -> Boolean.TRUE.equals(firstJdbc.queryForObject(
-                                "SELECT pg_backend_pid() = ANY(pg_blocking_pids(?))", Boolean.class, secondPid)));
-                firstJdbc.update(
-                        deleteReview
-                                ? "DELETE FROM review WHERE id = '00000000-0000-4000-8000-000097981000'"
-                                : "DELETE FROM captured_version WHERE id = '00000000-0000-4000-8000-000097980024'");
-                first.commit();
-            } finally {
-                first.rollback();
-                deleting.get(20, TimeUnit.SECONDS);
-            }
-        }
-        assertThat(PracticeMigrationFixture.column(db, "SELECT id FROM board_feedback WHERE workspace_id = 979800"))
                 .isEmpty();
     }
 

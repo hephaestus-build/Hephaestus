@@ -367,9 +367,6 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Below it, the purge can hold its own context fence before the removal locks of the repositories.
   It runs its mentor step after the Slack content eraser and before the practices purge, and it locks the captured versions before the reviews, so that a job that ends a version waits for the purge.
   It deletes the memberships last, and each deletion updates the account row of its member.
-- **Saved cases of a captured board version.** Version deletion holds the captured version first, then the reviews that name its saved cases in review ID order, then the saved cases in case ID order.
-  The case foreign key clears trial references while their reviews are held.
-  A saved-case trial checks the case and version without locking them in the opposite order. New trials cannot start on captured board work.
 - **The personal space of a person who is erased.** The step locks the space's row `FOR UPDATE` after the accounts (`lockPersonalSpace`).
   Before this step, the person erasure suspends the space and revokes its sandboxes, and the owner's write fence refuses a new claim.
   So a turn there that shares the context fence is refused at its sandbox before it inserts a row.

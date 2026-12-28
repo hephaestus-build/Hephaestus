@@ -758,34 +758,17 @@ CREATE INDEX idx_board_feedback_source_feedback ON public.board_feedback_source 
 CREATE INDEX idx_board_feedback_source_result ON public.board_feedback_source (result_id, workspace_id);
 CREATE INDEX idx_board_feedback_source_version ON public.board_feedback_source (version_id, workspace_id);
 
--- Take the workspace fence and the parent locks before the foreign key deletes any source rows.
-CREATE FUNCTION public.lock_board_feedback_before_source_delete() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
+-- Two transactions that each delete a source of one text would wait for each other's row. The lock comes first.
+CREATE FUNCTION public.lock_board_feedback_of_source() RETURNS trigger
+    LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
-AS $$
-DECLARE
-    parents uuid[];
+    AS $$
 BEGIN
-    IF TG_TABLE_NAME = 'captured_version' THEN
-        SELECT array_agg(s.feedback_id) INTO parents FROM public.board_feedback_source s
-            WHERE s.version_id = OLD.id AND s.workspace_id = OLD.workspace_id;
-    ELSE
-        SELECT array_agg(s.feedback_id) INTO parents FROM public.board_feedback_source s
-            WHERE s.result_id = OLD.id AND s.workspace_id = OLD.workspace_id;
-    END IF;
-    IF parents IS NOT NULL THEN
-        PERFORM pg_advisory_xact_lock(hashtextextended('board-feedback:' || OLD.workspace_id, 0));
-        PERFORM FROM public.board_feedback f
-            WHERE f.workspace_id = OLD.workspace_id AND f.id = ANY(parents)
-            ORDER BY f.id FOR UPDATE;
-    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('board-feedback:' || OLD.workspace_id, 0));
     RETURN OLD;
 END $$;
-REVOKE ALL ON FUNCTION public.lock_board_feedback_before_source_delete() FROM PUBLIC;
-CREATE TRIGGER captured_version_board_feedback_lock BEFORE DELETE ON public.captured_version
-    FOR EACH ROW EXECUTE FUNCTION public.lock_board_feedback_before_source_delete();
-CREATE TRIGGER result_board_feedback_lock BEFORE DELETE ON public.result
-    FOR EACH ROW EXECUTE FUNCTION public.lock_board_feedback_before_source_delete();
+CREATE TRIGGER board_feedback_source_lock BEFORE DELETE ON public.board_feedback_source
+    FOR EACH ROW EXECUTE FUNCTION public.lock_board_feedback_of_source();
 -- The delete of a version or a result comes from a transaction that binds no workspace, or an account.
 CREATE FUNCTION public.delete_board_feedback_of_source() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -850,30 +833,6 @@ SET CONSTRAINTS ALL IMMEDIATE;
 ALTER TABLE public.practice ENABLE TRIGGER practice_identity_immutable;
 ALTER TABLE public.practice_version ENABLE TRIGGER practice_version_immutable;
 DROP FUNCTION public.for_a_board(jsonb);
-
--- Every captured version deletion removes the saved cases made from that version.
-CREATE FUNCTION public.erase_cases_of_captured_version() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-AS $$
-DECLARE
-    cases uuid[];
-BEGIN
-    SELECT array_agg(c.id) INTO cases
-    FROM public.calibration_capture c
-    JOIN public.item i ON i.id = c.item_id AND i.workspace_id = c.workspace_id
-    WHERE c.workspace_id = OLD.workspace_id AND i.kind = 'design.board'
-      AND i.source_id = OLD.work_id AND c.item_version = OLD.id::text;
-    IF cases IS NULL THEN RETURN NULL; END IF;
-    -- The case foreign key clears the reference on each of its trials.
-    PERFORM FROM public.review r WHERE r.workspace_id = OLD.workspace_id AND r.saved_case_id = ANY(cases)
-        ORDER BY r.id FOR UPDATE;
-    PERFORM public.erase_calibration_captures(OLD.workspace_id, cases);
-    RETURN NULL;
-END $$;
-REVOKE ALL ON FUNCTION public.erase_cases_of_captured_version() FROM PUBLIC;
-CREATE TRIGGER captured_version_case_erasure AFTER DELETE ON public.captured_version
-    FOR EACH ROW EXECUTE FUNCTION public.erase_cases_of_captured_version();
         ]]></sql>
         <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
     </changeSet>

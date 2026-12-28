@@ -2126,6 +2126,19 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldRefuseToSaveACaseForACapturedBoard() {
+        var work = caseWork();
+        var admin = caseAdmin(work);
+        var practice = wholeDiscussion(work, "discussion");
+        long workspace = Objects.requireNonNull(work.workspace().getId());
+        var board = itemWriter.upsert(new ItemRegistration(
+                workspace, new ItemKind(ItemKind.CAPTURED_BOARD), BoardRows.board(workspace), null, null));
+
+        keep(work, board, practice, admin).expectStatus().isEqualTo(422);
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @Test
     void shouldEraseOnlyCasesOnTheRemovedItem(@Autowired @Qualifier("itemResultErasure") ItemErasure erasure) {
         var work = caseWork();
         var ws = work.workspace().getId();

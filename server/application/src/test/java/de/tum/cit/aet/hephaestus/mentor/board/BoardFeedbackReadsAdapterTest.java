@@ -10,27 +10,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
-@ExtendWith(MockitoExtension.class)
 class BoardFeedbackReadsAdapterTest {
-    @Mock
-    private OwnerScope owners;
-
-    @Mock
-    private BoardFeedbackRepository feedback;
-
-    @Mock
-    private OpenBoardFeedback open;
-
-    @Mock
-    private SealedReviewReads seals;
-
-    @InjectMocks
-    private BoardFeedbackReadsAdapter reads;
+    private final BoardFeedbackRepository feedback = mock(BoardFeedbackRepository.class);
+    private final BoardFeedbackReadsAdapter reads = new BoardFeedbackReadsAdapter(
+            mock(OwnerScope.class), feedback, mock(OpenBoardFeedback.class), mock(SealedReviewReads.class));
 
     @Test
     void shouldHideTheTextWhenItsSourcesGoAfterTheTextWasRead() {
