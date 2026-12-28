@@ -208,11 +208,10 @@ Decision 3 keeps issue feedback private. The legacy issue summary differs from t
    A Problem decision applies to that Problem. A whole-Result decision covers the Problems in its stated scope.
    If policy permits Problem-level validation, a validated Problem with a sealed basis can proceed while the Result waits.
    A hold on an individual Problem continues to apply. A hold on the whole Result holds each of its Problems, validated or not.
-   For a `TEAM` review, the admin must be a current member of the team ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), item 3).
    A changed version requires a new decision. When the server uses a prior decision, it checks that the person who decided can still validate that item.
    The Results view and a supported host use the same record and command.
    A host validates only with an explicit validate capability. [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) decision 4 grants no such capability today.
-   [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), amendment of 2026-12-06, defines who can act: a workspace admin who can already read the item.
+   A workspace admin who can already read the item can act.
    Validation checks the finding and its evidence. It never approves the wording of a comment.
    When validation is required, only eligible Results or Problems reach consideration.
 3. **The mentor considers eligible findings.**
@@ -234,10 +233,10 @@ Decision 3 keeps issue feedback private. The legacy issue summary differs from t
    - **On request** keeps work copies and unprompted feedback off. Authorized private answers can still use the requested Results.
 5. **The recipient can flag the output.**
    Offer one action that reports a problem, such as **Something's wrong**. Before the person sends it, show who will read it.
-   A light **Not helpful** stays private. Keep the two apart only if people understand the difference, and merge them if they do not.
+   A light **Not helpful** is a second signal. Keep the two apart only if people understand the difference, and merge them if they do not.
    Record the shown revision and its link to the review. The case owner can record what needs correction.
    A reaction records usefulness. A flag or reaction alone leaves the Result, standing and delivery eligibility as they were.
-   Keep existing review and delivery signals. Use closed metric labels and apply the disclosure rules of ADR 0125.
+   Keep existing review and delivery signals. Use closed metric labels.
    [ADR 0071](0071-every-user-visible-failure-is-observable.md) governs quality cases.
 
 **Decided.** What a changed practice counts in standing: [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-07-a-new-practice-version-and-standing), amendment of 2026-12-07.

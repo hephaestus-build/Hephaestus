@@ -2,7 +2,5 @@
 	"docs/contributor/accessibility-audit-record-2026-10-03.mdx: | View as user | `/admin/workspaces/e2e/users`, instance admin | Pass | Pass | Not tested | Not tested | Surface test `View as user` |",
 	"docs/contributor/practice-feedback-language.mdx: For agreed contact, write check-in instead of “nudge”.",
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/ComposerTranscript.java: nudge",
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/ComposerTranscript.java: nudge",
-	"docs/contributor/practice-feedback-language.mdx: “View as user” and “Per-person results for admins” are removed ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).",
-	"docs/contributor/practice-feedback-language.mdx: “View as user” and “Per-person results for admins” are removed ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md))."
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/ComposerTranscript.java: nudge"
 ]
