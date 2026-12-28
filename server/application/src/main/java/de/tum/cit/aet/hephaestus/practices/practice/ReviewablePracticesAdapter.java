@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionContent;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository.ContentRow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository.ContentRow;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewLimit;
 import de.tum.cit.aet.hephaestus.practices.version.UncapturableReads;
 import de.tum.cit.aet.hephaestus.practices.version.UnofferedItemCapabilities;
@@ -26,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 class ReviewablePracticesAdapter implements ReviewablePractices {
-    private final PracticeVersionRepository versions;
+    private final PracticeRepository practices;
     private final JsonMapper json;
     private final ItemDescriptorRegistry items;
     private final ClasspathSourceCatalogRegistry catalogs;
@@ -35,7 +34,7 @@ class ReviewablePracticesAdapter implements ReviewablePractices {
     public Map<Long, VersionContent> contents(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
         var result = new HashMap<Long, VersionContent>();
-        for (var row : versions.findContents(workspaceId, versionIds)) {
+        for (var row : practices.findContentsWithDrafts(workspaceId, versionIds)) {
             var definition = PracticeDefinition.readable(json, row.definition());
             if (definition != null) result.put(row.versionId(), content(row, definition));
         }
