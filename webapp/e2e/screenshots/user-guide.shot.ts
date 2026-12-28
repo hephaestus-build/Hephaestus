@@ -12,6 +12,7 @@ import { getResponse } from "msw";
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { THEME_COOKIE } from "@/runtime/theme/theme-cookie";
 
+import { handlers as homeHandlers } from "./areas/home.ts";
 import { useFixtureApi } from "./fixture-api.ts";
 import { BASE_URL } from "./server.ts";
 import { settled } from "./settled.ts";
@@ -97,10 +98,9 @@ const shots: Shot[] = [
 	{
 		page: "practice-profile",
 		name: "overview",
-		route: `/w/${WORKSPACE}/practices`,
+		route: `/w/${WORKSPACE}/practices?view=yours`,
 		role: "MEMBER",
-		ready: (page) =>
-			page.getByRole("heading", { name: "Reviewers cannot see how to check your change" }),
+		ready: (page) => page.getByRole("heading", { name: "Your practices" }),
 	},
 	{
 		page: "ask-hephaestus",
@@ -172,7 +172,7 @@ async function open(
 	await context.route(`${API}/**`, async (route) => {
 		const request = route.request();
 		const response = await getResponse(
-			handlers(shot.role, shot.instanceAdmin),
+			[...handlers(shot.role, shot.instanceAdmin), ...homeHandlers(shot.role, shot.instanceAdmin)],
 			// A screen only reads, so a request carries no body.
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);

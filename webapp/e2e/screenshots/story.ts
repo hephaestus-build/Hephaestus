@@ -62,12 +62,20 @@ export const story = {
 	feedback: {
 		verify: {
 			id: "feedback-verify",
-			practice: { slug: "states-how-to-verify-the-change", name: "State how to verify the change" },
+			practice: {
+				slug: "states-how-to-verify-the-change",
+				name: "State how to verify the change",
+				group: { slug: "review-ready-work", name: "Packaging work for review" },
+			},
 			headline: "Reviewers cannot see how to check your change",
 		},
 		tests: {
 			id: "feedback-tests",
-			practice: { slug: "ships-tests-with-the-change", name: "Include tests with the change" },
+			practice: {
+				slug: "ships-tests-with-the-change",
+				name: "Include tests with the change",
+				group: { slug: "testing-discipline", name: "Testing your changes" },
+			},
 			headline: "New behavior arrives without a test",
 		},
 	},

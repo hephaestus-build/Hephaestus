@@ -95,8 +95,7 @@ interface Group {
 
 const groups: Group[] = [
 	{
-		slug: "review-ready-work",
-		name: "Packaging work for review",
+		...story.feedback.verify.practice.group,
 		icon: "Package",
 		color: "sky",
 		standing: "MIXED",
@@ -145,8 +144,7 @@ const groups: Group[] = [
 		],
 	},
 	{
-		slug: "testing-discipline",
-		name: "Testing your changes",
+		...story.feedback.tests.practice.group,
 		icon: "TestTube",
 		color: "amber",
 		standing: "DEVELOPING",

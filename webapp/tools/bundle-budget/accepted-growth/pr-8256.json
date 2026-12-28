@@ -14,9 +14,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/home/index.tsx?tsr-split=component",
-			"growthBytes": 137693,
+			"growthBytes": 139864,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+			"reason": "Home gives members their feedback, plan steps, and private goal. Plan contacts can see how many people a plan names when they can read its audience."
 		},
 		{
 			"load": "src/routes/_authenticated/home/plans.tsx?tsr-split=component",

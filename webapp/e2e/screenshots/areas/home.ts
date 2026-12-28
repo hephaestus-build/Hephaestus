@@ -8,7 +8,6 @@ import type {
 	OwnMentoringPlan,
 	PersonalGoal,
 	PracticePageFeedback,
-	PracticeGroupStanding,
 	WorkspaceMembership,
 	WorkspaceProviders,
 } from "@/api/types.gen";
@@ -23,7 +22,6 @@ const secondId = "01aaae34-28c2-7ac0-b404-000000000003";
 const reviewId = "01aaae34-28c2-7ac0-b404-000000000004";
 const resultId = "01aaae34-28c2-7ac0-b404-000000000005";
 const preparedAt = minutesAgo(60).toISOString();
-const packagingGroup = { slug: "packaging-work", name: "Packaging work for review" };
 
 const feedback = [
 	{
@@ -140,27 +138,6 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 				unpublishedChanges: false,
 			} satisfies Wire<MentoringPlan>);
 		}),
-		http.get("*/api/workspaces/orbit/practice-groups/standings", () =>
-			HttpResponse.json([
-				{
-					groupSlug: packagingGroup.slug,
-					groupName: packagingGroup.name,
-					groupColor: "indigo",
-					groupDescription: null,
-					groupIcon: null,
-					basis: null,
-					direction: null,
-					feedbackSince: null,
-					feedbackSpanDays: null,
-					guidance: null,
-					guidanceSource: null,
-					results: [],
-					sources: [],
-					standing: "NOT_OBSERVED",
-					trendSupport: null,
-				},
-			] satisfies Wire<PracticeGroupStanding>[]),
-		),
 		http.post(
 			"*/api/workspaces/orbit/practices/feedback/practice-page/seen",
 			() => new HttpResponse(null, { status: 204 }),
@@ -173,6 +150,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 					return new HttpResponse(null, { status: 404 });
 				}
 				const verifies = match.id === feedbackId;
+				const { group } = (verifies ? story.feedback.verify : story.feedback.tests).practice;
 				const works = verifies
 					? [story.work.paging, story.work.metrics]
 					: [story.work.retries, story.work.cache];
@@ -188,8 +166,8 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 					nextStep: verifies
 						? "Describe how to open the second page and what its result should contain."
 						: "Add a test for the last retry and a test for an expired cache entry.",
-					groupName: packagingGroup.name,
-					groupSlug: packagingGroup.slug,
+					groupName: group.name,
+					groupSlug: group.slug,
 					whyItMatters: null,
 					whatGoodLooksLike: null,
 					evidence: works.map((item) => ({
