@@ -19,12 +19,14 @@ import {
 	ACROSS_WORKSPACE,
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
+import { ownActivity } from "@/test/confirm-sweep-fixtures";
 
 import { expect, test } from "./fixtures.ts";
 import { tabTo } from "./keyboard.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { settled } from "./screenshots/settled.ts";
-import { handlers as workspaceHandlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
+import { NOW, WORKSPACE } from "./screenshots/story.ts";
+import { handlers as workspaceHandlers } from "./screenshots/workspace.ts";
 import { E2E_BASE_URL } from "./urls.ts";
 
 const APP = new URL(E2E_BASE_URL).origin;
@@ -56,6 +58,7 @@ function reviewServer() {
 	return [
 		// Read ahead for the sidebar's links: focus that rests on one for 50 ms loads its page.
 		http.get(`*/workspaces/${WORKSPACE}/teams`, () => HttpResponse.json([])),
+		http.get(`*/workspaces/${WORKSPACE}/activity/me`, () => HttpResponse.json(ownActivity)),
 		http.get(`${ws}/workspace-overview`, () => HttpResponse.json(ACROSS_WORKSPACE)),
 		http.get(`${ws}/tiles`, () => HttpResponse.json(ACROSS_WORKSPACE_TILES)),
 		http.get(`${ws}/reviews`, () => {

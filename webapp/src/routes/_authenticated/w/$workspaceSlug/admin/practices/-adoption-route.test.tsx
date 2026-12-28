@@ -224,6 +224,9 @@ describe("catalog adoption over practice setup", () => {
 
 	it("shows the checks for each practice before adding a group", async () => {
 		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>
+				HttpResponse.json([]),
+			),
 			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption/groups/:slug", () =>
 				HttpResponse.json({
 					slug: "review-ready-work",

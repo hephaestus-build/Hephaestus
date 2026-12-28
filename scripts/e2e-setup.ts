@@ -365,6 +365,9 @@ async function ensureWorkspace(
 			}
 		}
 	} else {
+		if (config.provider === "github") {
+			throw new Error("Install the GitHub App and adopt the installation before running setup.");
+		}
 		await api("POST", "/workspaces", {
 			workspaceSlug: config.workspaceSlug,
 			displayName: "E2E Practice Detection",
@@ -480,7 +483,7 @@ export async function definePractices(
 			reviewOn: { events: entry.events, state: {} },
 			appliesWhen: null,
 			about: "AUTHOR",
-			reads: { contract: "3.2.0", sources: needs },
+			reads: { contract: "3.3.0", sources: needs },
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: entry.criteria,
 			script: null,
@@ -523,6 +526,9 @@ export async function replaceScmToken(
 	api: Api,
 	config: Pick<Config, "pat" | "provider" | "workspaceSlug">,
 ): Promise<void> {
+	if (config.provider === "github") {
+		return;
+	}
 	const path = `/workspaces/${config.workspaceSlug}/connections`;
 	const connection = array(await api("GET", path), "connections").find(
 		(entry) => entry.kind === config.provider.toUpperCase() && entry.state === "ACTIVE",
@@ -618,6 +624,9 @@ async function main(): Promise<void> {
 		if (config.repository !== undefined) {
 			const monitored = await api("GET", `/workspaces/${config.workspaceSlug}/repositories`);
 			if (!Array.isArray(monitored) || !monitored.includes(config.repository)) {
+				if (config.provider === "github") {
+					throw new Error("Allow the repository in the GitHub App installation and wait for sync.");
+				}
 				await api(
 					"POST",
 					`/workspaces/${config.workspaceSlug}/repositories?nameWithOwner=${encodeURIComponent(config.repository)}`,

@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.jwt;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.HashSet;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,17 +11,6 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @Service
 public class JwtPrincipalFactory {
-
-    // Grantable feature flags must not confer instance-admin or workspace-admin authority, or claim
-    // an authentication factor.
-    private static final Set<String> RESERVED_INSTANCE_AUTHORITIES =
-            Set.of("app_admin", "admin", "FACTOR_WEBAUTHN", "FACTOR_AUTHORIZATION_CODE");
-
-    private final AccountFeatureRepository accountFeatureRepository;
-
-    public JwtPrincipalFactory(AccountFeatureRepository accountFeatureRepository) {
-        this.accountFeatureRepository = accountFeatureRepository;
-    }
 
     /**
      * The principal for an account whose row the caller has share-locked, built from the fields
@@ -49,18 +36,6 @@ public class JwtPrincipalFactory {
         if (status != Account.Status.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The account is not active.");
         }
-        Set<String> roles = new HashSet<>(accountFeatureRepository.findFlagsByAccountId(accountId));
-        // Privilege separation: the instance-admin authority derives ONLY from Account.appRole,
-        // never
-        // from a grantable account_feature row. Strip any feature flag that collides with a
-        // reserved
-        // instance authority so a `/admin/users`-granted flag can't inject super-admin
-        // (account_feature
-        // .flag is free-text, so this is the enforcement point).
-        roles.removeAll(RESERVED_INSTANCE_AUTHORITIES);
-        if (appRole == Account.AppRole.APP_ADMIN) {
-            roles.add("app_admin");
-        }
-        return new JwtPrincipal(accountId, roles);
+        return new JwtPrincipal(accountId, appRole == Account.AppRole.APP_ADMIN ? Set.of("app_admin") : Set.of());
     }
 }

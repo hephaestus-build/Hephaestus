@@ -24,6 +24,7 @@ export interface ConfigAuditTableProps {
 	onResetFilters?: () => void;
 	onFilterActor?: (id: number) => void;
 	showWorkspace?: boolean;
+	shareAddress?: (id: number) => string;
 	resolveWorkspaceName?: (id: number) => string | undefined;
 }
 
@@ -32,6 +33,7 @@ export function ConfigAuditTable({
 	onResetFilters,
 	showWorkspace = false,
 	onFilterActor,
+	shareAddress,
 	resolveWorkspaceName,
 }: ConfigAuditTableProps) {
 	return (
@@ -49,6 +51,7 @@ export function ConfigAuditTable({
 				<ConfigAuditDetailSheet
 					entry={entry}
 					{...sheet}
+					shareAddress={shareAddress}
 					resolveWorkspaceName={resolveWorkspaceName}
 				/>
 			)}

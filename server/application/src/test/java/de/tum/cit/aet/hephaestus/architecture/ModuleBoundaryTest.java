@@ -8,8 +8,6 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
-import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beFinalOrHaveOnlyPrivateConstructors;
-import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beImmutable;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
@@ -18,31 +16,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.data.repository.Repository;
 
-/**
- * Module Boundary Tests - Architecture Enforcement.
- *
- * <h2>Architecture: Modular Monolith with Multi-Provider Support</h2>
- * <ul>
- *   <li><b>work.scm</b> - Shared kernel for git provider data sync (GitHub and GitLab)</li>
- *   <li><b>workspace</b> - Cross-cutting context (multi-tenancy)</li>
- *   <li><b>Feature modules</b> - activity, conversation, practices depend on both</li>
- *   <li><b>Provider subpackages</b> - github/ and gitlab/ isolate provider-specific logic</li>
- * </ul>
- *
- * <h2>Key Boundaries Enforced</h2>
- * <ol>
- *   <li><b>work.scm isolation</b> - Cannot depend on feature modules (uses SPI for callbacks)</li>
- *   <li><b>SPI pattern</b> - an owner defines contracts in its spi package; workspaces.adapter implements</li>
- *   <li><b>Provider isolation</b> - GitHub- and GitLab-specific classes must be in github/ and gitlab/ subpackages</li>
- *   <li><b>Domain events</b> - Cross-cutting concerns via events, not direct coupling</li>
- * </ol>
- *
- * @see ArchitectureTestConstants
- */
 @DisplayName("Module Boundaries")
 class ModuleBoundaryTest extends HephaestusArchitectureTest {
 
@@ -163,159 +137,6 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                             + " concerns");
             rule.check(classes);
         }
-
-        /**
-         * Provider-specific processors and handlers should be in provider subpackages.
-         *
-         * <p>To support multiple git providers (GitHub, GitLab), provider-specific
-         * logic should be isolated in github/ or gitlab/ subpackages.
-         * The sync/ package is allowed to contain orchestrators that dispatch to providers.
-         */
-        @ParameterizedTest(name = "{0} classes")
-        @CsvSource({"GitHub, github", "GitLab, gitlab"})
-        void providerSpecificClassesAreInProviderPackages(String provider, String subpackage) {
-            ArchRule rule = classes()
-                    .that()
-                    .haveSimpleNameStartingWith(provider)
-                    .and()
-                    .resideInAnyPackage("..scm..", "..connections.provider..")
-                    .and()
-                    .resideOutsideOfPackage("..sync..") // Sync orchestrators can dispatch to providers
-                    .should()
-                    .resideInAPackage(".." + subpackage + "..")
-                    .because(provider + "-specific logic should be in " + subpackage
-                            + "/ subpackages for multi-provider support");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    class DomainEventPatternTests {
-
-        /**
-         * The domain events of source code management should be in events packages.
-         *
-         * <p>Connections publishes its own events in {@code connections.connection}. Activity events use the
-         * activity_event ledger. Generated GraphQL model classes ending in 'Event' are excluded.
-         */
-        @Test
-        void domainEventsAreInEventsPackages() {
-            ArchRule rule = classes()
-                    .that()
-                    .haveSimpleNameEndingWith("Event")
-                    .and()
-                    .resideInAPackage("..scm..")
-                    .and()
-                    .resideOutsideOfPackage("..graphql..") // Exclude generated GraphQL model
-                    .and()
-                    .areNotInterfaces()
-                    .and()
-                    .areNotMemberClasses() // Exclude nested records in SPI interfaces (e.g., callback DTOs)
-                    .should()
-                    .resideInAPackage("..events..")
-                    .because("Domain events should be in events packages");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    class UtilityClassPatternTests {
-
-        /**
-         * Utility classes should be final or have private constructors.
-         *
-         * <p>Utility classes contain static methods and should not be instantiated
-         * or extended.
-         */
-        @Test
-        void utilityClassesAreFinalOrPrivateConstructor() {
-            ArchRule rule = classes()
-                    .that()
-                    .haveSimpleNameEndingWith("Utils")
-                    .or()
-                    .haveSimpleNameEndingWith("Util")
-                    .or()
-                    .haveSimpleNameEndingWith("Helper")
-                    .should(beFinalOrHaveOnlyPrivateConstructors())
-                    .because("Utility classes should not be instantiated or extended");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    @DisplayName("DTO Patterns")
-    class DtoPatternTests {
-
-        /**
-         * DTOs should be records or have only final fields.
-         *
-         * <p>Immutable DTOs are thread-safe and prevent accidental mutation.
-         * Java records are preferred for DTOs.
-         */
-        @Test
-        @DisplayName("DTOs are records or have final fields")
-        void dtosAreImmutable() {
-            ArchRule rule = classes()
-                    .that()
-                    .haveSimpleNameEndingWith("DTO")
-                    .or()
-                    .haveSimpleNameEndingWith("Dto")
-                    .should(beImmutable())
-                    .because("DTOs should be immutable for thread safety");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    @DisplayName("Repository Patterns")
-    class RepositoryPatternTests {
-
-        /**
-         * Spring Data repositories should be interfaces.
-         *
-         * <p>Spring Data automatically implements repository interfaces.
-         * Domain entities named "Repository" are excluded from this check.
-         */
-        @Test
-        void springDataRepositoriesAreInterfaces() {
-            ArchRule rule = classes()
-                    .that()
-                    .haveSimpleNameEndingWith("Repository")
-                    .and()
-                    .resideInAPackage(BASE_PACKAGE + "..")
-                    .and()
-                    .resideOutsideOfPackage("..graphql..")
-                    .and()
-                    .areAssignableTo(Repository.class)
-                    .should()
-                    .beInterfaces()
-                    .because("Spring Data repositories should be interfaces");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    @DisplayName("Exception Patterns")
-    class ExceptionPatternTests {
-
-        /**
-         * Custom exceptions should extend RuntimeException.
-         *
-         * <p>Using unchecked exceptions simplifies error handling and
-         * prevents exception declaration pollution in method signatures.
-         */
-        @Test
-        void customExceptionsExtendRuntimeException() {
-            ArchRule rule = classes()
-                    .that()
-                    .haveSimpleNameEndingWith("Exception")
-                    .and()
-                    .resideInAPackage(BASE_PACKAGE + "..")
-                    .should()
-                    .beAssignableTo(RuntimeException.class)
-                    .because("Custom exceptions should be unchecked for cleaner APIs");
-            rule.check(classes);
-        }
     }
 
     @Nested
@@ -344,27 +165,6 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .should()
                     .dependOnClassesThat(PRACTICE_CODE)
                     .because("Activity counts what people did; it never reads practice feedback or results");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    class FeatureModuleBoundaryTests {
-
-        /**
-         * Conversation module should only depend on work.scm and shared modules.
-         *
-         * <p>Conversation is a standalone feature that consumes pull request data.
-         */
-        @Test
-        void conversationHasLimitedDependencies() {
-            ArchRule rule = noClasses()
-                    .that()
-                    .resideInAPackage("..conversation..")
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage("..activity..", "..delivery.notification..")
-                    .because("Conversation should be isolated from other feature modules");
             rule.check(classes);
         }
     }

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -61,6 +63,9 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ActivityEventRepository activityEventRepository;
+
+    @Autowired
+    private ActivityPersonDataCatalog activityPersonData;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -194,6 +199,43 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager)
                 .execute(ignored -> activityEventService.record(
                         workspaceId, type, occurredAt, actorId, repositoryId, targetType, targetId)));
+    }
+
+    @Test
+    void shouldKeepASelectedCommentEventThatNowNamesAnotherPerson() {
+        var otherAuthor = new User();
+        otherAuthor.setNativeId(12346L);
+        otherAuthor.setLogin("other-author");
+        otherAuthor.setAvatarUrl("");
+        otherAuthor.setHtmlUrl("");
+        otherAuthor.setType(User.Type.USER);
+        otherAuthor.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        long otherId = Objects.requireNonNull(userRepository.save(otherAuthor).getId());
+        long actorId = Objects.requireNonNull(testUser.getId());
+        for (long target : List.of(71L, 72L)) {
+            assertThat(record(
+                            testWorkspace.getId(),
+                            ActivityEventType.COMMENT_CREATED,
+                            Instant.parse("2026-01-10T01:00:00Z"),
+                            actorId,
+                            testRepository.getId(),
+                            ActivityTargetType.ISSUE_COMMENT,
+                            target))
+                    .isTrue();
+        }
+
+        var store = activityPersonData.contributors().stream()
+                .filter(contributor -> contributor.store().equals("activity_event"))
+                .findFirst()
+                .orElseThrow();
+        var scope = new PersonScope(null, List.of(), List.of(actorId));
+        var selection = store.select(scope);
+        jdbc.update("UPDATE activity_event SET actor_id=? WHERE target_id=71", otherId);
+        jdbc.update("UPDATE activity_event SET actor_id=NULL WHERE target_id=72");
+
+        assertThat(store.erase(selection, scope)).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT actor_id FROM activity_event WHERE target_id IN (71,72)", Long.class))
+                .containsExactly(otherId);
     }
 
     /** The act and the change it is about are one transaction: both are stored, or neither is. */
@@ -475,7 +517,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     ActivityTargetType.ISSUE,
                     2L);
             String nobody = "\"repositoryId\":" + testRepository.getId();
-            stored(NAME, false, "issue.deleted", "2026-01-10T08:00:00Z", nobody, "issue", 3, null);
+            stored(NAME, false, "issue.reopened", "2026-01-10T08:00:00Z", nobody, "issue", 3, null);
             stored(NAME, true, "commit.created", "2026-01-10T07:00:00Z", waiting, "commit", 4, null);
             stored(OTHER_EVENT, false, "commit.created", "2026-01-10T07:00:00Z", waiting, "commit", 5, null);
 
@@ -487,7 +529,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                             "pull_request.merged:1:1768017600000",
                             "pull_request.ready:1:1:ready",
                             "issue.closed:2:1768014000500",
-                            "issue.deleted:3:1768032000000");
+                            "issue.reopened:3:1768032000000");
             assertThat(activityEventRepository.findAll())
                     .filteredOn(act -> act.getEventType() == ActivityEventType.PULL_REQUEST_MERGED)
                     .singleElement()

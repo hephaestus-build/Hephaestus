@@ -33,17 +33,7 @@ public enum PrivacyJournalKind {
     SLACK_MESSAGE_CHANGED("workspaceId", "messageId", "change"),
     SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "scope", "decidedAt"),
     REPOSITORY_REMOVED("workspaceId"),
-    SCOPE_ERASED("workspaceId", "scopeId"),
     RECORD_DELETED("recordId"),
-    GROWTH_DELETED("growthPointId"),
-    SEGMENT_ITEM_FORGOTTEN("entryId", "itemId"),
-    TRANSFER_REVOKED("transferId"),
-    RECORD_KEPT_OUT("recordId", "workspaceId"),
-    SPACE_EXCLUDED("accountId", "workspaceId"),
-    TRANSFER_RECALLED("transferId"),
-    SUPPORT_SHARE_REVOKED("shareId"),
-    DRIVER_BINDING_REVOKED("bindingId"),
-    WORKSPACE_POLICY_NARROWED("workspaceId", "policy", "value"),
     MEMBERSHIP_ENDED("accountId", "workspaceId"),
     ACCOUNT_SUSPENDED("accountId"),
     SESSION_REVOKED("accountId", "through", "target"),
@@ -59,17 +49,10 @@ public enum PrivacyJournalKind {
     RESEARCH_REMOVAL_OWED("datasetId", "rowKey", "reason"),
     RESEARCH_REMOVAL_RECORDED("datasetId", "rowKeys", "removedAt"),
     RESEARCH_MAPPING_ERASED("datasetId", "closure", "closedAt"),
-    EXPERIMENT_WITHDRAWN("experimentId", "enrolmentId"),
-    EXPERIMENT_KEY_DESTROYED("experimentId"),
+    /** The four facts about team projects come from earlier releases. The journal keeps them, and none is written. */
     TEAM_VERSION_WITHDRAWN("workspaceId", "versionId"),
     TEAM_REMOVED("workspaceId", "teamId"),
     TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId"),
-    /**
-     * An end of team work set or cleared. {@code endScope} names what it covers: {@code WORKSPACE} is the workspace's
-     * default and ceiling, and {@code TEAM_PROJECT} is one team project's end inside it, which also carries
-     * {@code teamId}. A set carries {@code endsOnDay} and {@code keepUntilDay} as epoch days; a clear carries neither.
-     * For each workspace and each team project, the last fact by recording time decides the end.
-     */
     TEAM_WORK_END_CHANGED("workspaceId", "endScope", "cleared");
 
     private final String requiredReferences;

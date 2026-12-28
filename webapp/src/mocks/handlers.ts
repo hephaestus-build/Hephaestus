@@ -11,7 +11,6 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
-	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
@@ -75,7 +74,6 @@ export const reviewCoverageHandler = http.get(
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
 			status: "COMPLETED",
-			contentState: "SHOWN",
 			practices: [],
 			files: [],
 			fileCount: 0,
@@ -144,6 +142,7 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
+	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
 	http.get("*/workspaces/:workspaceSlug/setup", () =>
 		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),
@@ -169,12 +168,6 @@ export const handlers = [
 	http.get("*/user", () => HttpResponse.json(currentUser)),
 	// The app chrome reads these on every signed-in page. The defaults describe an instance with
 	// nothing configured and nothing waiting; a test of one of these surfaces installs its own answer.
-	http.get("*/user/features", () =>
-		HttpResponse.json({
-			PAGE_EXPERIENCE_METRICS: false,
-			PAGE_TOOLS: false,
-		} satisfies FeatureFlags),
-	),
 	http.get("*/admin/product-feedback", () =>
 		HttpResponse.json({
 			content: [],

@@ -21,8 +21,8 @@ public class FileItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "File";
+    public WorkWords words() {
+        return new WorkWords("File", new Words("file", "files"), new Words("line", "lines"));
     }
 
     @Override

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
@@ -19,31 +19,37 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineWebhookEventHandler implements ProviderEventHandler<JsonNode> {
+public class OutlineWebhookEventHandler extends ProviderEventHandling<JsonNode> {
 
     private final OutlineConnectionResolver connections;
     private final OutlineChanges changes;
 
     @Override
-    public EventTypeKey key() {
-        return OutlineEventType.KEY;
+    public String tool() {
+        return "outline";
     }
 
     @Override
-    public Class<JsonNode> payloadType() {
+    public String eventName() {
+        return OutlineEventType.KEY.eventType();
+    }
+
+    @Override
+    protected Class<JsonNode> payloadType() {
         return JsonNode.class;
     }
 
     @Override
-    public void handle(JsonNode root, EventAttempt attempt) {
-        if (!(attempt.stored().details().sender() instanceof ProviderEvent.Subscription sender)) return;
+    protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
+        String route = ProviderEventDispatch.subscriptionRoute();
+        if (route == null) return;
         String id = root.path("webhookSubscriptionId").asString("");
         var deletion = OutlineDeletion.in(root).orElse(null);
         if (deletion != null) {
-            connections.forDeletion(id, sender.route()).ifPresent(source -> changes.delete(source, deletion, attempt));
+            connections.forDeletion(id, route).ifPresent(source -> changes.delete(source, deletion, attempt));
             return;
         }
-        connections.forDelivery(id, sender.route()).ifPresent(grant -> {
+        connections.forDelivery(id, route).ifPresent(grant -> {
             changes.refresh(grant, root, attempt);
             // On a change during the refresh, retry with the current key or drop the event if the connection ended.
             connections.requireCurrent(grant);

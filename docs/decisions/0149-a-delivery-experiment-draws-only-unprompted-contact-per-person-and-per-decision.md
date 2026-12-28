@@ -6,7 +6,7 @@
 
 **Not built yet.** The experiment would require enrollment and a separate decision for each contact. See [#5028](https://github.com/hephaestus-build/Hephaestus/issues/5028) and [#5030](https://github.com/hephaestus-build/Hephaestus/issues/5030) (both closed).
 
-**Amended by:** [ADR 0160 amendment of 2026-12-06](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems), item 6: a practice that requires validation is not in an experiment. The [amendment of 2026-12-06](#amendment-of-2026-12-06-the-steward-sees-no-private-disagreement) (accepted, Felix 12-05 call: D-1) changes the steward's view in decision 10.
+**Amended by:** [ADR 0160 amendment of 2026-12-06](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems), item 6: a practice that requires validation is not in an experiment.
 
 **Builds on:**
 
@@ -21,7 +21,6 @@
 - ADR 0120 (proposed in #4862): the start policy.
 - ADR 0121 (proposed in #4862): the composer, the required problems and graded work.
 - ADR 0122 (proposed in #4862): the withheld copy.
-- ADR 0125 (proposed in #4863): research is the one carve-out, and the disclosure rule.
 - ADR 0133 (proposed in #4865): check-ins and scheduled turns.
 
 ## Context
@@ -124,7 +123,7 @@ Option 8.
 10. **The steward and the stop switch.**
     - The instance role `RESEARCH_STEWARD` holds the stop switch of each experiment practice. The account that created an experiment cannot be its steward.
     - When the researcher also teaches the people in the experiment, a colleague holds the steward role or operates the instance. Operator access is logged.
-    - The steward sees disagreements and correction requests for each experiment practice. Each count follows the disclosure rule of ADR 0125 (proposed in #4863). The steward never sees a person or a later outcome.
+    - The steward sees disagreements and correction requests for each experiment practice. The steward never sees a person or a later outcome.
     - Stop ends new draws on that practice at once and ends its holds. Until Resume, enrolled people get that practice's feedback only when they ask.
     - Stop and Resume record the steward and the time.
 11. **The run fingerprint, the period lock and help modes.**
@@ -146,7 +145,6 @@ Option 8.
     - The steward approves the cohort criteria before the study. The server rejects criteria that name or single out a person, including predicates equivalent to a target list.
     - A person allows a follow-up when they enroll, and can revoke it. Each send checks that the person holds a current follow-up grant and has not withdrawn.
     - The steward sends it through Hephaestus before the close. The researcher gets no receipt for any person.
-    - A sent count shows only under the disclosure rule of ADR 0125: at least 5 people, for each period.
     - This is the one permitted follow-up. A second or overlapping notice for the experiment is refused. It reaches only people who enrolled in that experiment.
     - It is not recruiting. Hephaestus never invites a person to enroll or to allow research use.
 
@@ -194,7 +192,6 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - KeyDestroyedTest fails when a release with a closed experiment's pseudonyms, or its notice, succeeds after the close.
   It also fails when one succeeds after a restore.
 - FollowUpNoticeTest fails when the notice reaches a withdrawn person or one without a follow-up grant. It also fails on a target that a researcher selects, or a second notice.
-  It also fails on a sent count that ADR 0125 suppresses, including any period with fewer than five people.
 
 ## Revisit trigger
 
@@ -207,23 +204,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - Klasnja et al., [Microrandomized trials](https://doi.org/10.1037/hea0000305). Each decision is randomized for each person, and availability is recorded. This gives decisions 2 and 3, and the delivery decision of ADR 0139.
 - Boruvka et al., [Assessing time-varying causal effect moderation in mobile health](https://doi.org/10.1080/01621459.2017.1305274). The analysis needs the randomization probability of each decision. This gives the probability and draw columns of decision 6.
 
-## Amendment of 2026-12-06: the steward sees no private disagreement
+## Update — 2026-12-28: the journal keeps kinds with replay steps
 
-**Status of this amendment:** Accepted (Felix, 12-05 call): D-1, a private disagreement stays private ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-05).
-
-This amendment replaces the third bullet of decision 10. The other decisions do not change.
-
-- **The steward sees no private disagreement.** No count, no existence and no text of a private disagreement reaches the steward.
-- **A flag can count, only if the experiment needs it.** An experiment can show its steward the number of flags for each experiment practice.
-  - A flag is a report that a person sent through **Something's wrong**, after seeing its readers.
-  - [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), amendment of 2026-12-06, item 5, defines it.
-  - The readers that the person sees then include the steward, with the words "the steward sees only an anonymous count".
-  - The count counts the flag action under its final name.
-  - The count follows the disclosure rule of ADR 0125 decision 14. The steward never sees a person, a text or a later outcome.
-  - An experiment that does not need the count shows none.
-- **Consequences.** The steward can still stop a practice. The person who runs an experiment still cannot keep it going against flags that the steward sees.
-
-**Confirmation of this amendment** (added by its implementing issue):
-
-- A test fails when the steward's view holds any count, existence or text of a private disagreement.
-- A test fails when a flag counts without the steward among the readers that the person saw.
+The current journal has no writer or replay step for `EXPERIMENT_WITHDRAWN` or `EXPERIMENT_KEY_DESTROYED`.
+The schema and the recovery manifest no longer accept these two kinds.

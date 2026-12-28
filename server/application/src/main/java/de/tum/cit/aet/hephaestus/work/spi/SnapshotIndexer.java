@@ -4,7 +4,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Reads one normalizer's submitted documents into citable elements. It is the only part of a team review that knows the
+ * Reads one normalizer's submitted documents into citable elements. It is the only part of a board review that knows the
  * tool a snapshot came from: the stored version, the review, its observations and their delivery see elements.
  */
 public interface SnapshotIndexer {

@@ -37,7 +37,7 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			"/w/acme",
-			"/w/acme/activity",
+			"/w/acme/work?view=yours",
 			"/w/acme/onboarding",
 			"/workspaces/new",
 			"/login",
@@ -1075,7 +1075,7 @@ describe("a member", () => {
 		vi.stubGlobal("IntersectionObserver", ObserverStub);
 		renderRouteAtWithRouter("/w/acme");
 
-		await screen.findByRole("heading", { level: 1, name: "Your activity" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { level: 1, name: "Work" }, ROUTE_RENDER_WAIT);
 		expect(asked).not.toHaveBeenCalled();
 		expect(screen.queryByRole("region", { name: /has a public activity page$/u })).toBeNull();
 	});

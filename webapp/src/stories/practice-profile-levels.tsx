@@ -49,7 +49,7 @@ export function ProfileGroupLevelExample({ nested }: { nested: boolean }) {
 		<PracticeGroupDetailLevel
 			state={{ status: "ready" }}
 			nested={nested}
-			path={{ behind: [{ label: "Practice profile", depth: 0 }], onClose: noop }}
+			path={{ behind: [{ label: "Practices", depth: 0 }], onClose: noop }}
 			group={packagingGroup}
 			standing={packagingStanding}
 			practices={detailPractices}

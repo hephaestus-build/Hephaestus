@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -37,6 +38,15 @@ public class GitHubManifest implements IntegrationManifest {
                         Capability.FEEDBACK_DELIVERY,
                         Capability.INLINE_FEEDBACK),
                 Map.of(Capability.MESSAGING, "Hephaestus answers in comments and sends no other messages on GitHub."));
+    }
+
+    @Override
+    public ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
+        if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST))
+            return new ItemDescriptor.Words("pull request", "pull requests");
+        if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
+            return new ItemDescriptor.Words("pull request review", "pull request reviews");
+        return IntegrationManifest.super.nameFor(descriptor);
     }
 
     @Override

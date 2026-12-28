@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContro
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
-import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
@@ -45,20 +44,18 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
-import de.tum.cit.aet.hephaestus.work.project.HostCaptureDeletionController;
+import de.tum.cit.aet.hephaestus.work.host.HostCaptureDeletionController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.workspaces.host.HostPairingController;
+import de.tum.cit.aet.hephaestus.workspaces.host.HostWorkspaceController;
+import de.tum.cit.aet.hephaestus.workspaces.host.UserHostPairingController;
 import de.tum.cit.aet.hephaestus.workspaces.onboarding.AccountAiChoiceController;
 import de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingController;
-import de.tum.cit.aet.hephaestus.workspaces.project.HostPairingController;
-import de.tum.cit.aet.hephaestus.workspaces.project.HostTeamController;
-import de.tum.cit.aet.hephaestus.workspaces.project.HostWorkspaceController;
-import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectJoinController;
-import de.tum.cit.aet.hephaestus.workspaces.project.UserHostPairingController;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -300,7 +297,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // A person's own account and settings, the same in every workspace.
             AccountController.class,
             AccountAiChoiceController.class,
-            FeatureFlagController.class,
             // Who runs the server and its support resources: instance values that every signed-in person reads,
             // also before they join a workspace (ADR 0125 decision 10).
             OperatorStatementController.class,
@@ -339,23 +335,15 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             ReviewStepController.class,
             ConversationTurnController.class,
             TurnContextController.class,
-            // The editor host session (ADR 0175): the account's own team projects across workspaces, so the host can
-            // choose one. A route of one team is under its workspace (WorkspaceHostTeamController;
-            // HostClientSessionIntegrationTest).
-            HostTeamController.class,
-            // The same session without a team: the account's own workspaces, and the delete of a board that it
-            // captured, which must also work after the account left the workspace
-            // (HostPrivateReviewControllerIntegrationTest).
+            // The editor host session (ADR 0175): the account's own workspaces, so the host can choose one, and the
+            // delete of a board that it captured, which must also work after the account left the workspace
+            // (HostBoardReviewControllerIntegrationTest).
             HostWorkspaceController.class,
             HostCaptureDeletionController.class,
-            // A pairing request precedes any account, team and workspace; the caller's own read, approval and refusal
+            // A pairing request precedes any account and workspace; the caller's own read, approval and refusal
             // name none (HostPairingIntegrationTest).
             HostPairingController.class,
             UserHostPairingController.class,
-            // A team project's join link: the token names its team and workspace, and the service finds it only in
-            // the team workspace that the path's slug names, under that workspace's row lock. Every other slug, token
-            // or workspace answers the same 404 and writes nothing (TeamProjectJoinIntegrationTest).
-            TeamProjectJoinController.class,
             // The attempt credential: a review attempt's token, or a sandbox token whose run resolves as above, names
             // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
             // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.
@@ -691,7 +679,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // transaction listener only carries native controls to an equivalent instance.
                                         "PersonProviderInstanceRegistered",
                                         "ContextRefreshedEvent", // Spring lifecycle, no workspace needed
-                                        "WorkspacesInitializedEvent", // Startup lifecycle, signals all workspaces ready
                                         // accounts.auth (ADR 0017): authentication is USER/SYSTEM-scoped, never
                                         // workspace-scoped (same rationale as the @WorkspaceAgnostic auth controllers
                                         // exempted below). These Spring Security login events drive auth.login metrics

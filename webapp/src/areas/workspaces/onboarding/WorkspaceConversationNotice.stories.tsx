@@ -13,7 +13,12 @@ import { WorkspaceConversationNotice } from "./WorkspaceConversationNotice";
 const meta = preview.meta({
 	component: WorkspaceConversationNotice,
 	parameters: { layout: "centered" },
-	args: { workspaceSlug: "acme", returnTo: "/w/acme/conversation", notice: { reason: "no-ai" } },
+	args: {
+		workspaceSlug: "acme",
+		returnTo: "/w/acme/conversation",
+		notice: { reason: "no-ai" },
+		isAdmin: false,
+	},
 });
 
 export const Default = meta.story({
@@ -41,7 +46,7 @@ export const ChoiceRequired = meta.story({
 	},
 });
 
-/** A workspace admin can set up a conversation model. The member has no model to choose yet. */
+/** The member has no model to choose yet, and asks an admin. */
 export const NotSetUp = meta.story({
 	args: { notice: { reason: "not-set-up" } },
 	play: async ({ canvas }) => {
@@ -49,6 +54,18 @@ export const NotSetUp = meta.story({
 			"Ask Hephaestus is not set up in this workspace yet",
 		);
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
+/** An admin gets the way to the model instead of the advice to ask an admin. */
+export const NotSetUpAsAdmin = meta.story({
+	args: { notice: { reason: "not-set-up" }, isAdmin: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/ask a workspace admin/iu)).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Open AI models" })).toHaveAttribute(
+			"href",
+			"/w/acme/admin/models",
+		);
 	},
 });
 
@@ -81,5 +98,14 @@ export const Unavailable = meta.story({
 			"href",
 			expect.stringContaining("returnTo=/w/acme/conversation"),
 		);
+	},
+});
+
+export const UnavailableAsAdmin = meta.story({
+	args: { notice: { reason: "unavailable", choice: "CLOUD" }, isAdmin: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/ask a workspace admin/iu)).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Open AI models" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toBeVisible();
 	},
 });

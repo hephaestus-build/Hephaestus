@@ -11,7 +11,7 @@ import { workspaceAdminHead } from "@/lib/page-title";
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/integrations/failed-events",
 )({
-	head: workspaceAdminHead(PAGE_LABELS["instance-failed-events"]),
+	head: workspaceAdminHead(PAGE_LABELS["failed-events"]),
 	// The events replayed on this page belong to one workspace.
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: WorkspaceFailedEventsPage,
@@ -23,7 +23,7 @@ function WorkspaceFailedEventsPage() {
 		<PageLayout>
 			<PageHeader
 				back={<PageBack parent={workspaceIntegrationsBackParent(workspaceSlug)} />}
-				title={PAGE_LABELS["instance-failed-events"]}
+				title={PAGE_LABELS["failed-events"]}
 				description="The workspace may be missing changes from these events. Give the event number and time to your instance operator so they can check the server log."
 			/>
 			<FailedEvents {...useWorkspaceFailedEvents(workspaceSlug)} />

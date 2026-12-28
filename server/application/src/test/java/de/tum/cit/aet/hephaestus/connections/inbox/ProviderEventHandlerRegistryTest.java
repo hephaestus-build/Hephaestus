@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
 
 class ProviderEventHandlerRegistryTest extends BaseUnitTest {
 
@@ -26,7 +29,9 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
         ProviderEventHandlerRegistry registry = new ProviderEventHandlerRegistry(List.of(githubPush));
 
         assertThat(registry.handlerCount()).isEqualTo(1);
-        assertThat(registry.resolve(githubPush.key())).contains(githubPush);
+        assertThat(registry.resolve(new EventTypeKey(
+                        IntegrationKind.valueOf(githubPush.tool().toUpperCase(Locale.ROOT)), githubPush.eventName())))
+                .contains(githubPush);
     }
 
     @Test
@@ -36,8 +41,12 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
         ProviderEventHandlerRegistry registry = new ProviderEventHandlerRegistry(List.of(githubPush, gitlabMr));
 
         assertThat(registry.handlerCount()).isEqualTo(2);
-        assertThat(registry.resolve(githubPush.key())).contains(githubPush);
-        assertThat(registry.resolve(gitlabMr.key())).contains(gitlabMr);
+        assertThat(registry.resolve(new EventTypeKey(
+                        IntegrationKind.valueOf(githubPush.tool().toUpperCase(Locale.ROOT)), githubPush.eventName())))
+                .contains(githubPush);
+        assertThat(registry.resolve(new EventTypeKey(
+                        IntegrationKind.valueOf(gitlabMr.tool().toUpperCase(Locale.ROOT)), gitlabMr.eventName())))
+                .contains(gitlabMr);
         // Mismatched (kind, eventType) keys never confuse the lookup:
         assertThat(registry.resolve(new EventTypeKey(IntegrationKind.GITHUB, "merge_request")))
                 .isEmpty();
@@ -65,7 +74,7 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
         assertThat(registry.resolve((EventTypeKey) null)).isEmpty();
     }
 
-    private static class StubHandler implements ProviderEventHandler<JsonNode> {
+    private static class StubHandler implements EventHandler {
 
         private final EventTypeKey key;
 
@@ -74,23 +83,24 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
         }
 
         @Override
-        public EventTypeKey key() {
-            return key;
+        public String tool() {
+            return key.kind().path();
         }
 
         @Override
-        public Class<JsonNode> payloadType() {
-            return JsonNode.class;
+        public String eventName() {
+            return key.eventType();
         }
 
         @Override
-        public void handle(JsonNode payload, EventAttempt attempt) {
-            // no-op — only key() is exercised in this suite
+        public Answer handle(Event delivery, EventSteps attempt) {
+            // This test suite uses the handler only to register its tool and event name.
+            return new Answer.Done();
         }
     }
 
     /** A distinct class so the duplicate-key message names BOTH offending types. */
-    private static class SecondStubHandler implements ProviderEventHandler<JsonNode> {
+    private static class SecondStubHandler implements EventHandler {
 
         private final EventTypeKey key;
 
@@ -99,18 +109,19 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
         }
 
         @Override
-        public EventTypeKey key() {
-            return key;
+        public String tool() {
+            return key.kind().path();
         }
 
         @Override
-        public Class<JsonNode> payloadType() {
-            return JsonNode.class;
+        public String eventName() {
+            return key.eventType();
         }
 
         @Override
-        public void handle(JsonNode payload, EventAttempt attempt) {
+        public Answer handle(Event delivery, EventSteps attempt) {
             // no-op
+            return new Answer.Done();
         }
     }
 }

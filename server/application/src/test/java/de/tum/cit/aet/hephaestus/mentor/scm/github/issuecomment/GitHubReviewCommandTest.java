@@ -83,8 +83,6 @@ class GitHubReviewCommandTest extends BaseUnitTest {
                         DataSource.WEBHOOK,
                         null)));
         var pullRequest = TestEntities.pullRequest(PULL_REQUEST_ID, 1, "A pull request");
-        pullRequest.setProviderId(PROVIDER_ID);
-        pullRequest.setRepository(repository);
         lenient().when(pullRequests.findByRepositoryIdAndNumber(60L, 1)).thenReturn(Optional.of(pullRequest));
         lenient()
                 .when(items.find(WORKSPACE_ID, PULL_REQUEST_ID))

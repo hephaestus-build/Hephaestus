@@ -1,28 +1,22 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import static de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures.currentPins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
-import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
-import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeIdentities;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
@@ -38,7 +32,6 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +50,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     WorkflowVersionService packages;
 
     @Autowired
-    PracticeVersions contract;
+    Practices contract;
 
     @Autowired
     PracticeWorkflows workflows;
@@ -66,22 +59,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     StoredWorkflows stored;
 
     @Autowired
-    BundledPracticeCatalogLoader bundled;
-
-    @Autowired
-    PracticeMeanings meanings;
-
-    @Autowired
     ReviewDigests reviewDigests;
-
-    @Autowired
-    PracticeReviewDigest digests;
-
-    @Autowired
-    SourceContractPins pins;
-
-    @Autowired
-    PracticeIdentities identities;
 
     @Autowired
     PracticeWorkspacePurgeContributor purge;
@@ -140,171 +118,20 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long otherKey = id(named(practice, corrected, "verify"));
 
         var all = Set.of(none, old, now, same, otherKey);
-        assertThat(meanings.withCurrentMeaning(workspace, all)).containsExactly(otherKey);
+        assertThat(currentPins(contract, workspace, all)).containsExactly(otherKey);
         long again = id(named(practice, corrected, "names-issue"));
-        assertThat(meanings.withCurrentMeaning(workspace, Set.of(none, old, now, same, otherKey, again)))
+        assertThat(currentPins(contract, workspace, Set.of(none, old, now, same, otherKey, again)))
                 .as("the package that was in use last with this check")
                 .containsExactlyInAnyOrder(now, same, again);
         assertThat(reviewDigests.withSameDigest(workspace, now)).containsExactlyInAnyOrder(now, same, again);
         assertThat(reviewDigests.withSameDigest(workspace, none)).containsExactly(none);
-        assertThat(contract.sameQuestion(workspace, all))
+        assertThat(reviewDigests.sameQuestion(workspace, all))
                 .isEqualTo(Map.of(
                         none, Set.of(none),
                         old, Set.of(old),
                         now, Set.of(now, same, again),
                         same, Set.of(now, same, again),
                         otherKey, Set.of(otherKey)));
-    }
-
-    @Test
-    void shouldStartANewClassForAnotherPackageAndKeepTodaysClassWithoutOne() {
-        long workspace = workspace("class");
-        var practice = practice(workspace, "names-issue");
-        var none = practice.getCurrentVersion();
-        long once = packages.save(workspace, "hand-off", files("Read once."), null);
-        long twice = packages.save(workspace, "hand-off", files("Read twice."), null);
-        var old = named(practice, once, "names-issue");
-        var now = named(practice, twice, "names-issue");
-        var otherKey = named(practice, twice, "verify");
-        var proposed = versions.proposeWithWorkflow(practice, DEFINITION, new WorkflowPin(once, "verify"), null);
-
-        assertThat(List.of(none, old, now, otherKey, proposed))
-                .as("one definition, so the digest does not tell them apart")
-                .extracting(PracticeVersion::getReviewDigest)
-                .containsOnly(none.getReviewDigest());
-        assertThat(List.of(none, old, now, otherKey, proposed))
-                .extracting(PracticeVersion::getComparabilityClass)
-                .doesNotHaveDuplicates();
-        assertThat(none.getComparabilityClass()).isEqualTo(none.getReviewDigest());
-        assertThat(versions.appendWithWorkflow(practice, DEFINITION, null, null).getComparabilityClass())
-                .isEqualTo(none.getComparabilityClass());
-    }
-
-    @Test
-    void shouldKeepTheStoredClassOfACheckOnAnEditBesideItAndOnAReturnToIt() {
-        long workspace = workspace("class-edit");
-        var practice = practice(workspace, "names-issue");
-        long once = packages.save(workspace, "hand-off", files("Read once."), null);
-        long twice = packages.save(workspace, "hand-off", files("Read twice."), null);
-        var converted = named(practice, once, "names-issue");
-        // An earlier release or a conversion can store a class that this release would not give.
-        var stored = "v7:" + "a".repeat(64);
-        long earlier =
-                Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,
-                    comparability_class, workflow_version_id, workflow_practice_key)
-                SELECT workspace_id, practice_id, number + 1, definition, identity_key, ?, workflow_version_id,
-                    workflow_practice_key
-                FROM practice_version WHERE id = ? AND workspace_id = ? RETURNING id
-                """, Long.class, stored, converted.getId(), workspace));
-        jdbc.update(
-                "UPDATE practice SET current_version_id = ? WHERE id = ? AND workspace_id = ?",
-                earlier,
-                practice.getId(),
-                workspace);
-
-        var edited = versions.append(
-                practice, DefinitionTestFixtures.withLineNotes(DEFINITION, !DEFINITION.lineNotes()), null);
-        assertThat(edited.getComparabilityClass()).as("only line notes changed").isEqualTo(stored);
-        assertThat(named(practice, twice, "names-issue").getComparabilityClass())
-                .as("another package")
-                .isNotEqualTo(stored);
-        assertThat(named(practice, once, "names-issue").getComparabilityClass())
-                .as("the check that was in use last with this class")
-                .isEqualTo(stored);
-    }
-
-    /** A shipped check is in a class of the catalog, so its results stay comparable with those of the old script. */
-    @Test
-    void shouldGiveEachShippedPackageADeclaredClass() {
-        var declared = bundled.index().findValues("classes").stream()
-                .flatMap(classes -> classes.valueStream())
-                .map(group -> group.path(0).asString())
-                .collect(Collectors.toSet());
-        var shipped = bundled.catalog().practices().stream()
-                .filter(entry -> entry.definition().workflow() != null)
-                .map(this::shippedClass)
-                .toList();
-        assertThat(shipped).hasSize(34).doesNotHaveDuplicates().isSubsetOf(declared);
-    }
-
-    private String shippedClass(BundledPracticeCatalog.BundledEntry<CatalogPracticeDocument> entry) {
-        var document = entry.definition();
-        var workflow = Objects.requireNonNull(document.workflow());
-        return identities.comparabilityClass(
-                identities.keyOf(entry.slug(), document.kind().value()).orElseThrow(),
-                digests.of(pins.comparable(document.definition())),
-                workflow.practice(),
-                workflow.digest());
-    }
-
-    @Test
-    void shouldKeepTheClassOfAShippedPackageUntilTheWorkspaceChangesIt() {
-        long workspace = workspace("class-shipped");
-        var offer = bundled.catalog().practices().stream()
-                .filter(entry -> entry.definition().workflow() != null
-                        && entry.definition().definition().scan() == null)
-                .findFirst()
-                .orElseThrow();
-        var folder = Objects.requireNonNull(offer.definition().workflow());
-        var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace,
-                offer.slug(),
-                offer.definition().kind(),
-                offer.definition().definition(),
-                null,
-                0,
-                null,
-                PracticeState.ACTIVE,
-                offer.slug()));
-        String shippedClass = shippedClass(offer);
-        long shipped = packages.save(workspace, folder.key(), folder.files(), null);
-        var changed = new HashMap<>(folder.files());
-        changed.merge("workflow.ts", "\n// Changed here.\n", String::concat);
-        long local = packages.save(workspace, folder.key(), changed, null);
-        var definition = offer.definition().definition();
-
-        var converted =
-                versions.appendWithWorkflow(practice, definition, new WorkflowPin(shipped, folder.practice()), null);
-        assertThat(converted.getComparabilityClass()).isEqualTo(shippedClass);
-        assertThat(versions.appendWithWorkflow(practice, definition, new WorkflowPin(local, folder.practice()), null)
-                        .getComparabilityClass())
-                .as("the package was changed in the workspace")
-                .isNotEqualTo(shippedClass);
-
-        long pinned = workspace("class-pin");
-        var otherPin = DefinitionTestFixtures.onCurrentContract(definition);
-        assertThat(otherPin.reads().contract()).isNotEqualTo(definition.reads().contract());
-        var kept = versions.create(new PracticeVersionService.NewPractice(
-                pinned,
-                offer.slug(),
-                offer.definition().kind(),
-                otherPin,
-                null,
-                0,
-                null,
-                PracticeState.ACTIVE,
-                offer.slug(),
-                new WorkflowPin(packages.save(pinned, folder.key(), folder.files(), null), folder.practice())));
-        assertThat(kept.getCurrentVersion().getReviewDigest()).isNotEqualTo(converted.getReviewDigest());
-        assertThat(kept.getCurrentVersion().getComparabilityClass())
-                .as("the shipped package, with another accepted pin in the definition")
-                .isEqualTo(shippedClass);
-
-        var adopted = versions.create(new PracticeVersionService.NewPractice(
-                workspace("class-adopted"),
-                offer.slug(),
-                offer.definition().kind(),
-                definition,
-                null,
-                0,
-                null,
-                PracticeState.ACTIVE,
-                offer.slug(),
-                null));
-        assertThat(adopted.getCurrentVersion().getComparabilityClass())
-                .as("the definition without its package is another check")
-                .isNotEqualTo(shippedClass);
     }
 
     @Test
@@ -379,10 +206,8 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // A proposal from before the limit can be proposed again and put in use.
         long proposal = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO practice_version(workspace_id, practice_id, number, definition, tried, identity_key,
-                    comparability_class)
-                SELECT workspace_id, practice_id, 3, jsonb_set(definition, '{criteria}', '"Name the issue."'), true,
-                    identity_key, comparability_class
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, tried)
+                SELECT workspace_id, practice_id, 3, jsonb_set(definition, '{criteria}', '"Name the issue."'), true
                 FROM practice_version WHERE practice_id = ? AND number = 1 RETURNING id
                 """, Long.class, adopted.getId()));
         var before = DefinitionTestFixtures.withCriteria(large, "Name the issue.");
@@ -390,10 +215,8 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(versions.append(adopted, before, null).getNumber()).isEqualTo(4);
         // This release cannot read an earlier version. The refusal still names the size.
         jdbc.update("""
-                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,
-                    comparability_class)
-                SELECT workspace_id, practice_id, 5, jsonb_set(definition, '{reviewOn}', '"gone"'), identity_key,
-                    comparability_class
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition)
+                SELECT workspace_id, practice_id, 5, jsonb_set(definition, '{reviewOn}', '"gone"')
                 FROM practice_version WHERE practice_id = ? AND number = 2
                 """, adopted.getId());
         assertThatThrownBy(() -> versions.append(

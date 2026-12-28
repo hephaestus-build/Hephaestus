@@ -27,6 +27,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: {
 		silentMode: released,
+		readerId: "7",
 		pending: false,
 		onEngage: fn(),
 		onRelease: fn(),

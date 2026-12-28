@@ -9,7 +9,6 @@ import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { detailReview } from "@/stories/practice-detail-story-mock-data";
 import { ConversationFake } from "@/test/conversation-server";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -17,7 +16,7 @@ import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/tes
 
 beforeAll(async () => {
 	await loadRouteCode(
-		"/w/acme/teams",
+		"/w/acme/people",
 		"/w/acme/onboarding",
 		"/w/acme/conversation",
 		"/w/acme/feedback/433",
@@ -42,7 +41,6 @@ function mockConversationPanel(preference: WorkspaceOnboarding) {
 			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
 		),
 		// The account carries no flags: the Hephaestus panel follows the workspace and the member's AI choice.
-		http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
 		http.get("*/workspaces/:workspaceSlug/members/me", () => HttpResponse.json(ownMembership())),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(preference)),
 		...conversations.acme.handlers(),
@@ -60,7 +58,7 @@ it("opens the search from the Ask Hephaestus panel, a side panel that the search
 			{ choice: "IN_HOUSE_ONLY", conversationReady: true, practiceReviewsReady: true, models: [] },
 		],
 	});
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await openConversationPanel(user);
 	const composer = await screen.findByRole(
 		"textbox",
@@ -83,8 +81,8 @@ it("withholds page questions for No AI and after a failed preference refetch", a
 		conversationRefusal: "NO_AI",
 	};
 	mockConversationPanel(preference);
-	const { queryClient } = renderRouteAtWithRouter("/w/acme/teams");
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await expectNoPageQuestion();
 	const key = getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } });
 	const optedIn: WorkspaceOnboarding = {
@@ -129,15 +127,15 @@ it("withholds page questions where no conversation model is ready for any choice
 			{ choice: "CLOUD", conversationReady: false, practiceReviewsReady: true, models: [] },
 		],
 	});
-	renderRouteAtWithRouter("/w/acme/teams");
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await expectNoPageQuestion();
 });
 
 it("keeps each workspace's conversation in its own panel", async () => {
 	const user = userEvent.setup();
 	const { acme, other } = mockConversationPanel(conversationReady());
-	const { router } = renderRouteAtWithRouter("/w/acme/teams");
+	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	await openConversationPanel(user);
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }),
@@ -146,7 +144,7 @@ it("keeps each workspace's conversation in its own panel", async () => {
 	await waitFor(() => expect(acme.submissions).toHaveLength(1));
 	await act(async () => {
 		await router.navigate({
-			to: "/w/$workspaceSlug/teams",
+			to: "/w/$workspaceSlug/people",
 			params: { workspaceSlug: "other" },
 		});
 	});
@@ -163,14 +161,14 @@ it("keeps each workspace's conversation in its own panel", async () => {
 it("keeps an unsent draft in its workspace and restores it on return", async () => {
 	const user = userEvent.setup();
 	const { acme, other } = mockConversationPanel(conversationReady());
-	const { router } = renderRouteAtWithRouter("/w/acme/teams");
+	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	await openConversationPanel(user);
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }),
 		"Private draft from acme",
 	);
 	await act(async () => {
-		await router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "other" } });
+		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "other" } });
 	});
 	await openConversationPanel(user);
 	const composer = await screen.findByRole(
@@ -181,7 +179,7 @@ it("keeps an unsent draft in its workspace and restores it on return", async () 
 	expect(composer).toHaveProperty("value", "");
 	await user.type(composer, "{Enter}");
 	await act(async () => {
-		await router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "acme" } });
+		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "acme" } });
 	});
 	await openConversationPanel(user);
 	await expect(
@@ -210,17 +208,17 @@ it("shares the conversation with the conversation page and sends the page it was
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
 	acme.add({ kind: "ANSWER", text: "Earlier in this conversation." });
-	const { router } = renderRouteAtWithRouter("/w/acme/teams");
+	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	await openConversationPanel(user);
 	await screen.findByText("Earlier in this conversation.");
-	screen.getByText("From Teams");
+	screen.getByText("From People");
 	await user.type(
 		screen.getByRole("textbox", { name: "Message Hephaestus" }),
 		"Who is on my team?{Enter}",
 	);
 	await waitFor(() =>
 		expect(acme.submissions.map(({ text, pageContext }) => ({ text, pageContext }))).toStrictEqual([
-			{ text: "Who is on my team?", pageContext: "Teams" },
+			{ text: "Who is on my team?", pageContext: "People" },
 		]),
 	);
 
@@ -235,7 +233,7 @@ it("shares the conversation with the conversation page and sends the page it was
 	// Closing the panel undoes the removal: the page is offered again on the next open.
 	await user.click(screen.getByRole("button", { name: "Close Ask Hephaestus" }));
 	await openConversationPanel(user);
-	await screen.findByText("From Teams");
+	await screen.findByText("From People");
 
 	await user.click(screen.getByRole("button", { name: "Open full page" }));
 	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/conversation"));
@@ -248,7 +246,7 @@ it("opens a thread as a view over the conversation, and carries it to the conver
 	const { acme } = mockConversationPanel(conversationReady());
 	const parent = acme.add({ kind: "ANSWER", text: "Three pull requests left the reason out." });
 	acme.add({ kind: "USER", text: "Which ones?", parentEntryId: parent.id });
-	const { router } = renderRouteAtWithRouter("/w/acme/teams");
+	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	await openConversationPanel(user);
 	const summary = await screen.findByRole("button", { name: /^1 reply/u });
 	await user.click(summary);
@@ -273,7 +271,7 @@ it("goes back from a thread to the conversation on Escape, and closes the panel 
 	const { acme } = mockConversationPanel(conversationReady());
 	const parent = acme.add({ kind: "ANSWER", text: "Three pull requests left the reason out." });
 	acme.add({ kind: "USER", text: "Which ones?", parentEntryId: parent.id });
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await openConversationPanel(user);
 	const summary = await screen.findByRole("button", { name: /^1 reply/u });
 	await user.click(summary);
@@ -315,7 +313,7 @@ function streamedText(text: string) {
 it("keeps Hephaestus's answer streaming when the Hephaestus page opens mid-turn, and never asks again", async () => {
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
-	const { router } = renderRouteAtWithRouter("/w/acme/teams");
+	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	const panelStream = await openStream(acme);
 	await openConversationPanel(user);
 	// The composer comes with the conversation's first page, which the panel reads as it opens.
@@ -360,7 +358,7 @@ it("keeps Hephaestus's answer streaming when the Hephaestus page opens mid-turn,
 it("keeps the conversation in the sidebar and opens the contextual panel from Search", async () => {
 	const user = userEvent.setup();
 	mockConversationPanel(conversationReady());
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	const link = await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
 	expect(link.getAttribute("href")).toBe("/w/acme/conversation");
 	expect(screen.queryByRole("button", { name: /Ask Hephaestus/u })).toBeNull();
@@ -372,7 +370,7 @@ it("marks the sidebar link when an answer lands while the panel is closed, and c
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
 	const question = acme.add({ kind: "USER", text: "How did my week go?" });
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
@@ -402,7 +400,7 @@ it("marks the sidebar link when an answer lands while the panel is closed, and c
 
 it("leaves the sidebar link unmarked for a question the developer asked in Slack", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
 	const question = acme.add({ kind: "USER", surface: "SLACK", text: "Asked from Slack" });
 	await act(async () => {
@@ -415,7 +413,7 @@ it("leaves the sidebar link unmarked for a question the developer asked in Slack
 it("marks the sidebar link when Hephaestus answers in a thread", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	const parent = acme.add({ kind: "USER", text: "How did my week go?" });
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
 	const reply = acme.add({
 		kind: "ANSWER",
@@ -432,7 +430,7 @@ it("marks the sidebar link on reconnect for a whole Slack turn that ran while th
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
 	acme.lastReadAt = acme.add({ kind: "ANSWER", text: "An answer read long ago." }).createdAt;
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 
@@ -452,7 +450,7 @@ it("marks the sidebar link on reconnect for a whole Slack turn that ran while th
 
 it("marks the sidebar link on reconnect for the first answer ever, written while the stream was down", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	// The first snapshot names no answer: nothing has been answered yet.
 	const stream = await openStream(acme);
 
@@ -468,7 +466,7 @@ it("marks the sidebar link on reconnect for the first answer ever, written while
 it("leaves the sidebar link unmarked on reconnect when the only new answer was deleted", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	acme.lastReadAt = acme.add({ kind: "ANSWER", text: "An answer read long ago." }).createdAt;
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
 
 	const answer = acme.add({ kind: "ANSWER", text: "Deleted before this tab saw it." });
@@ -485,7 +483,7 @@ it("shares what was read between devices: opening the panel on one clears the do
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
 
 	// This device opens the panel, which tells the server how far the developer read.
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
 	await openConversationPanel(user);
 	await screen.findByText("An answer nobody read yet.");
@@ -493,7 +491,7 @@ it("shares what was read between devices: opening the panel on one clears the do
 	cleanup();
 
 	// Another device, with its own cache, reads the same marker from the server.
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 });
@@ -501,7 +499,7 @@ it("shares what was read between devices: opening the panel on one clears the do
 it("clears the dot when another device reads the answer and this one reconnects", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
@@ -519,7 +517,7 @@ it("clears the dot when another device reads the answer and this one reconnects"
 it("clears the dot live when the developer reads the answer on another device", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
@@ -557,7 +555,7 @@ it.each([
 			text: "Three pull requests left the reason out.",
 		});
 		acme.lastReadAt = answer.createdAt;
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 		await openConversationPanel(user);
 		const composer = await screen.findByRole("textbox", { name: "Message Hephaestus" });
 		const panel = screen.getByRole("dialog");
@@ -601,7 +599,7 @@ it("closes the panel when a link in an answer opens another page, which is then 
 		],
 	});
 	acme.lastReadAt = answer.createdAt;
-	const { router } = renderRouteAtWithRouter("/w/acme/teams");
+	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
 	await openConversationPanel(user);
 	await user.click(
@@ -691,7 +689,7 @@ it.each([
 			],
 		});
 		acme.lastReadAt = answer.createdAt;
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 		await openConversationPanel(user);
 		// Reply in thread is the developer asking to write, so it raises the keyboard once.
 		await user.click(await screen.findByRole("button", { name: /^Reply in thread \(/u }));
@@ -718,7 +716,7 @@ it("says in an open thread that live updates are paused, where the conversation 
 	const parent = acme.add({ kind: "ANSWER", text: "Three pull requests left the reason out." });
 	acme.lastReadAt = parent.createdAt;
 	acme.add({ kind: "USER", text: "Which ones?", parentEntryId: parent.id });
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
 	await openConversationPanel(user);
 	await user.click(await screen.findByRole("button", { name: /^1 reply/u }));

@@ -51,7 +51,7 @@ const ERROR_COPY = new Map<string, ErrorCopy>([
 		{
 			title: "No account is connected to this Figma account",
 			description:
-				"Sign in another way, then connect Figma in User settings under Connected accounts.",
+				"Sign in another way, then connect Figma in Your settings under Connected accounts.",
 		},
 	],
 	[
@@ -91,7 +91,7 @@ const ERROR_COPY = new Map<string, ErrorCopy>([
 		{
 			title: "Another account is already connected",
 			description:
-				"Disconnect the current account for this service in User settings before connecting a different one.",
+				"Disconnect the current account for this service in Your settings before connecting a different one.",
 		},
 	],
 	["already_linked", ALREADY_CONNECTED],
@@ -101,7 +101,7 @@ const ERROR_COPY = new Map<string, ErrorCopy>([
 		{
 			title: "Sign in before connecting that account",
 			description:
-				"Open Hephaestus, sign in as you usually do, then connect the account from User settings.",
+				"Open Hephaestus, sign in as you usually do, then connect the account from Your settings.",
 		},
 	],
 	[

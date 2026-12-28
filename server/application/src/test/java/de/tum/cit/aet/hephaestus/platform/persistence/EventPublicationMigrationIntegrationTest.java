@@ -52,8 +52,12 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final List<String> MOVES =
             List.of("all", "twelve-owners", "connections-folders", "connections-final-names");
 
+    private static final Identity READBACK_LISTENER = Identity.of(
+            "mentor.job" + ".FeedbackRepairWake.observed", "delivery.spi" + ".FeedbackReadbackObservedEvent");
+
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
+            READBACK_LISTENER.listener(),
             "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
                     + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)",
             "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFactDelivery.on("
@@ -235,6 +239,31 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 later ? "publication_command_answer_later" : "publication_command_answer",
                 later ? COMMAND_ANSWER_LATER : COMMAND_ANSWER,
                 Identity.of("reviews.review.ReviewCommandListener.on", "reviews.events.BotCommandReceivedEvent"));
+    }
+
+    @Test
+    void shouldRemoveOnlyTheWaitingDeliveriesOfTheReadbackListener() throws Exception {
+        String path = changelog("refactor-remove-feedback-readback-listener");
+        var database = TestDatabaseCleanup.createMigratedDatabase("publication_readback_listener");
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                var liquibase = new Liquibase(
+                        path,
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            var log = liquibase.getDatabaseChangeLog();
+            insert(jdbc, new Change(READBACK_LISTENER, READBACK_LISTENER), false);
+            var other = CREDENTIAL_LISTENER.after();
+            insert(jdbc, new Change(other, other), false);
+            connection.commit();
+
+            log.getChangeSets().getFirst().execute(log, liquibase.getDatabase());
+
+            assertThat(jdbc.queryForList("SELECT listener_id FROM event_publication", String.class))
+                    .containsExactly(other.listener());
+        }
     }
 
     private void verifyListener(String file, String id, String databaseName, Change change, Identity other)

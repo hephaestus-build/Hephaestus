@@ -14,13 +14,10 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -65,8 +62,7 @@ public class ReviewRunKind implements RunOwner {
 
     static final String PRACTICES_DISABLED = "Practice reviews were turned off while the review ran, so it stopped.";
 
-    static final String TEAM_AI_NOT_PERMITTED =
-            "AI review of team work was turned off while the review ran, so it stopped.";
+    static final String BOARD_REVIEWS_OFF = "Board reviews were turned off while the review ran, so it stopped.";
 
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
 
@@ -77,7 +73,6 @@ public class ReviewRunKind implements RunOwner {
     private final AttemptCopyReceipts receipts;
     private final ReviewStart reviewStart;
     private final ReviewEngines engines;
-    private final ReviewFeedbackRepairs repairs;
     private final MeterRegistry meters;
     private final Meter.MeterProvider<Counter> compositionUnconfirmed;
     private final ApplicationEventPublisher events;
@@ -92,7 +87,6 @@ public class ReviewRunKind implements RunOwner {
             AttemptCopyReceipts receipts,
             ReviewStart reviewStart,
             ReviewEngines engines,
-            ReviewFeedbackRepairs repairs,
             MeterRegistry meters,
             ApplicationEventPublisher events,
             ReviewJobLifecycleService lifecycle,
@@ -104,7 +98,6 @@ public class ReviewRunKind implements RunOwner {
         this.receipts = receipts;
         this.reviewStart = reviewStart;
         this.engines = engines;
-        this.repairs = repairs;
         this.meters = meters;
         this.events = events;
         this.lifecycle = lifecycle;
@@ -243,8 +236,8 @@ public class ReviewRunKind implements RunOwner {
                 || (job.getStatus() != ReviewJobStatus.RUNNING && job.getStatus() != ReviewJobStatus.QUEUED)) return;
         var outcome = cause == ServingAnswer.EndReason.SWITCHED_OFF
                 ? RefusalOutcome.PRACTICES_DISABLED
-                : cause == ServingAnswer.EndReason.TEAM_AI_OFF
-                        ? RefusalOutcome.TEAM_AI_NOT_PERMITTED
+                : cause == ServingAnswer.EndReason.BOARD_REVIEWS_OFF
+                        ? RefusalOutcome.BOARD_REVIEWS_OFF
                         : RefusalOutcome.AUTHORITY_CHANGED;
         // Settlement reads the outcome: the review stops for it, and its admitted results stay.
         jobs.failForAuthority(
@@ -254,15 +247,11 @@ public class ReviewRunKind implements RunOwner {
                 Instant.now(),
                 switch (outcome) {
                     case PRACTICES_DISABLED -> PRACTICES_DISABLED;
-                    case TEAM_AI_NOT_PERMITTED -> TEAM_AI_NOT_PERMITTED;
+                    case BOARD_REVIEWS_OFF -> BOARD_REVIEWS_OFF;
                     default -> AUTHORITY_CHANGED;
                 },
                 outcome);
         jobs.clearSteps(job.getWorkspaceId(), new UUID[] {job.getReviewId()});
-        // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
-        // repair was for stops waiting for it.
-        if (job.getProcessingStatus() == ProcessingStatus.DONE)
-            repairs.stop(job.getWorkspaceId(), job.getReviewId(), outcome.name());
         log.info("Review run ended because it may no longer go on: jobId={}, outcome={}", job.getId(), outcome);
     }
 
@@ -421,7 +410,6 @@ public class ReviewRunKind implements RunOwner {
                         Instant.now(),
                         RefusalOutcome.PROVIDER_UNAVAILABLE)
                 == 0) return false;
-        repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.PROVIDER.name());
         ReviewJobTerminal.endRun(runs, fence, ReviewJobStatus.FAILED);
         events.publishEvent(new CompositionAttemptEnded(job.getWorkspaceId(), jobId));
         log.warn("The model provider stayed unavailable past the review's outage window: jobId={}", jobId);

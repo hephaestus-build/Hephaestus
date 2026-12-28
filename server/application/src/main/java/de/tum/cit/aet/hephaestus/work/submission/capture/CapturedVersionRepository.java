@@ -40,7 +40,7 @@ public interface CapturedVersionRepository extends Repository<CapturedVersion, U
     List<Fact> lockWorkspace(@Param("workspaceId") long workspaceId);
 
     /**
-     * Deletes one bounded batch of the versions past their expiry date, each work with its last version, and returns
+     * Deletes one bounded batch of the versions past their expiry date, each board with its last version, and returns
      * how many versions went. It skips a version that another transaction holds.
      */
     @WorkspaceAgnostic("Expiry deletes the due versions of every workspace")

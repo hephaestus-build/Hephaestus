@@ -15,6 +15,7 @@ import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live"
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { pageHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
@@ -48,6 +49,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 function ConversationPage() {
 	const { workspaceSlug } = Route.useParams();
 	const { workspace } = Route.useRouteContext();
+	const { isAdmin } = useWorkspaceAccess();
 	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	const notice = conversationNotice(preference.data);
 	const { thread, entry } = Route.useSearch();
@@ -87,7 +89,7 @@ function ConversationPage() {
 	const home = { path: workspacePath, name: "workspace home" };
 	const profile =
 		workspace?.practicesEnabled === true
-			? { path: `${workspacePath}/practice-profile`, name: "Practice profile" }
+			? { path: `${workspacePath}/practices`, name: "Practices" }
 			: undefined;
 	const preferProfile = entry !== undefined && profile !== undefined;
 
@@ -108,6 +110,7 @@ function ConversationPage() {
 						workspaceSlug={workspaceSlug}
 						returnTo={returnTo}
 						notice={notice}
+						isAdmin={isAdmin}
 					/>
 				) : (
 					<h1 className="sr-only">Ask Hephaestus</h1>

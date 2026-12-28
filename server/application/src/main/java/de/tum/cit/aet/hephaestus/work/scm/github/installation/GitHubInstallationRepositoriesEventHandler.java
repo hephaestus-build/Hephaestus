@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -27,9 +25,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 public class GitHubInstallationRepositoriesEventHandler
-        implements ProviderEventHandler<GitHubInstallationRepositoriesEventDTO> {
-    private static final EventTypeKey KEY = new EventTypeKey(
-            IntegrationKind.GITHUB, "installation." + GitHubEventType.INSTALLATION_REPOSITORIES.getValue());
+        extends WorkEventHandling<GitHubInstallationRepositoriesEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRepositoriesEventHandler.class);
 
@@ -43,18 +39,23 @@ public class GitHubInstallationRepositoriesEventHandler
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubInstallationRepositoriesEventDTO> payloadType() {
+    public String eventName() {
+        return "installation.installation_repositories";
+    }
+
+    @Override
+    protected Class<GitHubInstallationRepositoriesEventDTO> payloadType() {
         return GitHubInstallationRepositoriesEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubInstallationRepositoriesEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event, attempt.stored().receivedAt()));
+    protected void handlePayload(Event delivery, GitHubInstallationRepositoriesEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
     }
 
     private void handleEvent(GitHubInstallationRepositoriesEventDTO event, Instant arrivedAt) {

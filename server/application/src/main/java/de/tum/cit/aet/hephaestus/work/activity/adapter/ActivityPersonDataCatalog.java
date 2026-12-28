@@ -41,10 +41,7 @@ public class ActivityPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "activity_event",
                         """
                 t.actor_id = ANY(:users) OR (t.actor_id IS NULL AND (
-                    (t.target_type='commit' AND t.target_id IN (
-                        SELECT id FROM git_commit WHERE author_id=ANY(:users)
-                        UNION SELECT commit_id FROM commit_contributor WHERE user_id=ANY(:users) AND role IN ('AUTHOR','CO_AUTHOR')))
-                    OR (t.target_type IN ('issue','pull_request') AND t.target_id IN (
+                    (t.target_type IN ('issue','pull_request') AND t.target_id IN (
                         SELECT id FROM issue WHERE author_id=ANY(:users)))
                     OR (t.target_type='issue_comment' AND t.target_id IN (
                         SELECT id FROM issue_comment WHERE author_id=ANY(:users)))
@@ -58,7 +55,7 @@ public class ActivityPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "id",
                         "",
                         -50) {
-                    // While an erasure waits, a corrected commit link can give a selected event to another person.
+                    // While an erasure waits, a comment author correction can give a selected event to another person.
                     // That event stays. An event whose actor was only cleared can still be the erased person's.
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {

@@ -9,7 +9,7 @@ describe("LandingFaqSection", () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
 		await user.click(screen.getByRole("button", { name: "Where does feedback appear?" }));
-		const answer = await screen.findByText(/on your Practice profile/u);
+		const answer = await screen.findByText(/on your Practices page/u);
 		expect(answer.textContent).toContain(
 			"A copy on the work appears only while a workspace admin keeps Post on the work on",
 		);
@@ -38,7 +38,7 @@ describe("LandingFaqSection", () => {
 		await user.click(screen.getByRole("button", { name: "Who sees my feedback?" }));
 		const answer = await screen.findByText(/without scores, grades or ranks/u);
 		expect(answer.textContent).toContain(
-			"Instance admins cannot open your pages, your Practice profile or your conversation.",
+			"Instance admins cannot open your pages, your Practices page or your conversation.",
 		);
 		expect(answer.textContent).toContain(
 			"They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name.",

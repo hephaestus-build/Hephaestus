@@ -29,7 +29,7 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     private final FigmaSelectionIndexer indexer = new FigmaSelectionIndexer();
 
     private static String fixture() throws IOException {
-        return new ClassPathResource("team-review/figma-v1.json").getContentAsString(StandardCharsets.UTF_8);
+        return new ClassPathResource("board-review/figma-v1.json").getContentAsString(StandardCharsets.UTF_8);
     }
 
     private static SnapshotIndex.Element element(String id, String kind, String label, String parent, String... text) {

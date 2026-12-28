@@ -35,6 +35,16 @@ export interface WorkspaceSetupSummaryProps {
 function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
+		case "channels": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/slack" params={params} />;
+		}
+		case "collections": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/outline" params={params} />;
+		}
+		case "boards":
+		case "sources": {
+			return <Link to="/w/$workspaceSlug/admin/integrations" params={params} />;
+		}
 		case "repositories": {
 			return <Link to="/w/$workspaceSlug/admin/integrations/scm" params={params} />;
 		}
@@ -146,8 +156,7 @@ function RecentWorkNote({ workspaceSlug }: { workspaceSlug: string }) {
 			>
 				Review recent work
 			</InlineLink>
-			. Members see results on their Practice profiles. Hephaestus withholds feedback on merged
-			work.
+			. Members see results on their Practices pages. Hephaestus withholds feedback on merged work.
 		</ItemDescription>
 	);
 }
