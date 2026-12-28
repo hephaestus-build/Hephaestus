@@ -69,12 +69,20 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
 		expect(idsIn(commands, "Your account")).toStrictEqual([
+			"home",
 			"user-settings",
-			"personal-goal",
-			"your-mentoring-plans",
 			"feedback-history",
+			"your-mentoring-plans",
 			"ai-choice",
 		]);
+		expect(commands.find(({ id }) => id === "home")).toMatchObject({
+			loadWrites: true,
+			link: { to: "/home" },
+		});
+		expect(commands.find(({ id }) => id === "your-mentoring-plans")).toMatchObject({
+			loadWrites: true,
+			link: { to: "/home/plans" },
+		});
 		expect([...idsIn(commands, "Actions"), ...idsIn(commands, "Change theme")]).toStrictEqual(
 			EVERYONE,
 		);
@@ -147,9 +155,10 @@ describe("commandList", () => {
 			isOwner: true,
 		});
 		expect(commands.map((command) => command.id)).toStrictEqual([
+			"home",
 			"user-settings",
-			"personal-goal",
 			"feedback-history",
+			"your-mentoring-plans",
 			...EVERYONE,
 		]);
 		expect(linkOf(commands, "user-settings")).toStrictEqual({
@@ -178,6 +187,8 @@ describe("commandList", () => {
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
 		["my-reviews", "My reviews"],
+		["home", "Personal goal"],
+		["your-mentoring-plans", "Mentoring plans"],
 		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],

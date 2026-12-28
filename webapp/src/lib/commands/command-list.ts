@@ -158,17 +158,24 @@ export function commandList({
 			);
 		}
 	}
-	page("home", "Your account", linkOptions({ to: "/home", search: { chromeWorkspace } }), [
-		"your feedback",
-		"personal goal",
-		"our work",
-		"mentoring plans",
-		"milestones",
-	]);
+	page(
+		"home",
+		"Your account",
+		linkOptions({ to: "/home", search: { chromeWorkspace } }),
+		["your feedback", "personal goal", "our work"],
+		{ loadWrites: true },
+	);
 
 	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
 		page(id, "Your account", link, keywords);
 	}
+	page(
+		"your-mentoring-plans",
+		"Your account",
+		linkOptions({ to: "/home/plans" }),
+		["mentoring plans", "milestones"],
+		{ loadWrites: true },
+	);
 	if (chromeWorkspace !== undefined) {
 		page(
 			"ai-choice",
