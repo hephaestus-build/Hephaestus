@@ -306,7 +306,10 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
         // The signed-in user is also an instance admin, which does not replace the membership.
         detail(parent).jsonPath("$.response.resolution").isEqualTo("ADDRESSED");
-        jdbc.update("DELETE FROM membership WHERE workspace_id = ? AND account_id = ?", workspace.getId(), developerId);
+        jdbc.update(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                developerId);
         refusesTheDetail(parent, TestAuthUtils.getCurrentUserToken());
     }
 

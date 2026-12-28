@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
@@ -76,6 +77,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -94,6 +96,7 @@ import tools.jackson.databind.node.ObjectNode;
  * config audit row, and has a reverse. A grant without {@code practices:write} cannot call them.
  */
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
+@Import(MonitoredPullRequestData.class)
 class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String TRY = "try_practice";
@@ -114,6 +117,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData reviewData;
+
+    @Autowired
+    private MonitoredPullRequestData pulls;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -316,6 +322,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',43) RETURNING id",
                 Long.class,
                 workspace.getId());
+        return insertTrial(versionId, running, requester, Objects.requireNonNull(item));
+    }
+
+    private UUID insertTrial(String versionId, boolean running, long requester, long item) {
         var id = UUID.randomUUID();
         jdbc.update(
                 """
@@ -448,7 +458,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldAskForTheScopeAndTheRoleOfATrialBeforeAStepOfOneIsRead() {
-        UUID trial = insertTrial(draftVersion(), false);
+        UUID trial = insertTrial(draftVersion(), false, accountId, monitoredPullRequest());
         UUID step = storeStep(trial);
         String readToken = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read")
                 .accessToken();
@@ -504,6 +514,14 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return structured(call(writeToken, "save_practice_draft", Map.of("slug", "explain", "files", draftFolder())))
                 .path("versionId")
                 .asString();
+    }
+
+    /** Work whose sources Hephaestus may read, because the contents of a step open only then. */
+    private long monitoredPullRequest() {
+        var seed = reviewData.scenario();
+        var author = reviewData.member(Objects.requireNonNull(workspace.getId()));
+        var work = pulls.of(new ReviewIntegrationData.Scenario(workspace, author, seed.practice(), seed.item()));
+        return Objects.requireNonNull(work.item().getId());
     }
 
     private UUID storeStep(UUID trial) {
