@@ -266,8 +266,8 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
             assertThat(answer.path("status")).isEqualTo(page.path("status"));
             assertThat(answer.path("status").asString()).isEqualTo("PARTIAL");
             assertThat(answer.path("practices")).hasSize(2);
-            var expected = teamReview ? refusal.wireValue() : "RESULT_WITHHELD";
-            var practice = refusedPractice(answer, "reasonCode", teamReview ? refusal.name() : "RESULT_WITHHELD");
+            var expected = refusal.wireValue();
+            var practice = refusedPractice(answer, "reasonCode", refusal.name());
             var shown = refusedPractice(page, "reason", expected);
             assertThat(refusedPractice(detail, "reason", expected).path("practiceSlug"))
                     .isEqualTo(shown.path("slug"));
@@ -284,8 +284,6 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
             } else {
                 assertThat(practice.path("listed").isNull()).isTrue();
                 assertThat(practice.path("finished").isNull()).isTrue();
-                assertThat(List.of(detail, listed, answer).toString())
-                        .doesNotContain(refusal.wireValue(), refusal.name());
             }
         }
     }

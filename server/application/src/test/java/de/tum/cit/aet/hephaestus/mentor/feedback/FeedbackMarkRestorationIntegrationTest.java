@@ -1266,7 +1266,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldRefuseARetryWithoutAMarkTheSameWhetherOrNotTheDeveloperAskedToRemoveTheComment() {
+    void shouldSayThatASendRunsWhenItRefusesARetryWithoutAMark() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         String neverAsked = refusedRetry();
@@ -1277,7 +1277,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sendUntilItEnds();
         String afterItEnded = refusedRetry();
 
-        assertThat(List.of(whileTheRemovalRuns, afterItEnded)).containsOnly(neverAsked);
+        assertThat(whileTheRemovalRuns).contains("still sending");
+        assertThat(afterItEnded).isEqualTo(neverAsked).contains("cannot be retried");
         assertThat(staff.detail(workspace.getId(), feedbackId).markedComment()).isNull();
     }
 
