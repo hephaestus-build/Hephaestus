@@ -120,10 +120,10 @@ function MilestoneDateLine({
 					/>
 				)}
 			</div>
-			<div className="flex flex-wrap justify-between gap-x-2 tabular-nums">
+			<div className="grid grid-cols-3 gap-x-1 tabular-nums">
 				<span>{dateText(range.start)}</span>
-				{showsToday && <span>Today · {dateText(today)}</span>}
-				<span>{dateText(range.end)}</span>
+				{showsToday && <span className="text-center">Today · {dateText(today)}</span>}
+				<span className="col-start-3 text-end">{dateText(range.end)}</span>
 			</div>
 		</div>
 	);
