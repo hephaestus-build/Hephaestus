@@ -66,7 +66,7 @@ export const result = z
 			reason,
 			outcome: z.literal("MET"),
 			evidence: z.array(evidence).min(1).describe(SUBJECT),
-			example: z.strictObject({ evidence: evidence.describe(SUBJECT), note: words }).optional(),
+			example: z.strictObject({ evidence, note: words }).optional(),
 		}),
 		z.strictObject({ reason, outcome: z.literal("NOT_MET"), problems: z.array(problem).min(1) }),
 		z.strictObject({
