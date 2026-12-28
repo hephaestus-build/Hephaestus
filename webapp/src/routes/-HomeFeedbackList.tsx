@@ -525,7 +525,7 @@ function feedbackPoint(card: PracticePageFeedback, workspaceSlug: string): Feedb
 	return {
 		kind: card.nextStep === null ? "KEEP" : "IMPROVE",
 		seen: card.headline,
-		why: card.body ?? "",
+		why: card.body,
 		next: card.nextStep,
 		example: null,
 		practiceNames: [card.practiceName],

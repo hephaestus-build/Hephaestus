@@ -677,9 +677,12 @@ function WordedCard({
 				{head}
 				<h3
 					id={headingId}
-					className={cn("max-w-3xl text-lg leading-snug font-semibold", point && "sr-only")}
+					className={cn(
+						"max-w-3xl text-lg leading-snug font-semibold",
+						point && insideDisclosure && "sr-only",
+					)}
 				>
-					{headline}
+					{point?.seen ?? headline}
 				</h3>
 				<UnverifiedHistoryNotice unverified={unverifiedHistory} />
 				{/*

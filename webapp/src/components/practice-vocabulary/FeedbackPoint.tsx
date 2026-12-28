@@ -10,7 +10,7 @@ import { hasText } from "@/lib/text";
 export interface FeedbackPointData {
 	kind: "IMPROVE" | "ANSWER" | "KEEP";
 	seen: string;
-	why: string;
+	why: string | null;
 	next: string | null;
 	example: string | null;
 	practiceNames: string[];
@@ -24,16 +24,26 @@ export function FeedbackPoint({
 	point: FeedbackPointData;
 	showHeadline?: boolean;
 }) {
+	if (
+		!showHeadline &&
+		!hasText(point.why) &&
+		!hasText(point.next) &&
+		point.example === null &&
+		point.places.length === 0
+	) {
+		return null;
+	}
+
 	return (
 		<div className="space-y-3">
 			{showHeadline && <p className="font-semibold">{point.seen}</p>}
 			{hasText(point.why) && (
-				<div className={UNTRUSTED_MARKDOWN_PROSE}>
+				<div className={`${UNTRUSTED_MARKDOWN_PROSE} [--tw-prose-body:var(--muted-foreground)]`}>
 					<UntrustedMarkdown>{point.why}</UntrustedMarkdown>
 				</div>
 			)}
-			{point.next !== null && (
-				<div className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-lg font-semibold">
+			{hasText(point.next) && (
+				<div className="flex items-start gap-2 font-normal text-foreground">
 					<ArrowRight className="mt-1 size-4 shrink-0" aria-hidden />
 					<div className={UNTRUSTED_MARKDOWN_PROSE}>
 						<UntrustedMarkdown>{point.next}</UntrustedMarkdown>

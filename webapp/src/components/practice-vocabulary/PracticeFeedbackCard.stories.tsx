@@ -86,6 +86,26 @@ const meta = preview.meta({
 	],
 });
 
+export const SeenOnly = meta.story({
+	args: {
+		point: {
+			kind: "IMPROVE",
+			seen: card.headline,
+			why: null,
+			next: null,
+			example: null,
+			practiceNames: [],
+			places: [],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: card.headline })).toBeVisible();
+		await expect(canvas.queryByText("Why this was raised")).toBeNull();
+		await expect(canvas.queryByText(card.body)).toBeNull();
+		await expect(canvas.queryByText(/^Next time a fix and a refactor/u)).toBeNull();
+	},
+});
+
 /**
  * New feedback, nothing clean yet: the "New" badge and the wash in the accent. The top says
  * what it is about, with the whole explanation under "Why this was raised" and the practice's own
