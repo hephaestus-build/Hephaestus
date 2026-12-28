@@ -241,26 +241,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldOpenAReusedObservationFromTheNewerReview() {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(10));
-        var later = data.activeReview(
-                scenario,
-                Objects.requireNonNull(scenario.account().getId()),
-                ReviewStatus.RUNNING,
-                Instant.now(),
-                null);
-        jdbc.update(
-                "UPDATE review_item SET state='REUSED',result_id=? WHERE review_id=?", result.getId(), later.getId());
-        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", later.getId());
-        get("/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + later.getId())
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.results[0].id")
-                .isEqualTo(result.getId().toString());
-    }
-
-    @Test
     void shouldPageTheSamePersonsWorkInOnlyTheRequestedWorkspace() {
         var other = data.inAnotherWorkspace(scenario);
         jdbc.update(

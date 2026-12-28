@@ -351,8 +351,7 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Timestamp.from(at),
                 Timestamp.from(at),
                 review);
-        assertThat(jdbc.update(
-                        "UPDATE review_item SET result_id = ?, state = 'JUDGED' WHERE review_id = ?", result, review))
+        assertThat(jdbc.update("UPDATE review_item SET state = 'JUDGED' WHERE review_id = ?", review))
                 .isOne();
         return result;
     }

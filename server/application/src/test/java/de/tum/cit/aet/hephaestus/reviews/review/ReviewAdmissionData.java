@@ -210,8 +210,7 @@ public class ReviewAdmissionData {
                 .param("input", json.writeValueAsString(input))
                 .update();
         var detail = json.createObjectNode();
-        if (developerId == null) detail.putNull("developerId");
-        else detail.put("developerId", developerId);
+        resultData.freeze(review, developerId, scenario.practice());
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(review.getId())
@@ -331,8 +330,7 @@ public class ReviewAdmissionData {
                 .param("job", pending.jobId())
                 .update();
         var detail = json.createObjectNode();
-        if (pending.developerId() == null) detail.putNull("developerId");
-        else detail.put("developerId", pending.developerId());
+        resultData.freeze(pending.review(), pending.developerId(), practice);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())

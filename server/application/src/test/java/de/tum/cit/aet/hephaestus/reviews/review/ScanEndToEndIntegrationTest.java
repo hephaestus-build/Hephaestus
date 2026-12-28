@@ -308,8 +308,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                             tuple(FILES, PracticeLevel.MEMBER), tuple(REPOSITORY, PracticeLevel.ITEM));
             assertThat(firstDetail.coverage())
                     .containsExactlyInAnyOrder(
-                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0, 0)),
-                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 1, 0, 0, 0)));
+                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0)),
+                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 1, 0, 0)));
             var firstReport = read(upstream, reportPath(first), ScanReportDTO.class);
             assertThat(firstReport.comparison()).isEqualTo(Comparison.FIRST_SCAN);
             assertThat(firstReport.baselineScanId()).isNull();
@@ -356,8 +356,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             // The budget ends after the first file, so the repository pair is not reviewed either.
             assertThat(secondDetail.coverage())
                     .containsExactlyInAnyOrder(
-                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 0, 1)),
-                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 0, 1)));
+                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 1)),
+                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 1)));
             var secondCoverage = coverage(upstream, secondDetail);
             assertThat(secondCoverage.practices())
                     .filteredOn(practice -> practice.level() == PracticeLevel.ITEM)

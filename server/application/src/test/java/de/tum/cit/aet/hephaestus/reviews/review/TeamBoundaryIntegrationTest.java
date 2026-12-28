@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -25,7 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * A team review's result never reaches a review of another team, or of no team, through the rows they share: reuse, a
+ * A team review's result never reaches a review of another team, or of no team, through the rows they share: a
  * review item's result, the scan report's previous result, the item trace and the baseline
  * (ADR 0167 decision 3; REVIEWS-CONTRACT rule 2). Each case keeps its control: reviews without a team read as before.
  */
@@ -56,42 +54,6 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
         scm = data.scenario(DefinitionTestFixtures.definition());
         teamA = team();
         teamB = team();
-    }
-
-    @Test
-    void shouldNeverReuseAResultAcrossATeamBoundary() {
-        Result ofTeam = teamResult(teamA);
-        assertThat(reusable(reader(null), ofTeam)).as("a review of no team").isFalse();
-        assertThat(reusable(reader(teamB), ofTeam))
-                .as("a review of another team")
-                .isFalse();
-        assertThat(reusable(reader(teamA), ofTeam)).as("the same team").isTrue();
-
-        ended(ofTeam);
-        Result ofNoTeam = data.result(scm, ResultOutcome.NOT_MET, hourAgo());
-        assertThat(reusable(reader(teamA), ofNoTeam))
-                .as("a team review, from a review of no team")
-                .isFalse();
-        assertThat(reusable(reader(null), ofNoTeam))
-                .as("reviews without a team, also older ones without an audience, reuse as before")
-                .isTrue();
-    }
-
-    @Test
-    void shouldRefuseAReviewItemThatNamesAResultAcrossATeamBoundary() {
-        Result ofTeam = ended(teamResult(teamA));
-        Result ofNoTeam = data.result(scm, ResultOutcome.NOT_MET, hourAgo());
-
-        assertThatThrownBy(() -> point(reader(null), ofTeam))
-                .hasStackTraceContaining("a review item names only a result of a review with its team");
-        assertThatThrownBy(() -> point(reader(teamB), ofTeam))
-                .hasStackTraceContaining("a review item names only a result of a review with its team");
-        assertThatThrownBy(() -> point(reader(teamA), ofNoTeam))
-                .hasStackTraceContaining("a review item names only a result of a review with its team");
-        assertThatCode(() -> point(reader(teamA), ofTeam)).as("the same team").doesNotThrowAnyException();
-        assertThatCode(() -> point(reader(null), ofNoTeam))
-                .as("reviews without a team")
-                .doesNotThrowAnyException();
     }
 
     @Test
@@ -180,25 +142,6 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
 
     private void readBy(UUID review, UUID team) {
         new TeamReviewRows(jdbc).readBy(review, team);
-    }
-
-    private boolean reusable(Review reader, Result candidate) {
-        return results.findReuseCandidate(
-                        candidate.getWorkspaceId(),
-                        reader.getId(),
-                        candidate.getPracticeId(),
-                        List.of(Objects.requireNonNull(candidate.getPracticeVersionId())),
-                        candidate.getItemId(),
-                        Objects.requireNonNull(reader.getItemVersion()),
-                        candidate.getDeveloperId())
-                .isPresent();
-    }
-
-    private void point(Review reader, Result result) {
-        jdbc.sql("UPDATE review_item SET state = 'REUSED', result_id = :result WHERE review_id = :review")
-                .param("result", result.getId())
-                .param("review", reader.getId())
-                .update();
     }
 
     /** One current result per practice and item: end one before the next of the same pair. */

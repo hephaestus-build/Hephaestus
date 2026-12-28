@@ -131,11 +131,11 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListEachFileWithAJudgedReusedWithheldAndListedPairWhileTheReviewIsOpen() {
+    void shouldListEachFileWithAJudgedWithheldAndListedPairWhileTheReviewIsOpen() {
         var earlier = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         var reusable = scans.result(scenario, earlier);
         var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
-        reuse(scan, Objects.requireNonNull(scenario.file().getId()), reusable.getId());
+        var saved = scans.result(scenario, scan);
         long withheld = file("src/b/Withheld.java");
         long listed = file("src/a/Listed.java");
         pair(scan, withheld);
@@ -151,7 +151,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(open.status()).isEqualTo(ReviewStatus.RUNNING);
         assertThat(open.files())
                 .containsExactly(
-                        file("src/Main.java", ReviewPairStatus.REUSED, null, reusable.getId()),
+                        file("src/Main.java", ReviewPairStatus.JUDGED, null, saved.getId()),
                         file("src/a/Listed.java", ReviewPairStatus.LISTED, null, null),
                         file("src/b/Withheld.java", ReviewPairStatus.WITHHELD, "QUOTE_UNVERIFIED", null));
         assertThat(open.fileCount()).isEqualTo(3);
@@ -162,7 +162,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(
                                 scenario.owner().practice().getCurrentVersion().getName()),
                         PracticeLevel.MEMBER,
-                        new ReviewItemCountsDTO(3, 1, 1, 1, 0),
+                        new ReviewItemCountsDTO(3, 1, 1, 0),
                         null));
     }
 
@@ -186,7 +186,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(refusals(scan, scenario.file().getId())).isEmpty();
 
         // The practice kept an observation of one file, and the refused file keeps its own reason.
-        reuse(scan, Objects.requireNonNull(scenario.file().getId()), reusable.getId());
+        scans.result(scenario, scan);
         assertThat(refusals(scan, null)).isEmpty();
         assertThat(refusals(scan, refused)).containsExactly(CandidateRefusal.QUOTE_UNVERIFIED.wireValue());
     }
@@ -212,7 +212,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(
                         file("src/Main.java", ReviewPairStatus.NOT_REVIEWED, "CANCELLED", null),
                         file("src/Withheld.java", ReviewPairStatus.WITHHELD, "QUOTE_UNVERIFIED", null));
-        assertThat(closed.practices().getFirst().counts()).isEqualTo(new ReviewItemCountsDTO(2, 0, 0, 1, 1));
+        assertThat(closed.practices().getFirst().counts()).isEqualTo(new ReviewItemCountsDTO(2, 0, 1, 1));
     }
 
     @Test
@@ -282,8 +282,8 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(summaries.summary(reload(scan.getId())).coverage())
                 .as("the two levels are counted apart")
                 .containsExactly(
-                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 0, 0)),
-                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(1, 0, 0, 0, 0)));
+                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 0)),
+                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(1, 0, 0, 0)));
     }
 
     /** A practice of the repository itself: it names no files to scan, and no event starts it. */
@@ -459,31 +459,6 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNameTheObservationOfATeamReviewOnlyWhenTheGuardAdmitsIt() {
-        long member = account(WorkspaceRole.MEMBER);
-        var earlier = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var reusable = scans.result(scenario, earlier);
-        var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
-        reuse(scan, Objects.requireNonNull(scenario.file().getId()), reusable.getId());
-        var rows = new TeamReviewRows(jdbc);
-        UUID team = rows.team(id(), member);
-        audience(scan, team);
-        assertUnknown(() -> coverage.coverage(id(), scan.getId(), owner));
-        rows.join(id(), team, owner);
-
-        // The reused observation is of a review without a team, which the guard never admits for a team review.
-        for (long reader : List.of(member, owner))
-            assertThat(coverage.coverage(id(), scan.getId(), reader).files())
-                    .containsExactly(file("src/Main.java", ReviewPairStatus.REUSED, null, null));
-
-        audience(earlier, team);
-
-        for (long reader : List.of(member, owner))
-            assertThat(coverage.coverage(id(), scan.getId(), reader).files())
-                    .containsExactly(file("src/Main.java", ReviewPairStatus.REUSED, null, reusable.getId()));
-    }
-
-    @Test
     void shouldNameTheJudgedObservationOfATeamReviewToAReaderTheGuardAdmits() {
         long member = account(WorkspaceRole.MEMBER);
         var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
@@ -621,12 +596,6 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     private void withhold(Review scan, long itemId, String reason) {
         var member = member(scan, itemId);
         member.withhold(reason);
-        members.saveAndFlush(member);
-    }
-
-    private void reuse(Review scan, long itemId, UUID result) {
-        var member = member(scan, itemId);
-        member.reuse(result);
         members.saveAndFlush(member);
     }
 

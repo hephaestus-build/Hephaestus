@@ -217,7 +217,9 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
 
         higher.executeWithoutResult(status -> {
             // The review's listed item restricts a delete of its result.
-            jdbc.update("DELETE FROM review_item WHERE result_id = ?", personal.getId());
+            jdbc.update(
+                    "DELETE FROM review_item WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                    personal.getId());
             jdbc.update("DELETE FROM result WHERE id = ?", personal.getId());
             jdbc.update("DELETE FROM review WHERE id = ?", review);
         });

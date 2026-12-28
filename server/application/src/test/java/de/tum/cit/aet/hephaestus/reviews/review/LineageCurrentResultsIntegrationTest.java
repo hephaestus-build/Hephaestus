@@ -42,7 +42,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -145,51 +144,13 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReuseOnlyAResultOfTheRequestingReviewsLineage() {
-        var withoutSetup = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
-        var ofSetup = data.resultInSetup(s, ResultOutcome.MET, now.minusSeconds(10), version(), setup, true);
-        var scan = data.activeReview(s, developer, ReviewStatus.QUEUED, now, null);
-        var setupReview = data.activeReview(s, developer, ReviewStatus.QUEUED, now, null, setup);
-
-        assertThat(reuse(scan.getId(), scan.getItemVersion()))
-                .as("a review without a setup does not reuse the setup review's result")
-                .map(Result::getId)
-                .contains(withoutSetup.getId());
-        assertThat(reuse(setupReview.getId(), setupReview.getItemVersion()))
-                .as("a setup review does not reuse the result of a review without a setup")
-                .map(Result::getId)
-                .contains(ofSetup.getId());
-    }
-
-    @Test
-    void shouldReuseThePinnedResultAfterADeliveryEditButNotAfterACriteriaChange() {
-        var earlier = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
-        var practice = s.practice();
-        var original = practice.getCurrentVersion();
-        var deliveryEdit = DefinitionTestFixtures.withLineNotes(versions.definitionOf(original), false);
-        versions.append(practice, deliveryEdit, developer);
-        var reader = data.activeReview(s, developer, ReviewStatus.QUEUED, now, null);
-        assertThat(reuse(reader.getId(), reader.getItemVersion()))
-                .map(Result::getPracticeVersionId)
-                .contains(earlier.getPracticeVersionId());
-        assertThat(earlier.getPracticeVersionId()).isEqualTo(original.getId());
-
-        versions.append(
-                practice, deliveryEdit.withCriteria("The description explains why the change is needed."), developer);
-        var changed = data.activeReview(s, developer, ReviewStatus.QUEUED, now.plusSeconds(1), null);
-        assertThat(reuse(changed.getId(), changed.getItemVersion())).isEmpty();
-    }
-
-    @Test
-    void shouldCompareAcrossEngineBuildsButReuseOnlyWithinOneBuild() {
+    void shouldCompareAcrossEngineBuilds() {
         var earlier = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(30));
         var reader = data.activeReview(s, developer, ReviewStatus.QUEUED, now, null);
-        assertThat(reuse(reader.getId(), reader.getItemVersion())).isPresent();
         jdbc.sql("""
                 UPDATE review_practice SET method = jsonb_set(method, '{engineBuild}', to_jsonb(repeat('0',64)))
                 WHERE workspace_id=:ws AND review_id=:review
                 """).param("ws", ws).param("review", earlier.getReviewId()).update();
-        assertThat(reuse(reader.getId(), reader.getItemVersion())).isEmpty();
         results.endCurrent(ws, item(), ResultEndReason.WORK_CHANGED, now.minusSeconds(25));
         var later = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(10));
         assertThat(results.findPreviousComparable(
@@ -373,18 +334,6 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
     }
 
     /** As {@code ReuseCandidateQuery} asks: a result of any version with the current version's review digest. */
-    private Optional<Result> reuse(UUID reviewId, @Nullable String itemVersion) {
-        long current = Objects.requireNonNull(s.practice().getCurrentVersion().getId());
-        return results.findReuseCandidate(
-                ws,
-                reviewId,
-                practice(),
-                reviewDigests.withSameDigest(ws, current),
-                item(),
-                Objects.requireNonNull(itemVersion),
-                developer);
-    }
-
     private ReviewRequest eventRequest(@Nullable UUID lineage) {
         return ReviewRequest.builder()
                 .workspaceId(ws)

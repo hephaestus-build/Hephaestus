@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
@@ -42,6 +43,29 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewStepsServiceTest extends BaseUnitTest {
     /** The time of the answer and a read that fails would also say that there are steps. */
     @Test
+    void shouldKeepSharedPromptsOutOfOwnStaffAndMcpReads() {
+        var id = UUID.randomUUID();
+        var review = mock(Review.class);
+        when(review.getAudience()).thenReturn(ReviewAudience.OPERATIONAL);
+        var reviews = mock(ReviewSummaryQueryService.class);
+        when(reviews.requireForTrialReader(1L, id, 2L)).thenReturn(review);
+        var people = mock(ReviewItemRepository.class);
+        when(people.multiplePeople(1L, id)).thenReturn(true);
+        var own = mock(OwnItemTraceQueryService.class);
+        when(own.followed(1L, 3L, id))
+                .thenReturn(page(ReviewStatus.PARTIAL, List.of("shown"), Map.of("shown", ReviewPracticeStage.DONE)));
+        var steps = mock(ReviewStepQuery.class);
+        var service = new ReviewStepsService(
+                reviews, mock(ReviewContentStates.class), steps, people, mock(ResultSourceAuthorization.class), own);
+        var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
+        assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
+        assertThat(service.ofReview(1L, id, 2L)).isEqualTo(hidden);
+        assertThatThrownBy(() -> service.one(1L, id, UUID.randomUUID(), 2L))
+                .isInstanceOf(EntityNotFoundException.class);
+        verifyNoInteractions(steps);
+    }
+
+    @Test
     void shouldNotReadTheStepsOfAPersonalReview() {
         var id = UUID.randomUUID();
         var review = mock(Review.class);
@@ -53,6 +77,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 reviews,
                 mock(ReviewContentStates.class),
                 steps,
+                mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class));
 
@@ -106,7 +131,12 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
         when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
         var service = new ReviewStepsService(
-                reviews, states, steps, mock(ResultSourceAuthorization.class), mock(OwnItemTraceQueryService.class));
+                reviews,
+                states,
+                steps,
+                mock(ReviewItemRepository.class),
+                mock(ResultSourceAuthorization.class),
+                mock(OwnItemTraceQueryService.class));
 
         var opened = service.one(1L, id, call, 2L);
         assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
@@ -196,6 +226,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewSummaryQueryService.class),
                 mock(ReviewContentStates.class),
                 steps,
+                mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 own);
     }

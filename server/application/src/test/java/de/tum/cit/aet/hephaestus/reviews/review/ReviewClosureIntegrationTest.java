@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -330,59 +329,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     @Test
-    void shouldCountACompleteReviewAndKeepItsMeasuredPracticeDone() {
-        var scenario = data.scenario();
-        var pending = admissions.pending(scenario, Instant.now(), null);
-        var now = Instant.now();
-        var kept = data.result(
-                scenario,
-                ResultOutcome.MET,
-                now,
-                now,
-                Objects.requireNonNull(pending.review().getItemVersion()));
-        jdbc.update(
-                "UPDATE review_item SET state='REUSED',result_id=? WHERE workspace_id=? AND review_id=?",
-                kept.getId(),
-                pending.review().getWorkspaceId(),
-                pending.review().getId());
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
-                pending.jobId());
-        double before = ended("complete", "none");
-
-        reviews.complete(
-                pending.review().getWorkspaceId(),
-                pending.review().getId(),
-                new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now));
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT status FROM review WHERE workspace_id=? AND id=?",
-                        String.class,
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId()))
-                .isEqualTo("COMPLETE");
-        assertThat(jdbc.queryForList(
-                        "SELECT status FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId()))
-                .containsExactly("DONE");
-        assertThat(jdbc.queryForList(
-                        "SELECT state FROM review_item WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId()))
-                .containsExactly("REUSED");
-        assertThat(ended("complete", "none")).isEqualTo(before + 1);
-        reviews.complete(
-                pending.review().getWorkspaceId(),
-                pending.review().getId(),
-                new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now));
-        assertThat(ended("complete", "none")).isEqualTo(before + 1);
-    }
-
-    @Test
     void shouldCountARefusedSelectionAndKeepEachWithholdingReason() {
         var scenario = data.scenario();
         long workspace = scenario.workspace().getId();
@@ -660,48 +606,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         String.class,
                         pending.review().getId()))
                 .isEqualTo(practice);
-    }
-
-    @Test
-    void shouldKeepAMeasuredPracticeDoneWhenItsReviewClosesWithAnUnmeasuredOne() {
-        var scenario = data.scenario();
-        var pending = admissions.pending(scenario, Instant.now(), null);
-        var id = pending.review().getId();
-        var now = Instant.now();
-        var kept = data.result(
-                scenario,
-                ResultOutcome.MET,
-                now,
-                now,
-                Objects.requireNonNull(pending.review().getItemVersion()));
-        jdbc.update(
-                "UPDATE review_item SET state='REUSED',result_id=? WHERE review_id=? AND practice_id=?",
-                kept.getId(),
-                id,
-                scenario.practice().getId());
-        admissions.withheld(pending, "TO_BE_RESET");
-        jdbc.update("UPDATE review_item SET state='LISTED',reason=NULL WHERE review_id=? AND state='WITHHELD'", id);
-        jdbc.update(
-                "UPDATE review_practice SET status='READY',reason=NULL WHERE review_id=? AND status='WITHHELD'", id);
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='FAILED',processing_status='FAILED',completed_at=now() WHERE id=?",
-                pending.jobId());
-
-        double before = ended("partial", "execution_failed");
-        reviews.complete(
-                pending.review().getWorkspaceId(),
-                id,
-                new ReviewCompletion(
-                        ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_FAILED, Instant.now(), Instant.now()));
-
-        assertThat(jdbc.queryForList(
-                        "SELECT p.status||'/'||i.state||'/'||COALESCE(i.reason,'-') FROM review_practice p JOIN review_item i"
-                                + " ON i.review_id=p.review_id AND i.practice_id=p.practice_id WHERE p.review_id=?",
-                        String.class,
-                        id))
-                .containsExactlyInAnyOrder("DONE/REUSED/-", "WITHHELD/WITHHELD/EXECUTION_FAILED");
-        assertThat(ended("partial", "execution_failed")).isEqualTo(before + 1);
     }
 
     private void assertClosedWithheld(ReviewAdmissionData.Pending pending, String reason) {

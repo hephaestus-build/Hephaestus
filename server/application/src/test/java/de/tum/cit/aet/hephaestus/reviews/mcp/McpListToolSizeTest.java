@@ -367,7 +367,7 @@ class McpListToolSizeTest {
                 1,
                 status,
                 status == ReviewPracticeStage.WITHHELD ? "A_REASON_CODE_THAT_IS_RATHER_LONG" : null,
-                new ReviewItemCountsDTO(1, 1, 0, 0, 0),
+                new ReviewItemCountsDTO(1, 1, 0, 0),
                 new ReviewResultCountsDTO(1, 0, 0, 0),
                 PracticeLevel.ITEM);
     }

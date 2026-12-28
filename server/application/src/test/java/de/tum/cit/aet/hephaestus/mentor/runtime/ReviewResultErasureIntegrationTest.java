@@ -496,7 +496,9 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                 review,
                 ReviewAnswerFixtures.answers(
                         List.of(ReviewAnswerFixtures.result(
-                                sibling.getSlug(), notMetCandidate("Cover the failure branch in the test."))),
+                                sibling.getSlug(),
+                                notMetCandidate("Cover the failure branch in the test."),
+                                review.developerId())),
                         List.of()));
         var admitted = seal(review);
         assertThat(admitted.admitted()).hasSize(2);
@@ -588,7 +590,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                     if (change.equals("erase")) erase(person, Erasure.BY_AN_ADMINISTRATOR);
                     else if (change.equals("empty")) {
                         assertThat(jdbc.update("""
-                            UPDATE result SET summary='Erased text',explanation=NULL,example=NULL,coverage=NULL,
+                            UPDATE result SET summary='Erased text',explanation=NULL,example=NULL,facts=NULL,
                                 evidence=CASE WHEN source_kinds IS NULL THEN CAST('{"citations":[{}]}' AS jsonb) END
                             WHERE id=?
                             """, result)).isOne();
@@ -1108,7 +1110,8 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
 
     private List<PracticeAnswer> request(ClaimedReview review, JsonNode candidate) {
         return ReviewAnswerFixtures.answers(
-                List.of(ReviewAnswerFixtures.result(review.practiceSlug(), candidate)), List.of());
+                List.of(ReviewAnswerFixtures.result(review.practiceSlug(), candidate, review.developerId())),
+                List.of());
     }
 
     /** One problem that the pull request's own record shows, at the quoted line. */

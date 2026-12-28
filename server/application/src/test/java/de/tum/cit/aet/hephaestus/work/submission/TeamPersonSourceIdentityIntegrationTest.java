@@ -531,10 +531,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT review_id FROM result WHERE id = ?", UUID.class, observation));
         jdbc.update(
                 "UPDATE review SET sealed_at = now(), completed_at = now(), status = 'COMPLETE' WHERE id = ?", sealed);
-        assertThat(jdbc.update(
-                        "UPDATE review_item SET result_id = ?, state = 'JUDGED' WHERE review_id = ?",
-                        observation,
-                        sealed))
+        assertThat(jdbc.update("UPDATE review_item SET state = 'JUDGED' WHERE review_id = ?", sealed))
                 .isOne();
         return sealed;
     }

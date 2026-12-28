@@ -1350,10 +1350,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             .put("explanation", "The captured change introduces the gap."))
                     .build());
             jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',result_id=?,job_id=?,"
+                    "UPDATE review_item SET state='JUDGED',job_id=?,"
                             + " detail=jsonb_build_object('developerId',?,'admissionAttempt',0)"
                             + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                    row.getId(),
                     job.getId(),
                     accountId,
                     job.getWorkspaceId(),
@@ -2305,9 +2304,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .build();
             practiceResultRepository.saveAndFlush(row);
             jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',result_id=?,job_id=? WHERE workspace_id=? AND review_id=?"
+                    "UPDATE review_item SET state='JUDGED',job_id=? WHERE workspace_id=? AND review_id=?"
                             + " AND practice_id=? AND item_id=?",
-                    row.getId(),
                     job.getId(),
                     job.getWorkspaceId(),
                     job.getReviewId(),

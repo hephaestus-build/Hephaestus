@@ -4,12 +4,13 @@ import de.tum.cit.aet.hephaestus.reviews.answers.Answer;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 public final class ReviewAnswerFixtures {
     private static final JsonMapper JSON = new JsonMapper();
@@ -18,30 +19,30 @@ public final class ReviewAnswerFixtures {
 
     public record PracticeAnswer(String practice, Answer.End end) {
         public PracticeAnswer forPractice(String name) {
-            return new PracticeAnswer(name, end);
+            if (end.failure() != null) return new PracticeAnswer(name, end);
+            return new PracticeAnswer(name, end).withResult(((ObjectNode) result()).put("practice", name));
         }
 
         public JsonNode result() {
-            return JSON.valueToTree(end.result());
+            return JSON.valueToTree(Objects.requireNonNull(end.results()).getFirst());
         }
 
         public PracticeAnswer withResult(JsonNode value) {
             return new PracticeAnswer(
-                    practice, new Answer.End(JSON.treeToValue(value, Answer.Result.class), end.read(), null));
+                    practice, new Answer.End(List.of(JSON.treeToValue(value, Answer.Result.class)), end.facts(), null));
         }
     }
 
-    /** Reads written out in a capture fixture become the host's whole-source observations. */
     public static PracticeAnswer result(String practice, JsonNode fixture) {
-        var reads = new LinkedHashMap<String, Answer.SourceRead>();
-        var coverage = fixture.path("coverage");
-        if (coverage.path("complete").asBoolean(false))
-            coverage.path("receipts")
-                    .forEach(receipt -> reads.put(
-                            receipt.path("sourceKind").asString(),
-                            new Answer.SourceRead(Answer.Read.WHOLE, null, null, null)));
+        return result(practice, fixture, null);
+    }
+
+    public static PracticeAnswer result(
+            String practice, JsonNode fixture, @org.jspecify.annotations.Nullable Long person) {
         var outcome = fixture.path("outcome").asString();
         var result = JSON.createObjectNode()
+                .put("practice", practice)
+                .put("person", person == null ? null : person.toString())
                 .put("outcome", outcome)
                 .put("reason", fixture.path("summary").asString());
         if (outcome.equals("NOT_MET")) {
@@ -51,10 +52,10 @@ public final class ReviewAnswerFixtures {
                         .put("what", problem.path("summary").asString())
                         .put("why", problem.path("explanation").asString())
                         .put("severity", problem.path("severity").asString());
-                value.set("evidence", evidence(problem.path("citations"), coverage, reads));
+                value.set("evidence", evidence(problem.path("citations")));
             });
         } else {
-            result.set("evidence", evidence(fixture.path("citations"), coverage, reads));
+            result.set("evidence", evidence(fixture.path("citations")));
             if (outcome.equals("COULD_NOT_DETERMINE")) {
                 var questions = result.putArray("open");
                 fixture.path("evidence")
@@ -66,10 +67,11 @@ public final class ReviewAnswerFixtures {
             }
         }
         return new PracticeAnswer(
-                practice, new Answer.End(JSON.treeToValue(result, Answer.Result.class), Map.copyOf(reads), null));
+                practice,
+                new Answer.End(List.of(JSON.treeToValue(result, Answer.Result.class)), WorkflowFacts.empty(), null));
     }
 
-    private static JsonNode evidence(JsonNode citations, JsonNode coverage, Map<String, Answer.SourceRead> read) {
+    private static JsonNode evidence(JsonNode citations) {
         var values = JSON.createArrayNode();
         citations.forEach(citation -> {
             var value = values.addObject()
@@ -77,11 +79,6 @@ public final class ReviewAnswerFixtures {
                     .put("quote", citation.path("quote").asString());
             if (citation.hasNonNull("startLine"))
                 value.put("line", citation.path("startLine").asInt());
-            if ("OLD".equals(citation.path("side").asString())) value.put("removed", true);
-            if (coverage.path("complete").asBoolean(false))
-                read.putIfAbsent(
-                        citation.path("sourceKind").asString(),
-                        new Answer.SourceRead(Answer.Read.WHOLE, null, null, null));
         });
         return values;
     }

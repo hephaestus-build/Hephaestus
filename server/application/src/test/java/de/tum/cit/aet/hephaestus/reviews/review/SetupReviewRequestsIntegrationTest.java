@@ -118,8 +118,8 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                         new Judged("merge-rule", ""));
         assertThat(coverage(scan))
                 .containsExactlyInAnyOrder(
-                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 1, 0, 0, 0)),
-                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0, 0)));
+                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 1, 0, 0)),
+                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0)));
 
         sandbox.judgeFiles((slug, path) -> Judgement.met());
         var again = review(request(upstream, setup, UUID.randomUUID(), null));
@@ -129,9 +129,13 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                 .singleElement()
                 .satisfies(pair -> assertThat(pair)
                         .containsEntry("item_id", upstream.repository().itemId())
-                        .containsEntry("state", "REUSED")
+                        .containsEntry("state", "JUDGED")
                         .containsEntry("outcome", "MET"));
-        assertThat(sandbox.judged).as("nothing is judged again").isEmpty();
+        assertThat(sandbox.judged)
+                .containsExactlyInAnyOrder(
+                        new Judged("clear-files", "src/Main.java"),
+                        new Judged("clear-files", "src/Util.java"),
+                        new Judged("merge-rule", ""));
         assertThat(baseline(again)).isEqualTo(scan.id());
         assertThat(jdbc.queryForList(
                         "SELECT p ->> 'practiceId' || ' ' || (p ->> 'comparison') FROM review r,"
@@ -193,8 +197,8 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                 .isZero();
         assertThat(coverage(withheld))
                 .containsExactlyInAnyOrder(
-                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 1, 0)),
-                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0, 0)));
+                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 1, 0)),
+                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0)));
         var run = mapper.readTree(rawSarif(withheld)).path("runs").path(0);
         assertThat(run.path("invocations").path(0).path("executionSuccessful").asBoolean())
                 .as("every file pair was reviewed")
@@ -227,8 +231,8 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         assertThat(sandbox.judged).singleElement().isEqualTo(new Judged("clear-files", "src/Main.java"));
         assertThat(coverage(scan))
                 .containsExactlyInAnyOrder(
-                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 0, 1)),
-                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 0, 1)));
+                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 1)),
+                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 1)));
         var run = mapper.readTree(rawSarif(scan)).path("runs").path(0);
         assertThat(run.path("invocations").path(0).path("executionSuccessful").asBoolean())
                 .isFalse();

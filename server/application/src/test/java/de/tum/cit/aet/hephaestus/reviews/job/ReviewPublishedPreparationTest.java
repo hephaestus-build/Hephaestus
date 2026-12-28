@@ -301,7 +301,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         var prepared = prepare(first);
 
         assertThat(prepared.spec()).isNull();
-        assertThat(prepared.sealedStaged()).isTrue();
+        assertThat(prepared.savedResults()).isTrue();
         assertThat(captures).hasValue(0);
         assertThat(tokenDeadlines).isEmpty();
     }

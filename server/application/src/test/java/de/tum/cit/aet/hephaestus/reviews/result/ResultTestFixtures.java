@@ -116,7 +116,6 @@ public final class ResultTestFixtures {
                 endReason,
                 f.hasExplanation(),
                 f.hasEvidence(),
-                f.hasCoverage(),
                 sourceKinds);
     }
 }

@@ -467,11 +467,8 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
-                .detail(
-                        person == null
-                                ? json.createObjectNode()
-                                : json.createObjectNode().put("developerId", person))
                 .build());
+        freeze(review, person, s.practice());
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(s.workspace().getId())
@@ -586,7 +583,6 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
-                .detail(json.createObjectNode().put("developerId", subject))
                 .build());
         return review;
     }
@@ -631,7 +627,6 @@ public class ReviewIntegrationData {
                     .itemPath(s.item().getPath())
                     .itemVersion(review.getItemVersion())
                     .state(ReviewItemState.LISTED)
-                    .detail(json.createObjectNode().put("developerId", subject))
                     .build());
         }
         var job = UUID.randomUUID();
@@ -655,7 +650,7 @@ public class ReviewIntegrationData {
                 .param("review", review.getId())
                 .update();
         jdbc.sql("""
-            UPDATE review_item SET state='STAGED' WHERE workspace_id=:ws AND review_id=:review AND practice_id IN (
+            UPDATE review_item SET state='WITHHELD',reason='NOT_RUN',attempted_at=now() WHERE workspace_id=:ws AND review_id=:review AND practice_id IN (
               SELECT practice_id FROM review_item WHERE workspace_id=:ws AND review_id=:review
               ORDER BY practice_id LIMIT :ended)
             """)
@@ -663,6 +658,7 @@ public class ReviewIntegrationData {
                 .param("review", review.getId())
                 .param("ended", ended)
                 .update();
+        freeze(review, subject, s.practice());
         return review;
     }
 
@@ -892,5 +888,17 @@ public class ReviewIntegrationData {
 
     public static String memberToken(Scenario scenario) {
         return "mock-jwt-member-" + scenario.account().getId();
+    }
+
+    public void freeze(Review review, @Nullable Long person, Practice practice) {
+        if (person == null) return;
+        var role = practice.getCurrentVersion().getDefinition().path("about").asString("AUTHOR");
+        jdbc.sql(
+                        "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (:ws,:review,:account,:role) ON CONFLICT DO NOTHING")
+                .param("ws", review.getWorkspaceId())
+                .param("review", review.getId())
+                .param("account", person)
+                .param("role", role)
+                .update();
     }
 }

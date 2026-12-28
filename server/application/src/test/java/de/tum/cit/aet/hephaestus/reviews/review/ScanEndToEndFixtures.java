@@ -393,7 +393,6 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 .requestKey(UUID.randomUUID())
                 .requestDigest("a".repeat(64))
                 .practiceIds(Arrays.stream(selected).map(Practice::getId).toList())
-                .reuse(reuse)
                 .build());
         return new Scan(workspace, id);
     }
@@ -546,10 +545,11 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
             // One statement, because the application role may not create a temporary table for the new ids.
             jdbc.update("""
                     WITH copied AS MATERIALIZED (
-                      SELECT m.workspace_id, m.review_id, m.item_id AS source_item, m.result_id AS source_result,
+                      SELECT m.workspace_id, m.review_id, m.item_id AS source_item, saved.id AS source_result,
                         i.path AS source_path, nextval(pg_get_serial_sequence('item', 'id')) AS item_id,
                         gen_random_uuid() AS result_id, 'copies/' || lpad(g::text, 5, '0') || '.java' AS path
                       FROM review_item m JOIN item i ON i.id = m.item_id AND i.workspace_id = m.workspace_id
+                      JOIN result saved ON (saved.workspace_id,saved.review_id,saved.practice_id,saved.item_id)=(m.workspace_id,m.review_id,m.practice_id,m.item_id)
                       CROSS JOIN generate_series(1, ?) g
                       WHERE m.workspace_id = ? AND m.review_id = ? AND i.path = ?
                     ), items AS (
@@ -574,7 +574,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                     JOIN review_item m ON m.review_id = c.review_id AND m.item_id = c.source_item
                       AND m.workspace_id = c.workspace_id
                     CROSS JOIN LATERAL jsonb_populate_record(m,
-                      jsonb_build_object('item_id', c.item_id, 'item_path', c.path, 'result_id', c.result_id)) n
+                      jsonb_build_object('item_id', c.item_id, 'item_path', c.path)) n
                     """, count, scan.workspaceId(), scan.id(), path, problems);
         });
         // Only the owner of a table may analyze it.
