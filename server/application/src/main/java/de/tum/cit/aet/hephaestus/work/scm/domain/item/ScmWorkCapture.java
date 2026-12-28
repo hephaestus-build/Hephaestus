@@ -258,8 +258,8 @@ public class ScmWorkCapture {
 
     /**
      * Each request's capture in one snapshot. The tree of a pull request is prepared before it, with no transaction, because
-     * the copy of a large repository takes longer than a transaction may last. So {@code verified} checks the pin and the
-     * access twice: before the trees and again in the snapshot. A failure releases every tree and contribution.
+     * the copy of a large repository takes longer than a transaction may last. {@code verified} checks the pin and the
+     * access in the snapshot, and also before a tree. A failure releases every tree and contribution.
      */
     List<CaptureContribution> captureEach(
             ItemSnapshot pinned,
