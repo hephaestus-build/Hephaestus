@@ -55,7 +55,7 @@ function AuthenticatedLayout() {
  */
 function BrowserPageToolsGate() {
 	const granted = useBrowserAssistantGrant(useAuth().getUserId());
-	if (environment.pageTools !== true || !granted || !browserHasModelContext()) {
+	if (!environment.pageTools || !granted || !browserHasModelContext()) {
 		return null;
 	}
 	return <BrowserPageTools />;

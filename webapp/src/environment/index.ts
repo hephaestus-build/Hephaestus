@@ -30,6 +30,7 @@ function readConfigRecord(): z.infer<typeof configRecord> | undefined {
 }
 
 const record = readConfigRecord();
+// oxlint-disable-next-line unicorn/no-typeof-undefined -- Storybook can load without this Vite define.
 const devFlags = typeof __DEV_FLAGS__ === "undefined" ? undefined : __DEV_FLAGS__;
 
 /** The CSRF double-submit cookie of a deployment, which the `prod` profile requires to be secure. */

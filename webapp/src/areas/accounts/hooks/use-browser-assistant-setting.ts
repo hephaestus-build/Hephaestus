@@ -19,7 +19,7 @@ export function useBrowserAssistantSetting(
 	const accountId = useAuth().getUserId();
 	const granted = useBrowserAssistantGrant(accountId);
 	if (
-		environment.pageTools !== true ||
+		!environment.pageTools ||
 		accountId === undefined ||
 		!aiChoiceAllowsBrowserAssistant(aiChoice?.choice) ||
 		!browserHasModelContext()

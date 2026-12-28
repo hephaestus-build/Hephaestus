@@ -192,6 +192,8 @@ export function reportVisitVitals(router: AnyRouter) {
 			return;
 		}
 		landing = page;
-		if (environment.pageExperienceMetrics) void measure().catch(() => undefined);
+		if (environment.pageExperienceMetrics) {
+			void measure().catch(() => undefined);
+		}
 	});
 }
