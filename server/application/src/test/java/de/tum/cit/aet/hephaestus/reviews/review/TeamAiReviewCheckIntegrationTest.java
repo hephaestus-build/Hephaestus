@@ -159,7 +159,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update("UPDATE practice_version SET definition = definition - 'criteria' WHERE id = ?", pin);
+            jdbc.update("UPDATE practice_version SET definition = definition - 'guidance' WHERE id = ?", pin);
         });
 
         var facts =
