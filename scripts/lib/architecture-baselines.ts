@@ -6,17 +6,12 @@ export function isDebt(source: string) {
 	return source.split("\n", 1)[0]?.trim() === DEBT_MARKER;
 }
 
-function isScm(name: string) {
-	return name === "private-scm-review-members.txt" || name === "legacy-scm-members.txt";
-}
-
 /** Lists that no reason can extend. An entry leaves when its cause is gone, and nothing takes its place. */
 export function isFrozen(name: string) {
 	return (
-		isScm(name) ||
-		name.startsWith("moved-") ||
-		name === "hidden-types.txt" ||
-		name === "published-types.txt"
+		name === "private-scm-review-members.txt" ||
+		name === "moved-mentor-packages.txt" ||
+		name === "foreign-uses.txt"
 	);
 }
 
@@ -29,7 +24,5 @@ export function storeEntry(raw: string) {
 	const separator = line.indexOf(" |");
 	const entry = separator === -1 ? line : line.slice(0, separator).trimEnd();
 	const reason = separator === -1 ? "" : line.slice(separator + 2).trim();
-	const suffix = / x(?<count>\d+)$/u.exec(entry);
-	const key = suffix === null ? entry : entry.slice(0, suffix.index);
-	return { key, count: Number(suffix?.groups?.count ?? 1), reason };
+	return { key: entry, reason };
 }

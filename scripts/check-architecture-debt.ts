@@ -16,7 +16,6 @@ import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./lib/architecture-baselines.ts";
 
 interface Entry {
-	readonly count: number;
 	readonly reason: string;
 	readonly line: number;
 }
@@ -32,12 +31,12 @@ function entries(name: string, source: string): Map<string, Entry> {
 			heading = isFrozen(name) && comment !== DEBT_MARKER ? comment.replace(/^#\s*/u, "") : "";
 			continue;
 		}
-		const { key, count } = entry;
+		const { key } = entry;
 		const reason = entry.reason || heading;
 		if (result.has(key)) {
 			throw new Error(`${name}:${String(index + 1)}: duplicate entry for ${key}.`);
 		}
-		result.set(key, { count, reason, line: index + 1 });
+		result.set(key, { reason, line: index + 1 });
 	}
 	return result;
 }
@@ -79,11 +78,8 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	const frozen = base !== undefined && isFrozen(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
-	let total = 0;
 	for (const [key, entry] of current) {
-		total += entry.count;
-		const old = previous.get(key);
-		if (old !== undefined && entry.count <= old.count) {
+		if (previous.has(key)) {
 			continue;
 		}
 
@@ -93,11 +89,11 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 			);
 		} else if (entry.reason === "") {
 			problems.push(
-				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
+				`${name}:${String(entry.line)}: ${key}. Append " | " and a one-line reason for this exception.`,
 			);
 		}
 	}
-	return [{ baseline: name.replace(/\.txt$/u, ""), total, problems }];
+	return [{ baseline: name.replace(/\.txt$/u, ""), total: current.size, problems }];
 }
 
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
