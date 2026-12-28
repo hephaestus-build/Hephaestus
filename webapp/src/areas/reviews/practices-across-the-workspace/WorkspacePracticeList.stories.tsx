@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { seminarCourse, studioCourse } from "#screenshot-story";
 
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -85,4 +86,31 @@ export const NoMatches = meta.story({
 export const ReadError = meta.story({
 	name: "Error",
 	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
+});
+
+function groupsOf(course: typeof studioCourse) {
+	return course.groups.map((group) => ({
+		group,
+		split: totalOnly(null),
+		rows: course.practices
+			.filter((practice) => practice.group.slug === group.slug)
+			.map((practice) => ({
+				id: practice.slug,
+				name: practice.name,
+				kind: practice.itemKind,
+				link: <InlineLink href={`#${practice.slug}`}>{practice.name}</InlineLink>,
+			})),
+	}));
+}
+
+export const BoardsOnly = meta.story({
+	args: { state: { status: "ready", groups: groupsOf(studioCourse) } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("Board", { exact: true }).length).toBeGreaterThan(0);
+		await expect(canvas.queryByText("Pull requests", { exact: false })).not.toBeInTheDocument();
+	},
+});
+export const DocumentsOnly = meta.story({
+	args: { state: { status: "ready", groups: groupsOf(seminarCourse) } },
+	globals: { viewport: { value: "phone390" } },
 });

@@ -942,6 +942,17 @@ export type CatalogPracticeUpdate = {
 	workflow: FolderWorkflow | null;
 };
 
+export type Change = {
+	expected: Settings;
+	groupSlug?: string;
+	next: Settings;
+	practiceId: string;
+};
+
+export type ChangePracticeSendingRequest = {
+	changes: Array<Change>;
+};
+
 /**
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
  */
@@ -10569,6 +10580,12 @@ export type SetTeamWorkRetentionRequest = {
 	 * The default project end: the last day of the workspace's project work.
 	 */
 	defaultProjectEndsOn: string;
+};
+
+export type Settings = {
+	decided: boolean;
+	mode?: FeedbackMode;
+	workCopyEnabled: boolean;
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
@@ -28896,6 +28913,42 @@ export type GetFeedbackModeRollupResponses = {
 
 export type GetFeedbackModeRollupResponse =
 	GetFeedbackModeRollupResponses[keyof GetFeedbackModeRollupResponses];
+
+export type ChangePracticeSendingData = {
+	body: ChangePracticeSendingRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback-modes";
+};
+
+export type ChangePracticeSendingErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ChangePracticeSendingError =
+	ChangePracticeSendingErrors[keyof ChangePracticeSendingErrors];
+
+export type ChangePracticeSendingResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type ChangePracticeSendingResponse =
+	ChangePracticeSendingResponses[keyof ChangePracticeSendingResponses];
 
 export type GetOwnDeliveredWorkFeedbackData = {
 	body?: never;

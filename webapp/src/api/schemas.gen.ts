@@ -2116,6 +2116,43 @@ export const CatalogPracticeUpdateSchema = {
 	required: ["definition", "groupSlug", "kind", "position", "workflow"],
 } as const;
 
+export const ChangeSchema = {
+	type: "object",
+	properties: {
+		expected: {
+			$ref: "#/components/schemas/Settings",
+		},
+		groupSlug: {
+			type: "string",
+			maxLength: 200,
+			minLength: 0,
+		},
+		next: {
+			$ref: "#/components/schemas/Settings",
+		},
+		practiceId: {
+			type: "string",
+			pattern: "^[1-9][0-9]{0,18}$",
+		},
+	},
+	required: ["expected", "next", "practiceId"],
+} as const;
+
+export const ChangePracticeSendingRequestSchema = {
+	type: "object",
+	properties: {
+		changes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Change",
+			},
+			maxItems: 250,
+			minItems: 1,
+		},
+	},
+	required: ["changes"],
+} as const;
+
 export const ChangePracticeStateRequestSchema = {
 	type: "object",
 	description:
@@ -23431,6 +23468,22 @@ export const SetTeamWorkRetentionRequestSchema = {
 		},
 	},
 	required: ["defaultProjectEndsOn"],
+} as const;
+
+export const SettingsSchema = {
+	type: "object",
+	properties: {
+		decided: {
+			type: "boolean",
+		},
+		mode: {
+			$ref: "#/components/schemas/FeedbackMode",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+		},
+	},
+	required: ["decided", "workCopyEnabled"],
 } as const;
 
 export const SeveritySchema = {

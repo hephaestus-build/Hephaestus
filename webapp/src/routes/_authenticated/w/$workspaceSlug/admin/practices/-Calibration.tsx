@@ -81,16 +81,23 @@ function unavailable(error: unknown) {
 	const status = problemStatusOf(error);
 	return status === 401 || status === 403 || status === 404;
 }
+interface CalibrationAddress {
+	id?: string;
+	onChange: (id: string | undefined) => void;
+}
+
 export function Calibration({
 	workspaceSlug,
 	versions,
 	path,
+	comparison,
 }: {
 	workspaceSlug: string;
 	versions: WorkspaceSavedCasesProps["versions"];
 	path?: LevelPath;
+	comparison?: CalibrationAddress;
 }) {
-	const state = useCalibration(workspaceSlug, versions, path !== undefined);
+	const state = useCalibration(workspaceSlug, versions, path !== undefined, comparison);
 	return (
 		<WorkspaceCalibrationLevel
 			action={versions.length === 1 ? "Test workflow" : "Compare versions"}
@@ -117,18 +124,19 @@ function useCalibration(
 	workspaceSlug: string,
 	versions: WorkspaceSavedCasesProps["versions"],
 	inDrawer: boolean,
+	address: CalibrationAddress | undefined,
 ): State {
 	const path = { workspaceSlug };
 	const practiceVersionIds = versions.map((version) => version.versionId);
 	const [chosen, setChosen] = useState<Chosen>();
 	const [started, show] = useState<ComparisonStarted>();
-	const comparisonId = started?.comparisonId;
+	const comparisonId = address?.id ?? started?.comparisonId;
 	const options = listPracticeCasesInfiniteOptions({ path });
 	const list = useInfiniteQuery({
 		...options,
 		initialPageParam: { path },
 		getNextPageParam: nextCursorOf,
-		enabled: !started,
+		enabled: comparisonId === undefined,
 		staleTime: 0,
 		gcTime: 0,
 		retry: false,
@@ -160,7 +168,7 @@ function useCalibration(
 		gcTime: 0,
 		retry: false,
 		onError: (err) => {
-			if (unavailable(err) && !started) {
+			if (unavailable(err) && comparisonId === undefined) {
 				void list.refetch();
 			}
 		},
@@ -170,6 +178,7 @@ function useCalibration(
 	function choose() {
 		setChosen(undefined);
 		show(undefined);
+		address?.onChange(undefined);
 		change.reset();
 	}
 	const missing: State = {
@@ -187,14 +196,14 @@ function useCalibration(
 	};
 	if (
 		unavailable(report.error) ||
-		(!started && unavailable(list.error)) ||
-		(unavailable(change.error) && (chosen || started))
+		(comparisonId === undefined && unavailable(list.error)) ||
+		(unavailable(change.error) && (chosen !== undefined || comparisonId !== undefined))
 	) {
 		return missing;
 	}
 	const { error } = change;
 	const refusal = refusalFor(error);
-	if (started) {
+	if (comparisonId !== undefined) {
 		const load = queryLoadState(report);
 		if (load.status !== "ready") {
 			return load;
@@ -320,6 +329,7 @@ function useCalibration(
 								throwOnError: true,
 							});
 							show(data);
+							address?.onChange(data.comparisonId);
 						},
 					}),
 			},

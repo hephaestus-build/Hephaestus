@@ -526,6 +526,32 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .getId();
     }
 
+    @Test
+    void shouldNameATestOutcomeOnlyInItsRequestersHistory() {
+        UUID trial = pendingTrial(null);
+        String path = root() + "?practiceId=" + scenario.practice().getId();
+        String requester = ReviewIntegrationData.memberToken(scenario);
+        String otherAdmin = "mock-jwt-member-" + admin();
+
+        get(path, requester)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].ownTrialId")
+                .isEqualTo(trial.toString());
+        get(path, otherAdmin)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].ownTrialId")
+                .doesNotExist();
+        get(root() + "/" + trial, otherAdmin).expectStatus().isNotFound();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "/trace", "/coverage", "/feedback-checks"})
     void shouldAnswerATrialToAnotherAdminAsAnUnknownReview(String path) {

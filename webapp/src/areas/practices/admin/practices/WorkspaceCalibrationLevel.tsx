@@ -10,7 +10,7 @@ import {
 	OctagonPause,
 	TriangleAlert,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { PracticeQuestionAnswer, SavedCase, TrialCitation } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -19,11 +19,21 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Alert, AlertRegion, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
+import { Toggle } from "@/components/ui/toggle";
 import { durationText, formatDateTime } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
@@ -246,17 +256,124 @@ const testStatus = {
 	},
 } satisfies StatusDefs<string>;
 
-function Report({ report: { saved, tests } }: { report: Comparison }) {
+function Report({ report }: { report: Comparison }) {
+	const { saved, tests } = report;
+	const [selected, setSelected] = useState<string>();
+	const focused = tests.find(({ reviewId }) => reviewId === selected);
+	const detailed =
+		focused === undefined ? tests : [focused, ...tests.filter((test) => test !== focused)];
 	return (
 		<>
 			<p>These results describe this saved work only.</p>
 			<SavedWork saved={saved} limitations={saved.limitations} />
+			<PracticeTestMatrix reports={[report]} selected={selected} onRead={setSelected} />
 			<SideBySide>
-				{tests.map((test) => (
+				{detailed.map((test) => (
 					<VersionResult key={test.reviewId} test={test} />
 				))}
 			</SideBySide>
 		</>
+	);
+}
+
+function changedOutcome(tests: VersionTest[]) {
+	return (
+		tests.every(({ outcome }) => outcome !== undefined) &&
+		new Set(tests.map(({ outcome }) => outcome?.outcome)).size > 1
+	);
+}
+
+export function PracticeTestMatrix({
+	reports,
+	selected,
+	onRead,
+}: {
+	reports: Comparison[];
+	selected?: string;
+	onRead: (reviewId: string | undefined) => void;
+}) {
+	const titles = [...new Set(reports.flatMap(({ tests }) => tests.map(({ title }) => title)))];
+	const ordered = [...reports].sort(
+		(a, b) => Number(changedOutcome(b.tests)) - Number(changedOutcome(a.tests)),
+	);
+	return (
+		<Table>
+			<TableHeader>
+				<TableRow>
+					<TableHead scope="col">Saved work</TableHead>
+					{titles.map((title) => (
+						<TableHead key={title} scope="col">
+							{title}
+						</TableHead>
+					))}
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{ordered.map(({ saved, tests }) => (
+					<TableRow key={saved.caseRef}>
+						<TableCell>
+							<p>Work {saved.itemId}</p>
+							{changedOutcome(tests) && (
+								<p className="text-xs text-muted-foreground">Outcome changed</p>
+							)}
+						</TableCell>
+						{titles.map((title) => {
+							const test = tests.find((row) => row.title === title);
+							return (
+								<TableCell key={title}>
+									{test === undefined ? (
+										<span className="text-xs text-muted-foreground">No test</span>
+									) : (
+										<TestMatrixCell
+											test={test}
+											work={saved.itemId}
+											selected={selected}
+											onRead={onRead}
+										/>
+									)}
+								</TableCell>
+							);
+						})}
+					</TableRow>
+				))}
+			</TableBody>
+		</Table>
+	);
+}
+
+function TestMatrixCell({
+	test,
+	work,
+	selected,
+	onRead,
+}: {
+	test: VersionTest;
+	work: string;
+	selected: string | undefined;
+	onRead: (id: string | undefined) => void;
+}) {
+	const { cost, elapsedSeconds, outcome, reviewId, state, title } = test;
+	return (
+		<div className="flex flex-col items-start gap-1">
+			<StatusBadge
+				def={
+					outcome ? definitionFor(OUTCOME_DEFS, outcome.outcome) : definitionFor(testStatus, state)
+				}
+			/>
+			{elapsedSeconds !== undefined && (
+				<span className="text-xs">{durationText(elapsedSeconds)}</span>
+			)}
+			{cost !== undefined && <span className="text-xs">{formatCostUsd(cost)}</span>}
+			<Toggle
+				variant="outline"
+				size="sm"
+				pressed={selected === reviewId}
+				onPressedChange={(pressed) => onRead(pressed ? reviewId : undefined)}
+				aria-label={`Read ${title} for work ${work}`}
+			>
+				Read result
+			</Toggle>
+		</div>
 	);
 }
 

@@ -3,14 +3,21 @@ import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
 import {
 	CirclePauseIcon,
 	ClockIcon,
+	EllipsisIcon,
 	ListChecksIcon,
 	PackageCheckIcon,
 	PlusIcon,
 } from "lucide-react";
 import { useState } from "react";
 
-import { setPracticeFeedbackMode, setPracticeState } from "@/api/sdk.gen";
-import type { MemberPractice, Practice, PracticeGroup, PracticeProposal } from "@/api/types.gen";
+import { setPracticeState } from "@/api/sdk.gen";
+import type {
+	MemberPractice,
+	Practice,
+	PracticeGroup,
+	PracticeProposal,
+	WorkspaceGroupSplit,
+} from "@/api/types.gen";
 import { WorkspaceCatalogOriginBadge } from "@/areas/practices/admin/practices/WorkspaceCatalogOriginBadge";
 import { useBulkReviewerChange } from "@/areas/practices/hooks/use-bulk-reviewer-change";
 import { PRACTICE_TRIAL_STATE_DEFS } from "@/areas/practices/vocabulary/practice-trial-state-defs";
@@ -18,12 +25,20 @@ import {
 	type PracticeListGroup,
 	WorkspacePracticeList,
 } from "@/areas/reviews/practices-across-the-workspace/WorkspacePracticeList";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EditList } from "@/components/patterns/results/EditList";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,6 +54,7 @@ import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
 import { PracticeMoveControl, usePracticeListGroups } from "./-PracticeListGroups";
+import { usePracticeSendingBatch } from "./-PracticeSendingBatch";
 import { usePracticeListReads } from "./-workspace-practices-reads";
 import { WorkspacePracticeComparison } from "./-WorkspacePracticeComparison";
 import { useRefreshPractices } from "./admin/practices/-refresh-practices";
@@ -121,10 +137,24 @@ function addEditableGroups(
 	}
 }
 
+function addGroupsWithStandings(
+	entries: Map<string, PracticeListGroup>,
+	standings: Iterable<WorkspaceGroupSplit>,
+) {
+	for (const { groupSlug, groupName, groupIcon, groupColor } of standings) {
+		if (!entries.has(groupSlug)) {
+			entries.set(groupSlug, {
+				group: { slug: groupSlug, name: groupName, icon: groupIcon, color: groupColor },
+				rows: [],
+			});
+		}
+	}
+}
+
 function practiceGroups(
 	data: (Practice | MemberPractice)[],
 	reads: Reads,
-	filter: { query: string; kind: string | undefined; decision: boolean },
+	filter: { query: string; kind: string | undefined; decision: boolean; active: boolean },
 	options: {
 		groups: readonly PracticeGroup[];
 		workspaceSlug: string;
@@ -154,7 +184,7 @@ function practiceGroups(
 			({ practiceSlug }) => practiceSlug,
 		),
 	);
-	if (!filter.query && filter.kind === undefined && !filter.decision) {
+	if (!filter.active) {
 		addEditableGroups(entries, options.groups, options.actions);
 	}
 	for (const practice of data) {
@@ -185,6 +215,7 @@ function practiceGroups(
 		const standing = splits?.practices.find(({ practiceSlug }) => practiceSlug === practice.slug);
 		entry.rows.push({
 			id: practice.id,
+			kind: practice.kind,
 			name,
 			description,
 			link: (
@@ -228,13 +259,24 @@ function practiceGroups(
 		});
 		entries.set(slug, entry);
 	}
-	const grouped = Array.from(entries.entries(), ([slug, group]) => ({
-		...group,
-		split: standings.get(slug)?.split,
-	}));
+	if (!filter.active) {
+		addGroupsWithStandings(entries, standings.values());
+	}
+	const grouped = Array.from(entries.entries(), ([slug, group]) =>
+		withGroupStanding(group, standings.get(slug)),
+	);
 	const position = (entry: PracticeListGroup) =>
 		groupBySlug.get(entry.group?.slug ?? "")?.position ?? (entry.group === null ? Infinity : 0);
 	return grouped.sort((a, b) => position(a) - position(b));
+}
+
+function withGroupStanding(group: PracticeListGroup, standing: WorkspaceGroupSplit | undefined) {
+	return {
+		...group,
+		split: standing?.split,
+		yourStanding: standing?.yourStanding ?? undefined,
+		yourBasis: standing?.yourBasis ?? undefined,
+	};
 }
 
 function PracticeManagementFacts({
@@ -256,7 +298,6 @@ function PracticeManagementFacts({
 	}
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-			<span>{itemKindLabel(practice.kind)}</span>
 			{reviewer && <span>Reviewed by {REVIEWED_BY_LABELS[reviewer.by]}</span>}
 			{hasText(why) && <span>{why}</span>}
 			<span>{sending}</span>
@@ -294,7 +335,7 @@ export function WorkspacePractices() {
 			operation,
 		}: {
 			practices: Practice[];
-			operation: "off" | "stop" | "resume";
+			operation: "stop" | "resume";
 		}) => {
 			await Promise.all(
 				practices.map(async (practice) => {
@@ -303,12 +344,10 @@ export function WorkspacePractices() {
 						...inlinePasskey,
 						throwOnError: true as const,
 					};
-					return operation === "off"
-						? setPracticeFeedbackMode({ ...options, body: { feedbackMode: "OFF" } })
-						: setPracticeState({
-								...options,
-								body: { state: operation === "stop" ? "STOPPED" : "ACTIVE" },
-							});
+					return setPracticeState({
+						...options,
+						body: { state: operation === "stop" ? "STOPPED" : "ACTIVE" },
+					});
 				}),
 			);
 		},
@@ -322,6 +361,7 @@ export function WorkspacePractices() {
 	);
 	const href = useLocation({ select: (location) => location.href });
 	const adminGroups = reads.groups.isError ? [] : (reads.groups.data ?? []);
+	const sending = usePracticeSendingBatch(workspaceSlug);
 	const groupControls = usePracticeListGroups(workspaceSlug, adminGroups, reads.admin.data ?? []);
 	const reviewers = useBulkReviewerChange(workspaceSlug);
 	const [people, setPeople] = useState(false);
@@ -331,6 +371,9 @@ export function WorkspacePractices() {
 		value,
 		label: itemKindLabel(value),
 	}));
+	if (practiceKind !== undefined && !kinds.some(({ value }) => value === practiceKind)) {
+		kinds.push({ value: practiceKind, label: itemKindLabel(practiceKind) });
+	}
 	const choose = (ids: Iterable<string>, checked: boolean) =>
 		setSelected((previous) => {
 			const next = new Set(previous);
@@ -343,13 +386,16 @@ export function WorkspacePractices() {
 			}
 			return next;
 		});
+	const query = practiceQuery.trim().toLowerCase();
+	const hasFilters = query.length > 0 || practiceKind !== undefined || practiceDecision === true;
 	const groupRows = practiceGroups(
 		data,
 		reads,
 		{
-			query: practiceQuery.trim().toLowerCase(),
+			query,
 			kind: practiceKind,
 			decision: practiceDecision === true,
+			active: hasFilters,
 		},
 		{
 			workspaceSlug,
@@ -407,33 +453,30 @@ export function WorkspacePractices() {
 						resetScroll: false,
 					});
 				}}
-				hasFilters={
-					practiceQuery.length > 0 || practiceKind !== undefined || practiceDecision === true
-				}
+				hasFilters={hasFilters}
 				onReset={reset}
 				filters={
 					<>
-						<Select
-							items={[{ value: "", label: "All work" }, ...kinds]}
-							value={practiceKind ?? ""}
-							onValueChange={(value) => {
-								void navigate({
-									search: (previous) => ({
-										...previous,
-										practiceKind: hasText(value) ? value : undefined,
-									}),
-									replace: true,
-									resetScroll: false,
-								});
-							}}
-						>
-							<SelectTrigger aria-label="Work type">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent aria-label="Work types" />
-						</Select>
-						{canReadOwn && !editing && (
-							<InlineLink href="#workspace-comparison">Compare groups</InlineLink>
+						{(kinds.length > 1 || practiceKind !== undefined) && (
+							<Select
+								items={[{ value: "", label: "All work" }, ...kinds]}
+								value={practiceKind ?? ""}
+								onValueChange={(value) => {
+									void navigate({
+										search: (previous) => ({
+											...previous,
+											practiceKind: hasText(value) ? value : undefined,
+										}),
+										replace: true,
+										resetScroll: false,
+									});
+								}}
+							>
+								<SelectTrigger aria-label="Work type">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent aria-label="Work types" />
+							</Select>
 						)}
 						{useAdminRows && (
 							<Toggle
@@ -522,10 +565,11 @@ export function WorkspacePractices() {
 							<Button
 								variant="ghost"
 								size="sm"
-								disabled={chosen.length === 0 || change.isPending}
-								onClick={() => change.mutate({ practices: chosen, operation: "off" })}
+								disabled={chosen.length === 0 || sending.pending}
+								onClick={() => sending.open(chosen)}
 							>
-								Do not send
+								Change sending for all {chosen.length}{" "}
+								{chosen.length === 1 ? "practice" : "practices"}
 							</Button>
 							<Button
 								variant="ghost"
@@ -560,9 +604,75 @@ export function WorkspacePractices() {
 						</EditList>
 					) : undefined
 				}
-				comparison={canReadOwn && !editing ? <WorkspacePracticeComparison /> : undefined}
+				comparison={
+					<>
+						{sending.undo}
+						{canReadOwn && !editing && <WorkspacePracticeComparison />}
+					</>
+				}
+				standingError={
+					reads.standings.isError && (
+						<QueryErrorAlert
+							title="We could not load workspace standings"
+							error={reads.standings.error}
+							pending={reads.standings.isFetching}
+							onRetry={() => {
+								void reads.standings.refetch();
+							}}
+						/>
+					)
+				}
+				groupDetails={({ slug, name }) => {
+					const current = (reads.admin.data ?? []).filter(({ groupSlug }) => groupSlug === slug);
+					return (
+						<div className="flex flex-wrap items-center gap-2">
+							{canReadOwn &&
+								!editing &&
+								reads.standings.data?.groups.some((group) => group.groupSlug === slug) === true && (
+									<InlineLink
+										aria-label={`Open group ${name}`}
+										render={
+											<Link
+												to="."
+												resetScroll={false}
+												search={(previous) => ({
+													...previous,
+													detail: [detailStackKey({ kind: "practice-group", id: slug })],
+												})}
+											/>
+										}
+									>
+										Open group details
+									</InlineLink>
+								)}
+							{useAdminRows && current.length > 0 && (
+								<DropdownMenu>
+									<DropdownMenuTrigger
+										render={
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												aria-label={`Group actions for ${name}`}
+												disabled={sending.pending}
+											/>
+										}
+									>
+										<EllipsisIcon aria-hidden />
+									</DropdownMenuTrigger>
+									<DropdownMenuContent>
+										<DropdownMenuItem onSelect={() => sending.open(current)}>
+											Change sending for all {current.length}{" "}
+											{current.length === 1 ? "practice" : "practices"}
+										</DropdownMenuItem>
+									</DropdownMenuContent>
+								</DropdownMenu>
+							)}
+						</div>
+					);
+				}}
 			/>
 
+			{sending.dialog}
 			{editing && ordering && groupControls.order}
 			{editing && groupControls.dialogs}
 			<ConfirmDialog

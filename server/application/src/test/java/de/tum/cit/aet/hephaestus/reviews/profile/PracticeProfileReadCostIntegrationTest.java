@@ -438,17 +438,31 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldOnlyDeliverCardsForThePracticeThatTheReaderOpened() {
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC',sending_decided=true WHERE workspace_id=? AND id=?",
+                scenario.workspace().getId(),
+                scenario.practice().getId());
+        jdbc.update(
+                "UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?",
+                scenario.account().getId());
         var result =
                 data.result(onNewWork(), ResultOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
-        practicePageFeedback(result, false);
+        var feedbackId = practicePageFeedback(result, false);
         withCustody(result);
         var workspaceId = scenario.workspace().getId();
         assertThat(practicePageFeedback.getOwnPracticePageFeedback(workspaceId, Long.MAX_VALUE))
                 .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT checks->'EGRESS' IS NULL FROM feedback WHERE id=?", Boolean.class, feedbackId))
+                .isTrue();
         assertThat(practicePageFeedback.canRead(workspaceId, scenario.practice().getId()))
                 .isFalse();
         assertThat(practicePageFeedback.getOwnPracticePageFeedback(
                         workspaceId, scenario.practice().getId()))
+                .as(
+                        "Egress: %s",
+                        jdbc.queryForObject(
+                                "SELECT checks->'EGRESS' FROM feedback WHERE id=?", String.class, feedbackId))
                 .singleElement()
                 .isInstanceOf(PracticePageFeedbackDTO.class);
         assertThat(practicePageFeedback.canRead(workspaceId, scenario.practice().getId()))

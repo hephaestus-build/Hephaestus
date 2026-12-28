@@ -269,6 +269,9 @@ import type {
 	CancelReviewData,
 	CancelReviewErrors,
 	CancelReviewResponses,
+	ChangePracticeSendingData,
+	ChangePracticeSendingErrors,
+	ChangePracticeSendingResponses,
 	CheckPracticeFilesData,
 	CheckPracticeFilesErrors,
 	CheckPracticeFilesResponses,
@@ -10959,6 +10962,32 @@ export const getFeedbackModeRollup = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback-modes",
 		...options,
+	});
+
+/**
+ * Change sending for selected practices
+ */
+export const changePracticeSending = <ThrowOnError extends boolean = false>(
+	options: Options<ChangePracticeSendingData, ThrowOnError>,
+): RequestResult<ChangePracticeSendingResponses, ChangePracticeSendingErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		ChangePracticeSendingResponses,
+		ChangePracticeSendingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback-modes",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

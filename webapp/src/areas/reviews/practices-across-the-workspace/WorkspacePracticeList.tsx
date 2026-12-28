@@ -1,7 +1,8 @@
 import { ClipboardCheckIcon } from "lucide-react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
-import type { GroupRef, WorkspaceSplit } from "@/api/types.gen";
+import type { GroupRef, Standing, StandingBasis, WorkspaceSplit } from "@/api/types.gen";
+import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -11,6 +12,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { GroupName } from "@/components/practice-vocabulary/GroupName";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,6 +25,8 @@ export interface PracticeListGroup {
 	group: GroupRef | null;
 	rows: (ComponentProps<typeof WorkspacePracticeRow> & { id: string })[];
 	split?: WorkspaceSplit;
+	yourStanding?: Standing;
+	yourBasis?: StandingBasis;
 	hidden?: boolean;
 	actions?: ReactElement;
 }
@@ -37,6 +41,8 @@ interface WorkspacePracticeListProps {
 	actions?: ReactElement;
 	editing?: ReactNode;
 	comparison?: ReactNode;
+	standingError?: ReactNode;
+	groupDetails?: (group: GroupRef) => ReactNode;
 }
 
 export function WorkspacePracticeList({
@@ -49,12 +55,19 @@ export function WorkspacePracticeList({
 	actions,
 	editing,
 	comparison,
+	standingError,
+	groupDetails,
 }: WorkspacePracticeListProps) {
 	const groups = state.status === "ready" ? state.groups : [];
-	const hasBars = groups.some(({ rows }) => rows.some(({ split }) => (split?.people ?? 0) >= 5));
+	const hasBars = groups.some(
+		({ split, rows }) =>
+			(split?.people ?? 0) >= 5 || rows.some(({ split: ownSplit }) => (ownSplit?.people ?? 0) >= 5),
+	);
 	return (
 		<PageLayout>
 			<PageHeader title="Practices" actions={actions} />
+			{comparison}
+			{standingError}
 			<FilterToolbar hasFilter={hasFilters} onReset={onReset}>
 				<Input
 					type="search"
@@ -94,37 +107,48 @@ export function WorkspacePracticeList({
 				/>
 			)}
 			{editing === undefined && hasBars && <SplitLegend scope="practice" />}
-			{groups.map(({ group, rows, split, hidden, actions: groupActions }) => {
-				const name = group?.name ?? "Ungrouped";
-				const visual = group ? getGroupVisual(group.icon, group.color) : undefined;
-				return (
-					<Section
-						key={group?.slug ?? ""}
-						title={visual ? <GroupName name={name} icon={visual.Icon} pill={visual.pill} /> : name}
-						actions={groupActions}
-					>
-						{hidden === true && (
-							<p className="text-sm text-muted-foreground">Hidden from members</p>
-						)}
-						{editing === undefined && split && (
-							<div className="max-w-sm space-y-1">
-								{hasFilters && <p className="text-xs text-muted-foreground">Whole group</p>}
-								{(split.people ?? 0) >= 5 ? (
-									<WorkspaceSplitBar split={split} />
-								) : (
-									<p className="text-xs text-muted-foreground">Fewer than 5 people</p>
-								)}
-							</div>
-						)}
-						<ItemGroup variant="outline" aria-label={name}>
-							{rows.map(({ id, ...row }) => (
-								<WorkspacePracticeRow key={id} {...row} split={row.split} />
-							))}
-						</ItemGroup>
-					</Section>
-				);
-			})}
-			{comparison}
+			{groups.map(
+				({ group, rows, split, yourStanding, yourBasis, hidden, actions: groupActions }, index) => {
+					const name = group?.name ?? "Ungrouped";
+					const visual = group ? getGroupVisual(group.icon, group.color) : undefined;
+					return (
+						<Section
+							key={group?.slug ?? ""}
+							title={
+								visual ? <GroupName name={name} icon={visual.Icon} pill={visual.pill} /> : name
+							}
+							actions={groupActions}
+						>
+							{hidden === true && (
+								<p className="text-sm text-muted-foreground">Hidden from members</p>
+							)}
+							{editing === undefined && split && (
+								<div className="max-w-sm space-y-1">
+									{hasFilters && <p className="text-xs text-muted-foreground">Whole group</p>}
+									<WorkspaceSplitBar split={split} yourStanding={yourStanding} />
+									{yourBasis && <StandingBasisNote basis={yourBasis} />}
+								</div>
+							)}
+							{group !== null && groupDetails?.(group)}
+							{rows.length > 0 && (
+								<Collapsible
+									key={hasFilters ? "filtered" : "all"}
+									defaultOpen={index === 0 || hasFilters || editing !== undefined}
+								>
+									<CollapsibleSummary>Practices in {name}</CollapsibleSummary>
+									<CollapsibleContent>
+										<ItemGroup variant="outline" aria-label={name}>
+											{rows.map(({ id, ...row }) => (
+												<WorkspacePracticeRow key={id} {...row} quietSplit />
+											))}
+										</ItemGroup>
+									</CollapsibleContent>
+								</Collapsible>
+							)}
+						</Section>
+					);
+				},
+			)}
 		</PageLayout>
 	);
 }

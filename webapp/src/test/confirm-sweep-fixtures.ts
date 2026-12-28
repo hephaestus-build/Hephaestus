@@ -767,6 +767,31 @@ const sweptPractices = workspacePractices.filter(
 	(practice) => practice.slug !== "errors-carry-context",
 );
 
+const sweptMemberPractices = sweptPractices.flatMap(
+	({ id, slug, kind, currentVersion, groupSlug }) => {
+		const { definition, number } = currentVersion;
+		if (definition === null) {
+			return [];
+		}
+		const group = practiceGroups.find((candidate) => candidate.slug === groupSlug) ?? null;
+		return [
+			{
+				practice: {
+					id,
+					slug,
+					kind,
+					name: definition.name,
+					description: definition.guidance.whatGoodLooksLike,
+					group,
+					version: number,
+					reviewedBy: definition.reviewedBy.by,
+					sendsFeedback: false,
+				},
+				guidance: definition.guidance,
+			},
+		];
+	},
+);
 const feedbackModes = {
 	defaultMode: "AUTOMATIC",
 	defaultModeChosen: true,
@@ -952,6 +977,26 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
 		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
+		http.get("*/workspaces/:workspaceSlug/practice-pages", () =>
+			HttpResponse.json(sweptMemberPractices.map(({ practice }) => practice)),
+		),
+		http.get("*/workspaces/:workspaceSlug/practice-pages/admin", () =>
+			HttpResponse.json(sweptPractices),
+		),
+		http.get("*/workspaces/:workspaceSlug/practice-pages/:practiceId", ({ params }) => {
+			const practicePage = sweptMemberPractices.find(
+				({ practice }) => practice.id === params.practiceId,
+			);
+			return practicePage === undefined
+				? HttpResponse.json({}, { status: 404 })
+				: HttpResponse.json(practicePage);
+		}),
+		http.get("*/workspaces/:workspaceSlug/practice-pages/:practiceId/admin", () =>
+			HttpResponse.json({}, { status: 404 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/results", () =>
+			HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
+		),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
 		),

@@ -1,6 +1,5 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -44,29 +43,33 @@ const quote = {
 };
 const results = (changes: Partial<Comparison> = {}) =>
 	ready({ kind: "report", report: { ...report, ...changes } });
-const path: LevelPath = {
-	behind: [
-		{ depth: 0, label: "Practice setup" },
-		{ depth: 1, label: "Describe the test" },
-	],
-	onClose: fn(),
-};
 const meta = preview.meta({
 	component: WorkspaceCalibrationLevel,
 	tags: ["autodocs"],
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
-		path,
+		path: {
+			behind: [
+				{ depth: 0, label: "Practice setup" },
+				{ depth: 1, label: "Describe the test" },
+			],
+			onClose: fn(),
+		},
 		action: "Compare versions",
 		state: ready(quote),
 	},
 	argTypes: { state: { control: false }, path: { control: false } },
-	render: (args) => (
-		<InLevelStack entry={{ kind: "calibration", id: "test" }} path={args.path ?? path}>
-			{(level) => <WorkspaceCalibrationLevel {...args} {...level} />}
-		</InLevelStack>
-	),
+	render: (args) => {
+		if (args.path === undefined) {
+			throw new Error("This story needs a drawer path.");
+		}
+		return (
+			<InLevelStack entry={{ kind: "calibration", id: "test" }} path={args.path}>
+				{(level) => <WorkspaceCalibrationLevel {...args} {...level} />}
+			</InLevelStack>
+		);
+	},
 });
 
 export const Plan = meta.story({
@@ -173,7 +176,8 @@ export const StoppedAtBudget = meta.story({
 		}),
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByText("Stopped at the budget"));
+		await expectSettledVisible(await screen.findByRole("table"));
+		await expect(screen.getAllByText("Stopped at the budget")).toHaveLength(2);
 		await expect(screen.getByText("The author describes the test.")).toBeVisible();
 	},
 });

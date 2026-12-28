@@ -18,6 +18,7 @@ import {
 	ALL_PRACTICE_GROUPS,
 	NO_PRACTICE_GROUPS,
 } from "@/components/practice-vocabulary/practice-group-text";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { entryLabel } from "@/lib/navigation-labels";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -133,36 +134,35 @@ export function PracticesAcrossTheWorkspacePage({
 					)}
 				</Section>
 
-				<Section
-					size="lg"
-					title={ALL_PRACTICE_GROUPS}
-					aria-busy={overview === undefined || undefined}
-				>
-					<SplitLegend scope="group" />
-					<GroupsTable
-						overview={overview}
-						openGroupSlug={openGroupSlug}
-						onOpenGroup={onOpenGroup}
-					/>
-					{/* Only where colored group names are on the page. */}
-					{(overview?.groups.length ?? 0) > 0 && (
-						<p data-group-colors-note="" className="text-xs text-muted-foreground">
-							{GROUP_COLORS_NOTE}
-						</p>
-					)}
-					{focusFooter}
-				</Section>
+				{!embedded && (
+					<Section
+						size="lg"
+						title={ALL_PRACTICE_GROUPS}
+						aria-busy={overview === undefined || undefined}
+					>
+						<SplitLegend scope="group" />
+						<GroupsTable
+							overview={overview}
+							openGroupSlug={openGroupSlug}
+							onOpenGroup={onOpenGroup}
+						/>
+						{/* Only where colored group names are on the page. */}
+						{(overview?.groups.length ?? 0) > 0 && (
+							<p data-group-colors-note="" className="text-xs text-muted-foreground">
+								{GROUP_COLORS_NOTE}
+							</p>
+						)}
+						{focusFooter}
+					</Section>
+				)}
+				{embedded && focusFooter}
 			</>
 		);
 	return embedded ? (
-		<Section
-			id="workspace-comparison"
-			size="lg"
-			title="Compare workspace practices"
-			description={description}
-		>
-			{content}
-		</Section>
+		<Collapsible id="workspace-comparison">
+			<CollapsibleSummary>Your figures</CollapsibleSummary>
+			<CollapsibleContent>{content}</CollapsibleContent>
+		</Collapsible>
 	) : (
 		<PageLayout>
 			<PageHeader title={entryLabel("practices-across-the-workspace")} description={description} />

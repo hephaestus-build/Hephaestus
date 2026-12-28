@@ -107,6 +107,7 @@ export function WorkspaceSavedCases({
 					<FieldGroup>
 						<Field orientation="responsive">
 							<FieldLabel>Work URL</FieldLabel>
+							<FieldDescription>Use a pull request, merge request or issue URL.</FieldDescription>
 							<Input
 								className="w-full @md/field-group:w-56"
 								type="url"
