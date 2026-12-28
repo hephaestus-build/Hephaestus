@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 import type {
 	AssignRoleRequest,
@@ -14,6 +14,7 @@ import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
+import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { deferred } from "@/test/async";
 import { expectPendingRetry } from "@/test/read-retry";
 import {
@@ -28,6 +29,17 @@ beforeAll(
 	async () => loadRouteCode("/w/acme/people", "/w/acme/admin/settings"),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+beforeEach(() => {
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/conversation", () =>
+			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+			HttpResponse.json(OVERVIEW_FIXTURE),
+		),
+	);
+});
 
 const WORKSPACE = workspaceListItem("acme", { displayName: "Acme", practicesEnabled: true });
 const TUTORS = workspaceListItem("tutors", {
