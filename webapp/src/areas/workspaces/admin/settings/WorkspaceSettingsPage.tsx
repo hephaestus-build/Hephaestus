@@ -124,7 +124,7 @@ export function WorkspaceSettingsPage({
 							<FieldContent>
 								<FieldLabel>Enable board reviews</FieldLabel>
 								<FieldDescription>
-									Let members request reviews from the FigJam plugin.
+									Members can ask for a review of a FigJam board in the Hephaestus plugin.
 								</FieldDescription>
 							</FieldContent>
 							<Switch
