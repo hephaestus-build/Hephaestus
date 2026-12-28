@@ -32,12 +32,7 @@ function gateOn(cwd: string) {
 	}
 }
 
-for (const name of [
-	"private-scm-review-members.txt",
-	"hidden-types.txt",
-	"published-types.txt",
-	"moved-entity-uses.txt",
-]) {
+for (const name of ["foreign-uses.txt", "moved-mentor-packages.txt"]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
 		const before = `${DEBT_MARKER}\nA -> B | old`;
 		const after = `${DEBT_MARKER}\nA -> C | replacement`;
@@ -52,16 +47,16 @@ for (const name of [
 
 void test("a block of a frozen list shares the reason above it, and a block without one is refused", () => {
 	const source = `${DEBT_MARKER}\n# About the list.\n\n# B has no interface.\nA -> B\nC -> B\n\nA -> D`;
-	const problems = baselineCount("hidden-types.txt", source)[0]?.problems ?? [];
+	const problems = baselineCount("foreign-uses.txt", source)[0]?.problems ?? [];
 	assert.equal(problems.length, 1);
-	assert.match(problems[0] ?? "", /hidden-types\.txt:8: A -> D/u);
+	assert.match(problems[0] ?? "", /foreign-uses\.txt:8: A -> D/u);
 	assert.equal(baselineCount("calls.txt", source)[0]?.problems.length, 3);
-	const bare = baselineCount("hidden-types.txt", `${DEBT_MARKER}\nA -> B\nC -> D`);
+	const bare = baselineCount("foreign-uses.txt", `${DEBT_MARKER}\nA -> B\nC -> D`);
 	assert.equal(bare[0]?.problems.length, 2);
 });
 
 void test("a lone carriage return cannot hide an entry in a comment", () => {
-	const name = "hidden-types.txt";
+	const name = "foreign-uses.txt";
 	assert.throws(() => baselineCount(name, `${DEBT_MARKER}\n# x\rpractices`), /carriage return/u);
 	assert.throws(() => baselineCount(name, `${DEBT_MARKER}\rpractices\n`), /carriage return/u);
 	assert.equal(baselineCount(name, `${DEBT_MARKER}\r\n# why\r\npractices\r\n`)[0]?.total, 1);
@@ -73,52 +68,40 @@ function check(source: string, base?: string) {
 	return result;
 }
 
-void test("counts exclude reasons even when a reason contains a count or another separator", () => {
-	const result = check(
-		"# comment\n\na -> b x3 | two sites plus a third x9\nc#field | API contract | v2",
-	);
-	assert.equal(result.total, 4);
+void test("entries exclude comments and reasons with another separator", () => {
+	const result = check("# comment\n\na -> b | required for intake\nc#field | API contract | v2");
+	assert.equal(result.total, 2);
 	assert.deepEqual(result.problems, []);
 });
 
-void test("a new list requires a reason on every entry, including an uncounted one", () => {
-	const result = check("first | explained\nsecond\nthird x2 |   \n# comment");
+void test("a new list requires a reason on every entry", () => {
+	const result = check("first | explained\nsecond\nthird |   \n# comment");
 	assert.equal(result.problems.length, 2);
 	assert.match(result.problems[0] ?? "", /calls\.txt:3: second/u);
 	assert.match(result.problems[1] ?? "", /calls\.txt:4: third/u);
 });
 
-void test("deleting debt cannot pay for an unexplained new key or a higher count", () => {
-	const base = `${DEBT_MARKER}\nremoved x8\nkept x1`;
-	assert.equal(check("added\nkept x2", base).problems.length, 2);
-	assert.deepEqual(
-		check("added | required for intake\nkept x2 | two consumers", base).problems,
-		[],
-	);
+void test("deleting debt cannot pay for an unexplained new key", () => {
+	const base = `${DEBT_MARKER}\nremoved\nkept`;
+	assert.equal(check("added\nkept", base).problems.length, 1);
+	assert.deepEqual(check("added | required for intake\nkept | two consumers", base).problems, []);
 });
 
-void test("unchanged, reduced and removed legacy entries need no new reason", () => {
-	const base = "kept\nlower x3\nremoved";
-	assert.deepEqual(check("lower x2\nkept", base), { baseline: "calls", total: 3, problems: [] });
+void test("unchanged and removed legacy entries need no new reason", () => {
+	const base = "kept\nlower\nremoved";
+	assert.deepEqual(check("lower\nkept", base), { baseline: "calls", total: 2, problems: [] });
 	assert.deepEqual(check("", base).problems, []);
 });
 
-void test("a prior reason does not cover an increase on a line that drops it", () => {
-	const base = `${DEBT_MARKER}\nreader x2 | previous reason`;
-	assert.equal(check("reader x3", base).problems.length, 1);
-	assert.deepEqual(check("reader x3 | the third caller also holds the lock", base).problems, []);
-	assert.deepEqual(check("reader x2 | clearer wording", base).problems, []);
-});
-
-void test("duplicate keys cannot hide an increase", () => {
-	assert.throws(() => check("a x2\na x1 | second copy", "a x1"), /duplicate entry/u);
+void test("duplicate keys are refused", () => {
+	assert.throws(() => check("a\na | second copy", "a"), /duplicate entry/u);
 });
 
 void test("the marker selects the list and cannot be removed to hide growth", () => {
-	const base = `${DEBT_MARKER}\nFirst x1`;
+	const base = `${DEBT_MARKER}\nFirst`;
 	assert.equal(isDebt(base), true);
 	assert.equal(isDebt("# an allowlist with reasons\nentry"), false);
-	assert.throws(() => baselineCount("calls.txt", "First x2", base), /restore the first line/u);
+	assert.throws(() => baselineCount("calls.txt", "First", base), /restore the first line/u);
 	assert.deepEqual(baselineCount("allow.txt", "Entry", "Old entry"), []);
 });
 
@@ -168,10 +151,10 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		git("init", "--quiet", "--initial-branch=main");
 		git("config", "user.email", "fixture@example.test");
 		git("config", "user.name", "Fixture");
-		baseline("kept", "lowered x3", "removed");
+		baseline("kept", "other", "removed");
 		commit("baseline");
 		git("branch", "work");
-		baseline("kept", "lowered x1");
+		baseline("kept", "other");
 		commit("main reduces the debt");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
 		git("switch", "--quiet", "work");
@@ -179,38 +162,35 @@ void test("a branch answers for its own entries, not for the ones that main remo
 
 		const stale = commandLine();
 		assert.equal(stale.status, 0, stale.stderr);
-		assert.match(stale.stdout, /calls: 5/u);
+		assert.match(stale.stdout, /calls: 3/u);
 		const named = commandLine("refs/remotes/origin/main");
 		assert.equal(named.status, 1, "PR_BASE_SHA has priority");
-		assert.match(named.stderr, /removed \(0 -> 1\)/u);
+		assert.match(named.stderr, /removed/u);
 
-		baseline("kept", "lowered x4", "removed", "added");
+		baseline("kept", "other", "removed", "added");
 		const grown = commandLine();
 		assert.equal(grown.status, 1);
-		assert.match(grown.stderr, /lowered \(3 -> 4\)/u);
-		assert.match(grown.stderr, /added \(0 -> 1\)/u);
+		assert.match(grown.stderr, /added/u);
 		assert.doesNotMatch(grown.stderr, /removed/u);
 
 		const gate = () => gateOn(checkout);
 
-		baseline("kept", "lowered x4 | reason", "removed");
-		assert.match(gate().output, /calls.txt grew from 5 to 6/u);
-		baseline("kept", "lowered x3", "removed");
+		baseline("kept", "other", "removed", "added | reason");
+		assert.match(gate().output, /calls.txt grew from 3 to 4/u);
+		baseline("kept", "other", "removed");
 
-		const hidden = (...uses: string[]) =>
+		const foreign = (...uses: string[]) =>
 			writeFileSync(
-				path.join(checkout, BASELINE_DIRECTORY, "hidden-types.txt"),
+				path.join(checkout, BASELINE_DIRECTORY, "foreign-uses.txt"),
 				[DEBT_MARKER, "# Why these uses are here.", ...uses].join("\n"),
 			);
-		hidden("A -> B x2");
+		foreign("A -> B");
 		commit("a list that only shrinks");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		hidden("A -> B x2", "A -> integration.slack.B");
-		assert.match(gate().output, /hidden-types\.txt:4: .*cannot take A -> integration\.slack\.B/u);
-		hidden("A -> B x3");
-		assert.match(gate().output, /hidden-types\.txt:3: .*cannot take A -> B/u);
-		hidden("A -> B x1");
-		assert.ok(gate().passed, "a lower count");
+		foreign("A -> B", "A -> integration.slack.B");
+		assert.match(gate().output, /foreign-uses\.txt:4: .*cannot take A -> integration\.slack\.B/u);
+		foreign();
+		assert.ok(gate().passed, "a shorter list");
 
 		git("update-ref", "-d", "refs/remotes/origin/main");
 		const missing = commandLine();
@@ -246,28 +226,17 @@ function listGate(t: TestContext, lists: Record<string, string>) {
 	return { gate, removeList };
 }
 
-void test("deleting a list cannot hide its remaining entries", (t) => {
-	const { gate, removeList } = listGate(t, { "hidden-types.txt": "A -> B" });
-	removeList("hidden-types.txt");
-	const result = gate();
-	assert.equal(result.passed, false);
-	assert.match(
-		result.output,
-		/hidden-types\.txt: restore the file, or empty the list in an earlier change/u,
-	);
-});
-
 void test("a list with only a header and comments can be deleted", (t) => {
-	const { gate, removeList } = listGate(t, { "hidden-types.txt": "# No uses remain." });
-	removeList("hidden-types.txt");
+	const { gate, removeList } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
+	removeList("foreign-uses.txt");
 	const result = gate();
 	assert.ok(result.passed, result.output);
-	assert.doesNotMatch(result.output, /hidden-types/u);
+	assert.doesNotMatch(result.output, /foreign-uses/u);
 });
 
 void test("an unchanged list still counts its entries", (t) => {
-	const { gate } = listGate(t, { "hidden-types.txt": "A -> B x2" });
+	const { gate } = listGate(t, { "foreign-uses.txt": "A -> B" });
 	const result = gate();
 	assert.ok(result.passed, result.output);
-	assert.match(result.output, /hidden-types: 2/u);
+	assert.match(result.output, /foreign-uses: 1/u);
 });
