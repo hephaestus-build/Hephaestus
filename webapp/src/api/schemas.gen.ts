@@ -688,24 +688,6 @@ export const ActivityWorkEventSchema = {
 	required: ["id", "kind", "occurredAt", "person"],
 } as const;
 
-export const ActivityWorkEventsSchema = {
-	type: "object",
-	description: "Recorded events on one piece of work, in time order.",
-	properties: {
-		events: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityWorkEvent",
-			},
-		},
-		nextPage: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["events"],
-} as const;
-
 export const ActivityWorkListSchema = {
 	type: "object",
 	description:
@@ -4566,6 +4548,24 @@ export const CursorPageDTOActivityWorkSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ActivityWork",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOActivityWorkEventSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ActivityWorkEvent",
 			},
 		},
 		nextCursor: {

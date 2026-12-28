@@ -8896,15 +8896,11 @@ export const zActivityWorkEvent = z.object({
 });
 
 /**
- * Recorded events on one piece of work, in time order.
+ * One page of a list that a client reads forward with a cursor
  */
-export const zActivityWorkEvents = z.object({
-	events: z.array(zActivityWorkEvent),
-	nextPage: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
+export const zCursorPageDtoActivityWorkEvent = z.object({
+	content: z.array(zActivityWorkEvent),
+	nextCursor: z.string().optional(),
 });
 
 /**

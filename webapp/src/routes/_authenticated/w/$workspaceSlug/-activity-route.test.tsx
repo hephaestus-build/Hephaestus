@@ -1313,7 +1313,7 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces/acme/activity/work/21/events", ({ request }) => {
 				record(request);
 				return HttpResponse.json({
-					events: [
+					content: [
 						{
 							id: "40000000-0000-4000-8000-000000000001",
 							person: ada,
@@ -1352,7 +1352,7 @@ describe("Workspace activity", () => {
 			readsOf("/activity/work/21/events").map(({ searchParams }) =>
 				Object.fromEntries(searchParams),
 			),
-		).toStrictEqual([{ range: "90d", team: "5", repo: "acme/api", page: "0" }]);
+		).toStrictEqual([{ range: "90d", team: "5", repo: "acme/api" }]);
 	});
 
 	it("shows only the reader's reviews when the workspace has no code host", async () => {

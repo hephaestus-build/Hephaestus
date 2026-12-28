@@ -275,14 +275,6 @@ export type ActivityWorkEvent = {
 };
 
 /**
- * Recorded events on one piece of work, in time order.
- */
-export type ActivityWorkEvents = {
-	events: Array<ActivityWorkEvent>;
-	nextPage?: number;
-};
-
-/**
  * All activity in a time range, or none of it when the range holds too much to list at once
  */
 export type ActivityWorkList = {
@@ -2366,6 +2358,17 @@ export type Currentness = string;
  */
 export type CursorPageDtoActivityWork = {
 	content: Array<ActivityWork>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoActivityWorkEvent = {
+	content: Array<ActivityWorkEvent>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -21499,7 +21502,8 @@ export type GetActivityWorkEventsData = {
 		to?: Date;
 		team?: string;
 		repo?: Array<string>;
-		page?: number;
+		cursor?: string;
+		size?: number;
 	};
 	url: "/workspaces/{workspaceSlug}/activity/work/{workId}/events";
 };
@@ -21534,7 +21538,7 @@ export type GetActivityWorkEventsResponses = {
 	/**
 	 * One page of visible events
 	 */
-	200: ActivityWorkEvents;
+	200: CursorPageDtoActivityWorkEvent;
 };
 
 export type GetActivityWorkEventsResponse =

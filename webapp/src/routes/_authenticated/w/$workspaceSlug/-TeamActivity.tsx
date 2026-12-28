@@ -12,8 +12,7 @@ import type { ProviderType } from "@/lib/provider/provider-terms";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/teams/$teamId");
 const WorkspaceWorkHandoffs = lazy(async () => {
-	const { WorkspaceWorkHandoffs: Component } =
-		await import("@/areas/work/activity/WorkEventSequence");
+	const { WorkspaceWorkHandoffs: Component } = await import("./-WorkHandoffs");
 	return { default: Component };
 });
 

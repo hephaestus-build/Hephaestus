@@ -7,7 +7,7 @@ import type {
 	ActivityPersonDetail,
 	ActivitySummary,
 	ActivityWork,
-	ActivityWorkEvents,
+	ActivityWorkEvent,
 	RepositoryInfo,
 	TeamInfo,
 	UserInfo,
@@ -371,8 +371,9 @@ function summaryCount({ counts, breakdown }: ReturnType<typeof metrics>) {
 export function workspaceEvents(
 	workId: number,
 	include: WorkScope,
-	page: number,
-): Wire<ActivityWorkEvents> {
+	offset: number,
+	size: number,
+): { content: Wire<ActivityWorkEvent>[]; nextCursor?: string } {
 	const sourceEvents = sourceWork
 		.filter(({ work }) => work?.id === workId)
 		.flatMap((row) =>
@@ -383,7 +384,7 @@ export function workspaceEvents(
 								id: `70000000-0000-4000-8000-${String(person.id * 100 + action * 10 + index).padStart(12, "0")}`,
 								kind,
 								person,
-								occurredAt: fixtureEventTime(row.lastOccurredAt, kind),
+								occurredAt: fixtureEventTime(row.lastOccurredAt, kind, workId),
 							})),
 						)
 					: [],
@@ -393,12 +394,12 @@ export function workspaceEvents(
 		left.occurredAt.localeCompare(right.occurredAt),
 	);
 	return {
-		events: events.slice(page * 50, (page + 1) * 50),
-		nextPage: (page + 1) * 50 < events.length ? page + 1 : undefined,
+		content: events.slice(offset, offset + size),
+		nextCursor: offset + size < events.length ? String(offset + size) : undefined,
 	};
 }
 
-function fixtureEventTime(last: string, kind: ActivityKind) {
+function fixtureEventTime(last: string, kind: ActivityKind, workId: number) {
 	const delays: Partial<Record<ActivityKind, number>> = {
 		PULL_REQUEST_OPENED: 300,
 		ISSUE_OPENED: 300,
@@ -407,7 +408,7 @@ function fixtureEventTime(last: string, kind: ActivityKind) {
 		REVIEW_COMMENTED: 140,
 		COMMENTED: 65,
 	};
-	const minutesBefore = delays[kind] ?? 0;
+	const minutesBefore = Math.round((delays[kind] ?? 0) * (0.55 + ((workId * 7) % 17) / 8));
 
 	return new Date(Date.parse(last) - minutesBefore * 60_000).toISOString();
 }

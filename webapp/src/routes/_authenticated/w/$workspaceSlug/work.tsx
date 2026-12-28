@@ -31,7 +31,6 @@ async function loadTab(view: PageView) {
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	component: Work,
-	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	staticData: { loadTab },
 	validateSearch: workSearchSchema,
 	search: {
@@ -58,13 +57,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			hash: location.hash,
 			replace: true,
 		});
-	},
-	loaderDeps: ({ search }) => ({ view: search.view ?? "yours" }),
-	// The page before it stays until the code of the tab is there.
-	loader: async ({ context, deps }) => {
-		if (hasScmActivity(context.workspace?.providerType)) {
-			await loadTab(deps.view);
-		}
 	},
 	head: ({ match }) => ({
 		meta: [

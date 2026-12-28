@@ -1,9 +1,6 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
-import { getActivityWorkEventsInfiniteOptions } from "@/api/@tanstack/react-query/getActivityWorkEvents.gen";
-import type { ActivityWorkEvent, UserInfo } from "@/api/types.gen";
-import type { ActivityScope } from "@/areas/work/hooks/use-activity";
+import type { ActivityKind, ActivityWorkEvent, UserInfo } from "@/api/types.gen";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
@@ -11,22 +8,26 @@ import { FOCUS_RING } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getInitials } from "@/lib/avatar";
-import { durationBetween, formatZonedDayTime } from "@/lib/dates";
-import { readRetry } from "@/lib/panel-state";
+import { durationBetween, formatUtcShortDay, formatZonedDayTime } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 import { type ProviderType, workReference } from "@/lib/provider/provider-terms";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
-import { ActionChip } from "./ActionChip";
+import { CountChip } from "./ActionChip";
 import { ACTIVITY_KIND_DEFS, UNKNOWN_ACTIVITY_KIND_DEF } from "./activity-kind-defs";
-import { periodQuery } from "./activity-period";
 import { ACTIVITY_TONES } from "./activity-tones";
 import type { ActivityWorkLogItem } from "./ActivityWorkLog";
 
 interface WorkEventView {
-	scope: ActivityScope;
 	providerType: ProviderType;
-	personLink: (person: UserInfo) => ReactElement;
+	renderEvents: (props: {
+		workId: number;
+		reference: string;
+		lastOccurredAt: Date;
+	}) => ReactElement;
 }
+
+export type WorkEventsState = PanelState<{ rows: readonly ActivityWorkEvent[] } & MorePages>;
 
 export function WorkspaceWorkHandoffs({
 	items,
@@ -77,60 +78,50 @@ function WorkEventSequence({
 					</InlineLink>
 				)}
 			</div>
-			<WorkEvents
-				workId={work.id}
-				reference={reference}
-				lastOccurredAt={item.lastOccurredAt}
-				{...view}
-			/>
+			{view.renderEvents({ workId: work.id, reference, lastOccurredAt: item.lastOccurredAt })}
 		</div>
 	);
 }
 
-function WorkEvents({
-	workId,
+export function WorkEvents({
 	reference,
 	lastOccurredAt,
-	scope,
 	providerType,
 	personLink,
-}: WorkEventView & {
-	workId: number;
+	state,
+}: {
 	reference: string;
 	lastOccurredAt: Date;
+	providerType: ProviderType;
+	personLink: (person: UserInfo) => ReactElement;
+	state: WorkEventsState;
 }) {
-	const path = { workspaceSlug: scope.workspaceSlug, workId };
-	const query = {
-		...periodQuery(scope.period),
-		team: scope.team,
-		repo: scope.repo && [...scope.repo],
-	};
-	const options = getActivityWorkEventsInfiniteOptions({ path, query });
-	const events = useInfiniteQuery({
-		...options,
-		initialPageParam: 0,
-		getNextPageParam: (last) => last.nextPage,
-	});
-	useQueryReadRefusal(options.queryKey, events.isError, events.error);
-	if (events.isPending) {
+	if (state.status === "loading") {
 		return <Skeleton className="h-12 w-full" role="status" aria-label="Loading work events" />;
 	}
-	if (events.isError && !events.isFetchNextPageError) {
+	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				error={events.error}
+				error={state.error}
 				title="We could not load work events"
-				{...readRetry(events)}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
 	}
-	const rows = events.data.pages.flatMap((page) => page.events);
+	const { rows } = state;
+	const last = state.hasMore ? lastOccurredAt : (rows.at(-1)?.occurredAt ?? lastOccurredAt);
 	return (
 		<>
+			{state.refreshFailure && (
+				<div className="col-span-full">
+					<QueryErrorAlert title="We could not refresh work events" {...state.refreshFailure} />
+				</div>
+			)}
 			{rows.length === 0 ? (
 				<p className="text-sm text-muted-foreground">No visible events in this range.</p>
 			) : (
-				<EventMarks events={rows} lastOccurredAt={lastOccurredAt} providerType={providerType} />
+				<EventMarks events={rows} lastOccurredAt={last} providerType={providerType} />
 			)}
 			{rows.length > 0 && (
 				<details className="col-span-full space-y-3">
@@ -150,27 +141,32 @@ function WorkEvents({
 									{formatZonedDayTime(occurredAt, "UTC")} UTC
 								</time>
 								<InlineLink render={personLink(person)}>{person.name}</InlineLink>
-								<ActionChip
-									action={{ kind, count: 1 }}
-									providerType={providerType}
-									display="work"
-								/>
+								<WorkEventChip kind={kind} providerType={providerType} />
 							</li>
 						))}
 					</ol>
 					<LoadMore
 						loadOnPress
 						items="more events"
-						hasMore={events.hasNextPage}
-						isLoadingMore={events.isFetchingNextPage}
-						loadMoreError={events.isFetchNextPageError ? events.error : undefined}
-						onLoadMore={() => {
-							void events.fetchNextPage();
-						}}
+						hasMore={state.hasMore}
+						isLoadingMore={state.isLoadingMore}
+						isRefreshing={state.isRefreshing}
+						loadMoreError={state.loadMoreError}
+						onLoadMore={state.onLoadMore}
 					/>
 				</details>
 			)}
 		</>
+	);
+}
+
+function WorkEventChip({ kind, providerType }: { kind: ActivityKind; providerType: ProviderType }) {
+	const definition = definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF);
+	const phrase = definition.chip === "count" ? definition.noun(providerType).one : definition.label;
+	return (
+		<CountChip icon={definition.icon(providerType)} tone={definition.tone} phrase={phrase}>
+			{phrase}
+		</CountChip>
 	);
 }
 
@@ -235,7 +231,8 @@ function EventMarks({
 					<span className="text-xs text-muted-foreground">First {marks.length} events shown</span>
 				)}
 			</div>
-			<span className="min-w-14 text-right text-xs text-muted-foreground tabular-nums">
+			<span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+				<time dateTime={first.toISOString()}>{formatUtcShortDay(first)}</time> ·{" "}
 				{durationBetween(first, lastOccurredAt)}
 			</span>
 		</div>

@@ -52,7 +52,7 @@ export const getActivityWorkEventsInfiniteOptions = (
 		GetActivityWorkEventsError,
 		InfiniteData<GetActivityWorkEventsResponse>,
 		QueryKey<Options<GetActivityWorkEventsData>>,
-		| number
+		| string
 		| Pick<QueryKey<Options<GetActivityWorkEventsData>>[0], "body" | "headers" | "path" | "query">
 	>(
 		// @ts-ignore
@@ -67,7 +67,7 @@ export const getActivityWorkEventsInfiniteOptions = (
 						? pageParam
 						: {
 								query: {
-									page: pageParam,
+									cursor: pageParam,
 								},
 							};
 				const params = createInfiniteParams(queryKey, page);

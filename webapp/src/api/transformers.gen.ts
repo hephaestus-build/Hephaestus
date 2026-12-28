@@ -1676,15 +1676,15 @@ const activityWorkEventSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const activityWorkEventsSchemaResponseTransformer = (data: any) => {
-	data.events = data.events.map((item: any) => activityWorkEventSchemaResponseTransformer(item));
+const cursorPageDtoActivityWorkEventSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => activityWorkEventSchemaResponseTransformer(item));
 	return data;
 };
 
 export const getActivityWorkEventsResponseTransformer = async (
 	data: any,
 ): Promise<GetActivityWorkEventsResponse> => {
-	data = activityWorkEventsSchemaResponseTransformer(data);
+	data = cursorPageDtoActivityWorkEventSchemaResponseTransformer(data);
 	return data;
 };
 

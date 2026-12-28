@@ -9825,19 +9825,27 @@ paths:
             type: string
           uniqueItems: true
       - in: query
-        name: page
+        name: cursor
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+          minLength: 0
+      - in: query
+        name: size
         required: false
         schema:
           type: integer
           format: int32
-          default: 0
-          minimum: 0
+          default: 50
+          maximum: 50
+          minimum: 1
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ActivityWorkEvents"
+                $ref: "#/components/schemas/CursorPageDTOActivityWorkEvent"
           description: One page of visible events
         "400":
           content:
@@ -26140,19 +26148,6 @@ components:
       - kind
       - occurredAt
       - person
-    ActivityWorkEvents:
-      type: object
-      description: "Recorded events on one piece of work, in time order."
-      properties:
-        events:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityWorkEvent"
-        nextPage:
-          type: integer
-          format: int32
-      required:
-      - events
     ActivityWorkList:
       type: object
       description: "All activity in a time range, or none of it when the range holds\
@@ -29450,6 +29445,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ActivityWork"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOActivityWorkEvent:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityWorkEvent"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page

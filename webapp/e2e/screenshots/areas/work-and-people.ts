@@ -432,7 +432,8 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 				workspaceEvents(
 					Number(params.workId),
 					teamScope(request),
-					Number(new URL(request.url).searchParams.get("page") ?? 0),
+					Number(new URL(request.url).searchParams.get("cursor") ?? 0),
+					Number(new URL(request.url).searchParams.get("size") ?? 50),
 				),
 			),
 		),

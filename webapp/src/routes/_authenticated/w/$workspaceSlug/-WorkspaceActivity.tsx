@@ -33,8 +33,7 @@ import { nonEmpty, useSearchState } from "@/lib/search-params";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 const WorkspaceWorkHandoffs = lazy(async () => {
-	const { WorkspaceWorkHandoffs: Component } =
-		await import("@/areas/work/activity/WorkEventSequence");
+	const { WorkspaceWorkHandoffs: Component } = await import("./-WorkHandoffs");
 	return { default: Component };
 });
 
