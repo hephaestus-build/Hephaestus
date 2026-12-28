@@ -1,0 +1,87 @@
+package de.tum.cit.aet.hephaestus.platform.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.sql.DriverManager;
+import java.util.UUID;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("database")
+class RemovePracticeComparabilityMigrationTest {
+    private static final String CHANGELOG = "-refactor-practices-no-comparability.xml";
+    private static final String VERSION = """
+            SELECT jsonb_build_array(id, definition, review_digest, meaning_key)::text
+            FROM practice_version WHERE id = 978005
+            """;
+
+    @Test
+    void shouldRemoveGrowthStorageAndPreserveTheReviewAndOpenErasure() throws Exception {
+        var database = PostgreSQLTestContainer.createDatabase(
+                "remove_comparability_" + UUID.randomUUID().toString().replace("-", ""));
+        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
+        NativePracticeFixture.seedFeedbackParent(database);
+        PracticeMigrationFixture.execute(database, """
+            UPDATE practice_version
+            SET identity_key = 'local/978001/978004', comparability_class = review_digest
+            WHERE id = 978005;
+            INSERT INTO growth_point (id, portable_id, revision, workspace_id, account_id, made_by,
+                identity_key, comparability_class, canonical_item_key, outcome, occurred_week, state, work_ref)
+            SELECT gen_random_uuid(), gen_random_uuid(), 1, workspace_id, 978003, 'REVIEW',
+                'software-engineering/explain-purpose', comparability_class, repeat('a',64),
+                'MET', DATE '2026-12-28', 'ACTIVE', 978006 FROM practice_version WHERE id = 978005;
+            INSERT INTO person_data_request (id, state, created_at, expires_at, version,
+                selections_json, counts_json, completed_json)
+            VALUES ('00000000-0000-0000-0000-000000978080', 'ERASING', now(), now() + interval '1 day', 0,
+                '{"growth_point":[],"result_mark":[]}', '{"growth_point":1,"result_mark":2}',
+                '{"growth_point":1,"result_mark":0}');
+            INSERT INTO privacy_journal (entry_id, kind, refs)
+            VALUES ('00000000-0000-0000-0000-000000978081', 'GROWTH_DELETED', '{"growthPointId":7}');
+            """);
+        var before = PracticeMigrationFixture.column(database, VERSION);
+        assertThat(before).hasSize(1);
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT outcome FROM growth_point WHERE account_id=978003"))
+                .containsExactly("MET");
+
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+        }
+
+        assertThat(PracticeMigrationFixture.column(database, """
+            SELECT (to_regclass('public.growth_point') IS NULL)::text
+            """)).containsExactly("true");
+        assertThat(PracticeMigrationFixture.column(database, """
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='practice_version'
+              AND column_name IN ('identity_key', 'comparability_class')
+            """)).isEmpty();
+        assertThat(PracticeMigrationFixture.column(database, VERSION)).isEqualTo(before);
+        assertThat(PracticeMigrationFixture.column(database, """
+            SELECT jsonb_build_array(state, selections_json::jsonb, counts_json::jsonb, completed_json::jsonb)::text
+            FROM person_data_request WHERE id='00000000-0000-0000-0000-000000978080'
+            """)).containsExactly("""
+            ["ERASING", {"result_mark": []}, {"result_mark": 2}, {"result_mark": 0}]
+            """.strip());
+        assertThat(PracticeMigrationFixture.column(database, """
+            SELECT kind || ':' || (refs ->> 'growthPointId') FROM privacy_journal
+            WHERE entry_id='00000000-0000-0000-0000-000000978081'
+            """)).containsExactly("GROWTH_DELETED:7");
+
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                        database, "UPDATE practice_version SET number=9 WHERE id=978005"))
+                .hasStackTraceContaining("practice versions are immutable");
+    }
+}

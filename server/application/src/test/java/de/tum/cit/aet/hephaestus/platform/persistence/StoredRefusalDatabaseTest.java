@@ -265,11 +265,6 @@ class StoredRefusalDatabaseTest {
                     instanceEmail("second"),
                     "uk_agent_action_delivery_key"),
             new Refusal(
-                    "a catalog key in the domain of the workspace's own practices",
-                    "",
-                    practiceVersion("local/verify"),
-                    "ck_practice_version_identity"),
-            new Refusal(
                     "a review that changes its lineage",
                     REVIEW_SETUP,
                     "UPDATE review SET lineage_setup_id='00000000-0000-0000-0000-000000978031' WHERE id='" + REVIEW
@@ -484,13 +479,6 @@ class StoredRefusalDatabaseTest {
             INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,payload,max_attempts,
                 created_at,updated_at,next_attempt_at, wanted, seen)
             VALUES(gen_random_uuid(),'EMAIL','%1$s','%1$s','v0:email','ADMITTED','{}',3,now(),now(),now(), 'PRESENT', 'NOTHING')""".formatted(key);
-    }
-
-    private static String practiceVersion(String identity) {
-        return """
-            INSERT INTO practice_version(id,workspace_id,practice_id,number,definition,identity_key,comparability_class)
-            SELECT 978009,workspace_id,practice_id,2,definition,'%s',comparability_class
-            FROM practice_version WHERE id=978005""".formatted(identity);
     }
 
     /**

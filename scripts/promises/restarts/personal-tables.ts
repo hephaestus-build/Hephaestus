@@ -32,7 +32,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"feedback_copy_location",
 		"feedback_thread_resolution",
 		"thread_message",
-		"growth_point",
 		"llm_usage_event",
 		"mentor_attempt",
 		"mentor_attempt_basis",

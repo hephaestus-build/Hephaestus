@@ -41,7 +41,6 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
             redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
         }
         erasure.deleteWorkspaceFeedback(ws);
-        rows.deleteWorkspaceGrowthPoints(ws);
         rows.deleteWorkspaceMembers(ws);
         rows.deleteWorkspaceResults(ws);
         rows.deleteWorkspaceReviews(ws);

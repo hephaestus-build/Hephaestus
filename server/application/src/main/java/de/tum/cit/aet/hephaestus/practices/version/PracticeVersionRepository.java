@@ -84,26 +84,6 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         """)
     List<Long> findUses(long workspaceId, long practiceId);
 
-    /**
-     * The comparability class of each version of the practice with this check that is the current one or was in use: the
-     * current one first, then the one that was in use last.
-     */
-    @Query("""
-        SELECT v.comparabilityClass FROM PracticeVersion v LEFT JOIN PracticeVersionUse used
-            ON used.workspaceId = v.workspaceId AND used.practiceVersionId = v.id
-        WHERE v.workspaceId = :workspaceId AND v.practice.id = :practiceId AND v.reviewDigest = :reviewDigest
-          AND v.workflowVersionId = :workflowVersionId AND v.workflowPracticeKey = :workflowPracticeKey
-          AND (v.id = :currentId OR used.id IS NOT NULL)
-        ORDER BY CASE WHEN v.id = :currentId THEN 0 ELSE 1 END, used.id DESC
-        """)
-    List<String> findClassesOfCheck(
-            long workspaceId,
-            long practiceId,
-            long currentId,
-            String reviewDigest,
-            long workflowVersionId,
-            String workflowPracticeKey);
-
     /** Those of the versions that were in use, now or earlier. */
     @Query("""
         SELECT DISTINCT used.practiceVersionId FROM PracticeVersionUse used

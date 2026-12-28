@@ -311,9 +311,9 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
             })
     void shouldNotBringBackAVersionThatThisReleaseCannotRun(String stored) {
         long old = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,"
-                        + " comparability_class) SELECT workspace_id, practice_id, 9, " + stored
-                        + ", identity_key, comparability_class FROM practice_version"
+                "INSERT INTO practice_version(workspace_id, practice_id, number, definition) SELECT workspace_id, practice_id, 9, "
+                        + stored
+                        + " FROM practice_version"
                         + " WHERE id = ? AND workspace_id = ? RETURNING id",
                 Long.class,
                 first,
@@ -748,10 +748,8 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         assertThat(sizes.tooLarge(ctx)).isEmpty();
         // As a row from before the limit.
         long large = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,
-                    comparability_class)
-                SELECT workspace_id, practice_id, 2, jsonb_set(definition, '{criteria}', to_jsonb(repeat('a', 800000))),
-                    identity_key, comparability_class
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition)
+                SELECT workspace_id, practice_id, 2, jsonb_set(definition, '{criteria}', to_jsonb(repeat('a', 800000)))
                 FROM practice_version WHERE workspace_id = ? AND id = ? RETURNING id
                 """, Long.class, workspace, first));
         jdbc.update(
@@ -775,10 +773,8 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     /** A copy of this version as a release before workflows stored it with a script. */
     private long scriptedAfter(long version) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,"
-                        + " comparability_class) SELECT workspace_id, practice_id, 9,"
-                        + " jsonb_set(definition, '{script}', '\"export default {};\"'), identity_key,"
-                        + " comparability_class FROM practice_version"
+                "INSERT INTO practice_version(workspace_id, practice_id, number, definition) SELECT workspace_id, practice_id, 9,"
+                        + " jsonb_set(definition, '{script}', '\"export default {};\"') FROM practice_version"
                         + " WHERE id = ? AND workspace_id = ? RETURNING id",
                 Long.class,
                 version,

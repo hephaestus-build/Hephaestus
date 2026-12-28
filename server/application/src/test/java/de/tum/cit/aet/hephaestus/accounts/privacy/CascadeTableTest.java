@@ -763,7 +763,6 @@ class CascadeTableTest extends BaseUnitTest {
             "project_team_member",
             "project_team_placement",
             "team_join_block",
-            "growth_point",
             "team_context",
             "team_element",
             "team_item_version",

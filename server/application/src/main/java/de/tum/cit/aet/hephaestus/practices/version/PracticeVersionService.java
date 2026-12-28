@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -37,7 +36,6 @@ public class PracticeVersionService {
     private final PracticeVersionRepository versions;
     private final JsonMapper mapper;
     private final SourceContractPins pins;
-    private final PracticeIdentities identities;
     private final PracticeReviewDigest digests;
     private final StoredWorkflows workflows;
     private final PracticeFiles files;
@@ -153,16 +151,7 @@ public class PracticeVersionService {
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
         JsonNode tree = mapper.valueToTree(definition);
-        String key = identityKeyOf(locked);
-        return versions.saveAndFlush(new PracticeVersion(
-                locked,
-                number,
-                tree,
-                createdByAccountId,
-                proposed,
-                key,
-                classOf(workspaceId, locked, key, definition, digests.of(tree), workflow),
-                workflow));
+        return versions.saveAndFlush(new PracticeVersion(locked, number, tree, createdByAccountId, proposed, workflow));
     }
 
     /**
@@ -220,46 +209,7 @@ public class PracticeVersionService {
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
-        String key = identityKeyOf(locked);
-        return versions.saveAndFlush(new PracticeVersion(
-                locked,
-                number,
-                tree,
-                createdByAccountId,
-                true,
-                key,
-                classOf(workspaceId, locked, key, definition, digests.of(tree), workflow),
-                workflow));
-    }
-
-    /**
-     * The comparability class of a new version. A package judges too, and the review digest does not hold it: a version
-     * with the check of the current version, or else of the version in use last, takes the class of that one. The catalog
-     * declares that each package that it ships judges as the script that it was made from.
-     */
-    private String classOf(
-            long workspaceId,
-            @Nullable Practice practice,
-            String key,
-            PracticeDefinition definition,
-            String reviewDigest,
-            @Nullable WorkflowPin workflow) {
-        if (workflow == null) return identities.comparabilityClass(key, reviewDigest);
-        if (practice != null) {
-            var same = versions.findClassesOfCheck(
-                    workspaceId,
-                    Objects.requireNonNull(practice.getId()),
-                    Objects.requireNonNull(practice.getCurrentVersion().getId()),
-                    reviewDigest,
-                    workflow.workflowVersionId(),
-                    workflow.practiceKey());
-            if (!same.isEmpty()) return same.getFirst();
-        }
-        var filesDigest =
-                WorkflowFiles.digest(new TreeMap<>(workflows.files(workspaceId, workflow.workflowVersionId())));
-        // An unchanged practice keeps its accepted pin when a release raises the pin that the catalog ships.
-        return identities.comparabilityClass(
-                key, digests.of(pins.comparable(definition)), workflow.practiceKey(), filesDigest);
+        return versions.saveAndFlush(new PracticeVersion(locked, number, tree, createdByAccountId, true, workflow));
     }
 
     /** A version from before the limit can be used and saved again, so only a new change is refused. */
@@ -324,16 +274,6 @@ public class PracticeVersionService {
         return new PracticeChange.Content(pins.comparable(definitionOf(version)), version.getWorkflow());
     }
 
-    /**
-     * A practice keeps the key of its current version, so a later catalog edit cannot move it to another identity. The
-     * upgrade gave every stored version a key, with every role stopped, and every write path sets one.
-     */
-    private static String identityKeyOf(Practice practice) {
-        return Objects.requireNonNull(
-                practice.getCurrentVersion().getIdentityKey(),
-                "A practice version has its identity from the upgrade on.");
-    }
-
     @Transactional
     public Practice create(NewPractice request) {
         var workspace = request.workspaceId();
@@ -362,7 +302,6 @@ public class PracticeVersionService {
         Long versionId = (Long) Objects.requireNonNull(entityManager)
                 .createNativeQuery("SELECT nextval(pg_get_serial_sequence('practice_version'," + " 'id'))", Long.class)
                 .getSingleResult();
-        String key = identities.keyOf(request.catalogSlug(), kind.value(), workspace, practiceId);
         Objects.requireNonNull(entityManager)
                 .createNativeQuery("""
                     INSERT INTO practice(id, workspace_id, slug, kind, group_id, position, current_version_id, state)
@@ -381,17 +320,15 @@ public class PracticeVersionService {
                 .createNativeQuery("""
                     INSERT INTO practice_version(
                         id, workspace_id, practice_id, number, definition, created_by_account_id,
-                        identity_key, comparability_class, workflow_version_id, workflow_practice_key)
+                        workflow_version_id, workflow_practice_key)
                     VALUES (:id, :workspace, :practice, 1, CAST(:definition AS jsonb), :creator,
-                        :identity, :class, :workflow, :workflowPractice)
+                        :workflow, :workflowPractice)
                     """)
                 .setParameter("id", versionId)
                 .setParameter("workspace", workspace)
                 .setParameter("practice", practiceId)
                 .setParameter("definition", mapper.writeValueAsString(definition))
                 .setParameter("creator", createdByAccountId)
-                .setParameter("identity", key)
-                .setParameter("class", classOf(workspace, null, key, definition, digests.of(definition), workflow))
                 .setParameter("workflow", workflow == null ? null : workflow.workflowVersionId())
                 .setParameter("workflowPractice", workflow == null ? null : workflow.practiceKey())
                 .executeUpdate();

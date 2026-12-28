@@ -320,7 +320,7 @@ DECLARE
         "result": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
         "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "meaning_key", "tried",
             "workflow_version_id", "workflow_practice_key",
-            "source_commit", "identity_key", "comparability_class", "created_at"],
+            "source_commit", "created_at"],
         "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id",
             "stop_reason", "occurred_at", "pin_due_at"],
         "item": ["id", "workspace_id", "kind", "parent_id", "source_id", "created_at", "removed_at"],

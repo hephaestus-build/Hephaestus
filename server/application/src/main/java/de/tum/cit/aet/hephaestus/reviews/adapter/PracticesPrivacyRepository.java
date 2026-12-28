@@ -108,10 +108,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     boolean hasTeamReview(long ws);
 
     @Modifying
-    @Query(value = "DELETE FROM growth_point WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceGrowthPoints(long ws);
-
-    @Modifying
     @Query(value = "DELETE FROM review_item WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceMembers(long ws);
 
