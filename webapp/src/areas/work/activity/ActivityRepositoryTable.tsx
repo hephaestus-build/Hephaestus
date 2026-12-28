@@ -1,4 +1,6 @@
+import type { ReactElement } from "react";
 import type { ActivityRepository } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Table,
 	TableBody,
@@ -23,6 +25,7 @@ export interface ActivityRepositoryRow {
 export interface ActivityRepositoryTableProps {
 	repositories: readonly ActivityRepositoryRow[];
 	providerType: ProviderType;
+	repositoryLink?: (key: string, category?: CountedCategory) => ReactElement;
 }
 
 const CATEGORIES: readonly CountedCategory[] = ["pull-requests", "reviews", "issues"];
@@ -34,6 +37,7 @@ const CATEGORIES: readonly CountedCategory[] = ["pull-requests", "reviews", "iss
 export function ActivityRepositoryTable({
 	repositories,
 	providerType,
+	repositoryLink,
 }: ActivityRepositoryTableProps) {
 	const rows = [...repositories].sort(
 		(a, b) =>
@@ -64,7 +68,13 @@ export function ActivityRepositoryTable({
 						<TableRow key={row.rowKey} variant="static">
 							<TableCell className="sticky left-0 z-20 bg-card pl-3 font-medium">
 								<span className="block min-w-36 wrap-anywhere whitespace-normal">
-									{repository.key}
+									{repositoryLink ? (
+										<InlineLink render={repositoryLink(repository.key)}>
+											{repository.key}
+										</InlineLink>
+									) : (
+										repository.key
+									)}
 								</span>
 							</TableCell>
 							<TableCell numeric className="font-semibold">
@@ -72,11 +82,21 @@ export function ActivityRepositoryTable({
 							</TableCell>
 							{CATEGORIES.map((category) => (
 								<TableCell key={category} numeric className="last:pr-3">
-									<ActivityCountCell
-										category={category}
-										counts={counts}
-										providerType={providerType}
-									/>
+									{repositoryLink && hasCount(category, counts) ? (
+										<InlineLink render={repositoryLink(repository.key, category)}>
+											<ActivityCountCell
+												category={category}
+												counts={counts}
+												providerType={providerType}
+											/>
+										</InlineLink>
+									) : (
+										<ActivityCountCell
+											category={category}
+											counts={counts}
+											providerType={providerType}
+										/>
+									)}
 								</TableCell>
 							))}
 						</TableRow>
@@ -85,4 +105,18 @@ export function ActivityRepositoryTable({
 			</TableBody>
 		</Table>
 	);
+}
+
+function hasCount(category: CountedCategory, counts: PersonCounts) {
+	switch (category) {
+		case "pull-requests": {
+			return counts.pullRequestsOpened + counts.pullRequestsMerged > 0;
+		}
+		case "reviews": {
+			return counts.pullRequestsReviewed > 0;
+		}
+		case "issues": {
+			return counts.issuesOpened > 0;
+		}
+	}
 }

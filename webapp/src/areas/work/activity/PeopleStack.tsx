@@ -83,7 +83,7 @@ export function PeopleStack({
 									<TooltipTrigger
 										render={link}
 										aria-label={describe(person)}
-										className={cn("absolute inset-0 rounded-full", FOCUS_RING)}
+										className={cn("absolute inset-0", FOCUS_RING)}
 									/>
 								</>
 							) : (

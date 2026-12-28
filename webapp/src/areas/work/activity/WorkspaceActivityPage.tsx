@@ -88,6 +88,10 @@ export function WorkspaceActivityPage({
 }: WorkspaceActivityPageProps) {
 	const ready = people.status === "ready" ? people.people : undefined;
 	const stale = people.status === "ready" && people.stale;
+	const shared =
+		timeline.status === "ready" && !timeline.stale
+			? timeline.items.filter((item) => (item.people?.length ?? 0) > 1)
+			: [];
 	// Unknown URL keys stay available so a repository filter can always be cleared.
 	const repositoryKeys = [
 		...new Set([...(facets?.repositories ?? []).map(({ key }) => key), ...repo]),
@@ -144,6 +148,20 @@ export function WorkspaceActivityPage({
 								providerType={providerType}
 								personLink={personLink}
 							/>
+						)}
+						{view === "people" && timeline.status === "ready" && shared.length > 0 && (
+							<Section
+								size="lg"
+								title="Who worked together?"
+								description="People with recorded activity on the same pull request or issue. Each date is the latest activity on that item in this range."
+							>
+								<ActivityWorkLog
+									state={{ ...timeline, items: shared }}
+									providerType={providerType}
+									subject={{ people: "several" }}
+									personLink={personLink}
+								/>
+							</Section>
 						)}
 						<Section
 							size="lg"

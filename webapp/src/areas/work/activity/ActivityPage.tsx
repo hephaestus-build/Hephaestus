@@ -6,14 +6,15 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import type { ActivityPeriod } from "./activity-period";
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
-import { ActivityTiles } from "./ActivityTiles";
+import type { ActivityRepositoryTableProps } from "./ActivityRepositoryTable";
+import { ActivityWeeklySummary, type ActivityWeekPicker } from "./ActivityWeeklySummary";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { type OpenWorkReviewNow, OpenWorkSections, type OpenWorkState } from "./OpenWorkSections";
 import { PersonActivitySections, memberRepositoryState } from "./PersonActivitySections";
@@ -44,6 +45,10 @@ export interface ActivityPageProps {
 		onChange: (selection: string[]) => void;
 	};
 	feedbackLink?: (workId: number) => ReactElement | undefined;
+	feedbackFailure?: ReadRetry & { error: unknown };
+	week: ActivityWeekPicker;
+	selectedWeek?: { label: string; workLog: ActivityWorkLogState; clear: ReactElement };
+	repositoryLink?: ActivityRepositoryTableProps["repositoryLink"];
 	historyExcluded?: boolean;
 	historyFailure?: { error: unknown; pending: boolean; onRetry: () => void };
 }
@@ -64,6 +69,10 @@ export function ActivityPage({
 	notice,
 	repositoryFilter,
 	feedbackLink,
+	feedbackFailure,
+	week,
+	selectedWeek,
+	repositoryLink,
 	historyExcluded,
 	historyFailure,
 }: ActivityPageProps) {
@@ -104,6 +113,9 @@ export function ActivityPage({
 		<PageLayout>
 			{header}
 			{notice}
+			{feedbackFailure && (
+				<QueryErrorAlert title="We could not load links to your feedback" {...feedbackFailure} />
+			)}
 			{repositoryFilter && (
 				<FilterToolbar
 					hasFilter={repositoryFilter.selected.length > 0}
@@ -132,7 +144,8 @@ export function ActivityPage({
 				(historyExcluded === true ? (
 					<EmptyState
 						icon={<HistoryIcon />}
-						title="No activity for the selected repositories"
+						title="Activity history is unavailable"
+						description="History uses repositories that Hephaestus can confirm every member can read. Open work uses your own access."
 						headingLevel={2}
 					/>
 				) : (
@@ -149,9 +162,13 @@ export function ActivityPage({
 								}
 							/>
 						}
-						summary={<ActivityTiles state={overview} providerType={providerType} />}
+						summary={
+							<ActivityWeeklySummary state={overview} providerType={providerType} week={week} />
+						}
 						repositories={memberRepositoryState(overview)}
+						repositoryLink={repositoryLink}
 						workLog={timeline}
+						selectedWeek={selectedWeek}
 						feedbackLink={feedbackLink}
 						providerType={providerType}
 						subject={{ people: "one", login }}

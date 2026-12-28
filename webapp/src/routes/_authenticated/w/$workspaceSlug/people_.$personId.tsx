@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { EllipsisIcon } from "lucide-react";
 import { z } from "zod";
 
@@ -9,6 +9,8 @@ import {
 	updateActivityAutomationMutation,
 	updatePublicActivityObjectionMutation,
 } from "@/api/@tanstack/react-query.gen";
+import type { WorkspacePerson } from "@/api/types.gen";
+import { selectedActivityWeek } from "@/areas/work/activity/activity-buckets";
 import {
 	ACTIVITY_CATEGORIES,
 	ACTIVITY_CATEGORY_DEFS,
@@ -16,12 +18,15 @@ import {
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import {
 	activityPeriodSearchSchema,
+	activityWeekSearch,
+	categoryLevel,
 	parseActivityStack,
 	SELF_ACTIVITY_LEVEL_KINDS,
 } from "@/areas/work/activity/activity-search";
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
 import { ActivityTiles } from "@/areas/work/activity/ActivityTiles";
+import { PersonWeeklyContributions } from "@/areas/work/activity/ActivityWeeklySummary";
 import { HidePersonAction } from "@/areas/work/activity/HidePersonAction";
 import {
 	memberRepositoryState,
@@ -29,8 +34,9 @@ import {
 } from "@/areas/work/activity/PersonActivitySections";
 import { useActivityPerson, useActivityWork } from "@/areas/work/hooks/use-activity";
 import { PersonPage } from "@/areas/workspaces/people/PersonPage";
-import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
+import { detailSearch, detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -62,6 +68,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people_/$
 	validateSearch: activityPeriodSearchSchema.extend({
 		...detailStackSchema(SELF_ACTIVITY_LEVEL_KINDS).shape,
 		team: z.coerce.string().min(1).optional().catch(undefined),
+		week: activityWeekSearch,
 		repo: multiValue,
 		returnTo: z.string().max(2048).optional().catch(undefined),
 		category: z
@@ -117,21 +124,28 @@ function Person() {
 		repo: search.repo,
 		enabled: userId !== undefined && role !== undefined,
 	};
-	const hasScope = search.team !== undefined || search.repo !== undefined;
-	const facetsOptions = getActivityFacetsOptions({ path: { workspaceSlug } });
-	const facets = useQuery({ ...facetsOptions, enabled: scope.enabled && hasScope });
-	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
-	const knownScope = facets.isError ? undefined : facets.data;
-	const teamName = knownScope?.teams.find(
-		({ id, key }) => String(id) === search.team || key === search.team,
-	)?.name;
-	const repositoryNames =
-		knownScope?.repositories
-			.filter(({ key }) => search.repo?.includes(key))
-			.map(({ key }) => key) ?? [];
+	const scopeLabel = usePersonWorkScopeLabel(
+		workspaceSlug,
+		scope.enabled,
+		search.team,
+		search.repo,
+	);
 	const overview = useActivityPerson(scope);
+	const selectedWeek = selectedActivityWeek(overview, search.week);
+	const changeWeek = (week: string | undefined) => {
+		void navigate({ search: (previous) => ({ ...previous, week }), resetScroll: false });
+	};
 	const copy = { title: person?.name ?? "Work", providerType, people: false };
 	const work = useActivityWork({ ...scope, kinds: category?.kinds, copy });
+	const weekWork = useActivityWork(
+		{
+			...scope,
+			kinds: category?.kinds,
+			copy,
+			enabled: scope.enabled && selectedWeek !== undefined,
+		},
+		selectedWeek?.span,
+	);
 	const categoryWork = useActivityWork({
 		...scope,
 		kinds: detail?.kind === "activity" ? ACTIVITY_CATEGORY_DEFS[detail.category].kinds : undefined,
@@ -139,7 +153,7 @@ function Person() {
 		copy,
 	});
 	const workMissing = work.status === "error" && problemStatusOf(work.error) === 404;
-	const scopeMissing = hasScope && workMissing;
+	const scopeMissing = workMissing && (search.team !== undefined || search.repo !== undefined);
 	const unavailableScope = scopeMissing ? (
 		<div className="space-y-2">
 			<p className="text-sm text-muted-foreground">This work scope is unavailable.</p>
@@ -157,59 +171,8 @@ function Person() {
 			</Button>
 		</div>
 	) : undefined;
-	const queryClient = useQueryClient();
-	const refresh = async (slug: string) =>
-		invalidateWorkspaceReads(
-			queryClient,
-			slug,
-			new Set([
-				...MEMBER_VISIBILITY_READS,
-				"getWorkspacePerson",
-				"listWorkspacePeople",
-				"listHiddenContributors",
-			]),
-		);
-	const automation = useMutation({
-		...updateActivityAutomationMutation(),
-		onSuccess: async (_data, { path }) => refresh(path.workspaceSlug),
-		onError: reportPersonError,
-	});
-	const visibility = useMutation({
-		...updatePublicActivityObjectionMutation(),
-		onSuccess: (_data, { path, query }) => {
-			void refresh(path.workspaceSlug);
-			toast.success(
-				query.hidden ? "Hidden from workspace activity" : "Shown in workspace activity",
-				{
-					action: query.hidden
-						? {
-								label: "Undo",
-								onAction: () => visibility.mutate({ path, query: { hidden: false } }),
-							}
-						: undefined,
-				},
-			);
-		},
-		onError: reportPersonError,
-	});
-	const adminActions =
-		isAdmin && userId !== undefined && person?.workKind !== "BOT" ? (
-			<PersonActivityActions
-				name={person?.name ?? ""}
-				automation={person?.workKind === "AUTOMATION"}
-				pending={automation.isPending || visibility.isPending}
-				mayHide={person?.id.startsWith("scm-") === true && person.workKind === "PERSON"}
-				onAutomation={() =>
-					automation.mutate({
-						path: { workspaceSlug, userId },
-						query: { treatAsAutomation: person?.workKind !== "AUTOMATION" },
-					})
-				}
-				onHide={() =>
-					visibility.mutate({ path: { workspaceSlug, userId }, query: { hidden: true } })
-				}
-			/>
-		) : undefined;
+	const adminActions = usePersonActivityActions({ workspaceSlug, isAdmin, person, userId });
+
 	return (
 		<>
 			<PersonPage
@@ -225,19 +188,49 @@ function Person() {
 					unavailableScope ??
 					(!scope.enabled || workMissing ? undefined : (
 						<>
-							{(teamName !== undefined || repositoryNames.length > 0) && (
-								<p className="text-sm text-muted-foreground">
-									{[teamName, ...repositoryNames]
-										.filter((label) => label !== undefined)
-										.join(" · ")}
-								</p>
-							)}
+							{scopeLabel && <p className="text-sm text-muted-foreground">{scopeLabel}</p>}
 							<PersonActivitySections
 								level={3}
 								period={period}
-								summary={<ActivityTiles state={overview} providerType={providerType} />}
+								summary={
+									<div className="space-y-5">
+										<PersonWeeklyContributions
+											state={overview}
+											week={{ day: search.week, onChange: changeWeek }}
+										/>
+										<ActivityTiles state={overview} providerType={providerType} />
+									</div>
+								}
 								repositories={memberRepositoryState(overview)}
+								repositoryLink={(repo, selectedCategory) => (
+									<Link
+										to="/w/$workspaceSlug/people/$personId"
+										params={params}
+										search={{
+											...search,
+											repo: [repo],
+											category: selectedCategory ?? "all",
+											week: undefined,
+											detail:
+												selectedCategory === undefined
+													? undefined
+													: detailSearch(categoryLevel(selectedCategory)).detail,
+										}}
+										resetScroll={false}
+									/>
+								)}
 								workLog={work}
+								selectedWeek={
+									selectedWeek && {
+										label: `Work for ${utcBucketLabel(selectedWeek.start, "WEEK", selectedWeek.span)}`,
+										workLog: weekWork,
+										clear: (
+											<Button size="sm" variant="outline" onClick={() => changeWeek(undefined)}>
+												Clear week
+											</Button>
+										),
+									}
+								}
 								providerType={providerType}
 								subject={{ people: "one", login: person?.login ?? undefined }}
 							/>
@@ -274,7 +267,7 @@ function Person() {
 								updating={work.status === "ready" && work.stale}
 								onPeriodChange={(next) => {
 									void navigate({
-										search: (previous) => ({ ...previous, ...periodSearch(next) }),
+										search: (previous) => ({ ...previous, ...periodSearch(next), week: undefined }),
 										replace: true,
 										resetScroll: false,
 									});
@@ -294,6 +287,93 @@ function Person() {
 			/>
 		</>
 	);
+}
+
+function usePersonWorkScopeLabel(
+	workspaceSlug: string,
+	enabled: boolean,
+	team?: string,
+	repo?: readonly string[],
+) {
+	const options = getActivityFacetsOptions({ path: { workspaceSlug } });
+	const facets = useQuery({
+		...options,
+		enabled: enabled && (team !== undefined || repo !== undefined),
+	});
+	useQueryReadRefusal(options.queryKey, facets.isError, facets.error);
+	if (facets.isError || facets.data === undefined) {
+		return "";
+	}
+	const teamName = facets.data.teams.find(
+		({ id, key }) => String(id) === team || key === team,
+	)?.name;
+	const repositories = facets.data.repositories
+		.filter(({ key }) => repo?.includes(key) === true)
+		.map(({ key }) => key);
+	return [teamName, ...repositories].filter((label) => label !== undefined).join(" · ");
+}
+
+function usePersonActivityActions({
+	workspaceSlug,
+	person,
+	userId,
+	isAdmin,
+}: {
+	workspaceSlug: string;
+	person: WorkspacePerson | undefined;
+	userId: number | undefined;
+	isAdmin: boolean;
+}) {
+	const queryClient = useQueryClient();
+	const refresh = async (slug: string) =>
+		invalidateWorkspaceReads(
+			queryClient,
+			slug,
+			new Set([
+				...MEMBER_VISIBILITY_READS,
+				"getWorkspacePerson",
+				"listWorkspacePeople",
+				"listHiddenContributors",
+			]),
+		);
+	const automation = useMutation({
+		...updateActivityAutomationMutation(),
+		onSuccess: async (_data, { path }) => refresh(path.workspaceSlug),
+		onError: reportPersonError,
+	});
+	const visibility = useMutation({
+		...updatePublicActivityObjectionMutation(),
+		onSuccess: (_data, { path, query }) => {
+			void refresh(path.workspaceSlug);
+			toast.success(
+				query.hidden ? "Hidden from workspace activity" : "Shown in workspace activity",
+				{
+					action: query.hidden
+						? {
+								label: "Undo",
+								onAction: () => visibility.mutate({ path, query: { hidden: false } }),
+							}
+						: undefined,
+				},
+			);
+		},
+		onError: reportPersonError,
+	});
+	return isAdmin && userId !== undefined && person !== undefined && person.workKind !== "BOT" ? (
+		<PersonActivityActions
+			name={person?.name ?? ""}
+			automation={person?.workKind === "AUTOMATION"}
+			pending={automation.isPending || visibility.isPending}
+			mayHide={person?.id.startsWith("scm-") === true && person.workKind === "PERSON"}
+			onAutomation={() =>
+				automation.mutate({
+					path: { workspaceSlug, userId },
+					query: { treatAsAutomation: person?.workKind !== "AUTOMATION" },
+				})
+			}
+			onHide={() => visibility.mutate({ path: { workspaceSlug, userId }, query: { hidden: true } })}
+		/>
+	) : undefined;
 }
 
 function PersonActivityActions({

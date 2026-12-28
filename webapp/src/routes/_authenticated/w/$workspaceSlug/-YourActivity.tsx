@@ -11,14 +11,18 @@ import {
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
+import { selectedActivityWeek } from "@/areas/work/activity/activity-buckets";
 import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import {
+	categoryLevel,
 	parseActivityStack,
 	SELF_ACTIVITY_LEVEL_KINDS,
 } from "@/areas/work/activity/activity-search";
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
+import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
+import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import {
 	useActivityFacets,
@@ -29,8 +33,9 @@ import {
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -81,13 +86,17 @@ export function YourActivity() {
 		(repo) => historyRepos?.includes(repo) === true,
 	);
 	const historyExcluded =
-		search.repo !== undefined && historyRepos !== undefined && selectedHistory.length === 0;
+		historyRepos !== undefined &&
+		(historyRepos.length === 0 || (search.repo !== undefined && selectedHistory.length === 0));
 	const scope = {
 		workspaceSlug,
 		period,
 		repo: nonEmpty(selectedHistory),
 		own: true as const,
-		enabled: login !== undefined && (search.repo === undefined || selectedHistory.length > 0),
+		enabled:
+			login !== undefined &&
+			!historyExcluded &&
+			(search.repo === undefined || selectedHistory.length > 0),
 	};
 	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
 	const openWork = useOpenWork({ workspaceSlug, login, repo: search.repo });
@@ -104,29 +113,25 @@ export function YourActivity() {
 		]),
 	].sort();
 	const overview = useActivityPerson(scope);
-	const timeline = useActivityWork({
+	const timelineScope = {
 		...scope,
 		// Your own copy is headed by what it is; a member's or a team's names whose it is.
 		copy: { title: "Activity", providerType, people: false },
-	});
-	const workIds = [
-		...new Set([
-			...(openWork.status === "ready"
-				? Object.values(openWork.openWork).flatMap(({ content }) => content.map(({ id }) => id))
-				: []),
-			...(timeline.status === "ready"
-				? timeline.items.flatMap(({ work }) => (work?.id === undefined ? [] : [work.id]))
-				: []),
-		]),
-	]
-		.slice(0, 250)
-		.sort((a, b) => a - b);
-	const feedback = useQuery({
-		...getOwnWorkFeedbackLinksOptions({ path: { workspaceSlug }, query: { workId: workIds } }),
-		enabled: workIds.length > 0,
-	});
-	const feedbackByWork = new Map(
-		(feedback.isError ? [] : (feedback.data ?? [])).map(({ workId, itemId }) => [workId, itemId]),
+	};
+	const timeline = useActivityWork(timelineScope);
+	const selectedWeek = selectedActivityWeek(overview, search.week);
+	const weeklyTimeline = useActivityWork(
+		{ ...timelineScope, enabled: scope.enabled && selectedWeek !== undefined },
+		selectedWeek?.span,
+	);
+	const changeWeek = (week: string | undefined) => {
+		void setSearch((previous) => ({ ...previous, week }), { state: true });
+	};
+	const { feedbackLink, feedbackFailure } = useOwnWorkFeedback(
+		workspaceSlug,
+		openWork,
+		weeklyTimeline,
+		timeline,
 	);
 
 	const categoryWorkLog = useActivityWork({
@@ -229,7 +234,7 @@ export function YourActivity() {
 				account={accountOf(membership, login)}
 				period={period}
 				onPeriodChange={(next) => {
-					void setSearch((previous) => ({ ...previous, ...periodSearch(next) }), {
+					void setSearch((previous) => ({ ...previous, ...periodSearch(next), week: undefined }), {
 						state: true,
 						replace: true,
 					});
@@ -248,18 +253,36 @@ export function YourActivity() {
 							}
 						: undefined
 				}
-				feedbackLink={(workId) => {
-					const itemId = feedbackByWork.get(workId);
-					return itemId === undefined ? undefined : (
-						<InlineLink
-							render={
-								<Link to="/w/$workspaceSlug/feedback/$itemId" params={{ workspaceSlug, itemId }} />
-							}
-						>
-							Feedback
-						</InlineLink>
-					);
-				}}
+				feedbackLink={feedbackLink}
+				feedbackFailure={feedbackFailure}
+				week={{ day: selectedWeek === undefined ? undefined : search.week, onChange: changeWeek }}
+				selectedWeek={
+					selectedWeek && {
+						label: `Work for ${utcBucketLabel(selectedWeek.start, "WEEK", selectedWeek.span)}`,
+						workLog: weeklyTimeline,
+						clear: (
+							<Button size="sm" variant="outline" onClick={() => changeWeek(undefined)}>
+								Clear week
+							</Button>
+						),
+					}
+				}
+				repositoryLink={(repo, selectedCategory) => (
+					<Link
+						to="/w/$workspaceSlug/work"
+						params={{ workspaceSlug }}
+						resetScroll={false}
+						search={{
+							...search,
+							repo: [repo],
+							week: undefined,
+							detail:
+								selectedCategory === undefined
+									? undefined
+									: detailSearch(categoryLevel(selectedCategory)).detail,
+						}}
+					/>
+				)}
 				historyExcluded={historyExcluded}
 				historyFailure={search.repo === undefined ? undefined : historyFacets.error}
 				overview={overview}
@@ -275,6 +298,57 @@ export function YourActivity() {
 			/>
 		</>
 	);
+}
+
+function useOwnWorkFeedback(
+	workspaceSlug: string,
+	openWork: OpenWorkState,
+	...logs: ActivityWorkLogState[]
+) {
+	const workIds = new Set<number>();
+	if (openWork.status === "ready") {
+		for (const { content } of Object.values(openWork.openWork)) {
+			for (const { id } of content) {
+				workIds.add(id);
+			}
+		}
+	}
+	for (const log of logs) {
+		if (log.status === "ready") {
+			for (const { work } of log.items) {
+				if (work?.id !== undefined) {
+					workIds.add(work.id);
+				}
+			}
+		}
+	}
+	const feedback = useQuery({
+		...getOwnWorkFeedbackLinksOptions({
+			path: { workspaceSlug },
+			query: { workId: [...workIds].slice(0, 250).sort((a, b) => a - b) },
+		}),
+		enabled: workIds.size > 0,
+	});
+	const feedbackByWork = new Map(
+		(feedback.isError ? [] : (feedback.data ?? [])).map(({ workId, itemId }) => [workId, itemId]),
+	);
+	return {
+		feedbackFailure: feedback.isError
+			? { error: feedback.error, ...readRetry(feedback) }
+			: undefined,
+		feedbackLink: (workId: number) => {
+			const itemId = feedbackByWork.get(workId);
+			return itemId === undefined ? undefined : (
+				<InlineLink
+					render={
+						<Link to="/w/$workspaceSlug/feedback/$itemId" params={{ workspaceSlug, itemId }} />
+					}
+				>
+					Feedback
+				</InlineLink>
+			);
+		},
+	};
 }
 
 // Activity uses this workspace provider's identity, including in user view; the sign-in identity can differ.

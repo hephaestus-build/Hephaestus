@@ -1,3 +1,4 @@
+import { millisecondsInWeek } from "date-fns/constants";
 import { type DateSpan, utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -87,4 +88,23 @@ export function weekRows(
 	count: (tally: ActivityTally) => number,
 ): { start: number; count: number }[] {
 	return weeks.map(({ start, tally }) => ({ start: start.getTime(), count: count(tally) }));
+}
+/** A selected UTC week is clipped to the same bounds as the figures above it. */
+export function selectedActivityWeek(state: ActivityOverviewState, day?: string) {
+	if (day === undefined || state.status !== "ready" || state.stale) {
+		return;
+	}
+	const start = state.overview.weeks.find(
+		(week) => week.start.toISOString().slice(0, 10) === day,
+	)?.start;
+	if (start === undefined) {
+		return;
+	}
+	return {
+		start,
+		span: {
+			from: new Date(Math.max(start.getTime(), state.span.from.getTime())),
+			to: new Date(Math.min(start.getTime() + millisecondsInWeek, state.span.to.getTime())),
+		},
+	};
 }

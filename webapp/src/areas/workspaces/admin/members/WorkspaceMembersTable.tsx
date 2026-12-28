@@ -828,17 +828,17 @@ export function WorkspaceMembersTable({
 				</Select>
 				<div className="flex flex-wrap items-center gap-1">
 					{onGroup && teams.length > 0 && (
-						<Toggle pressed={grouped === true} onPressedChange={onGroup}>
+						<Toggle variant="outline" pressed={grouped === true} onPressedChange={onGroup}>
 							Group by team
 						</Toggle>
 					)}
 					{onShowFormer && (
-						<Toggle pressed={showFormer === true} onPressedChange={onShowFormer}>
+						<Toggle variant="outline" pressed={showFormer === true} onPressedChange={onShowFormer}>
 							Left
 						</Toggle>
 					)}
 					{onShowHidden && (
-						<Toggle pressed={showHidden === true} onPressedChange={onShowHidden}>
+						<Toggle variant="outline" pressed={showHidden === true} onPressedChange={onShowHidden}>
 							Hidden
 						</Toggle>
 					)}

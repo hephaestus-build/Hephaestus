@@ -47,6 +47,7 @@ import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog
 import type { CopyWorkActionProps, WorkCopyState } from "@/areas/work/activity/CopyWorkAction";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { itemCount, workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
+import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import { copyRichText } from "@/lib/clipboard";
 import { browserTimeZone } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
@@ -405,11 +406,18 @@ function useWorkCopy({
 }
 
 /** The timeline, one piece of work per row, newest first, a page at a time, and its copy as text. */
-export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState {
+export function useActivityWork(
+	work: ActivityWorkRequest,
+	interval?: DateSpan,
+): ActivityWorkLogState {
 	const { userId, own = false, workspace = false, kinds, enabled = true } = work;
 	const { workspaceSlug, team, repo } = work;
 	const copy = useWorkCopy(work);
-	const filter = { ...scopeQuery(work), kinds: kinds && [...kinds] };
+	const filter = {
+		...scopeQuery(work),
+		...(interval && { range: "custom" as const, from: interval.from, to: interval.to }),
+		kinds: kinds && [...kinds],
+	};
 	const path = { workspaceSlug, ...(userId === undefined ? {} : { userId }) };
 	const request = { path, query: { ...filter, size: WORK_PAGE_SIZE } };
 	const subjectKnown = own || workspace || userId !== undefined;
@@ -446,14 +454,17 @@ export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState
 		enabled,
 		initialPageParam: firstCursor,
 		getNextPageParam: (last) => last.nextCursor,
-		placeholderData: keepSameSubject({
-			workspaceSlug,
-			userId,
-			team,
-			repo,
-			kinds,
-			operation: reader.infiniteKey[0]._id,
-		}),
+		placeholderData:
+			interval === undefined
+				? keepSameSubject({
+						workspaceSlug,
+						userId,
+						team,
+						repo,
+						kinds,
+						operation: reader.infiniteKey[0]._id,
+					})
+				: undefined,
 	});
 	useQueryReadRefusal(reader.infiniteKey, query.isError, query.error);
 	const syncing = useWorkspaceSyncing(
@@ -472,7 +483,7 @@ export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState
 		(pages) => ({
 			items: pages.flatMap((page) => page.content),
 			stale: query.isPlaceholderData,
-			copy,
+			copy: interval === undefined ? copy : undefined,
 			syncing,
 		}),
 		pausedNextPage,

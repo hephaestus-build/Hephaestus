@@ -109,6 +109,8 @@ export const activityPeriodSearchSchema = z.object({
 /** The keys that follow the reader to the other activity page, and to another workspace. */
 export const PERIOD_SEARCH_KEYS = ["range", "from", "to"] as const;
 
+export const activityWeekSearch = z.iso.date().optional().catch(undefined);
+
 /** The columns the people table sorts by, as the URL names them. */
 export const PEOPLE_SORTS = [
 	"last-work",
@@ -176,6 +178,7 @@ export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
 /** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
 export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	view: pageViewSchema,
+	week: activityWeekSearch,
 	...detailStackSchema(WORKSPACE_ACTIVITY_LEVEL_KINDS).shape,
 });
 

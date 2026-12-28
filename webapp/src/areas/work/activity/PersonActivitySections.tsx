@@ -8,7 +8,11 @@ import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import { type ActivityPeriod, periodLabel } from "./activity-period";
-import { ActivityRepositoryTable, type ActivityRepositoryRow } from "./ActivityRepositoryTable";
+import {
+	ActivityRepositoryTable,
+	type ActivityRepositoryRow,
+	type ActivityRepositoryTableProps,
+} from "./ActivityRepositoryTable";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
 
@@ -43,7 +47,9 @@ export interface PersonActivitySectionsProps {
 	summary: ReactElement;
 	/** Omitted when the summary already owns an unavailable repository read. */
 	repositories?: ActivityRepositoryState;
+	repositoryLink?: ActivityRepositoryTableProps["repositoryLink"];
 	workLog: ActivityWorkLogState;
+	selectedWeek?: { label: string; workLog: ActivityWorkLogState; clear: ReactElement };
 	feedbackLink?: (workId: number) => ReactElement | undefined;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
@@ -59,7 +65,9 @@ export function PersonActivitySections({
 	periodActions,
 	summary,
 	repositories,
+	repositoryLink,
 	workLog,
+	selectedWeek,
 	feedbackLink,
 	providerType,
 	subject,
@@ -70,6 +78,16 @@ export function PersonActivitySections({
 			<Section level={level} size="lg" title={periodLabel(period)} actions={periodActions}>
 				{summary}
 			</Section>
+			{selectedWeek && (
+				<Section level={level} size="lg" title={selectedWeek.label} actions={selectedWeek.clear}>
+					<ActivityWorkLog
+						state={selectedWeek.workLog}
+						feedbackLink={feedbackLink}
+						providerType={providerType}
+						subject={subject}
+					/>
+				</Section>
+			)}
 			{repositories !== undefined &&
 				(repositories.status !== "ready" || repositories.rows.length > 0) && (
 					<Section
@@ -84,6 +102,7 @@ export function PersonActivitySections({
 							<ActivityRepositoryTable
 								repositories={repositories.rows}
 								providerType={providerType}
+								repositoryLink={repositoryLink}
 							/>
 						)}
 						{repositories.status === "loading" && (

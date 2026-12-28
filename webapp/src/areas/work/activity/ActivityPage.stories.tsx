@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -62,8 +62,25 @@ const meta = preview.meta({
 		openWork: { status: "ready", openWork: OPEN_WORK, login: ada.login },
 		overview: readyOverview(OVERVIEW),
 		timeline: readyTimeline(),
+		week: { onChange: fn() },
 	},
 	argTypes: { account: { control: false } },
+});
+
+export const SelectWeek = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const buttons = within(canvas.getByRole("group", { name: "Reviews by week" })).getAllByRole(
+			"button",
+		);
+		for (const button of buttons.slice(0, 1)) {
+			await userEvent.click(button);
+		}
+		await expect(args.week.onChange).toHaveBeenCalledWith(
+			expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/u),
+		);
+		await userEvent.click(canvas.getByText("Show weekly counts as table"));
+		await expect(canvas.getByRole("table", { name: "Weekly work counts" })).toBeVisible();
+	},
 });
 
 export const Default = meta.story({
