@@ -154,6 +154,8 @@ it("counts integrations with a failed event and keeps the filter in the address"
 		http.get("*/workspaces/:workspaceSlug/failed-events", ({ request }) => {
 			const provider = new URL(request.url).searchParams.get("provider");
 			const logs = new Map([
+				["SLACK", []],
+				["null", []],
 				[
 					"GITHUB",
 					[
@@ -167,15 +169,16 @@ it("counts integrations with a failed event and keeps the filter in the address"
 					],
 				],
 			]);
-			return HttpResponse.json({ content: logs.get(String(provider)) ?? [] });
+			return HttpResponse.json({ content: logs.get(String(provider)) });
 		}),
 	);
 	const { router } = renderRouteAtWithRouter("/w/intro-course/integrations");
 	const filter = await screen.findByRole("button", { name: "Needs an admin · 1" });
+	expect(screen.getByRole("link", { name: "Connect Slack" })).not.toBeNull();
 	await userEvent.click(filter);
 	await waitFor(() => {
 		expect(router.state.location.search).toMatchObject({ attention: true });
-		expect(screen.queryByRole("button", { name: "Connect Slack workspace" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Connect Slack" })).toBeNull();
 	});
 });
 

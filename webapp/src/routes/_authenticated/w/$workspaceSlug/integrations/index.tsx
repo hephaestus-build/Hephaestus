@@ -11,11 +11,13 @@ import {
 
 import {
 	getConnectionSyncStatusQueryKey,
+	listIdentityProvidersOptions,
 	getIntegrationCatalogOptions,
 	triggerSyncJobMutation,
 	listFailedEventsOptions,
 	listWorkspaceNoticesOptions,
 } from "@/api/@tanstack/react-query.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrations/WorkspaceFailedEventsNotice";
 import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
@@ -33,6 +35,7 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { integrationDetail } from "@/lib/provider/integration-details";
 import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -60,7 +63,30 @@ function IntegrationsOverview() {
 	useQueryReadRefusal(noticesOptions.queryKey, noticesQuery.isError, noticesQuery.error);
 	const { hasFailedEvents, failure: checkFailure } = useFailedEventsCheck(slug);
 	const state = queryLoadState(catalogQuery);
-	const entries = catalogQuery.data ?? [];
+	const catalogEntries = catalogQuery.data ?? [];
+	const entries = catalogEntries.filter(
+		({ kind }) => integrationDetail(kind).personalSetup === undefined,
+	);
+	const providers = useQuery(listIdentityProvidersOptions());
+	const availableToPair = (providers.data ?? []).flatMap(
+		({ providerType, displayName }): IntegrationCatalogEntry[] =>
+			providerType === undefined || integrationDetail(providerType).personalSetup === undefined
+				? []
+				: [
+						{
+							kind: providerType,
+							displayName: displayName ?? providerType,
+							credentialsStored: false,
+							managedAtProvider: false,
+							nextAction: "NONE",
+						},
+					],
+	);
+	const personal = new Map(
+		[...availableToPair, ...catalogEntries]
+			.filter(({ kind }) => integrationDetail(kind).personalSetup !== undefined)
+			.map((entry) => [entry.kind, entry]),
+	);
 	const issueChecks = useQueries({
 		queries: entries.map(({ kind }) => ({
 			...listFailedEventsOptions({
@@ -75,7 +101,7 @@ function IntegrationsOverview() {
 		return entry.problem != null || (check?.isSuccess === true && check.data.content.length > 0);
 	});
 	const checked = catalogQuery.isSuccess && issueChecks.every((check) => check.isSuccess);
-	const filtered = attention === true ? needsAttention : entries;
+	const filtered = attention === true ? needsAttention : [...entries, ...personal.values()];
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
 	const checkRetryRef = useFocusOnLeave(headingId);

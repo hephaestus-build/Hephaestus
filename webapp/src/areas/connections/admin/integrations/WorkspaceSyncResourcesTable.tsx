@@ -53,7 +53,7 @@ const CLASS_COLUMNS = [
 	{ key: "documents", label: "Documents", sourceKeys: ["documents"] },
 ] as const satisfies readonly { key: string; label: string; sourceKeys: readonly ClassKey[] }[];
 
-type ClassColumn = (typeof CLASS_COLUMNS)[number];
+type ClassColumn = Omit<(typeof CLASS_COLUMNS)[number], "label"> & { label: string };
 
 /** The classes an SCM repository mirrors — see {@link WorkspaceSyncResourcesTableProps.expectedClassKeys}. */
 export const SCM_CLASS_KEYS: ClassKey[] = [
@@ -68,9 +68,14 @@ export const SCM_CLASS_KEYS: ClassKey[] = [
 /** The sibling volume above which a class summing to 0 reads as a silently broken pipeline, not an empty one. */
 const PIPELINE_BREAK_SIBLING_MIN = 50;
 
-function columnsFor(classKeys: Iterable<ClassKey>): ClassColumn[] {
+function columnsFor(classKeys: Iterable<ClassKey>, changeColumnLabel?: string): ClassColumn[] {
 	const present = new Set(classKeys);
-	return CLASS_COLUMNS.filter((column) => column.sourceKeys.some((key) => present.has(key)));
+	return CLASS_COLUMNS.filter((column) => column.sourceKeys.some((key) => present.has(key))).map(
+		(column) =>
+			column.key === "pullRequests" && changeColumnLabel !== undefined
+				? { ...column, label: changeColumnLabel }
+				: column,
+	);
 }
 
 function classKeysOf(resources: SyncResourceState[]): ClassKey[] {
@@ -571,6 +576,7 @@ export interface WorkspaceSyncResourcesTableProps {
 	search?: { query: string; onChange: (query: string) => void };
 	resourceNoun: string;
 	resourceNounPlural: string;
+	changeColumnLabel?: string;
 	/**
 	 * The classes this connection mirrors, as the caller knows them. The columns are the union of this
 	 * and what the data reports, so a header that promises five columns while the rows are skeletons does
@@ -592,6 +598,7 @@ export function WorkspaceSyncResourcesTable({
 	resourceNoun,
 	resourceNounPlural,
 	expectedClassKeys,
+	changeColumnLabel,
 }: WorkspaceSyncResourcesTableProps) {
 	const [localQuery, setLocalQuery] = useState("");
 	const query = search?.query ?? localQuery;
@@ -612,7 +619,7 @@ export function WorkspaceSyncResourcesTable({
 	}
 
 	if (state.status === "loading") {
-		const columns = columnsFor(expectedClassKeys ?? []);
+		const columns = columnsFor(expectedClassKeys ?? [], changeColumnLabel);
 		return (
 			<Table aria-busy aria-label={resourceNounPlural}>
 				<ResourcesTableHeader columns={columns} resourceNoun={resourceNoun} />
@@ -645,7 +652,10 @@ export function WorkspaceSyncResourcesTable({
 		);
 	}
 
-	const columns = columnsFor([...(expectedClassKeys ?? []), ...classKeysOf(resources)]);
+	const columns = columnsFor(
+		[...(expectedClassKeys ?? []), ...classKeysOf(resources)],
+		changeColumnLabel,
+	);
 	const colSpan = columns.length + 3;
 
 	const attentionCount = resources.filter(isAttention).length;

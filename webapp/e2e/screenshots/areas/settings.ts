@@ -6,6 +6,8 @@ import {
 	harbourCourse,
 	minutesAgo,
 	orbitCourse,
+	orbitWorkspace,
+	seminarCourse,
 	story,
 } from "#screenshot-story";
 
@@ -23,8 +25,10 @@ import type {
 	ModelAssignment,
 	NotificationPreferences,
 	OffsetPageDtoSyncJob,
+	OffsetPageDtoReviewSummary,
 	OperatorStatement,
 	OutlineCollection,
+	OutlineApiKeyStatus,
 	PasskeyStatus,
 	PersonalAiReadiness,
 	ProductFeedbackSharing,
@@ -39,6 +43,8 @@ import type {
 	SyncResourceState,
 	SyncResourceCount,
 	UserSettings,
+	Workspace,
+	WorkspaceOverview,
 	WorkspaceLlmSettings,
 	WorkspaceLlmConnection,
 	WorkspaceLlmUsageReport,
@@ -51,12 +57,13 @@ import type {
 import { dayOfMonth, eurRate, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
+import { definitionOf, mockPracticeOf } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import { workspace, workspaceDetail } from "../workspace";
 
 const ws = `*/workspaces/${WORKSPACE}`;
 const harbourSlug = harbourCourse.slug;
 const harbourAddress = `*/workspaces/${harbourSlug}`;
+const seminarAddress = `*/workspaces/${seminarCourse.slug}`;
 const githubSyncedAt = minutesAgo(4).toISOString();
 const outlineSyncedAt = minutesAgo(38).toISOString();
 
@@ -134,36 +141,67 @@ const harbourWorkspace = workspaceListItem(harbourSlug, {
 	workspaceAddress: `https://hephaestus.example/w/${harbourSlug}`,
 });
 
-const outlineCollections: Wire<OutlineCollection>[] = [
+const seminarWorkspace = workspaceListItem(seminarCourse.slug, {
+	id: 4,
+	displayName: seminarCourse.name,
+	providerType: undefined,
+	createdAt: new Date(daysAgo(60)),
+	practicesEnabled: true,
+});
+
+function outlineCollection(
+	collection: { name: string; documentCount: number; urlId: string },
+	index: number,
+): Wire<OutlineCollection> {
+	const memberId = String(index).padStart(12, "0");
+	return {
+		...collection,
+		id: `00000000-0000-4000-8001-${memberId}`,
+		collectionId: `00000000-0000-4000-8002-${memberId}`,
+		createdAt: daysAgo(11),
+		lastSyncedAt: outlineSyncedAt,
+		description: null,
+		color: null,
+		icon: null,
+		documentsUpstream: collection.documentCount,
+		exportsSkippedForBudget: 0,
+		lastSyncError: null,
+		state: "ENABLED",
+		syncStatus: "COMPLETE",
+	};
+}
+
+const outlineCollections = [
 	{ name: "Team handbook", documentCount: 14, urlId: "team-handbook" },
 	{ name: "Design notes", documentCount: 8, urlId: "design-notes" },
-].map((collection, index) => ({
-	...collection,
-	id: `00000000-0000-4000-8000-00000000001${index}`,
-	collectionId: `00000000-0000-4000-8000-00000000002${index}`,
-	createdAt: daysAgo(11),
-	lastSyncedAt: outlineSyncedAt,
-	description: null,
-	color: null,
-	icon: null,
-	documentsUpstream: collection.documentCount,
-	exportsSkippedForBudget: 0,
-	lastSyncError: null,
-	state: "ENABLED",
-	syncStatus: "COMPLETE",
-}));
+].map(outlineCollection);
 
-const outlineResources: Wire<SyncResourceState>[] = outlineCollections.map((collection, index) => ({
-	id: index + 1,
-	externalId: collection.collectionId,
-	type: "COLLECTION",
-	name: collection.name ?? collection.collectionId,
-	state: "ENABLED",
-	freshness: "FRESH",
-	lastSyncedAt: outlineSyncedAt,
-	itemCount: collection.documentCount,
-	counts: [{ key: "documents", label: "Documents", count: collection.documentCount }],
-}));
+function outlineResource(
+	collection: Wire<OutlineCollection>,
+	index: number,
+): Wire<SyncResourceState> {
+	return {
+		id: index + 1,
+		externalId: collection.collectionId,
+		type: "COLLECTION",
+		name: collection.name ?? collection.collectionId,
+		state: "ENABLED",
+		freshness: "FRESH",
+		lastSyncedAt: outlineSyncedAt,
+		itemCount: collection.documentCount,
+		counts: [
+			{
+				key: "documents",
+				label: "Documents",
+				count: collection.documentCount,
+				lastSyncedAt: outlineSyncedAt,
+				freshness: "FRESH",
+			},
+		],
+	};
+}
+
+const outlineResources = outlineCollections.map(outlineResource);
 
 const outlineSync: Wire<ConnectionSyncStatus> = {
 	connectionId: 3,
@@ -174,6 +212,74 @@ const outlineSync: Wire<ConnectionSyncStatus> = {
 	backfillSupported: false,
 	freshness: "FRESH",
 	lastSuccessfulSyncAt: outlineSyncedAt,
+};
+
+const seminarConnection: Wire<ConnectionSummary> = {
+	id: 21,
+	kind: "OUTLINE",
+	family: "DOCUMENTATION",
+	displayName: "Thesis Seminar Outline",
+	state: "ACTIVE",
+	etag: '"1"',
+	createdAt: daysAgo(42),
+	updatedAt: outlineSyncedAt,
+};
+
+const seminarCollectionCounts = new Map<string, number>();
+for (const { item } of seminarCourse.work) {
+	if (item.container !== undefined) {
+		seminarCollectionCounts.set(
+			item.container,
+			(seminarCollectionCounts.get(item.container) ?? 0) + 1,
+		);
+	}
+}
+const seminarCollections = Array.from(seminarCollectionCounts, ([name, documentCount], index) =>
+	outlineCollection({ name, documentCount, urlId: name.toLowerCase() }, 21 + index),
+);
+const seminarResources = seminarCollections.map(outlineResource);
+const seminarFinishedReviews = seminarCourse.reviews.filter(
+	(review) => review.status === "COMPLETE" || review.status === "PARTIAL",
+);
+
+const seminarLatestReview: Wire<OffsetPageDtoReviewSummary> = {
+	content: seminarFinishedReviews.slice(0, 1).map((review) => ({
+		...review,
+		activeJobCount: 0,
+		audience: { kind: "OPERATIONAL", teamProjectId: null },
+		batchId: null,
+		change: null,
+		contentState: "SHOWN",
+		coverage: [],
+		feedback: {
+			delivered: 0,
+			failed: 0,
+			ready: 0,
+			rejected: 0,
+			replaced: 0,
+			unconfirmed: 0,
+			withheld: 0,
+		},
+		feedbackAfterReview: null,
+		itemVersion: null,
+		jobCount: 1,
+		kind: "ITEM",
+		model: orbitCourse.models.review,
+		orderedAt: review.createdAt,
+		practices: [],
+		progress: null,
+		results: null,
+		reviewedVersion: null,
+		sealedAt: review.completedAt,
+		setup: null,
+		startedBy: null,
+		stopReason: null,
+		versionKind: "ITEM_REVISION",
+	})),
+	page: 0,
+	size: 1,
+	totalElements: seminarFinishedReviews.length,
+	totalPages: seminarFinishedReviews.length,
 };
 
 const repositoryColumns = [
@@ -476,14 +582,14 @@ const otherUses = [
 function tokenCounts(cents: number, events: number) {
 	// These fixture rates charge seven cents per use for output and cache tokens.
 	return {
-		inputTokens: (cents - 7 * events) * 5_000,
-		outputTokens: 5_000 * events,
+		inputTokens: (cents - 7 * events) * 5000,
+		outputTokens: 5000 * events,
 		cacheReadTokens: 40_000 * events,
-		cacheWriteTokens: 4_000 * events,
+		cacheWriteTokens: 4000 * events,
 	};
 }
 
-function usage(month: string): WorkspaceLlmUsageReport {
+function usage(month: string, seminar = false): WorkspaceLlmUsageReport {
 	const days = new Map<string, { sharedCents: number; ownCents: number; events: number }>();
 	const add = (date: string, sharedCents: number, ownCents: number, events: number) => {
 		const day = date.slice(0, 10);
@@ -495,7 +601,8 @@ function usage(month: string): WorkspaceLlmUsageReport {
 	};
 	let totalCents = 0;
 	let events = 0;
-	for (const { completedAt, costCents } of orbitCourse.reviews) {
+	const reviews = seminar ? seminarCourse.reviews : orbitCourse.reviews;
+	for (const { completedAt, costCents } of reviews) {
 		if (completedAt === null || !completedAt.startsWith(month) || costCents <= 0) {
 			continue;
 		}
@@ -503,7 +610,7 @@ function usage(month: string): WorkspaceLlmUsageReport {
 		totalCents += costCents;
 		events += 1;
 	}
-	const providerUses = otherUses.filter(({ date }) => date.startsWith(month));
+	const providerUses = seminar ? [] : otherUses.filter(({ date }) => date.startsWith(month));
 	for (const use of providerUses) {
 		add(use.date, 0, use.cents, use.events);
 	}
@@ -531,9 +638,9 @@ function usage(month: string): WorkspaceLlmUsageReport {
 		...usageReport(month),
 		instanceMonthlyBudgetUsd: orbitCourse.models.sharedCapUsd,
 		instanceTotalCostUsd: totalCents / 100,
-		ownProviderInUse: true,
-		ownProviderBudgetChoice: "LIMIT",
-		ownProviderMonthlyBudgetUsd: 30,
+		ownProviderInUse: !seminar,
+		ownProviderBudgetChoice: seminar ? "NO_LIMIT" : "LIMIT",
+		ownProviderMonthlyBudgetUsd: seminar ? undefined : 30,
 		ownProviderTotalCostUsd: providerUses.reduce((sum, use) => sum + use.cents, 0) / 100,
 		fx: { ...eurRate, rateDate: dayOfMonth(month, 6) },
 		byDay: Array.from(days, ([day, entry]) => ({
@@ -547,23 +654,159 @@ function usage(month: string): WorkspaceLlmUsageReport {
 	};
 }
 
+function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyType>) {
+	const reviewUsage = usage(currentMonth, true);
+	return [
+		http.get(seminarAddress, () =>
+			HttpResponse.json({
+				...seminarWorkspace,
+				practiceReviewEventEnabled: false,
+				practiceReviewRequestEnabled: true,
+				publicActivityEnabled: false,
+				teamMentorEnabled: false,
+				updatedAt: new Date(outlineSyncedAt),
+			} satisfies Workspace),
+		),
+		http.get(`${seminarAddress}/connections/catalog`, () =>
+			reply([
+				{
+					nextAction: "SYNC",
+					managedAtProvider: false,
+					credentialsStored: true,
+					connectionId: seminarConnection.id,
+					connectionState: "ACTIVE",
+					displayName: "Outline",
+					kind: "OUTLINE",
+				},
+			] satisfies Wire<IntegrationCatalogEntry>[]),
+		),
+		http.get(`${seminarAddress}/connections`, () => reply([seminarConnection])),
+		http.get(`${seminarAddress}/connections/21/sync`, () =>
+			reply({
+				...outlineSync,
+				connectionId: seminarConnection.id,
+				resourceCounts: { ...outlineSync.resourceCounts, total: seminarResources.length },
+			}),
+		),
+		http.get(`${seminarAddress}/connections/21/sync/resources`, () => reply(seminarResources)),
+		http.get(`${seminarAddress}/connections/21/sync/jobs`, () => reply(emptyJobs)),
+		http.get(`${seminarAddress}/outline/collections`, () => reply(seminarCollections)),
+		http.get(`${seminarAddress}/outline/collections/candidates`, () => reply([])),
+		http.get(`${seminarAddress}/connections/outline/api-key`, () =>
+			reply({
+				accepted: true,
+				name: "Seminar reading key",
+				lastActiveAt: outlineSyncedAt,
+			} satisfies Wire<OutlineApiKeyStatus>),
+		),
+		http.get(`${seminarAddress}/notices`, () => reply([])),
+		http.get(`${seminarAddress}/failed-events`, () => reply({ content: [] })),
+		http.get(`${seminarAddress}/model-assignments`, () => reply(modelAssignments)),
+		http.get(`${seminarAddress}/llm/available-models`, () => reply(availableModels)),
+		http.get(`${seminarAddress}/llm/settings`, () =>
+			reply({ ownProviderAllowed: false } satisfies WorkspaceLlmSettings),
+		),
+		http.get(`${seminarAddress}/llm/connections`, () => reply([])),
+		http.get(`${seminarAddress}/llm/models`, () => reply([])),
+		http.get(`${seminarAddress}/llm/usage`, ({ request }) =>
+			reply(usage(new URL(request.url).searchParams.get("month") ?? currentMonth, true)),
+		),
+		http.get(`${seminarAddress}/config-audit`, () =>
+			reply({ content: [] } satisfies Wire<CursorPageDtoConfigAuditEntryView>),
+		),
+		http.get(`${seminarAddress}/config-audit/count`, () => reply({ total: 0 })),
+		http.get(`${seminarAddress}/support-resources`, () => reply({} satisfies SupportResources)),
+		http.get(`${seminarAddress}/onboarding/settings`, () =>
+			reply({
+				enabled: false,
+				requiredConnectionIds: [],
+				revision: 1,
+			} satisfies WorkspaceOnboardingSettings),
+		),
+		http.get(`${seminarAddress}/onboarding/settings/links`, () => reply([])),
+		http.get(`${seminarAddress}/activity/hidden-contributors`, () => reply([])),
+		http.get(`${seminarAddress}/public-activity`, () =>
+			reply({
+				enabled: false,
+				allowSearchEngines: false,
+				contributorsWithoutAccount: false,
+			} satisfies PublicActivityWorkspaceSettings),
+		),
+		http.get(`${seminarAddress}/passkey-policy`, () =>
+			reply({
+				required: false,
+				assuranceEnforced: true,
+				instanceRequired: false,
+			} satisfies WorkspacePasskeyPolicy),
+		),
+		http.get(`${seminarAddress}/mcp-grants`, () => reply([])),
+		http.get(`${seminarAddress}/practices`, () =>
+			reply(
+				seminarCourse.practices.map((practice, index) =>
+					mockPracticeOf({
+						id: String(3000 + index),
+						slug: practice.slug,
+						kind: practice.itemKind,
+						groupSlug: practice.group.slug,
+						definition: definitionOf({ name: practice.name }),
+					}),
+				),
+			),
+		),
+		http.get(`${seminarAddress}/practices/reviews`, ({ request }) =>
+			new URL(request.url).searchParams.get("size") === "1"
+				? reply(seminarLatestReview)
+				: undefined,
+		),
+		http.get(`${seminarAddress}/overview`, () =>
+			reply({
+				checkedAt: NOW,
+				reviews: { automatic: false, onRequest: true, sourceReady: true, faults: [] },
+				integrations: { connected: ["OUTLINE"], faults: [] },
+				practicesChosen: seminarCourse.practices.length > 0,
+				firstReviewAvailable: seminarFinishedReviews.length > 0,
+				reviewActivity: {
+					total: seminarCourse.reviews.filter(({ createdAt }) => createdAt >= daysAgo(30)).length,
+					latest: new Date(seminarCourse.reviews[0]?.createdAt ?? NOW),
+				},
+				models: {
+					reviewReady: true,
+					chatReady: true,
+					reviewNeedsBudget: false,
+					budgetReached: false,
+					unpricedUsage: false,
+					reviewUnavailable: false,
+					chatUnavailable: false,
+					reviewModel: orbitCourse.models.review,
+					budget: {
+						spentUsd: reviewUsage.instanceTotalCostUsd,
+						budgetUsd: reviewUsage.instanceMonthlyBudgetUsd,
+					},
+				},
+			} satisfies WorkspaceOverview),
+		),
+	];
+}
+
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
 	const canAdminister = role !== "MEMBER" || instanceAdmin;
 	const reply = (value: JsonBodyType) =>
 		canAdminister ? HttpResponse.json(value) : HttpResponse.json(null, { status: 403 });
 	return [
 		...accountSettings,
-		http.get("*/workspaces", () => HttpResponse.json([workspace, harbourWorkspace])),
+		http.get("*/workspaces", () =>
+			HttpResponse.json([orbitWorkspace, harbourWorkspace, seminarWorkspace]),
+		),
+		...seminarHandlers(reply),
 		http.get(harbourAddress, () =>
 			reply({
-				...workspaceDetail,
-				id: harbourWorkspace.id,
-				kind: undefined,
-				workspaceSlug: harbourSlug,
-				workspaceAddress: harbourWorkspace.workspaceAddress,
-				displayName: harbourWorkspace.displayName,
-				accountLogin: harbourWorkspace.accountLogin,
-			}),
+				...harbourWorkspace,
+				updatedAt: new Date(daysAgo(1)),
+				practiceReviewEventEnabled: false,
+				practiceReviewRequestEnabled: true,
+				publicActivityEnabled: false,
+				teamMentorEnabled: false,
+			} satisfies Workspace),
 		),
 		http.get(`${harbourAddress}/members/me`, () => HttpResponse.json(ownMembership(role))),
 		http.get(`${harbourAddress}/connections`, () => reply([])),

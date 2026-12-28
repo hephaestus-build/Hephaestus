@@ -1,18 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
+import { ArrowRightIcon, PlugZapIcon } from "lucide-react";
 import type {
 	ConnectionSyncStatus,
 	IntegrationCatalogEntry,
 	IntegrationNoActionReason,
 } from "@/api/types.gen";
-import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import {
-	definitionFor,
-	isKnownValue,
-	UNKNOWN_STATUS_DEF,
-} from "@/components/patterns/status/status-def";
+import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	Card,
@@ -26,6 +22,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
+import { integrationDetail, integrationPageTitle } from "@/lib/provider/integration-details";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import { repairLinkLabel } from "./connection-problem-copy";
@@ -37,31 +34,13 @@ import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
 
 type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 
-export const KIND_ICON = {
-	GITHUB: <GitHubIcon className="size-5" />,
-	GITLAB: <GitLabIcon className="size-5" />,
-	SLACK: <SlackIcon className="size-5" />,
-	OUTLINE: <OutlineIcon className="size-5" />,
-	FIGMA: <PaletteIcon className="size-5" />,
-} satisfies Record<string, React.ReactNode>;
-
-/** An integration kind that this build does not know has no page here and a neutral mark. */
-const UnknownKindIcon = UNKNOWN_STATUS_DEF.icon;
-
-const RESOURCE_LABELS = {
-	GITHUB: ["repository", "repositories"],
-	GITLAB: ["repository", "repositories"],
-	SLACK: ["channel", "channels"],
-	OUTLINE: ["collection", "collections"],
-} as const;
-
 function ResourceHealthLine({ status }: { status: ConnectionSyncStatus }) {
 	const { total, pending, errored, stale } = status.resourceCounts;
-	const [singular, plural] = definitionFor(RESOURCE_LABELS, status.kind, ["resource", "resources"]);
+	const { one, many } = integrationDetail(status.kind).resource;
 	return (
 		<p className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
 			<span className="font-medium">
-				{formatNumber(total)} {total === 1 ? singular : plural}
+				{formatNumber(total)} {total === 1 ? one : many}
 			</span>
 			{pending > 0 && (
 				<span className="text-muted-foreground">{formatNumber(pending)} pending</span>
@@ -96,6 +75,8 @@ export function WorkspaceIntegrationOverviewCard({
 	// The page has no control for a repair while the integration is off.
 	const repairable = notEnabled ? undefined : entry.problem;
 	const repairLabel = repairLinkLabel(repairable, entry.kind, entry.displayName);
+	const Icon = getProviderIcon(entry.kind);
+	const { personalSetup } = integrationDetail(entry.kind);
 
 	return (
 		// `h-full` so a grid of these stretches to one row height and the footer controls line up
@@ -106,8 +87,8 @@ export function WorkspaceIntegrationOverviewCard({
 					className="flex items-center gap-2"
 					render={
 						<h2>
-							{definitionFor(KIND_ICON, entry.kind, <UnknownKindIcon className="size-5" />)}
-							{entry.displayName}
+							<Icon className="size-5" aria-hidden />
+							{personalSetup === undefined ? entry.displayName : integrationPageTitle(entry.kind)}
 						</h2>
 					}
 				/>
@@ -127,14 +108,18 @@ export function WorkspaceIntegrationOverviewCard({
 					displayName={entry.displayName}
 					notEnabled={notEnabled}
 				/>
-				<OverviewBody
-					workspaceSlug={workspaceSlug}
-					entry={entry}
-					detailTo={detailTo}
-					isConnectionActive={isConnectionActive}
-					status={status}
-					statusState={statusState}
-				/>
+				{personalSetup !== undefined && !notEnabled ? (
+					<p className="text-sm text-muted-foreground">{personalSetup}</p>
+				) : (
+					<OverviewBody
+						workspaceSlug={workspaceSlug}
+						entry={entry}
+						detailTo={detailTo}
+						isConnectionActive={isConnectionActive}
+						status={status}
+						statusState={statusState}
+					/>
+				)}
 				{isConnectionActive && notEnabled && (
 					<p className="text-sm text-muted-foreground">{NO_ACTION_COPY.NOT_ENABLED}</p>
 				)}

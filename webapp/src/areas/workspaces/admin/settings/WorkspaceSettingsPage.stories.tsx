@@ -56,6 +56,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		workspaceSlug: "ase",
+		provider: "GITHUB",
 		practicesEnabled: true,
 		publicActivity,
 		name: <WorkspaceNameSettings displayName="AET" pending={false} onSave={fn()} />,

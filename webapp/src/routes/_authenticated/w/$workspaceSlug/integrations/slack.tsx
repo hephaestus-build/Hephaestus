@@ -5,19 +5,17 @@ import {
 	requireWorkspaceAdmin,
 	workspaceAdminAccess,
 } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
-import { ServiceFailedEvents } from "./-ServiceFailedEvents";
+import {
+	IntegrationResourceSync,
+	IntegrationServicePage,
+	IntegrationSyncHistory,
+} from "./-IntegrationServicePage";
 
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
-import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSlackChannelsSettings } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
 import { WorkspaceSlackConnectionSettings } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
-import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useSlackIntegration } from "@/areas/connections/hooks/use-slack-integration";
-import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminHead } from "@/lib/page-title";
@@ -52,13 +50,7 @@ function SlackIntegrationPage() {
 	const notEnabled = slack.connectionSettingsProps.state === "not-enabled";
 
 	return (
-		<PageLayout>
-			<PageHeader
-				back={<PageBack parent={workspaceIntegrationsBackParent(slug)} />}
-				title="Slack"
-				description="Manage the Slack connection and choose which channels to monitor."
-			/>
-
+		<IntegrationServicePage workspaceSlug={slug} provider="SLACK">
 			{slack.isLoading && <Skeleton className="h-48 w-full" />}
 
 			{slack.loadFailure !== undefined && (
@@ -89,13 +81,9 @@ function SlackIntegrationPage() {
 				<WorkspaceSlackChannelsSettings {...slack.channelsSettingsProps} />
 			)}
 
-			{hasConnection && (
-				<Section title="Channel sync state">
-					<WorkspaceSyncResourcesTable {...slack.syncResourcesProps} />
-				</Section>
-			)}
+			{hasConnection && <IntegrationResourceSync provider="SLACK" {...slack.syncResourcesProps} />}
 
-			{hasConnection && <WorkspaceJobHistoryCard {...slack.jobHistoryProps} />}
+			{hasConnection && <IntegrationSyncHistory {...slack.jobHistoryProps} />}
 			{typeof cleanupId === "number" && (
 				<WorkspaceProviderResourceCleanups
 					key={`${slug}/${cleanupId}`}
@@ -103,7 +91,6 @@ function SlackIntegrationPage() {
 					connectionId={cleanupId}
 				/>
 			)}
-			<ServiceFailedEvents workspaceSlug={slug} provider="SLACK" />
-		</PageLayout>
+		</IntegrationServicePage>
 	);
 }

@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { seminarCourse, studioCourse } from "#screenshot-story";
 
 import { withStandardPage } from "@/stories/decorators";
 
@@ -7,6 +8,7 @@ import type { WorkspaceSetupFacts } from "./workspace-setup";
 import { WorkspaceSetupSummary } from "./WorkspaceSetupSummary";
 
 const ready: WorkspaceSetupFacts = {
+	source: "GITHUB",
 	repositories: { status: "synced", repositories: 12 },
 	practiceReviews: { status: "on", automatic: true, onRequest: true },
 	practices: { status: "known", chosen: 9 },
@@ -25,6 +27,7 @@ const ready: WorkspaceSetupFacts = {
 };
 
 const fresh: WorkspaceSetupFacts = {
+	source: "GITHUB",
 	repositories: { status: "not-connected" },
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
@@ -65,7 +68,7 @@ export const Default = meta.story({
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
 		await expect(canvas.getByRole("link", { name: "Repositories" })).toHaveAttribute(
 			"href",
-			"/w/ase/integrations",
+			"/w/ase/integrations/github",
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
@@ -76,6 +79,54 @@ export const Default = meta.story({
 			"/w/ase/admin/practices/review?section=automated-review",
 		);
 		await expect(canvas.getByText("12 repositories synced.")).toBeVisible();
+	},
+});
+
+export const StudioCourse = meta.story({
+	args: {
+		workspaceSlug: studioCourse.slug,
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				source: "FIGMA",
+				repositories: { status: "paired", reviewed: true },
+				practices: { status: "known", chosen: studioCourse.practices.length },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const boards = canvas.getByRole("link", { name: "Boards" });
+		await expect(boards).toHaveAttribute("href", `/w/${studioCourse.slug}/integrations`);
+		await expect(rowOf(boards)).toHaveTextContent("Done");
+		await expect(canvas.queryByRole("link", { name: /repositories|feedback mode/iu })).toBeNull();
+	},
+});
+
+export const ThesisSeminar = meta.story({
+	args: {
+		workspaceSlug: seminarCourse.slug,
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				source: "OUTLINE",
+				repositories: {
+					status: "synced",
+					repositories: new Set(seminarCourse.work.map(({ item }) => item.container)).size,
+				},
+				practices: { status: "known", chosen: seminarCourse.practices.length },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const collections = canvas.getByRole("link", { name: "Collections" });
+		await expect(collections).toHaveAttribute(
+			"href",
+			`/w/${seminarCourse.slug}/integrations/outline`,
+		);
+		await expect(rowOf(collections)).toHaveTextContent("2 collections synced.");
+		await expect(canvas.queryByRole("link", { name: /repositories|feedback mode/iu })).toBeNull();
 	},
 });
 

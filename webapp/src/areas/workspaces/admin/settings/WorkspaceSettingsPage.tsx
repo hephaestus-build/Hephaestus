@@ -39,6 +39,7 @@ export interface WorkspaceSettingsPageProps {
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	workspaceSlug: string;
+	provider?: string;
 	practicesEnabled: boolean;
 	name?: ReactNode;
 	firstVisit?: ReactNode;
@@ -52,6 +53,7 @@ export function WorkspaceSettingsPage({
 	showSetup,
 	supportResources,
 	workspaceSlug,
+	provider,
 	practicesEnabled,
 	name,
 	firstVisit,
@@ -96,6 +98,7 @@ export function WorkspaceSettingsPage({
 			content: (
 				<WorkspaceCapabilitiesSettings
 					workspaceSlug={workspaceSlug}
+					provider={provider}
 					practicesEnabled={practicesEnabled}
 				/>
 			),

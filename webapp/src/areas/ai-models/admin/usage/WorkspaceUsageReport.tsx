@@ -45,7 +45,7 @@ import {
 	workspaceBudgetProjection,
 } from "./usage-utils";
 
-const WorkspaceUsageTrend = lazy(() => import("./WorkspaceUsageTrend"));
+const WorkspaceUsageTrend = lazy(async () => import("./WorkspaceUsageTrend"));
 
 export interface WorkspaceUsageReportProps {
 	report: WorkspaceLlmUsageReport;

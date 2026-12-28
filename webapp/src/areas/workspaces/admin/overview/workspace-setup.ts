@@ -9,7 +9,8 @@ import {
 	FEEDBACK_MODE_LABELS,
 	type FeedbackMode,
 } from "@/lib/practice-feedback-mode";
-import { andList } from "@/lib/text";
+import { integrationDetail } from "@/lib/provider/integration-details";
+import { andList, capitalise } from "@/lib/text";
 
 /** A fact whose read failed. Its row says so and never reads as set up. */
 interface Unknown {
@@ -23,6 +24,7 @@ export type RepositoriesFact =
 	| { status: "syncing"; percent?: number }
 	/** Connected and never synced, with no sync running now. */
 	| { status: "waiting" }
+	| { status: "paired"; reviewed: boolean }
 	| { status: "synced"; repositories: number };
 
 /**
@@ -35,7 +37,7 @@ export function repositoriesFact(
 	scmKind: IntegrationCatalogEntry["kind"] | undefined,
 	status: ConnectionSyncStatus | undefined,
 ): RepositoriesFact {
-	if (catalog === undefined || scmKind === undefined) {
+	if (catalog === undefined) {
 		return { status: "unknown" };
 	}
 	const entry = catalog.find((candidate) => candidate.kind === scmKind);
@@ -76,6 +78,7 @@ export type FirstReviewFact = Unknown | { status: "none" } | { status: "done" };
 
 /** What decides whether members get value from the workspace, each fact read from the server. */
 export interface WorkspaceSetupFacts {
+	source?: IntegrationCatalogEntry["kind"];
 	repositories: RepositoriesFact;
 	practiceReviews: PracticeReviewsFact;
 	practices: PracticesFact;
@@ -84,7 +87,7 @@ export interface WorkspaceSetupFacts {
 	firstReview: FirstReviewFact;
 }
 
-export type WorkspaceSetupRowId = keyof WorkspaceSetupFacts;
+export type WorkspaceSetupRowId = Exclude<keyof WorkspaceSetupFacts, "source">;
 
 export interface WorkspaceSetupRow {
 	id: WorkspaceSetupRowId;
@@ -105,8 +108,12 @@ function row(
 	return { id, title, status, summary };
 }
 
-function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
-	const title = "Repositories";
+function repositoriesRow(
+	fact: RepositoriesFact,
+	source?: IntegrationCatalogEntry["kind"],
+): WorkspaceSetupRow {
+	const service = integrationDetail(source);
+	const title = source === undefined ? "Work source" : capitalise(service.resource.many);
 	switch (fact.status) {
 		case "unknown": {
 			return row("repositories", title, "unknown", UNKNOWN_SUMMARY);
@@ -116,7 +123,7 @@ function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
 				"repositories",
 				title,
 				"to-do",
-				"Not connected. Connect GitHub or GitLab to sync members’ work.",
+				"Not connected. Connect a tool to bring work into the workspace.",
 			);
 		}
 		case "empty": {
@@ -124,7 +131,7 @@ function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
 				"repositories",
 				title,
 				"to-do",
-				"Connected. Add a repository to start syncing work.",
+				`Connected. Add a ${service.resource.one} to start syncing work.`,
 			);
 		}
 		case "waiting": {
@@ -143,12 +150,20 @@ function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
 				`${fact.percent === undefined ? "Syncing" : `Syncing · ${fact.percent}%`}. Work appears after the first sync.`,
 			);
 		}
+		case "paired": {
+			return row(
+				"repositories",
+				title,
+				fact.reviewed ? "done" : "to-do",
+				service.personalSetup ?? "Each person connects their own account.",
+			);
+		}
 		case "synced": {
 			return row(
 				"repositories",
 				title,
 				"done",
-				`${fact.repositories} ${fact.repositories === 1 ? "repository" : "repositories"} synced.`,
+				`${fact.repositories} ${fact.repositories === 1 ? service.resource.one : service.resource.many} synced.`,
 			);
 		}
 	}
@@ -305,12 +320,15 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 
 /** The task list, one row for each fact, in the order an admin sets them up. */
 export function workspaceSetupRows(facts: WorkspaceSetupFacts): WorkspaceSetupRow[] {
+	const source = integrationDetail(facts.source);
 	return [
-		repositoriesRow(facts.repositories),
+		repositoriesRow(facts.repositories, facts.source),
 		practiceReviewsRow(facts.practiceReviews),
 		practicesRow(facts.practices),
 		reviewModelRow(facts.reviewModel),
-		feedbackModeRow(facts.feedbackMode),
+		...(source.observationsOnly === true || source.personalSetup !== undefined
+			? []
+			: [feedbackModeRow(facts.feedbackMode)]),
 		firstReviewRow(facts.firstReview),
 	];
 }

@@ -11,6 +11,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Section } from "@/components/patterns/page/Section";
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { integrationDetail } from "@/lib/provider/integration-details";
 
 import { InlineLink } from "@/components/ui/inline-link";
 import {
@@ -25,6 +26,7 @@ import {
 
 export interface WorkspaceCapabilitiesSettingsProps {
 	workspaceSlug: string;
+	provider?: string;
 	/** Whether practice reviews run here; the switch itself lives with the review settings. */
 	practicesEnabled: boolean;
 }
@@ -56,9 +58,25 @@ const CAPABILITY_STATUS = {
  */
 export function WorkspaceCapabilitiesSettings({
 	workspaceSlug,
+	provider,
 	practicesEnabled,
 }: WorkspaceCapabilitiesSettingsProps) {
 	const reviews = practicesEnabled ? CAPABILITY_STATUS.ENABLED : CAPABILITY_STATUS.DISABLED;
+	const repositories = integrationDetail(provider).repositorySettings === true;
+	const activity = (
+		<InlineLink
+			tone="prose"
+			render={
+				<Link
+					to="/w/$workspaceSlug/work"
+					params={{ workspaceSlug }}
+					search={{ view: "workspace" }}
+				/>
+			}
+		>
+			Workspace activity
+		</InlineLink>
+	);
 	return (
 		<Section size="lg" title="Capabilities">
 			<ItemGroup variant="outline" render={<ul />}>
@@ -68,54 +86,45 @@ export function WorkspaceCapabilitiesSettings({
 					status={<StatusBadge def={CAPABILITY_STATUS.AVAILABLE} />}
 					description={CAPABILITY_STATUS.AVAILABLE.description}
 				>
-					<div className="mt-1 grid gap-2 text-sm text-muted-foreground">
-						<div>
-							Show or hide members in{" "}
-							<InlineLink
-								tone="prose"
-								render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
-							>
-								Members
-							</InlineLink>
-							, and teams or repositories in{" "}
-							<InlineLink
-								tone="prose"
-								render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
-							>
-								Team setup
-							</InlineLink>
-							.
+					{repositories ? (
+						<div className="mt-1 grid gap-2 text-sm text-muted-foreground">
+							<div>
+								Show or hide members in{" "}
+								<InlineLink
+									tone="prose"
+									render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
+								>
+									Members
+								</InlineLink>
+								, and teams or repositories in{" "}
+								<InlineLink
+									tone="prose"
+									render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
+								>
+									Team setup
+								</InlineLink>
+								.
+							</div>
+							<div>
+								Hide nonmembers in {activity}. Show them again in{" "}
+								<InlineLink
+									tone="prose"
+									render={
+										<Link
+											to="/w/$workspaceSlug/settings"
+											params={{ workspaceSlug }}
+											hash="hidden-people"
+										/>
+									}
+								>
+									Hidden people
+								</InlineLink>
+								.
+							</div>
 						</div>
-						<div>
-							Hide nonmembers in{" "}
-							<InlineLink
-								tone="prose"
-								render={
-									<Link
-										to="/w/$workspaceSlug/work"
-										params={{ workspaceSlug }}
-										search={{ view: "workspace" }}
-									/>
-								}
-							>
-								Workspace activity
-							</InlineLink>
-							. Show them again in{" "}
-							<InlineLink
-								tone="prose"
-								render={
-									<Link
-										to="/w/$workspaceSlug/settings"
-										params={{ workspaceSlug }}
-										hash="hidden-people"
-									/>
-								}
-							>
-								Hidden people
-							</InlineLink>
-							.
-						</div>
-					</div>
+					) : (
+						activity
+					)}
 				</Capability>
 				<Capability
 					icon={<Compass />}

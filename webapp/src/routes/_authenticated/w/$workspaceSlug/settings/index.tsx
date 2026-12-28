@@ -237,6 +237,7 @@ function ActiveSettings() {
 					)
 				}
 				workspaceSlug={workspaceSlug}
+				provider={workspace.providerType}
 				practicesEnabled={workspace.practicesEnabled}
 				suspend={
 					<WorkspaceSuspendSettings
