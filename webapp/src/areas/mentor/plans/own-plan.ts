@@ -2,7 +2,7 @@ import { CircleCheckIcon, CircleDashedIcon, CircleSlashIcon } from "lucide-react
 
 import type { OwnMentoringPlan, OwnMilestone } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
-import { formatCalendarDate } from "@/lib/dates";
+import { DATE_LOCALE, formatCalendarDate } from "@/lib/dates";
 
 export const OWN_MILESTONE_STATUS_DEFS = {
 	OPEN: {
@@ -53,6 +53,15 @@ export function nextMilestone(
 export const dateText = (date: string) => formatCalendarDate(new Date(date));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEKDAY = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "long", timeZone: "UTC" });
+
+/** Use the weekday when the plan date is at most seven calendar days ahead of the reader. */
+export function nearDateText(date: string, today: Date): string {
+	const planDay = Date.parse(date);
+	const currentDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+	const daysAhead = (planDay - currentDay) / DAY_MS;
+	return daysAhead >= 0 && daysAhead <= 7 ? WEEKDAY.format(planDay) : dateText(date);
+}
 
 export const daysLaterText = (date: string, days: number) =>
 	formatCalendarDate(new Date(Date.parse(date) + days * DAY_MS));

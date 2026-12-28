@@ -1,52 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { differenceInCalendarDays, format, parseISO } from "date-fns";
-import { ArrowRight } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
 	completeOwnMilestoneMutation,
 	getMentoringPlanOptions,
-	getMyHomeActivityQueryKey,
 	listMyHomePlansQueryKey,
-	markOwnPlanSeenMutation,
 	undoOwnMilestoneCompletionMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { HomePlan, HomePlans } from "@/api/types.gen";
+import type { HomePlan } from "@/api/types.gen";
 import { UpcomingStep } from "@/areas/mentor/home/HomePage";
-import { dateText, milestonesOf } from "@/areas/mentor/plans/own-plan";
+import { milestonesOf, nearDateText } from "@/areas/mentor/plans/own-plan";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
-export function PlanStepLink({ row, label }: { row: HomePlan; label: ReactNode }) {
-	return (
-		<InlineLink
-			tone="action"
-			render={
-				<Link
-					to="/w/$workspaceSlug/plans/$planId"
-					params={{ workspaceSlug: row.workspace.slug, planId: row.plan.id }}
-					search={{ step: row.nextMilestone ?? undefined }}
-				/>
-			}
-		>
-			{label}
-			<ArrowRight className="size-3.5 shrink-0" aria-hidden />
-		</InlineLink>
-	);
-}
-
-function stepDate(date: string, today: Date) {
-	const day = parseISO(date);
-	const ahead = differenceInCalendarDays(day, today);
-	return ahead >= 0 && ahead <= 7 ? format(day, "EEEE") : dateText(date);
-}
+import { PlanStepLink, useSeenPlans } from "./-HomePlans";
 
 export function NearestPlanStep({
 	rows,
@@ -72,7 +44,7 @@ export function NearestPlanStep({
 		<UpcomingStep>
 			<PlanStepLink
 				row={first}
-				label={`${stepDate(step.date, today)} · ${step.name}${showWorkspace ? ` · ${first.workspace.name}` : ""}`}
+				label={`${nearDateText(step.date, today)} · ${step.name}${showWorkspace ? ` · ${first.workspace.name}` : ""}`}
 			/>
 		</UpcomingStep>
 	);
@@ -104,44 +76,6 @@ function ContactPlan({ row, showWorkspace }: { row: HomePlan; showWorkspace: boo
 			/>
 		</li>
 	);
-}
-
-export function useSeenPlans(rows: readonly HomePlan[]) {
-	const queryClient = useQueryClient();
-	const mark = useMutation(markOwnPlanSeenMutation()).mutateAsync;
-	useEffect(() => {
-		const publications = rows.filter(({ plan }) => plan.homeNew);
-		if (publications.length === 0) {
-			return;
-		}
-		void Promise.allSettled(
-			publications.map(async ({ workspace, plan }) => {
-				await mark({
-					path: { workspaceSlug: workspace.slug, planId: plan.id, version: plan.publishedVersion },
-				});
-				return `${plan.id}/${plan.publishedVersion}`;
-			}),
-		).then((results) => {
-			const seen = new Set(
-				results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])),
-			);
-			if (seen.size > 0) {
-				queryClient.setQueryData<HomePlans>(
-					listMyHomePlansQueryKey(),
-					(current) =>
-						current && {
-							...current,
-							plans: current.plans.map((row) =>
-								seen.has(`${row.plan.id}/${row.plan.publishedVersion}`)
-									? { ...row, plan: { ...row.plan, homeNew: false } }
-									: row,
-							),
-						},
-				);
-				void queryClient.invalidateQueries({ queryKey: getMyHomeActivityQueryKey() });
-			}
-		});
-	}, [rows, mark, queryClient]);
 }
 
 export function HomePlanSteps({
@@ -214,7 +148,7 @@ export function HomePlanSteps({
 							<div className="min-w-0 space-y-0.5 text-sm">
 								{step && <p className="font-medium">{step.name}</p>}
 								<p className="text-muted-foreground">
-									{step && <>{stepDate(step.date, today)} · </>}
+									{step && <>{nearDateText(step.date, today)} · </>}
 									<PlanStepLink row={row} label={row.plan.plan.name ?? "Open plan"} />
 									{showWorkspace && ` · ${row.workspace.name}`}
 									{row.plan.homeNew && <Badge className="ms-2">New</Badge>}

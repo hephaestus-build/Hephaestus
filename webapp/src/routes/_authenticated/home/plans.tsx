@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pageHead } from "@/lib/page-title";
-import { PlanStepLink, useSeenPlans } from "@/routes/-HomePlanSteps";
+import { PlanStepLink, useSeenPlans } from "@/routes/-HomePlans";
 
 export const Route = createFileRoute("/_authenticated/home/plans")({
 	head: pageHead("All plans"),
