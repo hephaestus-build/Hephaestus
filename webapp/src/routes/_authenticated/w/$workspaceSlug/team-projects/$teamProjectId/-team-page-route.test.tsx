@@ -19,7 +19,7 @@ const PAGE = `/w/acme/team-projects/${TEAM}`;
 const TEAM_URL = `*/workspaces/acme/team-projects/${TEAM}`;
 const LEAVE_URL = `${TEAM_URL}/members/me`;
 
-beforeAll(async () => loadRouteCode(PAGE, "/w/acme/teams"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode(PAGE, "/w/acme/people"), ROUTE_RENDER_WAIT.timeout);
 
 const notFound = () => HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
 
@@ -76,8 +76,8 @@ describe("the page of a team project", () => {
 			"Ada Lovelace",
 			"Alan Turing",
 		]);
-		expect(screen.getByRole("link", { name: "Back to Teams" }).getAttribute("href")).toBe(
-			"/w/acme/teams",
+		expect(screen.getByRole("link", { name: "Back to People" }).getAttribute("href")).toBe(
+			"/w/acme/people",
 		);
 		expect(screen.getByRole("link", { name: "Open reviews" }).getAttribute("href")).toBe(
 			`${PAGE}/reviews`,
@@ -117,10 +117,10 @@ describe("the page of a team project", () => {
 
 		await screen.findByText("You left Team Wayfinding", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/acme/teams"),
+			() => expect(router.state.location.pathname).toBe("/w/acme/people"),
 			ROUTE_RENDER_WAIT,
 		);
-		await screen.findByRole("heading", { level: 1, name: "Teams" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
 		await waitFor(
 			() => expect(screen.queryByRole("link", { name: "Team Wayfinding" })).toBeNull(),
 			ROUTE_RENDER_WAIT,

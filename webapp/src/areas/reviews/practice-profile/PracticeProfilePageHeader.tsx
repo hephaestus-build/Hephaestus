@@ -1,5 +1,6 @@
 import { ArrowRightIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { entryLabel } from "@/lib/navigation-labels";
 
 import { cn } from "cn";
 
@@ -31,7 +32,7 @@ import { asDate, formatDayTime } from "@/lib/dates";
 
 export interface PracticeProfilePageHeaderProps {
 	/**
-	 * The newest review of the reader's work, which the chip beside the title describes and which
+	 * The newest review of the reader's work, which the chip below the tabs describes and which
 	 * opens the reviews of their work. Absent until a review records an observation.
 	 */
 	latestReview?: ProfileReviewRef;
@@ -48,7 +49,7 @@ export interface PracticeProfilePageHeaderProps {
 	loading?: boolean;
 }
 
-export const PRACTICE_PROFILE_TITLE = "Practice profile";
+export const PRACTICE_PROFILE_TITLE = entryLabel("practice-profile");
 
 /**
  * What a first visit needs to know, in the page's own voice: what is reviewed. Each part of the page
@@ -60,7 +61,7 @@ export const PRACTICE_PROFILE_INTRO = "See how your recent work meets your works
  * Who can see what on the Practice profile. The (i) beside the intro says it, from here.
  */
 export const PROFILE_AUDIENCE =
-	"Only you can open your Practice profile and read your responses, including disagreements. Workspace admins see practice results without your name. Anyone with access to the work can read feedback posted there.";
+	"Only you can open your Practices page and read your responses, including disagreements. Workspace admins see practice results without your name. Anyone with access to the work can read feedback posted there.";
 
 /** Who can see the page: a fact the reader keeps, so it stays beside the intro (onboarding rule 9). */
 const AUDIENCE_INFO = (

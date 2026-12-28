@@ -10,7 +10,7 @@ import { server } from "@/mocks/server";
 import { deferred } from "./async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "./router-harness";
 
-beforeAll(async () => loadRouteCode("/w/acme/activity"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/w/acme/work"), ROUTE_RENDER_WAIT.timeout);
 
 let left: AnyRouter | undefined;
 
@@ -36,13 +36,13 @@ async function leaveANavigationLoading(after: number) {
 			return HttpResponse.json(workspaceOnboarding());
 		}),
 	);
-	const { router } = renderRouteAtWithRouter("/w/acme/activity");
+	const { router } = renderRouteAtWithRouter("/w/acme/work");
 	await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 	left = router;
 
-	void router.navigate({ to: "/w/$workspaceSlug/activity", params: { workspaceSlug: "beta" } });
+	void router.navigate({ to: "/w/$workspaceSlug/work", params: { workspaceSlug: "beta" } });
 	await waitFor(() => {
-		expect(router.state.location.pathname).toBe("/w/beta/activity");
+		expect(router.state.location.pathname).toBe("/w/beta/work");
 	});
 	// oxlint-disable-next-line no-restricted-globals -- the harness resolves onboarding after the caller's delay, which its tests measure
 	setTimeout(() => {

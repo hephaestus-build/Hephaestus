@@ -116,20 +116,13 @@ export const Default = meta.story({
 		// Summoned from the keyboard many times a day, so it neither fades nor scales (§ Motion).
 		await expect(screen.getByRole("dialog").className).not.toMatch(/starting-style|ending-style/u);
 		// A member sees no administration.
-		const headings = [
-			"You",
-			"Workspace",
-			"Switch workspace",
-			"Settings",
-			"Actions",
-			"Change theme",
-		];
+		const headings = ["Workspace", "Your account", "Switch workspace", "Actions", "Change theme"];
 		for (const name of headings) {
 			await expect(screen.getByRole("group", { name })).toBeVisible();
 		}
 		await expect(screen.getAllByRole("group")).toHaveLength(headings.length);
 		// The first command is highlighted, so Enter runs it at once.
-		await expect(screen.getByRole("option", { name: "Practice profile" })).toHaveAttribute(
+		await expect(screen.getByRole("option", { name: /^Ask Hephaestus/u })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -143,13 +136,13 @@ export const Default = meta.story({
 /** The search bolds what it matched, even letters that are apart. */
 export const HighlightsMatches = meta.story({
 	play: async () => {
-		await userEvent.type(await search(), "wsact");
-		const option = await screen.findByRole("option", { name: "Workspace activity" });
+		await userEvent.type(await search(), "wkspac");
+		const option = await screen.findByRole("option", { name: "Work: Workspace" });
 		await waitFor(async () => expect(option).toHaveAttribute("aria-selected", "true"));
 		const marked = within(option)
 			.getAllByText((_, element) => element?.tagName === "MARK")
 			.map((mark) => mark.textContent);
-		await expect(marked).toStrictEqual(["W", "s", "ac", "t"]);
+		await expect(marked).toStrictEqual(["W", "k", "spac"]);
 		await expect(screen.queryByRole("option", { name: "Teams" })).toBeNull();
 	},
 });
@@ -186,9 +179,9 @@ export const NoWorkspace = meta.story({
 					within(option).getByText(/./u, { selector: "[data-slot=command-item-text]" }).textContent,
 			);
 		await expect(names).toStrictEqual([
+			"Your settings",
 			"Personal goal",
-			"Feedback you sent",
-			"User settings",
+			"Product feedback you sent",
 			"Toggle sidebar",
 			"Send feedback about Hephaestus",
 			"Keyboard shortcuts",
@@ -246,11 +239,11 @@ export const RunsFromTheKeyboard = meta.story({
 			option.querySelector("[data-slot=command-shortcut]")?.textContent,
 		]);
 		await expect(shown).toStrictEqual([
-			["Your activity", "\u2066G\u2069 \u2066A\u2069"],
-			["Workspace activity", "\u2066G\u2069 \u2066W\u2069"],
+			["Work: Yours", "\u2066G\u2069 \u2066A\u2069"],
+			["Work: Workspace", "\u2066G\u2069 \u2066W\u2069"],
 		]);
 		await userEvent.keyboard("{ArrowDown}");
-		await expect(screen.getByRole("option", { name: "Workspace activity" })).toHaveAttribute(
+		await expect(screen.getByRole("option", { name: "Work: Workspace" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -388,17 +381,18 @@ export const RecentAdminPages = meta.story({
 		commands: instanceAndWorkspaceCommands,
 		recent: instanceAndWorkspaceCommands.filter(
 			(command): command is Extract<Command, { kind: "page" }> =>
-				command.kind === "page" && command.label === "AI usage",
+				command.kind === "page" && command.label === "AI models: Usage and budget",
 		),
 	},
 	play: async ({ args }) => {
 		await search();
 		const recent = within(screen.getByRole("group", { name: "Recent" }));
-		await expect(recent.getByRole("option", { name: "AI usage Workspace" })).toHaveAttribute(
-			"aria-selected",
-			"true",
-		);
-		await expect(recent.getByRole("option", { name: "AI usage Instance" })).toBeVisible();
+		await expect(
+			recent.getByRole("option", { name: "AI models: Usage and budget Workspace" }),
+		).toHaveAttribute("aria-selected", "true");
+		await expect(
+			recent.getByRole("option", { name: "AI models: Usage and budget Instance" }),
+		).toBeVisible();
 		await userEvent.keyboard("{ArrowDown}{Enter}");
 		await waitFor(async () =>
 			expect(args.onRun).toHaveBeenCalledWith(expect.objectContaining({ id: "instance-ai-usage" })),
@@ -428,9 +422,9 @@ export const RecentPages = meta.story({
 			within(recent)
 				.getAllByRole("option")
 				.map((option) => option.querySelector("[data-slot=command-item-text]")?.textContent),
-		).toStrictEqual(["Small, focused changes", "Small, focused changes", "Teams"]);
+		).toStrictEqual(["Small, focused changes", "Small, focused changes", "People"]);
 		await expect(
-			within(recent).getByRole("option", { name: "Small, focused changes Practice profile" }),
+			within(recent).getByRole("option", { name: "Small, focused changes Practices" }),
 		).toBeVisible();
 		await expect(
 			within(recent).getByRole("option", { name: "Small, focused changes Practice settings" }),
@@ -438,7 +432,7 @@ export const RecentPages = meta.story({
 		await expect(screen.getAllByRole("group")[0]).toBe(recent);
 		await expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
 		// A search lists each page once, under its own heading.
-		await userEvent.type(await search(), "teams");
+		await userEvent.type(await search(), "people");
 		await expect(screen.queryByRole("group", { name: "Recent" })).toBeNull();
 		await userEvent.clear(await search());
 		const restored = await screen.findByRole("group", { name: "Recent" });
@@ -458,7 +452,7 @@ export const AskAboutThisPage = meta.story({
 	args: { onAsk: fn(), canAskAboutPage: true },
 	play: async ({ args }) => {
 		const field = await search();
-		const you = within(screen.getByRole("group", { name: "You" }));
+		const you = within(screen.getByRole("group", { name: "Workspace" }));
 		await expect(you.getByRole("option", { name: /^Ask Hephaestus/u })).toBeVisible();
 		const action = { name: "Ask about this page" };
 		await expect(you.getByRole("option", action)).toHaveAttribute("data-agent-confirm");

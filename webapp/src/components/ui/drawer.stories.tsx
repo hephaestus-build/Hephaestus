@@ -229,7 +229,7 @@ export const Stacked = meta.story({
 	args: { startDepth: 1 },
 	argTypes: {
 		startDepth: {
-			description: "Level to open when you select Practice profile.",
+			description: "Level to open when you select Practices page.",
 			options: [1, 2, 3],
 			control: { type: "inline-radio", labels: { 1: "Group", 2: "Practice", 3: "Pull request" } },
 		},
@@ -237,7 +237,7 @@ export const Stacked = meta.story({
 	parameters: { controls: { include: ["startDepth"] } },
 	render: ({ startDepth }) => <PracticeDrawerExample startDepth={startDepth} />,
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Practice profile" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Practices" }));
 		const practice = await screen.findByRole("button", {
 			name: "Explain why the change is needed",
 		});
@@ -300,7 +300,7 @@ export const Reflow = meta.story({
 		);
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () =>
-			expect(canvas.getByRole("button", { name: "Practice profile" })).toHaveFocus(),
+			expect(canvas.getByRole("button", { name: "Practices" })).toHaveFocus(),
 		);
 	},
 });

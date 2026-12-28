@@ -93,8 +93,8 @@ export const Default = meta.story({
 		await expect(headings).toStrictEqual(["General", "Writing", "Navigation"]);
 		const search = within(dialog).getByText("Search pages and actions").nextElementSibling;
 		await expect(search).toHaveTextContent("Ctrl+K");
-		const teams = within(dialog).getByText("Teams").nextElementSibling;
-		await expect(teams).toHaveTextContent(/G\W*then\W*T/u);
+		const people = within(dialog).getByText("People").nextElementSibling;
+		await expect(people).toHaveTextContent(/G\W*then\W*T/u);
 	},
 });
 
@@ -124,9 +124,9 @@ export const Admin = meta.story({
 	},
 	play: async () => {
 		const dialog = await sheet();
-		await expect(within(dialog).queryByText("Members")).toBeNull();
+		await expect(within(dialog).queryByText("People: Members")).toBeNull();
 		await expect(within(dialog).queryByText("Instance administration")).toBeNull();
-		await expect(within(dialog).getByText("Practice profile")).toBeVisible();
+		await expect(within(dialog).getByText("Practices: Yours")).toBeVisible();
 	},
 });
 
@@ -143,10 +143,10 @@ export const MemberWithoutPracticeReviews = meta.story({
 	},
 	play: async () => {
 		const dialog = await sheet();
-		await expect(within(dialog).queryByText("Practice profile")).toBeNull();
+		await expect(within(dialog).queryByText("Practices: Yours")).toBeNull();
 		await expect(within(dialog).queryByText("Ask Hephaestus")).toBeNull();
 		await expect(within(dialog).queryByText("Send a message")).toBeNull();
-		await expect(within(dialog).getByText("Your activity")).toBeVisible();
+		await expect(within(dialog).getByText("Work: Yours")).toBeVisible();
 	},
 });
 
@@ -177,7 +177,7 @@ export const TurnCharacterKeysOff = meta.story({
 		await expect(args.onCharacterKeysOnChange).toHaveBeenCalledWith(false);
 		await expect(toggle).not.toBeChecked();
 		await expect(within(dialog).getByRole("region", { name: OFF_HINT })).toBeVisible();
-		await expect(within(dialog).getByText("Teams").nextElementSibling).toHaveTextContent(
+		await expect(within(dialog).getByText("People").nextElementSibling).toHaveTextContent(
 			/G\W*then\W*T/u,
 		);
 		await expect(

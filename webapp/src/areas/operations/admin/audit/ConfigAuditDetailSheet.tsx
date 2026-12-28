@@ -49,6 +49,7 @@ export interface ConfigAuditDetailSheetProps {
 	entry: ConfigAuditEntryView | null;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	shareAddress?: (id: number) => string;
 	resolveWorkspaceName?: (id: number) => string | undefined;
 }
 
@@ -56,6 +57,7 @@ export function ConfigAuditDetailSheet({
 	entry,
 	open,
 	onOpenChange,
+	shareAddress,
 	resolveWorkspaceName,
 }: ConfigAuditDetailSheetProps) {
 	const ts = entry ? formatTimestamp(entry.occurredAt) : null;
@@ -76,6 +78,9 @@ export function ConfigAuditDetailSheet({
 					<SheetDescription>
 						{entry ? `${actionLabel(entry.action)} · ${entityTypeLabel(entry.entityType)}` : ""}
 					</SheetDescription>
+					{entry?.id !== undefined && shareAddress && (
+						<CopyButton value={shareAddress(entry.id)} aria-label="Copy audit entry link" />
+					)}
 				</SheetHeader>
 				<SheetBody aria-label="Change details">
 					{entry && actor && (

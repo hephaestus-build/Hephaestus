@@ -96,7 +96,7 @@ function mockUsageRoutes(options: {
 
 async function renderUsageRoute(url = "/admin/usage") {
 	renderRouteAt(url);
-	await screen.findByRole("heading", { name: "AI usage" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
 	return screen.findByRole(
 		"button",
 		{ name: "Change budget for Acme (shared models)" },

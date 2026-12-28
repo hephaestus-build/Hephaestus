@@ -215,7 +215,7 @@ export const SortIsNotAFilter = meta.story({
 		total: 3,
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
+		const scope = canvas.getByRole("group", { name: "Scope" });
 		const sort = within(scope).getByRole("combobox", { name: /Sort/u });
 		await expect(
 			within(canvas.getByRole("group", { name: "Filters" })).queryByRole("combobox", {

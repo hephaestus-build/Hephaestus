@@ -308,7 +308,7 @@ function PublishDialog({
 								The page shows nothing from private {repositories}, practices, feedback, AI content,
 								Slack, Outline or automation accounts. Members and people who signed in are hidden
 								until they choose to show. People without an account are counted, not named, until
-								you choose to show them. Anyone on it can hide in User settings. Search engines are
+								you choose to show them. Anyone on it can hide in Your settings. Search engines are
 								asked not to list it until you allow that. Turning the page off takes these choices
 								back.
 							</p>

@@ -1,7 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { withStandardPage } from "@/stories/decorators";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
@@ -49,9 +48,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	render: (args) => (
 		<PageLayout>
-			<WorkspaceSettingsHeader
-				back={<PageBack parent={{ path: `/w/${args.workspaceSlug}`, name: "workspace home" }} />}
-			/>
+			<WorkspaceSettingsHeader />
 			<WorkspaceSettingsPage {...args} />
 		</PageLayout>
 	),

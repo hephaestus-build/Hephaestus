@@ -18,7 +18,7 @@ import {
 	ALL_PRACTICE_GROUPS,
 	NO_PRACTICE_GROUPS,
 } from "@/components/practice-vocabulary/practice-group-text";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { entryLabel } from "@/lib/navigation-labels";
 import type { PanelState } from "@/lib/panel-state";
 
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
@@ -76,7 +76,7 @@ export function PracticesAcrossTheWorkspacePage({
 	return (
 		<PageLayout>
 			<PageHeader
-				title={PAGE_LABELS["practices-across-the-workspace"]}
+				title={entryLabel("practices-across-the-workspace")}
 				description={
 					<>
 						{PAGE_INTRO_SHORT}{" "}

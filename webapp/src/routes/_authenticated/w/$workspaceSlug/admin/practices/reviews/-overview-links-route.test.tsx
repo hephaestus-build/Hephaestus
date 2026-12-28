@@ -225,8 +225,8 @@ describe("the overview's range across the tabs", () => {
 		await userEvent.click(
 			await screen.findByRole("radio", { name: "All time" }, ROUTE_RENDER_WAIT),
 		);
-		const tabs = screen.getByRole("navigation", { name: "Practice review sections" });
-		await userEvent.click(within(tabs).getByRole("link", { name: /^Reviews/u }));
+		const tabs = screen.getByRole("navigation", { name: "Reviews" });
+		await userEvent.click(within(tabs).getByRole("link", { name: /^All reviews/u }));
 		await waitFor(() =>
 			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews"),
 		);

@@ -7,6 +7,11 @@ import { safeReturnTo } from "@/runtime/auth/return-to";
 /** The focused page that asks for a passkey. */
 export const PASSKEY_CHALLENGE_PATH = "/verify-passkey";
 
+const INLINE_CHALLENGE = "X-Hephaestus-Inline-Passkey";
+
+/** Pass to a generated request whose caller renders its passkey refusal in place. */
+export const inlinePasskey = { headers: { [INLINE_CHALLENGE]: "1" } };
+
 /** Where a confirmed challenge goes: a safe local path, never the challenge itself. */
 export function passkeyReturnTo(returnTo: string | undefined): string {
 	const target = safeReturnTo(returnTo);
@@ -68,7 +73,11 @@ export function installPasskeyChallenge(router: AnyRouter): () => void {
 	const madeOn = new WeakMap<object, string>();
 	const handlePasskeyChallenge = passkeyChallengeHandler();
 	const recording = client.interceptors.request.use((request, options) => {
-		madeOn.set(options, router.state.location.href);
+		if (request.headers.has(INLINE_CHALLENGE)) {
+			request.headers.delete(INLINE_CHALLENGE);
+		} else {
+			madeOn.set(options, router.state.location.href);
+		}
 		return request;
 	});
 	const handling = client.interceptors.response.use(async (response, _request, options) => {
