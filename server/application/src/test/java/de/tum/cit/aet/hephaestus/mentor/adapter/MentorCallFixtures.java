@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
@@ -60,6 +61,11 @@ public final class MentorCallFixtures {
                 reviews,
                 usage,
                 admissions);
+    }
+
+    public static ReviewRouteAdmission reviewRoutes(
+            RunModelRoutes routes, RunModelAdmission models, BoardReviewUse reviewUse) {
+        return new MentorReviewRoutes(routes, models, reviewUse);
     }
 
     /** A sealed review's calls on {@code gateway}; every frozen route still stands. */

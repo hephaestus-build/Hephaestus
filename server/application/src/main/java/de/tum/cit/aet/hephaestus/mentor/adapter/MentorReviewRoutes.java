@@ -33,13 +33,15 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
     @Override
     @Transactional(readOnly = true)
     public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
-        var use = reviewUse.boardUse(review.workspaceId(), review.reviewId(), false);
-        if (use != BoardReviewUse.BoardUse.ALLOWED) return new RouteAdmission.Refused(use.name());
-        return available(scope, review)
-                .flatMap(found -> frozen(review.workspaceId(), found.target()))
-                .<RouteAdmission>map(RouteAdmission.Admitted::new)
-                .orElseGet(() -> new RouteAdmission.Refused(
-                        scope instanceof ReviewScope.Board ? "NOT_WORKSPACE_MODEL" : "NO_ROUTE"));
+        return switch (reviewUse.boardUse(review.workspaceId(), review.reviewId(), false)) {
+            case BoardReviewUse.Refused refused -> new RouteAdmission.Refused(refused.name());
+            case BoardReviewUse.Allowed allowed ->
+                available(scope, review, allowed)
+                        .flatMap(found -> frozen(review.workspaceId(), found.target()))
+                        .<RouteAdmission>map(RouteAdmission.Admitted::new)
+                        .orElseGet(() -> new RouteAdmission.Refused(
+                                scope instanceof ReviewScope.Board ? "NOT_WORKSPACE_MODEL" : "NO_ROUTE"));
+        };
     }
 
     @Override
@@ -59,8 +61,8 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
 
     private Optional<ModelRoute> now(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
         long workspace = review.workspaceId();
-        return reviewUse.boardUse(workspace, review.reviewId(), false) == BoardReviewUse.BoardUse.ALLOWED
-                ? available(scope, review)
+        return reviewUse.boardUse(workspace, review.reviewId(), false) instanceof BoardReviewUse.Allowed allowed
+                ? available(scope, review, allowed)
                         .filter(found -> frozen(workspace, found.target())
                                 .filter(frozen::equals)
                                 .isPresent())
@@ -68,24 +70,26 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
     }
 
     /**
-     * Whether a board's review routes to {@code frozen} now. It does not ask the board AI rule: the caller does, which
-     * names that refusal.
+     * Whether the board's frozen route still uses an approved model of a tier that the requester permits.
      */
     @Transactional(readOnly = true)
-    public boolean routesBoard(ReviewScope.Board board, FrozenRoute frozen) {
-        return boardRoute(board, board.workspaceId())
+    public boolean routesBoard(ReviewScope.Board board, FrozenRoute frozen, BoardReviewUse.Allowed allowed) {
+        return boardRoute(board, board.workspaceId(), allowed)
                 .flatMap(found -> frozen(board.workspaceId(), found.target()))
                 .filter(frozen::equals)
                 .isPresent();
     }
 
-    private Optional<ModelRoute> available(ReviewScope scope, SealedReviewRef review) {
-        return scope instanceof ReviewScope.Board board ? boardRoute(board, review.workspaceId()) : Optional.empty();
+    private Optional<ModelRoute> available(ReviewScope scope, SealedReviewRef review, BoardReviewUse.Allowed allowed) {
+        return scope instanceof ReviewScope.Board board
+                ? boardRoute(board, review.workspaceId(), allowed)
+                : Optional.empty();
     }
 
-    private Optional<ModelRoute> boardRoute(ReviewScope.Board board, long workspace) {
+    private Optional<ModelRoute> boardRoute(ReviewScope.Board board, long workspace, BoardReviewUse.Allowed allowed) {
         if (board.workspaceId() != workspace) return Optional.empty();
         return routes.route(workspace, RunModelUse.PRACTICE_REVIEW, null)
+                .filter(found -> allowed.models().contains(found.tier()))
                 .filter(found -> routes.isSharedWorkModel(workspace, found.target()))
                 .filter(found -> models.pinIfAvailable(found).isPresent());
     }

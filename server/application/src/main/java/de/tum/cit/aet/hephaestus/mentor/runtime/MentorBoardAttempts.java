@@ -117,10 +117,10 @@ public class MentorBoardAttempts {
                 continue;
             }
             var use = reviewUse.boardUse(workspace, due.getReview(), false);
-            if (use == BoardReviewUse.BoardUse.WAIT) continue;
-            if (use != BoardReviewUse.BoardUse.ALLOWED) {
+            if (use == BoardReviewUse.Refused.WAIT) continue;
+            if (use instanceof BoardReviewUse.Refused refusal) {
                 // The ending took the last locks, so the claim returns after it.
-                if (refuseBeforeLease(board, due.getReview(), due.getRequest(), endReason(use))) return leases;
+                if (refuseBeforeLease(board, due.getReview(), due.getRequest(), endReason(refusal))) return leases;
                 continue;
             }
             if (attempts.lockLiveRequestOrSkip(workspace, id, due.getRequest(), due.getVersion())
@@ -248,7 +248,7 @@ public class MentorBoardAttempts {
         var answers = answers(lease);
         if (answers == null) return new BoardReadHold.Lost();
         var use = heldUse(workspace, answers.getReview());
-        if (use != BoardReviewUse.BoardUse.ALLOWED) return new BoardReadHold.Refused(endReason(use));
+        if (use instanceof BoardReviewUse.Refused refusal) return new BoardReadHold.Refused(endReason(refusal));
         if (!holdReviews(workspace, reviewIds)
                 || attempts.shareRequest(workspace, id, lease.requestId()).isEmpty()
                 || attempts.shareAttempt(workspace, id, lease.attemptId()).isEmpty()
@@ -342,7 +342,7 @@ public class MentorBoardAttempts {
         if (!enter(board)) return new PrepareResult.Lost();
         MentorBoardAttemptRepository.@Nullable Answers answers = answers(lease);
         var use = answers == null
-                ? BoardReviewUse.BoardUse.AUTHORIZATION_CHANGED
+                ? BoardReviewUse.Refused.AUTHORIZATION_CHANGED
                 : heldUse(workspace, answers.getReview());
         // A refusal settles the request, so it is locked for update: an upgraded share lock deadlocks with a renew's.
         if (answers == null
@@ -354,8 +354,8 @@ public class MentorBoardAttempts {
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
         @Nullable MentorRequestKindRules rules = rules(request.getKind());
-        MentorAttempts.@Nullable End refused = use != BoardReviewUse.BoardUse.ALLOWED
-                ? MentorAttempts.End.failed(endReason(use))
+        MentorAttempts.@Nullable End refused = use instanceof BoardReviewUse.Refused refusal
+                ? MentorAttempts.End.failed(endReason(refusal))
                 : rules == null
                         ? MentorAttempts.End.failed(MentorRequest.EndReason.NOT_ADMITTED)
                         : MentorAttempts.authority(rules, request, attempt);
@@ -406,8 +406,8 @@ public class MentorBoardAttempts {
         // Loaded only now, under the locks, so the kind's hook sees the request's state as this commit found it.
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
-        MentorAttempts.@Nullable End guarded = use != BoardReviewUse.BoardUse.ALLOWED
-                ? MentorAttempts.End.failed(endReason(use))
+        MentorAttempts.@Nullable End guarded = use instanceof BoardReviewUse.Refused refusal
+                ? MentorAttempts.End.failed(endReason(refusal))
                 : rules == null
                         ? MentorAttempts.End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
                         : MentorAttempts.guards(rules, request, attempt, outcome);
@@ -590,17 +590,17 @@ public class MentorBoardAttempts {
 
     private BoardReviewUse.BoardUse heldUse(long workspace, UUID review) {
         var use = reviewUse.boardUse(workspace, review, true);
-        if (use == BoardReviewUse.BoardUse.WAIT)
+        if (use == BoardReviewUse.Refused.WAIT)
             throw new CannotAcquireLockException("Board review authority is temporarily unavailable");
         return use;
     }
 
-    private static MentorRequest.EndReason endReason(BoardReviewUse.BoardUse use) {
+    private static MentorRequest.EndReason endReason(BoardReviewUse.Refused use) {
         return switch (use) {
             case BOARD_REVIEWS_OFF -> MentorRequest.EndReason.BOARD_REVIEWS_OFF;
             case CONSENT_CHANGED -> MentorRequest.EndReason.CONSENT_CHANGED;
             case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
-            default -> throw new IllegalArgumentException("Board review authority did not end");
+            case WAIT -> throw new IllegalArgumentException("Board review authority is still pending");
         };
     }
 

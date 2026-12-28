@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 class MentorReviewRoutesTest {
     private static final long WORKSPACE = 3L;
     private static final long ACCOUNT = 7L;
+    private static final BoardReviewUse.Allowed ALLOWED = new BoardReviewUse.Allowed(Set.of(DataHandlingTier.IN_HOUSE));
     private static final SealedReviewRef REVIEW = new SealedReviewRef(
             WORKSPACE, UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10"), UUID.randomUUID(), "admission");
     private static final ReviewScope PERSON = new ReviewScope.Personal(ACCOUNT);
@@ -49,7 +51,7 @@ class MentorReviewRoutesTest {
 
     @BeforeEach
     void setUp() {
-        when(sharedWorkAi.boardUse(WORKSPACE, REVIEW.reviewId(), false)).thenReturn(BoardReviewUse.BoardUse.ALLOWED);
+        when(sharedWorkAi.boardUse(WORKSPACE, REVIEW.reviewId(), false)).thenReturn(ALLOWED);
         when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(workspace));
     }
 
@@ -77,17 +79,17 @@ class MentorReviewRoutesTest {
     @Test
     void shouldRouteABoardsCallOnlyToTheApprovedModel() {
         var approved = frozen(ModelCatalog.WORKSPACE, 21L, 22L);
-        assertThat(routes.routesBoard(BOARD, approved))
+        assertThat(routes.routesBoard(BOARD, approved, ALLOWED))
                 .as("a model the course did not approve")
                 .isFalse();
 
         when(modelRoutes.isSharedWorkModel(WORKSPACE, workspace.target())).thenReturn(true);
 
-        assertThat(routes.routesBoard(BOARD, approved)).isTrue();
-        assertThat(routes.routesBoard(BOARD, frozen(ModelCatalog.WORKSPACE, 99L, 22L)))
+        assertThat(routes.routesBoard(BOARD, approved, ALLOWED)).isTrue();
+        assertThat(routes.routesBoard(BOARD, frozen(ModelCatalog.WORKSPACE, 99L, 22L), ALLOWED))
                 .as("another model")
                 .isFalse();
-        assertThat(routes.routesBoard(BOARD, frozen(ModelCatalog.INSTANCE, 21L, 22L)))
+        assertThat(routes.routesBoard(BOARD, frozen(ModelCatalog.INSTANCE, 21L, 22L), ALLOWED))
                 .as("the same ids in the other catalogue")
                 .isFalse();
     }
@@ -105,7 +107,7 @@ class MentorReviewRoutesTest {
     @Test
     void shouldRefuseBoardWorkThatNoBoardRulePermitsBeforeItReadsARoute() {
         when(sharedWorkAi.boardUse(WORKSPACE, REVIEW.reviewId(), false))
-                .thenReturn(BoardReviewUse.BoardUse.BOARD_REVIEWS_OFF);
+                .thenReturn(BoardReviewUse.Refused.BOARD_REVIEWS_OFF);
 
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("BOARD_REVIEWS_OFF"));
         assertThat(routes.admitReview(BOARD, REVIEW)).isEqualTo(new RouteAdmission.Refused("BOARD_REVIEWS_OFF"));

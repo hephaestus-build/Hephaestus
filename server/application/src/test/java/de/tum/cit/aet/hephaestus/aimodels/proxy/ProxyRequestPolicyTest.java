@@ -286,7 +286,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldRefuseAMentorCallWhenAWriterOfItsSealedReviewRefusesAi() {
         UUID review = UUID.randomUUID();
         var route = new ModelRoute(1L, 3L, UsageFundingSource.INSTANCE, DataHandlingTier.IN_HOUSE, model);
-        when(sharedWorkAi.boardUse(1L, review, false)).thenReturn(BoardReviewUse.BoardUse.ALLOWED);
+        when(sharedWorkAi.boardUse(1L, review, false))
+                .thenReturn(new BoardReviewUse.Allowed(Set.of(DataHandlingTier.IN_HOUSE)));
         when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(route));
         when(routing.isSharedWorkModel(1L, model)).thenReturn(true);
         when(models.pinIfAvailable(route)).thenReturn(Optional.of(mock(ModelPin.class)));
@@ -305,7 +306,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldRefuseAMentorCallThatTheSharedWorkRuleRefuses() {
         UUID review = UUID.randomUUID();
         when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source(1L, 70L, review)));
-        when(sharedWorkAi.boardUse(1L, review, false)).thenReturn(BoardReviewUse.BoardUse.BOARD_REVIEWS_OFF);
+        when(sharedWorkAi.boardUse(1L, review, false)).thenReturn(BoardReviewUse.Refused.BOARD_REVIEWS_OFF);
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.BOARD_REVIEWS_OFF);
         verifyNoInteractions(permission, routing, turns, models);
@@ -319,7 +320,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldSendABoardReviewCallOnlyOnTheModelThatItsReviewRoutesTo() {
         UUID review = UUID.randomUUID();
         when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source(1L, 70L, review)));
-        when(sharedWorkAi.boardUse(1L, review, false)).thenReturn(BoardReviewUse.BoardUse.ALLOWED);
+        when(sharedWorkAi.boardUse(1L, review, false))
+                .thenReturn(new BoardReviewUse.Allowed(Set.of(DataHandlingTier.IN_HOUSE)));
         var route = new ModelRoute(1L, 3L, UsageFundingSource.INSTANCE, DataHandlingTier.IN_HOUSE, model);
         when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(route));
         when(routing.isSharedWorkModel(1L, model)).thenReturn(true, false);

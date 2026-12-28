@@ -2,12 +2,22 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
@@ -21,10 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
-import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
@@ -42,6 +49,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -51,6 +59,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -194,18 +203,15 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         review = boardReview(base, sealedAt, true);
         result = resultWithProblem(base, review);
         admitSealedReview();
-        FrozenRoute route = FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L);
-        ReviewRouteAdmission routes = new ReviewRouteAdmission() {
-            @Override
-            public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef sealed) {
-                return new RouteAdmission.Admitted(route);
-            }
-
-            @Override
-            public boolean routes(ReviewScope scope, SealedReviewRef sealed, FrozenRoute frozen) {
-                return true;
-            }
-        };
+        var modelRoutes = mock(RunModelRoutes.class);
+        var models = mock(RunModelAdmission.class);
+        var target = new ModelTarget(UsageFundingSource.WORKSPACE, 12L, 11L, workspace);
+        var cloud = new ModelRoute(workspace, 1L, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, target);
+        when(modelRoutes.route(workspace, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(cloud));
+        when(modelRoutes.isSharedWorkModel(workspace, target)).thenReturn(true);
+        when(models.pinIfAvailable(cloud))
+                .thenReturn(Optional.of(new ModelPin("openai-completions", "model", null, null, null)));
+        var routes = MentorCallFixtures.reviewRoutes(modelRoutes, models, sharedWorkAi);
         var rules = new ReviewKindRules(reviewRows, authority, routes, onWork, sealCommit) {
             @Override
             public void committed(
@@ -521,6 +527,19 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(commit(lease, post)).isInstanceOf(CommitResult.Settled.class);
         assertThat(row("mentor_request", request()))
                 .containsEntry("end_reason", withdrawal.equals("NO_AI") ? "CONSENT_CHANGED" : "AUTHORIZATION_CHANGED");
+        assertThat(written()).isEmpty();
+    }
+
+    @Test
+    void shouldSendAndStoreNothingOnCloudWhenTheRequesterSwitchesToInHouseOnly() {
+        var lease = prepared();
+        var post = recordRead(lease);
+        owner.update("UPDATE account SET ai_choice = 'IN_HOUSE_ONLY', ai_choice_at = now() WHERE id = ?", student);
+        var calls = new AtomicInteger();
+
+        assertThat(send(lease, 11L, calls)).isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(calls).hasValue(0);
+        assertThat(commit(lease, post)).isInstanceOf(CommitResult.Settled.class);
         assertThat(written()).isEmpty();
     }
 
