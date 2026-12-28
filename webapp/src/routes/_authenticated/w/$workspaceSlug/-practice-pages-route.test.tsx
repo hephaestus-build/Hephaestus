@@ -25,6 +25,8 @@ beforeAll(
 
 it("takes a member from the workspace list to their guide and refuses Add practice", async () => {
 	server.use(...practices("MEMBER"), ...workspace("MEMBER"));
+	const reviewOverview = vi.fn(() => HttpResponse.json({ status: 403 }, { status: 403 }));
+	server.use(http.get("*/workspaces/orbit/practices/reviews/overview", reviewOverview));
 	const { router } = renderRouteAtWithRouter(add);
 	const link = await screen.findByRole(
 		"link",
@@ -35,8 +37,11 @@ it("takes a member from the workspace list to their guide and refuses Add practi
 	expect(screen.queryByRole("button", { name: "Edit list" })).toBeNull();
 	await userEvent.click(link);
 	await screen.findByRole("heading", { name: "State how to verify the change" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("button", { name: "See your full history" }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.pathname).toBe(guide);
 	expect(screen.queryByRole("link", { name: "Workflow" })).toBeNull();
+	expect(screen.queryByRole("heading", { name: "In real reviews" })).toBeNull();
+	expect(reviewOverview).not.toHaveBeenCalled();
 	expect(screen.getByRole("link", { name: "Your feedback" })).not.toBeNull();
 });
 
