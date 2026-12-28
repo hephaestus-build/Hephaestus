@@ -86,9 +86,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 148154,
+			"growthBytes": 155113,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+			"reason": "Workspace Overview and Reviews load their reader-scoped counts and linked case details on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.$practiceId.{-$practiceTab}.tsx?tsr-split=component",
@@ -119,6 +119,12 @@
 			"growthBytes": 4719,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
 			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
+			"growthBytes": 226802,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Workspace Overview and Reviews load their reader-scoped counts and linked case details on the routes that use them."
 		}
 	]
 }
