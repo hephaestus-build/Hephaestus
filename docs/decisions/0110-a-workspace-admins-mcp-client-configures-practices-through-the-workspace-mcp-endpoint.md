@@ -450,7 +450,7 @@ Three facts keep the grant away from instance administration:
 [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) amends § Data contract and answers the revisit trigger "Admins ask to read outcomes or feedback from a client".
 
 - The queue and the stage timing go out as operational facts under `practices:read`.
-- A new data class, shareable practice insights, counts results and feedback under `practices:read`, in cells of one practice and one closed week. A cell about one person other than the reading admin, or about one review, is suppressed, and every number is a sum of published cells.
+- A new data class, shareable practice insights, counts results and feedback under `practices:read`, by practice and closed week.
 - One review's result and feedback codes go out only under a new consented scope, `reviews:explain`, with no text from the work.
 - The bullet "No tool returns … any count of results, outcomes or feedback for a review, an item or a person" stands, with one exception: `explain_review` under `reviews:explain` returns one review's result and feedback codes. ADR 0172 owns the rules of both new reads.
 
@@ -479,21 +479,6 @@ Three facts keep the grant away from instance administration:
 **Not built yet.** `request_review`, `cancel_review` and `check_practice_setup` stay in the tables as the plan. No tool of these names exists, and no client can call them. A later update builds them or drops them.
 
 **Confirmation.** `McpWriteToolsIntegrationTest` fails when `list_practice_drafts` lists a draft of another workspace, when `put_practice_in_use` leaves the practice a draft or does not set its effective feedback mode to Off, when it writes no audit row, when it accepts a practice that is not a draft, or when a grant without `practices:write` can call it. `McpListToolSizeTest` fails when a full page of drafts is larger than `McpResultSize.BUDGET_BYTES`. `McpToolHandlerParityArchTest` fails when either tool lacks the admin role or the audit annotation of its handler.
-
-## Update — 2026-12-15: trial detail on one person's work
-
-The [update of 2026-12-23](#update--2026-12-23-a-trial-shows-its-full-result-to-the-admin-who-runs-it) replaces this decision.
-The rule for a trial that cannot run stays.
-
-**Decision.** On one person's work, a trial tool returns trial output only to that person, when that person chose **Cloud**. Any other caller gets the status, the reason code and the outcome, with `detailWithheld` set, whatever the person chose. Work of two or more people and a team's board keep the rules of the update of 2026-11-16 and of ADR 0118.
-
-**Reason.** On one person's work, trial output that follows that person's AI choice would tell the caller that choice, and staff get no per-person path ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
-
-**What stays.** The trial still runs, and it still gives its status and outcome. The web app's trial view is unchanged.
-
-**A trial that cannot run.** When the person's AI choice allows no ready model, another caller gets the refusal of a trial in which no eligible person holds the role. When the choice changes after the trial starts, the trial ends as one that had no model. Both answers have other causes too. Only the person reads the cause of a refusal. After the trial starts, nobody reads the cause.
-
-**Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**. `ReviewRequestRejectedTest` fails when the refusal of a trial on another person's work names the AI choice.
 
 ## Update — 2026-12-17: a trial says what each code means and what to do next
 
@@ -619,7 +604,6 @@ It uses `practices:read` and is admin-only.
 | `tried`                                                            | Operational facts       | True when a trial of the version finished, whoever ran it        |
 | `ownTrialId`                                                       | Operational facts       | The caller's own latest finished trial of the version, or `null` |
 
-- **Only the requester reads a trial.** The handler gives the trial id only to the admin who ran the trial. Another admin sees only `tried`.
 - **What a trial gave.** The [amendment of 2026-12-24 of ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-24-tried-is-about-the-question) replaces `tried` with `trialState`, and `ownTrialId` then names the caller's newest trial in that state.
 - **No definition ~~and no name~~.** A row leaves out the definition ~~and the practice's name~~. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
   Since the [update of 2026-12-24](#update--2026-12-24-one-list-of-the-practices-that-wait-for-an-admin), a row has the name and a page holds 30 rows.
@@ -706,11 +690,11 @@ An admin who cannot read why a practice gave an outcome cannot improve the pract
 The result has the outcome, the problems, the reasons and the cited lines.
 The web API already gives it. **Review drafts** shows the outcome with its summary and the number of problems.
 The AI choice of a person whose work the trial read does not change the result.
-This replaces the **Cloud** rule of the update of 2026-11-16 and the decision of the update of 2026-12-15.
+This replaces the **Cloud** rule of the update of 2026-11-16.
 
 **Why the AI choice does not apply.** The choice decides if a review model may read the work, before the trial starts ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
-A trial that the choice refuses has no result. Its answer is the same for **In-house** and for **No AI**.
-A trial that runs gives the full result, and the result does not name the choice.
+A trial that the choice refuses has no result.
+A trial that runs gives the full result.
 
 **Data contract.** Trial output gains the `summary` and the `explanation` of the outcome.
 Each problem gains `explanation` and `workNextStep`.
@@ -718,10 +702,8 @@ Work text can reach each of these fields. The output schema says to treat them a
 
 **What stays.**
 
-- Only the admin who started a trial reads it.
 - A trial is no feedback. It records no observation, sends nothing to the person and counts in no overview.
-- A review with the audience `PERSONAL` stays with the person. No tool returns how its observations came out.
-- A person who chose **No AI** gets no trial. Only that person reads that the choice is the cause.
+- The work of a person who chose **No AI** gets no trial.
 - A trial of a team's board follows the team rules of ADR 0118.
 - While an erasure of a person or of the work runs, a trial tool leaves out everything but the outcome. The erasure then clears the report.
 - When GitHub or GitLab no longer shows a pull request, merge request or issue, the report stays until it expires, and the requester still reads it.
@@ -730,7 +712,7 @@ Work text can reach each of these fields. The output schema says to treat them a
 That result can quote another person's work.
 The admin guide says to make sure first that the organization allows this provider.
 
-**Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an AI choice changes what the requester gets, or when another account gets the result.
+**Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an AI choice changes what the requester gets.
 `PracticeTrialServiceTest` fails when a trial tool gives the detail while the person is erased.
 `McpTrialTest` fails when a problem, a reason or a cited line is missing from the result.
 
@@ -827,9 +809,8 @@ It has its own route, `/feedback-settings`, with its own `ETag` and `If-Match`.
 - **Same access as the page.** The routes require an admin or owner membership of the workspace, and elevation does not count. Thus the tools carry `@RequireWorkspaceAdminMembership`. `McpToolHandlerParityArchTest` lets a tool have this rule only if its handler has it.
 - **Fields.** The path, the name and the kind of a step are Workspace configuration. So are the slug and the name of the practice that it checks. The ids, the numbers, the state, the reason code and the times are Operational facts. A round of a loop has a number in its path.
 - **What stays out.** No tool returns the loop key, the output or the error of a step, because they can quote the work. `contents` says only if they are stored.
-- **Personal reviews.** The tools and the page show no step of a personal review. Which steps ran can show that the review found something, and that stays with the person ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)). `contentState` is `HIDDEN`, and `get_review_step` finds no step.
 
-**Confirmation.** `McpInsightToolsIntegrationTest` fails when a tool returns another field of a step, or a step of another workspace or of a personal review.
+**Confirmation.** `McpInsightToolsIntegrationTest` fails when a tool returns another field of a step, or a step of another workspace.
 `McpListToolSizeTest` fails when a full page or one step is larger than `McpResultSize.BUDGET_BYTES`.
 
 ## Update — 2026-12-27: a client publishes and uses a practice version

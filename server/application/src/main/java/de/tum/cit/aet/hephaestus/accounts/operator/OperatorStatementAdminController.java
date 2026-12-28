@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The instance admin's editor of who runs this server (ADR 0125 decision 10). Not part of the silent-mode controller,
+ * The instance admin's editor of who runs this server. Not part of the silent-mode controller,
  * whose exemption from a recent sign-in exists only for the emergency brake.
  */
 @RestController
