@@ -32,9 +32,6 @@ export interface OutcomeMixProps {
 	 */
 	total: ShownSum | null;
 	slots: readonly OutcomeSlot[];
-	/** Open a breakdown at the count. Otherwise the count opens its filtered list. */
-	slotAction?: (slot: OutcomeSlot) => ReactElement | undefined;
-	caption?: ReactNode;
 	/**
 	 * Counts that overlap the parts — a met result marked incorrect is still a met
 	 * result — listed last in the same row, under their own name, quiet, and
@@ -43,9 +40,7 @@ export interface OutcomeMixProps {
 	flags?: { label: string; slots: readonly OutcomeSlot[] };
 	noun: (total: number) => string;
 	totalLink?: ReactElement;
-	sideBySide?: boolean;
 	info?: ReactNode;
-	heading?: ReactNode;
 	/** The legend's accessible name. */
 	label: string;
 	/**
@@ -98,14 +93,10 @@ function Total({ total, noun, totalLink }: Pick<OutcomeMixProps, "total" | "noun
 export function OutcomeMix({
 	total,
 	slots,
-	slotAction,
-	caption,
 	flags,
 	noun,
 	totalLink,
-	sideBySide = false,
 	info,
-	heading,
 	label,
 	delta,
 	children,
@@ -115,27 +106,22 @@ export function OutcomeMix({
 }: OutcomeMixProps) {
 	const shownFlags =
 		flags?.slots.filter(({ count, missing }) => count > 0 || (missing ?? 0) > 0) ?? [];
-	const legend = slots.map((slot) => {
-		const action = slotAction?.(slot);
-		return action ? { ...slot, link: action } : legendSlot(workspaceSlug, slot);
-	});
+	const legend = slots.map((slot) => legendSlot(workspaceSlug, slot));
 	const timeline = (
-		<div className={cn(sideBySide ? "@2xl:contents" : "space-y-3")}>
-			<div className={cn("space-y-1", sideBySide && "@2xl:pt-4")}>
-				{heading != null && <div className="text-sm font-semibold">{heading}</div>}
+		<div className="space-y-3">
+			<div className="space-y-1">
 				<div className="flex items-center gap-1">
 					<Total total={total} noun={noun} totalLink={totalLink} />
 					{info}
 				</div>
 				{delta === null && <Skeleton className="h-4 w-40" />}
 				{typeof delta === "string" && <p className={OVERVIEW_TYPE.aside}>{delta}</p>}
-				{caption}
 			</div>
 			{children}
 		</div>
 	);
 	const distribution = (
-		<div className={sideBySide ? "@2xl:pt-4" : undefined}>
+		<div>
 			<OutcomeStrip
 				slots={legend}
 				label={label}
@@ -146,7 +132,7 @@ export function OutcomeMix({
 								slots={shownFlags.map((slot) => legendSlot(workspaceSlug, slot))}
 								label={flags?.label ?? ""}
 								quiet
-								className={sideBySide ? "w-full border-t pt-1" : "contents"}
+								className="contents"
 							/>
 							{trailing}
 						</>
@@ -156,13 +142,7 @@ export function OutcomeMix({
 		</div>
 	);
 	return (
-		<div
-			className={cn(
-				"grid gap-3",
-				sideBySide &&
-					"@2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,2.4fr)_minmax(0,2.45fr)] @2xl:items-start @2xl:gap-4 @4xl:gap-6",
-			)}
-		>
+		<div className="grid gap-3">
 			{timeline}
 			{distribution}
 			{link}

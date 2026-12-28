@@ -65,7 +65,7 @@ export type StageKey = "reviews" | "results" | "feedback";
  */
 const VOLUME_FILL = "var(--color-muted-foreground)";
 
-export interface StageDef {
+interface StageDef {
 	key: StageKey;
 	title: string;
 	icon: LucideIcon;
@@ -186,7 +186,7 @@ export function ReviewPipeline({
 	);
 }
 
-export function ReviewStageTile({
+function ReviewStageTile({
 	stage,
 	overview,
 	previous,
@@ -194,13 +194,6 @@ export function ReviewStageTile({
 	stale,
 	scope,
 	workspaceSlug,
-	slotAction,
-	caption,
-	calendar = false,
-	showAxis = true,
-	comparison,
-	selected,
-	onSelect,
 }: {
 	stage: StageDef;
 	overview: ReviewOverview;
@@ -210,13 +203,6 @@ export function ReviewStageTile({
 	stale: boolean;
 	scope: OutcomeScope;
 	workspaceSlug?: string;
-	slotAction?: OutcomeMixProps["slotAction"];
-	caption?: OutcomeMixProps["caption"];
-	calendar?: boolean;
-	showAxis?: boolean;
-	comparison?: readonly (number | null)[];
-	selected?: number;
-	onSelect?: (date: number) => void;
 }) {
 	const Icon = stage.icon;
 	const total = stage.total(overview);
@@ -235,44 +221,22 @@ export function ReviewStageTile({
 				: deltaPhrase(now, before, previousName);
 	}
 	const slots = stage.slots(overview, scope);
-	if (calendar && stage.key === "reviews") {
-		const failed = slots.find((slot) => slot.key === "FAILED");
-		const finished = exactCount(finishedCount(overview.reviews));
-		if (failed && failed.count > 0 && finished !== undefined) {
-			failed.label = `failed (${percentText(shareOf(failed.count, finished))} of finished reviews)`;
-		}
-	}
-	const body = (
-		<>
-			{!calendar && (
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2 text-sm font-medium">
-						<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-						<CardTitleLink
-							workspaceSlug={workspaceSlug}
-							destination={{ list: stage.key, search: scopeSearch(scope) }}
-						>
-							{stage.title}
-						</CardTitleLink>
-					</CardTitle>
-				</CardHeader>
-			)}
+	return (
+		<Card size="sm" className="w-full">
+			<CardHeader>
+				<CardTitle className="flex items-center gap-2 text-sm font-medium">
+					<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+					<CardTitleLink
+						workspaceSlug={workspaceSlug}
+						destination={{ list: stage.key, search: scopeSearch(scope) }}
+					>
+						{stage.title}
+					</CardTitleLink>
+				</CardTitle>
+			</CardHeader>
 			<CardContent>
 				<OutcomeMix
 					total={total}
-					slotAction={slotAction}
-					caption={caption}
-					sideBySide={calendar}
-					heading={
-						calendar && exactCount(total) === undefined ? (
-							<CardTitleLink
-								workspaceSlug={workspaceSlug}
-								destination={{ list: stage.key, search: scopeSearch(scope) }}
-							>
-								{stage.title}
-							</CardTitleLink>
-						) : undefined
-					}
 					slots={slots}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
@@ -288,7 +252,7 @@ export function ReviewStageTile({
 					delta={delta}
 					workspaceSlug={workspaceSlug}
 					trailing={
-						stage.key === "reviews" && !calendar ? (
+						stage.key === "reviews" ? (
 							<FailedShare overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
 						) : undefined
 					}
@@ -303,21 +267,10 @@ export function ReviewStageTile({
 						withheldLabel={REVIEW_FIGURE_WITHHELD}
 						span={{ from: overview.from, to: overview.to }}
 						name={stage.title}
-						showAxis={showAxis}
 						fill={VOLUME_FILL}
-						previous={comparison}
-						selected={selected}
-						onSelect={onSelect}
 					/>
 				</OutcomeMix>
 			</CardContent>
-		</>
-	);
-	return calendar ? (
-		body
-	) : (
-		<Card size="sm" className="w-full">
-			{body}
 		</Card>
 	);
 }
@@ -390,7 +343,7 @@ function FailedShare({
 const FailedIcon = REVIEW_STATUS_DEFS.FAILED.icon;
 
 /** A tile's shape while the overview loads: the title, the number, the bars, the legend. */
-export function StageSkeleton() {
+function StageSkeleton() {
 	return (
 		<Card size="sm" className="w-full" aria-hidden>
 			<CardHeader>
