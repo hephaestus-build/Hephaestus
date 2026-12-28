@@ -37,6 +37,27 @@ public record FeedbackQueryFilter(
 
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable
         Instant to) {
+    FeedbackQueryFilter onWork() {
+        var publicDestinations = destination == null || destination.contains(FeedbackDestination.ON_WORK)
+                ? List.of(FeedbackDestination.ON_WORK)
+                : List.<FeedbackDestination>of();
+        return new FeedbackQueryFilter(
+                reviewId,
+                itemId,
+                itemKind,
+                practiceSlug,
+                groupSlug,
+                publicDestinations,
+                state,
+                location,
+                stopReason,
+                withdrawn,
+                partlyDelivered,
+                sort,
+                from,
+                to);
+    }
+
     public FeedbackQueryFilter {
         state = state == null ? null : List.copyOf(state);
         destination = destination == null ? null : List.copyOf(destination);

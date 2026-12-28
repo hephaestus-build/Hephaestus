@@ -16,6 +16,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
+import java.time.Clock;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -27,8 +30,10 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @ConditionalOnServerRole
@@ -47,6 +52,30 @@ public class FeedbackReadService {
     private final FeedbackListReadQuery listRead;
     /** The teams whose feedback the reader may read, as the readable fragments take them (ADR 0167 decision 3). */
     private final TeamContentReader teamContent;
+
+    private final Clock clock;
+
+    MentoringDeliverySummary deliverySummary(long workspaceId) {
+        var to = clock.instant()
+                .atOffset(ZoneOffset.UTC)
+                .truncatedTo(ChronoUnit.DAYS)
+                .toInstant();
+        var from = to.minus(7, ChronoUnit.DAYS);
+        var counts = queries.privateDeliveryCounts(workspaceId, from, to);
+        var content = teamContent.read(workspaceId);
+        var failures =
+                queries
+                        .openDeliveryFailures(workspaceId, content.teamsParameter(), content.endedReviewsParameter())
+                        .stream()
+                        .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
+                        .toList();
+        return new MentoringDeliverySummary(
+                from,
+                to,
+                counts.getSent() >= 5 ? counts.getSent() : null,
+                counts.getWithheld() >= 5 ? counts.getWithheld() : null,
+                failures);
+    }
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
         return listRead.list(workspaceId, filter, pageable, teamContent.read(workspaceId));
@@ -75,9 +104,33 @@ public class FeedbackReadService {
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
+    ReviewFeedbackDetailDTO detailOnWork(long workspaceId, UUID id) {
+        return detail(workspaceId, id, true);
+    }
+
+    List<FeedbackDecisionDTO> decisionHistoryOnWork(long workspaceId, UUID id) {
+        requireOnWork(readable(workspaceId, id, teamContent.read(workspaceId)));
+        return history(workspaceId, id);
+    }
+
+    void requireOnWorkForWrite(long workspaceId, UUID id) {
+        requireOnWork(readable(workspaceId, id, TeamContent.NONE));
+    }
+
+    private static void requireOnWork(Feedback row) {
+        if (row.getDestination() != FeedbackDestination.ON_WORK) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Feedback was not found.");
+        }
+    }
+
     public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id) {
+        return detail(workspaceId, id, false);
+    }
+
+    private ReviewFeedbackDetailDTO detail(long workspaceId, UUID id, boolean onWorkOnly) {
         var content = teamContent.read(workspaceId);
         var row = readable(workspaceId, id, content);
+        if (onWorkOnly) requireOnWork(row);
         var summary = listRead.summary(
                 row,
                 queries.locations(workspaceId, List.of(id), content.teamsParameter(), content.endedReviewsParameter())

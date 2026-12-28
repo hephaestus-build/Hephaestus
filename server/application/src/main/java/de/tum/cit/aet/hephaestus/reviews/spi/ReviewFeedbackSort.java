@@ -2,5 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 public enum ReviewFeedbackSort {
     NEWEST,
-    OLDEST;
+    OLDEST,
+    FAILURES_FIRST;
 }

@@ -18,7 +18,7 @@ interface MentoringPlanPersonMilestoneRepository
         extends Repository<MentoringPlanPersonMilestone, MentoringPlanPersonMilestone.Id> {
 
     /** A published plan that the person sees, and the account of its contact. */
-    record Seen(UUID planId, String document, @Nullable Long contactId) {}
+    record Seen(UUID planId, String document, @Nullable Long contactId, boolean inAudience) {}
 
     record Changed(
             long workspaceId,
@@ -36,7 +36,7 @@ interface MentoringPlanPersonMilestoneRepository
      *     or changes its people in the meantime. Null holds none
      */
     @NativeQuery("""
-            SELECT p.plan_id, CAST(p.document AS text), p.contact_id
+            SELECT p.plan_id, CAST(p.document AS text), p.contact_id, p.in_audience
             FROM public.own_mentoring_plans(:workspaceId, CAST(:held AS uuid)) p
             """)
     List<Seen> findSeen(@Param("workspaceId") long workspaceId, @Param("held") @Nullable UUID held);

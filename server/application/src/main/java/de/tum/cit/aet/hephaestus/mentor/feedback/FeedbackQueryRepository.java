@@ -134,7 +134,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
     @Query(value = FILTERED + """
         SELECT f.* FROM filtered f CROSS JOIN requested
-        ORDER BY CASE WHEN q->>'sort'='OLDEST' THEN f.created_at END ASC,
+        ORDER BY CASE WHEN q->>'sort'='FAILURES_FIRST' AND f.state IN ('FAILED','UNCONFIRMED') THEN 0 ELSE 1 END,
+          CASE WHEN q->>'sort'='OLDEST' THEN f.created_at END ASC,
           CASE WHEN q->>'sort'='OLDEST' THEN f.id END ASC,
           f.created_at DESC,f.id DESC
         """, nativeQuery = true)
@@ -170,6 +171,38 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
         int getCount();
     }
+
+    /** Both destinations share a count. The caller never receives a private feedback ID or a target. */
+    @Query(value = """
+        SELECT COUNT(*) FILTER (WHERE f.delivered_at IS NOT NULL AND f.delivered_at >= :from AND f.delivered_at < :to)
+                   AS sent,
+               COUNT(*) FILTER (WHERE f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED')
+                   AND f.created_at >= :from AND f.created_at < :to) AS withheld
+        FROM feedback f
+        WHERE f.workspace_id = :workspaceId AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')
+          AND (f.created_at >= :from OR f.delivered_at >= :from)
+        """, nativeQuery = true)
+    PrivateCounts privateDeliveryCounts(
+            @Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
+
+    interface PrivateCounts {
+        long getSent();
+
+        long getWithheld();
+    }
+
+    @Query(value = LOCATED + """
+        SELECT count(*) AS count,
+               COALESCE(shown_stop_reason, 'DELIVERY_FAILED') AS reason
+        FROM located
+        WHERE destination = 'ON_WORK' AND state IN ('FAILED','UNCONFIRMED')
+        GROUP BY reason
+        ORDER BY count DESC, reason
+        """, nativeQuery = true)
+    List<CountRow> openDeliveryFailures(
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     String RECEIPTS = """
         SELECT cp.external_ref AS externalRef,cp.external_url AS url

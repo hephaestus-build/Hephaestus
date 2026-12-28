@@ -28,14 +28,12 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -546,38 +544,47 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(0);
     }
 
-    /** A practice-page piece has no copy on either path, and staff do not read its text. */
     @Test
     @WithAdminUser
-    void shouldReadPracticePageFeedbackThatAnAnswerHeldBackAsTheComposersWithholding() {
-        for (var reason : List.of(
-                FeedbackStopReason.REACTED_DISAGREE,
-                FeedbackStopReason.REACTED_NOT_APPLICABLE,
-                FeedbackStopReason.COMPOSER_WITHHELD)) {
-            var parent = feedback.saveAndFlush(Feedback.builder()
-                    .id(UUID.randomUUID())
-                    .workspaceId(workspace.getId())
-                    .reviewId(reviewId)
-                    .itemKind("scm.pull_request")
-                    .itemId(itemId)
-                    .developerId(developerId)
-                    .destination(FeedbackDestination.PRACTICE_PAGE)
-                    .state(FeedbackState.WITHHELD)
-                    .stopReason(reason)
-                    .checks(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(reason)))
-                    .body(reason == FeedbackStopReason.COMPOSER_WITHHELD ? null : "Private page text.")
-                    .createdAt(Instant.parse("2026-10-14T12:00:00Z"))
-                    .build());
-            detail(parent)
-                    .jsonPath("$.stopReason")
-                    .isEqualTo("NOT_SENT_AGAIN")
-                    .jsonPath("$.body")
-                    .isEmpty()
-                    .jsonPath("$.textHidden")
-                    .isEqualTo(true)
-                    .jsonPath("$.copies.length()")
-                    .isEqualTo(0);
-        }
+    void shouldExposePrivateFeedbackOnlyAsCountsAboveTheThreshold() {
+        var privatePiece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var failed = piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
+        var uncertain = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
+
+        client.get()
+                .uri(route() + "/" + privatePiece.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        client.get()
+                .uri(route() + "/delivery-summary")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.sent")
+                .isEmpty()
+                .jsonPath("$.withheld")
+                .isEmpty()
+                .jsonPath("$.openFailures[*].count")
+                .value(counts -> assertThat(counts)
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactly(2));
+        client.get()
+                .uri(route() + "?sort=FAILURES_FIRST&size=10")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[*].id")
+                .value(ids -> assertThat(ids)
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactlyInAnyOrder(
+                                failed.getId().toString(), uncertain.getId().toString()));
     }
 
     /** As `CompositionPackages` stores a quiet review on the work: no summary, no note, so no text and no copy. */
@@ -677,7 +684,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @Test
     @WithAdminUser
     void shouldUseTheSameStateAndDatePredicatesForPagesAndCounts() {
-        var selected = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        var selected = piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null);
         piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
         client.get()
                 .uri(route() + "?state=READY&from=2026-10-14T00:00:00Z&to=2026-10-15T00:00:00Z")
@@ -698,7 +705,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isOk()
                 .expectBody()
                 .jsonPath("$[0].reason")
-                .isEqualTo("PRACTICE_PAGES")
+                .isEqualTo("GITHUB")
                 .jsonPath("$[0].count")
                 .isEqualTo(1);
     }
@@ -740,6 +747,13 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     void shouldRequireWorkspaceAdministrationForFeedbackAndDecisions() {
         ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        client.get()
+                .uri(route() + "/delivery-summary")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
         client.get()
                 .uri(route())
                 .headers(TestAuthUtils.withCurrentUser())
@@ -965,26 +979,20 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     @Test
     @WithAdminUser
-    void shouldApplyLocationBeforePaginationAndUseTheSameFilteredCounts() {
+    void shouldHidePrivateLocationsFromFilters() {
         piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
-        var first = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        var second = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        var expected = Stream.of(first, second)
-                .min(Comparator.comparing(row -> row.getId().toString()))
-                .orElseThrow();
+        piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         client.get()
-                .uri(route() + "?location=PRACTICE_PAGES&sort=OLDEST&size=1")
+                .uri(route() + "?location=PRACTICE_PAGES&size=1")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.totalElements")
-                .isEqualTo(2)
+                .isEqualTo(0)
                 .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].id")
-                .isEqualTo(expected.getId().toString());
+                .isEqualTo(0);
         client.get()
                 .uri(route() + "/locations?location=PRACTICE_PAGES")
                 .headers(TestAuthUtils.withCurrentUser())
@@ -992,10 +1000,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$[0].reason")
-                .isEqualTo("PRACTICE_PAGES")
-                .jsonPath("$[0].count")
-                .isEqualTo(2);
+                .jsonPath("$.length()")
+                .isEqualTo(0);
     }
 
     @Test

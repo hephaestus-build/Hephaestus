@@ -58,21 +58,27 @@ public class FeedbackReviewController {
             @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
-        return OffsetPageDTO.from(reader.list(workspace.id(), filter, PageRequest.of(page, size)));
+        return OffsetPageDTO.from(reader.list(workspace.id(), filter.onWork(), PageRequest.of(page, size)));
+    }
+
+    @GetMapping("/feedback/delivery-summary")
+    @Operation(operationId = "getMentoringDeliverySummary")
+    MentoringDeliverySummary deliverySummary(WorkspaceContext workspace) {
+        return reader.deliverySummary(workspace.id());
     }
 
     @GetMapping("/feedback/locations")
     @Operation(operationId = "countReviewFeedbackByLocation")
     public List<ReasonCountDTO> locations(
             WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
-        return reader.locations(workspace.id(), filter);
+        return reader.locations(workspace.id(), filter.onWork());
     }
 
     @GetMapping("/feedback/reasons")
     @Operation(operationId = "countReviewFeedbackByReason")
     public List<ReasonCountDTO> reasons(
             WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
-        return reader.reasons(workspace.id(), filter);
+        return reader.reasons(workspace.id(), filter.onWork());
     }
 
     @GetMapping("/feedback/{feedbackId}")
@@ -86,7 +92,7 @@ public class FeedbackReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewFeedback")
     public ReviewFeedbackDetailDTO detail(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        return reader.detail(workspace.id(), feedbackId);
+        return reader.detailOnWork(workspace.id(), feedbackId);
     }
 
     @GetMapping("/feedback/{feedbackId}/decisions")
@@ -100,7 +106,7 @@ public class FeedbackReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "listFeedbackDecisions")
     public List<FeedbackDecisionDTO> decisions(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        return reader.decisionHistory(workspace.id(), feedbackId);
+        return reader.decisionHistoryOnWork(workspace.id(), feedbackId);
     }
 
     @AuditExempt(reason = "Retry retains the physical write fences and send attempt history")
@@ -109,10 +115,10 @@ public class FeedbackReviewController {
     @Operation(operationId = "retryFeedback")
     @ApiResponse(responseCode = "202", description = "Feedback retry accepted")
     public ResponseEntity<ReviewFeedbackDetailDTO> retry(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        reader.requireShown(workspace.id(), feedbackId);
+        reader.requireOnWorkForWrite(workspace.id(), feedbackId);
         store.retry(
                 workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.accepted().body(reader.detail(workspace.id(), feedbackId));
+        return ResponseEntity.accepted().body(reader.detailOnWork(workspace.id(), feedbackId));
     }
 
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "FEEDBACK_DELIVERY_RECHECK")
@@ -121,10 +127,10 @@ public class FeedbackReviewController {
     @Operation(operationId = "recheckFeedbackDelivery")
     @ApiResponse(responseCode = "202", description = "Feedback delivery recheck accepted")
     public ResponseEntity<ReviewFeedbackDetailDTO> recheck(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        reader.requireShown(workspace.id(), feedbackId);
+        reader.requireOnWorkForWrite(workspace.id(), feedbackId);
         store.recheck(
                 workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.accepted().body(reader.detail(workspace.id(), feedbackId));
+        return ResponseEntity.accepted().body(reader.detailOnWork(workspace.id(), feedbackId));
     }
 
     @GetMapping("/{reviewId}/feedback-checks")

@@ -32,7 +32,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * What a member of a workspace sees of its Mentoring Plans, and what they change for themself. They see the published
  * plans that are for them or that name them as the contact: the database function {@code own_mentoring_plans} decides it.
- * No answer says that a plan is for named people. A plan that is not for the member reads as one that does not exist.
+ * The answer says whether the plan is for this reader. It names no other member of the audience.
+ * A plan that neither applies to the member nor names them as contact reads as one that does not exist.
  */
 @Service
 @ConditionalOnServerRole
@@ -83,7 +84,7 @@ class OwnMentoringPlans {
         var seen = changes.findSeen(workspaceId, planId).stream()
                 .filter(plan -> plan.planId().equals(planId))
                 .toList();
-        if (seen.isEmpty()) throw notFound();
+        if (seen.isEmpty() || !seen.getFirst().inAudience()) throw notFound();
         if (documents.read(seen.getFirst().document()).milestones().stream()
                 .noneMatch(candidate -> candidate.key().equals(milestone))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This plan has no such milestone.");
@@ -147,6 +148,7 @@ class OwnMentoringPlans {
 
     private static OwnMentoringPlanDTO describe(
             UUID id,
+            boolean inAudience,
             PlanDocument plan,
             Instant joinedAt,
             Map<String, OwnMilestone> own,
@@ -156,14 +158,17 @@ class OwnMentoringPlans {
         return new OwnMentoringPlanDTO(
                 id,
                 plan,
-                plan.milestones().stream()
-                        .map(milestone -> describe(
-                                milestone.key(),
-                                PlanSchedule.dateOf(plan, person, milestone.key()),
-                                person.milestone(milestone.key())))
-                        .toList(),
+                inAudience
+                        ? plan.milestones().stream()
+                                .map(milestone -> describe(
+                                        milestone.key(),
+                                        PlanSchedule.dateOf(plan, person, milestone.key()),
+                                        person.milestone(milestone.key())))
+                                .toList()
+                        : List.of(),
                 contact == null ? null : contact.displayName(),
-                contact != null && contact.id() == accountId);
+                contact != null && contact.id() == accountId,
+                inAudience);
     }
 
     private static OwnMilestoneDTO describe(String key, LocalDate date, OwnMilestone own) {

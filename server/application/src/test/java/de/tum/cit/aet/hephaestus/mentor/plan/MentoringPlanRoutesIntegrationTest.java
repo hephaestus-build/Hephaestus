@@ -304,10 +304,13 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(own(ada)).singleElement().satisfies(seen -> {
             assertThat(seen.contactName()).isEqualTo("Bo Hidden");
             assertThat(seen.youAreContact()).isFalse();
+            assertThat(seen.planIsForYou()).isTrue();
         });
-        assertThat(own(bo))
-                .singleElement()
-                .satisfies(seen -> assertThat(seen.youAreContact()).isTrue());
+        assertThat(own(bo)).singleElement().satisfies(seen -> {
+            assertThat(seen.youAreContact()).isTrue();
+            assertThat(seen.planIsForYou()).isFalse();
+            assertThat(seen.ownMilestones()).isEmpty();
+        });
 
         assertThat(own(cy)).as("a contact opens the plan for nobody else").isEmpty();
         ask(HttpMethod.DELETE, ada, "/mentoring-plans/" + plan.id() + "/contact", null)
@@ -548,6 +551,15 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEqualTo(absent);
         assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
                 .isEqualTo(OwnMilestoneStatus.DONE);
+        assertThat(problem(change(bo, plan.id(), "merged", OwnMilestoneStatus.DONE, 0), 404))
+                .as("a plan that names Bo only as its contact")
+                .isEqualTo(absent);
+        assertThat(ownRows(bo)).isEmpty();
+
+        plan = ok(audience(plan, PlanAudience.NAMED_PEOPLE, ada, bo));
+        var both = own(bo).getFirst();
+        assertThat(both.youAreContact()).isTrue();
+        assertThat(both.planIsForYou()).isTrue();
         assertThat(milestone(bo, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
                 .isEqualTo(OwnMilestoneStatus.DONE);
 

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SetMentoringP
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SetMentoringPlanContactRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SetMentoringPlanStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -45,7 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Tag(name = "Mentoring plans", description = "What people work toward, and when Hephaestus may write first about it")
 @RequiredArgsConstructor
 @ConditionalOnServerRole
-@RequireAtLeastWorkspaceAdmin
+@RequireWorkspaceAdminMembership
 class MentoringPlanController {
     private final MentoringPlans plans;
     private final MentoringPlanReads reads;
