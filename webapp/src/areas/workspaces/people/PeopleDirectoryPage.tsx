@@ -151,7 +151,11 @@ export function PeopleDirectoryPage({
 	}
 
 	const hasFilter = search.length > 0 || team !== undefined;
-	const browsingTeams = !hasFilter && !grouped && showAll !== true && teams.length > 0;
+	const browsingTeams =
+		!hasFilter &&
+		!grouped &&
+		showAll !== true &&
+		(teams.length > 0 || teamsState.status === "loading");
 	return (
 		<PageLayout>
 			<PageHeader title="People" />

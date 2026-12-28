@@ -79,6 +79,7 @@ describe("People", () => {
 		);
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/people");
+		await user.click(await screen.findByRole("radio", { name: "All people" }));
 		await user.type(await screen.findByRole("searchbox", { name: "Search people" }), "rivera");
 		await waitFor(() => expect(requests).toContain("rivera"));
 		const person = await screen.findByRole("link", { name: "Alex Rivera" });
@@ -93,8 +94,13 @@ describe("People", () => {
 	it("keeps a failed roster read separate from teams", async () => {
 		workspace();
 		server.use(http.get("*/workspaces/acme/people", () => new HttpResponse(null, { status: 503 })));
+		const user = userEvent.setup();
 		renderRouteAt("/w/acme/people");
+		await screen.findByRole("link", { name: "Telemetry" });
+		expect(screen.queryByText("We could not load people")).toBeNull();
+		await user.click(await screen.findByRole("radio", { name: "All people" }));
 		await screen.findByText("We could not load people");
+		await user.click(screen.getByRole("radio", { name: "Teams" }));
 		await screen.findByRole("link", { name: "Telemetry" });
 		expect(screen.queryByText("No people yet")).toBeNull();
 	});
