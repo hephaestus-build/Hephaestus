@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -43,25 +44,26 @@ const quote = {
 };
 const results = (changes: Partial<Comparison> = {}) =>
 	ready({ kind: "report", report: { ...report, ...changes } });
+const path: LevelPath = {
+	behind: [
+		{ depth: 0, label: "Practice setup" },
+		{ depth: 1, label: "Describe the test" },
+	],
+	onClose: fn(),
+};
 const meta = preview.meta({
 	component: WorkspaceCalibrationLevel,
 	tags: ["autodocs"],
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
-		path: {
-			behind: [
-				{ depth: 0, label: "Practice setup" },
-				{ depth: 1, label: "Describe the test" },
-			],
-			onClose: fn(),
-		},
+		path,
 		action: "Compare versions",
 		state: ready(quote),
 	},
 	argTypes: { state: { control: false }, path: { control: false } },
 	render: (args) => (
-		<InLevelStack entry={{ kind: "calibration", id: "test" }} path={args.path}>
+		<InLevelStack entry={{ kind: "calibration", id: "test" }} path={args.path ?? path}>
 			{(level) => <WorkspaceCalibrationLevel {...args} {...level} />}
 		</InLevelStack>
 	),

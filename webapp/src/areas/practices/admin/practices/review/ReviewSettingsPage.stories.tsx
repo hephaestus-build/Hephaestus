@@ -4,7 +4,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 
 import { PracticeFeedbackModeSection } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection";
-import { WorkspaceDefaultUnset } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection.stories";
+import { SetByHandOnly } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection.stories";
 import {
 	FeedbackModeSkeleton,
 	ReviewSettingsSkeleton,
@@ -22,7 +22,7 @@ import { Stateful, StatefulPatch } from "@/stories/stateful";
 import { ReviewSettingsPage } from "./ReviewSettingsPage";
 
 const configured = Configured.composed.args;
-const feedbackMode = WorkspaceDefaultUnset.composed.args;
+const feedbackMode = SetByHandOnly.composed.args;
 
 // The schedule has its own request. It stays available if the settings request fails.
 function withSchedule(settings: ReactNode) {
@@ -39,7 +39,7 @@ function withSchedule(settings: ReactNode) {
 
 const sections = {
 	"feedback-mode": (
-		<Stateful initial={feedbackMode.overridesOnly}>
+		<Stateful initial={false}>
 			{(overridesOnly, setOverridesOnly) => (
 				<PracticeFeedbackModeSection
 					{...feedbackMode}
@@ -116,7 +116,9 @@ export const FeedbackMode = meta.story({
 			"aria-selected",
 			"true",
 		);
-		await expect(canvas.getByRole("heading", { name: "Workspace default" })).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: "Stop or start feedback in Mentoring" }),
+		).toBeVisible();
 		await expectNoPageOverflow();
 		const filter = within(canvas.getByRole("radiogroup", { name: "Filter practices" }));
 		await userEvent.click(filter.getByRole("radio", { name: "Set by hand" }));
