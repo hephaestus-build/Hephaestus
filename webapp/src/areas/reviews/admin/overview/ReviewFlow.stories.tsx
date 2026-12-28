@@ -40,7 +40,7 @@ export const Cancellation = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("1 cancelled")).toBeVisible();
+		await expect(canvas.getByText("1 canceled")).toBeVisible();
 	},
 });
 export const Recovering = meta.story({

@@ -241,7 +241,7 @@ export const Cancelled = meta.story({
 	args: { state: loaded(CANCELLED_REVIEW, CANCELLED_REPORT), problems: list([]), files: list([]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Started by Scheduled")).toBeVisible();
-		await expect(canvas.getByText(/A workspace admin cancelled it\./u)).toBeVisible();
+		await expect(canvas.getByText(/A workspace admin canceled it\./u)).toBeVisible();
 	},
 });
 

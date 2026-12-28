@@ -4,7 +4,7 @@
 
 Workspace admins can open **Overview** to set up reviews, find connection and model problems, and check whether feedback is stopped.
 
-Compare incoming reviews with the reviews that finished, failed or were cancelled.
+Compare incoming reviews with the reviews that finished, failed or were canceled.
 Follow live reviews from request to completion. Compare the longest wait and run times with usual times for each stage.
 See how many failures reached the time limit.
 Find changes on hold before reviews start and see when they arrived.
