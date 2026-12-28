@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { UsersRoundIcon } from "lucide-react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import type { TeamInfo, WorkspacePerson } from "@/api/types.gen";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";

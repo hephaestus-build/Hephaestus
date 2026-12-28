@@ -82,7 +82,7 @@ export function PeopleTeams({ workspaceSlug, teams, search, onSearch, manage }: 
 				{team.labels.length > 0 && (
 					<p>Review labels: {[...new Set(team.labels.map((label) => label.name))].join(", ")}</p>
 				)}
-				{manage && team.repositories.length > 0 && (
+				{manage === true && team.repositories.length > 0 && (
 					<p>
 						{team.repositories
 							.map(

@@ -728,11 +728,11 @@ export function WorkspaceMembersTable({
 	const noMatchesMessage =
 		hasText(view.q) || view.team !== "all"
 			? "Try a different search or team."
-			: showFormer && showHidden
+			: showFormer === true && showHidden === true
 				? "No former members are hidden."
-				: showFormer
+				: showFormer === true
 					? "No members have left this workspace."
-					: showHidden
+					: showHidden === true
 						? "No members are hidden."
 						: "This workspace has no members yet.";
 	const emptyMessage = rowCount > 0 ? "Choose another page." : noMatchesMessage;

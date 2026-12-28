@@ -117,7 +117,9 @@ export function PersonPage({
 					<Section title="Work" actions={workActions}>
 						{work ?? (
 							<p className="text-sm text-muted-foreground">
-								{workRestricted ? "Only workspace members can see work." : "No work to show."}
+								{workRestricted === true
+									? "Only workspace members can see work."
+									: "No work to show."}
 							</p>
 						)}
 					</Section>
