@@ -65,9 +65,11 @@ import {
 	zTriggerSyncJobRequest,
 	zUpdateOutlineCollectionStateRequest,
 	zUpdateSlackChannelConsentRequest,
+	zUpdateUserSettings,
 	zUpdateWorkspaceNameRequest,
 	zUpdateWorkspaceLlmConnectionRequest,
 	zUpdateWorkspacePasskeyPolicy,
+	zUpdateWorkspacePublicActivityRequest,
 	zUpdateWorkspaceStatusRequest,
 	zWorkspaceOnboardingSettings,
 } from "@/api/zod.gen";
@@ -694,95 +696,103 @@ function outlineCollectionHandlers(
 	];
 }
 
-const accountSettings = [
-	http.get("*/identity-providers", () =>
-		HttpResponse.json([
-			{
-				registrationId: "github",
-				providerType: "GITHUB",
-				displayName: "GitHub",
-				baseUrl: "https://github.com",
-			},
-			outlineAccount,
-		] satisfies IdentityProviderView[]),
-	),
-	http.get("*/operator", () =>
-		HttpResponse.json({
-			name: story.people.ines.name,
-			notEmployer: false,
-		} satisfies OperatorStatement),
-	),
-	http.get("*/product-feedback/sharing", () =>
-		HttpResponse.json({ filesToGitHub: false, mention: false } satisfies ProductFeedbackSharing),
-	),
-	http.get("*/user/ai-choice", () =>
-		HttpResponse.json({
-			choice: "IN_HOUSE_ONLY",
-			updatedAt: daysAgo(2),
-		} satisfies Wire<AccountAiChoice>),
-	),
-	http.get("*/user/personal-ai", () =>
-		HttpResponse.json({ readiness: "CONFIRM_SCOPE" } satisfies PersonalAiReadiness),
-	),
-	http.get("*/user/settings", () =>
-		HttpResponse.json({
-			timeZone: null,
-			practiceFeedbackDeliveryEnabled: true,
-		} satisfies UserSettings),
-	),
-	http.get("*/user/notification-preferences", () =>
-		HttpResponse.json({
-			deliveryConfigured: true,
-			emailAvailable: true,
-			etag: '"1"',
-			productFeedback: false,
-			productFeedbackUpdates: true,
-			workspaceAlerts: true,
-		} satisfies NotificationPreferences),
-	),
-	http.get("*/user/passkeys", () =>
-		HttpResponse.json({
-			assuranceEnforced: true,
-			credentials: [],
-			instanceAdminRequired: false,
-			protectionEnabled: false,
-			recoveryRequired: false,
-			verified: true,
-			workspaceAdminRequired: false,
-		} satisfies PasskeyStatus),
-	),
-	http.get("*/user/public-activity", () =>
-		HttpResponse.json({ visible: false } satisfies PublicActivityChoice),
-	),
-	http.get("*/user/identities", () => HttpResponse.json([])),
-	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
-	http.get("*/user/sessions", () => HttpResponse.json([])),
-	http.get("*/user/slack/preferences", () =>
-		HttpResponse.json({
-			workspaces: [
+function accountSettings() {
+	let settings: UserSettings = { timeZone: null, practiceFeedbackDeliveryEnabled: true };
+	return [
+		http.get("*/identity-providers", () =>
+			HttpResponse.json([
 				{
-					workspaceSlug: WORKSPACE,
-					workspaceName: story.workspaces.orbit.name,
-					slackTeamId: "T1ORBIT",
-					slackTeamName: story.workspaces.orbit.name,
-					slackAccountConnected: true,
-					removed: false,
-					channelMessagesAllowed: true,
-					activeMonitoredChannelCount: channels.length,
-					bindingRevision: "1",
-					personalContext: { granted: true, termsVersion: 1 },
+					registrationId: "github",
+					providerType: "GITHUB",
+					displayName: "GitHub",
+					baseUrl: "https://github.com",
 				},
-			],
-		} satisfies SlackUserPreferences),
-	),
-	http.get("*/workspaces/providers", () =>
-		HttpResponse.json({
-			available: [
-				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
-			],
-		} satisfies WorkspaceProviders),
-	),
-];
+				outlineAccount,
+			] satisfies IdentityProviderView[]),
+		),
+		http.get("*/operator", () =>
+			HttpResponse.json({
+				name: story.people.ines.name,
+				notEmployer: false,
+			} satisfies OperatorStatement),
+		),
+		http.get("*/product-feedback/sharing", () =>
+			HttpResponse.json({ filesToGitHub: false, mention: false } satisfies ProductFeedbackSharing),
+		),
+		http.get("*/user/ai-choice", () =>
+			HttpResponse.json({
+				choice: "IN_HOUSE_ONLY",
+				updatedAt: daysAgo(2),
+			} satisfies Wire<AccountAiChoice>),
+		),
+		http.get("*/user/personal-ai", () =>
+			HttpResponse.json({ readiness: "CONFIRM_SCOPE" } satisfies PersonalAiReadiness),
+		),
+		http.get("*/user/settings", () => HttpResponse.json(settings)),
+		http.post("*/user/settings", async ({ request }) => {
+			const body = zUpdateUserSettings.safeParse(await request.json());
+			if (!body.success) return failure(400, "The account settings are invalid");
+			settings = {
+				timeZone: body.data.timeZone === undefined ? settings.timeZone : body.data.timeZone,
+				practiceFeedbackDeliveryEnabled:
+					body.data.practiceFeedbackDeliveryEnabled ?? settings.practiceFeedbackDeliveryEnabled,
+			};
+			return HttpResponse.json(settings);
+		}),
+		http.get("*/user/notification-preferences", () =>
+			HttpResponse.json({
+				deliveryConfigured: true,
+				emailAvailable: true,
+				etag: '"1"',
+				productFeedback: false,
+				productFeedbackUpdates: true,
+				workspaceAlerts: true,
+			} satisfies NotificationPreferences),
+		),
+		http.get("*/user/passkeys", () =>
+			HttpResponse.json({
+				assuranceEnforced: true,
+				credentials: [],
+				instanceAdminRequired: false,
+				protectionEnabled: false,
+				recoveryRequired: false,
+				verified: true,
+				workspaceAdminRequired: false,
+			} satisfies PasskeyStatus),
+		),
+		http.get("*/user/public-activity", () =>
+			HttpResponse.json({ visible: false } satisfies PublicActivityChoice),
+		),
+		http.get("*/user/identities", () => HttpResponse.json([])),
+		http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
+		http.get("*/user/sessions", () => HttpResponse.json([])),
+		http.get("*/user/slack/preferences", () =>
+			HttpResponse.json({
+				workspaces: [
+					{
+						workspaceSlug: WORKSPACE,
+						workspaceName: story.workspaces.orbit.name,
+						slackTeamId: "T1ORBIT",
+						slackTeamName: story.workspaces.orbit.name,
+						slackAccountConnected: true,
+						removed: false,
+						channelMessagesAllowed: true,
+						activeMonitoredChannelCount: channels.length,
+						bindingRevision: "1",
+						personalContext: { granted: true, termsVersion: 1 },
+					},
+				],
+			} satisfies SlackUserPreferences),
+		),
+		http.get("*/workspaces/providers", () =>
+			HttpResponse.json({
+				available: [
+					{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
+				],
+			} satisfies WorkspaceProviders),
+		),
+	];
+}
 
 const auditEntry: Wire<ConfigAuditEntryView> = {
 	id: 1,
@@ -999,16 +1009,17 @@ const workspaceProvider: Wire<WorkspaceLlmConnection> = {
 };
 
 function providerHandlers(canAdminister: boolean) {
-	let provider = workspaceProvider;
+	let provider: Wire<WorkspaceLlmConnection> | undefined = workspaceProvider;
 	const address = `${ws}/llm/connections`;
 	return [
 		http.get(address, () =>
 			canAdminister
-				? HttpResponse.json([provider])
+				? HttpResponse.json(provider === undefined ? [] : [provider])
 				: failure(403, "Workspace administration is required"),
 		),
 		http.patch(`${address}/${workspaceProvider.id}`, async ({ request }) => {
 			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (provider === undefined) return failure(404, "Provider not found");
 			const body = zUpdateWorkspaceLlmConnectionRequest.safeParse(await request.json());
 			if (!body.success) return failure(400, "The provider settings are invalid");
 			provider = {
@@ -1028,6 +1039,12 @@ function providerHandlers(canAdminister: boolean) {
 					} satisfies WorkspaceLlmProbeResult)
 				: failure(403, "Workspace administration is required"),
 		),
+		http.delete(`${address}/${workspaceProvider.id}`, () => {
+			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (provider === undefined) return failure(404, "Provider not found");
+			provider = undefined;
+			return new HttpResponse(null, { status: 204 });
+		}),
 	];
 }
 
@@ -1245,10 +1262,15 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 	let eventRows = [...failedEvents];
 	const orbit = workspaceLifecycle(ws, workspaceDetail, canAdminister);
 	const seminar = workspaceLifecycle(seminarAddress, seminarDetail, canAdminister);
+	let publicActivity: PublicActivityWorkspaceSettings = {
+		enabled: false,
+		allowSearchEngines: false,
+		contributorsWithoutAccount: false,
+	};
 	const reply = (value: JsonBodyType) =>
 		canAdminister ? HttpResponse.json(value) : HttpResponse.json(null, { status: 403 });
 	return [
-		...accountSettings,
+		...accountSettings(),
 		http.get("http://api.test/api/workspaces", () =>
 			orbit.changed() || seminar.changed()
 				? HttpResponse.json([orbit.detail(), seminar.detail()])
@@ -1322,13 +1344,22 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			reply({ accepted: true, name: "Orbit reading key", lastActiveAt: outlineSyncedAt }),
 		),
 		http.get(`${ws}/activity/hidden-contributors`, () => reply([])),
-		http.get(`${ws}/public-activity`, () =>
-			reply({
-				enabled: false,
-				allowSearchEngines: false,
-				contributorsWithoutAccount: false,
-			} satisfies PublicActivityWorkspaceSettings),
-		),
+		http.get(`${ws}/public-activity`, () => reply(publicActivity)),
+		http.patch(`${ws}/public-activity`, async ({ request }) => {
+			if (!canAdminister) return failure(403, "Workspace administration is required");
+			const body = zUpdateWorkspacePublicActivityRequest.safeParse(await request.json());
+			if (!body.success) return failure(400, "The public activity settings are invalid");
+			const enabled = body.data.publicActivityEnabled ?? publicActivity.enabled;
+			publicActivity = {
+				enabled,
+				allowSearchEngines:
+					enabled && (body.data.allowSearchEngines ?? publicActivity.allowSearchEngines),
+				contributorsWithoutAccount:
+					enabled &&
+					(body.data.contributorsWithoutAccount ?? publicActivity.contributorsWithoutAccount),
+			};
+			return HttpResponse.json(publicActivity);
+		}),
 		http.get(`${ws}/support-resources`, () => reply({} satisfies SupportResources)),
 		http.get(`${ws}/llm/settings`, () =>
 			reply({ ownProviderAllowed: true } satisfies WorkspaceLlmSettings),
