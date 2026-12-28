@@ -23,23 +23,39 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewRepositoryPreparerTest extends BaseUnitTest {
@@ -79,13 +95,96 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providers);
     }
 
-    @Test
-    void shouldKeepThePinnedBaseAndHead() {
-        when(git.isRepositoryCloned(any())).thenReturn(true);
-        when(git.commitExists(any(), anyString())).thenReturn(true);
-        var prepared = preparer.prepare(context);
-        assertThat(prepared.head()).isEqualTo("a".repeat(40));
-        assertThat(prepared.target()).isEqualTo("b".repeat(40));
+    @TempDir
+    Path root;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCaptureOnlyThePullRequestChangeWhetherOrNotTheTargetAdvanced(boolean targetAdvanced) throws Exception {
+        try (Git mirror = mirror()) {
+            var base = commit(mirror, "reviewed.txt", "before");
+            var head = commit(mirror, "reviewed.txt", "after");
+            var target = base;
+            if (targetAdvanced) {
+                mirror.checkout().setName(base.name()).call();
+                target = commit(mirror, "target-only.txt", "other work");
+            }
+            var mapper = new ObjectMapper();
+            var content = contentSource(mapper);
+            var capture = content.capture(
+                    context(target, head), Set.of(PullRequestContentSource.CORE, PullRequestContentSource.DIFF));
+
+            var change = mapper.readTree(capture.files().get(PullRequestContentSource.CHANGE_FILE));
+            assertThat(change.path("base_sha").asString()).isEqualTo(base.name());
+            assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
+            assertThat(change.path("diff").asString())
+                    .contains("-before", "+after")
+                    .doesNotContain("target-only.txt");
+            var commits = mapper.readTree(capture.files().get(PullRequestContentSource.COMMITS_FILE))
+                    .path("commits");
+            assertThat(commits).hasSize(1);
+            assertThat(commits.get(0).path("sha").asString()).isEqualTo(head.name());
+            assertThat(commits.get(0).path("files").get(0).path("path").asString())
+                    .isEqualTo("reviewed.txt");
+            assertThat(capture.citableTexts())
+                    .filteredOn(text -> text.side() == CitationSide.OLD)
+                    .singleElement()
+                    .satisfies(text -> {
+                        assertThat(text.commit()).isEqualTo(base.name());
+                        assertThat(text.path()).isEqualTo("reviewed.txt");
+                        assertThat(capture.files().get(text.stagedPath()))
+                                .isEqualTo("before\n".getBytes(StandardCharsets.UTF_8));
+                    });
+        }
+    }
+
+    private Git mirror() throws Exception {
+        return Git.init()
+                .setDirectory(root.resolve("checkout").toFile())
+                .setGitDir(root.resolve("mirrors/1/2.git").toFile())
+                .call();
+    }
+
+    private RevCommit commit(Git mirror, String path, String content) throws Exception {
+        Files.writeString(mirror.getRepository().getWorkTree().toPath().resolve(path), content + "\n");
+        mirror.add().addFilepattern(path).call();
+        return mirror.commit()
+                .setSign(false)
+                .setMessage(content)
+                .setAuthor("Test", "test@example.test")
+                .call();
+    }
+
+    private PullRequestContentSource contentSource(ObjectMapper mapper) {
+        var manager = new GitRepositoryManager(
+                new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40),
+                new GitRepositoryLockManager(),
+                new FabricLayout(root.toString()),
+                GitTransportFixtures.guarded(),
+                new SimpleMeterRegistry());
+        var realPreparer =
+                new ReviewRepositoryPreparer(manager, pullRequests, connections, credentials, repositories, providers);
+        when(pullRequests.findById(3L)).thenReturn(Optional.of(new PullRequest()));
+        return new PullRequestContentSource(
+                mapper,
+                manager,
+                pullRequests,
+                mock(PullRequestReviewCommentRepository.class),
+                realPreparer,
+                mock(DeliveredPullRequestCommentLookup.class));
+    }
+
+    private ScmCaptureContext context(RevCommit target, RevCommit head) {
+        return ScmCaptureFixtures.context(
+                new ObjectMapper()
+                        .createObjectNode()
+                        .put("pull_request_id", 3)
+                        .put("repository_id", 2)
+                        .put("repository_full_name", "owner/repo")
+                        .put("commit_sha", head.name())
+                        .put("base_ref_oid", target.name()),
+                1L,
+                false);
     }
 
     @Test
