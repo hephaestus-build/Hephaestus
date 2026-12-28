@@ -160,8 +160,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 base.script(),
                 base.scan(),
                 base.lineNotes(),
-                base.guidance(),
-                null);
+                base.guidance());
         versions.create(new PracticeVersionService.NewPractice(ws, "tree", item.kind(), definition, null, 0, null));
         return Objects.requireNonNull(http.post()
                 .uri(

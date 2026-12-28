@@ -276,8 +276,7 @@ final class LiveRunnerWorkspace {
                 base.script(),
                 base.scan(),
                 base.lineNotes(),
-                base.guidance(),
-                null);
+                base.guidance());
         var entry = MAPPER.createObjectNode()
                 .put("slug", slug)
                 .put("name", name)

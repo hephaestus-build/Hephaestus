@@ -93,7 +93,6 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                 Set.of(),
                 Set.of(),
                 Set.of(),
-                Set.of(),
                 false);
     }
 }

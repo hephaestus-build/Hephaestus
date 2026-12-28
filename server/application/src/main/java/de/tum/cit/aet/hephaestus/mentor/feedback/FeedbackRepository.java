@@ -27,20 +27,6 @@ import tools.jackson.databind.JsonNode;
 @Transactional
 public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSpecificationExecutor<Feedback> {
 
-    @WorkspaceAgnostic("Counts deferred mark restorations across the instance without names or content")
-    @Query(value = """
-        SELECT COUNT(*) FROM feedback
-        WHERE destination = 'ON_WORK' AND jsonb_extract_path_text(composition, :flag) = 'true'
-        """, nativeQuery = true)
-    long countAwaitingMarkRestoration(String flag);
-
-    @Query(value = """
-        SELECT id FROM feedback WHERE workspace_id = :workspaceId
-        AND destination = 'ON_WORK' AND jsonb_extract_path_text(composition, :flag) = 'true'
-        ORDER BY id
-        """, nativeQuery = true)
-    List<UUID> awaitingMarkRestoration(long workspaceId, String flag);
-
     /** Workspaces with feedback past the retention: delivered by {@code cutoff}, or undelivered and created by it. */
     @WorkspaceAgnostic("Retention enumerates the workspaces first; each workspace erases in its own transaction")
     @Query(value = """
@@ -263,13 +249,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         UUID getReplacedId();
 
         UUID getSupersedingId();
-    }
-
-    /** The on-work feedback whose send superseded the copies of {@code replacedId} ({@link #findSuperseded}). */
-    default Optional<Feedback> findSuperseding(long workspaceId, UUID replacedId, long developerId) {
-        return findSuperseded(workspaceId, List.of(replacedId), developerId).stream()
-                .findFirst()
-                .flatMap(found -> findByIdAndWorkspaceId(found.getSupersedingId(), workspaceId));
     }
 
     /**

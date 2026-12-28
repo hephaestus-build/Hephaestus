@@ -240,7 +240,6 @@ class StoppedPracticesTest extends BaseUnitTest {
                 REVIEWED.script(),
                 REVIEWED.scan(),
                 REVIEWED.lineNotes(),
-                REVIEWED.guidance(),
-                null);
+                REVIEWED.guidance());
     }
 }

@@ -2690,12 +2690,6 @@ components:
             $ref: "#/components/schemas/RuntimeNonResultDTO"
           maxItems: 1
           minItems: 0
-        questions:
-          type: array
-          items:
-            $ref: "#/components/schemas/QuestionAnswersDTO"
-          maxItems: 1
-          minItems: 0
         results:
           type: array
           items:
@@ -3497,22 +3491,6 @@ components:
           minLength: 0
       required:
         - path
-    Location:
-      type: object
-      description: A cited range of lines, by its path as the review brief showed it.
-      properties:
-        endLine:
-          type: integer
-          format: int32
-        path:
-          type: string
-        side:
-          $ref: "#/components/schemas/CitationSide"
-        startLine:
-          type: integer
-          format: int32
-      required:
-        - path
     Model:
       type: object
       description: The model settings frozen on the attempt, and the window its requests must fit.
@@ -3610,18 +3588,6 @@ components:
         - COMPLETE
         - UNAVAILABLE
         - REFUSED
-    PracticeQuestionAnswer:
-      type: string
-      enum:
-        - YES
-        - NO
-        - OPEN
-        - INAPPLICABLE
-    PracticeQuestionCheck:
-      type: string
-      enum:
-        - FORMAT
-        - EVIDENCE
     PracticeStartRequestDTO:
       type: object
       properties:
@@ -3837,54 +3803,6 @@ components:
         - CONTEXT_BUSY
         - NOT_STREAMED
         - PERSONAL_NOT_GRANTED
-    QuestionAnswer:
-      type: object
-      description: |-
-        What a guarded review kept of one practice question: the answer and the lines it cites, or the host check that
-         stopped the review at this question. It keeps no quoted text: a reader sees where the answer looked, not the work.
-      properties:
-        answer:
-          $ref: "#/components/schemas/PracticeQuestionAnswer"
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/Location"
-          maxItems: 8
-          minItems: 0
-        corrected:
-          type: boolean
-          description: whether the answer came after the one correction of its review
-        key:
-          type: string
-        nextStep:
-          type: string
-          maxLength: 1000
-          minLength: 0
-        refused:
-          $ref: "#/components/schemas/PracticeQuestionCheck"
-          description: the check that the last answer failed; set only when the review stopped here, and then no answer
-        summary:
-          type: string
-          maxLength: 160
-          minLength: 0
-      required:
-        - citations
-        - key
-    QuestionAnswersDTO:
-      type: object
-      description: The answers that a guarded review of one practice kept, in the order of its questions.
-      properties:
-        answers:
-          type: array
-          items:
-            $ref: "#/components/schemas/QuestionAnswer"
-          maxItems: 3
-          minItems: 1
-        practiceSlug:
-          type: string
-      required:
-        - answers
-        - practiceSlug
     Queued:
       type: object
       description: Conversation feedback not yet delivered that a new piece on <code>practiceSlug</code> may replace.
