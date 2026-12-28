@@ -4,7 +4,6 @@
  * facts, which it imports as `#screenshot-story`. Its handlers go before the ones of `workspace.ts`, because the first match answers.
  */
 import type { FeedbackStopReason, ItemRef, ResultOutcome } from "@/api/types.gen";
-import type { Wire } from "@/lib/dates";
 
 /** Every screen is captured at this moment, so relative times read the same in every run. */
 export const NOW = new Date("2026-10-20T09:30:00Z");
@@ -16,7 +15,7 @@ export const WORKSPACE = "orbit";
 const telemetryService = "orbit-labs/telemetry-service";
 const dashboard = "orbit-labs/dashboard";
 
-function pullRequest(number: number, title: string, repository = telemetryService): Wire<ItemRef> {
+function pullRequest(number: number, title: string, repository = telemetryService) {
 	return {
 		container: repository,
 		id: `pr-${number}`,
@@ -25,8 +24,29 @@ function pullRequest(number: number, title: string, repository = telemetryServic
 		provider: "GITHUB",
 		title,
 		url: `https://github.com/${repository}/pull/${number}`,
-	};
+	} satisfies ItemRef;
 }
+
+const courseGroups = {
+	packaging: {
+		slug: "review-ready-work",
+		name: "Packaging work for review",
+		color: "sky",
+		icon: "Package",
+	},
+	testing: {
+		slug: "testing-discipline",
+		name: "Testing your changes",
+		color: "amber",
+		icon: "TestTube",
+	},
+	responding: {
+		slug: "acting-on-review-feedback",
+		name: "Acting on review feedback",
+		color: "cyan",
+		icon: "MessageSquareReply",
+	},
+} as const;
 
 export const story = {
 	workspaces: {
@@ -62,22 +82,28 @@ export const story = {
 	/** Alex's open feedback. */
 	feedback: {
 		verify: {
-			id: "feedback-verify",
+			id: "01aaae34-28c2-7ac0-b404-000000000002",
 			practice: {
 				slug: "states-how-to-verify-the-change",
 				name: "State how to verify the change",
-				group: { slug: "review-ready-work", name: "Packaging work for review" },
+				group: courseGroups.packaging,
 			},
 			headline: "Reviewers cannot see how to check your change",
+			body: "The dashboard change gives reviewers no steps to check the second page.",
+			nextStep: "Describe how to open the second page and what its result should contain.",
+			isNew: true,
 		},
 		tests: {
-			id: "feedback-tests",
+			id: "01aaae34-28c2-7ac0-b404-000000000003",
 			practice: {
 				slug: "ships-tests-with-the-change",
 				name: "Include tests with the change",
-				group: { slug: "testing-discipline", name: "Testing your changes" },
+				group: courseGroups.testing,
 			},
 			headline: "New behavior arrives without a test",
+			body: "The ingest retry and the cache expiry each add behavior that has no test.",
+			nextStep: "Add a test for the last retry and a test for an expired cache entry.",
+			isNew: false,
 		},
 	},
 	/** Alex's mentoring plan with Theo. The step is due on the Friday after `NOW`. */
@@ -126,27 +152,6 @@ const courseTeams = [
 	{ id: 25, name: "Reports", people: classmates.slice(8, 13) },
 	{ id: 26, name: "Access", people: classmates.slice(13) },
 ];
-
-const courseGroups = {
-	packaging: {
-		slug: "review-ready-work",
-		name: "Packaging work for review",
-		color: "sky",
-		icon: "Package",
-	},
-	testing: {
-		slug: "testing-discipline",
-		name: "Testing your changes",
-		color: "amber",
-		icon: "TestTube",
-	},
-	responding: {
-		slug: "acting-on-review-feedback",
-		name: "Acting on review feedback",
-		color: "cyan",
-		icon: "MessageSquareReply",
-	},
-} as const;
 
 const coursePractices = (
 	[
@@ -270,12 +275,27 @@ function courseStatus(index: number) {
 	return index % 8 === 4 ? "PARTIAL" : "COMPLETE";
 }
 
+const alexCardReviews = [
+	{ card: story.feedback.verify, evidence: [13, 2], cleanWork: [3] },
+	{ card: story.feedback.tests, evidence: [15, 12], cleanWork: [] },
+] as const;
+
+const alexCardResults = new Map<string, ResultOutcome>(
+	alexCardReviews.flatMap(({ card, evidence, cleanWork }) => [
+		...evidence.map(
+			(review) => [`${courseId(1, review)}/${card.practice.slug}`, "NOT_MET"] as const,
+		),
+		...cleanWork.map((review) => [`${courseId(1, review)}/${card.practice.slug}`, "MET"] as const),
+	]),
+);
+
 const courseReviews = [...recentReviewDays, ...previousReviewDays]
 	.map((days, index) => {
 		const work = courseWork[index % courseWork.length] ?? courseWork[0];
 		const status = courseStatus(index);
 		const minutes = days * 1440 + (index < 2 ? 6 + index * 2 : 30 + (index % 6) * 13);
-		const duration = 4 + ((index * 7) % 17);
+		// Alex's clean cache review completed after the metric review that raised the pattern.
+		const duration = index === 3 ? 40 : 4 + ((index * 7) % 17);
 		return {
 			...work,
 			id: courseId(1, index),
@@ -292,7 +312,7 @@ const courseReviews = [...recentReviewDays, ...previousReviewDays]
 			origin: index % 7 === 0 ? "REQUEST" : "EVENT",
 		} as const;
 	})
-	.toSorted((left, right) => right.createdAt.localeCompare(left.createdAt));
+	.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 
 function courseOutcome(index: number, practice: number): ResultOutcome {
 	const spot = (index * 3 + practice) % 10;
@@ -313,12 +333,16 @@ const courseObservations = courseReviews.flatMap((review, index) => {
 		return [];
 	}
 	return coursePractices.flatMap((practice, position) => {
-		if ((index + position) % 3 === 0 || (!practice.active && index < 19)) {
+		const featured = alexCardResults.get(`${review.id}/${practice.slug}`);
+		if (
+			featured === undefined &&
+			((index + position) % 3 === 0 || (!practice.active && index < 19))
+		) {
 			return [];
 		}
 		const number = index * coursePractices.length + position;
-		const outcome = courseOutcome(index, position);
-		const markedIncorrect = outcome === "NOT_MET" && number % 13 === 1;
+		const outcome = featured ?? courseOutcome(index, position);
+		const markedIncorrect = featured === undefined && outcome === "NOT_MET" && number % 13 === 1;
 		return [
 			{
 				id: courseId(2, number),
@@ -376,19 +400,28 @@ function courseStopReason(
 const courseFeedback = courseObservations
 	.filter(({ outcome }) => outcome === "MET" || outcome === "NOT_MET")
 	.flatMap((observation, index) => {
-		if (index % 5 === 4) {
+		const featured = alexCardReviews.find(
+			({ card, evidence }) =>
+				card.practice.slug === observation.practice.slug &&
+				courseId(1, evidence[1]) === observation.reviewId,
+		);
+		if (featured === undefined && index % 5 === 4) {
 			return [];
 		}
-		const state = courseFeedbackState(index);
-		const destination =
-			state === "FAILED" || state === "UNCONFIRMED"
-				? "ON_WORK"
-				: ((["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"] as const)[Math.floor(index / 3) % 3] ??
-					"PRACTICE_PAGE");
+		const state = featured === undefined ? courseFeedbackState(index) : "DELIVERED";
+		const scheduledDestination = (["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"] as const)[
+			Math.floor(index / 3) % 3
+		];
+		let destination = scheduledDestination ?? "PRACTICE_PAGE";
+		if (featured !== undefined) {
+			destination = "PRACTICE_PAGE";
+		} else if (state === "FAILED" || state === "UNCONFIRMED") {
+			destination = "ON_WORK";
+		}
 		const stopReason = courseStopReason(state, index);
 		return [
 			{
-				id: courseId(4, index),
+				id: featured?.card.id ?? courseId(4, index),
 				reviewId: observation.reviewId,
 				resultId: observation.id,
 				createdAt: observation.recordedAt,
@@ -400,6 +433,7 @@ const courseFeedback = courseObservations
 				state,
 				stopReason,
 				body:
+					featured?.card.body ??
 					observation.problem?.summary ??
 					"The evidence shows how this change follows the practice.",
 			} as const,
@@ -419,6 +453,52 @@ export const orbitCourse = {
 	feedback: courseFeedback,
 	models: { review: "GPT-4o mini", chat: "GPT-4o mini", sharedCapUsd: 100 },
 };
+
+export const orbitPersonalLatestReview = orbitCourse.reviews
+	.filter(
+		({ person, completedAt, status }) =>
+			person.id === story.people.alex.id && completedAt !== null && status === "COMPLETE",
+	)
+	.sort((left, right) => (right.completedAt ?? "").localeCompare(left.completedAt ?? ""))[0];
+
+const releaseTeamLogins = new Set([
+	...orbitCourse.teams.slice(0, 2).flatMap(({ people }) => people.map(({ login }) => login)),
+	"amara-diallo",
+]);
+export const orbitPlanAudience = orbitCourse.people.filter(({ login }) =>
+	releaseTeamLogins.has(login),
+);
+
+function alexWorkFor(practice: string, number: number) {
+	const review = orbitCourse.reviews.find(({ id }) => id === courseId(1, number));
+	const result = orbitCourse.observations.find(
+		({ reviewId, practice: checked }) => reviewId === review?.id && checked.slug === practice,
+	);
+	if (review === undefined || result === undefined || result.recordedAt === null) {
+		throw new Error(`Missing Orbit Labs result for ${practice} in review ${number}`);
+	}
+	return {
+		item: review.item,
+		resultId: result.id,
+		reviewId: review.id,
+		recordedAt: result.recordedAt,
+	};
+}
+
+/** The two personal cards refer to the same observations and deliveries as the course lists. */
+export const orbitPersonalFeedback = alexCardReviews.map(({ card, evidence, cleanWork }) => {
+	const delivery = orbitCourse.feedback.find(({ id }) => id === card.id);
+	if (delivery?.deliveredAt == null) {
+		throw new Error(`Missing Orbit Labs delivery for ${card.id}`);
+	}
+	return {
+		...card,
+		preparedAt: delivery.deliveredAt,
+		evidence: evidence.map((review) => alexWorkFor(card.practice.slug, review)),
+		cleanWork: cleanWork.map((review) => alexWorkFor(card.practice.slug, review)),
+		cleanNeeded: 3,
+	};
+});
 
 /** An intentionally quiet workspace with one review and the practice it checked. */
 const harbourWork = {

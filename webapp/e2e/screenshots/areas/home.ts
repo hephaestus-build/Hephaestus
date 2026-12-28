@@ -13,40 +13,63 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
-import { minutesAgo, story } from "#screenshot-story";
+import { NOW, orbitPersonalFeedback, orbitPlanAudience, story } from "#screenshot-story";
 
 const { orbit } = story.workspaces;
 const planId = "01aaae34-28c2-7ac0-b404-000000000001";
-const feedbackId = "01aaae34-28c2-7ac0-b404-000000000002";
-const secondId = "01aaae34-28c2-7ac0-b404-000000000003";
-const reviewId = "01aaae34-28c2-7ac0-b404-000000000004";
-const resultId = "01aaae34-28c2-7ac0-b404-000000000005";
-const cleanReviewId = "01aaae34-28c2-7ac0-b404-000000000006";
-const cleanResultId = "01aaae34-28c2-7ac0-b404-000000000007";
-const preparedAt = minutesAgo(60).toISOString();
+const feedbackRows = orbitPersonalFeedback.map(
+	({ id, headline, practice, isNew, preparedAt, cleanWork, cleanNeeded }) => ({
+		workspace: orbit,
+		feedback: {
+			id,
+			headline,
+			practice: practice.name,
+			practiceSlug: practice.slug,
+			isNew,
+			open: true,
+			preparedAt,
+			pattern: { cleanCount: cleanWork.length, cleanNeeded },
+		},
+	}),
+) satisfies Wire<HomeFeedbackList>["feedback"];
 
-const feedback = [
-	{
-		id: feedbackId,
-		headline: story.feedback.verify.headline,
-		practice: story.feedback.verify.practice.name,
-		practiceSlug: story.feedback.verify.practice.slug,
-		isNew: true,
-		open: true,
+export const practicePageFeedback = orbitPersonalFeedback.map(
+	({
+		id,
+		headline,
+		body,
+		nextStep,
+		practice,
 		preparedAt,
-		pattern: { cleanCount: 1, cleanNeeded: 3 },
-	},
-	{
-		id: secondId,
-		headline: story.feedback.tests.headline,
-		practice: story.feedback.tests.practice.name,
-		practiceSlug: story.feedback.tests.practice.slug,
-		isNew: false,
-		open: true,
+		isNew,
+		evidence,
+		cleanWork,
+		cleanNeeded,
+	}) => ({
+		id,
+		kind: "FEEDBACK",
+		headline,
+		practiceName: practice.name,
+		practiceSlug: practice.slug,
+		body,
+		nextStep,
+		groupName: practice.group.name,
+		groupSlug: practice.group.slug,
+		whyItMatters: null,
+		whatGoodLooksLike: null,
+		evidence: evidence.map((source) => ({ ...source, summary: source.item.title })),
 		preparedAt,
-		pattern: { cleanCount: 0, cleanNeeded: 3 },
-	},
-] satisfies Wire<HomeFeedbackList>["feedback"][number]["feedback"][];
+		readAt: isNew ? null : preparedAt,
+		cleanNeeded,
+		cleanWork,
+		closedAt: null,
+		closedBy: null,
+		response: null,
+		withdrawn: false,
+		unverifiedHistory: false,
+		copy: null,
+	}),
+) satisfies Wire<PracticePageFeedback>[];
 
 const plan = {
 	id: planId,
@@ -116,11 +139,13 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			} satisfies PersonalGoal),
 		),
 		http.get("*/user/home/activity", () =>
-			HttpResponse.json({ hasNew: student } satisfies HomeActivity),
+			HttpResponse.json({
+				hasNew: student && feedbackRows.some(({ feedback }) => feedback.isNew),
+			} satisfies HomeActivity),
 		),
 		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
-				feedback: student ? feedback.map((row) => ({ workspace: orbit, feedback: row })) : [],
+				feedback: student ? feedbackRows : [],
 				unavailable: [],
 			} satisfies Wire<HomeFeedbackList>),
 		),
@@ -145,13 +170,10 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			if (!teacher) {
 				return new HttpResponse(null, { status: 403 });
 			}
-			const { alex, mina, jonas, priya, sam, lea } = story.people;
 			return HttpResponse.json({
 				id: planId,
 				audience: "NAMED_PEOPLE",
-				people: [alex, mina, jonas, priya, sam, lea, { id: 15, name: "Riley Chen" }].map(
-					({ id, name }) => ({ accountId: String(id), name }),
-				),
+				people: orbitPlanAudience.map(({ id, name }) => ({ accountId: String(id), name })),
 				draft: plan.plan,
 				problems: [],
 				publishedVersion: 1,
@@ -167,58 +189,11 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.post(
 			"*/workspaces/orbit/practices/feedback/practice-page/:feedbackId/read",
 			({ params }) => {
-				const match = feedback.find(({ id }) => id === params.feedbackId);
+				const match = practicePageFeedback.find(({ id }) => id === params.feedbackId);
 				if (match === undefined || !student) {
 					return new HttpResponse(null, { status: 404 });
 				}
-				const verifies = match.id === feedbackId;
-				const { group } = (verifies ? story.feedback.verify : story.feedback.tests).practice;
-				const works = verifies
-					? [story.work.paging, story.work.metrics]
-					: [story.work.retries, story.work.cache];
-				return HttpResponse.json({
-					id: match.id,
-					kind: "FEEDBACK",
-					headline: match.headline,
-					practiceName: match.practice,
-					practiceSlug: match.practiceSlug,
-					body: verifies
-						? "The dashboard change gives reviewers no steps to check the second page."
-						: "The ingest retry and the cache expiry each add behavior that has no test.",
-					nextStep: verifies
-						? "Describe how to open the second page and what its result should contain."
-						: "Add a test for the last retry and a test for an expired cache entry.",
-					groupName: group.name,
-					groupSlug: group.slug,
-					whyItMatters: null,
-					whatGoodLooksLike: null,
-					evidence: works.map((item) => ({
-						item: { ...item, id: item.label.slice(1) },
-						recordedAt: preparedAt,
-						resultId,
-						reviewId,
-						summary: item.title ?? null,
-					})),
-					preparedAt,
-					readAt: preparedAt,
-					cleanNeeded: 3,
-					cleanWork: verifies
-						? [
-								{
-									item: { ...story.work.cache, id: story.work.cache.label.slice(1) },
-									recordedAt: minutesAgo(10).toISOString(),
-									resultId: cleanResultId,
-									reviewId: cleanReviewId,
-								},
-							]
-						: [],
-					closedAt: null,
-					closedBy: null,
-					response: null,
-					withdrawn: false,
-					unverifiedHistory: false,
-					copy: null,
-				} satisfies Wire<PracticePageFeedback>);
+				return HttpResponse.json({ ...match, readAt: match.readAt ?? NOW.toISOString() });
 			},
 		),
 	];

@@ -4,6 +4,7 @@
  * show what a new workspace adopts.
  */
 import { HttpResponse, http } from "msw";
+import { practicePageFeedback } from "./areas/home";
 import { handlers as overviewHandlers } from "./areas/overview";
 
 import type {
@@ -18,7 +19,6 @@ import type {
 	ModelAssignment,
 	OffsetPageDtoReviewFeedback,
 	PracticeGroupStanding,
-	PracticePageFeedback,
 	PracticeProfileOverview,
 	PracticeProposal,
 	PracticeStanding,
@@ -42,7 +42,16 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
-import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
+import {
+	NOW,
+	WORKSPACE,
+	daysAgo,
+	minutesAgo,
+	orbitCourse,
+	orbitPersonalFeedback,
+	orbitPersonalLatestReview,
+	story,
+} from "#screenshot-story";
 
 const { alex } = story.people;
 const { retries, paging, metrics, cache } = story.work;
@@ -214,6 +223,8 @@ const reviewedPractices: Wire<ReviewedPractice>[] = groups.flatMap((group) =>
 	})),
 );
 
+const latestReview = orbitPersonalLatestReview;
+
 const overview: Wire<PracticeProfileOverview> = {
 	activeReview: null,
 	finishedWithoutObservations: null,
@@ -221,119 +232,34 @@ const overview: Wire<PracticeProfileOverview> = {
 		blocker: null,
 		events: ["scm.pull_request.opened", "scm.pull_request.ready"],
 	},
-	changes: [
-		{
-			at: daysAgo(1),
-			evidence: [metrics],
-			feedbackId: story.feedback.verify.id,
-			groupName: "Packaging work for review",
-			groupSlug: "review-ready-work",
-			practiceName: "State how to verify the change",
-			practiceSlug: "states-how-to-verify-the-change",
+	changes: orbitPersonalFeedback
+		.filter(({ isNew }) => isNew)
+		.map((card) => ({
+			at: card.preparedAt,
+			evidence: card.evidence.map(({ item }) => item),
+			feedbackId: card.id,
+			groupName: card.practice.group.name,
+			groupSlug: card.practice.group.slug,
+			practiceName: card.practice.name,
+			practiceSlug: card.practice.slug,
 			type: "FEEDBACK_NEW",
-		},
-	],
-	latestReview: {
-		feedbackAfterReview: null,
-		at: daysAgo(1),
-		item: metrics,
-		reviewId: "review-223",
-		status: "COMPLETE",
-		progress: null,
-	},
-	reviewedItems: [retries, paging, metrics, cache],
+		})),
+	latestReview:
+		latestReview?.completedAt == null
+			? null
+			: {
+					feedbackAfterReview: null,
+					at: latestReview.completedAt,
+					item: latestReview.item,
+					reviewId: latestReview.id,
+					status: latestReview.status,
+					progress: null,
+				},
+	reviewedItems: orbitCourse.work
+		.filter(({ person }) => person.id === alex.id)
+		.map(({ item }) => item),
 	window: { since: daysAgo(28), until: NOW.toISOString() },
 };
-
-interface Evidence {
-	item: Wire<ItemRef>;
-	summary: string;
-	daysAgo: number;
-}
-
-/** Open feedback on a pattern: the server raises one only after it recurs, so it cites two pieces of work. */
-function feedback(
-	id: string,
-	practice: { slug: string; name: string; group: Group },
-	text: { headline: string; body: string; nextStep: string },
-	evidence: [Evidence, Evidence],
-): Wire<PracticePageFeedback> {
-	return {
-		body: text.body,
-		// The product resolves a card after three clean pieces of work in a row.
-		cleanNeeded: 3,
-		cleanWork: [],
-		closedAt: null,
-		closedBy: null,
-		evidence: evidence.map((piece, index) => ({
-			item: piece.item,
-			recordedAt: daysAgo(piece.daysAgo),
-			resultId: `${id}-result-${index}`,
-			reviewId: `${id}-review-${index}`,
-			summary: piece.summary,
-		})),
-		groupName: practice.group.name,
-		groupSlug: practice.group.slug,
-		headline: text.headline,
-		id,
-		kind: "FEEDBACK",
-		nextStep: text.nextStep,
-		practiceName: practice.name,
-		practiceSlug: practice.slug,
-		// Raised once the pattern recurs: after the review of the second piece of work, never with it.
-		preparedAt: new Date(Date.parse(daysAgo(evidence[1].daysAgo)) + 12 * 60_000).toISOString(),
-		readAt: null,
-		response: null,
-		unverifiedHistory: false,
-		copy: { state: "POSTED", deadline: null, removable: true },
-		whatGoodLooksLike: null,
-		whyItMatters: null,
-		withdrawn: false,
-	};
-}
-
-const [packaging, , testing] = groups;
-const practiceFeedback: Wire<PracticePageFeedback>[] =
-	packaging === undefined || testing === undefined
-		? []
-		: [
-				feedback(
-					story.feedback.verify.id,
-					{ ...story.feedback.verify.practice, group: packaging },
-					{
-						headline: story.feedback.verify.headline,
-						body: "Your last two pull requests say what changed, but neither says how a reviewer can see that it works.",
-						nextStep:
-							"Add a short “How to verify” section with the command or the screen that shows the result.",
-					},
-					[
-						{
-							item: paging,
-							summary: "The description does not say how to check the paging.",
-							daysAgo: 4,
-						},
-						{
-							item: metrics,
-							summary: "The description does not say how to see the new metric.",
-							daysAgo: 1,
-						},
-					],
-				),
-				feedback(
-					story.feedback.tests.id,
-					{ ...story.feedback.tests.practice, group: testing },
-					{
-						headline: story.feedback.tests.headline,
-						body: "The retry delay in #214 and the cache expiry in #226 change how the service behaves, and no test pins either down.",
-						nextStep:
-							"Add a test for each new timing rule, such as a check that the retry delay doubles.",
-					},
-					[
-						{ item: retries, summary: "The retry delay has no test.", daysAgo: 9 },
-						{ item: cache, summary: "The cache expiry has no test.", daysAgo: 6 },
-					],
-				),
-			];
 
 const entries: CursorPageDtoConversationEntry = {
 	content: [
@@ -648,7 +574,9 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),
 	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
 	http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
-	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
+	http.get(`${ws}/practices/feedback/practice-page`, () =>
+		HttpResponse.json(role === "MEMBER" && !instanceAdmin ? practicePageFeedback : []),
+	),
 	// Every conversation read names the scope it answered in.
 	http.get(`${ws}/conversation`, () =>
 		HttpResponse.json(conversation, { headers: { "X-Conversation-Scope-Epoch": "0" } }),

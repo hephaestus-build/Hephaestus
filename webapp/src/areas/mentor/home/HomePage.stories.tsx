@@ -3,108 +3,86 @@ import { useState } from "react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { HomeFeedback } from "@/api/types.gen";
+import {
+	orbitPersonalFeedback,
+	orbitPersonalLatestReview,
+	orbitPlanAudience,
+	story,
+} from "#screenshot-story";
+import { dateText } from "@/areas/mentor/plans/own-plan";
 import { NoWorkspace } from "@/components/patterns/status/NoWorkspace";
+import { count, text } from "@/components/practice-vocabulary/feedback-text";
+import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { withStandardPage } from "@/stories/decorators";
-import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
-import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 
 import { GoalSummary, HomePage, UpcomingStep } from "./HomePage";
 
-const ORBIT = { slug: "orbit", name: "Orbit Labs" };
-const HARBOUR = { slug: "harbour", name: "Harbour Course" };
-const NIGHT_WATCH = { slug: "nightwatch", name: "Night Watch" };
-const preparedAt = new Date("2026-10-20T08:30:00Z");
-const ITEMS: HomeFeedback[] = [
-	{
-		workspace: ORBIT,
-		feedback: {
-			id: "verification",
-			headline: "Reviewers cannot see how to check your change",
-			practice: "State how to verify the change",
-			practiceSlug: "state-how-to-verify-the-change",
-			preparedAt,
-			isNew: true,
-			open: true,
-		},
-	},
-	{
-		workspace: ORBIT,
-		feedback: {
-			id: "tests",
-			headline: "New behavior arrives without a test",
-			practice: "Include tests with the change",
-			practiceSlug: "include-tests-with-the-change",
-			preparedAt,
-			isNew: false,
-			open: true,
-		},
-	},
-];
-
 const save = fn();
+const { orbit, nightwatch } = story.workspaces;
 
-const titles: Record<number, string> = {
-	219: "Page the dashboard query",
-	223: "Export queue depth as a metric",
-	214: "Retry the ingest client with backoff",
-	226: "Expire cached tenant lookups",
-};
-
-function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
-	const [open, setOpen] = useState(rows[0]?.feedback.id);
+function Cards({ many }: { many: boolean }) {
+	const [open, setOpen] = useState<string | undefined>(orbitPersonalFeedback[0]?.id);
 	return (
 		<>
 			<div className="space-y-2">
-				{rows.map((row) => (
+				{orbitPersonalFeedback.map((card) => (
 					<PracticeFeedbackDisclosure
-						key={row.feedback.id}
+						key={card.id}
 						disclosure={{
-							id: row.feedback.id,
-							headline: row.feedback.headline,
-							practice: row.feedback.practice,
-							workspace: many ? row.workspace.name : undefined,
-							state: row.feedback.isNew ? "new" : "open",
-							open: open === row.feedback.id,
-							onOpenChange: (expanded) => setOpen(expanded ? row.feedback.id : undefined),
+							id: card.id,
+							headline: card.headline,
+							practice: card.practice.name,
+							workspace: many ? orbit.name : undefined,
+							state: card.isNew ? "new" : "open",
+							open: open === card.id,
+							onOpenChange: (expanded) => setOpen(expanded ? card.id : undefined),
 							detail: {
 								status: "ready",
 								card: {
-									...NEW_FEEDBACK_CARD,
-									feedbackId: row.feedback.id,
-									practiceName: row.feedback.practice,
-									practiceSlug: row.feedback.practiceSlug,
-									headline: row.feedback.headline,
-									preparedAt,
-									timestamp: preparedAt,
+									feedbackId: card.id,
+									practiceName: card.practice.name,
+									practiceSlug: card.practice.slug,
+									group: {
+										...card.practice.group,
+										icon: getGroupVisual(card.practice.group.icon, card.practice.group.color).Icon,
+									},
+									headline: card.headline,
+									body: card.body,
+									nextStep: card.nextStep,
+									preparedAt: new Date(card.preparedAt),
+									timestamp: new Date(card.preparedAt),
 									state: "open",
-									reviewedWork: (row.feedback.id === "verification" ? [219, 223] : [214, 226]).map(
-										(number) => ({
-											ref: { ...pullRequest(number), title: titles[number] },
-											date: preparedAt,
-											outcome: "NOT_MET",
-										}),
-									),
+									condition: [
+										text(
+											`Resolves after ${count(card.cleanNeeded, "clean review", "clean reviews")} in a row.`,
+										),
+									],
+									cleanNeeded: card.cleanNeeded,
+									cleanWork: card.cleanWork.map(({ item, recordedAt, resultId }) => ({
+										ref: item,
+										date: new Date(recordedAt),
+										observationId: resultId,
+									})),
+									reviewedWork: card.evidence.map(({ item, recordedAt, resultId }) => ({
+										ref: item,
+										date: new Date(recordedAt),
+										outcome: "NOT_MET",
+										observationId: resultId,
+									})),
 								},
 							},
 						}}
 						point={{
 							kind: "IMPROVE",
-							seen: row.feedback.headline,
-							why:
-								row.feedback.id === "verification"
-									? "The dashboard change gives reviewers no steps to check the second page."
-									: "The ingest retry and the cache expiry each add behavior that has no test.",
-							next:
-								row.feedback.id === "verification"
-									? "Describe how to open the second page and what its result should contain."
-									: "Add a test for the last retry and a test for an expired cache entry.",
+							seen: card.headline,
+							why: card.body,
+							next: card.nextStep,
 							example: null,
-							practiceNames: [row.feedback.practice],
+							practiceNames: [card.practice.name],
 							places: [],
 						}}
 						onResolve={save}
@@ -130,21 +108,17 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 	);
 }
 
-const goal = (
-	<GoalSummary
-		words="Explain my changes so that a reviewer can check them alone."
-		workspaceName={ORBIT.name}
-		onEdit={fn()}
-	/>
-);
+const goal = <GoalSummary words={story.goal} workspaceName={orbit.name} onEdit={fn()} />;
 
 const steps = (
 	<div className="space-y-2">
 		<div className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm">
 			<div className="space-y-1">
-				<p className="font-medium">Write the first test plan</p>
-				<p className="text-muted-foreground">Friday · First release · {HARBOUR.name}</p>
-				<p className="text-muted-foreground">Person to ask: Theo Marsh</p>
+				<p className="font-medium">{story.plan.nextStep}</p>
+				<p className="text-muted-foreground">
+					{dateText(story.plan.due)} · {story.plan.name} · {orbit.name}
+				</p>
+				<p className="text-muted-foreground">Person to ask: {story.people.theo.name}</p>
 			</div>
 			<Button variant="outline" size="sm">
 				Done
@@ -162,13 +136,13 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	tags: ["page"],
 	args: {
-		feedback: <Cards rows={ITEMS} many />,
+		feedback: <Cards many />,
 		steps,
 		goal,
 		nearest: (
 			<UpcomingStep>
 				<InlineLink href="#step" tone="action">
-					Friday · Write the first test plan · {HARBOUR.name}{" "}
+					{dateText(story.plan.due)} · {story.plan.nextStep} · {story.plan.name} · {orbit.name}{" "}
 					<ArrowRight className="size-3.5" aria-hidden />
 				</InlineLink>
 			</UpcomingStep>
@@ -197,7 +171,7 @@ export const ThreeWorkspaces = meta.story({
 
 export const OneWorkspace = meta.story({
 	args: {
-		feedback: <Cards rows={ITEMS} many={false} />,
+		feedback: <Cards many={false} />,
 		nearest: undefined,
 	},
 	play: async ({ canvas }) => {
@@ -241,7 +215,16 @@ export const NothingNew = meta.story({
 		nearest: undefined,
 		feedback: (
 			<p className="text-sm">
-				Nothing new. Last review: <InlineLink href="#review">#223, 20 October</InlineLink>
+				Nothing new.{" "}
+				{orbitPersonalLatestReview?.completedAt != null && (
+					<>
+						Last review:{" "}
+						<InlineLink href="#review">
+							{orbitPersonalLatestReview.item.label},{" "}
+							{dateText(orbitPersonalLatestReview.completedAt)}
+						</InlineLink>
+					</>
+				)}
 			</p>
 		),
 	},
@@ -264,8 +247,8 @@ export const Teacher = meta.story({
 			<div className="space-y-2 text-sm">
 				<div className="rounded-lg border p-3">
 					<InlineLink href="#release" tone="action">
-						First release · 7 people · You are the person to ask{" "}
-						<ArrowRight className="size-3.5" aria-hidden />
+						{story.plan.name} · {count(orbitPlanAudience.length, "person", "people")} · You are the
+						person to ask <ArrowRight className="size-3.5" aria-hidden />
 					</InlineLink>
 				</div>
 				<InlineLink href="#plans" tone="action">
@@ -309,12 +292,12 @@ export const WorkspaceUnavailable = meta.story({
 					role="status"
 					className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm"
 				>
-					<span>We could not read {NIGHT_WATCH.name}.</span>
+					<span>We could not read {nightwatch.name}.</span>
 					<Button variant="outline" size="sm">
 						Try again
 					</Button>
 				</div>
-				<Cards rows={ITEMS} many />
+				<Cards many />
 			</>
 		),
 	},
