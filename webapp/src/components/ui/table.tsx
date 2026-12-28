@@ -24,6 +24,8 @@ const FOCUSABLE =
  * Keyboard focus clears the fade so the outline and cell contents remain visible.
  * Pass `sort` to a column heading to keep the direction and button in sync. For TanStack Table,
  * use `DataTableHeader` and `DataTableCells` to apply the column definitions to both.
+ * Pass `stacked` to a table of records, such as people or models, and `label` to its cells. Leave it out
+ * for a table of figures: there the reader compares down a column, so pin its first column instead.
  * Keep the heading visible while rows load. Set `aria-busy` on the table and use `TableSkeleton`.
  *
  * [WAI tables](https://www.w3.org/WAI/tutorials/tables/)
@@ -34,6 +36,7 @@ function Table({
 	className,
 	containerClassName,
 	bordered = false,
+	stacked = false,
 	id,
 	...props
 }: ComponentProps<"table"> & {
@@ -41,6 +44,8 @@ function Table({
 	containerClassName?: string;
 	/** Draws the rounded edge a data table standing on its own gets; off for a table inside a card. */
 	bordered?: boolean;
+	/** In a narrow container, each row becomes a block: its row heading and actions, then one line per cell. */
+	stacked?: boolean;
 }) {
 	const generatedId = useId();
 	const tableId = id ?? generatedId;
@@ -86,6 +91,7 @@ function Table({
 			data-overflowing={overflowing ? "" : undefined}
 			className={cn(
 				"relative w-full min-w-0 overflow-x-auto [--scroll-fade-size:1.5rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring supports-[animation-timeline:scroll()]:data-overflowing:not-focus-within:scroll-fade-x",
+				stacked && "@container/table",
 				bordered &&
 					"rounded-lg border bg-card text-card-foreground [&>table>thead:not(.sticky)]:bg-muted/50",
 				// A pinned heading is opaque, so it repeats the header tint over its own fill.
@@ -111,7 +117,7 @@ function Table({
 				data-slot="table"
 				// The cells read their side padding from here, so one class on a cell replaces it at every width.
 				className={cn(
-					"w-full caption-bottom text-sm [--cell-inset:--spacing(2)] sm:[--cell-inset:--spacing(3)]",
+					"w-full caption-bottom text-sm [--cell-inset:--spacing(2)] sm:[--cell-inset:--spacing(3)] @max-2xl/table:block @max-2xl/table:min-w-0",
 					className,
 				)}
 				{...props}
@@ -129,7 +135,11 @@ function TableHeader({
 	return (
 		<thead
 			data-slot="table-header"
-			className={cn("[&_tr]:border-b", sticky && "sticky top-0 z-10 bg-card", className)}
+			className={cn(
+				"@max-2xl/table:block @max-2xl/table:not-has-[button]:sr-only [&_tr]:border-b",
+				sticky && "sticky top-0 z-10 bg-card",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -140,7 +150,7 @@ function TableBody({ className, ...props }: ComponentProps<"tbody">) {
 	return (
 		<tbody
 			data-slot="table-body"
-			className={cn("[&_tr:last-child]:border-0", className)}
+			className={cn("@max-2xl/table:block [&_tr:last-child]:border-0", className)}
 			{...props}
 		/>
 	);
@@ -222,7 +232,7 @@ function TableFooter({
 		<tfoot
 			data-slot="table-footer"
 			className={cn(
-				"border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
+				"border-t bg-muted/50 font-medium @max-2xl/table:block [&>tr]:last:border-b-0",
 				sticky && "sticky bottom-0 z-10 border-t-2 bg-muted",
 				className,
 			)}
@@ -252,6 +262,8 @@ function TableRow({
 				"data-[variant=default]:hover:bg-muted/50 motion-safe:transition-colors motion-safe:duration-100",
 				"data-[divider=after]:border-b data-[divider=before]:border-t data-[divider=both]:border-y",
 				"data-[variant=highlighted]:bg-highlight-wash",
+				"@max-2xl/table:grid @max-2xl/table:grid-cols-[minmax(0,1fr)_auto] @max-2xl/table:gap-x-3 @max-2xl/table:gap-y-1.5 @max-2xl/table:px-4 @max-2xl/table:py-3",
+				"@max-2xl/table:[thead>&]:flex @max-2xl/table:[thead>&]:flex-wrap @max-2xl/table:[thead>&]:gap-x-4 @max-2xl/table:[thead>&]:py-1",
 				className,
 			)}
 			{...props}
@@ -259,7 +271,13 @@ function TableRow({
 	);
 }
 
-interface NumericCell {
+// A cell that scrolls under a pinned one must not show through it.
+const PINNED =
+	"sticky start-0 z-1 bg-card after:absolute after:inset-y-0 after:end-0 after:w-px after:bg-border";
+
+interface CellLayout {
+	/** Keeps the first column in view while the others scroll. Set it on the heading and its cells. */
+	pinned?: boolean;
 	/** End-aligned tabular figures. Set it on the heading and its cells, so the label ends where the digits do. */
 	numeric?: boolean;
 }
@@ -274,12 +292,13 @@ const directions = {
 function TableHead({
 	className,
 	numeric,
+	pinned,
 	variant = "default",
 	children,
 	sort,
 	...props
 }: ComponentProps<"th"> &
-	NumericCell & {
+	CellLayout & {
 		variant?: "default" | "body";
 		/** Omit for a static heading. Set direction to false for an inactive sort button. */
 		sort?: { direction: "asc" | "desc" | false; onToggle: () => void };
@@ -293,6 +312,9 @@ function TableHead({
 				"h-10 px-(--cell-inset) text-start align-middle font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pe-0",
 				numeric === true && "text-end tabular-nums",
 				variant === "body" && "h-auto py-2.5 align-top whitespace-normal text-foreground",
+				pinned === true && PINNED,
+				"@max-2xl/table:block @max-2xl/table:h-auto @max-2xl/table:w-auto @max-2xl/table:max-w-none @max-2xl/table:min-w-0 @max-2xl/table:p-0 @max-2xl/table:text-start",
+				"@max-2xl/table:[tbody_&]:col-start-1 @max-2xl/table:[tbody_&]:row-start-1 @max-2xl/table:[tbody_&]:self-center @max-2xl/table:[thead_&]:not-has-[button]:sr-only",
 				className,
 			)}
 			{...props}
@@ -326,13 +348,35 @@ function TableHead({
 }
 
 /** One data value. Use numeric for aligned digits in a column. */
-function TableCell({ className, numeric, ...props }: ComponentProps<"td"> & NumericCell) {
+function TableCell({
+	className,
+	numeric,
+	pinned,
+	label,
+	actions = false,
+	...props
+}: ComponentProps<"td"> &
+	CellLayout & {
+		/** The column's heading, which a stacked row shows before the value. Omit it when the value explains itself. */
+		label?: string;
+		/** The cell with the row's buttons. A stacked row keeps them beside its heading. */
+		actions?: boolean;
+	}) {
 	return (
 		<td
+			data-label={label}
 			data-slot="table-cell"
 			className={cn(
 				"px-(--cell-inset) py-2.5 align-middle whitespace-nowrap [&:has([role=checkbox])]:pe-0",
 				numeric === true && "text-end tabular-nums",
+				pinned === true && PINNED,
+				actions && "text-end",
+				"@max-2xl/table:relative @max-2xl/table:block @max-2xl/table:h-auto @max-2xl/table:w-auto @max-2xl/table:max-w-none @max-2xl/table:min-w-0 @max-2xl/table:p-0 @max-2xl/table:wrap-anywhere @max-2xl/table:whitespace-normal",
+				actions
+					? "@max-2xl/table:col-start-2 @max-2xl/table:row-start-1"
+					: "@max-2xl/table:col-span-full @max-2xl/table:text-start",
+				// The heading still names the cell, so the empty alternative text keeps a screen reader from saying it twice.
+				"@max-2xl/table:data-label:ps-32 @max-2xl/table:data-label:before:absolute @max-2xl/table:data-label:before:start-0 @max-2xl/table:data-label:before:w-28 @max-2xl/table:data-label:before:text-sm @max-2xl/table:data-label:before:font-normal @max-2xl/table:data-label:before:text-muted-foreground @max-2xl/table:data-label:before:content-[attr(data-label)/'']",
 				className,
 			)}
 			{...props}
@@ -345,7 +389,10 @@ function TableCaption({ className, ...props }: ComponentProps<"caption">) {
 	return (
 		<caption
 			data-slot="table-caption"
-			className={cn("px-(--cell-inset) py-2.5 text-start text-xs text-muted-foreground", className)}
+			className={cn(
+				"px-(--cell-inset) py-2.5 text-start text-xs text-muted-foreground @max-2xl/table:block",
+				className,
+			)}
 			{...props}
 		/>
 	);
