@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -20,9 +22,11 @@ public record ReviewFilterParams(
         @Nullable Instant from,
         @Nullable Instant to,
         @Nullable ReviewListSort sort,
-        @Nullable ReviewQueueState queueState) {
+        @Nullable ReviewQueueState queueState,
+        @Size(max = 64) @Nullable String itemKind) {
     public ReviewFilterParams validated() {
         new TimeWindow(from, to);
+        if (itemKind != null) new ItemKind(itemKind);
         return this;
     }
 }

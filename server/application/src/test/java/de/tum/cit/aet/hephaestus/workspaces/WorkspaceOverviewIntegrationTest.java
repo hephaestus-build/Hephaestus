@@ -73,10 +73,10 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isOk();
         if (path.equals("/overview")) {
             response.expectBody()
-                    .jsonPath("$.reviewActivity.total")
-                    .isEqualTo(0)
-                    .jsonPath("$.feedbackSent")
-                    .isEqualTo(0)
+                    .jsonPath("$.commentDelivery.failed")
+                    .isEqualTo(false)
+                    .jsonPath("$.commentDelivery.unconfirmed")
+                    .isEqualTo(false)
                     .jsonPath("$.firstReviewAvailable")
                     .isEqualTo(false);
         }

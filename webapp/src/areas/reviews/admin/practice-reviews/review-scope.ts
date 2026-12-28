@@ -60,7 +60,7 @@ const SELECTION: readonly ScopeFacet[] = ["review", "item", "result"];
  */
 export const SCOPE_APPLIES: Record<ReviewTab, readonly ScopeFacet[]> = {
 	overview: [],
-	reviews: ["group", "practice", "dates", "review", "item"],
+	reviews: ["group", "practice", "dates", "kind", "review", "item"],
 	results: ["group", "practice", "dates", "kind", ...SELECTION],
 	problems: ["group", "practice", "dates", "kind", ...SELECTION, "problem"],
 	feedback: ["group", "practice", "dates", "kind", "review", "item"],

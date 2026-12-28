@@ -296,18 +296,24 @@ function RangeFigures({
 /** How many reviews of the range finished, opening the reviews counted. */
 function finishedFigure(workspaceSlug: string, { state, list }: FinishedInRange): CardFigure {
 	let value: ReactNode;
+	let term = "finished";
 	if (state.status === "error") {
 		value = null;
+		term = "Finished reviews could not be loaded";
 	} else if (state.status === "loading") {
 		value = <Skeleton className="h-5 w-8" />;
 	} else {
 		value = sumText(state.total);
+		if (state.total?.count === 0 && state.total.missing > 0) {
+			value = null;
+			term = "Finished reviews not shown";
+		}
 	}
 	const counted =
 		state.status === "ready" && (exactCount(state.total) ?? state.total?.count ?? 0) > 0;
 	return {
 		key: "finished",
-		term: state.status === "error" ? "finished: not loaded" : "finished",
+		term,
 		value,
 		none: !counted,
 		link: counted

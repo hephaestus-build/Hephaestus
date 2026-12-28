@@ -10,6 +10,7 @@ import {
 } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { type Command, type CommandListInputs, commandList } from "@/lib/commands/command-list";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { signedInPageIds } from "@/test/confirm-sweep-routes";
@@ -122,8 +123,8 @@ const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 
 /** Setup and catalog updates open from Practices. The server opens on its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
-	"Manage practices": "Practices",
-	"Catalog updates": "Practices",
+	[PAGE_LABELS["practice-setup"]]: "Practices",
+	[PAGE_LABELS["practice-updates"]]: "Practices",
 	"Create practice": "Practices",
 	"Instance administration": "Overview",
 };

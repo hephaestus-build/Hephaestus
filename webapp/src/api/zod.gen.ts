@@ -3354,6 +3354,11 @@ export const zOutlineCollection = z.object({
 	urlId: z.string().nullable(),
 });
 
+export const zOverviewCommentDelivery = z.object({
+	failed: z.boolean().optional(),
+	unconfirmed: z.boolean().optional(),
+});
+
 export const zOverviewFeedbackPause = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	by: z.string().optional(),
@@ -3386,11 +3391,6 @@ export const zOverviewPracticeUpdates = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
-});
-
-export const zOverviewReviewActivity = z.object({
-	latest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	total: z.int().optional(),
 });
 
 export const zOverviewWindow = z.object({
@@ -5484,7 +5484,7 @@ export const zReviewBoundFeedback = z.object({
 });
 
 /**
- * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * One UTC day, week or month. Review and result counts are exact. The small-count floor applies to feedback.
  */
 export const zReviewBucket = z.object({
 	feedback: z
@@ -5779,7 +5779,7 @@ export const zReviewOverviewFeedbackCounts = z.object({
 });
 
 /**
- * Observations by outcome. A count read from 1 to 4 reviews is null
+ * Exact counts of readable results by outcome.
  */
 export const zReviewOverviewResultCounts = z.object({
 	couldNotDetermine: z
@@ -5887,7 +5887,7 @@ export const zOffsetPageDtoReviewFeedback = z.object({
 });
 
 /**
- * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ * One practice's counts, without personal results. Result counts are exact. Feedback from 1 to 4 reviews is withheld, as is a breakdown that could reveal it.
  */
 export const zReviewPracticeCounts = z.object({
 	feedback: zReviewOverviewFeedbackCounts.nullable(),
@@ -6281,7 +6281,7 @@ export const zItemTrace = z.object({
 });
 
 /**
- * Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.
+ * Reviews by status, from the rows in All reviews.
  */
 export const zReviewStatusCounts = z.object({
 	cancelled: z
@@ -7839,7 +7839,7 @@ export const zSetTeamWorkRetentionRequest = z.object({
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
+ * Exact review and result counts for one window. Results leave out personal reviews. The small-count floor applies to feedback.
  */
 export const zReviewOverview = z.object({
 	bucket: zTimeBucketSize,
@@ -9801,15 +9801,13 @@ export const zWorkspaceOnboardingSettings = z.object({
 
 export const zWorkspaceOverview = z.object({
 	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	commentDeliveryFailed: z.boolean().optional(),
+	commentDelivery: zOverviewCommentDelivery.optional(),
 	feedback: zOverviewFeedbackState.optional(),
-	feedbackSent: z.int().optional(),
 	firstReviewAvailable: z.boolean().optional(),
 	integrations: zOverviewIntegrationState.optional(),
 	models: zOverviewModelState.optional(),
 	practiceUpdates: zOverviewPracticeUpdates.optional(),
 	practicesChosen: z.boolean().optional(),
-	reviewActivity: zOverviewReviewActivity.optional(),
 	reviews: zOverviewReviewState.optional(),
 	silentMode: z.boolean().optional(),
 });

@@ -43,7 +43,9 @@ function fresh<TData>(query: UseQueryResult<TData, unknown>): TData | undefined 
 export const SETUP_SYNC_POLL_MS = 15_000;
 
 function inFlight(fact: RepositoriesFact): boolean {
-	return fact.status === "waiting" || fact.status === "syncing";
+	return (
+		fact.status === "waiting" || fact.status === "syncing" || fact.status === "waiting-for-event"
+	);
 }
 
 function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsFact {
@@ -60,10 +62,7 @@ function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsF
 }
 
 /**
- * The facts of the setup summary, composed from the reads the admin pages already make. A read that
- * fails leaves its row unknown, never ready. For the admin Settings page only: a page that members
- * also open must not make admin reads, since one refused for a missing passkey confirmation sends
- * the reader away to confirm it.
+ * The admin setup facts come from the existing admin reads. A read failure leaves its row unknown.
  */
 export function useWorkspaceSetup(
 	workspaceSlug: string,

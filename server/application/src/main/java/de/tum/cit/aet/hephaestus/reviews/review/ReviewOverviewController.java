@@ -59,9 +59,9 @@ public class ReviewOverviewController {
             description = "In total, over time and by practice. Reviews count by when they were created, a team"
                     + " review that the reader cannot read by the UTC day of it, results by when they were recorded"
                     + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
-                    + " its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it."
-                    + " Queued and running counts are exact. Results and the counts by practice leave out personal"
-                    + " reviews." + WHOLE_DAYS,
+                    + " its length. Review and result counts are exact. Results leave out personal reviews."
+                    + " A feedback count read from 1 to 4 reviews is null, as is a total that could reveal it."
+                    + WHOLE_DAYS,
             operationId = "getReviewOverview")
     @ApiResponse(responseCode = "200", description = "Practice reviews counted")
     @ApiResponse(
@@ -75,8 +75,10 @@ public class ReviewOverviewController {
             WorkspaceContext workspaceContext,
             @ParameterObject TimeRangeFilterParams range,
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
-        TimeRange counted = allTime ? overviewService.allTime(workspaceContext.id(), range.to()) : range.toRange(clock);
-        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), counted));
+        long reader = SecurityUtils.getCurrentAccountId().orElseThrow();
+        TimeRange counted =
+                allTime ? overviewService.allTime(workspaceContext.id(), reader, range.to()) : range.toRange(clock);
+        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted));
     }
 
     @GetMapping("/timing")
@@ -99,8 +101,12 @@ public class ReviewOverviewController {
             WorkspaceContext workspaceContext,
             @ParameterObject TimeRangeFilterParams range,
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
-        TimeRange measured =
-                allTime ? overviewService.allTime(workspaceContext.id(), range.to()) : range.toRange(clock);
+        TimeRange measured = allTime
+                ? overviewService.allTime(
+                        workspaceContext.id(),
+                        SecurityUtils.getCurrentAccountId().orElseThrow(),
+                        range.to())
+                : range.toRange(clock);
         return ResponseEntity.ok(timingService.timing(workspaceContext.id(), measured));
     }
 

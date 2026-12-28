@@ -16,15 +16,12 @@ public record WorkspaceOverviewDTO(
         @Nullable OverviewModelState models,
         @Nullable OverviewIntegrationState integrations,
         @Nullable Boolean silentMode,
-        @Nullable Boolean commentDeliveryFailed,
+        @Nullable OverviewCommentDelivery commentDelivery,
         @Nullable Boolean practicesChosen,
         @Nullable Boolean firstReviewAvailable,
-        @Nullable OverviewPracticeUpdates practiceUpdates,
-        @Nullable OverviewReviewActivity reviewActivity,
-        @Nullable Long feedbackSent) {
+        @Nullable OverviewPracticeUpdates practiceUpdates) {
 
-    public record OverviewReviewActivity(
-            long total, @Nullable Instant latest) {}
+    public record OverviewCommentDelivery(boolean failed, boolean unconfirmed) {}
 
     public record OverviewPracticeUpdates(
             int total, @Nullable String name) {}

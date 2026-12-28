@@ -415,7 +415,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected - 1));
-            assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}, teams, "{}"))
+            assertThat(overview.buckets(ws, developer, from, to, new Long[] {from.getEpochSecond()}, teams, "{}"))
                     .as(teams)
                     .singleElement()
                     .satisfies(bucket -> {

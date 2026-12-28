@@ -107,6 +107,30 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFilterTheReviewListAndItsTabCountByWorkKind() {
+        data.operationalResult(scenario, ResultOutcome.MET, FROM.plusSeconds(1));
+
+        get("?itemKind=scm.pull_request")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1);
+        get("?itemKind=docs.document")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
+        get("/tab-counts?itemKind=docs.document")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reviews")
+                .isEqualTo(0);
+    }
+
+    @Test
     void shouldCountReportedFeedbackStatesOnceAndBindPracticeCounts() {
         for (int i = 0; i < 5; i++) {
             var result = data.operationalResult(
@@ -195,11 +219,11 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.running")
-                .isEqualTo(2)
+                .isEqualTo(0)
                 .jsonPath("$.waiting")
-                .isEqualTo(3)
-                .jsonPath("$.heldForBudget")
                 .isEqualTo(1)
+                .jsonPath("$.heldForBudget")
+                .isEqualTo(0)
                 .jsonPath("$.finishedPerHourLastDay")
                 .isEqualTo(2.0)
                 .jsonPath("$.head[0].reviewId")

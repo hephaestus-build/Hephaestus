@@ -42,3 +42,13 @@ export const WithheldCount = meta.story({
 		await expect(canvas.getByText("Gaps: Count withheld")).toBeVisible();
 	},
 });
+
+export const ThreeDigitPeak = meta.story({
+	args: { rows: days([1, 200, 8, 24, 0, 9, 54, 2, 5, 58, 1, 2, 50, 0, 4, 8, 1, 2, 3, 10]) },
+	play: async ({ canvas }) => {
+		const peak = canvas.getByText("200", { exact: true });
+		await expect(peak.getBoundingClientRect().height).toBeLessThanOrEqual(
+			Number.parseFloat(getComputedStyle(peak).lineHeight),
+		);
+	},
+});

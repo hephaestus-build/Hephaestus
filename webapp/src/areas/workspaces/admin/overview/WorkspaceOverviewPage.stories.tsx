@@ -4,6 +4,8 @@ import preview from "#.storybook/preview";
 import type { WorkspaceOverview } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 
+import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
+
 import { WorkspaceOverviewPage } from "./WorkspaceOverviewPage";
 
 const healthy = {
@@ -23,12 +25,10 @@ const healthy = {
 	},
 	integrations: { connected: ["GITHUB", "SLACK"], faults: [] },
 	silentMode: false,
-	commentDeliveryFailed: false,
+	commentDelivery: { failed: false, unconfirmed: false },
 	practicesChosen: true,
 	firstReviewAvailable: true,
 	practiceUpdates: { total: 0 },
-	reviewActivity: { total: 39, latest: new Date("2026-10-20T07:30:00Z") },
-	feedbackSent: 12,
 } satisfies WorkspaceOverview;
 
 const meta = preview.meta({
@@ -143,6 +143,27 @@ export const PartUnchecked = meta.story({
 	},
 });
 
+export const DeliveryProblems = meta.story({
+	args: {
+		deliveryWindow: { from: "2026-09-21", to: "2026-10-20", utcDates: true },
+		state: {
+			status: "ready",
+			overview: { ...healthy, commentDelivery: { failed: true, unconfirmed: true } },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.getByRole("link", { name: "Open delivery failures" })).toHaveAttribute(
+			"href",
+			expect.stringMatching(/from=2026-09-21.*state=FAILED/u),
+		);
+		await expect(canvas.getByRole("link", { name: "Open unconfirmed deliveries" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("state=UNCONFIRMED"),
+		);
+	},
+});
+
 export const SetupStepTwo = meta.story({
 	args: {
 		state: {
@@ -158,19 +179,36 @@ export const SetupStepTwo = meta.story({
 				},
 				practicesChosen: false,
 				firstReviewAvailable: false,
-				reviewActivity: { total: 0 },
-				feedbackSent: 0,
 			},
 		},
-		onHideSetup: fn(),
+		setupDetails: (
+			<WorkspaceSetupSummary
+				overview
+				workspaceSlug="orbit"
+				state={{
+					status: "ready",
+					facts: {
+						repositories: { status: "synced", repositories: 3 },
+						practiceReviews: { status: "off" },
+						practices: { status: "known", chosen: 0 },
+						reviewModel: { status: "known", serves: false },
+						feedbackMode: { status: "unknown" },
+						firstReview: { status: "none" },
+					},
+				}}
+			/>
+		),
 	},
-	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByRole("link", { name: "Choose a model and budget" })).toHaveAttribute(
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
-			"/w/orbit/admin/models",
+			"/w/orbit/admin/models?purpose=PRACTICE_REVIEW",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
-		await expect(args.onHideSetup).toHaveBeenCalledOnce();
+		const setup = canvas.getByRole("button", { name: "Set up this workspace" });
+		await expect(setup).toHaveAttribute("aria-expanded", "true");
+		await userEvent.click(setup);
+		await expect(setup).toHaveAttribute("aria-expanded", "false");
+		await userEvent.click(setup);
 	},
 });
 

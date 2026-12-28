@@ -3,13 +3,11 @@ import { CircleHelp, ClipboardCheck, PauseCircle, TriangleAlert } from "lucide-r
 import type { ReactElement, ReactNode } from "react";
 
 import type { WorkspaceOverview } from "@/api/types.gen";
-import type { WorkspaceSetupFacts } from "@/areas/workspaces/admin/settings/workspace-setup";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
 import {
 	OverviewAttention,
 	OverviewDecisions,
-	OverviewSetup,
 	OverviewStatus,
 } from "@/components/patterns/page/AdminOverview";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -35,12 +33,21 @@ import { connectionNoticeTitle } from "@/lib/provider/connection-notice-title";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 
-import { overviewSetupSteps } from "./overview-setup";
-
 export type WorkspaceOverviewState =
 	| { status: "loading" }
 	| { status: "error"; error: unknown }
 	| { status: "ready"; overview: WorkspaceOverview; refreshFailed?: boolean };
+
+interface DeliveryWindow {
+	from?: string;
+	to?: string;
+	utcDates?: true;
+}
+
+type DeliverySearch = DeliveryWindow & {
+	destination: "ON_WORK"[];
+	state: ("FAILED" | "UNCONFIRMED")[];
+};
 
 interface WorkspaceOverviewPageProps {
 	workspaceSlug: string;
@@ -48,22 +55,20 @@ interface WorkspaceOverviewPageProps {
 	onRetry: () => void;
 	retrying?: boolean;
 	member?: boolean;
-	setupHidden?: boolean;
-	onHideSetup?: () => void;
-	onShowSetup?: () => void;
 	reviewActivity?: ReactNode;
 	setupDetails?: ReactNode;
+	deliveryWindow?: DeliveryWindow;
 	integrationStatus?: ReactNode;
 	budgetStatus?: ReactNode;
 	additionalUnchecked?: readonly string[];
 	checkingDetails?: boolean;
-	setupFacts?: WorkspaceSetupFacts;
 	integrationNeedsAttention?: boolean;
 	feedbackSupported?: boolean;
 	setupComplete?: boolean;
 }
 
 interface Fault {
+	delivery?: "FAILED" | "UNCONFIRMED";
 	title: string;
 	page: PageId;
 }
@@ -278,7 +283,7 @@ function uncheckedParts(
 	rows: readonly ReturnType<typeof overviewRows>[number][],
 ) {
 	const unchecked: string[] = rows.filter(({ value }) => value == null).map(({ label }) => label);
-	if (overview.commentDeliveryFailed == null) {
+	if (overview.commentDelivery?.failed == null || overview.commentDelivery.unconfirmed == null) {
 		unchecked.push("comment delivery");
 	}
 	if (overview.silentMode == null) {
@@ -293,16 +298,10 @@ function uncheckedParts(
 	if (overview.practiceUpdates?.total == null) {
 		unchecked.push("catalog updates");
 	}
-	if (overview.reviews != null && overview.reviewActivity?.total == null) {
-		unchecked.push("recent review activity");
-	}
-	if (overview.feedback != null && overview.feedbackSent == null) {
-		unchecked.push("recent feedback sent");
-	}
 	return unchecked;
 }
 
-function workspaceFaults({ reviews, models, commentDeliveryFailed }: WorkspaceOverview): Fault[] {
+function workspaceFaults({ reviews, models, commentDelivery }: WorkspaceOverview): Fault[] {
 	const budgetReached = models?.budgetReached === true;
 	const budgetBlocked = budgetReached || models?.unpricedUsage === true;
 	const faults = (reviews?.faults ?? [])
@@ -331,13 +330,91 @@ function workspaceFaults({ reviews, models, commentDeliveryFailed }: WorkspaceOv
 	} else if (reviewUnavailable && reviews?.faults.includes("NO_MODEL") !== true) {
 		faults.push({ title: "An assigned review model is unavailable", page: "workspace-ai-models" });
 	}
-	if (commentDeliveryFailed === true) {
+	if (commentDelivery?.failed === true) {
 		faults.push({
 			title: "Hephaestus could not post feedback on the work",
 			page: "sent-feedback",
+			delivery: "FAILED",
+		});
+	}
+	if (commentDelivery?.unconfirmed === true) {
+		faults.push({
+			title: "Hephaestus could not confirm that feedback reached the work",
+			page: "sent-feedback",
+			delivery: "UNCONFIRMED",
 		});
 	}
 	return faults;
+}
+
+function repairConnection(
+	fault: NonNullable<WorkspaceOverview["integrations"]>["faults"][number],
+	workspaceSlug: string,
+	integrations: ReactElement,
+) {
+	const destination = definitionFor(DETAIL_ROUTE, fault.tool, undefined);
+	const slackRefused = fault.tool === "SLACK" && fault.cause === "CREDENTIAL_REFUSED";
+	return {
+		id: `${fault.tool}-${fault.cause}`,
+		warning: fault.cause === "CREDENTIAL_EXPIRING",
+		title: slackRefused ? "Slack refuses the connection" : connectionNoticeTitle(fault),
+		detail: (
+			<>
+				{slackRefused ? "Refused" : "First seen"} <RelativeTime value={fault.openedAt} />.
+				{slackRefused && " Feedback and replies cannot reach Slack."}
+			</>
+		),
+		action: (
+			<Button
+				variant="outline"
+				size="sm"
+				render={
+					destination === undefined ? (
+						integrations
+					) : (
+						<Link to={destination} params={{ workspaceSlug }} />
+					)
+				}
+			>
+				{destination && fault.action === "RECONNECT" ? "Reconnect" : "Open"}{" "}
+				{getProviderLabel(fault.tool)}
+			</Button>
+		),
+	};
+}
+
+function repairFault(
+	{ title, page, delivery }: Fault,
+	window: DeliveryWindow | undefined,
+	link: (page: PageId, search?: DeliverySearch) => ReactElement,
+) {
+	const label = definitionFor(repairLabels, page, `Open ${entryLabel(page)}`);
+	if (delivery === undefined) {
+		return {
+			id: title,
+			title,
+			action: (
+				<Button variant="outline" size="sm" render={link(page)}>
+					{label}
+				</Button>
+			),
+		};
+	}
+	const search: DeliverySearch = {
+		...window,
+		destination: ["ON_WORK"],
+		state: [delivery],
+	};
+	return {
+		id: title,
+		title,
+		detail: "Feedback written in the last 30 days.",
+		action: (
+			<Button variant="outline" size="sm" render={link(page, search)}>
+				{delivery === "UNCONFIRMED" ? "Open unconfirmed deliveries" : label}
+			</Button>
+		),
+	};
 }
 
 function stoppedFeedback(overview: WorkspaceOverview | undefined, feedbackSupported: boolean) {
@@ -360,25 +437,15 @@ function stoppedFeedback(overview: WorkspaceOverview | undefined, feedbackSuppor
 	return null;
 }
 
-function setupStatusLink(complete: boolean) {
-	return complete ? (
-		<InlineLink tone="prose" href="#workspace-setup">
-			Setup complete
-		</InlineLink>
-	) : undefined;
-}
-
 function WorkspaceStatusNote({
 	feedback,
 	reviewsOff,
-	setupOpen,
 	integrationAttention,
 	silentMode,
 	settings,
 }: {
 	feedback?: string | null;
 	reviewsOff: boolean;
-	setupOpen: boolean;
 	integrationAttention: boolean;
 	silentMode?: boolean;
 	settings: ReactElement;
@@ -410,11 +477,6 @@ function WorkspaceStatusNote({
 					</InlineLink>
 				</span>
 			)}
-			{setupOpen && (
-				<InlineLink tone="prose" href="#workspace-setup">
-					Workspace setup is incomplete
-				</InlineLink>
-			)}
 		</>
 	);
 }
@@ -425,16 +487,13 @@ export function WorkspaceOverviewPage({
 	onRetry,
 	retrying = false,
 	member = true,
-	setupHidden,
-	onHideSetup,
-	onShowSetup,
 	reviewActivity,
 	setupDetails,
+	deliveryWindow,
 	integrationStatus,
 	budgetStatus,
 	additionalUnchecked,
 	checkingDetails = false,
-	setupFacts,
 	integrationNeedsAttention = false,
 	feedbackSupported = true,
 	setupComplete = false,
@@ -449,7 +508,9 @@ export function WorkspaceOverviewPage({
 		}),
 	];
 	const links = new Map(entries.flatMap(({ pages }) => pages.map(({ id, link }) => [id, link])));
-	const link = (page: PageId) => <Link {...links.get(page)} />;
+	const link = (page: PageId, search?: DeliverySearch) => (
+		<Link {...links.get(page)} search={search} />
+	);
 	const overview = state.status === "ready" ? state.overview : undefined;
 	const rows = overview
 		? overviewRows(overview, member).filter(
@@ -464,19 +525,16 @@ export function WorkspaceOverviewPage({
 
 	const updates = overview?.practiceUpdates;
 	const updateCount = updates?.total ?? 0;
-	const steps = overviewSetupSteps(overview, setupFacts, feedbackSupported);
-	const setupOpen = steps.some(({ done }) => done === false);
+	const setupOpen =
+		setupDetails === undefined ? overview?.firstReviewAvailable === false : !setupComplete;
 	const reviewsStopped =
 		overview?.reviews?.automatic === false && overview.reviews.onRequest === false;
 	const connectionFaults = overview?.integrations?.faults ?? [];
-	const otherFaults = overview ? workspaceFaults(overview) : [];
 	const refreshFailed = state.status === "ready" && state.refreshFailed === true;
 	return (
 		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS["workspace-overview"]}
-				actions={setupStatusLink(setupComplete)}
-			/>
+			<PageHeader title={PAGE_LABELS["workspace-overview"]} />
+			{setupOpen ? setupDetails : null}
 			{state.status === "loading" && (
 				<div role="region" aria-label="Workspace overview" aria-busy="true" className="space-y-5">
 					<Skeleton className="h-20 w-full" aria-hidden />
@@ -510,69 +568,16 @@ export function WorkspaceOverviewPage({
 							<WorkspaceStatusNote
 								feedback={feedbackStopped}
 								reviewsOff={reviewsStopped}
-								setupOpen={setupOpen}
 								integrationAttention={integrationNeedsAttention && connectionFaults.length === 0}
 								silentMode={overview.silentMode}
 								settings={link("review-settings")}
 							/>
 						}
 						faults={[
-							...connectionFaults.map((fault) => {
-								const destination = definitionFor(DETAIL_ROUTE, fault.tool, undefined);
-								const slackRefused = fault.tool === "SLACK" && fault.cause === "CREDENTIAL_REFUSED";
-								return {
-									id: `${fault.tool}-${fault.cause}`,
-									warning: fault.cause === "CREDENTIAL_EXPIRING",
-									title: slackRefused
-										? "Slack refuses the connection"
-										: connectionNoticeTitle(fault),
-									detail: (
-										<>
-											{slackRefused ? "Refused" : "First seen"}{" "}
-											<RelativeTime value={fault.openedAt} />.
-											{slackRefused && " Feedback and replies cannot reach Slack."}
-										</>
-									),
-									action: (
-										<Button
-											variant="outline"
-											size="sm"
-											render={
-												destination === undefined ? (
-													link("integrations")
-												) : (
-													<Link to={destination} params={{ workspaceSlug }} />
-												)
-											}
-										>
-											{destination && fault.action === "RECONNECT" ? "Reconnect" : "Open"}{" "}
-											{getProviderLabel(fault.tool)}
-										</Button>
-									),
-								};
-							}),
-							...otherFaults.map(({ title, page }) => ({
-								id: title,
-								title,
-								action: (
-									<Button
-										variant="outline"
-										size="sm"
-										render={
-											page === "sent-feedback" ? (
-												<Link
-													{...links.get(page)}
-													search={{ destination: ["ON_WORK"], state: ["FAILED", "UNCONFIRMED"] }}
-												/>
-											) : (
-												link(page)
-											)
-										}
-									>
-										{definitionFor(repairLabels, page, `Open ${entryLabel(page)}`)}
-									</Button>
-								),
-							})),
+							...connectionFaults.map((fault) =>
+								repairConnection(fault, workspaceSlug, link("integrations")),
+							),
+							...workspaceFaults(overview).map((fault) => repairFault(fault, deliveryWindow, link)),
 						]}
 					/>
 					{updateCount > 0 && (
@@ -643,27 +648,7 @@ export function WorkspaceOverviewPage({
 								),
 							}))}
 					/>
-					<div id="workspace-setup" className="space-y-4">
-						{setupHidden === true ? (
-							setupOpen &&
-							onShowSetup && (
-								<Button variant="outline" size="sm" onClick={onShowSetup}>
-									Show workspace setup
-								</Button>
-							)
-						) : (
-							<OverviewSetup
-								title="Set up this workspace"
-								onHide={onHideSetup}
-								steps={steps.map(({ page, label, done }) => ({
-									id: label,
-									label: <InlineLink render={link(page)}>{label}</InlineLink>,
-									done,
-								}))}
-							/>
-						)}
-						{setupDetails}
-					</div>
+					{setupOpen ? null : setupDetails}
 				</>
 			)}
 		</PageLayout>

@@ -63,7 +63,7 @@ export const SidebarAt1280 = meta.story({
 		const name = canvas.getByRole("link", { name: "Thin controllers" });
 		await expect(name.getBoundingClientRect().width).toBeGreaterThan(90);
 		await expect(canvas.getByRole("columnheader", { name: "Met" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Open the review overview" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "All practice figures" })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/practices/reviews/overview?range=30d#practice-review-counts",
 		);

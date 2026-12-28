@@ -198,3 +198,5 @@ The [review access rule for figures](0167-a-project-has-one-reviews-workflow.md#
 We declined whole bucket periods with totals withheld when any bucket is withheld, and adopting them needs a new decision.
 
 The outcomes of personal reviews no longer count in these figures ([ADR 0167](0167-a-project-has-one-reviews-workflow.md#update--2026-12-22-personal-observations-leave-the-practice-review-figures), update of 2026-12-22).
+
+From 2026-12-28, workspace admins get exact review, result, and mark counts in **Overview** and **Reviews** because **All reviews** and **Results** show the same fields.

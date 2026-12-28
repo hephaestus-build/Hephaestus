@@ -65,7 +65,6 @@ export const Default = meta.story({
 			"Could not determine",
 			"Marked incorrect",
 			"Feedback delivered",
-			"Open",
 		]);
 		// Each head takes at most two lines, centred like its figures, and all heads share one
 		// height, so the row of heads stays level.
@@ -301,7 +300,9 @@ export const LongNamesAndMarkers = meta.story({
 		practices: NeedsALookFirst.input.args.practices,
 	},
 	play: async ({ canvas }) => {
-		const name = canvas.getByText(/^Wiki pages and the architecture/u);
+		const name = canvas.getByRole("link", {
+			name: /^Open practice Wiki pages and the architecture/u,
+		});
 		await expect(name).toBeVisible();
 		await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
 		await expect(name.clientHeight).toBeGreaterThan(
@@ -313,6 +314,21 @@ export const LongNamesAndMarkers = meta.story({
 			name.getBoundingClientRect().bottom,
 		);
 		await expect(canvas.getByRole("columnheader", { name: "Met" })).toBeVisible();
+		const row = name.closest("tr");
+		if (row === null) {
+			throw new Error("Missing practice row");
+		}
+		const open = within(row).getByRole("link", {
+			name: /^Open practice Wiki pages and the architecture/u,
+		});
+		const frame = canvas.getByRole("table", { name: "Practices by priority" }).parentElement;
+		if (frame === null) {
+			throw new Error("Missing practice table frame");
+		}
+		await expect(open.getBoundingClientRect().right).toBeLessThanOrEqual(
+			frame.getBoundingClientRect().right,
+		);
+		await expect(open.scrollWidth).toBeLessThanOrEqual(open.clientWidth);
 	},
 });
 

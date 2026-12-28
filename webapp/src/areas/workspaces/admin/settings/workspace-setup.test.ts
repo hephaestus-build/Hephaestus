@@ -78,12 +78,12 @@ describe("workspace setup summary", () => {
 		},
 	);
 
-	it("marks a fact incomplete where only some members or some work miss out", () => {
+	it("completes setup when reviews start on request", () => {
 		const partial: WorkspaceSetupFacts = {
 			...ready,
 			practiceReviews: { status: "on", automatic: false, onRequest: true },
 		};
-		expect(statusOf(partial)).toMatchObject({ practiceReviews: "incomplete" });
+		expect(statusOf(partial)).toMatchObject({ practiceReviews: "done" });
 	});
 
 	it("never reads an unknown fact as set up", () => {
@@ -323,24 +323,50 @@ describe("the repositories fact from the server's sync status", () => {
 		).toStrictEqual({ status: "empty" });
 	});
 
-	it.each([
-		["a repository added after the last sync", { total: 4, pending: 1, errored: 0, stale: 0 }],
-		[
-			"a repository whose sync failed, after a job with warnings",
-			{ total: 4, pending: 0, errored: 1, stale: 1 },
-		],
-	])("cannot establish completion with %s", (_, resourceCounts) => {
+	it("reports a confirmed sync problem separately from pending work", () => {
+		const lastSuccessfulSyncAt = synced;
 		expect(
 			repositoriesFact(
 				catalog,
 				"GITHUB",
 				sync({
-					lastSuccessfulSyncAt: synced,
-					lastJob: job("SUCCEEDED_WITH_WARNINGS"),
-					resourceCounts,
+					lastSuccessfulSyncAt,
+					resourceCounts: { total: 4, pending: 0, errored: 1, stale: 1 },
+				}),
+			),
+		).toStrictEqual({ status: "problem" });
+		expect(
+			repositoriesFact(
+				catalog,
+				"GITHUB",
+				sync({
+					lastSuccessfulSyncAt,
+					resourceCounts: { total: 4, pending: 1, errored: 0, stale: 0 },
 				}),
 			),
 		).toStrictEqual({ status: "unknown" });
+	});
+
+	it("completes Figma setup when its first event arrives", () => {
+		const entries = catalog.map((entry) => ({
+			...entry,
+			kind: "FIGMA" as const,
+			displayName: "Figma",
+		}));
+		const eventSource = sync({
+			kind: "FIGMA",
+			backfillSupported: false,
+			resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 },
+		});
+		expect(repositoriesFact(entries, "FIGMA", eventSource)).toStrictEqual({
+			status: "waiting-for-event",
+		});
+		expect(
+			repositoriesFact(entries, "FIGMA", {
+				...eventSource,
+				lastEventProcessedAt: synced,
+			}),
+		).toStrictEqual({ status: "receiving-events" });
 	});
 
 	it("says not connected only from a catalog it could read", () => {

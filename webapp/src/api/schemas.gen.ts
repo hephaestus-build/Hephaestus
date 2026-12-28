@@ -11430,6 +11430,18 @@ export const OutlineCollectionSyncStatusSchema = {
 	enum: ["PENDING", "COMPLETE"],
 } as const;
 
+export const OverviewCommentDeliverySchema = {
+	type: "object",
+	properties: {
+		failed: {
+			type: "boolean",
+		},
+		unconfirmed: {
+			type: "boolean",
+		},
+	},
+} as const;
+
 export const OverviewFeedbackPauseSchema = {
 	type: "object",
 	properties: {
@@ -11526,20 +11538,6 @@ export const OverviewPracticeUpdatesSchema = {
 		total: {
 			type: "integer",
 			format: "int32",
-		},
-	},
-} as const;
-
-export const OverviewReviewActivitySchema = {
-	type: "object",
-	properties: {
-		latest: {
-			type: "string",
-			format: "date-time",
-		},
-		total: {
-			type: "integer",
-			format: "int64",
 		},
 	},
 } as const;
@@ -18183,7 +18181,7 @@ export const ReviewBoundResultSchema = {
 export const ReviewBucketSchema = {
 	type: "object",
 	description:
-		"One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
+		"One UTC day, week or month. Review and result counts are exact. The small-count floor applies to feedback.",
 	properties: {
 		feedback: {
 			type: ["null", "integer"],
@@ -19497,7 +19495,7 @@ export const ReviewOriginSchema = {
 export const ReviewOverviewSchema = {
 	type: "object",
 	description:
-		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.",
+		"Exact review and result counts for one window. Results leave out personal reviews. The small-count floor applies to feedback.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -19555,7 +19553,7 @@ export const ReviewOverviewSchema = {
 				type: "integer",
 				format: "int32",
 			},
-			description: "Review requests by kind of work. Empty if any part is withheld.",
+			description: "Review requests by kind of work, as listed in All reviews.",
 		},
 	},
 	required: [
@@ -19610,7 +19608,7 @@ export const ReviewOverviewFeedbackCountsSchema = {
 
 export const ReviewOverviewResultCountsSchema = {
 	type: "object",
-	description: "Observations by outcome. A count read from 1 to 4 reviews is null",
+	description: "Exact counts of readable results by outcome.",
 	properties: {
 		couldNotDetermine: {
 			type: ["null", "integer"],
@@ -19744,7 +19742,7 @@ export const ReviewPracticeSchema = {
 export const ReviewPracticeCountsSchema = {
 	type: "object",
 	description:
-		"One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.",
+		"One practice's counts, without personal results. Result counts are exact. Feedback from 1 to 4 reviews is withheld, as is a breakdown that could reveal it.",
 	properties: {
 		feedback: {
 			anyOf: [
@@ -20146,7 +20144,7 @@ export const ReviewQueueSchema = {
 		head: {
 			type: "array",
 			description:
-				"The jobs that have waited longest, among the reviews that the reader may read. A job of a team review that the reader may not read counts in running, waiting and heldForBudget, but is not here.",
+				"The jobs that have waited longest, among the reviews with timestamps visible to the reader.",
 			items: {
 				$ref: "#/components/schemas/ReviewQueueItem",
 			},
@@ -20159,7 +20157,7 @@ export const ReviewQueueSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the job that has waited longest became available. A waiting job of a team review that the reader may not read counts in waiting, but not here.",
+				"When the job that has waited longest became available. Only jobs of reviews with timestamps visible to the reader contribute.",
 		},
 		running: {
 			type: "integer",
@@ -20928,8 +20926,7 @@ export const ReviewStatusSchema = {
 
 export const ReviewStatusCountsSchema = {
 	type: "object",
-	description:
-		"Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.",
+	description: "Reviews by status, from the rows in All reviews.",
 	properties: {
 		cancelled: {
 			type: ["null", "integer"],
@@ -27212,15 +27209,11 @@ export const WorkspaceOverviewSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		commentDeliveryFailed: {
-			type: "boolean",
+		commentDelivery: {
+			$ref: "#/components/schemas/OverviewCommentDelivery",
 		},
 		feedback: {
 			$ref: "#/components/schemas/OverviewFeedbackState",
-		},
-		feedbackSent: {
-			type: "integer",
-			format: "int64",
 		},
 		firstReviewAvailable: {
 			type: "boolean",
@@ -27236,9 +27229,6 @@ export const WorkspaceOverviewSchema = {
 		},
 		practicesChosen: {
 			type: "boolean",
-		},
-		reviewActivity: {
-			$ref: "#/components/schemas/OverviewReviewActivity",
 		},
 		reviews: {
 			$ref: "#/components/schemas/OverviewReviewState",

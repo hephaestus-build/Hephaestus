@@ -104,7 +104,7 @@ const DELIVERED = "Feedback delivered";
  * (i) sits beside the words. A figure never wraps, so every row keeps one height. Stacked on a
  * narrow screen, the figures stay at the start of their line.
  */
-export const COUNT_COLUMN = "w-32 whitespace-normal text-center";
+const COUNT_COLUMN = "w-20 whitespace-normal text-center";
 const COUNT_CELL = "text-start @2xl:text-center";
 
 const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARKER_THRESHOLDS;
@@ -176,7 +176,6 @@ export const PRACTICE_COUNT_COLUMNS: readonly RecordTableColumn[] = [
 		className: COUNT_COLUMN,
 		info: <ColumnInfo label={DELIVERED}>{COLUMN_INFO.feedbackDelivered}</ColumnInfo>,
 	},
-	{ label: "Open", srOnly: true, className: "w-32" },
 ];
 
 export function PracticeCountsTable({
@@ -362,11 +361,13 @@ export function CountCells({
 	links,
 	met,
 	showFeedback = true,
+	compactOutcomes = false,
 }: Pick<PracticeTotals, "results" | "feedback"> & {
 	className?: string;
 	links?: CountLinks;
 	met?: ShownSum;
 	showFeedback?: boolean;
+	compactOutcomes?: boolean;
 }) {
 	const resultColumns = met === undefined ? RESULT_COLUMNS : RESULT_COLUMNS + 1;
 	if (results === null && (feedback === null || !showFeedback)) {
@@ -389,7 +390,18 @@ export function CountCells({
 	const drawn = cells.map(([label, value, of]) => {
 		const count = <Count value={value} of={of} />;
 		return (
-			<TableCell key={label} numeric data-label={label} className={cn(COUNT_CELL, className)}>
+			<TableCell
+				key={label}
+				numeric
+				data-label={label}
+				className={cn(
+					COUNT_CELL,
+					compactOutcomes &&
+						[MET, NOT_MET, DOES_NOT_APPLY, COULD_NOT_DETERMINE].includes(label) &&
+						"@max-2xl:hidden!",
+					className,
+				)}
+			>
 				{links && value.missing === 0 ? (
 					<InlineLink
 						tone="count"
@@ -441,7 +453,6 @@ function TotalsRow({
 				className="font-semibold"
 				links={links}
 			/>
-			<TableCell />
 		</TableRow>
 	);
 }
@@ -541,14 +552,12 @@ function PracticeCountsRow({
 	counts: ReviewPracticeCounts;
 	links?: CountLinks;
 }) {
+	const render = <DetailStackLink entry={practiceLevel(counts.practiceSlug)} single />;
 	return (
 		<PracticeTableRow
 			className={STACKED_FULL_WIDTH}
-			link={{
-				text: "Open practice",
-				name: counts.practiceName,
-				render: <DetailStackLink entry={practiceLevel(counts.practiceSlug)} single />,
-			}}
+			linkInCell
+			link={{ text: "Open practice", name: counts.practiceName, render }}
 		>
 			<TableCell className={cn(OPEN_ROW_BAR, "whitespace-normal @2xl:min-w-48")}>
 				<div className="space-y-1">
@@ -563,9 +572,14 @@ function PracticeCountsRow({
 								srLabel
 							/>
 						)}
-						<span className="min-w-0 font-semibold wrap-anywhere whitespace-normal">
-							{counts.practiceName}
-						</span>
+						<InlineLink
+							render={render}
+							data-row-link
+							aria-label={`Open practice ${counts.practiceName}`}
+							className="min-w-0 wrap-anywhere whitespace-normal"
+						>
+							<span className="font-semibold">{counts.practiceName}</span>
+						</InlineLink>
 					</div>
 					<Marker counts={counts} />
 				</div>
