@@ -781,7 +781,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var onWork = disagreeWith(unread);
         readStatus(feedbackId).isNotFound();
         var current = json(response(feedbackId).expectStatus().isOk());
-        assertThat(current.path("resolution").isNull()).isTrue();
+        assertThat(current.hasNonNull("resolution")).isFalse();
         assertThat(disagree(onWork)).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(json(response(feedbackId).expectStatus().isOk())
                         .path("resolution")
