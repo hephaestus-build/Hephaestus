@@ -1289,8 +1289,10 @@ A correction spends none of the runner's refusal allowance.
 
 Only a review gets the correction. A conversation answer does not use the check.
 
-The runner gives a review of a practice at most one correction: it checks no result of that review after a check that got its answer.
+The runner gives a review of a practice at most one correction.
+After a check that got its answer, it checks no other result of that review.
 A workflow can ask for the review of a practice again. That review is a new session, so it can get a correction too.
+
 If the first check gets no answer after its retry, the runner checks the next submission.
 A restarted attempt starts a new runner. A practice that the earlier runner did not stage can then get a correction again.
 
