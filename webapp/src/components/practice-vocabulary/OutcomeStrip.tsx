@@ -27,7 +27,8 @@ interface OutcomeLegendProps {
 
 const fill: Record<BadgeVariant, string> = {
 	default: "bg-foreground",
-	secondary: "bg-muted",
+	// An open question is the quiet badge, but in a bar it must differ from "does not apply".
+	secondary: "bg-foreground",
 	destructive: "bg-destructive",
 	outline: "bg-border",
 	success: "bg-success",

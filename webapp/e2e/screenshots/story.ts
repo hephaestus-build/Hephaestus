@@ -5,6 +5,7 @@
  */
 import type { FeedbackStopReason, ItemRef, ResultOutcome } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { ITEM_KIND } from "@/lib/item-kinds";
 
 /** Every screen is captured at this moment, so relative times read the same in every run. */
 export const NOW = new Date("2026-10-20T09:30:00Z");
@@ -20,11 +21,60 @@ function pullRequest(number: number, title: string, repository = telemetryServic
 	return {
 		container: repository,
 		id: `pr-${number}`,
-		kind: "scm.pull_request",
+		kind: ITEM_KIND.pullRequest,
 		label: `#${number}`,
 		provider: "GITHUB",
 		title,
 		url: `https://github.com/${repository}/pull/${number}`,
+	};
+}
+
+function issue(number: number, title: string, repository = telemetryService): Wire<ItemRef> {
+	return {
+		container: repository,
+		id: `issue-${number}`,
+		kind: ITEM_KIND.issue,
+		label: `#${number}`,
+		provider: "GITHUB",
+		title,
+		url: `https://github.com/${repository}/issues/${number}`,
+	};
+}
+
+/** Documents, conversations and boards have no number: their label is their name. */
+function document(id: string, title: string, container: string): Wire<ItemRef> {
+	return {
+		container,
+		id: `document-${id}`,
+		kind: ITEM_KIND.document,
+		label: title,
+		provider: "OUTLINE",
+		title,
+		url: `https://outline.example.com/doc/${id}`,
+	};
+}
+
+function conversation(id: string, title: string, channel: string): Wire<ItemRef> {
+	return {
+		container: channel,
+		id: `conversation-${id}`,
+		kind: ITEM_KIND.thread,
+		label: "Conversation",
+		provider: "SLACK",
+		title,
+		url: `https://slack.example.com/archives/${id}`,
+	};
+}
+
+function board(id: string, title: string, team: string): Wire<ItemRef> {
+	return {
+		container: team,
+		id: `board-${id}`,
+		kind: ITEM_KIND.teamBoard,
+		label: title,
+		provider: "FIGMA",
+		title,
+		url: `https://figma.example.com/board/${id}`,
 	};
 }
 
@@ -33,6 +83,10 @@ export const story = {
 		orbit: { slug: WORKSPACE, name: "Orbit Labs" },
 		harbour: { slug: "harbour", name: "Harbour Course" },
 		nightwatch: { slug: "nightwatch", name: "Night Watch" },
+		/** A design course: its only work is boards. */
+		studio: { slug: "studio", name: "Studio Course" },
+		/** A thesis seminar: its only work is documents. */
+		seminar: { slug: "seminar", name: "Thesis Seminar" },
 	},
 	repositories: [telemetryService, dashboard],
 	people: {
@@ -58,6 +112,17 @@ export const story = {
 		paging: pullRequest(219, "Page the dashboard query", dashboard),
 		metrics: pullRequest(223, "Export queue depth as a metric"),
 		cache: pullRequest(226, "Expire cached tenant lookups"),
+	},
+	/** Work of the other kinds in Orbit Labs. */
+	otherWork: {
+		timeouts: issue(208, "Ingest stops after a provider timeout"),
+		exports: issue(216, "Let lecturers export a week of samples", dashboard),
+		decision: document("queue-decision", "Why the ingest queue has a limit", "Decisions"),
+		handbook: document("on-call", "What to do when imports stall", "Handbook"),
+		question: conversation("C01-1", "Which retry limit do we use for imports?", "#engineering"),
+		status: conversation("C02-4", "Dashboard release: what is still open", "#help-with-reviews"),
+		journey: board("student-journey", "How a student reads the dashboard", "Dashboard"),
+		alerts: board("alert-flow", "From a stalled import to an alert", "Telemetry"),
 	},
 	/** Alex's open feedback. */
 	feedback: {
@@ -138,9 +203,42 @@ const courseGroups = {
 		color: "cyan",
 		icon: "MessageSquareReply",
 	},
+	issues: {
+		slug: "actionable-issue-authoring",
+		name: "Writing issues a maintainer can act on",
+		color: "violet",
+		icon: "FileText",
+	},
+	communication: {
+		slug: "communication",
+		name: "Communicating in the open",
+		color: "violet",
+		icon: "MessageCircle",
+	},
+	documentation: {
+		slug: "decisions-and-documentation",
+		name: "Recording decisions and documenting changes",
+		color: "slate",
+		icon: "BookText",
+	},
+	boards: {
+		slug: "readable-boards",
+		name: "Making a board others can read",
+		color: "emerald",
+		icon: "LayoutDashboard",
+	},
 } as const;
 
-const coursePractices = (
+function withWorkspaceSlug<TPractice extends { name: string; group: { slug: string } }>(
+	practice: TPractice,
+) {
+	return {
+		...practice,
+		workspacePracticeSlug: `${practice.group.slug}-${practice.name.toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`,
+	};
+}
+
+const pullRequestPractices = (
 	[
 		{
 			...story.waitingUpdate,
@@ -196,12 +294,60 @@ const coursePractices = (
 			problem: "The follow-up omits the change made in response to review.",
 		},
 	] as const
-).map((practice) => ({
-	...practice,
-	workspacePracticeSlug: `${practice.group.slug}-${practice.name.toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`,
-}));
+).map((practice) => withWorkspaceSlug({ ...practice, itemKind: ITEM_KIND.pullRequest }));
 
-const courseWork = [
+/** A practice reads one kind of work, so each other kind has its own. */
+const otherPractices = (
+	[
+		{
+			slug: "issue-states-an-actionable-problem",
+			name: "State a problem a maintainer can act on",
+			group: courseGroups.issues,
+			itemKind: ITEM_KIND.issue,
+			problem: "The issue names the failure, but not how to see it.",
+		},
+		{
+			slug: "issue-has-checkable-outcome",
+			name: "Define a checkable outcome",
+			group: courseGroups.issues,
+			itemKind: ITEM_KIND.issue,
+			problem: "Nobody can tell from the issue when it is done.",
+		},
+		{
+			slug: "asks-answerable-questions",
+			name: "Ask questions a teammate can answer",
+			group: courseGroups.communication,
+			itemKind: ITEM_KIND.thread,
+			problem: "The question leaves out what was already tried.",
+		},
+		{
+			slug: "records-significant-decisions-with-rationale",
+			name: "Record significant decisions and the rationale",
+			group: courseGroups.documentation,
+			itemKind: ITEM_KIND.document,
+			problem: "The document gives the decision, but not what else was considered.",
+		},
+		{
+			slug: "name-what-each-area-shows",
+			name: "Name what each area of the board shows",
+			group: courseGroups.boards,
+			itemKind: ITEM_KIND.teamBoard,
+			problem: "Two groups of notes have no heading.",
+		},
+		{
+			slug: "connect-each-step-to-the-next",
+			name: "Connect each step to the next",
+			group: courseGroups.boards,
+			itemKind: ITEM_KIND.teamBoard,
+			problem: "A connector ends beside a step, so the order is open to guesses.",
+		},
+	] as const
+).map((practice) => withWorkspaceSlug({ ...practice, active: true }));
+
+const coursePractices = [...pullRequestPractices, ...otherPractices];
+type CoursePractice = (typeof coursePractices)[number];
+
+const pullRequestWork = [
 	{ item: story.work.retries, person: story.people.alex },
 	{ item: story.work.paging, person: story.people.alex },
 	{ item: story.work.metrics, person: story.people.alex },
@@ -234,6 +380,17 @@ const courseWork = [
 	},
 ] as const;
 
+const otherWork = [
+	{ item: story.otherWork.timeouts, person: story.people.mina },
+	{ item: story.otherWork.decision, person: story.people.alex },
+	{ item: story.otherWork.journey, person: story.people.priya },
+	{ item: story.otherWork.question, person: story.people.alex },
+	{ item: story.otherWork.exports, person: story.people.sam },
+	{ item: story.otherWork.handbook, person: story.people.jonas },
+	{ item: story.otherWork.alerts, person: story.people.alex },
+	{ item: story.otherWork.status, person: story.people.lea },
+] as const;
+
 const recentReviewDays = [
 	0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 5, 5, 5, 6, 6, 6, 6, 7, 9, 9, 11, 11, 11, 12, 14, 15, 15, 15, 16,
 	16, 17, 20, 20, 23, 24, 26, 28, 29,
@@ -262,14 +419,20 @@ function courseStatus(index: number) {
 	return index % 8 === 4 ? "PARTIAL" : "COMPLETE";
 }
 
-const courseReviews = [...recentReviewDays, ...previousReviewDays]
-	.map((days, index) => {
-		const work = courseWork[index % courseWork.length] ?? courseWork[0];
+interface CourseWork {
+	item: Wire<ItemRef>;
+	person: { id: number; login: string; name: string };
+}
+
+/** `first` keeps the numbers of two courses, and of two kinds of work in one course, apart. */
+function reviewsOf(work: readonly [CourseWork, ...CourseWork[]], days: number[], first = 0) {
+	return days.map((day, position) => {
+		const index = first + position;
 		const status = courseStatus(index);
-		const minutes = days * 1440 + (index < 2 ? 6 + index * 2 : 30 + (index % 6) * 13);
+		const minutes = day * 1440 + (index < 2 ? 6 + index * 2 : 30 + (index % 6) * 13);
 		const duration = 4 + ((index * 7) % 17);
 		return {
-			...work,
+			...(work[position % work.length] ?? work[0]),
 			id: courseId(1, index),
 			status,
 			createdAt: minutesAgo(minutes).toISOString(),
@@ -283,8 +446,11 @@ const courseReviews = [...recentReviewDays, ...previousReviewDays]
 					: 17 + ((index * 23) % 147),
 			origin: index % 7 === 0 ? "REQUEST" : "EVENT",
 		} as const;
-	})
-	.toSorted((left, right) => right.createdAt.localeCompare(left.createdAt));
+	});
+}
+
+const newestFirst = (left: { createdAt: string }, right: { createdAt: string }) =>
+	right.createdAt.localeCompare(left.createdAt);
 
 function courseOutcome(index: number, practice: number): ResultOutcome {
 	const spot = (index * 3 + practice) % 10;
@@ -297,18 +463,33 @@ function courseOutcome(index: number, practice: number): ResultOutcome {
 	return spot < 3 ? "NOT_MET" : "MET";
 }
 
-const courseObservations = courseReviews.flatMap((review, index) => {
-	if (
-		review.completedAt === null ||
-		(review.status !== "COMPLETE" && review.status !== "PARTIAL")
-	) {
+function observationsOf(
+	reviews: ReturnType<typeof reviewsOf>,
+	practices: readonly CoursePractice[],
+	first = 0,
+) {
+	return reviews.flatMap((review, order) => observationsOfReview(review, practices, first + order));
+}
+
+function observationsOfReview(
+	review: ReturnType<typeof reviewsOf>[number],
+	practices: readonly CoursePractice[],
+	index: number,
+) {
+	const { completedAt } = review;
+	if (completedAt === null || (review.status !== "COMPLETE" && review.status !== "PARTIAL")) {
 		return [];
 	}
-	return coursePractices.flatMap((practice, position) => {
-		if ((index + position) % 3 === 0 || (!practice.active && index < 19)) {
+	return practices.flatMap((practice, position) => {
+		if (practice.itemKind !== review.item.kind) {
 			return [];
 		}
-		const number = index * coursePractices.length + position;
+		// A review of a pull request leaves some of its many practices out.
+		const leftOut = practice.itemKind === ITEM_KIND.pullRequest && (index + position) % 3 === 0;
+		if (leftOut || (!practice.active && index < 19)) {
+			return [];
+		}
+		const number = index * pullRequestPractices.length + position;
 		const outcome = courseOutcome(index, position);
 		const markedIncorrect = outcome === "NOT_MET" && number % 13 === 1;
 		return [
@@ -317,14 +498,14 @@ const courseObservations = courseReviews.flatMap((review, index) => {
 				reviewId: review.id,
 				practice,
 				outcome,
-				recordedAt: review.completedAt,
+				recordedAt: completedAt,
 				markedIncorrectAt: markedIncorrect ? minutesAgo(1).toISOString() : null,
 				problem:
 					outcome === "NOT_MET" ? { id: courseId(3, number), summary: practice.problem } : null,
 			},
 		];
 	});
-});
+}
 
 const withholdingReasons = [
 	"ITEM_MERGED",
@@ -365,9 +546,12 @@ function courseStopReason(
 		: null;
 }
 
-const courseFeedback = courseObservations
-	.filter(({ outcome }) => outcome === "MET" || outcome === "NOT_MET")
-	.flatMap((observation, index) => {
+type CourseObservation = ReturnType<typeof observationsOf>[number];
+
+const judged = ({ outcome }: CourseObservation) => outcome === "MET" || outcome === "NOT_MET";
+
+function pullRequestFeedback(observations: readonly CourseObservation[]) {
+	return observations.filter(judged).flatMap((observation, index) => {
 		if (index % 5 === 4) {
 			return [];
 		}
@@ -397,6 +581,52 @@ const courseFeedback = courseObservations
 			} as const,
 		];
 	});
+}
+
+/**
+ * Hephaestus writes on an issue, but never in a channel or on a board, and it gives no feedback about
+ * a document: a review of one ends with its results.
+ */
+function otherFeedback(observations: readonly CourseObservation[], first: number) {
+	return observations
+		.filter(judged)
+		.filter(({ practice }) => practice.itemKind !== ITEM_KIND.document)
+		.map((observation, position) => {
+			const withheld = position % 4 === 3;
+			const onWork = observation.practice.itemKind === ITEM_KIND.issue && position % 2 === 0;
+			const privately = position % 3 === 0 ? "CONVERSATION" : "PRACTICE_PAGE";
+			return {
+				id: courseId(4, first + position),
+				reviewId: observation.reviewId,
+				resultId: observation.id,
+				createdAt: observation.recordedAt,
+				deliveredAt: withheld ? null : observation.recordedAt,
+				destination: onWork ? "ON_WORK" : privately,
+				state: withheld ? "WITHHELD" : "DELIVERED",
+				stopReason: withheld ? "WORK_CHANGED" : null,
+				body:
+					observation.problem?.summary ?? "The evidence shows how this work follows the practice.",
+			} as const;
+		});
+}
+
+const pullRequestReviews = reviewsOf(pullRequestWork, [
+	...recentReviewDays,
+	...previousReviewDays,
+]).toSorted(newestFirst);
+const pullRequestObservations = observationsOf(pullRequestReviews, pullRequestPractices);
+
+/** The first number of the reviews of other work in Orbit Labs; pull requests stay below it. */
+const OTHER = 100;
+const otherReviews = reviewsOf(
+	otherWork,
+	[1, 1, 2, 3, 4, 5, 8, 8, 10, 13, 15, 18, 22, 27, 32, 35, 39, 43, 47, 55],
+	OTHER,
+).toSorted(newestFirst);
+const otherObservations = observationsOf(otherReviews, otherPractices, OTHER);
+
+const byRecordedAt = (left: { recordedAt: string }, right: { recordedAt: string }) =>
+	right.recordedAt.localeCompare(left.recordedAt);
 
 /** Use these records to derive counts and lists for the same course. */
 export const orbitCourse = {
@@ -405,10 +635,13 @@ export const orbitCourse = {
 	teams: courseTeams,
 	groups: courseGroups,
 	practices: coursePractices,
-	work: courseWork,
-	reviews: courseReviews,
-	observations: courseObservations,
-	feedback: courseFeedback,
+	work: [...pullRequestWork, ...otherWork],
+	reviews: [...pullRequestReviews, ...otherReviews].toSorted(newestFirst),
+	observations: [...pullRequestObservations, ...otherObservations].toSorted(byRecordedAt),
+	feedback: [
+		...pullRequestFeedback(pullRequestObservations),
+		...otherFeedback(otherObservations, 1000),
+	].toSorted(newestFirst),
 	models: { review: "GPT-4o mini", chat: "GPT-4o mini", sharedCapUsd: 100 },
 };
 
@@ -428,14 +661,14 @@ const harbourReview = {
 export const harbourCourse = {
 	...story.workspaces.harbour,
 	groups: [courseGroups.packaging],
-	practices: [coursePractices[0]],
+	practices: [pullRequestPractices[0]],
 	work: [harbourWork],
 	reviews: [harbourReview],
 	observations: [
 		{
 			id: courseId(2, 1000),
 			reviewId: harbourReview.id,
-			practice: coursePractices[0],
+			practice: pullRequestPractices[0],
 			outcome: "MET",
 			recordedAt: harbourReview.completedAt,
 			markedIncorrectAt: null,
@@ -444,3 +677,71 @@ export const harbourCourse = {
 	],
 	feedback: [],
 } as const;
+
+/** A course whose work is of one kind only: nothing on its pages may speak of anything else. */
+function courseOfOneKind(
+	workspace: { slug: string; name: string },
+	work: readonly [CourseWork, ...CourseWork[]],
+	first: number,
+) {
+	const itemKind = work[0].item.kind;
+	const practices = otherPractices.filter((practice) => practice.itemKind === itemKind);
+	const reviews = reviewsOf(
+		work,
+		[1, 2, 2, 4, 6, 7, 9, 13, 16, 21, 26, 33, 38, 45, 52],
+		first,
+	).toSorted(newestFirst);
+	const observations = observationsOf(reviews, practices, first);
+	return {
+		...workspace,
+		people: [story.people.theo, ...new Map(work.map(({ person }) => [person.id, person])).values()],
+		groups: [...new Map(practices.map(({ group }) => [group.slug, group])).values()],
+		practices,
+		work,
+		reviews,
+		observations,
+		feedback: otherFeedback(observations, first * 10),
+	};
+}
+
+/** Only boards, from Figma. */
+export const studioCourse = courseOfOneKind(
+	story.workspaces.studio,
+	[
+		{
+			item: board("first-visit", "The first visit to the library", "Library"),
+			person: story.people.priya,
+		},
+		{ item: board("loan", "How a loan is extended", "Library"), person: story.people.sam },
+		{ item: board("signs", "Signs for the new station", "Station"), person: story.people.mina },
+		{
+			item: board("tickets", "Buying a ticket without an app", "Station"),
+			person: story.people.alex,
+		},
+	],
+	2000,
+);
+
+/** Only documents, from Outline. Its reviews end with results, not with feedback. */
+export const seminarCourse = courseOfOneKind(
+	story.workspaces.seminar,
+	[
+		{
+			item: document("outline-mina", "Outline: noise in city schools", "Outlines"),
+			person: story.people.mina,
+		},
+		{
+			item: document("outline-jonas", "Outline: reading on small screens", "Outlines"),
+			person: story.people.jonas,
+		},
+		{
+			item: document("method-lea", "Method: whom we ask and why", "Methods"),
+			person: story.people.lea,
+		},
+		{
+			item: document("method-alex", "Method: comparing two archives", "Methods"),
+			person: story.people.alex,
+		},
+	],
+	3000,
+);

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.events;
+package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.Locale;
@@ -10,13 +10,8 @@ import org.jspecify.annotations.Nullable;
  * takes no argument.
  */
 @SourceControlContract
-public final class ReviewCommand {
-    /** The command in its canonical form. */
-    public static final String TEXT = "/hephaestus review";
-
-    private ReviewCommand() {}
-
-    public static boolean matches(@Nullable String comment) {
-        return comment != null && comment.strip().toLowerCase(Locale.ROOT).equals(TEXT);
+public interface ReviewCommand {
+    static boolean matches(@Nullable String comment) {
+        return comment != null && comment.strip().toLowerCase(Locale.ROOT).equals("/hephaestus review");
     }
 }
