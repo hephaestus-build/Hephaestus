@@ -211,6 +211,11 @@ export interface AgentTask {
 	schema?: Json;
 	/** Ends the agent with this answer, or gives a reason that the agent gets as an error of the tool. */
 	answer: (value: Json) => Promise<{ accepted: Json } | { refused: string }>;
+	/**
+	 * An answer that never reached `answer`: cut off, one of several, or not an object. The host writes it into the
+	 * journal with the time, beside the ones that `answer` refused.
+	 */
+	refuse: (refused: { answer: Json; reason: string }) => void;
 	/** Runs a small program over the declared sources, in a process of its own. Text of an error has line and column. */
 	run: (program: string) => Promise<{ value: Json } | { error: string }>;
 	/** A grep searched all of the repository, and the agent got the whole answer. */
