@@ -30,7 +30,8 @@ class ConfigAuditService implements ConfigAuditQuery {
     @Override
     @Transactional(readOnly = true)
     public Optional<ConfigAuditEntryViewDTO> getForWorkspace(Long workspaceId, Long id) {
-        return repository.findByWorkspaceIdAndId(workspaceId, id)
+        return repository
+                .findByWorkspaceIdAndId(workspaceId, id)
                 .map(event -> withIdentities(List.of(event)).getFirst());
     }
 

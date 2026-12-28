@@ -23,7 +23,8 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEvent, Long> {
-    @Query(value = "SELECT * FROM config_audit_event WHERE workspace_id = :workspaceId AND id = :id",
+    @Query(
+            value = "SELECT * FROM config_audit_event WHERE workspace_id = :workspaceId AND id = :id",
             nativeQuery = true)
     Optional<ConfigAuditEvent> findByWorkspaceIdAndId(Long workspaceId, Long id);
 

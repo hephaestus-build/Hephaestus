@@ -30,7 +30,7 @@ public class WorkspaceSettingsService {
         }
         workspace.setDisplayName(displayName);
         configAudit.record(ConfigAuditEntry.updated(
-                ConfigAuditEntityType.WORKSPACE_NAME,
+                ConfigAuditEntityType.WORKSPACE_FEATURES,
                 workspaceId,
                 workspaceId,
                 new WorkspaceAuditSnapshots.NameSnapshot(previous),

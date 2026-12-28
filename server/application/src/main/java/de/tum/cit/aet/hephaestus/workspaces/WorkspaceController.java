@@ -60,7 +60,7 @@ public class WorkspaceController {
     @PatchMapping("/name")
     @Operation(summary = "Change the workspace display name")
     @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_NAME")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_FEATURES")
     public WorkspaceDTO updateWorkspaceName(
             WorkspaceContext workspaceContext, @Valid @RequestBody UpdateWorkspaceNameRequestDTO request) {
         return workspaceQueryService.toWorkspaceDTO(
