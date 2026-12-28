@@ -4,8 +4,8 @@ import { promisify } from "node:util";
 
 import { z } from "zod";
 
+import { shapeRefusal } from "./host/answer-shape.ts";
 import { agentQueue } from "./host/queue.ts";
-import { answerErrors } from "./lib/core/answer-errors.ts";
 import {
 	json,
 	MAX_IPC_MESSAGE_BYTES,
@@ -471,7 +471,7 @@ try {
 					const parsed = shape.safeParse(value);
 					if (!parsed.success) {
 						return {
-							malformed: answerErrors(parsed.error.issues).slice(0, 8000),
+							malformed: shapeRefusal(parsed.error, value),
 						};
 					}
 					if (!normalized || check === undefined) {

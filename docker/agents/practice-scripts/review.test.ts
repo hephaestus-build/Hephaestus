@@ -1803,8 +1803,8 @@ void test("a malformed answer reports the fault in the chosen outcome branch", a
 	await scenario.run(async (task) => {
 		const response = await task.answer({ outcome: "MET", note: [] });
 		assert.ok("refused" in response);
-		assert.match(response.refused, /note: expected number/u);
-		assert.match(response.refused, /note: expected string/u);
+		assert.match(response.refused, /note: expected a value of type number, received a list/u);
+		assert.match(response.refused, /note: expected text, received a list/u);
 		assert.doesNotMatch(response.refused, /problems|Invalid input/u);
 		return accept(task, { outcome: "MET", note: "The note is text." });
 	});

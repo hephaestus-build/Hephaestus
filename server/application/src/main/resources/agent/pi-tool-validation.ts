@@ -1,66 +1,11 @@
 import { z } from "zod";
 
+import { answerShape, decodeJsonContainer } from "./work/practice-scripts/host/answer-shape.ts";
+
 export function object(value: unknown): Record<string, unknown> | undefined {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
 		? Object.fromEntries(Object.entries(value))
 		: undefined;
-}
-
-function decode(value: unknown): unknown {
-	if (typeof value !== "string") {
-		return value;
-	}
-	try {
-		const parsed: unknown = JSON.parse(value);
-		return parsed;
-	} catch {
-		return value;
-	}
-}
-
-function resolve(root: object, ref: string): unknown {
-	let target: unknown = root;
-	for (const key of ref.slice(2).split("/")) {
-		target = object(target)?.[key.replaceAll("~1", "/").replaceAll("~0", "~")];
-	}
-	return target;
-}
-
-function repair(schema: unknown, value: unknown, root: object, depth = 0): unknown {
-	const shape = object(schema);
-	if (shape === undefined || depth >= 64) {
-		return value;
-	}
-	if (typeof shape.$ref === "string" && shape.$ref.startsWith("#/")) {
-		return repair(resolve(root, shape.$ref), value, root, depth + 1);
-	}
-	const branches = shape.anyOf ?? shape.oneOf;
-	if (Array.isArray(branches)) {
-		const changes = branches
-			.map((branch: unknown) => repair(branch, value, root, depth + 1))
-			.filter((candidate) => JSON.stringify(candidate) !== JSON.stringify(value));
-		if (changes.every((candidate) => JSON.stringify(candidate) === JSON.stringify(changes[0]))) {
-			return changes[0] ?? value;
-		}
-		return value;
-	}
-	const decoded = Array.isArray(value) || object(value) !== undefined ? value : decode(value);
-	if (shape.type === "array" && Array.isArray(decoded)) {
-		return decoded.map((item: unknown) => repair(shape.items, item, root, depth + 1));
-	}
-	const fields = object(decoded);
-	if (shape.type === "object" && fields !== undefined) {
-		const properties = object(shape.properties);
-		const required: unknown[] = Array.isArray(shape.required) ? shape.required : [];
-		return Object.fromEntries(
-			Object.entries(fields).flatMap(([key, field]) =>
-				field === null && Object.hasOwn(properties ?? {}, key) && !required.includes(key)
-					? []
-					: [[key, repair(properties?.[key], field, root, depth + 1)]],
-			),
-		);
-	}
-	return value;
 }
 
 const namedSchemas = new Set([
@@ -121,11 +66,12 @@ function advertised(value: unknown): unknown {
 }
 
 export function answerArguments(rawSchema: object) {
-	const schema = object(rawSchema) ?? {};
-	if (Object.keys(object(schema.not) ?? { allowed: true }).length === 0) {
+	const schema = z.json().parse(rawSchema);
+	const fields = object(schema) ?? {};
+	if (Object.keys(object(fields.not) ?? { allowed: true }).length === 0) {
 		throw new Error("The answer schema accepts no value.");
 	}
-	z.fromJSONSchema(schema);
+	z.fromJSONSchema(fields);
 	return {
 		parameters: {
 			type: "object",
@@ -134,11 +80,18 @@ export function answerArguments(rawSchema: object) {
 			additionalProperties: false,
 		},
 		parse(value: unknown) {
-			const args = object(decode(value));
-			if (args === undefined || Object.keys(args).length !== 1 || !Object.hasOwn(args, "answer")) {
-				throw new Error("Provide one answer in the answer field.");
+			const json = z.json().safeParse(value);
+			const args = json.success ? object(decodeJsonContainer(json.data)) : undefined;
+			const answer = z.json().safeParse(args?.answer);
+			if (
+				args === undefined ||
+				Object.keys(args).length !== 1 ||
+				!Object.hasOwn(args, "answer") ||
+				!answer.success
+			) {
+				throw new Error("answer: expected one value in the answer field.");
 			}
-			return z.json().parse(repair(schema, args.answer, schema));
+			return answerShape(schema, answer.data, "transport").normalized;
 		},
 	};
 }

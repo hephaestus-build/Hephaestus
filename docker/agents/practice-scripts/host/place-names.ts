@@ -70,7 +70,7 @@ export async function placeNameFault(
 			}
 		}
 	}
-	for (const item of shape.described(RESULT_DESCRIPTION)) {
+	for (const { value: item } of shape.described(RESULT_DESCRIPTION)) {
 		const parsed = result.safeParse(item);
 		if (!parsed.success) {
 			continue;
@@ -83,7 +83,7 @@ export async function placeNameFault(
 			}
 		}
 	}
-	for (const item of shape.described(PROBLEM_DESCRIPTION)) {
+	for (const { value: item } of shape.described(PROBLEM_DESCRIPTION)) {
 		problemFields(item);
 	}
 	if (fields.length === 0) {
