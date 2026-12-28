@@ -106,7 +106,7 @@ export function BucketBars({
 		<div
 			aria-hidden
 			data-slot="chart"
-			className="relative flex h-16 w-full pt-4"
+			className="@container relative flex h-16 w-full pt-4"
 			onPointerLeave={() => setHovered(undefined)}
 		>
 			{rows.map(({ start, count, attention }, index) => {
@@ -177,10 +177,13 @@ export function BucketBars({
 			{peakAt !== undefined && peak > 0 && (
 				<span
 					data-slot="peak-label"
-					className="pointer-events-none absolute top-(--peak-top) left-(--peak-left) -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
+					className="pointer-events-none absolute top-(--peak-top) left-(--peak-left) translate-x-(--peak-offset) text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
 					style={{
 						"--peak-top": `calc((100% - var(--spacing) * 4) * ${1 - peak / scale})`,
-						"--peak-left": `clamp(min(5ch,50%), ${((peakAt + 0.5) / rows.length) * 100}%, max(50%, 100% - 5ch))`,
+						"--peak-left": "calc(var(--peak-position) * 100%)",
+						"--peak-position": String((peakAt + 0.5) / rows.length),
+						"--peak-offset":
+							"clamp(-100cqw * var(--peak-position), -50%, 100cqw * (1 - var(--peak-position)) - 100%)",
 					}}
 				>
 					{formatValue(peak)}

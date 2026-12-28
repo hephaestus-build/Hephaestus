@@ -72,8 +72,15 @@ export const CompareDays = meta.story({
 
 export const ThreeDigitPeak = meta.story({
 	args: { rows: days([1, 200, 8, 24, 0, 9, 54, 2, 5, 58, 1, 2, 50, 0, 4, 8, 1, 2, 3, 10]) },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
 		const peak = canvas.getByText("200", { exact: true });
+		const track = canvasElement.querySelectorAll('[data-slot="bucket-track"]')[1];
+		if (!track) {
+			throw new Error("Missing peak bar");
+		}
+		const bar = track.getBoundingClientRect();
+		const label = peak.getBoundingClientRect();
+		await expect(Math.abs(label.left + label.width / 2 - bar.left - bar.width / 2)).toBeLessThan(1);
 		await expect(peak.getBoundingClientRect().height).toBeLessThanOrEqual(
 			Number.parseFloat(getComputedStyle(peak).lineHeight),
 		);
