@@ -7056,6 +7056,9 @@ export const HomeFeedbackPatternSchema = {
 export const HomeFeedbackPreviewSchema = {
 	type: "object",
 	properties: {
+		closedState: {
+			$ref: "#/components/schemas/PracticePageFeedbackServiceHomeFeedbackClosedState",
+		},
 		headline: {
 			type: "string",
 		},
@@ -13537,6 +13540,11 @@ export const PracticePageFeedbackSchema = {
 		"whyItMatters",
 		"withdrawn",
 	],
+} as const;
+
+export const PracticePageFeedbackServiceHomeFeedbackClosedStateSchema = {
+	type: "string",
+	enum: ["RESOLVED", "MARKED", "CLOSED", "WITHDRAWN", "COPY_ONLY"],
 } as const;
 
 export const PracticeProfileOverviewSchema = {

@@ -3611,6 +3611,7 @@ export type HomeFeedbackPattern = {
 };
 
 export type HomeFeedbackPreview = {
+	closedState?: PracticePageFeedbackServiceHomeFeedbackClosedState;
 	headline: string;
 	id: string;
 	isNew: boolean;
@@ -6847,6 +6848,13 @@ export type PracticePageFeedback = {
 	whyItMatters: string | null;
 	withdrawn: boolean;
 };
+
+export type PracticePageFeedbackServiceHomeFeedbackClosedState =
+	| "RESOLVED"
+	| "MARKED"
+	| "CLOSED"
+	| "WITHDRAWN"
+	| "COPY_ONLY";
 
 export type PracticeProfileOverview = {
 	/**

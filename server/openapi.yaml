@@ -31584,6 +31584,8 @@ components:
     HomeFeedbackPreview:
       type: object
       properties:
+        closedState:
+          $ref: "#/components/schemas/PracticePageFeedbackServiceHomeFeedbackClosedState"
         headline:
           type: string
         id:
@@ -36982,6 +36984,14 @@ components:
       - whatGoodLooksLike
       - whyItMatters
       - withdrawn
+    PracticePageFeedbackServiceHomeFeedbackClosedState:
+      type: string
+      enum:
+      - RESOLVED
+      - MARKED
+      - CLOSED
+      - WITHDRAWN
+      - COPY_ONLY
     PracticeProfileOverview:
       type: object
       properties:

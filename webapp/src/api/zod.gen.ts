@@ -1858,33 +1858,11 @@ export const zHomeFeedbackPattern = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zHomeFeedbackPreview = z.object({
-	headline: z.string(),
-	id: z.uuid(),
-	isNew: z.boolean(),
-	open: z.boolean(),
-	pattern: zHomeFeedbackPattern.optional(),
-	practice: z.string(),
-	practiceSlug: z.string(),
-	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	workItemId: z.string().optional(),
-});
-
 export const zHomeReadsHomePlanState = z.enum(["RUNNING", "FINISHED", "PAST"]);
 
 export const zHomeWorkspace = z.object({
 	name: z.string(),
 	slug: z.string(),
-});
-
-export const zHomeFeedback = z.object({
-	feedback: zHomeFeedbackPreview,
-	workspace: zHomeWorkspace,
-});
-
-export const zHomeFeedbackList = z.object({
-	feedback: z.array(zHomeFeedback),
-	unavailable: z.array(zHomeWorkspace),
 });
 
 /**
@@ -3933,6 +3911,37 @@ export const zPracticePageCard = z.discriminatedUnion("kind", [
 	zPracticePageFeedback.extend({ kind: z.literal("REPLACED") }),
 	zPracticePageCopyOnly.extend({ kind: z.literal("COPY_ONLY") }),
 ]);
+
+export const zPracticePageFeedbackServiceHomeFeedbackClosedState = z.enum([
+	"RESOLVED",
+	"MARKED",
+	"CLOSED",
+	"WITHDRAWN",
+	"COPY_ONLY",
+]);
+
+export const zHomeFeedbackPreview = z.object({
+	closedState: zPracticePageFeedbackServiceHomeFeedbackClosedState.optional(),
+	headline: z.string(),
+	id: z.uuid(),
+	isNew: z.boolean(),
+	open: z.boolean(),
+	pattern: zHomeFeedbackPattern.optional(),
+	practice: z.string(),
+	practiceSlug: z.string(),
+	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workItemId: z.string().optional(),
+});
+
+export const zHomeFeedback = z.object({
+	feedback: zHomeFeedbackPreview,
+	workspace: zHomeWorkspace,
+});
+
+export const zHomeFeedbackList = z.object({
+	feedback: z.array(zHomeFeedback),
+	unavailable: z.array(zHomeWorkspace),
+});
 
 /**
  * One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the
