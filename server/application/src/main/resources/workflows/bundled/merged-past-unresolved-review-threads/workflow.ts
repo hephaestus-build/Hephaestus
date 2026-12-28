@@ -1,14 +1,13 @@
 import {
 	decideEach,
 	judge,
-	parallel,
+	perPerson,
 	type Person,
 	type Practice,
 	type Workflow,
 	type Result,
 	result,
 	work,
-	z,
 } from "@hephaestus/workflow";
 
 export const meta = {
@@ -102,15 +101,14 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 			.filter((note) => note.author !== author && note.when !== "after")
 			.map((note) => ({ kind: "comment", ...note })),
 	];
-	const captured = JSON.stringify({ author, merge: mergePlace, decisions: decisionFacts, notes });
-	const gateData = JSON.stringify(gates);
+	const data = { author, merge: mergePlace, decisions: decisionFacts, notes };
 	const answers = await decideEach(
 		`${judge(practice, person)}\nAssess the item as a possible gate at merge. Check the discussion for any explicit hold or waiver.`,
-		z.array(z.json()).parse(JSON.parse(gateData)),
+		gates,
 		{
 			phase: "Judge the review state at merge",
 			schema: result,
-			data: z.json().parse(JSON.parse(captured)),
+			data,
 		},
 	);
 	const problems = answers.flatMap(({ verdict }) =>
@@ -145,15 +143,4 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 	};
 }
 
-export default (async ({ practices }) => {
-	const answers = await parallel(
-		practices.flatMap((practice) =>
-			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
-				...(await check(practice, person)),
-				practice: practice.key,
-				person: person?.id ?? null,
-			})),
-		),
-	);
-	return answers.filter((answer) => answer !== null);
-}) satisfies Workflow;
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

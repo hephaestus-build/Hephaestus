@@ -1,10 +1,9 @@
 import {
 	agent,
 	judge,
-	parallel,
+	perPerson,
 	result,
 	work,
-	z,
 	type Person,
 	type Practice,
 	type Workflow,
@@ -31,7 +30,7 @@ async function check(practice: Practice, person: Person | null) {
 			first && Number.isFinite(opened) ? opened <= first.time : null;
 		return { ...item, openedNoLaterThanFirstCommit };
 	});
-	const facts = JSON.stringify({
+	const data = {
 		change,
 		firstCommit: first?.commit ?? null,
 		items,
@@ -40,27 +39,16 @@ async function check(practice: Practice, person: Person | null) {
 		commitsWithoutAuthorDate: dated
 			.filter(({ time }) => !Number.isFinite(time))
 			.map(({ commit }) => commit.evidence),
-	});
+	};
 	return agent(
 		`${judge(practice, person)}\nIdentify the issue this change implements, then use its comparison with the first commit.`,
 		{
 			phase: "Compare issue and commit dates",
-			data: z.json().parse(JSON.parse(facts)),
+			data,
 			schema: result,
 			label: person?.name,
 		},
 	);
 }
 
-export default (async ({ practices }) => {
-	const answers = await parallel(
-		practices.flatMap((practice) =>
-			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
-				...(await check(practice, person)),
-				practice: practice.key,
-				person: person?.id ?? null,
-			})),
-		),
-	);
-	return answers.filter((answer) => answer !== null);
-}) satisfies Workflow;
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

@@ -1,7 +1,7 @@
 import {
 	decideEach,
 	evidence,
-	parallel,
+	perPerson,
 	judge,
 	type Person,
 	type Practice,
@@ -92,15 +92,4 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 	};
 }
 
-export default (async ({ practices }) => {
-	const answers = await parallel(
-		practices.flatMap((practice) =>
-			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
-				...(await check(practice, person)),
-				practice: practice.key,
-				person: person?.id ?? null,
-			})),
-		),
-	);
-	return answers.filter((answer) => answer !== null);
-}) satisfies Workflow;
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

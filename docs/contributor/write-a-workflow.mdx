@@ -20,26 +20,22 @@ The server supplies the people eligible for review.
 Each practice's `people` contains the people who hold its role in the thread.
 
 ```ts
-import { agent, judge, parallel, result, work, type Workflow } from "@hephaestus/workflow";
+import { agent, judge, perPerson, result, work, type Workflow } from "@hephaestus/workflow";
 
 export const meta = { name: "Check a thread", phases: [{ title: "Judge" }] };
 
 export default (async ({ practices }) => {
   const thread = await work.parts();
-  const answers = await parallel(
-    practices.flatMap((practice) =>
-      practice.people.map((person) => async () => ({
-        ...(await agent(judge(practice, person), { work: thread, schema: result })),
-        practice: practice.key,
-        person: person.id,
-      })),
-    ),
+  return perPerson(practices, async (practice, person) =>
+    agent(judge(practice, person), { work: thread, schema: result }),
   );
-  return answers.filter((answer) => answer !== null);
 }) satisfies Workflow;
 ```
 
 With two practices and three authors, this workflow can return six results.
+`perPerson` labels each result with its practice and person.
+It calls the check once with `null` for a practice about the work as a whole.
+
 Use `person: null` for a result about the work or the team.
 You can omit `practice` if there is one practice in the call.
 You can omit `person` if the practice has one person or its list is empty.
@@ -60,7 +56,8 @@ The runtime checks whether it has captured the required sources before it starts
 ## Ask an agent
 
 `judge(practice, person)` supplies the criteria and the instructions for the four outcomes.
-Pass captured parts in `work` and JSON values such as previous answers in `data`.
+Pass captured parts in `work` and values such as previous answers in `data`.
+The engine sends `data` as JSON.
 Keep those values out of the task text.
 The host also supplies the names, IDs and roles of the people as data.
 With more than one phase, give each call a phase title from `meta`.
@@ -79,6 +76,7 @@ If the review has no quick model, the strong model handles the request.
 
 | Function | Use |
 | --- | --- |
+| `perPerson` | Judge each person of each practice and name them in the results. |
 | `parallel` | Run functions independently and get the results in input order. |
 | `pipeline` | Run each item through up to three functions while other items proceed. |
 | `decideEach` | Ask for a schema-checked decision for each numbered item. It can split the items across agents. |
@@ -87,6 +85,7 @@ If the review has no quick model, the strong model handles the request.
 
 An `agent` call throws if it fails.
 In `parallel` and `pipeline`, a failed branch returns `null` and the host logs the reason.
+A failed check in `perPerson` records the practice and person in the log.
 Use the remaining answers when they suffice for a result.
 Use `COULD_NOT_DETERMINE` when the answers leave a question open.
 

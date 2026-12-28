@@ -3,7 +3,7 @@ import {
 	decideEach,
 	evidence,
 	pipeline,
-	parallel,
+	perPerson,
 	judge,
 	type Person,
 	type Practice,
@@ -43,14 +43,12 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 					label: part.title,
 				},
 			),
-		async (answer, part) => {
-			const facts = JSON.stringify(answer.flows);
-			return decideEach(
+		async (answer, part) =>
+			decideEach(
 				`Try to refute each trace. SAFE means outside input reaches the operation with protection for that operation. NO_FLOW means the value is internal or does not reach it.\n\n${judge(practice, person)}`,
-				z.array(z.json()).parse(JSON.parse(facts)),
+				answer.flows,
 				{ work: part, schema: verdict, phase: "Refute", label: part.title },
-			);
-		},
+			),
 	);
 	const checked = passes.flatMap((pass) => pass ?? []);
 	const incomplete = passes.some((pass) => pass === null);
@@ -62,7 +60,7 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 		return {
 			reason: `${holds.length.toString()} of ${checked.length.toString()} traces show unprotected input.${stillOpen}`,
 			outcome: "NOT_MET",
-			problems: holds.map(({ item }) => problem.parse(item)),
+			problems: holds.map(({ item }) => item),
 		};
 	}
 	if (open.length > 0 || incomplete) {
@@ -70,7 +68,7 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 			reason: "Some paths from outside input could not be assessed.",
 			outcome: "COULD_NOT_DETERMINE",
 			open: open.map(({ item, verdict: assessment }) => ({
-				question: `Does the change protect this value? ${problem.parse(item).what}`,
+				question: `Does the change protect this value? ${item.what}`,
 				settledBy: assessment.why,
 			})),
 		};
@@ -90,15 +88,4 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 			};
 }
 
-export default (async ({ practices }) => {
-	const answers = await parallel(
-		practices.flatMap((practice) =>
-			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
-				...(await check(practice, person)),
-				practice: practice.key,
-				person: person?.id ?? null,
-			})),
-		),
-	);
-	return answers.filter((answer) => answer !== null);
-}) satisfies Workflow;
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

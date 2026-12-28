@@ -1,10 +1,9 @@
 import {
 	agent,
 	judge,
-	parallel,
+	perPerson,
 	result,
 	work,
-	z,
 	type Person,
 	type Practice,
 	type Workflow,
@@ -64,27 +63,16 @@ async function check(practice: Practice, person: Person | null) {
 	const knownLocks = new Set(Object.values(lockNames).flat());
 	const changedLocks = paths.filter((path) => knownLocks.has(basename(path)));
 	const commits = await pr.commits();
-	const facts = JSON.stringify({ change: pr.record, manifests, changedLocks, commits });
+	const data = { change: pr.record, manifests, changedLocks, commits };
 	return agent(
 		`${judge(practice, person)}
 Read the changed manifests and resolution files. Compare declarations with resolution entries for the same project and check the recorded reason for each notable dependency edit.`,
 		{
-			data: z.json().parse(JSON.parse(facts)),
+			data,
 			label: person?.name,
 			schema: result,
 		},
 	);
 }
 
-export default (async ({ practices }) => {
-	const answers = await parallel(
-		practices.flatMap((practice) =>
-			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
-				...(await check(practice, person)),
-				practice: practice.key,
-				person: person?.id ?? null,
-			})),
-		),
-	);
-	return answers.filter((answer) => answer !== null);
-}) satisfies Workflow;
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

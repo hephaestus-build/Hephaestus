@@ -1,4 +1,4 @@
-import { type Result, type Workflow, type WorkViews, work } from "@hephaestus/workflow";
+import { perPerson, type Result, type Workflow, type WorkViews, work } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Merge only after someone else approved",
@@ -183,13 +183,4 @@ async function check(): Promise<Result> {
 	};
 }
 
-export default (async ({ practices }) => {
-	const answer = await check();
-	return practices.flatMap((practice) =>
-		(practice.people.length === 0 ? [null] : practice.people).map((person) => ({
-			...answer,
-			practice: practice.key,
-			person: person?.id ?? null,
-		})),
-	);
-}) satisfies Workflow;
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

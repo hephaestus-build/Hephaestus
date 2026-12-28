@@ -4,6 +4,7 @@ import {
 	evidence,
 	judge,
 	parallel,
+	perPerson,
 	result,
 	work,
 	z,
@@ -46,10 +47,9 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 				.map((view) => [JSON.stringify([view.evidence.path, view.evidence.line, view.name]), view]),
 		).values(),
 	];
-	const facts = JSON.stringify(views);
 	const answers = await decideEach(
 		`${judge(practice, person)}\nTrace each view to its preview. Check its sample data and any host that renders it. Search the captured files for uses of the view and its hosts.`,
-		z.array(z.json()).parse(JSON.parse(facts)),
+		views,
 		{ phase: "Trace previews to the views they render", schema: result },
 	);
 	const problems = answers.flatMap(({ verdict }) =>
@@ -87,15 +87,4 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 			};
 }
 
-export default (async ({ practices }) => {
-	const answers = await parallel(
-		practices.flatMap((practice) =>
-			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
-				...(await check(practice, person)),
-				practice: practice.key,
-				person: person?.id ?? null,
-			})),
-		),
-	);
-	return answers.filter((answer) => answer !== null);
-}) satisfies Workflow;
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

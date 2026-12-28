@@ -1,10 +1,9 @@
 import {
 	agent,
 	judge,
-	parallel,
+	perPerson,
 	result,
 	work,
-	z,
 	type Person,
 	type Practice,
 	type Workflow,
@@ -79,33 +78,22 @@ async function check(practice: Practice, person: Person | null) {
 		...ref,
 		target: items.findIndex((item) => item.key !== null && item.key === ref.key),
 	}));
-	const facts = JSON.stringify({
+	const data = {
 		change,
 		references,
 		items,
 		unresolved: linked?.unresolved,
 		otherRepositories: linked?.otherRepositories,
-	});
+	};
 	return agent(
 		`${judge(practice, person)}\nVerify each plausible reference against its own issue. A target index of -1 means no captured match.`,
 		{
 			phase: "Match issue references to targets",
-			data: z.json().parse(JSON.parse(facts)),
+			data,
 			schema: result,
 			label: person?.name,
 		},
 	);
 }
 
-export default (async ({ practices }) => {
-	const answers = await parallel(
-		practices.flatMap((practice) =>
-			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
-				...(await check(practice, person)),
-				practice: practice.key,
-				person: person?.id ?? null,
-			})),
-		),
-	);
-	return answers.filter((answer) => answer !== null);
-}) satisfies Workflow;
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;
