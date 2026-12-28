@@ -102,10 +102,10 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -2648,7 +2648,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         mentorFence,
                         mock(RunModelRoutes.class),
                         mock(RunModelAdmission.class),
-                        mock(SharedWorkAiCheck.class),
+                        mock(BoardReviewUse.class),
                         reviewSnapshots,
                         mock(RunModelUsage.class)));
         var ledger = ledger(gate, owners);

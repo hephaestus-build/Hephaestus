@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SharedWorkAiCheckService implements SharedWorkAiCheck {
+class SharedWorkAiCheckService implements SharedWorkAiCheck, BoardReviewUse {
     private final ReviewRepository reviews;
     private final SharedWorkAiPermission permission;
     private final Members members;

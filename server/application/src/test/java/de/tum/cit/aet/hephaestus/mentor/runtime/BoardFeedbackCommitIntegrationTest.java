@@ -31,11 +31,11 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
@@ -119,7 +119,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
     private ReviewKeyLock reviewKeys;
 
     @Autowired
-    private SharedWorkAiCheck sharedWorkAi;
+    private BoardReviewUse sharedWorkAi;
 
     @Autowired
     private OnWorkFeedback onWork;

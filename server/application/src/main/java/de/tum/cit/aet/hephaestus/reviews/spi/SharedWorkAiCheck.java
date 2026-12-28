@@ -16,15 +16,4 @@ public interface SharedWorkAiCheck {
      * <p>It answers for this rule only. Member choices, model rules, suppression and budgets are separate checks.
      */
     boolean permits(long workspaceId, UUID reviewId);
-
-    /** Whether a board review can still supply feedback. Held checks require a transaction. */
-    BoardUse boardUse(long workspaceId, UUID reviewId, boolean held);
-
-    enum BoardUse {
-        ALLOWED,
-        WAIT,
-        BOARD_REVIEWS_OFF,
-        CONSENT_CHANGED,
-        AUTHORIZATION_CHANGED
-    }
 }

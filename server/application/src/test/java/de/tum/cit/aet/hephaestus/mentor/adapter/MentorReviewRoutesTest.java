@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,13 +43,13 @@ class MentorReviewRoutesTest {
 
     private final RunModelRoutes modelRoutes = mock(RunModelRoutes.class);
     private final RunModelAdmission models = mock(RunModelAdmission.class);
-    private final SharedWorkAiCheck sharedWorkAi = mock(SharedWorkAiCheck.class);
+    private final BoardReviewUse sharedWorkAi = mock(BoardReviewUse.class);
     private final MentorReviewRoutes routes = new MentorReviewRoutes(modelRoutes, models, sharedWorkAi);
     private final ModelRoute workspace = route(UsageFundingSource.WORKSPACE, 21L, 22L);
 
     @BeforeEach
     void setUp() {
-        when(sharedWorkAi.boardUse(WORKSPACE, REVIEW.reviewId(), false)).thenReturn(SharedWorkAiCheck.BoardUse.ALLOWED);
+        when(sharedWorkAi.boardUse(WORKSPACE, REVIEW.reviewId(), false)).thenReturn(BoardReviewUse.BoardUse.ALLOWED);
         when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(workspace));
     }
 
@@ -105,7 +105,7 @@ class MentorReviewRoutesTest {
     @Test
     void shouldRefuseBoardWorkThatNoBoardRulePermitsBeforeItReadsARoute() {
         when(sharedWorkAi.boardUse(WORKSPACE, REVIEW.reviewId(), false))
-                .thenReturn(SharedWorkAiCheck.BoardUse.BOARD_REVIEWS_OFF);
+                .thenReturn(BoardReviewUse.BoardUse.BOARD_REVIEWS_OFF);
 
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("BOARD_REVIEWS_OFF"));
         assertThat(routes.admitReview(BOARD, REVIEW)).isEqualTo(new RouteAdmission.Refused("BOARD_REVIEWS_OFF"));

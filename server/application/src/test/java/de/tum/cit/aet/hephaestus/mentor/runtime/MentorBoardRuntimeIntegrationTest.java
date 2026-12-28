@@ -26,8 +26,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -101,7 +101,7 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
     private ReviewKeyLock reviewKeys;
 
     @Autowired
-    private SharedWorkAiCheck sharedWorkAi;
+    private BoardReviewUse sharedWorkAi;
 
     @Autowired
     private MentorAttemptBasisRecorder basisRecorder;

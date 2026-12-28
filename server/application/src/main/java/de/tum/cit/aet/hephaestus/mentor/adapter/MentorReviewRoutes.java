@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -28,13 +28,13 @@ import org.springframework.transaction.annotation.Transactional;
 class MentorReviewRoutes implements ReviewRouteAdmission {
     private final RunModelRoutes routes;
     private final RunModelAdmission models;
-    private final SharedWorkAiCheck sharedWorkAi;
+    private final BoardReviewUse reviewUse;
 
     @Override
     @Transactional(readOnly = true)
     public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
-        var use = sharedWorkAi.boardUse(review.workspaceId(), review.reviewId(), false);
-        if (use != SharedWorkAiCheck.BoardUse.ALLOWED) return new RouteAdmission.Refused(use.name());
+        var use = reviewUse.boardUse(review.workspaceId(), review.reviewId(), false);
+        if (use != BoardReviewUse.BoardUse.ALLOWED) return new RouteAdmission.Refused(use.name());
         return available(scope, review)
                 .flatMap(found -> frozen(review.workspaceId(), found.target()))
                 .<RouteAdmission>map(RouteAdmission.Admitted::new)
@@ -59,7 +59,7 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
 
     private Optional<ModelRoute> now(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
         long workspace = review.workspaceId();
-        return sharedWorkAi.boardUse(workspace, review.reviewId(), false) == SharedWorkAiCheck.BoardUse.ALLOWED
+        return reviewUse.boardUse(workspace, review.reviewId(), false) == BoardReviewUse.BoardUse.ALLOWED
                 ? available(scope, review)
                         .filter(found -> frozen(workspace, found.target())
                                 .filter(frozen::equals)

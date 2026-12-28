@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,7 +59,7 @@ public class MentorBoardAttempts {
     private final OwnerScope owners;
     private final BoardReviewEndings endings;
     private final ReviewKeyLock reviews;
-    private final SharedWorkAiCheck sharedWorkAi;
+    private final BoardReviewUse reviewUse;
     private final List<MentorRequestKindRules> kinds;
     private final MentorAttemptBasisRecorder basis;
 
@@ -80,7 +80,7 @@ public class MentorBoardAttempts {
      * leases, of which background work holds at most one. A claim never waits. It also ends the board's attempts that a
      * newer version replaced, unless a lease still holds them.
      *
-     * <p>Before it leases a review's attempt, it asks the board AI rule ({@link SharedWorkAiCheck}, as the review job's
+     * <p>Before it leases a review's attempt, it asks the board AI rule ({@link BoardReviewUse}, as the review job's
      * claim does). While the rule refuses, it leases nothing for that review: the
      * request fails as {@code BOARD_REVIEWS_OFF}, and no model call is prepared for it. That ending takes the board
      * and its feedback, the last locks, so the claim returns after it. The check takes no lock.
@@ -117,9 +117,9 @@ public class MentorBoardAttempts {
                 }
                 continue;
             }
-            var use = sharedWorkAi.boardUse(workspace, due.getReview(), false);
-            if (use == SharedWorkAiCheck.BoardUse.WAIT) continue;
-            if (use != SharedWorkAiCheck.BoardUse.ALLOWED) {
+            var use = reviewUse.boardUse(workspace, due.getReview(), false);
+            if (use == BoardReviewUse.BoardUse.WAIT) continue;
+            if (use != BoardReviewUse.BoardUse.ALLOWED) {
                 // The ending took the last locks, so the claim returns after it.
                 if (refuseBeforeLease(board, due.getReview(), due.getRequest(), endReason(use))) return leases;
                 continue;
@@ -249,7 +249,7 @@ public class MentorBoardAttempts {
         var answers = answers(lease);
         if (answers == null) return new BoardReadHold.Lost();
         var use = heldUse(workspace, answers.getReview());
-        if (use != SharedWorkAiCheck.BoardUse.ALLOWED) return new BoardReadHold.Refused(endReason(use));
+        if (use != BoardReviewUse.BoardUse.ALLOWED) return new BoardReadHold.Refused(endReason(use));
         if (!holdReviews(workspace, reviewIds)
                 || attempts.shareRequest(workspace, id, lease.requestId()).isEmpty()
                 || attempts.shareAttempt(workspace, id, lease.attemptId()).isEmpty()
@@ -343,7 +343,7 @@ public class MentorBoardAttempts {
         if (!enter(board)) return new PrepareResult.Lost();
         MentorBoardAttemptRepository.@Nullable Answers answers = answers(lease);
         var use = answers == null
-                ? SharedWorkAiCheck.BoardUse.AUTHORIZATION_CHANGED
+                ? BoardReviewUse.BoardUse.AUTHORIZATION_CHANGED
                 : heldUse(workspace, answers.getReview());
         // A refusal settles the request, so it is locked for update: an upgraded share lock deadlocks with a renew's.
         if (answers == null
@@ -355,7 +355,7 @@ public class MentorBoardAttempts {
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
         @Nullable MentorRequestKindRules rules = rules(request.getKind());
-        MentorAttempts.@Nullable End refused = use != SharedWorkAiCheck.BoardUse.ALLOWED
+        MentorAttempts.@Nullable End refused = use != BoardReviewUse.BoardUse.ALLOWED
                 ? MentorAttempts.End.failed(endReason(use))
                 : rules == null
                         ? MentorAttempts.End.failed(MentorRequest.EndReason.NOT_ADMITTED)
@@ -407,7 +407,7 @@ public class MentorBoardAttempts {
         // Loaded only now, under the locks, so the kind's hook sees the request's state as this commit found it.
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
-        MentorAttempts.@Nullable End guarded = use != SharedWorkAiCheck.BoardUse.ALLOWED
+        MentorAttempts.@Nullable End guarded = use != BoardReviewUse.BoardUse.ALLOWED
                 ? MentorAttempts.End.failed(endReason(use))
                 : rules == null
                         ? MentorAttempts.End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
@@ -589,14 +589,14 @@ public class MentorBoardAttempts {
         return true;
     }
 
-    private SharedWorkAiCheck.BoardUse heldUse(long workspace, UUID review) {
-        var use = sharedWorkAi.boardUse(workspace, review, true);
-        if (use == SharedWorkAiCheck.BoardUse.WAIT)
+    private BoardReviewUse.BoardUse heldUse(long workspace, UUID review) {
+        var use = reviewUse.boardUse(workspace, review, true);
+        if (use == BoardReviewUse.BoardUse.WAIT)
             throw new CannotAcquireLockException("Board review authority is temporarily unavailable");
         return use;
     }
 
-    private static MentorRequest.EndReason endReason(SharedWorkAiCheck.BoardUse use) {
+    private static MentorRequest.EndReason endReason(BoardReviewUse.BoardUse use) {
         return switch (use) {
             case BOARD_REVIEWS_OFF -> MentorRequest.EndReason.BOARD_REVIEWS_OFF;
             case CONSENT_CHANGED -> MentorRequest.EndReason.CONSENT_CHANGED;

@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSeals;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedBoards;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ReviewAuthority {
     private final ReviewSeals seals;
     private final ReviewedBoards boards;
-    private final SharedWorkAiCheck sharedWorkAi;
+    private final BoardReviewUse reviewUse;
 
     /**
      * Why a board's sealed event may open no request, or empty when it may. Whether the workspace lets AI read shared
@@ -47,7 +47,7 @@ class ReviewAuthority {
         long workspace = board.workspaceId();
         var gone = standing(board, review);
         if (gone.isPresent()) return gone;
-        switch (sharedWorkAi.boardUse(workspace, review.reviewId(), false)) {
+        switch (reviewUse.boardUse(workspace, review.reviewId(), false)) {
             case BOARD_REVIEWS_OFF -> {
                 return Optional.of(Reason.BOARD_REVIEWS_OFF);
             }

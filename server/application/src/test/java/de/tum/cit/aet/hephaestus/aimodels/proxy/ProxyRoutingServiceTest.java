@@ -54,9 +54,9 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -110,7 +110,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                                 mentorFence,
                                 mock(RunModelRoutes.class),
                                 mock(RunModelAdmission.class),
-                                mock(SharedWorkAiCheck.class),
+                                mock(BoardReviewUse.class),
                                 reviews,
                                 mock(RunModelUsage.class))),
                 mapper,
