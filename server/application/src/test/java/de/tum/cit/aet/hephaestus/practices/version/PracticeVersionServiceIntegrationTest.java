@@ -63,7 +63,6 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(second.getNumber()).isEqualTo(2);
         assertThat(second.getName()).isEqualTo("New display name");
         assertThat(second.getReviewDigest()).isNotEqualTo(first.getReviewDigest());
-        assertThat(second.getComparabilityClass()).isNotEqualTo(first.getComparabilityClass());
         assertThat(first.getMeaningKey()).isEqualTo(first.getId());
         assertThat(second.getMeaningKey()).isEqualTo(second.getId());
         assertThat(versions.definitionOf(first)).isEqualTo(definition);

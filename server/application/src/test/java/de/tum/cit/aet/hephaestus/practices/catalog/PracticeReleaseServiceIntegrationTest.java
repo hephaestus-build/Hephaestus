@@ -274,14 +274,6 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(catalog.practice(source.slug()).effective());
         assertThat(versions.definitionOf(pinned)).isEqualTo(recordedDefinition);
         assertThat(current.getFeedbackMode()).isEqualTo(FeedbackMode.OFF);
-        // An accepted edit of the criteria keeps the catalog identity and starts a new comparability class.
-        assertThat(pinned.getIdentityKey()).isEqualTo("software-engineering/" + source.slug());
-        assertThat(pinned.getComparabilityClass()).isEqualTo(digest.of(recordedDefinition));
-        assertThat(current.getCurrentVersion().getIdentityKey()).isEqualTo(pinned.getIdentityKey());
-        assertThat(current.getCurrentVersion().getComparabilityClass())
-                .isEqualTo(digest.of(offered))
-                .isNotEqualTo(pinned.getComparabilityClass());
-        assertThat(presenter.present(workspace.getId(), current).portable()).isTrue();
         assertThat(presenter.history(current)).hasSize(2);
         assertThat(releases.list(ctx, false))
                 .noneMatch(release -> release.practiceSlug().equals(source.slug()));
@@ -342,10 +334,6 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(versions.definitionOf(reset.getCurrentVersion()))
                 .isEqualTo(catalog.practice(source.slug()).effective().definition())
                 .isEqualTo(changed);
-        // A reset to the catalog keeps the practice's catalog key.
-        assertThat(reset.getCurrentVersion().getIdentityKey())
-                .isEqualTo(first.getIdentityKey())
-                .isEqualTo("software-engineering/" + source.slug());
         assertThat(versions.definitionOf(first)).isEqualTo(source.effective().definition());
         assertThat(presenter.history(reset)).hasSize(2);
         assertThat(Objects.requireNonNull(reset.getGroup()).getSlug())
@@ -423,14 +411,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var number = practice.getCurrentVersion().getNumber() + 1;
         var before = practice.getCurrentVersion();
         var moved = history.saveAndFlush(new PracticeVersion(
-                practice,
-                number,
-                mapper.valueToTree(definition),
-                null,
-                false,
-                Objects.requireNonNull(before.getIdentityKey()),
-                digest.of(definition),
-                before.getWorkflow()));
+                practice, number, mapper.valueToTree(definition), null, false, before.getWorkflow()));
         practice.setCurrentVersion(moved);
         practices.saveAndFlush(practice);
     }

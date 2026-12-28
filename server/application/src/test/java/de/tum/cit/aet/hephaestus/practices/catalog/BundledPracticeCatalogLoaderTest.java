@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.version.BundledWorkflowCheck;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeIdentities;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -113,12 +112,11 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheDefinitionsOrderAndIdentitiesOfTheShippedCatalog() throws Exception {
+    void shouldKeepTheDefinitionsAndOrderOfTheShippedCatalog() throws Exception {
         var json = JsonMapper.builder()
                 .enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED)
                 .build();
         var loader = ShippedCatalogFixture.LOADER;
-        var identities = new PracticeIdentities(loader);
         var actual = new ArrayList<String>();
         for (var entry : loader.catalog().practices()) {
             var document = entry.definition();
@@ -127,13 +125,12 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
                     .findFirst()
                     .orElseThrow();
             var kind = document.kind().value();
-            var identity = identities.keyOf(entry.slug(), kind).orElseThrow();
             var bytes = json.writeValueAsString(json.valueToTree(document.definition()))
                     .getBytes(StandardCharsets.UTF_8);
             var digest = HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
             actual.add(entry.slug() + " " + group.position() + " " + group.slug() + " " + entry.position() + " " + kind
-                    + " " + identity + " " + digest);
+                    + " " + digest);
         }
         var expected =
                 new ClassPathResource("practices/shipped-definitions.txt").getContentAsString(StandardCharsets.UTF_8);

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.reviews.growth.GrowthPointState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -111,8 +110,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(ReviewPracticeStatus.QUEUED),
                         Set.of(ReviewPracticeStatus.DONE, ReviewPracticeStatus.WITHHELD, ReviewPracticeStatus.FAILED)),
                 new Contract<>(PracticeState.class, Set.of(PracticeState.DRAFT, PracticeState.ACTIVE), Set.of()),
-                new Contract<>(
-                        GrowthPointState.class, Set.of(GrowthPointState.ACTIVE), Set.of(GrowthPointState.DELETED)),
                 new Contract<>(
                         PersonDataRequest.State.class,
                         Set.of(PersonDataRequest.State.PREVIEW),

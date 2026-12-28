@@ -22,6 +22,7 @@ class ReviewPeopleMigrationTest {
             FROM review v CROSS JOIN (VALUES
                 ('00000000-0000-0000-0000-000000978012','COMPLETE'),
                 ('00000000-0000-0000-0000-000000978013','QUEUED'),
+                ('00000000-0000-0000-0000-000000978015','RUNNING'),
                 ('00000000-0000-0000-0000-000000978014','COMPLETE')) x(id,status)
             WHERE v.workspace_id=978001;
             INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
@@ -29,7 +30,7 @@ class ReviewPeopleMigrationTest {
             FROM practice_version WHERE id=978005;
             INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,reason,level)
             SELECT id,workspace_id,978004,CASE WHEN id::text LIKE '%14' THEN 978015 ELSE 978005 END,
-                CASE WHEN id::text LIKE '%14' THEN 'WITHHELD' WHEN status='QUEUED' THEN 'READY' ELSE 'DONE' END,
+                CASE WHEN id::text LIKE '%14' THEN 'WITHHELD' WHEN status='COMPLETE' THEN 'DONE' ELSE status END,
                 CASE WHEN id::text LIKE '%14' THEN 'VERSION_UNAVAILABLE' END,'ITEM'
             FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state,result_id,detail)
@@ -75,16 +76,17 @@ class ReviewPeopleMigrationTest {
                 .containsExactly(
                         "WITHHELD|EARLIER_RESULT|WITHHELD|EARLIER_RESULT",
                         "WITHHELD|ENGINE_CHANGED|WITHHELD|ENGINE_CHANGED",
-                        "WITHHELD|VERSION_UNAVAILABLE|WITHHELD|VERSION_UNAVAILABLE");
+                        "WITHHELD|VERSION_UNAVAILABLE|WITHHELD|VERSION_UNAVAILABLE",
+                        "WITHHELD|ENGINE_CHANGED|WITHHELD|ENGINE_CHANGED");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT right(review_id::text,2) || '|' || coalesce(about,'nobody') FROM review_practice
             WHERE workspace_id=978001 ORDER BY review_id
             """))
                 .as("the role that each pinned definition names, and none that this release does not know")
-                .containsExactly("11|AUTHOR", "12|AUTHOR", "13|AUTHOR", "14|nobody");
+                .containsExactly("11|AUTHOR", "12|AUTHOR", "13|AUTHOR", "14|nobody", "15|AUTHOR");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT right(review_id::text,2) FROM review_person WHERE workspace_id=978001 ORDER BY review_id
-            """)).containsExactly("11", "12", "13");
+            """)).containsExactly("11", "12", "13", "15");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT v.status || '|' || v.stop_reason || '|' || r.outcome || '|' || (r.facts IS NULL)::text
                 || '|' || p.role || '|' || p.account_id

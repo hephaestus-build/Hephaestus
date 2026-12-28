@@ -242,101 +242,6 @@ It reads only `workspace_id`, `id` and `kind` from `practice`.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 
-## Practice identity
-
-[ADR 0130](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md) gives each practice an identity, so that two workspaces know when they judge the same thing.
-The default identity is `software-engineering/<slug>`.
-In `catalog.yaml`, specify only the fields that differ from the default, next to the practice slug.
-
-```yaml
-- slug: states-how-to-verify
-  identity:
-    classes: [["v7:<first digest>", "v7:<digest of a reworded version>"]]
-    related: [software-engineering/ships-tests-with-the-change]
-    formerly: [software-engineering/verification-steps]
-```
-
-- `domain` and `key` make the identity key `<domain>/<key>`, at most 160 characters. `local` is not a domain.
-  Do not change a key. Stored versions keep the old key, so a change splits a practice's history.
-  If you must change it, list the old key in `formerly` of the same practice. Do not also retire the old key.
-- `classes` groups digests that judge the same thing. The first digest names the class. Never reorder or remove it.
-  For a version without a package, the digest is the review digest.
-  For a check in a package, it is the digest of the check, which starts with `v0:`.
-  Each shipped package has its digest in a group. For a changed package, a test fails and names the new digest.
-  If the package judges the same thing, add this digest to the old group.
-  If it judges something else, put the digest first in a new group.
-  A digest in no group is its own class. Thus, an edit to a field in the [review digest](#review-identity) starts a new class by default.
-  An edit can leave the judgment the same, such as a fix of a spelling error.
-  Then add the new digest to the old group in the same release as the edit. A stored class never changes, so a group added later does not reach versions stored before it.
-  A released digest can be in no group. To add it to a class, put it first in a new group. The release check cannot see such a digest, because the catalog does not list it.
-  A new version of the digest function changes every digest.
-  If the judgment uses the same fields, add each catalog definition's new digest to its old group.
-  Do this in the same release.
-  A digest that no declared class lists keeps no class across the bump. An example is the digest of a version that a workspace edited.
-- `related` links other catalog practices for the reader. It never adds their counts together.
-- `formerly` lists the keys that the practice had before. A version with a former key gets the classes of this practice.
-
-`classes`, `related` and `formerly` are optional.
-
-To retire a practice, remove its entry. Add its `kind` and `identity` as one item of `retiredIdentities` at the top of the catalog.
-The bundled definition then leaves the catalog, as for any entry that it no longer ships.
-An instance entry that customized it stays available under the usual rules, and a new adoption of it gets a local key.
-The retired key stays reserved, so no other practice can take it.
-Its classes still apply to the versions that workspaces keep.
-
-From 1.0 on, the removal of a bundled practice is a breaking change, so it ships in a major release.
-From 1.0.0 on, the release contract check (`scripts/check-public-contract.ts`) compares the identities with the latest stable release:
-
-- A released key stays, as a practice's key, a former key or a retired key.
-- A key keeps its item kind. A practice for a new kind gets its own key, and its old key retires with the old kind.
-- A practice that stays keeps its key, or lists the released key in `formerly`.
-- A retired key does not come back.
-- The keys of one identity stay on one practice, and two identities do not merge.
-- A released class keeps its first digest first and keeps its digests.
-
-No major release waives these rules. A retired entry keeps its kind, so the rules also hold across several stable releases.
-
-`PracticeIdentities` reads the identities.
-The server does not start, and `PracticeIdentitiesTest` fails, on a conflict:
-
-- Two entries claim one key, also a retired one.
-- A former key is a live key.
-- A related key names no practice.
-- A digest is in two classes.
-
-A practice version stores `identity_key` and `comparability_class` when it is written:
-
-- A practice adopted from the catalog gets the key of its catalog practice, if it has the same item kind.
-- Any other practice gets `local/<workspace id>/<practice id>`. That key is not portable and never leaves its workspace.
-- Each later version keeps the key of the practice's earlier versions. A catalog edit cannot move a practice to another identity.
-- The class of a version without a package is the declared class of its review digest. If there is none, it is the digest itself.
-
-A [workflow package](#workflow-packages) also decides what a version judges, and the review digest does not contain it.
-These rules give the class of a version with a package. The first rule that applies decides.
-
-| The new version | Class |
-| --- | --- |
-| Has the review digest, package version and practice key of the current version, or else of an earlier version in use | The class of that version. Of the earlier ones, the version in use last decides. |
-| Is any other version with a package | The declared class for the digest of its check, or else that digest itself. |
-
-The digest of a check comes from the identity key, the review digest, the practice key and the package files.
-An [accepted pin](./item-source-contract.mdx#compatible-earlier-versions) of the same sources makes no difference.
-It starts with `v0:`, which no review digest does.
-
-The same files under another package key are another package version, so the first row does not apply to them.
-The other row does not use the package key.
-
-The upgrade recomputes the stored digests with version 7. Existing practice versions and growth points keep their original classes.
-Version 6 grouped definitions with different names or reasons. Both fields affect the judgment.
-Do not group a version 7 digest with a version 6 digest, even for a bundled practice.
-
-The first new version without a package after the upgrade starts a new class, even if only `lineNotes` changed.
-For a version with a package, the table above gives the class.
-
-The database refuses a change to either column after it is set.
-The upgrade runs with every role stopped, so no server of the previous release writes a version without them.
-The upgrade to this schema fills both columns from a copy of the catalog in its changelog. Thus, a later catalog cannot change what an upgrade writes.
-
 ## Changing bundled defaults
 
 ### Add a shipped practice
@@ -351,12 +256,13 @@ The upgrade to this schema fills both columns from a copy of the catalog in its 
    For a new group, supply the slug, name, description, icon and color. An empty group has `practices: []`.
 4. Check the folder with `PracticeFilesTest`. Run the [checks for a bundled change](#accept-a-bundled-change).
    Add a line for the practice to `shipped-definitions.txt`, in the order of the catalog.
-   Its fields are the slug, group position, group slug, position in the group, item kind, identity key and digest. Positions start at 0.
+   Its fields are the slug, group position, group slug, position in the group, item kind and digest. Positions start at 0.
    Correct the positions in the other lines that moved.
    The last field is the SHA-256 digest of the definition as compact UTF-8 JSON with sorted object keys.
    `BundledPracticeCatalogLoaderTest` fails until each line matches, and its message has the lines that the server reads.
 
 When you change a shipped practice, update its line only after you verify the change to the definition.
+Keep the item kind of a shipped practice and ship a new practice with a new slug for a different kind.
 
 Keep stable slugs. A slug identifies a practice rather than its displayed name.
 
@@ -414,7 +320,7 @@ A copy is unchanged if its script equals the script in its stored catalog base. 
 An instance admin can change the script of a catalog entry.
 Then the migration converts only a copy with the script in the base of that entry.
 
-The new version keeps the meaning key, the identity and the comparability class, so its results compare with earlier ones.
+The new version keeps the meaning key.
 Its publication has the channel `UPGRADE` and names the version before it.
 The migration rewrites no stored version and converts no draft or proposal.
 The [upgrade guide](/admin/upgrade#switch-practice-reviews-to-workflows) says what an operator does.

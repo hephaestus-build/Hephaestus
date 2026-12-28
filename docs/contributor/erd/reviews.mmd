@@ -34,24 +34,6 @@ erDiagram
         BYTEA content "NOT NULL"
     }
 
-    GrowthPoint {
-        UUID id PK
-        BIGINT account_id FK,UK "NOT NULL"
-        VARCHAR(64) canonical_item_key UK
-        VARCHAR(96) comparability_class
-        VARCHAR(160) identity_key UK "NOT NULL"
-        VARCHAR(16) made_by "NOT NULL"
-        DATE occurred_week
-        UUID origin_instance_id UK
-        UUID origin_portable_id UK
-        VARCHAR(16) outcome
-        UUID portable_id UK "NOT NULL"
-        BIGINT revision "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        BIGINT work_ref FK
-        BIGINT workspace_id FK "NOT NULL"
-    }
-
     PersonEvidenceCopy {
         UUID id PK,UK
         UUID job_id "NOT NULL"
@@ -388,9 +370,6 @@ erDiagram
     Item ||--o{ CalibrationCapture : has
     Workspace ||--o{ CalibrationCapture : has
     CalibrationCapture ||--o{ CalibrationFile : has
-    Account ||--o{ GrowthPoint : has
-    Item ||--o{ GrowthPoint : references
-    Workspace ||--o{ GrowthPoint : has
     Result ||--o{ Problem : has
     Workspace ||--o{ Problem : has
     Problem ||--o{ ProblemLineage : has

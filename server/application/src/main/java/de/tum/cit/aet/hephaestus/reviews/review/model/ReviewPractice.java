@@ -65,7 +65,10 @@ public class ReviewPractice {
     @Column(name = "level", nullable = false, updatable = false, length = 8)
     private PracticeLevel level;
 
-    /** Whom the pinned definition is about. Null for a practice that is about the work and no person. */
+    /**
+     * Whom the pinned definition is about, fixed when the review is recorded. Null for a practice that is about the
+     * work: nobody holds a role in it, so a result of it that names a person is refused.
+     */
     @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(name = "about", updatable = false, length = 16)
