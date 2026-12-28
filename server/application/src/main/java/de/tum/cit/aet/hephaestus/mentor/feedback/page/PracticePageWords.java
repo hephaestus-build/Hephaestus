@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -54,7 +55,21 @@ public class PracticePageWords {
      * unread piece is recorded, as the person's own page read records it.
      */
     List<Worded> worded(long workspaceId, List<Feedback> pieces, boolean record) {
-        var admitted = admitted(workspaceId, pieces, record);
+        return worded(workspaceId, pieces, record, null);
+    }
+
+    List<Worded> worded(long workspaceId, List<Feedback> pieces, boolean record, @Nullable Long practiceId) {
+        List<Feedback> candidates = pieces;
+        if (practiceId != null) {
+            var scoped = basis.cardEvidence(workspaceId, pieces);
+            candidates = pieces.stream()
+                    .filter(piece -> {
+                        var evidence = scoped.get(piece.getId());
+                        return evidence != null && evidence.getFirst().practiceId() == practiceId;
+                    })
+                    .toList();
+        }
+        var admitted = admitted(workspaceId, candidates, record);
         if (admitted.isEmpty()) return List.of();
         var evidence = basis.cardEvidence(workspaceId, admitted);
         var practices = basis.practices(

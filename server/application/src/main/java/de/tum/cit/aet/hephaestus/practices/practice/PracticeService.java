@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.ChangePracticeSendingRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
@@ -28,8 +30,11 @@ import jakarta.validation.constraints.PositiveOrZero;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -200,26 +205,56 @@ public class PracticeService {
     }
 
     @Transactional
+    public void changeSending(WorkspaceContext ctx, ChangePracticeSendingRequestDTO request) {
+        lock(ctx);
+        var byId = practices.findAllForCatalog(ctx.id()).stream()
+                .collect(Collectors.toMap(practice -> practice.getId().toString(), Function.identity()));
+        var seen = new HashSet<String>();
+        for (var change : request.changes()) {
+            String id = change.practiceId();
+            if (!seen.add(id)) throw new InvalidInputException("Choose each practice once.");
+            var practice = byId.get(id);
+            if (practice == null) throw new EntityNotFoundException("Practice", id);
+            var before = usageOf(practice);
+            var group = practice.getGroup();
+            @Nullable String groupSlug = group == null ? null : group.getSlug();
+            if (!before.equals(usageOf(change.expected())) || !Objects.equals(groupSlug, change.groupSlug())) {
+                throw new PreconditionFailedException();
+            }
+            saveUsage(ctx, practice, before, usageOf(change.next()));
+        }
+    }
+
+    private static PracticeUsageSnapshot usageOf(Practice practice) {
+        return new PracticeUsageSnapshot(
+                practice.getFeedbackMode(), practice.isWorkCopyEnabled(), practice.isSendingDecided());
+    }
+
+    private static PracticeUsageSnapshot usageOf(ChangePracticeSendingRequestDTO.Settings settings) {
+        return new PracticeUsageSnapshot(settings.mode(), settings.workCopyEnabled(), settings.decided());
+    }
+
+    private void saveUsage(
+            WorkspaceContext ctx, Practice practice, PracticeUsageSnapshot before, PracticeUsageSnapshot after) {
+        practice.setFeedbackMode(after.feedbackMode());
+        practice.setWorkCopyEnabled(after.workCopyEnabled());
+        practice.setSendingDecided(after.sendingDecided());
+        practices.save(practice);
+        audit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.PRACTICE_USAGE, practice.getId(), ctx.id(), before, after));
+    }
+
+    @Transactional
     public Practice setFeedbackMode(
             WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         var before = new PracticeUsageSnapshot(
                 practice.getFeedbackMode(), practice.isWorkCopyEnabled(), practice.isSendingDecided());
-        if (mode == FeedbackMode.ON_REQUEST && practice.getFeedbackMode() != mode)
-            throw new InvalidInputException("Choose Automatic, Off or the workspace default.");
-        practice.setFeedbackMode(mode);
-        practice.setSendingDecided(true);
-        // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
-        if (mode == null) practice.setWorkCopyEnabled(true);
-        else if (workCopyEnabled != null) practice.setWorkCopyEnabled(workCopyEnabled);
-        practices.save(practice);
-        audit.record(ConfigAuditEntry.updated(
-                ConfigAuditEntityType.PRACTICE_USAGE,
-                practice.getId(),
-                ctx.id(),
-                before,
-                new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled(), true)));
+        var before = usageOf(practice);
+        var after = new PracticeUsageSnapshot(
+                mode, mode == null || (workCopyEnabled != null ? workCopyEnabled : before.workCopyEnabled()), true);
+        saveUsage(ctx, practice, before, after);
         return practice;
     }
 

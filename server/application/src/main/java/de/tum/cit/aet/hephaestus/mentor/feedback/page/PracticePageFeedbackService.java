@@ -125,15 +125,8 @@ public class PracticePageFeedbackService implements DeliveredPracticeFeedback {
                 .collect(Collectors.toUnmodifiableSet());
         Instant now = clock.instant();
         // The gate and the page check the same evidence, so they share one read of its sources.
-        var page = resultVisibility.asOneRead(workspaceId, () -> {
-            var worded = words.worded(workspaceId, locked, true);
-            if (practiceId != null) {
-                worded = worded.stream()
-                        .filter(card -> card.practice().id() == practiceId)
-                        .toList();
-            }
-            return page(workspaceId, worded, now, stays);
-        });
+        var page = resultVisibility.asOneRead(
+                workspaceId, () -> page(workspaceId, words.worded(workspaceId, locked, true, practiceId), now, stays));
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
                         card.evidence().stream().map(ResultFacts::itemId),
