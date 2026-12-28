@@ -650,7 +650,7 @@ class LlmProxyService {
                 return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
-                if (held.refusal == ProxyRefusal.PRACTICE_BUDGET)
+                if (held.refusal == ProxyRefusal.AGENT_LIMIT)
                     return refusals.of(
                             HttpStatus.FORBIDDEN, held.refusal, "This agent has reached its limit for model calls.");
                 if (held.purse == null)

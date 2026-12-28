@@ -241,20 +241,13 @@ The proxy measures every model call, and each call has one `llm_usage_event` row
 The row freezes the model, the funding source and the rates of the call's model kind when the call opens. A call is dated by its start, so a call that ends after midnight on the 1st stays in the month it started in.
 The runner's own usage report is not a billing source.
 
-The gateway limits the calls, the output tokens and the new input tokens of each practice.
+The proxy checks the work limits of the review attempt and the model call limit of each agent.
+It returns `AGENT_LIMIT` when the agent has reached its limit for model calls.
 New input includes cache writes and excludes cache reads.
 Each open call counts as one call. Its tokens count when the measurement arrives.
 
-The runner enforces the budget of each pass.
-For a compaction, the runner counts only the input tokens.
-The proxy also counts the call and its output tokens, and it counts calls that open but do not reach the provider.
-
-Multiply the budget of one pass by the maximum number of passes for that kind of work.
-The proxy allows twice that amount.
-The proxy refuses a call with `PRACTICE_BUDGET` if the practice has reached this limit for calls, input or output.
-
-After the locks on the run and step, the proxy takes a transaction lock for the job.
-It reads the work of the practice, checks the workspace budget and inserts one row.
+After the locks on the run and call, the proxy takes a transaction lock for the job.
+It checks the agent limit and the applicable budget before it inserts the ledger row.
 The transaction ends before the request leaves, so calls can run at the same time.
 
 - A served call with a final usage report is `VERIFIED`, and its cost follows from the frozen rates.

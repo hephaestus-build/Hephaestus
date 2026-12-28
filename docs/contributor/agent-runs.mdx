@@ -682,37 +682,24 @@ Each model call of a run has one row in `llm_usage_event`. The row names the run
 For a practice outside a workflow, a session sends the practice id in `X-Agent-Practice`.
 The gateway keeps it in `practice_id` only if the job measures that practice.
 
-For a workflow, send the UUID of the open `AGENT` step in `X-Agent-Step`.
-Send one to 200 distinct practice ids in `X-Agent-Practice`, in ascending order, with commas and no spaces.
-For a workflow step, a malformed or repeated header or an unordered list gets `400` and no ledger row.
+For a workflow, send the UUID of the open agent call in `X-Agent-Step`.
+The gateway rejects malformed or repeated headers with `400`.
+The gateway checks the workspace, job, copy of the work, run and lease epoch of the call.
 
-The gateway checks the workspace, job, copy of the work, run and lease epoch of the step.
-The practices must belong to the job and to the stored workflow invocation of that step.
-Each must have a review model.
-The first call that opens fixes the list for that try of the step.
-
-The gateway refuses a call for a closed step, a different step or a different list with `STEP_REFUSED`.
+The gateway returns `STEP_REFUSED` if the agent call is closed or belongs to a different attempt.
 The attempt keeps its lease.
-The gateway records this failure for the claim when the call would otherwise leave for the provider.
-An earlier provider outage then cannot decide the retry.
-This row has zero calls, tokens and cost. It names no practice or step.
-
+When the call would otherwise leave for the provider, the gateway records the refusal for the claim.
+The row contains zero calls, tokens and cost. It has no practice or call ID.
 A later step refusal for the same claim changes only `failed_at`.
-If the connection is on pause, an invalid step gets no row.
 
-For a workflow call that opens, the row names the call in `review_step_id` and the practice in `practice_id`.
-The ids have no foreign keys, so deletion of a step or practice cannot change the cost.
+For a model call that opens, the ledger row records its agent call in `review_step_id`.
+If the workflow checks one practice, the row also records it in `practice_id`.
+For a shared workflow, the journal shows the cost at the workflow call.
+The review total includes each ledger row once.
 See [how the budgets count a call](llm-cost-vocabulary#rule-10--each-model-call-is-one-ledger-row).
 
-When the gateway refuses a call with `403`, the runner reads its rule from the `Hephaestus-Proxy-Refusal` header:
-
-| Rule | What ends |
-| --- | --- |
-| `PRACTICE_BUDGET` | The review of this practice, for good, with the reason `BUDGET`. A run in which each practice ends so is complete |
-| `STEP_REFUSED` | The step. Its practice ends after its one retry |
-| Another rule, or none | The call, as a failure of the model |
-
-The runner logs each rule in `gateway.call_refused`.
+A `403` response can identify the rule in the `Hephaestus-Proxy-Refusal` header.
+`AGENT_LIMIT` means the agent has reached its limit for model calls.
 
 The row keeps the first call failure in `call_failure`, with only its kind and optional HTTP status.
 `failed_at` uses the database clock when that failure is recorded.
