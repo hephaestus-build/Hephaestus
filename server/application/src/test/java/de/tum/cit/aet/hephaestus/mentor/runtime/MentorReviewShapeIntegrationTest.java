@@ -147,8 +147,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         UUID event = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_event(id, kind, disposition, request_id, workspace_id, review_id,
-                    job_id, admission_digest, occurred_at, received_at, owner_kind, board_id)
-                VALUES (?, 'REVIEW_SEALED', ?, ?, ?, ?, ?, ?, now(), now(), 'BOARD', ?)
+                    job_id, admission_digest, occurred_at, received_at, board_id)
+                VALUES (?, 'REVIEW_SEALED', ?, ?, ?, ?, ?, ?, now(), now(), ?)
                 """, event, disposition, request, workspace, review, UUID.randomUUID(), DIGEST, board);
         return event;
     }
@@ -157,7 +157,7 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind, board_id)
+                    opened_at, deadline, board_id)
                 VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'BOARD', ?)
                 """, request, event, review, workspace, board);
         return request;
@@ -167,8 +167,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         UUID attempt = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-                VALUES (?, ?, ?, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), 'BOARD', ?, ?)
+                    lease_epoch, due_at, deadline, created_at, board_id, workspace_id)
+                VALUES (?, ?, ?, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), ?, ?)
                 """, attempt, request, version, board, workspace);
         return attempt;
     }

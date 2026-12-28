@@ -18,7 +18,7 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
                 admission_digest AS "admissionDigest",
                 occurred_at + make_interval(secs => :lifetime) <= clock_timestamp() AS expired
             FROM mentor_event
-            WHERE workspace_id = :workspace AND board_id = :board AND owner_kind = 'BOARD' AND kind = 'REVIEW_SEALED'
+            WHERE workspace_id = :workspace AND board_id = :board AND kind = 'REVIEW_SEALED'
                 AND disposition = 'PENDING'
             ORDER BY occurred_at, id
             LIMIT :limit
@@ -34,11 +34,11 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
     @Modifying
     @Query(value = """
             INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
-                opened_at, deadline, owner_kind, board_id)
+                opened_at, deadline, board_id)
             SELECT :request, 'REVIEW', e.id, e.review_id, e.workspace_id, 1, 'OPEN', clock_timestamp(),
-                e.occurred_at + make_interval(secs => :lifetime), 'BOARD', e.board_id
+                e.occurred_at + make_interval(secs => :lifetime), e.board_id
             FROM mentor_event e
-            WHERE e.id = :event AND e.workspace_id = :workspace AND e.board_id = :board AND e.owner_kind = 'BOARD'
+            WHERE e.id = :event AND e.workspace_id = :workspace AND e.board_id = :board
             """, nativeQuery = true)
     int openBoardRequest(
             @Param("request") UUID request,
@@ -51,11 +51,11 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
     @Modifying
     @Query(value = """
             INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
-                lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
+                lease_epoch, due_at, deadline, created_at, board_id, workspace_id)
             SELECT :id, r.id, r.version, 'BACKGROUND', 'QUEUED', 0, 0, clock_timestamp(), r.deadline,
-                clock_timestamp(), 'BOARD', r.board_id, r.workspace_id
+                clock_timestamp(), r.board_id, r.workspace_id
             FROM mentor_request r
-            WHERE r.id = :request AND r.workspace_id = :workspace AND r.board_id = :board AND r.owner_kind = 'BOARD'
+            WHERE r.id = :request AND r.workspace_id = :workspace AND r.board_id = :board
             """, nativeQuery = true)
     int queueBoardAttempt(
             @Param("id") UUID id,
@@ -66,7 +66,7 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
     @Modifying
     @Query(value = """
             UPDATE mentor_event SET disposition = 'OPENED', request_id = :request
-            WHERE id = :id AND workspace_id = :workspace AND board_id = :board AND owner_kind = 'BOARD'
+            WHERE id = :id AND workspace_id = :workspace AND board_id = :board
                 AND disposition = 'PENDING'
             """, nativeQuery = true)
     int markBoardOpened(
@@ -78,7 +78,7 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
     @Modifying
     @Query(value = """
             UPDATE mentor_event SET disposition = 'RECORDED', reason = :reason
-            WHERE id = :id AND workspace_id = :workspace AND board_id = :board AND owner_kind = 'BOARD'
+            WHERE id = :id AND workspace_id = :workspace AND board_id = :board
                 AND disposition = 'PENDING'
             """, nativeQuery = true)
     int recordBoard(
@@ -93,7 +93,7 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
                 e.admission_digest AS "admissionDigest"
             FROM mentor_request r
             JOIN mentor_event e ON e.id = r.event_id AND e.workspace_id = r.workspace_id AND e.board_id = r.board_id
-            WHERE r.workspace_id = :workspace AND r.board_id = :board AND r.owner_kind = 'BOARD' AND e.owner_kind = 'BOARD'
+            WHERE r.workspace_id = :workspace AND r.board_id = :board
                 AND r.id = :request AND r.kind = 'REVIEW'
             """, nativeQuery = true)
     Optional<Sealed> sealedOfBoard(

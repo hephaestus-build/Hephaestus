@@ -15,11 +15,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
-/**
- * One admitted mailbox event, with what intake did with it. A provider event is kept once per binding and provider
- * event id, and names its source. A sealed review's event is kept once per review, and names the review, its job and
- * its admission instead. A CHECK keeps each kind to its own columns.
- */
+/** One admitted event per sealed board review. */
 @Entity
 @Table(
         name = "mentor_event",
@@ -29,25 +25,16 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"review_id", "workspace_id"})
         },
         indexes = {
-            @Index(name = "idx_mentor_event_board_request", columnList = "board_id, workspace_id, request_id"),
-            @Index(name = "idx_mentor_event_work_place_request", columnList = "work_place_id, workspace_id, request_id")
+            @Index(name = "idx_mentor_event_board_request", columnList = "board_id, workspace_id, request_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorEvent {
-    /** Derived from the binding and the provider event id, so a retry names the same event. */
     @Id
     private UUID id;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private OwnerKind ownerKind;
-
-    /** The owning board, set only for a {@link OwnerKind#BOARD} row, which also names the workspace. */
-    private @Nullable Long boardId;
-
-    /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
-    private @Nullable Long workPlaceId;
+    @Column(nullable = false)
+    private long boardId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -63,8 +50,8 @@ public class MentorEvent {
     @Column(length = 32)
     private @Nullable Reason reason;
 
-    /** A sealed review's workspace, review, job and admission digest; null for a provider event. */
-    private @Nullable Long workspaceId;
+    @Column(nullable = false)
+    private long workspaceId;
 
     private @Nullable UUID reviewId;
 

@@ -49,7 +49,7 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
     private final long member = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
 
     private record Owner(
-            String kind, @Nullable Long board, @Nullable Long workspace) {}
+            @Nullable Long board, @Nullable Long workspace) {}
 
     /** One opened review of an owner: its event, request, attempt, and the attempt's basis with one edge. */
     private record Review(UUID event, UUID request, UUID attempt) {
@@ -78,11 +78,10 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
         Owner board = board(workspace);
         UUID attempt = opened(workspace, board).attempt();
 
-        refused(() -> basisRow(table, attempt, new Owner("BOARD", null, workspace)), "ck_" + table + "_board");
-        refused(() -> basisRow(table, attempt, new Owner("OTHER", null, null)), "ck_" + table + "_owner_kind");
+        refused(() -> basisRow(table, attempt, new Owner(null, workspace)), "board_id");
         refused(
-                () -> basisRow(table, attempt, new Owner("BOARD", board.board(), null)),
-                "ck_" + table + "_board_workspace");
+                () -> basisRow(table, attempt, new Owner(board.board(), null)),
+                "workspace_id");
         if (table.equals("mentor_attempt_basis_edge")) {
             refused(() -> edge(attempt, 2, board, "TEXT"), "ck_mentor_attempt_basis_edge_kind");
         }
@@ -105,7 +104,7 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
         basis(otherBoardsBasis, otherBoard);
         UUID boardsBasis = attempt(request(workspace, board, review(workspace)), board);
         basis(boardsBasis, board);
-        Owner boardElsewhere = new Owner("BOARD", board.board(), elsewhere);
+        Owner boardElsewhere = new Owner(board.board(), elsewhere);
 
         crossesOwners("a board attempt of another board's request", () -> attempt(otherBoardsRequest, board));
         crossesOwners("a board basis of another board's attempt", () -> basis(otherBoardsAttempt, board));
@@ -164,9 +163,9 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
         UUID event = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_event(id, kind, disposition, workspace_id, review_id, job_id,
-                    admission_digest, occurred_at, received_at, owner_kind, board_id)
-                VALUES (?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), ?, ?)
-                """, event, workspace, review, UUID.randomUUID(), "a".repeat(64), who.kind(), who.board());
+                    admission_digest, occurred_at, received_at, board_id)
+                VALUES (?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), ?)
+                """, event, workspace, review, UUID.randomUUID(), "a".repeat(64), who.board());
         UUID request = request(workspace, who, review, event);
         owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, event);
         UUID attempt = attempt(request, who);
@@ -183,9 +182,9 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind, board_id)
-                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', ?, ?)
-                """, request, event, review, workspace, who.kind(), who.board());
+                    opened_at, deadline, board_id)
+                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', ?)
+                """, request, event, review, workspace, who.board());
         return request;
     }
 
@@ -193,31 +192,30 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
         UUID attempt = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-                VALUES (?, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), ?, ?, ?)
-                """, attempt, request, who.kind(), who.board(), who.workspace());
+                    lease_epoch, due_at, deadline, created_at, board_id, workspace_id)
+                VALUES (?, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), ?, ?)
+                """, attempt, request, who.board(), who.workspace());
         return attempt;
     }
 
     private UUID basis(UUID attempt, Owner who) {
         owner.update("""
-                INSERT INTO mentor_attempt_basis(attempt_id, owner_kind, board_id, workspace_id,
+                INSERT INTO mentor_attempt_basis(attempt_id, board_id, workspace_id,
                     oldest_edge_at, recorded_at)
-                VALUES (?, ?, ?, ?, now(), now())
-                """, attempt, who.kind(), who.board(), who.workspace());
+                VALUES (?, ?, ?, now(), now())
+                """, attempt, who.board(), who.workspace());
         return attempt;
     }
 
     private UUID edge(UUID attempt, int ordinal, Owner who, String kind) {
         owner.update(
                 """
-                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, owner_kind, board_id,
+                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, board_id,
                     workspace_id, kind, ref_id, ref_revision, ref_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, '1', now())
+                VALUES (?, ?, ?, ?, ?, ?, '1', now())
                 """,
                 attempt,
                 ordinal,
-                who.kind(),
                 who.board(),
                 who.workspace(),
                 kind,
@@ -230,7 +228,7 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
     }
 
     private Owner board(long workspace) {
-        return new Owner("BOARD", BoardRows.board(workspace), workspace);
+        return new Owner(BoardRows.board(workspace), workspace);
     }
 
     private UUID review(long workspace) {

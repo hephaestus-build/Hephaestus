@@ -34,10 +34,7 @@ import org.jspecify.annotations.Nullable;
         },
         indexes = {
             @Index(name = "idx_mentor_attempt_board_request", columnList = "board_id, workspace_id, request_id"),
-            @Index(name = "idx_mentor_attempt_board_due", columnList = "board_id, work_class, state, due_at"),
-            @Index(
-                    name = "idx_mentor_attempt_work_place_request",
-                    columnList = "work_place_id, workspace_id, request_id")
+            @Index(name = "idx_mentor_attempt_board_due", columnList = "board_id, work_class, state, due_at")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -61,18 +58,11 @@ public class MentorAttempt {
     @Id
     private UUID id;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private OwnerKind ownerKind;
+    @Column(nullable = false)
+    private long boardId;
 
-    /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
-    private @Nullable Long boardId;
-
-    /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
-    private @Nullable Long workPlaceId;
-
-    /** The board's workspace, which a board's row always names. */
-    private @Nullable Long workspaceId;
+    @Column(nullable = false)
+    private long workspaceId;
 
     @Column(nullable = false)
     private UUID requestId;

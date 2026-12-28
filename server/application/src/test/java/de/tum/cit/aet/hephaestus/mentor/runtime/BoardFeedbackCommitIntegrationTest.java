@@ -301,9 +301,9 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(intakePass.admit(board, 10)).isZero();
 
         assertThat(row("mentor_request", request()))
-                .containsEntry("owner_kind", "BOARD")
+
                 .containsEntry("board_id", board.boardId())
-                .containsEntry("account_id", null)
+
                 .containsEntry("review_id", review)
                 .containsEntry("kind", "REVIEW")
                 .containsEntry("state", "OPEN");
@@ -415,7 +415,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> attemptsOfTheBoard() {
         return owner.queryForList(
-                "SELECT state || ':' || work_class FROM mentor_attempt WHERE owner_kind = 'BOARD' AND board_id = ?",
+                "SELECT state || ':' || work_class FROM mentor_attempt WHERE board_id = ?",
                 String.class,
                 board.boardId());
     }

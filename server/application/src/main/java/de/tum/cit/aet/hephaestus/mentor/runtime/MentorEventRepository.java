@@ -17,9 +17,9 @@ interface MentorEventRepository extends Repository<MentorEvent, UUID> {
     /** For a board, the event has no account. */
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_event (id, owner_kind, board_id, kind, disposition, workspace_id, review_id, job_id,
+            INSERT INTO mentor_event (id, board_id, kind, disposition, workspace_id, review_id, job_id,
               admission_digest, occurred_at, received_at)
-            VALUES (:id, 'BOARD', :#{#s.boardId()}, 'REVIEW_SEALED', 'PENDING', :#{#s.workspaceId()}, :#{#s.reviewId()},
+            VALUES (:id, :#{#s.boardId()}, 'REVIEW_SEALED', 'PENDING', :#{#s.workspaceId()}, :#{#s.reviewId()},
               :#{#s.jobId()}, :#{#s.admissionDigest()}, :#{#s.sealedAt()}, :receivedAt)
             ON CONFLICT (review_id, workspace_id) DO NOTHING
             """, nativeQuery = true)
@@ -31,7 +31,7 @@ interface MentorEventRepository extends Repository<MentorEvent, UUID> {
             SELECT CAST(id AS text) FROM mentor_event
             WHERE workspace_id = :#{#s.workspaceId()} AND review_id = :#{#s.reviewId()}
               AND board_id = :#{#s.boardId()} AND job_id = :#{#s.jobId()}
-              AND admission_digest = :#{#s.admissionDigest()} AND owner_kind = 'BOARD'
+              AND admission_digest = :#{#s.admissionDigest()}
             """, nativeQuery = true)
     Optional<String> findBoardReviewSealed(@Param("s") SealedBoardReview sealed);
 }

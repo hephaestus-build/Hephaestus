@@ -10,18 +10,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
-/**
- * What a person asked, at most one per source, or a sealed review that the mentor answers, one per review. An edit of
- * the question raises the version. A question's audience and scope stamp are fixed at admission: a later attempt
- * rechecks the stamp, it never captures a new one.
- */
+/** The request to answer a sealed board review, one per review. */
 @Entity
 @Table(
         name = "mentor_request",
@@ -30,10 +25,7 @@ import org.jspecify.annotations.Nullable;
             @UniqueConstraint(name = "uk_mentor_request_event", columnNames = "event_id"),
             @UniqueConstraint(
                     name = "uk_mentor_request_board",
-                    columnNames = {"board_id", "workspace_id", "id"}),
-            @UniqueConstraint(
-                    name = "uk_mentor_request_work_place",
-                    columnNames = {"work_place_id", "workspace_id", "id"})
+                    columnNames = {"board_id", "workspace_id", "id"})
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -41,23 +33,12 @@ public class MentorRequest {
     @Id
     private UUID id;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private OwnerKind ownerKind;
+    @Column(nullable = false)
+    private long boardId;
 
-    /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
-    private @Nullable Long boardId;
+    @Column(nullable = false)
+    private long workspaceId;
 
-    /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
-    private @Nullable Long workPlaceId;
-
-    /** The board's workspace, which a board's row always names. */
-    private @Nullable Long workspaceId;
-
-    /**
-     * A message request names its source and route; a review request names its event and review instead. A question in
-     * a board's thread also names the review that the thread discusses, so only the kind tells the two apart.
-     */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private Kind kind;
@@ -106,15 +87,8 @@ public class MentorRequest {
 
     private @Nullable Instant settledAt;
 
-    /** Whose mentor work the request is, from the row's owner columns, which the owner CHECK keeps whole. */
-    public ReviewScope owner() {
-        return switch (ownerKind) {
-            case BOARD ->
-                new ReviewScope.Board(
-                        Objects.requireNonNull(workspaceId, "A board request names its workspace"),
-                        Objects.requireNonNull(boardId, "A board request names its board"));
-            case WORK_PLACE -> throw new IllegalStateException("A past review request cannot start a call");
-        };
+    public ReviewScope.Board owner() {
+        return new ReviewScope.Board(workspaceId, boardId);
     }
 
     public enum Kind {

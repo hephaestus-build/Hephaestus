@@ -361,21 +361,21 @@ class MentorBoardAuthorityIntegrationTest extends BaseIntegrationTest {
         UUID event = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_event(id, kind, disposition, workspace_id, review_id, job_id,
-                    admission_digest, occurred_at, received_at, owner_kind, board_id)
-                VALUES (?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), 'BOARD', ?)
+                    admission_digest, occurred_at, received_at, board_id)
+                VALUES (?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), ?)
                 """, event, seeds.workspace(), review, job, MentorReviewFixture.DIGEST, board.boardId());
         request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind, board_id)
+                    opened_at, deadline, board_id)
                 VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'BOARD', ?)
                 """, request, event, review, seeds.workspace(), board.boardId());
         owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, event);
         owner.update("""
                 INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
+                    lease_epoch, due_at, deadline, created_at, board_id, workspace_id)
                 VALUES (?, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now() - interval '1 minute',
-                    now() + interval '1 hour', now(), 'BOARD', ?, ?)
+                    now() + interval '1 hour', now(), ?, ?)
                 """, UUID.randomUUID(), request, board.boardId(), seeds.workspace());
     }
 

@@ -37,15 +37,11 @@ public class MentorAttemptBasisEdge {
     @Id
     private int ordinal;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private OwnerKind ownerKind;
+    @Column(nullable = false)
+    private long boardId;
 
-    /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
-    private @Nullable Long boardId;
-
-    /** The board's workspace, which a board's row always names. */
-    private @Nullable Long workspaceId;
+    @Column(nullable = false)
+    private long workspaceId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

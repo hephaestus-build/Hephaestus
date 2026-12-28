@@ -83,8 +83,6 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
-        if (!(request.owner() instanceof ReviewScope.Board))
-            throw new IllegalArgumentException("Only a board can receive a post");
         if (outcome instanceof Outcome.Reviewed) return true;
         if (outcome instanceof Outcome.BoardReviewed reviewed) return seal.basisCurrent(attempt, reviewed);
         throw new IllegalArgumentException("Only a board review decision can settle a review");
@@ -127,9 +125,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     /** The sealed review that the request answers, read under the binding of the request's owner. */
     @Nullable
     SealedReviewRef sealed(MentorRequest request) {
-        return request.owner() instanceof ReviewScope.Board board
-                ? sealedOfBoard(board, request.getId()).orElse(null)
-                : null;
+        return sealedOfBoard(request.owner(), request.getId()).orElse(null);
     }
 
     static Optional<SealedReviewRef> ref(MentorReviewRepository.Sealed found) {

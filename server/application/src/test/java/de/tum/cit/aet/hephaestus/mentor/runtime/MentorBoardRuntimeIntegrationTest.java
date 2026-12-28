@@ -810,9 +810,9 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
         var waiting = board(elsewhere);
         owner.update("""
                 INSERT INTO mentor_event(id, kind, disposition, workspace_id, review_id, job_id, admission_digest,
-                    occurred_at, received_at, owner_kind, board_id)
+                    occurred_at, received_at, board_id)
                 VALUES (gen_random_uuid(), 'REVIEW_SEALED', 'PENDING', ?, ?, gen_random_uuid(), ?, now(), now(),
-                    'BOARD', ?)
+                    ?)
                 """, elsewhere, review(elsewhere, waiting), "a".repeat(64), waiting.boardId());
         var live = request(board, "now() - interval '1 second'");
         attempt(live, WorkClass.BACKGROUND, "now() - interval '1 second'");
@@ -861,8 +861,8 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
         owner.update(
                 """
                 INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind, board_id)
-                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now() - interval '3 hours', %s, 'BOARD', ?)
+                    opened_at, deadline, board_id)
+                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now() - interval '3 hours', %s, ?)
                 """.formatted(deadline), request, UUID.randomUUID(), review, owning.workspaceId(), owning.boardId());
         return new Review(review, request);
     }
@@ -871,8 +871,8 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
         UUID attempt = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-                SELECT ?, r.id, 1, ?, 'QUEUED', 0, 0, now() - interval '1 minute', %s, now(), 'BOARD', r.board_id,
+                    lease_epoch, due_at, deadline, created_at, board_id, workspace_id)
+                SELECT ?, r.id, 1, ?, 'QUEUED', 0, 0, now() - interval '1 minute', %s, now(), r.board_id,
                     r.workspace_id
                 FROM mentor_request r WHERE r.id = ?
                 """.formatted(deadline), attempt, workClass.name(), review.request());

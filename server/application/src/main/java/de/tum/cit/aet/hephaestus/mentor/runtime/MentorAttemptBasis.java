@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -32,15 +30,11 @@ public class MentorAttemptBasis {
     @Id
     private UUID attemptId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private OwnerKind ownerKind;
+    @Column(nullable = false)
+    private long boardId;
 
-    /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
-    private @Nullable Long boardId;
-
-    /** The board's workspace, which a board's row always names. */
-    private @Nullable Long workspaceId;
+    @Column(nullable = false)
+    private long workspaceId;
 
     /** The oldest time among the edges, so a retention pass can find a basis that it outlived. */
     private @Nullable Instant oldestEdgeAt;
