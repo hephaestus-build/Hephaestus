@@ -41,44 +41,25 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
-/** Every screen is captured at this moment, so relative times read the same in every run. */
-export const NOW = new Date("2026-10-20T09:30:00Z");
-const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
+import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "./story";
 
-export const WORKSPACE = "orbit";
-const REPOSITORY = "orbit-labs/telemetry-service";
+const { alex } = story.people;
+const { retries, paging, metrics, cache } = story.work;
 
 // The shared fixture's avatar is a real person's picture.
 const { avatarUrl: _realAvatar, ...sharedUser } = currentUser;
 const reader: CurrentUserView = {
 	...sharedUser,
-	id: 7,
-	username: "alex-rivera",
-	displayName: "Alex Rivera",
+	id: alex.id,
+	username: alex.login,
+	displayName: alex.name,
 	primaryEmail: "alex@example.com",
-	profileUrl: "https://github.com/alex-rivera",
+	profileUrl: `https://github.com/${alex.login}`,
 	appRole: "USER",
 	roles: ["ROLE_USER"],
 	gitProviderId: "1001",
 	linkedProviders: [{ type: "GITHUB", serverUrl: "https://github.com" }],
 };
-
-function pullRequest(number: number, title: string): Wire<ItemRef> {
-	return {
-		container: REPOSITORY,
-		id: `pr-${number}`,
-		kind: "scm.pull_request",
-		label: `#${number}`,
-		provider: "GITHUB",
-		title,
-		url: `https://github.com/${REPOSITORY}/pull/${number}`,
-	};
-}
-
-const retries = pullRequest(214, "Retry the ingest client with backoff");
-const paging = pullRequest(219, "Page the dashboard query");
-const metrics = pullRequest(223, "Export queue depth as a metric");
-const cache = pullRequest(226, "Expire cached tenant lookups");
 
 function result(
 	item: Wire<ItemRef>,
@@ -245,7 +226,7 @@ const overview: Wire<PracticeProfileOverview> = {
 		{
 			at: daysAgo(1),
 			evidence: [metrics],
-			feedbackId: "feedback-verify",
+			feedbackId: story.feedback.verify.id,
 			groupName: "Packaging work for review",
 			groupSlug: "review-ready-work",
 			practiceName: "State how to verify the change",
@@ -318,14 +299,10 @@ const practiceFeedback: Wire<PracticePageFeedback>[] =
 		? []
 		: [
 				feedback(
-					"feedback-verify",
+					story.feedback.verify.id,
+					{ ...story.feedback.verify.practice, group: packaging },
 					{
-						slug: "states-how-to-verify-the-change",
-						name: "State how to verify the change",
-						group: packaging,
-					},
-					{
-						headline: "Reviewers cannot see how to check your change",
+						headline: story.feedback.verify.headline,
 						body: "Your last two pull requests say what changed, but neither says how a reviewer can see that it works.",
 						nextStep:
 							"Add a short “How to verify” section with the command or the screen that shows the result.",
@@ -344,14 +321,10 @@ const practiceFeedback: Wire<PracticePageFeedback>[] =
 					],
 				),
 				feedback(
-					"feedback-tests",
+					story.feedback.tests.id,
+					{ ...story.feedback.tests.practice, group: testing },
 					{
-						slug: "ships-tests-with-the-change",
-						name: "Include tests with the change",
-						group: testing,
-					},
-					{
-						headline: "New behavior arrives without a test",
+						headline: story.feedback.tests.headline,
 						body: "The retry delay in #214 and the cache expiry in #226 change how the service behaves, and no test pins either down.",
 						nextStep:
 							"Add a test for each new timing rule, such as a check that the retry delay doubles.",
@@ -362,8 +335,6 @@ const practiceFeedback: Wire<PracticePageFeedback>[] =
 					],
 				),
 			];
-
-const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
 
 const entries: CursorPageDtoConversationEntry = {
 	content: [
@@ -406,7 +377,7 @@ const conversation: Conversation = {
 const workspace = workspaceListItem(WORKSPACE, {
 	accountLogin: "orbit-labs",
 	createdAt: new Date(daysAgo(120)),
-	displayName: "Orbit Labs",
+	displayName: story.workspaces.orbit.name,
 	practicesEnabled: true,
 	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
 });
@@ -414,10 +385,10 @@ const workspace = workspaceListItem(WORKSPACE, {
 const membership = (role: WorkspaceMembership["role"]) =>
 	ownMembership(role, {
 		account: {
-			id: "7",
+			id: String(alex.id),
 			status: "ACTIVE",
-			displayName: "Alex Rivera",
-			identities: [{ provider: "GITHUB", login: "alex-rivera", displayName: "Alex Rivera" }],
+			displayName: alex.name,
+			identities: [{ provider: "GITHUB", login: alex.login, displayName: alex.name }],
 		},
 		joinedAt: daysAgo(120),
 	});
@@ -457,7 +428,7 @@ const features: FeatureFlags = {
 const workspaceDetail: Wire<Workspace> = {
 	accountLogin: "orbit-labs",
 	createdAt: daysAgo(120),
-	displayName: "Orbit Labs",
+	displayName: story.workspaces.orbit.name,
 	id: 1,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
@@ -566,7 +537,7 @@ const setupPractices = feedbackModes.practices.map((practice) => {
 		...practice,
 		catalogOrigin: catalogOrigin(
 			catalogEntry.slug,
-			catalogEntry.slug === "describe-what-and-why" ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
+			catalogEntry.slug === story.waitingUpdate.slug ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
 		),
 	};
 });

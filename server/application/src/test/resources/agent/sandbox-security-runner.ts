@@ -149,7 +149,7 @@ function nothingRefused(body: object) {
 	const practiceSlug: unknown =
 		typeof first === "object" && first !== null ? Reflect.get(first, "practiceSlug") : undefined;
 	assert.ok(typeof practiceSlug === "string");
-	return { practiceSlug, correctable: false, refusals: [] };
+	return { practiceSlug, refusals: [] };
 }
 
 const server = createServer((request, response) => {

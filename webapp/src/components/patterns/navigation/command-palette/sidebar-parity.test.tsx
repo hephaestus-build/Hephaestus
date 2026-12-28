@@ -184,7 +184,8 @@ const OPENED_ELSEWHERE = new Set([
 	// Get started, Your settings, and the conversation.
 	"/w/$workspaceSlug/example",
 	"/w/$workspaceSlug/onboarding",
-	// Team projects, or the team's own invitation.
+	// The team's own invitation, or a bookmark.
+	"/w/$workspaceSlug/admin/team-projects",
 	"/w/$workspaceSlug/team-projects/$teamProjectId",
 	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews",
 	"/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId",
