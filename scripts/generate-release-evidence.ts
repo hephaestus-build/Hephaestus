@@ -258,19 +258,40 @@ async function resolvePlatformDigests(
 	return digests;
 }
 
+const CAPTURE_CONCURRENCY = 3;
+
 export async function captureSubjects(
 	subjects: readonly Subject[],
 	capture: (subject: Subject) => Promise<void>,
 ): Promise<void> {
-	for (let offset = 0; offset < subjects.length; offset += 2) {
-		const results = await Promise.allSettled(subjects.slice(offset, offset + 2).map(capture));
-		const failures = results.filter((result) => result.status === "rejected");
-		if (failures.length > 0) {
-			throw new AggregateError(
-				failures.map((result): unknown => result.reason),
-				"Release evidence capture failed",
-			);
-		}
+	let next = 0;
+	const failures = new Map<number, Error>();
+	await Promise.all(
+		Array.from({ length: Math.min(CAPTURE_CONCURRENCY, subjects.length) }, async () => {
+			while (failures.size === 0) {
+				const index = next;
+				next += 1;
+				const subject = subjects[index];
+				if (subject === undefined) {
+					return;
+				}
+				try {
+					await capture(subject);
+				} catch (error) {
+					failures.set(
+						index,
+						new Error(`${evidenceStem(subject)}: ${String(error)}`, { cause: error }),
+					);
+				}
+			}
+		}),
+	);
+	if (failures.size > 0) {
+		const errors = [...failures.entries()].toSorted(([left], [right]) => left - right);
+		throw new AggregateError(
+			errors.map(([, error]) => error),
+			"Release evidence capture failed",
+		);
 	}
 }
 
