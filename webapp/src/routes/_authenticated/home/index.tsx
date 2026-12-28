@@ -1,5 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { z } from "zod";
 
@@ -9,9 +10,8 @@ import {
 	listMyHomeFeedbackOptions,
 	listMyHomePlansOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { HomeFeedback, HomePlan, ProfileReviewRef } from "@/api/types.gen";
+import type { HomeFeedback, HomePlan, ProfileReviewRef, WorkspaceListItem } from "@/api/types.gen";
 import { HomePage } from "@/areas/mentor/home/HomePage";
-import { dateText, milestonesOf } from "@/areas/mentor/plans/own-plan";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
 import { GetStartedList } from "@/areas/workspaces/onboarding/GetStarted";
@@ -28,8 +28,9 @@ import { formatShortDay } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
 import { HomeGoal } from "@/routes/-HomeGoal";
-import { HomePlanSteps, PlanStepLink } from "@/routes/-HomePlanSteps";
+import { HomePlanSteps, NearestPlanStep } from "@/routes/-HomePlanSteps";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
+import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/home/")({
 	head: pageHead("Home"),
@@ -47,12 +48,37 @@ function unavailableNames(...groups: readonly (readonly { name: string }[])[]) {
 }
 
 function HomeRoute() {
+	const { workspaces, isLoading, error } = useActiveWorkspaceSlug();
+	const { isAppAdmin } = useAuth();
+	if (isLoading) {
+		return <HomePage empty={<Skeleton className="h-28 w-full" />} />;
+	}
+	if (workspaces.length === 0 && error === null) {
+		return (
+			<HomePage
+				empty={
+					<NoWorkspaceContainer
+						headingLevel={2}
+						secondaryAction={
+							isAppAdmin ? (
+								<InlineLink tone="action" render={<Link to="/admin" />}>
+									Instance administration <ArrowRight className="size-3.5" aria-hidden />
+								</InlineLink>
+							) : undefined
+						}
+					/>
+				}
+			/>
+		);
+	}
+	return <WorkspaceHomeRoute active={workspaces.filter(({ status }) => status === "ACTIVE")} />;
+}
+
+function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 	const { feedback: selected } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
 	const feedbackRead = useQuery(listMyHomeFeedbackOptions());
 	const plans = useQuery(listMyHomePlansOptions());
-	const { workspaces, isLoading } = useActiveWorkspaceSlug();
-	const active = workspaces.filter(({ status }) => status === "ACTIVE");
 	const showWorkspace = active.length > 1;
 	const [closed, setClosed] = useState(false);
 	const [discussion, setDiscussion] = useState<{ workspace: string; label: string; id: string }>();
@@ -65,11 +91,6 @@ function HomeRoute() {
 	const planRows = plans.isError ? NO_PLANS : (plans.data?.plans ?? NO_PLANS);
 	const { five, hasMoreNew } = useHomePreview(feedbackRows, selected, feedbackRead.isSuccess);
 	const current = closed ? undefined : (selected ?? five[0]?.feedback.id);
-	const next = planRows.find(
-		(row) => row.state === "RUNNING" && row.plan.inAudience && row.nextMilestone !== undefined,
-	);
-	const step =
-		next && milestonesOf(next.plan).find(({ milestone }) => milestone === next.nextMilestone);
 	const failures = unavailableNames(
 		feedbackRead.isSuccess ? feedbackRead.data.unavailable : [],
 		plans.isSuccess ? plans.data.unavailable : [],
@@ -107,16 +128,7 @@ function HomeRoute() {
 	return (
 		<>
 			<HomePage
-				quiet={quiet}
-				nearest={
-					next &&
-					step && (
-						<>
-							{dateText(step.date)} · <PlanStepLink row={next} label={step.name} />
-							{showWorkspace && ` · ${next.workspace.name}`}
-						</>
-					)
-				}
+				nearest={<NearestPlanStep rows={planRows} showWorkspace={showWorkspace} />}
 				feedback={
 					<>
 						{feedbackRead.isPending && <Skeleton className="h-28 w-full" />}
@@ -167,25 +179,21 @@ function HomeRoute() {
 							</p>
 						)}
 						{feedbackRead.isSuccess && (
-							<InlineLink render={<Link to="/home/feedback" />}>
+							<InlineLink tone="action" render={<Link to="/home/feedback" />}>
 								{hasMoreNew ? "See more new feedback" : "All feedback"}
+								<ArrowRight className="size-3.5" aria-hidden />
 							</InlineLink>
 						)}
 					</>
 				}
 				firstSteps={
 					firstDay &&
-					!isLoading &&
-					(active.length === 0 ? (
-						<NoWorkspaceContainer />
-					) : (
-						active.map(({ workspaceSlug, displayName }) => (
-							<FirstSteps
-								key={workspaceSlug}
-								workspaceSlug={workspaceSlug}
-								label={showWorkspace ? displayName : undefined}
-							/>
-						))
+					active.map(({ workspaceSlug, displayName }) => (
+						<FirstSteps
+							key={workspaceSlug}
+							workspaceSlug={workspaceSlug}
+							label={showWorkspace ? displayName : undefined}
+						/>
 					))
 				}
 				steps={
@@ -203,7 +211,9 @@ function HomeRoute() {
 						)}
 						{plans.isSuccess && <HomePlanSteps rows={planRows} showWorkspace={showWorkspace} />}
 						{plans.isSuccess && (
-							<InlineLink render={<Link to="/home/plans" />}>All plans</InlineLink>
+							<InlineLink tone="action" render={<Link to="/home/plans" />}>
+								All plans <ArrowRight className="size-3.5" aria-hidden />
+							</InlineLink>
 						)}
 					</>
 				}

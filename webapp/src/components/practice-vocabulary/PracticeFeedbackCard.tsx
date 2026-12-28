@@ -705,7 +705,10 @@ function WordedCard({
 				)}
 			</div>
 
-			{point === undefined && <NextStepBand tone={nextStepTone(state)} nextStep={nextStep} />}
+			<NextStepBand
+				tone={nextStepTone(state)}
+				nextStep={point === undefined ? nextStep : point.next}
+			/>
 
 			<CardLinks
 				why={why}
@@ -918,7 +921,7 @@ function CardWords({
 						</div>
 					</>
 				) : (
-					<FeedbackPoint point={point} showHeadline={false} />
+					<FeedbackPoint point={{ ...point, next: null }} showHeadline={false} />
 				)}
 				<WrittenByHephaestusNote />
 			</div>
@@ -1029,7 +1032,10 @@ function nextStepTone(state: FeedbackState): NextStepTone {
 	return isOpenFeedback(state) ? "open" : "closed";
 }
 
-function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string }) {
+function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string | null }) {
+	if (!hasText(nextStep)) {
+		return null;
+	}
 	return (
 		<div
 			data-next-step={tone}
@@ -1196,7 +1202,10 @@ function FeedbackAction({
 							pending={pending}
 							aria-label={iconOnly ? label : undefined}
 							aria-describedby={descriptionId}
-							onPressedChange={onPress}
+							onPressedChange={(_pressed, details) => {
+								details.cancel();
+								onPress();
+							}}
 						/>
 					}
 				>

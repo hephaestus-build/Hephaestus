@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Folders, PlusIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,11 +13,12 @@ export interface NoWorkspaceProps {
 	headingLevel?: 1 | 2;
 	/** Undefined while the creation policy is unread: the page then offers no step it may take back. */
 	creation: WorkspaceCreation | undefined;
+	secondaryAction?: ReactNode;
 }
 
 const NOT_A_MEMBER = "You are not a member of any workspace yet.";
 
-export function NoWorkspace({ headingLevel = 1, creation }: NoWorkspaceProps) {
+export function NoWorkspace({ headingLevel = 1, creation, secondaryAction }: NoWorkspaceProps) {
 	return (
 		<EmptyState
 			variant="plain"
@@ -29,11 +31,16 @@ export function NoWorkspace({ headingLevel = 1, creation }: NoWorkspaceProps) {
 					: NOT_A_MEMBER
 			}
 			action={
-				creation === "allowed" ? (
-					<Link to="/workspaces/new" className={buttonVariants()}>
-						<PlusIcon className="mr-2 size-4" />
-						Create workspace
-					</Link>
+				creation === "allowed" || secondaryAction !== undefined ? (
+					<div className="flex flex-wrap items-center justify-center gap-3">
+						{creation === "allowed" && (
+							<Link to="/workspaces/new" className={buttonVariants()}>
+								<PlusIcon className="mr-2 size-4" />
+								Create workspace
+							</Link>
+						)}
+						{secondaryAction}
+					</div>
 				) : undefined
 			}
 		/>

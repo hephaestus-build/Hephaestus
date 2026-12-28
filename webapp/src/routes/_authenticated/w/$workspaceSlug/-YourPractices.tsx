@@ -1,5 +1,6 @@
 import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 
 import { listMyHomeFeedbackOptions, getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
@@ -50,6 +51,7 @@ import {
 import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
 import { PracticeProfilePageHeader } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
 import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
+import { PracticeStandingList } from "@/areas/reviews/practice-profile/PracticeStandingList";
 
 import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import { ProfileReviewsLevel } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
@@ -314,33 +316,31 @@ export function YourPractices() {
 								Your standing appears after a review of your work.
 							</p>
 						)}
-						<ul className="divide-y rounded-lg border empty:hidden">
-							{practiceStandings.map((practice) => (
-								<li
-									key={practice.slug}
-									className="flex flex-wrap items-center justify-between gap-2 p-3"
-								>
-									<div className="space-y-1">
-										<InlineLink onClick={() => openPractice(practice.slug)}>
-											{practice.name}
-										</InlineLink>
-										<PracticeStandingChips practice={practice} />
-									</div>
-									{practicesWithFeedback.has(practice.slug) && (
+						<PracticeStandingList
+							groups={groups}
+							practices={practiceStandings}
+							practicesByGroup={practicesByGroup}
+							onOpenGroup={openGroup}
+							onOpenPractice={openPractice}
+							feedbackLink={(slug) =>
+								practicesWithFeedback.has(slug) && (
+									<div>
 										<InlineLink
+											tone="action"
+											size="sm"
 											render={
 												<Link
 													to="/home/feedback"
-													search={{ workspace: workspaceSlug, practice: practice.slug }}
+													search={{ workspace: workspaceSlug, practice: slug }}
 												/>
 											}
 										>
-											Open feedback
+											Open feedback <ArrowRight className="size-3.5" aria-hidden />
 										</InlineLink>
-									)}
-								</li>
-							))}
-						</ul>
+									</div>
+								)
+							}
+						/>
 					</Section>
 				)}
 			</PageLayout>

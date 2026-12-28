@@ -12,6 +12,7 @@ import {
 import {
 	GoalEditor,
 	type GoalEditorState,
+	GoalSummary,
 	type GoalWriteFailure,
 } from "@/areas/work/our-work/GoalEditor";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
@@ -24,6 +25,7 @@ export function HomeGoal() {
 	const queryClient = useQueryClient();
 	const goalQuery = useQuery(getPersonalGoalOptions());
 	const [stale, setStale] = useState(false);
+	const [editing, setEditing] = useState(false);
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const {
@@ -44,6 +46,7 @@ export function HomeGoal() {
 		onMutate: () => setStale(false),
 		onSuccess: (saved) => {
 			queryClient.setQueryData(getPersonalGoalQueryKey(), saved);
+			setEditing(false);
 			toast.success("Goal saved");
 		},
 		onError: (error) => {
@@ -106,10 +109,20 @@ export function HomeGoal() {
 		};
 	}
 
+	if (state.status === "ready" && !editing) {
+		return <GoalSummary words={state.goal.words} onEdit={() => setEditing(true)} />;
+	}
+
 	return (
 		<>
 			<GoalEditor
 				state={state}
+				onCancel={() => {
+					setEditing(false);
+					setStale(false);
+					save.reset();
+					forget.reset();
+				}}
 				onSave={(revision, words, workspaceSlug) => {
 					forget.reset();
 					save.mutate({ body: { revision, words, workspaceSlug } });

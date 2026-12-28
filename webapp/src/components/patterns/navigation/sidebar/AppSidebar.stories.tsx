@@ -310,6 +310,21 @@ export const NoWorkspace = meta.story({
 	},
 });
 
+export const WorkspaceEmptyStateOnPage = meta.story({
+	parameters: { sidebarCollapsed: true },
+	args: {
+		workspaces: [],
+		activeWorkspace: undefined,
+		workspaceCreation: "allowed",
+		showWorkspaceEmptyState: false,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Home" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Create workspace" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "No workspace" })).toBeNull();
+	},
+});
+
 export const LoadingWorkspaces = meta.story({
 	args: {
 		workspaces: [],

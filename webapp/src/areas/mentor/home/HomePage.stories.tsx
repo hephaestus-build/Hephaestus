@@ -1,8 +1,11 @@
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { HomeFeedback } from "@/api/types.gen";
+import { GoalSummary } from "@/areas/work/our-work/GoalEditor";
+import { NoWorkspace } from "@/components/patterns/status/NoWorkspace";
 import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -11,7 +14,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 
-import { HomePage } from "./HomePage";
+import { HomePage, UpcomingStep } from "./HomePage";
 
 const ORBIT = { slug: "orbit", name: "Orbit Labs" };
 const HARBOUR = { slug: "harbour", name: "Harbour Course" };
@@ -103,28 +106,7 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 									: "Add a test for the last retry and a test for an expired cache entry.",
 							example: null,
 							practiceNames: [row.feedback.practice],
-							places:
-								row.feedback.id === "verification"
-									? [
-											{ label: "#219 Page the dashboard query", quote: null, href: "#review-219" },
-											{
-												label: "#223 Export queue depth as a metric",
-												quote: null,
-												href: "#review-223",
-											},
-										]
-									: [
-											{
-												label: "#214 Retry the ingest client with backoff",
-												quote: null,
-												href: "#review-214",
-											},
-											{
-												label: "#226 Expire cached tenant lookups",
-												quote: null,
-												href: "#review-226",
-											},
-										],
+							places: [],
 						}}
 						onResolve={save}
 						onDisagree={fn()}
@@ -142,19 +124,15 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 					/>
 				))}
 			</div>
-			<InlineLink href="#feedback">All feedback</InlineLink>
+			<InlineLink href="#feedback" tone="action">
+				All feedback <ArrowRight className="size-3.5" aria-hidden />
+			</InlineLink>
 		</>
 	);
 }
 
 const goal = (
-	<div className="space-y-1 text-sm">
-		<p>Explain my changes so that a reviewer can check them alone.</p>
-		<p className="text-muted-foreground">Used for answers in Orbit Labs</p>
-		<Button variant="outline" size="sm">
-			Change goal
-		</Button>
-	</div>
+	<GoalSummary words="Explain my changes so that a reviewer can check them alone." onEdit={fn()} />
 );
 
 const steps = (
@@ -169,7 +147,9 @@ const steps = (
 				Done
 			</Button>
 		</div>
-		<InlineLink href="#plans">All plans</InlineLink>
+		<InlineLink href="#plans" tone="action">
+			All plans <ArrowRight className="size-3.5" aria-hidden />
+		</InlineLink>
 	</div>
 );
 
@@ -183,9 +163,12 @@ const meta = preview.meta({
 		steps,
 		goal,
 		nearest: (
-			<>
-				Friday · <InlineLink href="#step">Write the first test plan</InlineLink> · {HARBOUR.name}
-			</>
+			<UpcomingStep>
+				<InlineLink href="#step" tone="action">
+					Friday · Write the first test plan · {HARBOUR.name}{" "}
+					<ArrowRight className="size-3.5" aria-hidden />
+				</InlineLink>
+			</UpcomingStep>
 		),
 	},
 });
@@ -193,6 +176,11 @@ const meta = preview.meta({
 export const ThreeWorkspaces = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Home" })).toBeVisible();
+		await expect(canvas.getByText("Next step", { exact: true })).toBeVisible();
+		await expect(canvas.getByText("New", { exact: true })).toBeVisible();
+		await expect(
+			canvas.getAllByText("State how to verify the change", { exact: true }),
+		).toHaveLength(1);
 		await expect(canvas.getByRole("button", { name: "I fixed this" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /^New behavior arrives/u }));
 		await expect(canvas.getByRole("button", { name: /^New behavior arrives/u })).toHaveAttribute(
@@ -207,6 +195,7 @@ export const ThreeWorkspaces = meta.story({
 export const OneWorkspace = meta.story({
 	args: {
 		feedback: <Cards rows={ITEMS} many={false} />,
+		nearest: undefined,
 	},
 });
 
@@ -236,13 +225,12 @@ export const FirstDay = meta.story({
 				Your next steps appear when a plan is published for you.
 			</p>
 		),
-		goal: <Button variant="outline">Set your goal</Button>,
+		goal: <GoalSummary onEdit={fn()} />,
 	},
 });
 
 export const NothingNew = meta.story({
 	args: {
-		quiet: true,
 		feedback: (
 			<p className="text-sm">
 				Nothing new. Last review: <InlineLink href="#review">#223, 20 October</InlineLink>
@@ -254,6 +242,7 @@ export const NothingNew = meta.story({
 export const Teacher = meta.story({
 	args: {
 		nearest: undefined,
+		goal: <GoalSummary onEdit={fn()} />,
 		feedback: (
 			<p className="text-sm text-muted-foreground">
 				Nothing for you yet. Hephaestus writes here when a review of your work has something to say.
@@ -262,12 +251,41 @@ export const Teacher = meta.story({
 		steps: (
 			<div className="space-y-2 text-sm">
 				<div className="rounded-lg border p-3">
-					<InlineLink href="#release">First release</InlineLink>
-					<p className="text-muted-foreground">You are the person to ask.</p>
+					<InlineLink href="#release" tone="action">
+						First release · 7 people · You are the person to ask{" "}
+						<ArrowRight className="size-3.5" aria-hidden />
+					</InlineLink>
 				</div>
-				<InlineLink href="#plans">All plans</InlineLink>
+				<InlineLink href="#plans" tone="action">
+					All plans <ArrowRight className="size-3.5" aria-hidden />
+				</InlineLink>
 			</div>
 		),
+	},
+});
+
+export const WithoutWorkspace = meta.story({
+	args: {
+		feedback: undefined,
+		steps: undefined,
+		goal: undefined,
+		nearest: undefined,
+		empty: (
+			<NoWorkspace
+				headingLevel={2}
+				creation="allowed"
+				secondaryAction={
+					<InlineLink href="#administration" tone="prose">
+						Instance administration
+					</InlineLink>
+				}
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "No workspace" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Create workspace" })).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Your goal" })).toBeNull();
 	},
 });
 

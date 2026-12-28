@@ -859,6 +859,7 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			showConversation={showConversation}
 			conversationUnread={conversationUnread}
 			homeUnread={homeActivity.isSuccess && homeActivity.data.hasNew}
+			showWorkspaceEmptyState={pathname !== "/home"}
 			context={sidebarContext}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}

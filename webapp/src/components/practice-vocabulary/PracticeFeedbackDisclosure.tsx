@@ -35,6 +35,10 @@ export interface PracticeFeedbackDisclosureProps extends Omit<PracticeFeedbackCa
 export function PracticeFeedbackDisclosure(props: PracticeFeedbackDisclosureProps) {
 	const { disclosure, ...actions } = props;
 	const { detail } = disclosure;
+	const showsPractice = disclosure.open && detail.status === "ready" && !isCopyOnly(detail.card);
+	const context = [showsPractice ? undefined : disclosure.practice, disclosure.workspace]
+		.filter(Boolean)
+		.join(" · ");
 	const state =
 		disclosure.state === "new" || detail.status !== "ready" || isCopyOnly(detail.card)
 			? disclosure.state
@@ -55,10 +59,7 @@ export function PracticeFeedbackDisclosure(props: PracticeFeedbackDisclosureProp
 					/>
 					<span className="min-w-0 grow">
 						<span className="block font-semibold wrap-anywhere">{disclosure.headline}</span>
-						<span className="mt-1 block text-xs text-muted-foreground">
-							{disclosure.practice}
-							{disclosure.workspace === undefined ? "" : ` · ${disclosure.workspace}`}
-						</span>
+						{context && <span className="mt-1 block text-xs text-muted-foreground">{context}</span>}
 					</span>
 					<StatusBadge
 						def={FEEDBACK_STATE_DEFS[state]}

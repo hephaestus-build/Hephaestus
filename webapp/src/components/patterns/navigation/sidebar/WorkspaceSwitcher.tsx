@@ -61,12 +61,14 @@ export function WorkspaceSwitcher({
 	onWorkspaceChange,
 	onAddWorkspace,
 	loading = false,
+	showEmpty = true,
 }: {
 	workspaces: WorkspaceListItem[];
 	activeWorkspace?: WorkspaceListItem;
 	onWorkspaceChange?: (workspace: WorkspaceListItem) => void;
 	onAddWorkspace?: () => void;
 	loading?: boolean;
+	showEmpty?: boolean;
 }) {
 	const { isMobile } = useSidebar();
 
@@ -83,6 +85,9 @@ export function WorkspaceSwitcher({
 		);
 	}
 	if (workspaces.length === 0) {
+		if (!showEmpty) {
+			return null;
+		}
 		if (!onAddWorkspace) {
 			return (
 				<div role="status" className="flex items-center gap-2 p-2 text-sm text-muted-foreground">

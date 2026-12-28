@@ -84,6 +84,19 @@ export const Saved = meta.story({
 	},
 });
 
+export const CancelEdit = meta.story({
+	args: {
+		state: { status: "ready", goal: { revision: 3, words: WORDS, usedIn: GARDEN }, ...PLACES },
+		onCancel: fn(),
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.type(canvas.getByRole("textbox", { name: FIELD }), " Today.");
+		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+		await expect(args.onCancel).toHaveBeenCalledOnce();
+		await expect(args.onSave).not.toHaveBeenCalled();
+	},
+});
+
 /** A goal from before answers used goals: no answer uses it until the person chooses a workspace and saves it. */
 export const NotUsedYet = meta.story({
 	args: {

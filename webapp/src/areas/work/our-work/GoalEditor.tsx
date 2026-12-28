@@ -57,10 +57,25 @@ export interface GoalEditorProps {
 	/** Without a workspace, no answer uses the goal. */
 	onSave: (revision: number, words: string, workspaceSlug: string | undefined) => void;
 	onForget: (revision: number) => void;
+	onCancel?: () => void;
+}
+
+export function GoalSummary({ words, onEdit }: { words?: string; onEdit: () => void }) {
+	const saved = hasText(words);
+	return (
+		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+			<p className={saved ? "wrap-anywhere" : "text-muted-foreground"}>
+				{saved ? words : "You have no goal yet."}
+			</p>
+			<Button size="sm" variant="outline" onClick={onEdit}>
+				{saved ? "Edit" : "Set a goal"}
+			</Button>
+		</div>
+	);
 }
 
 /** The person's own goal: see it, save or edit it, choose where answers use it, and forget it. */
-export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
+export function GoalEditor({ state, onSave, onForget, onCancel }: GoalEditorProps) {
 	return (
 		<div className="max-w-2xl space-y-4">
 			{state.status === "loading" && (
@@ -78,7 +93,9 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 					onRetry={state.onRetry}
 				/>
 			)}
-			{state.status === "ready" && <GoalForm state={state} onSave={onSave} onForget={onForget} />}
+			{state.status === "ready" && (
+				<GoalForm state={state} onSave={onSave} onForget={onForget} onCancel={onCancel} />
+			)}
 		</div>
 	);
 }
@@ -87,6 +104,7 @@ function GoalForm({
 	state,
 	onSave,
 	onForget,
+	onCancel,
 }: Omit<GoalEditorProps, "state"> & { state: Extract<GoalEditorState, { status: "ready" }> }) {
 	const { goal, workspaces, workspacesFailed, openWorkspaceSlug, pending, stale, failed } = state;
 	const savedWords = goal.words ?? "";
@@ -254,6 +272,16 @@ function GoalForm({
 							onClick={() => setConfirmingForget(true)}
 						>
 							{pending === "forget" ? "Forgetting…" : "Forget goal"}
+						</Button>
+					)}
+					{onCancel && (
+						<Button
+							type="button"
+							variant="ghost"
+							disabled={pending !== undefined}
+							onClick={onCancel}
+						>
+							Cancel
 						</Button>
 					)}
 				</div>

@@ -148,6 +148,7 @@ function FeedbackCardWithActions({
 	const queryClient = useQueryClient();
 	const workspaceSlug = row.workspace.slug;
 	const feedbackId = row.feedback.id;
+	const [newOnArrival] = useState(row.feedback.isNew);
 	const path = { workspaceSlug, feedbackId };
 	const cardKey = ["home-feedback-card", workspaceSlug, feedbackId];
 	const detail = useQuery({
@@ -216,7 +217,7 @@ function FeedbackCardWithActions({
 				headline: row.feedback.headline,
 				practice: row.feedback.practice,
 				workspace: showWorkspace ? row.workspace.name : undefined,
-				state: previewState(row.feedback),
+				state: previewState(row.feedback, newOnArrival),
 				open,
 				onOpenChange: onOpen,
 				detail: panelState(detail, (data) => ({
@@ -232,7 +233,7 @@ function FeedbackCardWithActions({
 			usefulness={draft?.kind === "comment" ? draft.rating : card?.response?.usefulness}
 			resolution={card?.response?.resolution}
 			openForm={draft?.kind}
-			point={card === undefined ? undefined : feedbackPoint(card, workspaceSlug)}
+			point={card === undefined ? undefined : feedbackPoint(card)}
 			copy={
 				words?.copy && (
 					<FeedbackCopy
@@ -365,8 +366,8 @@ function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedbac
 	};
 }
 
-function previewState(feedback: HomeFeedback["feedback"]): FeedbackState {
-	if (feedback.isNew) {
+function previewState(feedback: HomeFeedback["feedback"], newOnArrival: boolean): FeedbackState {
+	if (feedback.isNew || (newOnArrival && feedback.open)) {
 		return "new";
 	}
 	return feedback.open ? "open" : "closed";
@@ -521,7 +522,7 @@ function HomeCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedba
 	return state && <CopyOnTheWork state={state} />;
 }
 
-function feedbackPoint(card: PracticePageFeedback, workspaceSlug: string): FeedbackPointData {
+function feedbackPoint(card: PracticePageFeedback): FeedbackPointData {
 	return {
 		kind: card.nextStep === null ? "KEEP" : "IMPROVE",
 		seen: card.headline,
@@ -529,10 +530,6 @@ function feedbackPoint(card: PracticePageFeedback, workspaceSlug: string): Feedb
 		next: card.nextStep,
 		example: null,
 		practiceNames: [card.practiceName],
-		places: card.evidence.map(({ item }) => ({
-			label: item.title === undefined ? item.label : `${item.label} ${item.title}`,
-			quote: null,
-			href: `/w/${encodeURIComponent(workspaceSlug)}/feedback/${encodeURIComponent(item.id)}`,
-		})),
+		places: [],
 	};
 }

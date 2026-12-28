@@ -1,25 +1,33 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { ArrowRight } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import {
 	completeOwnMilestoneMutation,
+	getMentoringPlanOptions,
 	getMyHomeActivityQueryKey,
 	listMyHomePlansQueryKey,
 	markOwnPlanSeenMutation,
 	undoOwnMilestoneCompletionMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { HomePlan, HomePlans } from "@/api/types.gen";
+import { UpcomingStep } from "@/areas/mentor/home/HomePage";
 import { dateText, milestonesOf } from "@/areas/mentor/plans/own-plan";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { useNow } from "@/hooks/use-now";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
-export function PlanStepLink({ row, label }: { row: HomePlan; label: string }) {
+export function PlanStepLink({ row, label }: { row: HomePlan; label: ReactNode }) {
 	return (
 		<InlineLink
+			tone="action"
 			render={
 				<Link
 					to="/w/$workspaceSlug/plans/$planId"
@@ -29,7 +37,72 @@ export function PlanStepLink({ row, label }: { row: HomePlan; label: string }) {
 			}
 		>
 			{label}
+			<ArrowRight className="size-3.5 shrink-0" aria-hidden />
 		</InlineLink>
+	);
+}
+
+function stepDate(date: string, today: Date) {
+	const day = parseISO(date);
+	const ahead = differenceInCalendarDays(day, today);
+	return ahead >= 0 && ahead <= 7 ? format(day, "EEEE") : dateText(date);
+}
+
+export function NearestPlanStep({
+	rows,
+	showWorkspace,
+}: {
+	rows: readonly HomePlan[];
+	showWorkspace: boolean;
+}) {
+	const today = new Date(useNow());
+	const running = rows.filter(
+		({ state, plan, nextMilestone }) =>
+			state === "RUNNING" && plan.inAudience && nextMilestone !== undefined,
+	);
+	const first = running[0];
+	if (running.length < 2 || first === undefined) {
+		return null;
+	}
+	const step = milestonesOf(first.plan).find(({ milestone }) => milestone === first.nextMilestone);
+	if (step === undefined) {
+		return null;
+	}
+	return (
+		<UpcomingStep>
+			<PlanStepLink
+				row={first}
+				label={`${stepDate(step.date, today)} · ${step.name}${showWorkspace ? ` · ${first.workspace.name}` : ""}`}
+			/>
+		</UpcomingStep>
+	);
+}
+
+function ContactPlan({ row, showWorkspace }: { row: HomePlan; showWorkspace: boolean }) {
+	const membership = useQuery(workspaceMembershipQueryOptions(row.workspace.slug));
+	const isWorkspaceAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
+	const { data: people } = useQuery({
+		...getMentoringPlanOptions({
+			path: { workspaceSlug: row.workspace.slug, planId: row.plan.id },
+		}),
+		enabled: isWorkspaceAdmin,
+		retry: false,
+		select: (plan) =>
+			plan.audience === "NAMED_PEOPLE" && plan.publishedVersion === row.plan.publishedVersion
+				? plan.people.length
+				: undefined,
+	});
+	const audience =
+		isWorkspaceAdmin && people !== undefined
+			? ` · ${people} ${people === 1 ? "person" : "people"}`
+			: "";
+	return (
+		<li className="p-3 text-sm">
+			<PlanStepLink
+				row={row}
+				label={`${row.plan.plan.name ?? "Open plan"}${audience} · You are the person to ask${showWorkspace ? ` · ${row.workspace.name}` : ""}`}
+			/>
+		</li>
 	);
 }
 
@@ -78,6 +151,7 @@ export function HomePlanSteps({
 	rows: readonly HomePlan[];
 	showWorkspace: boolean;
 }) {
+	const today = new Date(useNow());
 	const [recent, setRecent] = useState<
 		Record<string, { row: HomePlan; step: string; doneAt: Date }>
 	>({});
@@ -140,7 +214,7 @@ export function HomePlanSteps({
 							<div className="min-w-0 space-y-0.5 text-sm">
 								{step && <p className="font-medium">{step.name}</p>}
 								<p className="text-muted-foreground">
-									{step && <>{dateText(step.date)} · </>}
+									{step && <>{stepDate(step.date, today)} · </>}
 									<PlanStepLink row={row} label={row.plan.plan.name ?? "Open plan"} />
 									{showWorkspace && ` · ${row.workspace.name}`}
 									{row.plan.homeNew && <Badge className="ms-2">New</Badge>}
@@ -184,12 +258,7 @@ export function HomePlanSteps({
 					</li>
 				))}
 				{contacts.map((row) => (
-					<li key={row.plan.id} className="space-y-0.5 p-3 text-sm">
-						<PlanStepLink row={row} label={row.plan.plan.name ?? "Open plan"} />
-						<p className="text-muted-foreground">
-							You are the person to ask{showWorkspace && ` · ${row.workspace.name}`}.
-						</p>
-					</li>
+					<ContactPlan key={row.plan.id} row={row} showWorkspace={showWorkspace} />
 				))}
 			</ul>
 		</>
