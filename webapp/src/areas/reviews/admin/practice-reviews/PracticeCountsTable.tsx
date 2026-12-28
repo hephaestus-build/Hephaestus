@@ -319,9 +319,9 @@ function Count({ value, of }: { value: ShownSum; of?: ShownSum }) {
 }
 
 /** The cells of columns that the server withholds together: one cell that says so once. */
-function WithheldCells({ columns }: { columns: number }) {
+function WithheldCells({ columns, label = "Counts" }: { columns: number; label?: string }) {
 	return (
-		<TableCell colSpan={columns} data-label="Counts" className={cn(COUNT_CELL, OVERVIEW_TYPE.meta)}>
+		<TableCell colSpan={columns} data-label={label} className={cn(COUNT_CELL, OVERVIEW_TYPE.meta)}>
 			{REVIEW_FIGURE_WITHHELD}
 		</TableCell>
 	);
@@ -425,7 +425,7 @@ export function CountCells({
 		<>
 			{results === null && <WithheldCells columns={resultColumns} />}
 			{drawn}
-			{showFeedback && feedback === null && <WithheldCells columns={1} />}
+			{showFeedback && feedback === null && <WithheldCells columns={1} label={DELIVERED} />}
 		</>
 	);
 }

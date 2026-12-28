@@ -145,12 +145,14 @@ function OverviewDetails(
 	const budgetStatus = panelState(usage, (report) => ({ status: "ready" as const, report }));
 	const setup = useWorkspaceSetup(workspaceSlug);
 	const setupRows = setup.status === "ready" ? workspaceSetupRows(setup.facts) : [];
-	const activePractices =
-		(practices.isError ? undefined : practices.data)?.filter(({ state }) => state === "ACTIVE") ??
-		[];
+	const practiceStatus = panelState(practices, (configured) => ({
+		status: "ready" as const,
+		active: configured.filter(({ state }) => state === "ACTIVE"),
+	}));
 	const feedbackSupported =
-		activePractices.length === 0 ||
-		activePractices.some(({ kind }) => supportsPracticeFeedback(kind));
+		practiceStatus.status === "ready" &&
+		(practiceStatus.active.length === 0 ||
+			practiceStatus.active.some(({ kind }) => supportsPracticeFeedback(kind)));
 	const syncStates =
 		integrationStatus.status === "ready"
 			? integrationStatus.connections.flatMap(({ sync }) => sync ?? [])
@@ -160,6 +162,7 @@ function OverviewDetails(
 		["the previous period", previous],
 		["the review queue", queue],
 		["review time", timing],
+		["active practices", practiceStatus],
 		["AI spending", budgetStatus],
 		["the integration catalog", integrationStatus],
 		["connection sync status", syncStates.find(({ status }) => status === "error")],

@@ -7,10 +7,12 @@ import {
 	busyReviewQueue,
 	reviewDetailQueued,
 	reviewQueueHead,
+	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { workspaceHandlers } from "@/test/confirm-sweep-fixtures";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 import { reviewHandlers } from "./admin/practices/reviews/-reviews-server";
@@ -114,4 +116,27 @@ it("returns to the selected Overview range when an admin closes a queue review",
 		expect(router.state.location.pathname).toBe("/w/acme/overview");
 		expect(router.state.location.search).toStrictEqual({ range: "7d" });
 	}, ROUTE_RENDER_WAIT);
+});
+
+it("keeps feedback figures out while the types of practices are still being checked", async () => {
+	const practiceRead = deferred();
+	server.use(
+		http.get("*/workspaces/acme/practices", async () => {
+			await practiceRead.promise;
+			return HttpResponse.json(
+				workspacePractices.slice(0, 1).map((practice) => ({
+					...practice,
+					kind: "docs.document",
+				})),
+			);
+		}),
+		...reviewHandlers(),
+	);
+	try {
+		renderRouteAtWithRouter("/w/acme/overview");
+		await screen.findByRole("list", { name: "Reviews by kind of work" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("list", { name: "Feedback by delivery" })).toBeNull();
+	} finally {
+		practiceRead.resolve();
+	}
 });
