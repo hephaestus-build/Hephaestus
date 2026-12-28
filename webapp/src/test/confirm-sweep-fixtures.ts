@@ -21,6 +21,7 @@ import type {
 	SlackMonitoredChannel,
 	TeamDiscussion,
 	TeamInfo,
+	WorkspacePerson,
 	TeamProjectJoinLink,
 	TeamProjectJoinPreview,
 	TeamVersion,
@@ -689,6 +690,13 @@ const teams: TeamInfo[] = mockTeams.map((team, index) =>
 		? { ...team, repositories: [{ ...appRepository, labels: [bugLabel] }], labels: [] }
 		: team,
 );
+const person: WorkspacePerson = {
+	id: "7",
+	name: "Ada Lovelace",
+	login: "ada",
+	formerMember: false,
+	teams: [{ id: 1, name: "Frontend Team" }],
+};
 
 const slackChannels = [
 	{
@@ -913,7 +921,15 @@ export function workspaceHandlers() {
 			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/members", () => HttpResponse.json(page(mockMemberships))),
+		http.get("*/workspaces/:workspaceSlug/people", () => HttpResponse.json(page([person]))),
+		http.get("*/workspaces/:workspaceSlug/people/7", () => HttpResponse.json(person)),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(teams)),
+		http.get("*/workspaces/:workspaceSlug/teams/:teamId", ({ params }) =>
+			HttpResponse.json(teams.find(({ id }) => String(id) === params.teamId)),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/items/own-feedback-links", () =>
+			HttpResponse.json([]),
+		),
 		http.get("*/workspaces/:workspaceSlug/config-audit/count", () =>
 			HttpResponse.json({ total: 0 }),
 		),

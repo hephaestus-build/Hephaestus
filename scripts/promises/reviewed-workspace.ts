@@ -172,6 +172,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		feedbackId: [review.onWorkId, ...review.privateIds],
 		id: [workspace.connectionId, accountId, randomUUID()],
 		itemId: mergeRequest.itemId,
+		personId: accountId,
 		login: developer.name,
 		practiceSlug,
 		problemId: review.problemId,
@@ -180,6 +181,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		reviewId,
 		slug: [workspace.slug, practiceSlug],
 		userId: mergeRequest.userId,
+		workId: mergeRequest.workId,
 		window: "DAYS_30",
 		workspaceSlug: workspace.slug,
 	};

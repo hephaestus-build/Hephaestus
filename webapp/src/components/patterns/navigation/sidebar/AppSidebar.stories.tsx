@@ -208,7 +208,7 @@ export const InstanceAdminInWorkspace = meta.story({
 		await expect(entriesOf(canvas, "Admin")).toEqual(ADMIN_ENTRIES);
 		await expect(canvas.getByRole("link", { name: "People" })).toHaveAttribute(
 			"href",
-			"/w/tidal/admin/members",
+			"/w/tidal/people",
 		);
 		await expect(canvas.queryByText("Orbit Labs")).not.toBeInTheDocument();
 	},

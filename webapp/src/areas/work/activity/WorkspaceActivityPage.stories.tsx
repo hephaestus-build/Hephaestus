@@ -123,7 +123,7 @@ export const Default = meta.story({
 			"Web",
 		]);
 		await userEvent.click(screen.getByRole("option", { name: "Platform / Payments" }));
-		await expect(args.onTeamChange).toHaveBeenCalledWith("payments");
+		await expect(args.onTeamChange).toHaveBeenCalledWith("32");
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
 			"Platform / Payments",
 		);
@@ -152,7 +152,7 @@ export const Stale = meta.story({
 /** One team is picked, and some repositories' history is complete: the note says since when, and for how many. */
 export const PartialHistory = meta.story({
 	args: {
-		team: "payments",
+		team: "32",
 		people: readyPeople({
 			...peopleOf(PEOPLE),
 			coverage: { since: daysBefore(400), completeRepositories: 1, totalRepositories: 2 },

@@ -23,7 +23,7 @@ beforeAll(
 			"/w/acme/practices",
 			"/w/acme/admin/settings",
 			"/w/acme/admin/onboarding",
-			"/w/acme/admin/members",
+			"/w/acme/people",
 			"/w/acme/conversation",
 		),
 	ROUTE_RENDER_WAIT.timeout,
@@ -158,10 +158,10 @@ describe("workspace-admin route gate", () => {
 			refetchType: "none",
 		});
 		await router.navigate({
-			to: "/w/$workspaceSlug/admin/members",
+			to: "/w/$workspaceSlug/people",
 			params: { workspaceSlug: "tutors" },
 		});
-		expect(router.state.location.pathname).toBe("/w/tutors/admin/members");
+		expect(router.state.location.pathname).toBe("/w/tutors/people");
 		expect(targetReads).toBeGreaterThan(initialReads);
 		const match = router.state.matches.find(
 			(candidate) => candidate.routeId === "/_authenticated/w/$workspaceSlug",
@@ -192,7 +192,7 @@ describe("workspace-admin route gate", () => {
 			refetchType: "none",
 		});
 		await router.navigate({
-			to: "/w/$workspaceSlug/admin/members",
+			to: "/w/$workspaceSlug/people",
 			params: { workspaceSlug: "tutors" },
 		});
 		expect(

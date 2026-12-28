@@ -7,7 +7,7 @@ import { getAllTeamsQueryKey, listWorkspacesQueryKey } from "@/api/@tanstack/rea
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { membersRead, viewOf } from "@/routes/_authenticated/w/$workspaceSlug/admin/-members-read";
+import { membersRead, viewOf } from "@/routes/_authenticated/w/$workspaceSlug/-members-read";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { deferred } from "@/test/async";
 import {
@@ -18,8 +18,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () =>
-		loadRouteCode("/w/acme/admin/settings", "/w/acme/admin/members", "/w/acme/admin/teams"),
+	async () => loadRouteCode("/w/acme/admin/settings", "/w/acme/people"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -126,7 +125,7 @@ it.each(pages.flatMap((page) => answers.map((answer) => ({ page, ...answer }))))
 		const { heading, read, key } = primary[page];
 		const slow = reads[read];
 		const client = renderRouteAt(
-			`/w/acme/admin/${page}`,
+			page === "settings" ? "/w/acme/admin/settings" : "/w/acme/people",
 			testQueryClient({ staleTime: 30_000, retryOnMount: false }),
 		);
 		const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);

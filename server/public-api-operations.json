@@ -884,6 +884,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/people",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/people/{personId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/outline/collections",
 		"access": "internal"
 	},
@@ -1010,6 +1018,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/items",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/items/own-feedback-links",
 		"access": "internal"
 	},
 	{
@@ -1303,6 +1315,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/teams",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/teams/{teamId}",
 		"access": "internal"
 	},
 	{

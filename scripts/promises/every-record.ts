@@ -295,6 +295,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		schedule: idOf(schedule),
 		setup: idOf(setup),
 		source: sourceKey,
+		scmWork: mergeRequest.workId,
 		team,
 		teamAtProvider: atProvider.id,
 		teamNameAtProvider: atProvider.name,

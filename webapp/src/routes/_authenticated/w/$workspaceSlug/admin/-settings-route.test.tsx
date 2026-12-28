@@ -1508,7 +1508,7 @@ describe("instance administrator workspace settings", () => {
 				return HttpResponse.json(active);
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/tutors/admin/members");
+		const { router } = renderRouteAtWithRouter("/w/tutors/people");
 		await screen.findByText("Tutors is suspended", { exact: false }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe("/w/tutors/admin/settings");
 		await userEvent.click(screen.getByRole("button", { name: "Resume workspace" }));

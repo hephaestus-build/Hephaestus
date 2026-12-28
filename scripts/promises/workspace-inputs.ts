@@ -26,6 +26,7 @@ const KIND: Readonly<Record<string, string>> = {
 	milestone: "milestone",
 	nameWithOwner: "project",
 	parentEntryId: "entry",
+	personId: "account",
 	planId: "plan",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
@@ -51,6 +52,7 @@ const KIND: Readonly<Record<string, string>> = {
 	url: "address",
 	userId: "user",
 	versionId: "version",
+	workId: "scmWork",
 	workspaceModelId: "model",
 	workspaceSlug: "workspace",
 };
@@ -78,7 +80,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		},
 	],
 	[/^\/practices\/\{practiceSlug\}\/(?:workflow|use)$/u, { versionId: "practiceVersion" }],
-	[/^\/members$/u, { team: "teamAtProvider" }],
+	[/^\/(?:members|people)$/u, { team: "teamAtProvider" }],
 	[/^\/conversation\/turns$/u, { id: "board", revision: "version" }],
 	// Without a team in the path, the work is the member's own.
 	[

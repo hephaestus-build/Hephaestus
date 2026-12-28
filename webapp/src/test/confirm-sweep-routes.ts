@@ -162,10 +162,6 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/integrations/failed-events",
 		heading: "Failed events",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/members": {
-		url: "/w/acme/admin/members",
-		heading: "People",
-	},
 	"/_authenticated/w/$workspaceSlug/admin/models": {
 		url: "/w/acme/admin/models",
 		heading: "AI models",
@@ -186,10 +182,6 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
 		heading: "Final project plan",
 		parts: 3,
-	},
-	"/_authenticated/w/$workspaceSlug/admin/teams": {
-		url: "/w/acme/admin/teams",
-		heading: "People",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/usage": {
 		url: "/w/acme/admin/usage",
@@ -321,6 +313,14 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/people": {
 		url: "/w/acme/people",
 		heading: "People",
+	},
+	"/_authenticated/w/$workspaceSlug/people_/$personId": {
+		url: "/w/acme/people/7",
+		heading: "Ada Lovelace",
+	},
+	"/_authenticated/w/$workspaceSlug/teams/$teamId": {
+		url: "/w/acme/teams/1",
+		heading: "Frontend Team",
 	},
 	"/_authenticated/w/$workspaceSlug/work": {
 		url: "/w/acme/work?view=yours",

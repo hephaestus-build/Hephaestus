@@ -27,7 +27,6 @@ beforeAll(
 			PRACTICES,
 			PEOPLE,
 			"/w/acme/my-reviews",
-			"/w/acme/admin/members",
 			"/w/acme/admin/models",
 			"/w/acme/admin/usage",
 		),
@@ -155,9 +154,10 @@ describe("the tabs of an entry", () => {
 		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
 	});
 
-	it("show an admin the members and the team setup in People", async () => {
+	it("shows the directory and its management controls together for an admin", async () => {
 		openAs("ADMIN", PEOPLE);
-		const links = await tabsOf("People");
-		expect(textOf(links)).toStrictEqual(["Teams", "Members", "Team setup"]);
+		await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
+		expect(await screen.findByRole("button", { name: "Edit list" })).toBeVisible();
 	});
 });

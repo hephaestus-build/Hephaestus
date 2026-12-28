@@ -1297,7 +1297,7 @@ describe("Workspace activity", () => {
 		const openMembers = async () => {
 			await act(async () => {
 				await router.navigate({
-					to: "/w/$workspaceSlug/admin/members",
+					to: "/w/$workspaceSlug/people",
 					params: { workspaceSlug: "acme" },
 				});
 			});
