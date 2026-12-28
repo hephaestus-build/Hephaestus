@@ -143,25 +143,6 @@ public class WorkspaceRepositoryMonitorService {
         this.dataSyncTriggers = triggerMap;
     }
 
-    @Transactional(readOnly = true)
-    public List<String> getMonitoredRepositories(String slug) {
-        SyncedWorkspace workspace = requireWorkspace(slug);
-        log.debug("Retrieved monitored repositories: workspaceId={}", workspace.id());
-        return monitors.monitors(workspace.id()).stream()
-                .map(RepositoryToMonitor::getNameWithOwner)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<String> getMonitoredRepositories(WorkspaceContext workspaceContext) {
-        String slug = requireSlug(workspaceContext);
-        SyncedWorkspace workspace = requireWorkspace(slug);
-        log.debug("Retrieved monitored repositories: workspaceId={}", workspace.id());
-        return monitors.monitors(workspace.id()).stream()
-                .map(RepositoryToMonitor::getNameWithOwner)
-                .toList();
-    }
-
     public void addRepositoryToMonitor(String slug, String nameWithOwner)
             throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
         SyncedWorkspace workspace = requireWorkspace(slug);

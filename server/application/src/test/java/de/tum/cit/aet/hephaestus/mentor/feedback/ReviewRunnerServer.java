@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
@@ -88,8 +87,7 @@ final class ReviewRunnerServer implements AutoCloseable {
                                 context.getBean(CompositionAdmissions.class),
                                 mock(AttemptCaptureFailures.class),
                                 mock(AttemptServerErrors.class),
-                                context.getBean(AgentRunAuthority.class),
-                                context.getBean(ResultCorrections.class)))
+                                context.getBean(AgentRunAuthority.class)))
                 .setControllerAdvice(new GlobalControllerAdvice())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
                 .setCustomArgumentResolvers(new HandlerMethodArgumentResolver() {

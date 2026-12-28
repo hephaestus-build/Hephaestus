@@ -1134,7 +1134,6 @@ Each review session opens with a brief of only the sources that its practice dec
 The brief shows them in one order: the change, the core text, linked work, the discussion, then the checks.
 It ends with the practice's own index of those sources.
 Practices that declare the same sources get the same opening, so a prompt cache can share it.
-A question session has its own opening ([Ask a practice's questions](./practice-script-runner.mdx#ask-a-practices-questions)).
 
 The server orders item-review practices whose feedback reaches someone first, ahead of practices in feedback mode Off.
 Within each group, practices without a current result come first, then the oldest last verdict.
@@ -1196,6 +1195,9 @@ Every session can also read the change and the checkout through Git.
 The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. If the host cannot read its own files for a check, the runner returns `host_check_failed`. Neither counts as a refusal of the result, and the session can continue.
 If the session then sends no other result, the practice stops as `unavailable`, not `off-format`. It stays open for another attempt.
 
+A proof of a search that fails or runs out of time refuses nothing.
+The runner keeps the result without the [search receipt](./agent/agent-workspace-abi.mdx#searches-of-the-checkout).
+
 Thus, a session that uses only these tools reads and cites only its declared sources.
 `bash` and code in the session can still read every captured file. So these tools keep a session on its sources, but they are not a boundary.
 Admission refuses an undeclared citation. Freshness records only the sources that decide the practice's result.
@@ -1251,7 +1253,6 @@ A practice that a partial capture cannot support declares that source `COMPLETE`
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
 Its `criterionQuote` names the words of the criteria that the problem rests on.
 Admission does not compare it with the criteria.
-A practice that asks questions names the question that was not answered yes this way ([Workflow runner](./practice-script-runner.mdx#ask-a-practices-questions)).
 
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
@@ -1276,7 +1277,6 @@ The stored detail of a withheld result holds at most 1000 characters of its refu
 
 When a check gets no answer, the runner sends it once more.
 A check that fails leaves the result to staging, and it is no server error of the attempt.
-If the server granted the correction but neither answer arrived, the grant is spent.
 Staging then admits or withholds the original result, as it would without the check.
 
 The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
@@ -1287,14 +1287,15 @@ A correction spends none of the runner's refusal allowance.
 
 Only a review gets the correction. A conversation answer does not use the check.
 
-In an attempt, the server grants a practice at most one correction.
-If the first check gets no answer after its retry, the runner checks the next submission.
-If the lost check used the correction, only the same result gets it again.
+The runner gives a review of a practice at most one correction.
+After a check that got its answer, it checks no other result of that review.
+A workflow can ask for the review of a practice again. That review is a new session, so it can get a correction too.
 
-The server records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
-A repeat of the same check gets the same answer and uses no other grant.
-So an answer that a timeout lost does not cost the correction.
-The runner also records the codes of each correction in `runner-debug.json`, under `corrections`.
+If the first check gets no answer after its retry, the runner checks the next submission.
+A restarted attempt starts a new runner. A practice that the earlier runner did not stage can then get a correction again.
+
+The server stores no correction.
+The runner records the codes of each correction in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
 Every session reads the change and the checkout through Git.
@@ -2091,7 +2092,7 @@ The first write clears `expires_at` in the transaction that starts it.
 After that, the send settles as before, however long it takes.
 A refusal of the provider clears the action's write fence but sets no new deadline.
 So readback still settles a write that may have landed, and a package that started still sends its other writes.
-A send that a person starts has no deadline: a retry, a restore or a recheck.
+A send that a person starts has no deadline: a retry or a recheck.
 
 The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
 The copies' write fence runs inside the action's write fence.
@@ -2281,13 +2282,8 @@ Otherwise, `FeedbackCardService` gives one `copyState` from the rows, and the fi
    While its send runs, that card is also `POSTED`.
    After an end with an unknown write, the card stays like this, with `PARTIAL`.
    It links all comments. If the edit of one comment failed and no result is unknown, it links only those with the new words.
-4. A restore of retracted copies is `POSTING` while its send runs.
-   The send restores only a copy whose result is not marked incorrect.
-   Its start time is the later of the time that its send was queued and the restore decision.
-   No copy records when a restore wrote.
-   The removal of an incorrect mark starts a restore without a decision.
-   While an older send runs, that restore therefore shows the older send's queue time.
-   After the send ends without a posted copy, the withdrawal that it undid decides, as in rule 1.
+4. Retracted copies keep the historical withdrawal when it came from the developer.
+   An earlier withdrawal reversal can still have a send, but that send does not put the copies back.
 5. Then the feedback state decides: `STAGED` (`POSTING` when a write started), `DEADLINE_PASSED` or `WITHHELD`.
 
 The card follows `FeedbackState.VISIBLE_TO_DEVELOPER`, with one exception.
@@ -2324,32 +2320,15 @@ GitLab gives one answer for a deleted note and for a note that the account canno
 GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
 Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
 
-Removing the mark leaves the feedback as if the mark had never been set.
-It restores what the mark withdrew and no other copy.
-A copy stays withdrawn until the last mark on its support is gone.
-Feedback that another reason withheld before the mark keeps that reason.
+Removing the last incorrect mark lets the observation support feedback again.
+Private feedback that the mark withheld can show again when the current policy permits it.
+The copies on the work keep their state. The send does not put back a retracted copy or post a withheld one.
 
-A restored note gets its original words back in the same provider note.
-Restoration never reposts an earlier confirmed copy.
-A provider note that no longer exists stays retracted with its recorded reason.
+A pending removal skips a copy when no mark or other removal reason still applies.
+If a provider write has already started, its receipt decides what happened.
+A later review can post new feedback on the same point after Hephaestus took back the earlier comment.
+A comment that a person deleted or asked Hephaestus to remove still counts as prior feedback.
 
-A copy that the mark held back before any write gets its first post.
-It passes every check of a first post: the delivery policy, the current head and the place of the note.
-A copy that a check refuses is not posted, and it records the reason.
-
-Before the first send, the copy goes out in that send, with the same deadline.
-A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
-While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
-When the other copies missed their deadline or failed, the copy joins them, so the next retry posts them together.
-A retry is refused when a read did not find a new comment of the feedback.
-An edit that a read did not find does not refuse the retry of the other copies.
-
-When newer feedback for the same person and work was queued, the removal posts nothing.
-Feedback that has no post yet then ends as replaced, also when a withdrawal ends.
-Its withheld copies have no stop reason: the later generation of their lane records that newer feedback was queued.
-Feedback that was withheld before its first send was queued has no lane, so Hephaestus cannot see the newer feedback.
-
-A mark that is removed while the feedback is withdrawn restores nothing until the withdrawal ends.
 After a restore of the database, a send can find its own copies on the work.
 A copy that a mark withheld in that send stays withheld, because it can also be on the work already.
 
@@ -2427,13 +2406,6 @@ A workflow program sees a trial as origin `REQUEST`, so it runs as it would in p
 
 Capture, the runner and admission run unchanged.
 Admission keeps an accepted candidate in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
-
-For a practice that asks questions, staging also keeps the answers in the report, but only beside a result that it stages.
-A result that staging withholds, by the team rule or by a refusal, keeps no answer, and nor does a run that stopped.
-`TrialDTO.questions` and the MCP trial tools show them only with an outcome that admission accepted and that the requester may read.
-A run that stopped, or a result that admission refused, shows its reason and no answer.
-A refused answer must never read as a claim about the work.
-The MCP trial tools send the answers only with the rest of the detail.
 
 A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a result for a trial review.

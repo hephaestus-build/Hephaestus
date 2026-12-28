@@ -226,7 +226,6 @@ class PracticeTrialServiceTest {
 
         assertThat(loaded.outcomeRemoved()).isTrue();
         assertThat(loaded.outcome()).isNull();
-        assertThat(loaded.questions()).isEmpty();
         verify(submitted).states(WORKSPACE, List.of(version));
     }
 

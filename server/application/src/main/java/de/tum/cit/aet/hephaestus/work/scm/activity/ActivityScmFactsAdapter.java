@@ -42,6 +42,11 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     }
 
     @Override
+    public Optional<User> userWithTeams(long userId) {
+        return members.withTeams(List.of(userId)).stream().findFirst();
+    }
+
+    @Override
     public List<Team> organizationTeams(long organizationId) {
         return organizations
                 .findById(organizationId)

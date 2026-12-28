@@ -94,7 +94,6 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Reviewed by**         | Who reviews a practice: Hephaestus, people or nobody.                                                                                                         | definition.reviewedBy                               |
 | **Stopped practice** | A practice in use that an admin stopped. Hephaestus starts no review of it and sends no feedback from it. Its version, results, feedback mode and group stay. An admin can resume it. | practice.state `STOPPED`, practice.stopped_at |
 | **Practice script**     | Code in a version from before workflows. It stays readable, and Hephaestus does not run it. A workflow package replaces it. | definition.script                                   |
-| **Practice question** | One of the one to three ordered questions that a practice asks about the work. Hephaestus asks each in one model call and checks the answer and the lines it cites. The first answer that is not yes decides the outcome, and an answer of no names its question as the duty that the work misses. | definition.questions |
 | **Candidate**           | The proposed observation that a review or a workflow program gives before server admission. | Candidate                                           |
 | **Admission**           | The server checks that decide whether a candidate can become an observation.                                                                                  | result admission                                    |
 | **Feedback mode**       | How the workspace permits feedback: Off, On request or Automatic. Approve first ended at the cutover (C8).                                                                              | feedback_mode                                       |
@@ -239,7 +238,7 @@ Reviews of older versions can hold these seven reasons: `duty_quote_unverified`,
 No check gives them now.
 
 A **correction** lets a review session answer an admission refusal before the runner stages the result.
-In an attempt, each practice gets at most one correction.
+The runner gives each review of a practice at most one correction.
 The read-only result check returns the refusal, and the corrected result then goes through admission again.
 [Practice review pipeline](./practice-review-pipeline.mdx) lists the refusals that a correction can answer.
 
@@ -476,7 +475,7 @@ The catalog grants no access to the underlying decision.
 | **Stage**                      | The admission of one practice's candidate when the practice ends. The candidate waits on its membership row until the seal. | review_item.state = STAGED |
 | **Seal**                       | The one transaction that writes a review's staged results and moves each staged membership to judged or withheld. | result, review_item.state = JUDGED or WITHHELD |
 | **Send**                       | One leased provider post, edit, readback or retraction of on-work feedback, with its reconciliation state.               | agent_action                   |
-| **Review digest**              | The digest of the definition inputs that can change an observation from the same evidence, with the practice's questions. | practice_version.review_digest |
+| **Review digest**              | The digest of the definition inputs that can change an observation from the same evidence. | practice_version.review_digest |
 | **Meaning key**                | What a practice version expects. Versions of one practice with the same key expect the same, so their results stay current and are compared ([catalog guide](./practice-catalog.mdx#meaning-key)). | practice_version.meaning_key |
 | **Publication of a version** | The record that an admin published a practice version: the answer about its expectation, the reason, and if the version was tested ([catalog guide](./practice-catalog.mdx#save-publish-use)). It is not the publication of feedback. | practice_version_publication |
 | **Workflow package** | A versioned set of files that checks one or more practices ([catalog guide](./practice-catalog.mdx#workflow-packages)). | workflow_version |

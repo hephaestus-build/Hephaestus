@@ -216,9 +216,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/user/public-activity/workspaces/{slug}/onboarding",
                     "The person's own public-activity choice; no review content."),
             Map.entry(
-                    W + "/activity/members/{login}/open-work",
-                    "Provider work by login; it holds no review content (ADR 0045)."),
-            Map.entry(
                     W + "/activity/people/{userId}",
                     "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
@@ -345,6 +342,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
             Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
+            Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
             Map.entry(
                     W + "/activity/me/work",
                     "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
@@ -1685,7 +1683,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review SET requested_by_id = ?, status = 'COMPLETE', completed_at = now(),"
                         + " report = CAST(? AS jsonb) WHERE id = ?",
                 requester,
-                json.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate), null)),
+                json.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate))),
                 review);
         return review;
     }

@@ -172,8 +172,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
         var scenario = context.getBean(ReviewIntegrationData.class).scenario(definition);
         String slug = scenario.practice().getSlug();
         var pending = context.getBean(ReviewAdmissionData.class)
@@ -234,8 +233,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                             next.getId(),
                             next.getAttempt(),
                             List.of(),
-                            List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE)),
-                            null));
+                            List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))));
             assertThat(receipt.practiceSlug()).isEqualTo(slug);
         }
     }

@@ -6600,6 +6600,26 @@ export const getOwnActivity = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List your open work in this workspace
+ *
+ * Your review requests, open pull requests and assigned issues, most recently updated first. Pull requests carry their reviewers.
+ */
+export const getOpenWork = <ThrowOnError extends boolean = false>(
+	options: Options<GetOpenWorkData, ThrowOnError>,
+): RequestResult<GetOpenWorkResponses, GetOpenWorkErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetOpenWorkResponses, GetOpenWorkErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/me/open-work",
+		...options,
+	});
+
+/**
  * List the work on which your activity happened
  */
 export const getOwnActivityWork = <ThrowOnError extends boolean = false>(
@@ -6640,26 +6660,6 @@ export const getOwnActivityWorkList = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/activity/me/work/list",
-		...options,
-	});
-
-/**
- * List what is open for a member
- *
- * Review requests, open pull requests and assigned issues, most recently updated first. Pull requests carry their reviewers.
- */
-export const getOpenWork = <ThrowOnError extends boolean = false>(
-	options: Options<GetOpenWorkData, ThrowOnError>,
-): RequestResult<GetOpenWorkResponses, GetOpenWorkErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOpenWorkResponses, GetOpenWorkErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/activity/members/{login}/open-work",
 		...options,
 	});
 
@@ -12481,6 +12481,8 @@ export const removeRepositoryToMonitor = <ThrowOnError extends boolean = false>(
 
 /**
  * List repositories monitored by a workspace
+ *
+ * Workspace admins can list every monitored repository. Members can list a repository when Hephaestus confirms that every current member can read it on the provider.
  */
 export const getRepositoriesToMonitor = <ThrowOnError extends boolean = false>(
 	options: Options<GetRepositoriesToMonitorData, ThrowOnError>,
@@ -13316,7 +13318,7 @@ export const getTeamVersion = <ThrowOnError extends boolean = false>(
 /**
  * List teams
  *
- * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team.
+ * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team. Members see a repository and its labels when Hephaestus confirms that every current member can read it on the provider.
  */
 export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,

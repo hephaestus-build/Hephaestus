@@ -419,6 +419,7 @@ const teamPractices: StagedPractice[] = [];
 function teamReview(
 	submits: unknown[],
 	check: Pick<SessionScript, "checkFailures" | "checkRefusals"> = {},
+	program?: string,
 ) {
 	const slug = `team-${teamPractices.length}`;
 	teamPractices.push({
@@ -426,6 +427,7 @@ function teamReview(
 		readsSources: [TEAM],
 		itemKind: "team.board",
 		session: { submits, bash: `cat ${TEAM_TEXT}`, ...check },
+		...(program === undefined ? {} : { program }),
 	});
 	return slug;
 }
@@ -470,6 +472,19 @@ const CHECK_LOST_TWICE = teamReview([BOUNDED], {
 	checkRefusals: NOT_ANCHORED,
 	checkFailures: 2,
 });
+/** A workflow that asks for the review of its practice twice. */
+const REVIEWED_AGAIN = teamReview(
+	[BOUNDED, BOUNDED],
+	{ checkRefusals: NOT_ANCHORED },
+	`import { defineWorkflow } from "@hephaestus/practice-scripts";
+export default defineWorkflow(async (ctx) => {
+	await ctx.each(ctx.assignments, async (assignment) => {
+		await ctx.review("check-practice", assignment);
+		await ctx.review("check-again", assignment);
+	});
+});
+`,
+);
 
 const team = newWorkspace("pi-team-citation-");
 stagePractices(team, teamPractices);
@@ -785,6 +800,17 @@ void test("the same result sent again after its correction reaches staging", () 
 	assert.partialDeepStrictEqual(ended.results, [
 		{ candidate: { outcome: "MET", summary: LIVE_MET.summary } },
 	]);
+});
+
+void test("each review of a practice that its workflow reviews twice gets one correction", () => {
+	const ended = teamOutcome(REVIEWED_AGAIN);
+
+	assert.equal(ended.checks.length, 2, ended.said);
+	assert.deepEqual(ended.corrections, [
+		["citation_element_unresolved"],
+		["citation_element_unresolved"],
+	]);
+	assert.partialDeepStrictEqual(ended.results, [{ candidate: { summary: BOUNDED.summary } }]);
 });
 
 void test("a check whose answer is lost is sent once more and keeps its correction", () => {

@@ -554,7 +554,7 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
     }
 
     @Test
-    void shouldWithdrawAndRestoreOnlyTheLatestWordsOnTheSameProviderObject() {
+    void shouldKeepTheLatestWordsWithdrawnOnTheSameProviderObject() {
         prepare(false);
         var transport = transport(false);
         transport.send(workspace.getId(), feedbackId);
@@ -567,7 +567,7 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
         assertThat(provider.physical.get(UUID.fromString(ref))).contains("withdrawn");
         EarlierDecisions.restore(context, workspace.getId(), revision, developerId);
         transport.send(workspace.getId(), revision);
-        assertThat(provider.physical.get(UUID.fromString(ref))).isEqualTo("Cover the exception path.");
+        assertThat(provider.physical.get(UUID.fromString(ref))).isEqualTo("This feedback was withdrawn.");
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                         .getFirst()
                         .getExternalRef())

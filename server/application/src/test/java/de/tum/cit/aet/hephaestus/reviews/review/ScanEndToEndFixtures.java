@@ -340,8 +340,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 null,
                 new ScanDefinition(new ItemKind("scm.file"), include, exclude, List.of("**/*"), reads),
                 false,
-                new PracticeGuidance(null, null, null, null, null),
-                null);
+                new PracticeGuidance(null, null, null, null, null));
         Practice practice = practiceVersions.create(
                 new PracticeVersionService.NewPractice(workspace.getId(), slug, REPOSITORY, definition, null, 0, null));
         practice.setFeedbackMode(FeedbackMode.OFF);
@@ -366,8 +365,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 false,
-                new PracticeGuidance(null, null, null, null, null),
-                null);
+                new PracticeGuidance(null, null, null, null, null));
         Practice practice = practiceVersions.create(
                 new PracticeVersionService.NewPractice(workspace.getId(), slug, REPOSITORY, definition, null, 0, null));
         practice.setFeedbackMode(FeedbackMode.OFF);
