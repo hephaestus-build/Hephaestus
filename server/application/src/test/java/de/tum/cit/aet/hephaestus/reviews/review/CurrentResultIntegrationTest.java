@@ -127,6 +127,31 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCompareAcrossEngineBuildsButReuseOnlyWithinOneBuild() {
+        var earlier = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(30));
+        var reader = data.activeReview(s, developer, ReviewStatus.QUEUED, now, null);
+        assertThat(reuse(reader.getId(), reader.getItemVersion())).isPresent();
+        jdbc.sql("""
+                UPDATE review_practice SET method = jsonb_set(method, '{engineBuild}', to_jsonb(repeat('0',64)))
+                WHERE workspace_id=:ws AND review_id=:review
+                """).param("ws", ws).param("review", earlier.getReviewId()).update();
+        assertThat(reuse(reader.getId(), reader.getItemVersion())).isEmpty();
+        jdbc.sql("""
+                UPDATE result SET ended_at=GREATEST(recorded_at,:at), end_reason='WORK_CHANGED'
+                WHERE workspace_id=:ws AND id=:id
+                """)
+                .param("at", now.minusSeconds(25))
+                .param("ws", ws)
+                .param("id", earlier.getId())
+                .update();
+        var later = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(10));
+        assertThat(results.findPreviousComparable(
+                        ws, later.getId(), List.of(Objects.requireNonNull(later.getPracticeVersionId()))))
+                .map(Result::getId)
+                .contains(earlier.getId());
+    }
+
+    @Test
     void shouldSkipOnlyThePracticeWhoseReviewDigestAndWorkAreCurrent() {
         var earlier = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
         var pinned = ItemFixtures.snapshot(
