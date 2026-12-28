@@ -575,9 +575,7 @@ export const Loading = meta.story({
 	args: { result: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName(
-			"Loading result",
-		);
+		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading result");
 		panel.getByRole("button", { name: "Practice reviews" });
 		await expect(panel.queryByText("We could not load this result")).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
@@ -755,9 +753,7 @@ export const WithItsFeedback = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		const list = within(
-			panel.getByRole("list", { name: "Feedback written from this result" }),
-		);
+		const list = within(panel.getByRole("list", { name: "Feedback written from this result" }));
 		await expect(list.getAllByRole("listitem")).toHaveLength(4);
 		const conversation = deliveryOutcome({
 			destination: "CONVERSATION",

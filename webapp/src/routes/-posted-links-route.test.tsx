@@ -61,10 +61,17 @@ beforeAll(
 
 it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, search }) => {
 	server.use(
-		http.get("*/workspaces/acme/practices/items/101", () => HttpResponse.json({
-			item: { id: "101", kind: "scm.pull_request", label: "#219", title: "Page the dashboard query" },
-			reviews: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 },
-		})),
+		http.get("*/workspaces/acme/practices/items/101", () =>
+			HttpResponse.json({
+				item: {
+					id: "101",
+					kind: "scm.pull_request",
+					label: "#219",
+					title: "Page the dashboard query",
+				},
+				reviews: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 },
+			}),
+		),
 		http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
 			HttpResponse.json({ status: 404 }, { status: 404 }),
 		),

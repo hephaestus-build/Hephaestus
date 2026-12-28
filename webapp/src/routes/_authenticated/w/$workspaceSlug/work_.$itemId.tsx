@@ -7,7 +7,13 @@ import {
 	getMyReviewOptions,
 	getWorkPageOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { FollowedItemTrace, ItemTrace, ProfileReview, ReviewRef } from "@/api/types.gen";
+import type {
+	FollowedItemTrace,
+	ItemRef,
+	ItemTrace,
+	ProfileReview,
+	ReviewRef,
+} from "@/api/types.gen";
 import { OwnFeedbackList } from "@/areas/mentor/feedback/OwnFeedbackList";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
@@ -105,11 +111,7 @@ function WorkRoute() {
 	});
 	useQueryReadRefusal(requestedOptions.queryKey, requested.isError, requested.error);
 	const item = primary?.item ?? history?.item;
-	const canRequest =
-		item !== undefined &&
-		REVIEWABLE_ON_DEMAND.has(item.kind) &&
-		(staff || ownReviews.length > 0) &&
-		item.removedAt === undefined;
+	const canRequest = canRequestReview(item, staff || ownReviews.length > 0);
 	const active = refs.find(({ status }) => isActiveReview(status));
 	const mayBeRunning =
 		request.accepted !== undefined &&
@@ -137,9 +139,11 @@ function WorkRoute() {
 					</Button>
 				) : undefined
 			}
-			feedback={ownReviews.some(({ feedback }) => exposedFeedback(feedback).length > 0) ? (
-				<WorkFeedback workspaceSlug={workspaceSlug} reviews={ownReviews} selected={selected} />
-			) : undefined}
+			feedback={
+				ownReviews.some(({ feedback }) => exposedFeedback(feedback).length > 0) ? (
+					<WorkFeedback workspaceSlug={workspaceSlug} reviews={ownReviews} selected={selected} />
+				) : undefined
+			}
 			reviews={
 				refs.length > 0 ||
 				history !== undefined ||
@@ -178,30 +182,50 @@ function WorkRoute() {
 					</div>
 				) : undefined
 			}
-			history={
-				<>
-					{needsPasskey && (
-						<Section title="Admin tools">
-							<InlineAdminPasskey />
-						</Section>
-					)}
-					{history !== undefined && history.events.length > 0 && (
-						<Section title="Work history">
-							<ol className="divide-y border-y text-sm">
-								{history.events.map((event) => (
-									<li key={event.id} className="flex flex-wrap justify-between gap-2 py-2">
-										<span>{definitionFor(ITEM_EVENT_STATE_DEFS, event.state).label}</span>
-										<time dateTime={event.occurredAt.toISOString()}>
-											{formatDateTime(event.occurredAt)}
-										</time>
-									</li>
-								))}
-							</ol>
-						</Section>
-					)}
-				</>
-			}
+			history={<WorkHistory events={history?.events} needsPasskey={needsPasskey} />}
 		/>
+	);
+}
+
+function canRequestReview(item: ItemRef | undefined, readable: boolean) {
+	return (
+		readable &&
+		item !== undefined &&
+		item.removedAt === undefined &&
+		REVIEWABLE_ON_DEMAND.has(item.kind)
+	);
+}
+
+function WorkHistory({
+	events,
+	needsPasskey,
+}: {
+	events?: ItemTrace["events"];
+	needsPasskey: boolean;
+}) {
+	if (needsPasskey) {
+		return (
+			<Section title="Admin tools">
+				<InlineAdminPasskey />
+			</Section>
+		);
+	}
+	if (events === undefined || events.length === 0) {
+		return null;
+	}
+	return (
+		<Section title="Work history">
+			<ol className="divide-y border-y text-sm">
+				{events.map((event) => (
+					<li key={event.id} className="flex flex-wrap justify-between gap-2 py-2">
+						<span>{definitionFor(ITEM_EVENT_STATE_DEFS, event.state).label}</span>
+						<time dateTime={event.occurredAt.toISOString()}>
+							{formatDateTime(event.occurredAt)}
+						</time>
+					</li>
+				))}
+			</ol>
+		</Section>
 	);
 }
 
@@ -244,43 +268,59 @@ function WorkReviews({ workspaceSlug, reviews }: { workspaceSlug: string; review
 	);
 }
 
-
-function WorkFeedback({ workspaceSlug, reviews, selected }: {
+function WorkFeedback({
+	workspaceSlug,
+	reviews,
+	selected,
+}: {
 	workspaceSlug: string;
 	reviews: ProfileReview[];
 	selected: string | undefined;
 }) {
 	const responses = useFeedbackResponseWrite(workspaceSlug);
-	const feedback = [...new Map(
-		exposedFeedback(reviews.flatMap((review) => review.feedback)).map((piece) => [piece.id, piece]),
-	).values()];
+	const feedback = [
+		...new Map(
+			exposedFeedback(reviews.flatMap((review) => review.feedback)).map((piece) => [
+				piece.id,
+				piece,
+			]),
+		).values(),
+	];
 	const selectedPiece = feedback.find((piece) => piece.id === selected);
 	const relevantResults = reviews.flatMap(({ results, review }) =>
 		results.filter((result) => result.outcome === "NOT_MET").map((result) => ({ result, review })),
 	);
 	return (
 		<div className="space-y-4">
-			<OwnFeedbackList
-				feedback={selectedPiece === undefined ? feedback : [selectedPiece, ...feedback.filter((piece) => piece.id !== selectedPiece.id)]}
-				responses={responses}
-			/>
 			{relevantResults.length > 0 && (
 				<ul className="divide-y border-y">
 					{relevantResults.map(({ result, review }) => (
-						<li className="space-y-1 py-2 text-sm" key={review.id + "/" + result.id}>
+						<li className="space-y-1 py-2 text-sm" key={`${review.id}/${result.id}`}>
 							<p>{result.summary ?? result.practiceName}</p>
-							<InlineLink render={
-								<Link
-									to="/w/$workspaceSlug/reviews/$reviewId"
-									params={{ workspaceSlug, reviewId: review.id }}
-									search={{ result: result.id }}
-									hash={"result-" + result.id}
-								/>
-							}>{result.practiceName}</InlineLink>
+							<InlineLink
+								render={
+									<Link
+										to="/w/$workspaceSlug/reviews/$reviewId"
+										params={{ workspaceSlug, reviewId: review.id }}
+										search={{ result: result.id }}
+										hash={`result-${result.id}`}
+									/>
+								}
+							>
+								{result.practiceName}
+							</InlineLink>
 						</li>
 					))}
 				</ul>
 			)}
+			<OwnFeedbackList
+				feedback={
+					selectedPiece === undefined
+						? feedback
+						: [selectedPiece, ...feedback.filter((piece) => piece.id !== selectedPiece.id)]
+				}
+				responses={responses}
+			/>
 		</div>
 	);
 }

@@ -1,21 +1,42 @@
 import { HttpResponse, http } from "msw";
 
+import { WORKSPACE, minutesAgo, story } from "#screenshot-story";
 import type {
 	CursorPageDtoMyReview,
 	FollowedItemTrace,
+	ItemRef,
 	ItemTrace,
+	OffsetPageDtoReviewSummary,
 	ProfileReview,
+	ResultDetail,
 	ResultList,
+	ReviewDetail,
 	ReviewRef,
+	ReviewStep,
+	ReviewStepDetail,
+	ReviewSteps,
 	WorkPage,
 	WorkspaceMembership,
 } from "@/api/types.gen";
-import { reviewDetailCompleted } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import {
+	feedbackCounts,
+	idleReviewQueue,
+	reviewDetailCompleted,
+	reviewTraceOf,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
+import {
+	COMPLETE_REPORT,
+	EMPTY_COUNTS,
+} from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import type { Wire } from "@/lib/dates";
-import { WORKSPACE, minutesAgo, story } from "@/../e2e/screenshots/story";
 
-export const paging = { ...story.work.paging, id: "219" };
+export const paging = {
+	...story.work.paging,
+	id: "219",
+	removedAt: undefined,
+} satisfies ItemRef;
 export const reviewId = "70b7d04a-60a7-4e07-9a9f-d84ee6406289";
+export const scanId = "e49ec9fd-9131-4aeb-8940-614a992dc2e8";
 const resultId = "ae45ae15-ef61-4c85-bc36-4cee44bdc09a";
 const { practice } = story.feedback.verify;
 const review = {
@@ -66,35 +87,113 @@ const profile: Wire<ProfileReview> = {
 	positionOnWork: 1,
 	totalOnWork: 1,
 };
+const ownResult = {
+	...result,
+	acceptedAt: result.recordedAt,
+	capturedAt: review.createdAt,
+	coverage: null,
+	endReason: null,
+	endedAt: null,
+	evidence: null,
+	example: null,
+	explanation: "Add the command to run and the output a reviewer should expect.",
+	feedback: profile.feedback,
+	itemVersion: null,
+	markedIncorrectAt: null,
+	markedIncorrectReason: null,
+	notRead: null,
+	practiceVersionId: null,
+	practiceVersionNumber: 1,
+	severity: null,
+	unverifiableReason: null,
+} satisfies Wire<ResultDetail>;
 const staff = {
 	...reviewDetailCompleted,
 	...review,
+	createdAt: minutesAgo(90),
+	completedAt: minutesAgo(88),
+	orderedAt: minutesAgo(90),
 	feedbackAfterReview: null,
 	item: paging,
-	audience: { kind: "PERSONAL", teamProjectId: null },
+	audience: { kind: "PERSONAL" as const, teamProjectId: null },
+	feedback: feedbackCounts([]),
 	results: null,
 	runtime: null,
+	sealedAt: null,
 	usage: null,
-	practices: [
-		{
-			...reviewDetailCompleted.practices[0],
-			practiceName: practice.name,
-			practiceSlug: practice.slug,
-			results: null,
-		},
-	],
-};
+	practices: reviewDetailCompleted.practices.slice(0, 1).map((entry) => ({
+		...entry,
+		practiceName: practice.name,
+		practiceSlug: practice.slug,
+		results: null,
+	})),
+} satisfies ReviewDetail;
+
+const repository = story.repositories[0];
+const scan = {
+	...reviewDetailCompleted,
+	id: scanId,
+	item: {
+		id: "telemetry-service",
+		kind: "scm.repository",
+		provider: "GITHUB",
+		label: repository,
+		url: `https://github.com/${repository}`,
+	},
+	audience: { kind: "OPERATIONAL", teamProjectId: null },
+	kind: "SCAN",
+	versionKind: "REPOSITORY_COMMIT",
+	createdAt: minutesAgo(40),
+	completedAt: minutesAgo(39),
+	orderedAt: minutesAgo(40),
+	startedBy: null,
+	change: null,
+	coverage: [],
+	practices: [],
+	feedbackAfterReview: null,
+	feedback: staff.feedback,
+	results: null,
+	runtime: null,
+	sealedAt: null,
+	usage: null,
+	cost: { costUsd: "0.04", priced: true, includesUpperBound: false },
+} satisfies ReviewDetail;
+
+const scanStep = {
+	id: "d7c78c21-f96e-4e48-96a8-07a67b530df1",
+	jobId: "ee6d791e-bdc8-4d61-97e6-97b363747383",
+	attempt: 0,
+	contents: "STORED",
+	kind: "AGENT",
+	label: "Find the test command",
+	name: "test-command",
+	parentPath: null,
+	path: "repository[0].test-command",
+	practice: story.feedback.tests.practice,
+	reason: null,
+	state: "SUCCEEDED",
+	startedAt: scan.createdAt,
+	endedAt: scan.completedAt,
+} satisfies ReviewStep;
+const scanSteps = {
+	contentState: "SHOWN",
+	reviewId: scanId,
+	steps: [scanStep],
+} satisfies ReviewSteps;
 
 const unknown = () => HttpResponse.json({ status: 404 }, { status: 404 });
 
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
-	const member = role === "MEMBER" && !instanceAdmin;
 	const admin = role !== "MEMBER" || instanceAdmin;
+	const owner = (request: Request) =>
+		role === "MEMBER" &&
+		!instanceAdmin &&
+		!/\bas\d+=lea\b/u.test(request.headers.get("cookie") ?? "");
 	const prefix = `*/workspaces/${WORKSPACE}`;
 	return [
-		http.get(`${prefix}/my-reviews`, () =>
+		http.get(`${prefix}/my-reviews`, ({ request }) =>
 			HttpResponse.json({
-				content: member
+				content: owner(request)
 					? [
 							{
 								reviewId,
@@ -107,18 +206,21 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 					: [],
 			} satisfies Wire<CursorPageDtoMyReview>),
 		),
-		http.get(`${prefix}/my-reviews/${reviewId}`, () =>
-			member ? HttpResponse.json(own) : unknown(),
+		http.get(`${prefix}/my-reviews/:reviewId`, ({ request, params }) =>
+			owner(request) && params.reviewId === reviewId ? HttpResponse.json(own) : unknown(),
 		),
-		http.get(`${prefix}/practices/items/${paging.id}`, () =>
+		http.get(`${prefix}/practices/results/${resultId}`, ({ request }) =>
+			owner(request) ? HttpResponse.json(ownResult) : unknown(),
+		),
+		http.get(`${prefix}/practices/items/${paging.id}`, ({ request }) =>
 			HttpResponse.json({
 				item: paging,
 				reviews: {
-					content: member ? [profile] : [],
+					content: owner(request) ? [profile] : [],
 					page: 0,
 					size: 20,
-					totalPages: member ? 1 : 0,
-					totalElements: member ? 1 : 0,
+					totalPages: owner(request) ? 1 : 0,
+					totalElements: owner(request) ? 1 : 0,
 				},
 			} satisfies Wire<WorkPage>),
 		),
@@ -134,6 +236,50 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${prefix}/practices/reviews/${reviewId}`, () =>
 			admin ? HttpResponse.json(staff) : unknown(),
+		),
+		http.get(`${prefix}/practices/reviews`, ({ request }) => {
+			const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
+			return admin
+				? HttpResponse.json({
+						content: [scan, staff],
+						page: 0,
+						size,
+						totalElements: 2,
+						totalPages: 1,
+					} satisfies OffsetPageDtoReviewSummary)
+				: unknown();
+		}),
+		http.get(`${prefix}/practices/reviews/queue`, () =>
+			admin
+				? HttpResponse.json({ ...idleReviewQueue, finishedLastHour: 1, finishedLastDay: 2 })
+				: unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/${scanId}`, () =>
+			admin ? HttpResponse.json(scan) : unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/${scanId}/trace`, () =>
+			admin ? HttpResponse.json(reviewTraceOf(scan)) : unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/${scanId}/steps`, () =>
+			admin ? HttpResponse.json(scanSteps) : unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/${scanId}/steps/${scanStep.id}`, () =>
+			admin
+				? HttpResponse.json({
+						step: scanStep,
+						error: null,
+						loopKey: "README.md",
+						output: "The README gives the command to run the test suite.",
+					} satisfies ReviewStepDetail)
+				: unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/${scanId}/report`, () =>
+			admin
+				? HttpResponse.json({ ...COMPLETE_REPORT, reviewId: scanId, counts: EMPTY_COUNTS })
+				: unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/${scanId}/report/:list`, () =>
+			admin ? HttpResponse.json({ content: [] }) : unknown(),
 		),
 	];
 }

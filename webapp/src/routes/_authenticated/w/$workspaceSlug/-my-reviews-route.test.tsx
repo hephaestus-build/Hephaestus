@@ -3,9 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
 
-import { reviewDetailCompleted } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import {
+	reviewDetailCompleted,
+	reviewTraceOf,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import { metOwnResult, ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { problemType } from "@/lib/problem-detail";
+import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
@@ -108,9 +113,76 @@ it("shows an admin personal review status without opening the result or agent re
 	);
 	renderRouteAtWithRouter(detail);
 	await screen.findByText("Only the person can read the results.", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.getByText("Feedback finished")).toBeTruthy();
+	expect(screen.queryByRole("heading", { name: "Feedback" })).toBeNull();
 	expect(screen.queryByText(metOwnResult.practiceName)).toBeNull();
 	expect(reads).toBe(0);
+});
+
+it("keeps an instance admin outside the workspace off own and technical reads", async () => {
+	let ownReads = 0;
+	let technicalReads = 0;
+	server.use(
+		http.get("*/user", () => HttpResponse.json(currentUser)),
+		http.get("*/workspaces", () => HttpResponse.json([])),
+		http.get(`${api}/members/me`, () => HttpResponse.json({ status: 404 }, { status: 404 })),
+		http.get(`${api}/my-reviews/${review.id}`, () => {
+			ownReads += 1;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
+		http.get(`${api}/practices/reviews/${review.id}`, () =>
+			HttpResponse.json({
+				...reviewDetailCompleted,
+				audience: { kind: "PERSONAL", teamProjectId: null },
+			}),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/:part`, () => {
+			technicalReads += 1;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
+	);
+	renderRouteAtWithRouter(detail);
+	await screen.findByText("Only the person can read the results.", undefined, ROUTE_RENDER_WAIT);
+	expect(ownReads).toBe(0);
+	expect(technicalReads).toBe(0);
+});
+
+it("reads an operational agent's answer when an admin opens its trace entry", async () => {
+	const operational = { ...reviewDetailCompleted, id: review.id };
+	const step = reviewStep("workflow[0].agent", {
+		kind: "AGENT",
+		label: "Find the test command",
+		contents: "STORED",
+	});
+	let answerReads = 0;
+	server.use(
+		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
+		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
+			HttpResponse.json(reviewTraceOf(operational)),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/steps`, () =>
+			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [step] }),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/steps/${step.id}`, () => {
+			answerReads += 1;
+			return HttpResponse.json({
+				step,
+				error: null,
+				loopKey: "README.md",
+				output: "The README names the command.",
+			});
+		}),
+	);
+	renderRouteAtWithRouter(detail);
+	const open = await screen.findByRole(
+		"button",
+		{ name: "Inspect Find the test command" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(answerReads).toBe(0);
+	await userEvent.click(open);
+	await screen.findByText(/The README names the command/u, undefined, ROUTE_RENDER_WAIT);
+	expect(answerReads).toBe(1);
 });
 
 it("gives a colleague the same answer for a private and an unknown review", async () => {

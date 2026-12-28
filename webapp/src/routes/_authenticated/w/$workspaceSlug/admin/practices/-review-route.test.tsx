@@ -256,7 +256,7 @@ describe("review route", () => {
 			"/w/tutors/admin/practices/review?section=automated-review",
 		);
 		await router.load();
-		expect(router.state.location.pathname).toBe("/w/tutors/admin/practices/review");
+		expect(router.state.location.pathname).toBe("/w/tutors/reviews/settings");
 		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("link", { name: /: back to instance workspaces$/u }, ROUTE_RENDER_WAIT);
 		screen.getByText("Tutors administration");

@@ -168,10 +168,6 @@ function reviewPageState(
 					selected={result}
 				/>
 			),
-			feedback:
-				detail.audience.kind === "PERSONAL" && !isActiveReview(detail.status) ? (
-					<p>Feedback finished</p>
-				) : undefined,
 		};
 	}
 	if (needsPasskey) {

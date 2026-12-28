@@ -142,9 +142,7 @@ export const Default = meta.story({
 		await expect(row).toHaveFocus();
 		await userEvent.keyboard(" ");
 		await waitFor(async () => {
-			await expect(
-				canvas.queryByRole("list", { name: "Feedback from this result" }),
-			).toBeNull();
+			await expect(canvas.queryByRole("list", { name: "Feedback from this result" })).toBeNull();
 		});
 		await expect(row).toHaveAttribute("aria-expanded", "false");
 		await expect(row).toHaveFocus();

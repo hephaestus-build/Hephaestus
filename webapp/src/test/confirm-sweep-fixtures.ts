@@ -980,6 +980,30 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/items", () =>
 			HttpResponse.json(page([scannedRepository])),
 		),
+		http.get("*/workspaces/:workspaceSlug/practices/items/101", () =>
+			HttpResponse.json({
+				item: {
+					id: "101",
+					kind: "scm.pull_request",
+					label: "#101",
+					title: "Example reviewed work",
+				},
+				reviews: page([]),
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/items/101/trace", () =>
+			HttpResponse.json({
+				item: {
+					id: "101",
+					kind: "scm.pull_request",
+					label: "#101",
+					title: "Example reviewed work",
+				},
+				reviews: [],
+				events: [],
+				practices: [],
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/locations", () =>
 			HttpResponse.json(deliveredByLocationCounts),
 		),
@@ -1145,6 +1169,9 @@ export function workspaceHandlers() {
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
 		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/:workspaceSlug/my-reviews/:reviewId", () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
 			HttpResponse.json(practiceStandings),
 		),

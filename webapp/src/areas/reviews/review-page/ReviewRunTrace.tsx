@@ -97,12 +97,10 @@ export function ReviewRunTrace({ phases, cost, elapsed }: ReviewRunTraceProps) {
 								<div className="relative my-1 h-1 rounded-full bg-muted" aria-hidden>
 									<div
 										className="absolute inset-s-(--trace-start) inset-e-(--trace-end) h-full min-w-1 rounded-full bg-primary/70"
-										style={
-											{
-												"--trace-start": `${((entry.startedAt.getTime() - start) / span) * 100}%`,
-												"--trace-end": `${((end - (entry.endedAt ?? entry.startedAt).getTime()) / span) * 100}%`,
-											}
-										}
+										style={{
+											"--trace-start": `${((entry.startedAt.getTime() - start) / span) * 100}%`,
+											"--trace-end": `${((end - (entry.endedAt ?? entry.startedAt).getTime()) / span) * 100}%`,
+										}}
 									/>
 								</div>
 								{entry.detail !== undefined && (

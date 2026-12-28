@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { story } from "@/../e2e/screenshots/story";
+import { story } from "#screenshot-story";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { Button } from "@/components/ui/button";
 import { WorkPage } from "./WorkPage";

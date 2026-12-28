@@ -214,6 +214,10 @@ export const PRACTICE_REVIEW_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
 		url: "/w/acme/admin/practices/review",
 		heading: "Reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/reviews/settings": {
+		url: "/w/acme/reviews/settings",
+		heading: "Reviews",
 		parts: 12,
 		mustReach: [
 			"Workspace feedback mode",
@@ -230,6 +234,14 @@ export const PRACTICE_REVIEW_ROUTES = {
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const PRACTICE_ADMIN_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/reviews/": {
+		url: "/w/acme/reviews",
+		heading: "Reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/reviews/$reviewId": {
+		url: `/w/acme/reviews/${COMPLETE_REVIEW.id}`,
+		heading: COMPLETE_REVIEW.item.label,
+	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/": {
 		url: "/w/acme/admin/practices",
 		heading: "Practice setup",
@@ -284,11 +296,19 @@ export const MEMBER_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
 		url: "/w/acme/feedback/101",
-		heading: "Your feedback on this work",
+		heading: "Example reviewed work",
+	},
+	"/_authenticated/w/$workspaceSlug/work_/$itemId": {
+		url: "/w/acme/work/101",
+		heading: "Example reviewed work",
+	},
+	"/_authenticated/w/$workspaceSlug/work_/reviews": {
+		url: "/w/acme/work/reviews",
+		heading: "Reviews of your work",
 	},
 	"/_authenticated/w/$workspaceSlug/my-reviews": {
 		url: "/w/acme/my-reviews",
-		heading: "Work",
+		heading: "Reviews of your work",
 	},
 	"/_authenticated/w/$workspaceSlug/onboarding": {
 		url: "/w/acme/onboarding",

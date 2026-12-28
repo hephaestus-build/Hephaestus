@@ -336,9 +336,7 @@ export function ReviewResultDetails({
 			{markedIncorrect && (
 				<div className="space-y-1 text-sm">
 					<p>
-						<span className="font-medium">
-							A workspace admin marked this result as incorrect.
-						</span>{" "}
+						<span className="font-medium">A workspace admin marked this result as incorrect.</span>{" "}
 						It no longer counts toward your standing or what Hephaestus knows about your work.
 					</p>
 					{reason != null && (

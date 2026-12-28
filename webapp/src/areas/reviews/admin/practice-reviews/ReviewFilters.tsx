@@ -41,6 +41,7 @@ function hasReviewFacet(search: ReviewsSearch): boolean {
 		search.origin !== undefined ||
 		search.batchId !== undefined ||
 		search.failedPractice !== undefined ||
+		search.mostActionable === true ||
 		searchesResults(search)
 	);
 }
@@ -129,7 +130,9 @@ export function ReviewFilters({
 		<ReviewFilterBar
 			tab="reviews"
 			scope={readScope(search)}
-			onChange={onPatch}
+			onChange={(patch) =>
+				onPatch("order" in patch ? { ...patch, mostActionable: undefined } : patch)
+			}
 			onClearScope={onClearScope}
 			dateTitle="Created"
 			groups={groups}
