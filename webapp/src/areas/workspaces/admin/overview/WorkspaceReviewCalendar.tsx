@@ -1,5 +1,11 @@
 import { cn } from "cn";
-import { FlaskConicalIcon, MessageCircleIcon, PenLineIcon, ArrowRightIcon } from "lucide-react";
+import {
+	MessagesSquareIcon,
+	FlaskConicalIcon,
+	MessageCircleIcon,
+	PenLineIcon,
+	ArrowRightIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import type {
 	MentoringActivity,
@@ -39,7 +45,7 @@ import { toUtcDayParam } from "@/lib/date-range-search";
 import { durationText } from "@/lib/dates";
 import { isKnownItemKind, itemKindNoun, itemKindIcon } from "@/lib/item-kinds";
 import { exactCount, sumText } from "@/lib/small-counts";
-import { ActivityRow, byDate, type Timeline } from "./ActivityRow";
+import { ActivityRow, type Timeline } from "./ActivityRow";
 import type { WorkspaceReviewActivityProps } from "./WorkspaceReviewActivity";
 
 type CalendarProps = Pick<ReviewPipelineProps, "previous" | "previousName" | "scope" | "stages"> &
@@ -132,7 +138,7 @@ function Outcomes({
 	places?: Record<string, ReactNode>;
 	slots: OutcomeSlot[];
 	label: string;
-	workspaceSlug: string;
+	workspaceSlug?: string;
 }) {
 	return (
 		<ul aria-label={label} className={places ? "grid gap-1" : "flex flex-wrap gap-x-4 gap-y-1"}>
@@ -150,7 +156,7 @@ function Outcomes({
 						</>
 					);
 					const link =
-						target && (missing ?? 0) === 0 ? (
+						target && workspaceSlug !== undefined && (missing ?? 0) === 0 ? (
 							<InlineLink
 								tone="action"
 								render={<ReviewListLink workspaceSlug={workspaceSlug} destination={target} />}
@@ -404,92 +410,143 @@ function Practices({
 	);
 }
 
-const runKinds = {
-	FEEDBACK: { label: "Feedback preparation", icon: PenLineIcon, legend: "Preparation outcomes" },
-	TURN: { label: "Mentoring turns", icon: MessageCircleIcon, legend: "Turn outcomes" },
-	CALIBRATION: { label: "Calibration tests", icon: FlaskConicalIcon, legend: "Test outcomes" },
-};
 const countRuns = (days: WorkspaceRunDay[]) => days.reduce((n, day) => n + day.amount, 0);
-
-function RunActivity({
-	operation,
-	timeline,
-	activity,
-	previousActivity,
-	previousName,
-	workspaceSlug,
-}: Pick<CalendarProps, "activity" | "previousActivity" | "previousName" | "workspaceSlug"> & {
-	operation: keyof typeof runKinds;
-	timeline?: Timeline;
-}) {
-	const rows = activity?.days.filter((day) => day.operation === operation);
-	if (!rows || rows.length === 0) {
-		return null;
-	}
-	const before = countRuns(
-		previousActivity?.days.filter((day) => day.operation === operation) ?? [],
-	);
-	const { label, icon, legend } = runKinds[operation];
+function runSlots(rows: WorkspaceRunDay[], replies = false): OutcomeSlot[] {
+	const completed = countRuns(rows.filter((day) => day.outcome === "COMPLETED"));
+	const answer = completed === 1 ? "answer" : "answers";
 	const defs = [
 		["QUEUED", statuses.QUEUED, "waiting"],
 		["LEASED", statuses.RUNNING, "running"],
-		["COMPLETED", statuses.COMPLETE, operation === "TURN" ? "answered" : "completed"],
+		["COMPLETED", statuses.COMPLETE, replies ? answer : "completed"],
 		[
 			"HANDED_OFF",
 			{ ...statuses.PARTIAL, icon: ArrowRightIcon, badgeVariant: "secondary" },
-			"handed off",
+			"continued in another run",
 		],
 		["CANCELLED", statuses.CANCELLED, "cancelled"],
 		["FAILED", statuses.FAILED, "failed"],
-		["ATTEMPTS_EXHAUSTED", statuses.FAILED, "out of retries"],
-		["NOT_STARTED", statuses.FAILED, "expired in queue"],
+		["ATTEMPTS_EXHAUSTED", statuses.FAILED, "failed after retries"],
+		["NOT_STARTED", statuses.FAILED, "waited too long"],
 		["DEADLINE", statuses.FAILED, "timed out"],
 		["AUTHORITY_CHANGED", statuses.CANCELLED, "stopped after access changed"],
 	] as const;
-	const slots = defs.map(([key, def, word]) => ({
+	return defs.map(([key, def, word]) => ({
 		key: key === "LEASED" ? "RUNNING" : key,
 		def,
 		label: word,
 		count: countRuns(rows.filter((day) => (day.outcome ?? day.state) === key)),
 	}));
-	const responses = rows.filter((day) => day.outcome === "COMPLETED" && day.response != null);
+}
+
+function runDays(timeline: Timeline, rows: WorkspaceRunDay[], mentor: boolean) {
+	return timeline.buckets.map(({ start }) => {
+		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
+		const runs = rows.filter(({ day }) => day >= from && day < to);
+		const slots = runSlots(runs).filter((s) => s.count > 0);
+		const feedback = countRuns(runs.filter((r) => r.operation === "FEEDBACK"));
+		const count = countRuns(runs);
+		const kinds =
+			mentor && count > 0
+				? [`${feedback} for feedback`, `${count - feedback} in conversations`]
+				: [];
+		return {
+			start: start.getTime(),
+			count,
+			attention: {
+				failed: slots.filter((s) => s.def === statuses.FAILED).reduce((n, s) => n + s.count, 0),
+				warning: 0,
+			},
+			summary: [...kinds, ...slots.map((s) => `${s.count} ${s.label}`)].join(", "),
+			detail: count > 0 && (
+				<div>
+					{kinds.join(" · ")}
+					<Outcomes label="Run outcomes" slots={slots} />
+				</div>
+			),
+		};
+	});
+}
+
+function MentorWork({ rows, participants }: { rows: WorkspaceRunDay[]; participants: number }) {
+	const replies = rows.filter((day) => day.operation === "TURN");
+	const drafts = rows.filter((day) => day.operation === "FEEDBACK");
+	const responses = replies.filter((day) => day.outcome === "COMPLETED" && day.response != null);
+	const people = participants === 1 ? "1 person" : `${participants} people`;
 	return (
-		<ActivityRow
-			label={label}
-			icon={icon}
-			value={
-				operation === "FEEDBACK"
-					? `${countRuns(rows)} ${countRuns(rows) === 1 ? "run" : "runs"}`
-					: String(countRuns(rows))
-			}
-			comparison={
-				before > 0 ? { current: countRuns(rows), prior: before, period: previousName } : undefined
-			}
-			rows={timeline && byDate(timeline, rows, countRuns)}
-			timeline={timeline}
-		>
-			<Outcomes label={legend} slots={slots} workspaceSlug={workspaceSlug} />
-			<p className="text-xs text-muted-foreground">
-				{operation === "TURN" && (
-					<>
-						Conversations with the Mentor
+		<div className="space-y-2">
+			{drafts.length > 0 && (
+				<div className="flex flex-wrap items-center gap-x-4">
+					<span className="inline-flex items-center gap-1.5 font-medium">
+						<PenLineIcon aria-hidden className="size-3.5 text-muted-foreground" />
+						{countRuns(drafts)} for feedback
+					</span>
+					<Outcomes label="Preparation outcomes" slots={runSlots(drafts)} />
+				</div>
+			)}
+			{replies.length > 0 && (
+				<div className="flex flex-wrap items-center gap-x-4">
+					<span className="inline-flex items-center gap-1.5 font-medium">
+						<MessageCircleIcon aria-hidden className="size-3.5 text-muted-foreground" />
+						{countRuns(replies)} in conversations
+					</span>
+					<Outcomes label="Turn outcomes" slots={runSlots(replies, true)} />
+					<div className="flex w-full flex-wrap gap-x-3 text-xs text-muted-foreground">
+						<span>{participants > 0 ? people : "Participant count unavailable"}</span>
 						{responses.length > 0 && (
-							<>
-								{" "}
-								·{" "}
+							<span>
 								{durationText(
 									responses.reduce((n, r) => n + (r.response ?? 0), 0) / countRuns(responses),
 								)}{" "}
 								average response
-							</>
+							</span>
 						)}
-					</>
-				)}
-				{operation === "FEEDBACK" &&
-					"The Mentor can draft several comments or practice cards from one review."}
-				{operation === "CALIBRATION" &&
-					"Tests on saved work. No live results, feedback or changes to standing."}
-			</p>
+					</div>
+				</div>
+			)}
+		</div>
+	);
+}
+
+function runsFor(activity: MentoringActivity | undefined, mentor: boolean) {
+	return (
+		activity?.days.filter((day) =>
+			mentor
+				? day.operation === "FEEDBACK" || day.operation === "TURN"
+				: day.operation === "CALIBRATION",
+		) ?? []
+	);
+}
+
+function RunActivity({
+	timeline,
+	activity,
+	previousActivity,
+	previousName,
+	mentor,
+}: Pick<CalendarProps, "activity" | "previousActivity" | "previousName" | "timeline"> & {
+	mentor: boolean;
+}) {
+	const rows = runsFor(activity, mentor);
+	if (!activity || rows.length === 0) {
+		return null;
+	}
+	const before = countRuns(runsFor(previousActivity, mentor));
+	const total = countRuns(rows);
+	return (
+		<ActivityRow
+			layout={mentor ? "column" : "row"}
+			label={mentor ? "Mentoring" : "Calibration tests"}
+			icon={mentor ? MessagesSquareIcon : FlaskConicalIcon}
+			value={mentor ? `${total} ${total === 1 ? "run" : "runs"}` : String(total)}
+			comparison={before > 0 ? { current: total, prior: before, period: previousName } : undefined}
+			rows={timeline && runDays(timeline, rows, mentor)}
+			timeline={timeline}
+		>
+			{mentor ? (
+				<MentorWork rows={rows} participants={activity.knownParticipants} />
+			) : (
+				<Outcomes label="Test outcomes" slots={runSlots(rows)} />
+			)}
 		</ActivityRow>
 	);
 }
@@ -504,9 +561,6 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 		);
 	}
 	const overview = state.status === "ready" ? state.overview : undefined;
-	const run = (operation: keyof typeof runKinds) => (
-		<RunActivity {...props} timeline={props.timeline ?? overview} operation={operation} />
-	);
 	const stage = (key: "reviews" | "results" | "feedback", detail?: ReactNode) => {
 		const def = REVIEW_STAGES.find((s) => s.key === key);
 		if (!overview || !def || (stages && !stages.includes(key))) {
@@ -531,6 +585,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 		const label = key === "feedback" ? "Feedback by delivery" : `${def.title} by outcome`;
 		return (
 			<ActivityRow
+				layout="column"
 				accessory={
 					key === "reviews" ? <WorkKinds {...props} counts={overview.workKinds} /> : undefined
 				}
@@ -596,27 +651,53 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 			</ActivityRow>
 		);
 	};
-	return (
-		<div className="@container divide-y">
-			{stage("reviews")}
-			{overview &&
-				stage(
-					"results",
-					<div className="flex flex-wrap items-center gap-x-3">
-						<Practices overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
-						{overview.resultsMarkedIncorrect !== null && overview.resultsMarkedIncorrect > 0 && (
-							<Outcomes
-								slots={[markedIncorrectSlot(overview.resultsMarkedIncorrect, scope)]}
-								workspaceSlug={workspaceSlug}
-								label="Corrections"
-							/>
-						)}
-					</div>,
+	const reviews = stage("reviews");
+	const results =
+		overview &&
+		stage(
+			"results",
+			<div className="flex flex-wrap items-center gap-x-3">
+				<Practices overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
+				{overview.resultsMarkedIncorrect !== null && overview.resultsMarkedIncorrect > 0 && (
+					<Outcomes
+						slots={[markedIncorrectSlot(overview.resultsMarkedIncorrect, scope)]}
+						workspaceSlug={workspaceSlug}
+						label="Corrections"
+					/>
 				)}
-			{run("FEEDBACK")}
-			{stage("feedback")}
-			{run("TURN")}
-			{run("CALIBRATION")}
+			</div>,
+		);
+	const delivery = stage("feedback");
+	const timeline = props.timeline ?? overview;
+	const hasMentoring = runsFor(props.activity, true).length > 0;
+	const paired = Boolean((reviews ?? results) && (hasMentoring || delivery));
+	return (
+		<div className="@container">
+			<div className={cn("grid gap-x-10 gap-y-6", paired && "@4xl:grid-cols-2")}>
+				{(reviews ?? results) && (
+					<div
+						className={cn(
+							"grid min-w-0 content-start gap-y-6",
+							paired && "@4xl:row-span-2 @4xl:grid-rows-subgrid",
+						)}
+					>
+						{reviews}
+						{results}
+					</div>
+				)}
+				{(hasMentoring || delivery) && (
+					<div
+						className={cn(
+							"grid min-w-0 content-start gap-y-6",
+							paired && "@4xl:row-span-2 @4xl:grid-rows-subgrid",
+						)}
+					>
+						{hasMentoring && <RunActivity {...props} timeline={timeline} mentor />}
+						{delivery}
+					</div>
+				)}
+			</div>
+			<RunActivity {...props} timeline={timeline} mentor={false} />
 		</div>
 	);
 }
