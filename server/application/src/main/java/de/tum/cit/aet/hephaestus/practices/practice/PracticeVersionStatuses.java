@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Where each version of a practice stands: its state, its test and what checks the work. The page and the tools of an
@@ -46,6 +46,7 @@ public class PracticeVersionStatuses {
     private final PracticePublications publications;
     private final PracticeTrials trials;
     private final PracticeWorkflows workflows;
+    private final JsonMapper json;
 
     /** @param chosen versions of this workspace, each with the practice that it belongs to */
     @Transactional
@@ -86,8 +87,12 @@ public class PracticeVersionStatuses {
                 : publication != null || used ? PracticeVersionState.PUBLISHED : PracticeVersionState.DRAFT;
         // Only a draft beside a version in use is compared with it. Every other version stands for itself.
         boolean compared = state == PracticeVersionState.DRAFT && !ofDraftPractice;
-        var definition = definition(version);
-        var change = !compared || definition == null || definition(practice.getCurrentVersion()) == null
+        var definition = PracticeDefinition.readable(json, version.getDefinition());
+        var change = !compared
+                        || definition == null
+                        || PracticeDefinition.readable(
+                                        json, practice.getCurrentVersion().getDefinition())
+                                == null
                 ? PracticeChange.CHECK
                 : versions.change(practice.getCurrentVersion(), version);
         var testState = publication != null
@@ -131,13 +136,5 @@ public class PracticeVersionStatuses {
         var reason = reviewed == null ? null : reviewed.humanReason();
         return new VersionWorkflowDTO(
                 kind, practice.getKind().value(), reason == null ? null : reason.description(), packaged);
-    }
-
-    private @Nullable PracticeDefinition definition(PracticeVersion version) {
-        try {
-            return versions.definitionOf(version);
-        } catch (JacksonException | IllegalArgumentException unreadable) {
-            return null;
-        }
     }
 }

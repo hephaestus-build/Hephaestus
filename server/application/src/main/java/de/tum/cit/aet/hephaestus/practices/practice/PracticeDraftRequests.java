@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.SavePracticeDraftRequest
 import de.tum.cit.aet.hephaestus.practices.practice.dto.SharedWorkflowTargetDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFolderInvalidException;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
@@ -29,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Turns what an admin sends into drafts for {@link PracticeChanges#save}, which checks the versions again under its
@@ -44,6 +46,7 @@ class PracticeDraftRequests {
     private final PracticeGroupRepository groups;
     private final PracticeVersionRepository versionRows;
     private final PracticeVersionService versions;
+    private final JsonMapper json;
 
     /** @param warnings what the save changes in the folder, such as a group that the workspace lacks */
     record Read(List<Draft> drafts, List<PracticeFileProblemDTO> warnings) {}
@@ -112,7 +115,10 @@ class PracticeDraftRequests {
                     slug,
                     "This practice exists already. Name the version that this change is based on.");
         var base = base(ctx, practice, request.baseVersionId());
-        var definition = input == null ? versions.definitionOf(base) : input.toDefinition();
+        var definition = input == null ? PracticeDefinition.readable(json, base.getDefinition()) : input.toDefinition();
+        if (definition == null)
+            throw new InvalidInputException(
+                    "Hephaestus cannot read this version any more. Start the change from the current version.");
         // Instructions are for the standard workflow, which runs no script.
         if (instructions != null)
             definition = definition.withCriteria(instructions).withoutScript();

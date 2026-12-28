@@ -438,15 +438,17 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
-    @Test
-    void shouldForbidTheApplicationToChangeTheSavedWork() {
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "UPDATE calibration_capture SET digest=repeat('0',64) WHERE workspace_id=? AND id=?",
+                "UPDATE calibration_file SET content=content WHERE workspace_id=? AND capture_id=?",
+            })
+    void shouldForbidTheApplicationToChangeTheSavedWork(String change) {
         var first = saved(submit(student, team, null));
         assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     ownerScope.ofJob(requester());
-                    jdbc.update(
-                            "UPDATE calibration_capture SET digest=repeat('0',64) WHERE workspace_id=? AND id=?",
-                            workspace(),
-                            first.caseRef());
+                    jdbc.update(change, workspace(), first.caseRef());
                 }))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasStackTraceContaining("permission denied");

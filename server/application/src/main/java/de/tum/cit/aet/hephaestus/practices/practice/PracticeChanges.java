@@ -231,7 +231,7 @@ public class PracticeChanges {
                 .filter(choice -> !published.containsKey(choice.versionId()))
                 .toList();
         requireCurrent(unpublished);
-        // Reading trial results needs a readable definition, even when the version never had a trial.
+        // Comparing the checks below needs a definition that this release can read.
         unpublished.forEach(this::requireRunnable);
         Map<Long, PracticeTrials.Tried> tried = catalog.isEmpty() ? trials.tried(ctx.id(), ids, account) : Map.of();
         var used = versionRows.findUsed(ctx.id(), ids);

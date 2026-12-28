@@ -73,17 +73,17 @@ public class PracticeVersionService {
      * For each version, the versions of its practice that ask the same question, proposed ones and itself included. A
      * proposed version can be stored with another accepted pin than the version that is put in use, and it asked the same.
      * A version that the workspace lacks is absent. The digest and the package decide, not the
-     * meaning key: a trial is about the check.
+     * meaning key: a trial is about the check. A version that this release cannot read asks the same question only as
+     * itself.
      */
     @Transactional(readOnly = true)
     public Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
         var asked = versions.findQuestions(workspaceId, versionIds);
-        var forms = asked.stream()
-                .collect(Collectors.toMap(
-                        PracticeVersionRepository.Question::versionId,
-                        version -> pins.acceptedForms(
-                                mapper.treeToValue(version.definition(), PracticeDefinition.class))));
+        var forms = asked.stream().collect(Collectors.toMap(PracticeVersionRepository.Question::versionId, version -> {
+            var definition = PracticeDefinition.readable(mapper, version.definition());
+            return definition == null ? List.<PracticeDefinition>of() : pins.acceptedForms(definition);
+        }));
         var digestOf =
                 digests.ofEach(forms.values().stream().flatMap(List::stream).collect(Collectors.toSet()));
         var all = versions.findReviewDigests(
@@ -287,13 +287,8 @@ public class PracticeVersionService {
      */
     public boolean holds(PracticeVersion version, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
         if (!Objects.equals(version.getWorkflow(), workflow)) return false;
-        PracticeDefinition held;
-        try {
-            held = definitionOf(version);
-        } catch (JacksonException | IllegalArgumentException unreadable) {
-            return false;
-        }
-        return pins.same(held, definition);
+        var held = PracticeDefinition.readable(mapper, version.getDefinition());
+        return held != null && pins.same(held, definition);
     }
 
     /**
@@ -458,12 +453,7 @@ public class PracticeVersionService {
             PracticeVersionRepository.@Nullable PreviousDefinition previous,
             @Nullable AccountRefDTO createdBy,
             @Nullable PracticePackageChangesDTO packageChanges) {
-        PracticeDefinition definition;
-        try {
-            definition = definitionOf(version);
-        } catch (JacksonException | IllegalArgumentException exception) {
-            definition = null;
-        }
+        var definition = PracticeDefinition.readable(mapper, version.getDefinition());
         List<PracticeDefinitionField> changed = previous == null
                 ? List.of()
                 : Arrays.stream(PracticeDefinitionField.values())
@@ -512,11 +502,8 @@ public class PracticeVersionService {
     }
 
     private JsonNode comparableTree(PracticeVersion version) {
-        try {
-            return mapper.valueToTree(pins.comparable(definitionOf(version)));
-        } catch (JacksonException | IllegalArgumentException unreadable) {
-            return version.getDefinition();
-        }
+        var definition = PracticeDefinition.readable(mapper, version.getDefinition());
+        return definition == null ? version.getDefinition() : mapper.valueToTree(pins.comparable(definition));
     }
 
     private static @Nullable String text(@Nullable JsonNode value) {

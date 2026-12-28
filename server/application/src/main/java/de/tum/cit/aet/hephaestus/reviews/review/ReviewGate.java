@@ -74,9 +74,9 @@ public class ReviewGate {
             throw new InvalidInputException("The item belongs to another workspace.");
         var refusal = refusal(workspace, ReviewOrigin.TRIAL);
         if (refusal.isPresent()) return refusal.orElseThrow();
-        var definition = json.convertValue(version.definition(), PracticeDefinition.class);
+        var definition = PracticeDefinition.readable(json, version.definition());
         TrialRefusal trialRefusal;
-        if (definition.script() != null) trialRefusal = TrialRefusal.CANNOT_RUN;
+        if (definition == null || definition.script() != null) trialRefusal = TrialRefusal.CANNOT_RUN;
         else if (!practice.kind().equals(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
         else trialRefusal = refusal(definition, items.require(item.item().kind()));
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);

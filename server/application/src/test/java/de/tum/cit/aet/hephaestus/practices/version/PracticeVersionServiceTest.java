@@ -111,7 +111,31 @@ class PracticeVersionServiceTest extends BaseUnitTest {
                 .containsOnly(Map.entry(1L, Set.of(1L)), Map.entry(11L, Set.of(11L)));
     }
 
+    @ParameterizedTest
+    @MethodSource("incompleteDefinitions")
+    void shouldTakeAVersionThatThisReleaseCannotReadForItsOwnQuestionOnly(ObjectNode recorded) {
+        var current = DefinitionTestFixtures.definition();
+        when(versions.findQuestions(7L, Set.of(1L, 2L)))
+                .thenReturn(List.of(
+                        new PracticeVersionRepository.Question(1, 5, recorded, null, null),
+                        new PracticeVersionRepository.Question(2, 5, MAPPER.valueToTree(current), null, null)));
+        doReturn(List.of(current)).when(pins).acceptedForms(current);
+        when(digests.ofEach(Set.of(current))).thenReturn(Map.of(current, "v7:current"));
+        when(versions.findReviewDigests(7L, Set.of(5L)))
+                .thenReturn(List.of(
+                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:old", null, null),
+                        new PracticeVersionRepository.ReviewDigestRow(2, 5, "v7:current", null, null),
+                        new PracticeVersionRepository.ReviewDigestRow(3, 5, "v7:old", null, null)));
+
+        assertThat(service.sameQuestion(7L, Set.of(1L, 2L)))
+                .containsOnly(Map.entry(1L, Set.of(1L)), Map.entry(2L, Set.of(2L)));
+    }
+
     private static Stream<ObjectNode> incompleteDefinitions() {
+        var missingName = definition();
+        missingName.remove("name");
+        var missingReviewer = definition();
+        ((ObjectNode) missingReviewer.path("reviewedBy")).remove("by");
         var missingAbout = definition();
         missingAbout.remove("about");
         var missingSourceContract = definition();
@@ -127,7 +151,8 @@ class PracticeVersionServiceTest extends BaseUnitTest {
                 .putArray("limits")
                 .addObject()
                 .put("description", "A previously recorded limitation.");
-        return Stream.of(missingAbout, missingSourceContract, missingScanReads, missingLimitCode);
+        return Stream.of(
+                missingName, missingReviewer, missingAbout, missingSourceContract, missingScanReads, missingLimitCode);
     }
 
     private static ObjectNode definition() {

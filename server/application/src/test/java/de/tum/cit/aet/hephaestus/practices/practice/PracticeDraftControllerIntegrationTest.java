@@ -39,6 +39,8 @@ import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
@@ -249,6 +251,55 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .returnResult()
                 .getResponseBody();
         assertThat(history).extracting(PracticeVersionDTO::id).doesNotContain(proposed.versionId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{name}", "{reviewedBy,by}"})
+    void shouldListAVersionThatThisReleaseCannotReadAndRefuseToEditIt(String missing) {
+        var slug = scenario.practice().getSlug();
+        var current = String.valueOf(scenario.practice().getCurrentVersion().getId());
+        var old = String.valueOf(jdbc.queryForObject(
+                """
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key, comparability_class)
+                SELECT workspace_id, practice_id, 9, definition #- CAST(? AS text[]), identity_key, comparability_class
+                FROM practice_version WHERE workspace_id = ? AND id = ? RETURNING id
+                """,
+                Long.class,
+                missing,
+                scenario.workspace().getId(),
+                scenario.practice().getCurrentVersion().getId()));
+
+        var history = http.get()
+                .uri(root() + "/practices/" + slug + "/versions")
+                .headers(h -> h.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<List<PracticeVersionDTO>>() {})
+                .returnResult()
+                .getResponseBody();
+        assertThat(history).extracting(PracticeVersionDTO::id).containsExactlyInAnyOrder(old, current);
+        assertThat(history)
+                .filteredOn(version -> version.id().equals(old))
+                .singleElement()
+                .satisfies(version -> {
+                    assertThat(version.definition()).isNull();
+                    assertThat(Objects.requireNonNull(version.status()).blockedReason())
+                            .contains("cannot check work with this version");
+                });
+
+        http.put()
+                .uri(root() + "/practice-drafts/" + slug)
+                .headers(h -> h.setBearerAuth(token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("instructions", "Name the risk.", "baseVersionId", old, "expectedVersionId", current))
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Hephaestus cannot read this version any more. Start the change from the current version.");
+        assertThat(proposals()).isEmpty();
     }
 
     @Test

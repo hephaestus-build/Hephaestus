@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @NamedInterface(name = "version", propagate = false)
 @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
@@ -57,6 +60,18 @@ public record PracticeDefinition(
         Objects.requireNonNull(guidance);
         // One form for "no questions": an empty list reads as none.
         questions = questions == null || questions.isEmpty() ? null : List.copyOf(questions);
+    }
+
+    /**
+     * The stored definition of a version, or null when this release cannot read it. A version keeps the form of the
+     * release that saved it, so only the current version of a practice is sure to be readable.
+     */
+    public static @Nullable PracticeDefinition readable(JsonMapper json, JsonNode stored) {
+        try {
+            return json.treeToValue(stored, PracticeDefinition.class);
+        } catch (JacksonException | IllegalArgumentException unreadable) {
+            return null;
+        }
     }
 
     /** The same definition with these instructions for the review. */

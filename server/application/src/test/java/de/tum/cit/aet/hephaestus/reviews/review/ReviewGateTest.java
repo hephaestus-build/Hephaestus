@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
@@ -44,7 +45,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.core.JsonPointer;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class ReviewGateTest {
@@ -375,6 +379,31 @@ class ReviewGateTest {
                 .isInstanceOfSatisfying(
                         GateDecision.Run.class,
                         run -> assertThat(run.matchedPractices()).containsExactly(runnable));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/name", "/reviewedBy/by"})
+    void shouldRefuseATrialOfAVersionThatThisReleaseCannotRead(String missing) {
+        var practice = practice(1, DefinitionTestFixtures.definition());
+        var current = practice.current();
+        var stored = current.definition();
+        var field = JsonPointer.compile(missing);
+        ((ObjectNode) stored.at(field.head())).remove(field.last().getMatchingProperty());
+        var old = new PracticeVersionFacts(
+                current.workspaceId(),
+                99,
+                current.practiceId(),
+                current.practiceSlug(),
+                9,
+                null,
+                current.reviewDigest(),
+                99,
+                stored);
+
+        assertThat(gate.trial(WorkspacePortFixtures.reviewWorkspace(workspace), snapshot(Map.of()), practice, old))
+                .isInstanceOfSatisfying(
+                        GateDecision.Skip.class,
+                        skip -> assertThat(skip.trialRefusal()).isEqualTo(TrialRefusal.CANNOT_RUN));
     }
 
     private static PracticeFacts practice(long id, PracticeDefinition d) {
