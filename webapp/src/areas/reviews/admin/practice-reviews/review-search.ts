@@ -9,6 +9,7 @@ import type {
 import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/practice-trace/trace-format";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
+import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import {
 	reasonsInFamilies,
 	WITHHOLDING_FAMILY_DEFS,
@@ -17,6 +18,7 @@ import { statusValues } from "@/components/patterns/status/status-def";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
 import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range-search";
@@ -158,6 +160,14 @@ export const reviewsSearchSchema = z
 		kind: z.enum(["ITEM", "SCAN"]).optional().catch(undefined),
 		// Set by a figure of the queue card; the list shows it as a pill to remove.
 		queueState: z.enum(QUEUE_STATES).optional().catch(undefined),
+		origin: z.enum(statusValues(REVIEW_ORIGIN_DEFS)).optional().catch(undefined),
+		batchId: uuidParam,
+		failedPractice: z.string().max(100).optional().catch(undefined),
+		outcome: z.enum(statusValues(OUTCOME_DEFS)).optional().catch(undefined),
+		hasProblem: flag,
+		severity: z.enum(statusValues(SEVERITY_DEFS)).optional().catch(undefined),
+		mark: z.enum(statusValues(RESULT_MARK_DEFS)).optional().catch(undefined),
+		mostActionable: flag,
 	})
 	.transform(canonicalDateRange);
 
@@ -235,6 +245,31 @@ export function reviewsQuery(
 		itemId: search.itemId,
 		sort: search.order,
 	};
+}
+
+export function allReviewsQuery(search: ReviewsSearch, size: number) {
+	return {
+		...reviewsQuery(search, size),
+		origin: search.origin,
+		batchId: search.batchId,
+		failedPractice: search.failedPractice,
+		outcome: search.outcome,
+		hasProblem: search.hasProblem,
+		severity: search.severity,
+		mark: search.mark,
+		mostActionable: search.mostActionable,
+		excludeTrials: true,
+	};
+}
+
+export function searchesResults(search: ReviewsSearch) {
+	return (
+		search.outcome !== undefined ||
+		search.hasProblem !== undefined ||
+		search.severity !== undefined ||
+		search.mark !== undefined ||
+		search.mostActionable === true
+	);
 }
 
 export function feedbackQuery(

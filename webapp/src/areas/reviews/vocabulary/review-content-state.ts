@@ -7,7 +7,7 @@ import type { ReviewContentState } from "@/api/types.gen";
  * erasure read alike.
  */
 export const WITHHELD_CONTENT = {
-	HIDDEN: "Observations are not shown here.",
+	HIDDEN: "Results are not shown here.",
 	UNAVAILABLE: "Evidence no longer available",
 } as const;
 
@@ -25,9 +25,9 @@ export function withheldContentWords(state: ReviewContentState): string | undefi
 
 /**
  * What stands for the outcomes of a review whose content the read shows but whose outcome counts it
- * leaves out: staff do not read a person's observations (ADR 0125).
+ * leaves out: staff do not read a person's results (ADR 0125).
  */
-export const PERSONAL_OUTCOMES = "Observations from personal reviews stay private.";
+export const PERSONAL_OUTCOMES = "Results from personal reviews stay private.";
 
 /** What stands for the steps of a personal review: which steps ran can show what the review found. */
 export const PERSONAL_STEPS = "The steps of a personal review stay private.";

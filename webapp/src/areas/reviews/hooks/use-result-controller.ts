@@ -12,7 +12,9 @@ import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/re
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const READS_OF_RESULT_MARKS: ReadonlySet<string> = new Set([
 	...PRACTICE_REVIEW_READS,
@@ -26,6 +28,8 @@ const READS_OF_RESULT_MARKS: ReadonlySet<string> = new Set([
 	"listOwnReviews",
 	"listOwnItemReviews",
 	"getOwnItemTrace",
+	"getMyReview",
+	"getWorkPage",
 	"listMyReviews",
 	"getOwnPracticePageFeedback",
 ]);
@@ -33,18 +37,22 @@ const READS_OF_RESULT_MARKS: ReadonlySet<string> = new Set([
 export function useResultController(
 	workspaceSlug: string,
 	resultId: string,
+	inPlace = false,
 ): Pick<ResultLevelProps, "result" | "marks"> {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug, resultId };
-	const resultQuery = useQuery(getReviewResultOptions({ path }));
+	const options = inPlace ? inlinePasskey : undefined;
+	const read = getReviewResultOptions({ path, ...options });
+	const resultQuery = useQuery({ ...read, gcTime: 0 });
+	useQueryReadRefusal(read.queryKey, resultQuery.isError, resultQuery.error);
 	const settled = {
 		onError: (error: unknown) => {
 			void resultQuery.refetch();
-			toast.error("We could not change this observation", { description: problemDetailOf(error) });
+			toast.error("We could not change this result", { description: problemDetailOf(error) });
 		},
 	};
 	const mark = useMutation({
-		...createResultMarkMutation(),
+		...createResultMarkMutation(options),
 		...settled,
 		onSuccess: (created) => {
 			void invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_RESULT_MARKS);
@@ -52,7 +60,7 @@ export function useResultController(
 		},
 	});
 	const removal = useMutation({
-		...removeResultMarkMutation(),
+		...removeResultMarkMutation(options),
 		...settled,
 		onSuccess: () => {
 			void invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_RESULT_MARKS);

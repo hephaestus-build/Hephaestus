@@ -1,133 +1,51 @@
 ---
 title: Practice reviews and feedback mode
-description: Turn on practice reviews, choose the work they cover and how feedback is sent, and correct observations.
+description: Turn on practice reviews, choose the work they cover and how feedback is sent, and correct results.
 page_type: feature
 ---
 
-Practice reviews check your workspace's work against its [practices](./practices.mdx) and record observations.
+Practice reviews check your workspace's work against its [practices](./practices.mdx) and record results.
 The feedback mode decides whether Hephaestus gives feedback. The **Post on the work** switch decides whether a copy also appears on the work.
-Workspace admins and owners use **Review settings** and **Practice reviews**, under **Administration → Practices**.
+Workspace admins and owners use **Review settings** and **Practice reviews**, under **Reviews**.
 
-## Reviews, observations, and feedback
+## Reviews, results, and feedback
 
-A review records one observation for each practice that applies: **Met**, **Not met**, **Does not apply**, or **Could not determine**.
-Hephaestus writes feedback from the observations.
-Feedback can appear on the work, on the developer's Practice profile, and in their conversation with Hephaestus.
-[Practice feedback](./ai-code-review.mdx#where-feedback-appears) describes each place as the developer sees it.
+Open **Reviews** in the workspace sidebar to see the queue and recent reviews.
+Use the filters to find a review or a practice that failed.
+The outcome, problem, severity, and mark filters cover operational reviews and team reviews you can read.
 
-If Hephaestus cannot capture a source that a practice needs, it records no observation.
-The practice is withheld for that work, with a reason.
-A withheld practice says nothing about the work.
-
-**Practice reviews** has five tabs: **Overview**, **Reviews**, **Observations**, **Problems**, and **Feedback**.
-**Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
-
-**Observations** and **Problems** show findings from operational reviews, such as repository reviews.
-They also show findings from team reviews while you belong to the team.
-They leave out personal reviews, even when you own the workspace.
-Open your [Practice profile](./practice-profile.mdx) to see your own observations.
-
-The review trace also leaves out personal reviews and the links from their observations to feedback.
-Personal reviews still show in **Reviews** and in the details of a piece of work, but not how their observations came out.
-If Hephaestus withheld an observation of a personal review because it failed a check, you do not see which check.
-You also do not see workflow errors there.
-[Overview figures](#overview-figures) says where they count.
-
-**Feedback** lists feedback from personal reviews, but its details leave out the observations behind it.
-When you filter **Feedback** by one practice or group, feedback from personal reviews stays off the list.
+A review records a result such as **Met**, **Not met**, **Does not apply**, or **Could not determine**.
+If Hephaestus cannot capture a required source, it can withhold the practice.
+The review then shows the practice's state in place of its result.
 
 ## Read one review
 
-Open a review from **Reviews**.
-For a review of a piece of work, **Feedback** shows what Hephaestus recorded about the comment.
-**Hephaestus has no comment on the work to show here** tells you to check the work itself.
-**Complete, feedback not written** means that the review finished but Hephaestus could not write its comment.
-The observations still stand.
-The **Complete** filter and count include these reviews.
+1. Open a row in **All reviews**.
+2. Select the result's evidence to check what Hephaestus read.
+3. Open an entry in **Review trace** to inspect what the review kept from that agent.
 
-**Every practice** lists each practice that the review planned, grouped by its status.
-Practices that failed or were withheld come first, and finished ones come last.
-
-A finished practice shows its outcome.
-If it recorded one observation, you also read what the observation says and whether it led to feedback on the work.
-Select the sentence to open the observation, or the outcome to open it in the list of observations.
-Select **View problems** to open its problems, and **Open the comment** to read the comment on the work.
-If the practice recorded several observations, it shows how many had each outcome.
-
-A practice without an observation says why it has none.
-If nothing that the practice reads had changed, it says that this review kept what an earlier review observed.
-If a review ended early and nobody knows how the practice ran, the practice says that the review has no record of its run.
-If something known ended the review, such as a cancellation, the practice gives that reason instead.
-
-These two words look alike but mean different things:
-
-- A **Withheld** practice was not reviewed, for example because Hephaestus could not read a source that it needs.
-- **Feedback on the work: withheld** means that Hephaestus wrote feedback and did not send it.
-
-The list also shows how many model calls each practice needed, how long it took, and when it ran within the review.
-Practices run side by side, so their times overlap.
-These values appear when the review saves them, not while a practice runs.
-An empty cell means that the practice has not run, or that the value is not stored.
-In a personal review, it can also mean that Hephaestus does not show the value.
-In a [repository review](./repository-reviews.mdx), a practice that reads many files shows how many it covered instead.
-
-For a personal review, the list says that the observations stay private.
+If the review concerns another person's work, the result and the contents of the trace stay with that person.
+Admins can see the review state and which practices ran.
+For repository reviews, the **Repository report** shows files, problems, practice coverage, and the download when available.
 
 ## See every review of one piece of work
 
-Open a review from **Reviews**, then select **See every review of this work**.
-A [repository review](./repository-reviews.mdx) has no such link, because it reads many pieces of work.
-The page of the pull request, issue or document opens.
-**Reviews** on this page lists its reviews, newest first, each with its date, its state and what it observed.
-For a personal review, the list says that the observations stay private.
+1. Open the work link at the top of a review or follow the link in a feedback comment.
+2. Open a row under **Reviews** to see how that review went.
 
-Select a review to open it.
-The list shows the newest 20 reviews. If there are more, a link opens all of them.
-If a review of other work, such as a repository review, also includes this work, the page says so.
-**State and history** lists that review.
-
-From the page of an observation, **Open the review that recorded it** opens its review.
-**State and history** on the page of a review shows how long the review waited, if Hephaestus still has that time.
-It marks a wait of half an hour or more as long.
+If the work is yours, the page also shows the feedback you can read.
+Use **Review again** when the work is ready for another review.
 
 ## Overview figures
 
-**Overview** counts the reviews, observations, and feedback of the range you choose, and shows how long the reviews took.
-The figures count whole days in UTC.
-**Today** starts at 00:00 UTC, which can differ from the day on your clock.
-
-Personal reviews count in the reviews, the feedback totals, and the review times.
-They do not count in the observations or in the rows of the **Practices** table, because their observations stay private.
-If a workspace has only personal reviews, **Overview** shows no observations and no practice rows.
-
-The overview withholds figures based on 1 to 4 reviews.
-This applies to counts, chart values, practice rows, and review times.
-The overview can also withhold a total when it withholds a part in the same view.
-It shows 0 when the group is shown.
-When the overview withholds a group, it withholds every count in that group, including 0.
-
-A withheld practice row comes after the rows that show figures.
-Where a total includes a withheld count, the page shows **At least** and the sum of the counts that it can show.
-Where it can show no part of a count or total, the page shows **Not shown**.
-A chart leaves a gap for a withheld day, week, or month.
-The **Withheld by reason** count says **Not shown** when the overview withholds the count of withheld feedback.
-
-The **Delivered** and **Withheld by reason** rows split a shown count by location and by reason.
-Most of these rows show exact counts, also counts under 5.
-Two rows can show **Not shown**.
-**Rejected** does when the overview withholds its count of rejected feedback.
-**Partly delivered** does when the overview withholds its count of feedback that failed to deliver, or of feedback whose delivery is not confirmed.
-
-Queued and running reviews and long waits show their exact counts.
-
-A count's link opens the list for the same dates in your own time zone.
-The list can therefore hold a few rows more or fewer.
+The queue at the top of **All reviews** shows running reviews, waiting reviews, and holds for budget.
+Select a count to open the corresponding list.
 
 ## Feedback mode
 
 | Mode | What happens |
 | --- | --- |
-| **Off** | Reviews record observations. Some practices also review when the work is opened, marked ready, merged, closed, published or archived. They record observations only then, not on every push or edit. No feedback reaches the work, practice pages, or conversations. These observations never count toward a standing, even after you turn feedback on, so you can watch a new practice before it affects anyone's standing. |
+| **Off** | Reviews record results. Some practices also review when the work is opened, marked ready, merged, closed, published or archived. They record results only then, not on every push or edit. No feedback reaches the work, practice pages, or conversations. These results never count toward a standing, even after you turn feedback on, so you can watch a new practice before it affects anyone's standing. |
 | **Automatic** | Feedback goes out after all checks pass. A copy appears on the work only while **Post on the work** is on. |
 
 Approve first has ended. No new feedback waits for approval, and no draft is posted.
@@ -151,7 +69,7 @@ You can set a different mode for one group or one practice.
 
 ## Choose the feedback mode
 
-1. Under **Administration → Practices**, open **Review settings**.
+1. Under **Reviews**, open **Review settings**.
 2. In **Feedback mode**, choose the **Workspace default**.
 3. Optional: choose a different mode for a group or a practice in its row.
    The row then says **Set here**.
@@ -180,7 +98,7 @@ Before you turn them on, tell the members of the workspace:
 7. If the change widens the scope, select **Widen review scope**.
 
 Turning **Start practice reviews** off also ends the reviews that are running.
-A review that ends this way does not count as a review of the work, and the observations it already recorded stay.
+A review that ends this way does not count as a review of the work, and the results it already recorded stay.
 Once practice reviews are on again, the next event on the work or the next request reviews it.
 
 If you take a repository, a branch or a person out of the scope, unsent feedback about their work stops. Automatic reviews of that work that still wait stop too.
@@ -255,10 +173,10 @@ If Hephaestus tried to change a comment that it had posted before, and a check d
 A person may have removed the comment, so Hephaestus does not post it again.
 There is nothing left to check, and later reviews can post new feedback.
 
-After you [mark an observation incorrect](#correct-an-observation), Hephaestus tries for a few minutes to take the comment back.
+After you [mark a result incorrect](#correct-an-result), Hephaestus tries for a few minutes to take the comment back.
 Until GitHub or GitLab confirms it, the feedback says that the comment can still be on the work.
 If it still says so later, open the feedback and select **Retry removal**.
-Hephaestus then tries again to take back the comments that rest on the incorrect observation, and changes no other comment.
+Hephaestus then tries again to take back the comments that rest on the incorrect result, and changes no other comment.
 
 Feedback that someone withdrew in an earlier version can still show **Retraction incomplete**.
 If it also shows **Retry removal**, select it to remove the copy again.
@@ -275,15 +193,17 @@ For the same reason, Hephaestus can withhold an edit of a comment. The earlier w
 On **Overview**, the **Partly delivered** row counts feedback where one copy arrived and another failed or stayed unconfirmed.
 **Delivered** counts only feedback where every copy arrived.
 
-## Correct an observation
+<a id="correct-an-observation" />
 
-You can mark observations from operational reviews.
-Open the observation from the **Observations** or **Problems** tab.
+## Correct a result
 
-- Select **Mark incorrect** when the observation was wrong when it was made, and give a reason.
-  The observation stays in history and stops supporting new feedback.
+You can mark results from operational reviews.
+Open the result from the **Results** or **Problems** tab.
+
+- Select **Mark incorrect** when the result was wrong when it was made, and give a reason.
+  The result stays in history and stops supporting new feedback.
   Hephaestus withdraws only the comments that rest on it.
-- Select **Mark accepted** to remove an observation from the open-problem lists, and give a reason.
+- Select **Mark accepted** to remove a result from the open-problem lists, and give a reason.
   The outcome does not change, and acceptance does not claim that the developer fixed the work.
 
 To reverse a mark, select **Remove mark** and give a reason.
@@ -291,15 +211,17 @@ After an incorrect mark is removed, Hephaestus writes the original words back in
 If the mark held back a comment before it was posted, Hephaestus posts it then, after the usual checks.
 It does not post the comment if newer feedback on the same work took its place.
 
-The web app cannot remove an older mark from a personal observation. You can still remove it with the API. The person who runs your Hephaestus instance can look up the IDs that the request needs.
+The web app cannot remove an older mark from a personal result. You can still remove it with the API. The person who runs your Hephaestus instance can look up the IDs that the request needs.
 
 A developer's answers to feedback, a disagreement included, are theirs. You do not see them.
 [Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
 
-### When you cannot mark the observation
+<a id="when-you-cannot-mark-the-observation" />
 
-You cannot mark an observation from a personal review.
-A mark also does not fit when the observation is right but the words of the feedback are wrong.
+### When you cannot mark the result
+
+You cannot mark a result from a personal review.
+A mark also does not fit when the result is right but the words of the feedback are wrong.
 In both cases you cannot take the feedback back in Hephaestus, but there are two other ways:
 
 - The developer can select [**Disagree**](./practice-profile.mdx#disagree-with-feedback) on their card and also remove the comment from their work.
@@ -311,14 +233,14 @@ Feedback that was withdrawn in an earlier version stays withdrawn, and you canno
 
 Source permissions can hide summaries, explanations, examples, and quotations.
 The outcome and delivery facts stay visible.
-Hidden detail does not mean that the observation has no problems.
+Hidden detail does not mean that the result has no problems.
 You never see a developer's private notes or conversation text.
 The lists, counts and history in Practice reviews leave out feedback for conversations.
 
 ## Team reviews
 
 A team review checks the work that a project team submits.
-Only current team members can see the review's observations.
+Only current team members can see the review's results.
 Under **Practice reviews → Reviews**, workspace owners and admins outside the team see its setup, status, cost, and coverage totals.
 They see only the day of each of its times, in UTC, and the list sorts the review by that day.
 The work appears as **Team work**.
@@ -328,7 +250,7 @@ The overview counts the review on that day, and the review timing leaves it out.
 Workspace owners and admins who belong to the team can read the full review and cancel it.
 
 While the team mentor is off in the workspace, team members also see only what owners and admins outside the team see.
-Nobody can read the observations, discussion or submitted versions of a team review.
+Nobody can read the results, discussion or submitted versions of a team review.
 Nothing is deleted.
 When an admin turns the team mentor on again, everything reads as before.
 
@@ -377,8 +299,8 @@ Then each note is read with the names of its row and column.
 You can change that in the preview before you submit.
 
 A review of a board does not read images, videos, embeds, widgets, drawings or stamps.
-A line beside the observation says what Hephaestus did not read, such as hidden layers or images.
-When an observation says that the board does not show something yet, it speaks for what the review read.
+A line beside the result says what Hephaestus did not read, such as hidden layers or images.
+When a result says that the board does not show something yet, it speaks for what the review read.
 Something that was not read, such as a drawing or a hidden layer, can still hold it.
 
 If the review failed or stopped before it checked every practice, a member can ask again.
@@ -404,11 +326,11 @@ Turning it off deletes no version, so withdraw it once the team mentor is on aga
 You can also select **Withdraw this version** on a review of the version.
 
 The version's content is deleted at once, with what Hephaestus wrote to the team about it.
-A cleanup that runs every hour deletes the observations, problems and feedback later.
+A cleanup that runs every hour deletes the results, problems and feedback later.
 What Hephaestus already said in your own conversation stays there.
 The discussion of a withdrawn version no longer opens.
 
-If the submitted work is withdrawn, expires, or is removed, its reviews show **Evidence no longer available** and no observations.
+If the submitted work is withdrawn, expires, or is removed, its reviews show **Evidence no longer available** and no results.
 
 A workspace owner or admin sets the default project end, which decides how long the team work is kept.
 By default, the work is kept until 6 months after the default project end.

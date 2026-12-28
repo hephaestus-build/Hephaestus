@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tanstack/react-router";
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { workspaceRouteAccess } from "@/lib/workspace-route-access";
 
 import { cn } from "cn";
 import {
@@ -32,7 +33,8 @@ import {
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 	// Child guards receive membership or a verified administration target at navigation.
 	// Components observe live workspace facts through `useWorkspaceAccess`.
-	beforeLoad: async ({ context, params, location, preload }) => {
+	beforeLoad: async ({ context, params, location, preload, matches }) => {
+		const routeAccess = workspaceRouteAccess(matches);
 		let workspaces = await context.queryClient
 			.query(workspaceListGateOptions())
 			.catch(() => undefined);
@@ -82,7 +84,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 							.catch(() => undefined)
 					: undefined;
 			// An outage must never revoke membership, so an unread setup state lets the member in.
-			if (!onboardingGateApplies(params.workspaceSlug, location.pathname)) {
+			if (
+				routeAccess?.role === "ADMIN" ||
+				!onboardingGateApplies(params.workspaceSlug, location.pathname)
+			) {
 				await publicActivity;
 				return { workspace, administrationWorkspace: undefined };
 			}
@@ -103,7 +108,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 
 		const adminPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin`;
 		if (
-			(location.pathname === adminPath || location.pathname.startsWith(`${adminPath}/`)) &&
+			(routeAccess?.instanceAdmin === true ||
+				location.pathname === adminPath ||
+				location.pathname.startsWith(`${adminPath}/`)) &&
 			isAppAdmin(await resolveCurrentUser(context.queryClient))
 		) {
 			// This verifies the target through the server's audited ADMIN elevation, not a membership.

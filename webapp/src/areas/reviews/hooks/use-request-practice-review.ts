@@ -12,6 +12,8 @@ import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-wo
 const READS_OF_STARTED_REVIEW: ReadonlySet<string> = new Set([
 	...PRACTICE_REVIEW_READS,
 	"getOwnItemTrace",
+	"getMyReview",
+	"getWorkPage",
 	"listMyReviews",
 	"listOwnItemReviews",
 	"listOwnReviews",

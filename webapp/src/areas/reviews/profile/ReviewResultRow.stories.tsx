@@ -112,16 +112,16 @@ export const Default = meta.story({
 		await expect(canvas.getByText("Explain significant decisions")).toBeVisible();
 		await expect(canvas.getByText("Met")).toBeVisible();
 		await expect(canvas.queryByText(formatDay(strength.recordedAt))).toBeNull();
-		const labels = ["Why it was noted", "Evidence", "Feedback from this observation"];
+		const labels = ["Why it was noted", "Evidence", "Feedback from this result"];
 		const positions = labels.map((label) => canvas.getByText(label).getBoundingClientRect().top);
 		await expect([...positions].sort((a, b) => a - b)).toStrictEqual(positions);
 		await expect(
 			canvas.getByText("private static final Duration TIMEOUT = Duration.ofSeconds(90);"),
 		).toBeVisible();
 		await expect(canvas.getByText("agent.timeout: 90s")).toBeVisible();
-		// The feedback the observation gave, in a box: where it went, its delivery state and the way
-		// to read it there. No response controls inside the observation.
-		const feedback = canvas.getByRole("list", { name: "Feedback from this observation" });
+		// The feedback the result gave, in a box: where it went, its delivery state and the way
+		// to read it there. No response controls inside the result.
+		const feedback = canvas.getByRole("list", { name: "Feedback from this result" });
 		await expect(within(feedback).getByText("On the work")).toBeVisible();
 		await expect(
 			within(feedback).getAllByRole("link", { name: /^Read (?:the )?comment/u })[0],
@@ -143,24 +143,24 @@ export const Default = meta.story({
 		await userEvent.keyboard(" ");
 		await waitFor(async () => {
 			await expect(
-				canvas.queryByRole("list", { name: "Feedback from this observation" }),
+				canvas.queryByRole("list", { name: "Feedback from this result" }),
 			).toBeNull();
 		});
 		await expect(row).toHaveAttribute("aria-expanded", "false");
 		await expect(row).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
-		await canvas.findByRole("list", { name: "Feedback from this observation" });
+		await canvas.findByRole("list", { name: "Feedback from this result" });
 		await expect(row).toHaveAttribute("aria-expanded", "true");
 		await expect(row).toHaveFocus();
 	},
 });
 
-/** A caller that draws no feedback rows: the observation lists no feedback. */
+/** A caller that draws no feedback rows: the result lists no feedback. */
 export const WithoutFeedbackRows = meta.story({
 	args: { renderFeedback: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Why it was noted")).toBeVisible();
-		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
+		await expect(canvas.queryByText("Feedback from this result")).toBeNull();
 	},
 });
 
@@ -192,7 +192,7 @@ export const ListedResult = meta.story({
 		await expect(getComputedStyle(card).borderTopWidth).toBe("1px");
 		await expect(getComputedStyle(card).boxShadow).toBe("none");
 		await expect(canvas.queryByText("Why it was noted")).toBeNull();
-		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
+		await expect(canvas.queryByText("Feedback from this result")).toBeNull();
 		await expect(canvas.queryByRole("group")).toBeNull();
 	},
 });
@@ -203,11 +203,11 @@ export const StaleWithoutEvidence = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("The practice or the reviewed work changed after this observation."),
+			canvas.getByText("The practice or the reviewed work changed after this result."),
 		).toBeVisible();
 		await expect(canvas.queryByText("Why it was noted")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Evidence")).not.toBeInTheDocument();
-		await expect(canvas.getByText("Feedback from this observation")).toBeVisible();
+		await expect(canvas.getByText("Feedback from this result")).toBeVisible();
 	},
 });
 
@@ -223,7 +223,7 @@ export const UnverifiableRecordMissing = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("note")).toHaveTextContent(
-			"We cannot verify what this observation was based on.",
+			"We cannot verify what this result was based on.",
 		);
 	},
 });
@@ -241,7 +241,7 @@ export const UnverifiableWorkUnreadable = meta.story({
 	play: async ({ canvas }) => {
 		const note = canvas.getByRole("note");
 		await expect(note).toHaveTextContent(
-			"We could not read the current work to check this observation.",
+			"We could not read the current work to check this result.",
 		);
 		await expect(note).toHaveTextContent(
 			`It is based on the work as of ${formatDate(daysBefore(3))}, ${formatTime(daysBefore(3))}.`,
@@ -255,7 +255,7 @@ export const MarkedIncorrect = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Marked incorrect")).toBeVisible();
 		await expect(
-			canvas.getByText("A workspace admin marked this observation as incorrect."),
+			canvas.getByText("A workspace admin marked this result as incorrect."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/^Reason:/u)).toBeNull();
 	},
@@ -280,7 +280,7 @@ export const MarkedIncorrectWithReason = meta.story({
 	},
 });
 
-/** The capture of the work left something out, and the open observation says what. */
+/** The capture of the work left something out, and the open result says what. */
 export const PartlyReadWork = meta.story({
 	args: { result: { ...strength, notRead: "Hidden layers and images were not read." } },
 	play: async ({ canvas }) => {
@@ -354,7 +354,7 @@ export const MobileReflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		// How the review began is the review's to say, not the observation's.
+		// How the review began is the review's to say, not the result's.
 		await expect(canvas.queryByText("Backfilled")).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
@@ -390,7 +390,7 @@ export const NotMetWithProblems = meta.story({
 		const problems = canvas.getByRole("list", { name: "Problems" });
 		const items = within(problems).getAllByRole("listitem");
 		await expect(items).toHaveLength(3);
-		// The open observation says once that Hephaestus wrote its words.
+		// The open result says once that Hephaestus wrote its words.
 		await expect(canvas.getByText(WRITTEN_BY_HEPHAESTUS)).toBeVisible();
 		await expect(
 			within(items[0] ?? problems).getByText("The caching change hides inside the package move"),
@@ -500,12 +500,12 @@ export const DoesNotApplyByPathCheck = meta.story({
 		await expect(canvas.getByText("What was checked")).toBeVisible();
 		await expect(canvas.getByText("Nothing to judge because")).toBeVisible();
 		await expect(canvas.queryByText("Evidence")).toBeNull();
-		await expect(canvas.queryByText("Observation text unavailable")).toBeNull();
+		await expect(canvas.queryByText("Result text unavailable")).toBeNull();
 	},
 });
 
 /**
- * A migrated observation: the server cannot verify its record (`RECORD_MISSING`, no capture time)
+ * A migrated result: the server cannot verify its record (`RECORD_MISSING`, no capture time)
  * and so never shows its words. The facts stay, the words do not.
  */
 export const HiddenHistoryText = meta.story({
@@ -522,10 +522,10 @@ export const HiddenHistoryText = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Observation text unavailable")).toBeVisible();
+		await expect(canvas.getByText("Result text unavailable")).toBeVisible();
 		await expect(canvas.getByText(metWithoutSummary.practiceName)).toBeVisible();
 		await expect(canvas.getByRole("note")).toHaveTextContent(
-			"We cannot verify what this observation was based on.",
+			"We cannot verify what this result was based on.",
 		);
 	},
 });
@@ -555,7 +555,7 @@ export const NotMetEvidenceHidden = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Observation text unavailable")).toBeVisible();
+		await expect(canvas.getByText("Result text unavailable")).toBeVisible();
 		const problems = canvas.getByRole("list", { name: "Problems" });
 		const items = within(problems).getAllByRole("listitem");
 		await expect(items).toHaveLength(detailResult.problems.length);

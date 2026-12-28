@@ -18,7 +18,7 @@ import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadM
 import { REQUEST_BLOCKED, type RowReviewRequest } from "./RequestReviewAction";
 import type { PracticeFacetOption } from "./ResultFilters";
 import { clearedScope } from "./review-scope";
-import { REVIEW_PAGE_SIZE, type ReviewsSearch } from "./review-search";
+import { REVIEW_PAGE_SIZE, searchesResults, type ReviewsSearch } from "./review-search";
 import {
 	clearedReviewFacets,
 	clearedReviewFilters,
@@ -64,6 +64,7 @@ function activeItemsOf(reviews: readonly ReviewSummary[]): ReadonlySet<string> {
 }
 
 export interface ReviewsPageProps {
+	workspaceSlug?: string;
 	search: ReviewsSearch;
 	onSearchChange: (patch: Partial<ReviewsSearch>) => void;
 	reviews: PagedListState<ReviewSummary>;
@@ -88,6 +89,7 @@ function listLabel(order: ReviewsSearch["order"]): string {
 const TIME_LABEL = "Created";
 
 export function ReviewsPage({
+	workspaceSlug,
 	search,
 	onSearchChange,
 	reviews,
@@ -138,6 +140,7 @@ export function ReviewsPage({
 					renderRow={(review) => (
 						<ReviewSummaryRow
 							review={review}
+							workspaceSlug={workspaceSlug}
 							open={review.id === openReviewId}
 							request={requestReview && rowReviewRequest(requestReview, review.item, activeItems)}
 						/>
@@ -175,6 +178,7 @@ export function ReviewsPage({
 				</Button>
 			</div>
 			<ReviewFilters
+				withResultFilters={workspaceSlug !== undefined}
 				record={record}
 				search={search}
 				onPatch={onSearchChange}
@@ -184,6 +188,11 @@ export function ReviewsPage({
 				practices={practices}
 				total={reviews.status === "ready" ? reviews.total : undefined}
 			/>
+			{searchesResults(search) && (
+				<p className="text-sm text-muted-foreground">
+					Reviews of personal work are private and are excluded from this search.
+				</p>
+			)}
 			{requestOutcome}
 			{results}
 		</section>

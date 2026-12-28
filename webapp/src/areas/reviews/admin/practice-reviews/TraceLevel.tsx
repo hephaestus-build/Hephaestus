@@ -9,7 +9,9 @@ import {
 	ITEM_EVENT_STATE_DEFS,
 } from "@/components/practice-vocabulary/item-event-defs";
 import type { ReviewOrigin } from "@/components/practice-vocabulary/review-origin-defs";
+import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
+import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -21,7 +23,6 @@ import type { RecordRef } from "./review-layers";
 import type { TraceNode } from "./review-trace";
 import { ReviewItemLabel } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
-import { ReviewLineageGraph } from "./ReviewLineageGraph";
 import type { TraceDisplay } from "./trace-display";
 import type { TraceFilter } from "./trace-filter";
 import { TRACE_END_TONES, unreviewedVerdict } from "./trace-verdict";
@@ -110,7 +111,6 @@ function TraceBody({
 	workRecord,
 	practicesEnabled,
 	onOpen,
-	...story
 }: Omit<TraceLevelProps, "nested" | "path" | "title" | "description" | "refreshFailure">) {
 	switch (chain.status) {
 		case "loading": {
@@ -146,7 +146,21 @@ function TraceBody({
 			);
 		}
 		case "ready": {
-			return <ReviewLineageGraph revealOrigin lineage={chain.lineage} onOpen={onOpen} {...story} />;
+			return (
+				<ul className="space-y-2">
+					{chain.lineage.nodes.flatMap(({ review }) =>
+						review === null ? (
+							[]
+						) : (
+							<li key={review.id}>
+								<Button variant="link" onClick={() => onOpen({ kind: "review", id: review.id })}>
+									{review.item.label} · {formatDateTime(review.createdAt)}
+								</Button>
+							</li>
+						),
+					)}
+				</ul>
+			);
 		}
 	}
 }

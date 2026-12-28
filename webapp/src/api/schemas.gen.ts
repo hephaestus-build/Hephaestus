@@ -25924,6 +25924,19 @@ export const WorkItemTypeSchema = {
 	enum: ["PULL_REQUEST", "ISSUE"],
 } as const;
 
+export const WorkPageSchema = {
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		reviews: {
+			$ref: "#/components/schemas/OffsetPageDTOProfileReview",
+		},
+	},
+	required: ["item", "reviews"],
+} as const;
+
 export const WorkflowChoiceSchema = {
 	type: "object",
 	description:

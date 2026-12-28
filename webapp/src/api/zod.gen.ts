@@ -9203,6 +9203,11 @@ export const zCursorPageDtoPublicActivityWork = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zWorkPage = z.object({
+	item: zItemRef,
+	reviews: zOffsetPageDtoProfileReview,
+});
+
 /**
  * A workflow package of this workspace and the check in it that belongs to the practice
  */

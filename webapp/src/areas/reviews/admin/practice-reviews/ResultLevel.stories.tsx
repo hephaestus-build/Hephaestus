@@ -146,7 +146,7 @@ export const Default = meta.story({
 			SHEET_SECTIONS.details,
 			SHEET_SECTIONS.technical,
 		]);
-		panel.getByRole("heading", { name: "Why this observation", level: 4 });
+		panel.getByRole("heading", { name: "Why this result", level: 4 });
 		// The admin reads the same words the developer does, with the same AI label.
 		await expect(panel.getByText(WRITTEN_BY_HEPHAESTUS)).toBeVisible();
 		const rows = [...panel.getByRole("list", { name: "Problems" }).children].filter(
@@ -212,7 +212,7 @@ export const MarkdownExplanation = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { name: "Why this observation", level: 4 });
+		panel.getByRole("heading", { name: "Why this result", level: 4 });
 		await expect(panel.getByRole("heading", { name: "Access check", level: 5 })).toBeVisible();
 		const code = panel.getByText("CacheService.find", { selector: "code" });
 		await expect(code).toBeVisible();
@@ -272,7 +272,7 @@ export const Met = meta.story({
 		// A record that lists no feedback has no feedback section, and claims none.
 		await expect(panel.queryByRole("heading", { name: "Feedback", level: 4 })).toBeNull();
 		await expect(
-			panel.queryByRole("list", { name: "Feedback written from this observation" }),
+			panel.queryByRole("list", { name: "Feedback written from this result" }),
 		).toBeNull();
 		await expect(panel.getAllByText("Met")[0]).toBeVisible();
 		await expect(panel.queryByRole("list", { name: "Problems" })).not.toBeInTheDocument();
@@ -300,14 +300,14 @@ export const NoLongerCurrent = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("Historical observation");
+		panel.getByText("Historical result");
 		panel.getByText("No longer current");
-		panel.getByText("The work changed after this observation.");
+		panel.getByText("The work changed after this result.");
 		await expect(panel.queryByRole("alert")).toBeNull();
 	},
 });
 
-/** A deleted review setup ended the observations of its setup; the panel says so, not that the work went away. */
+/** A deleted review setup ended the results of its setup; the panel says so, not that the work went away. */
 export const SetupDeleted = meta.story({
 	args: {
 		result: ready({
@@ -338,7 +338,7 @@ export const UnverifiableWorkUnreadable = meta.story({
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("Cannot verify now");
 		panel.getByText(
-			`We could not read the current work to check this observation. It is based on the work as of ${formatDate(daysBefore(3))}, ${formatTime(daysBefore(3))}. It is not shown as current until we can check it again.`,
+			`We could not read the current work to check this result. It is based on the work as of ${formatDate(daysBefore(3))}, ${formatTime(daysBefore(3))}. It is not shown as current until we can check it again.`,
 		);
 		await expect(panel.queryByText(/is missing, or it comes from an earlier version/u)).toBeNull();
 	},
@@ -355,7 +355,7 @@ export const EvidenceHidden = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("The evidence of this observation is hidden.");
+		panel.getByText("The evidence of this result is hidden.");
 		await expect(panel.queryByText(/Nothing was quoted/u)).toBeNull();
 	},
 });
@@ -378,9 +378,9 @@ export const EvidenceWithheld = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("The evidence of this observation was withheld.")).toBeVisible();
+		await expect(panel.getByText("The evidence of this result was withheld.")).toBeVisible();
 		await expect(panel.queryByText(/Nothing was quoted/u)).toBeNull();
-		await expect(panel.queryByText("The evidence of this observation is hidden.")).toBeNull();
+		await expect(panel.queryByText("The evidence of this result is hidden.")).toBeNull();
 	},
 });
 
@@ -428,7 +428,7 @@ export const MarkIncorrectByKeyboard = meta.story({
 		trigger.focus();
 		await userEvent.keyboard("{Enter}");
 		const popover = await screen.findByRole("dialog", {
-			name: "Mark this observation incorrect",
+			name: "Mark this result incorrect",
 		});
 		const reason = within(popover).getByRole("textbox", { name: "Reason" });
 		await waitFor(async () => expect(reason).toHaveFocus());
@@ -436,14 +436,14 @@ export const MarkIncorrectByKeyboard = meta.story({
 
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () =>
-			expect(screen.queryByRole("dialog", { name: "Mark this observation incorrect" })).toBeNull(),
+			expect(screen.queryByRole("dialog", { name: "Mark this result incorrect" })).toBeNull(),
 		);
 		await expect(panelElement).toBeVisible();
 		await expect(args.path.onClose).not.toHaveBeenCalled();
 		await waitFor(async () => expect(trigger).toHaveFocus());
 
 		await userEvent.keyboard("{Enter}");
-		const again = await screen.findByRole("dialog", { name: "Mark this observation incorrect" });
+		const again = await screen.findByRole("dialog", { name: "Mark this result incorrect" });
 		await waitFor(async () =>
 			expect(within(again).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
 		);
@@ -458,7 +458,7 @@ export const MarkIncorrectByKeyboard = meta.story({
 		);
 
 		await waitFor(async () =>
-			expect(screen.queryByRole("dialog", { name: "Mark this observation incorrect" })).toBeNull(),
+			expect(screen.queryByRole("dialog", { name: "Mark this result incorrect" })).toBeNull(),
 		);
 		await waitFor(async () => expect(trigger).toHaveFocus());
 		await expect(trigger).toHaveAccessibleName("Remove mark");
@@ -479,7 +479,7 @@ export const MarkIncorrectFails = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: "Mark incorrect" }));
 		const popover = await screen.findByRole("dialog", {
-			name: "Mark this observation incorrect",
+			name: "Mark this result incorrect",
 		});
 		const reason = within(popover).getByRole("textbox", { name: "Reason" });
 		await expectSettledVisible(reason);
@@ -576,10 +576,10 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName(
-			"Loading observation",
+			"Loading result",
 		);
 		panel.getByRole("button", { name: "Practice reviews" });
-		await expect(panel.queryByText("We could not load this observation")).not.toBeInTheDocument();
+		await expect(panel.queryByText("We could not load this result")).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
 	},
 });
@@ -595,8 +595,8 @@ export const LoadFailed = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load this observation")).toBeVisible();
-		await expect(screen.getByRole("dialog")).toHaveAccessibleName("Observation");
+		await expect(panel.getByText("We could not load this result")).toBeVisible();
+		await expect(screen.getByRole("dialog")).toHaveAccessibleName("Result");
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
@@ -653,7 +653,7 @@ export const WithheldObservation = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(
 			panel.getByRole("heading", {
-				name: "This observation is withheld because its sources may not be used here.",
+				name: "This result is withheld because its sources may not be used here.",
 				level: 2,
 			}),
 		).toBeVisible();
@@ -679,7 +679,7 @@ export const ObservationWithoutSummary = meta.story({
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(
-			screen.getByRole("heading", { name: "This observation has no summary.", level: 2 }),
+			screen.getByRole("heading", { name: "This result has no summary.", level: 2 }),
 		).toBeVisible();
 	},
 });
@@ -756,7 +756,7 @@ export const WithItsFeedback = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const list = within(
-			panel.getByRole("list", { name: "Feedback written from this observation" }),
+			panel.getByRole("list", { name: "Feedback written from this result" }),
 		);
 		await expect(list.getAllByRole("listitem")).toHaveLength(4);
 		const conversation = deliveryOutcome({

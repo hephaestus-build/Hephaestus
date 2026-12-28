@@ -73,13 +73,13 @@ export interface ScopeRecordFilter {
 const RECORD_TITLES: Record<ScopeRecordFilter["facet"], string> = {
 	review: "Review",
 	item: "Work",
-	result: "Observation",
+	result: "Result",
 };
 
 const RECORD_UNNAMED: Record<ScopeRecordFilter["facet"], string> = {
 	review: "one review",
 	item: "one piece of work",
-	result: "one observation",
+	result: "one result",
 };
 
 const TIME_ORDER_ITEMS: readonly [ReviewSortItem<TimeOrder>, ...ReviewSortItem<TimeOrder>[]] = [

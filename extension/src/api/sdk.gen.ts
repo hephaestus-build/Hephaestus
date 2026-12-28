@@ -575,6 +575,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMyReviewData,
+	GetMyReviewErrors,
+	GetMyReviewResponses,
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
@@ -809,6 +812,9 @@ import type {
 	GetUsersWithTeamsData,
 	GetUsersWithTeamsErrors,
 	GetUsersWithTeamsResponses,
+	GetWorkPageData,
+	GetWorkPageErrors,
+	GetWorkPageResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspacePasskeyPolicyData,
@@ -9398,6 +9404,24 @@ export const listMyReviews = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Get a review of your work
+ */
+export const getMyReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyReviewData, ThrowOnError>,
+): RequestResult<GetMyReviewResponses, GetMyReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMyReviewResponses, GetMyReviewErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}",
+		...options,
+	});
+
+/**
  * List the steps of a review of your work
  *
  * Each try of each step with its state and reason, and no contents. The list has the steps of the practices that your page of this review shows. A step is what the program says about itself. It does not prove that a source was read.
@@ -10826,6 +10850,24 @@ export const listReviewItems = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/items",
+		...options,
+	});
+
+/**
+ * Get a piece of work and your reviews of it
+ */
+export const getWorkPage = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkPageData, ThrowOnError>,
+): RequestResult<GetWorkPageResponses, GetWorkPageErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkPageResponses, GetWorkPageErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}",
 		...options,
 	});
 

@@ -26,7 +26,7 @@ interface PostedLink {
 const POSTED_LINKS: readonly PostedLink[] = [
 	{ url: "/", heading: "Practices", search: {} },
 	{ url: "/w/acme", heading: "Practices", search: {} },
-	{ url: "/w/acme/feedback/101", heading: "Your feedback on this work", search: {} },
+	{ url: "/w/acme/feedback/101", heading: "Page the dashboard query", search: {} },
 	{ url: "/w/acme/conversation", heading: "Ask Hephaestus", search: {} },
 	{
 		url: "/w/acme/conversation?entry=e0000000-0000-4000-8000-000000000001",
@@ -40,8 +40,8 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	{ url: "/w/acme/admin/integrations/outline", heading: "Outline", search: {} },
 	{
 		url: "/w/acme/admin/practices/reviews/?itemId=101&detail=item%3A101",
-		heading: "Reviews",
-		search: { itemId: "101", detail: "item:101" },
+		heading: "Page the dashboard query",
+		search: {},
 	},
 	{ url: "/admin/feedback", heading: "Product feedback", search: {} },
 	{ url: "/admin/audit", heading: "Settings", search: {} },
@@ -61,7 +61,10 @@ beforeAll(
 
 it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, search }) => {
 	server.use(
-		// The drawer over the reviews opens before its data, which the fixtures do not hold.
+		http.get("*/workspaces/acme/practices/items/101", () => HttpResponse.json({
+			item: { id: "101", kind: "scm.pull_request", label: "#219", title: "Page the dashboard query" },
+			reviews: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 },
+		})),
 		http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
 			HttpResponse.json({ status: 404 }, { status: 404 }),
 		),

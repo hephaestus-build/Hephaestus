@@ -101,8 +101,8 @@ export function memberEntries({
 			},
 			{
 				id: "my-reviews",
-				tab: "My reviews",
-				link: linkOptions({ to: "/w/$workspaceSlug/my-reviews", params }),
+				tab: "Reviews of your work",
+				link: linkOptions({ to: "/w/$workspaceSlug/work/reviews", params }),
 				keywords: ["my reviews"],
 			},
 		],

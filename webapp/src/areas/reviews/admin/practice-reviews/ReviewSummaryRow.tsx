@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReviewSummary } from "@/api/types.gen";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
@@ -25,7 +26,7 @@ import { useNow } from "@/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
-import type { RowReviewRequest } from "./RequestReviewAction";
+import { RequestReviewAction, type RowReviewRequest } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
 import { useTracked } from "./use-tracked";
 
@@ -37,6 +38,7 @@ export const REVIEW_SUMMARY_COLUMNS: readonly RecordTableColumn[] = [
 
 export interface ReviewSummaryRowProps {
 	review: ReviewSummary;
+	workspaceSlug?: string;
 	open?: boolean;
 	request?: RowReviewRequest;
 }
@@ -49,7 +51,12 @@ export function reviewListedDate(review: ReviewSummary): Date {
 	return showsTimes(review.contentState) ? review.createdAt : localDateOfUtcDay(review.createdAt);
 }
 
-export function ReviewSummaryRow({ review, open = false, request }: ReviewSummaryRowProps) {
+export function ReviewSummaryRow({
+	review,
+	workspaceSlug,
+	open = false,
+	request,
+}: ReviewSummaryRowProps) {
 	const today = new Date(useNow());
 	const name = review.item.label;
 	const utcDay = !showsTimes(review.contentState);
@@ -57,21 +64,34 @@ export function ReviewSummaryRow({ review, open = false, request }: ReviewSummar
 		? formatCalendarDate(review.createdAt)
 		: formatDayTime(review.createdAt, today);
 	const tracked = useTracked({ kind: "review", id: review.id });
+	const action = request === undefined ? undefined : <RequestReviewAction request={request} />;
 	return (
 		<PracticeTableRow
 			open={open}
 			link={{
 				text: "Open review",
 				name: `of ${name}, ${when}`,
-				render: <DetailStackLink entry={reviewLevel(review.id)} single />,
+				render:
+					workspaceSlug === undefined ? (
+						<DetailStackLink entry={reviewLevel(review.id)} single />
+					) : (
+						<Link
+							to="/w/$workspaceSlug/reviews/$reviewId"
+							params={{ workspaceSlug, reviewId: review.id }}
+						/>
+					),
 			}}
 			variant={tracked ? "highlighted" : undefined}
 			action={
-				<RecordRowActions
-					record={{ kind: "review", id: review.id }}
-					name={`review of ${name}, ${when}`}
-					request={request}
-				/>
+				workspaceSlug === undefined ? (
+					<RecordRowActions
+						record={{ kind: "review", id: review.id }}
+						name={`review of ${name}, ${when}`}
+						request={request}
+					/>
+				) : (
+					action
+				)
 			}
 		>
 			<RecordTimeCell

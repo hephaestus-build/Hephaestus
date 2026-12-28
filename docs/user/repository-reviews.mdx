@@ -20,7 +20,7 @@ A repository review uses two kinds of practices:
 A repository review needs at least one practice that reviews files.
 
 Each review reads the files at one commit of the default branch, so the branch cannot move during the review.
-Its observations are about a file or the repository, not about a developer.
+Its results are about a file or the repository, not about a developer.
 Binary files and files larger than 2 MiB are not eligible, and no practice reviews them.
 
 A workspace runs one repository review at a time.
@@ -72,7 +72,7 @@ If the month's spend shows **Unavailable cost**, raising the cap does not resume
 
 **Reviewed or reused** counts the practice and file pairs that the review judged.
 A practice about the repository itself counts as one pair.
-The review reuses an earlier observation when the file, its context, the practice, and the model are unchanged.
+The review reuses an earlier result when the file, its context, the practice, and the model are unchanged.
 
 The report separates these results:
 
@@ -107,7 +107,7 @@ A renamed file counts as a new file.
 3. Select **Cancel review** in the confirmation.
 
 The review stops and cannot resume.
-Its report keeps the observations that it already recorded.
+Its report keeps the results that it already recorded.
 
 ## Export SARIF
 
@@ -135,5 +135,5 @@ Its totals stay readable, but SARIF export is no longer available.
 ## Repository reviews for a team
 
 A project team's review of a repository follows the rules of [Team reviews](./practice-reviews.mdx#team-reviews).
-Only current team members can see its observations, its report, and its SARIF export.
+Only current team members can see its results, its report, and its SARIF export.
 The report and the SARIF export also need a workspace owner or admin.

@@ -62,7 +62,7 @@ interface DetailSectionProps {
 }
 
 /**
- * One part of an open observation: its label, then what the review wrote. The label keeps the
+ * One part of an open result: its label, then what the review wrote. The label keeps the
  * section label's weight and muted color, and the content the foreground, so a reader scanning the
  * open row finds each part by its label.
  */
@@ -91,7 +91,7 @@ export interface ReviewResultRowProps {
 	 * the work above the rows and this is left out.
 	 */
 	work?: ReactNode;
-	/** Full observation content, read lazily by the route when this row opens. */
+	/** Full result content, read lazily by the route when this row opens. */
 	details?: ReactNode;
 	/**
 	 * The feedback a full result was the basis of, in the row's own detail when `details` is absent;
@@ -173,10 +173,10 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 	);
 }
 
-/** Draws the feedback an observation was the basis of: only what has a confirmed first exposure. */
+/** Draws the feedback a result was the basis of: only what has a confirmed first exposure. */
 type ObservationFeedbackSlot = (feedback: OwnFeedbackRef[]) => ReactNode;
 
-/** The feedback an observation shows: none without a way to draw it. */
+/** The feedback a result shows: none without a way to draw it. */
 function deliveredFeedback(
 	result: ResultList | ResultDetail,
 	renderFeedback: ObservationFeedbackSlot | undefined,
@@ -220,13 +220,13 @@ export function ReviewResultRow({
 			<span className="flex min-w-0 basis-full flex-col items-start gap-1 text-sm sm:flex-1 sm:basis-0">
 				<span className="font-medium text-foreground">{summary}</span>
 				{result.summary == null && (
-					<span className="text-xs text-muted-foreground">Observation text unavailable</span>
+					<span className="text-xs text-muted-foreground">Result text unavailable</span>
 				)}
 				{showPill && <PracticePill name={result.practiceName} />}
 			</span>
 			<span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
 				{/* No origin badge ("Requested"): how a review began is the review's, which the reviews
-				    list says, not something this observation found. */}
+				    list says, not something this result found. */}
 				{markedIncorrect && <StatusBadge def={RESULT_MARK_DEFS.INCORRECT} />}
 				{/* Inside the row's own button the chip is an image named by its words, as a tooltip
 				    trigger needs a name; on a row that is no control it is the button a keyboard reaches
@@ -286,14 +286,14 @@ export function ReviewResultRow({
 }
 
 /**
- * The open observation while its details are on their way: a section label, two lines of words and
+ * The open result while its details are on their way: a section label, two lines of words and
  * a box, in the shape the details take, so the reader sees something is coming. Busy for a screen
  * reader, which hears what loads.
  */
 export function ObservationDetailSkeleton() {
 	return (
 		<div aria-busy="true" data-observation-loading="" className="flex min-w-0 flex-col gap-3">
-			<span className="sr-only">Loading observation…</span>
+			<span className="sr-only">Loading result…</span>
 			<div aria-hidden className="flex flex-col gap-1.5">
 				<Skeleton className="h-4 w-28" />
 				<Skeleton className="h-4 w-full max-w-xl" />
@@ -307,15 +307,15 @@ export function ObservationDetailSkeleton() {
 	);
 }
 
-/** The observation body has one owner, whether its row carries full data or reads it on opening. */
+/** The result body has one owner, whether its row carries full data or reads it on opening. */
 export function ReviewResultDetails({
 	result,
 	renderFeedback,
 }: {
 	result: ResultList | ResultDetail;
 	/**
-	 * The feedback this observation was the basis of, as the caller draws it: where each piece went
-	 * and the way to read it there. Without it the observation lists no feedback.
+	 * The feedback this result was the basis of, as the caller draws it: where each piece went
+	 * and the way to read it there. Without it the result lists no feedback.
 	 */
 	renderFeedback?: ObservationFeedbackSlot;
 }) {
@@ -327,7 +327,7 @@ export function ReviewResultDetails({
 	if (!markedIncorrect && note === undefined && !hasReasons(reasons) && feedback.length === 0) {
 		return (
 			<p className="text-sm text-muted-foreground">
-				No explanation, evidence or feedback is available for this observation.
+				No explanation, evidence or feedback is available for this result.
 			</p>
 		);
 	}
@@ -337,7 +337,7 @@ export function ReviewResultDetails({
 				<div className="space-y-1 text-sm">
 					<p>
 						<span className="font-medium">
-							A workspace admin marked this observation as incorrect.
+							A workspace admin marked this result as incorrect.
 						</span>{" "}
 						It no longer counts toward your standing or what Hephaestus knows about your work.
 					</p>
@@ -351,8 +351,8 @@ export function ReviewResultDetails({
 			<ReasonSections reasons={reasons} />
 			{hasReasons(reasons) && <WrittenByHephaestusNote />}
 			{feedback.length > 0 && (
-				<DetailSection label="Feedback from this observation" className="gap-2">
-					{/* Which feedback this observation gave, where it went and its delivery state, each in a
+				<DetailSection label="Feedback from this result" className="gap-2">
+					{/* Which feedback this result gave, where it went and its delivery state, each in a
 					    box with the way to read it there. No response controls: the reader answers the
 					    feedback where it is. */}
 					{renderFeedback?.(feedback)}
@@ -390,7 +390,7 @@ function TermList({ pairs }: { pairs: EvidenceCheck[] }) {
 }
 
 /**
- * Why an observation may not describe the work as it stands, as the notice it is: a bordered line
+ * Why a result may not describe the work as it stands, as the notice it is: a bordered line
  * led by an icon in the currentness tone, not one more grey line among the details.
  */
 function CurrentnessNotice({ freshness }: { freshness: Freshness }) {

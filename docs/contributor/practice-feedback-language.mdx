@@ -1,9 +1,9 @@
 ---
 title: Practice feedback language
-description: Product terms for practices, observations, feedback and people.
+description: Product terms for practices, results, feedback and people.
 ---
 
-This page owns product terms for practices, observations, feedback and people.
+This page owns product terms for practices, results, feedback and people.
 The [review glossary](./practice-review-glossary.mdx) owns review operation and runtime terms.
 Use both pages with the [writing standard](./simplified-technical-english.mdx).
 Define each term on one page only.
@@ -230,7 +230,7 @@ This table records only their retired names.
 | No messages yet | No feedback yet |
 | This message | This feedback |
 | Message details | Feedback details |
-| Findings behind this message | Observations behind this feedback |
+| Findings behind this message | Results behind this feedback |
 
 ## Practices
 
@@ -242,7 +242,7 @@ This table records only their retired names.
 | **Draft practice** | A practice that exists to be tried. No event, schedule, scan or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
 | **Saved work** | Work that a workspace admin saves privately to test workflow versions on the same material. Only that admin can open it or edit its note. | saved case, copy |
 | **Run** | One repetition of a test for one workflow version. | repetition |
-| **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no observation and sends no feedback. | dry run, test run, preview |
+| **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no result and sends no feedback. | dry run, test run, preview |
 | **Proposed version** | A version of a practice in use that is saved beside its current version. Its trial state says if it was tried. It can become current after an admin publishes it. The version history leaves it out until then. | tried version, candidate version, shadow version |
 | **Trial state** | What the trials of a practice gave for one question. The question is what the review digest covers, checked by the same workflow package. The states are **Not tried**, **Trial running**, **Tried, no answer** and **Tried, with an answer**. | tried (as a yes or no) |
 | **Catalog** | The practices that an instance offers to its workspaces. Hephaestus supplies a catalog. | curated catalog |
@@ -260,34 +260,38 @@ This table records only their retired names.
 | **Lapse** | Work that does not follow a practice, shown in a practice visual or guide. | bad example, anti-pattern, violation |
 | **Figure** | One picture in a practice guide, with a description in the guide text. | illustration, image, embedded image |
 
-## Observations
+<a id="observations" />
+
+## Results
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Observation** | A record from reviewing one practice for one item at a version, about a person when the practice has a role. | finding, detection, verdict |
-| **Outcome** | The value of an observation: Met, Not met, Does not apply, or Could not determine. | presence, assessment, Not applicable, Undetermined |
-| **Problem** | One problem that a Not met observation records at a place in the work, with its own severity. | observation, finding, signal, violation, lapse |
+| **Result** | A record from reviewing one practice for one item at a version, about a person when the practice has a role. | finding, detection, verdict |
+| **Outcome** | The value of a result: Met, Not met, Does not apply, or Could not determine. | presence, assessment, Not applicable, Undetermined |
+| **Problem** | One problem that a Not met result records at a place in the work, with its own severity. | result, finding, signal, violation, lapse |
 | **Severity** | How much a problem weighs: Critical, Major, Minor, or Trivial. | Info, informational |
-| **Example** | An optional place in the work that an observation cites to show the practice done well. |  |
+| **Example** | An optional place in the work that a result cites to show the practice done well. |  |
 | **Open question** | A question about the work that the evidence cannot answer. It is never feedback. |  |
 | **Not reviewed** | A selected item/practice pair that a closed review did not judge or reuse. It is not an outcome. |  |
-| **Withheld candidate** | A candidate observation that [admission](./practice-review-pipeline.mdx#admit-results) did not accept. It records the reason. |  |
+| **Withheld candidate** | A candidate result that [admission](./practice-review-pipeline.mdx#admit-results) did not accept. It records the reason. |  |
 | **Withheld feedback** | Feedback that the server did not deliver. Its state is `WITHHELD` and its stop reason records why. |  |
-| **Unverified observation** | An observation that Hephaestus cannot check against the current work. Its note tells why. When its record exists, the label is "Cannot verify now", and the note gives the time of the work that it is based on. The [currentness reasons](./practice-review-glossary.mdx#currentness) define the cases. | unknown observation, unconfirmed, last verified |
-| **Mark** | An admin record that an observation is incorrect or accepted. Removing the mark reverses it. | invalidation |
-| **Marked incorrect** | An observation that a workspace admin marked as wrong when made. It remains in history. | invalidated, deleted, retracted |
-| **Accepted** | An admin record that excludes an observation from open-problem lists. It does not change its outcome or cancel an incorrect mark. |  |
-| **Person** | A human whom Hephaestus helps or whose work it reads. An observation concerns at most one person: the author, reviewer or other person whose work it reviews. Feedback based on that observation goes only to that person. Practice feedback and other screens about software development can say developer. | learner, mentee, individual |
+| **Unverified result** | A result that Hephaestus cannot check against the current work. Its note tells why. When its record exists, the label is "Cannot verify now", and the note gives the time of the work that it is based on. The [currentness reasons](./practice-review-glossary.mdx#currentness) define the cases. | unknown result, unconfirmed, last verified |
+| **Mark** | An admin record that a result is incorrect or accepted. Removing the mark reverses it. | invalidation |
+| **Marked incorrect** | A result that a workspace admin marked as wrong when made. It remains in history. | invalidated, deleted, retracted |
+| **Accepted** | An admin record that excludes a result from open-problem lists. It does not change its outcome or cancel an incorrect mark. |  |
+| **Person** | A human whom Hephaestus helps or whose work it reads. A result concerns at most one person: the author, reviewer or other person whose work it reviews. Feedback based on that result goes only to that person. Practice feedback and other screens about software development can say developer. | learner, mentee, individual |
 
 Storage, API contracts, generated types, routes, search params, and component and file names call this record `Result` or `result`.
-The product calls it an observation in UI text, user-facing responses and docs.
+The product calls it a result in UI text, user-facing responses and docs.
 Do not rename those identifiers without a change that starts at the API contract.
 
 Review responses use `person`, and review filters use `personId`. Results, feedback, and feedback basis store the account ID in `person_account_id`.
 
-### Observation outcomes
+<a id="observation-outcomes" />
 
-An observation applies only within its recorded evidence boundary.
+### Result outcomes
+
+A result applies only within its recorded evidence boundary.
 It does not establish a developer's mastery or the correctness of a whole repository.
 
 | Outcome | Label | Evidence requirement |
@@ -297,11 +301,11 @@ It does not establish a developer's mastery or the correctness of a whole reposi
 | DOES_NOT_APPLY | Does not apply | An evidenced fact excludes the practice from this work. |
 | COULD_NOT_DETERMINE | Could not determine | Available evidence cannot answer at least one material question. |
 
-One observation has one outcome.
-A Not met observation has one or more problems.
+One result has one outcome.
+A Not met result has one or more problems.
 Other outcomes have no problems.
 A script gives each problem its severity.
-The server records the worst problem's severity on the observation.
+The server records the worst problem's severity on the result.
 Other outcomes have no severity.
 
 With a problem and an unresolved question, the outcome is Not met.
@@ -309,13 +313,13 @@ With no problem and a material unresolved question, the outcome is Could not det
 Met requires complete relevant coverage and no open question.
 Does not apply requires the fact that excludes the practice.
 
-The server can withhold a candidate observation at admission.
-A withheld candidate creates no observation row.
+The server can withhold a candidate result at admission.
+A withheld candidate creates no result row.
 It never becomes Met because its problems were refused.
 A withheld attempt is shown separately from Not reviewed in the report of a repository review.
 
 Missing capture, a failed read, a timeout, a spent budget and a script error are operational failures.
-They create no observation.
+They create no result.
 They are not open questions about the work.
 
 ### Problems and severity
@@ -355,12 +359,12 @@ The same holds when its file is no longer in the review's capture.
 ### Examples and open questions
 
 An example has one citation and a short note.
-Only Met and Not met observations can have an example.
-An example cannot cite a place that a problem of the same observation cites.
+Only Met and Not met results can have an example.
+An example cannot cite a place that a problem of the same result cites.
 It teaches the practice and is never delivered alone as praise.
 
 An open question states what the evidence cannot answer and what would settle it.
-Only Not met and Could not determine observations can have open questions.
+Only Not met and Could not determine results can have open questions.
 Could not determine requires at least one.
 Hephaestus never sends an open question as feedback.
 
@@ -368,7 +372,7 @@ Hephaestus never sends an open question as feedback.
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Feedback** | Guidance that Hephaestus writes from observations for a developer. | message, feedbacks |
+| **Feedback** | Guidance that Hephaestus writes from results for a developer. | message, feedbacks |
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
 | **Destination** | Where feedback is intended to appear: on the work, on the practice page, or in conversation. | channel, location, surface |
 | **Delivery** | Whether feedback is ready, delivered, withheld, replaced, failed or unconfirmed. Feedback stored under Approve first can also read awaiting approval or rejected. | surface |
@@ -399,9 +403,9 @@ Unconfirmed means a write began and its visibility is unknown.
 A confirmed copy can retain its delivery time while another copy stays unknown.
 Unknown visibility never permits an automatic repeat write.
 
-A decision to withdraw feedback did not change its observations.
+A decision to withdraw feedback did not change its results.
 
-A disagreement does not change an observation or a standing by itself.
+A disagreement does not change a result or a standing by itself.
 It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
 The next review, the standings, the trends and the list of profile changes do not read this closure. Only the developer's own number of open cards leaves the card out.
 
@@ -429,7 +433,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Project review page** | The page for one review of a team project's work. Current members see the feedback, its evidence and the changes since the last review. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |
 | **Captured board** | A FigJam board or a part of it that one member captured for a private review. Hephaestus stores each version as the member captured it, for 90 days or until the member deletes the board. Only this member can see it. | design.board, personal board |
-| **Private review** | A review that a member asks for on their own captured board, with practices that they choose. Only this member reads its observations. These name no person and count in no standing, trend or total. The review itself is in the number of reviews that admins see. | personal review, individual assessment |
+| **Private review** | A review that a member asks for on their own captured board, with practices that they choose. Only this member reads its results. These name no person and count in no standing, trend or total. The review itself is in the number of reviews that admins see. | personal review, individual assessment |
 | **Connector end** | Where a connector of a team board ends. It is at an element of the board, **free** (attached to nothing), or **outside**. Outside is at something that the submitted board does not hold. An end that the submitted board does not name as free is outside. | dangling end, loose end |
 | **Unplaced note** | A note that lies over a table of a team board but in no one cell. No one knows its row and column, so no cell of that table counts as empty while the table has one. | loose note |
 | **Team model** | An Apollon class diagram that a team project submits. Hephaestus stores it as a submitted version. | team.model |
@@ -447,12 +451,12 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Example of feedback** | A made-up pull request with its feedback card, its review and the revised work. It has a page of its own that says it is an example. A person opens it from the public start page without signing in, or from Get started. | demo, sample feedback, guided tour, product tour, walkthrough |
 | **Practice profile** | The developer's private page for practice standing, changes and feedback. | practice dashboard, standings page |
 | **Practice page** | The page for one practice within the developer's Practice profile. |  |
-| **Standing** | Needs attention, Mixed feedback or Going well, read from the newest eligible decided work. A change to the work keeps its last decision until a newer review decides again. An observation recorded while the practice's feedback mode was Off or On request is not eligible. | score, grade, rating |
-| **No standing yet** | What a developer surface shows for a practice or group without a standing in the window. The practice did not apply to the work, no review decided it, or the result may no longer be shown. It is not a fourth standing. **Not reviewed** (above, under Observations) is an item/practice pair, not this label. | Not reviewed, Nothing to report yet, not applicable |
+| **Standing** | Needs attention, Mixed feedback or Going well, read from the newest eligible decided work. A change to the work keeps its last decision until a newer review decides again. A result recorded while the practice's feedback mode was Off or On request is not eligible. | score, grade, rating |
+| **No standing yet** | What a developer surface shows for a practice or group without a standing in the window. The practice did not apply to the work, no review decided it, or the result may no longer be shown. It is not a fourth standing. **Not reviewed** (above, under Results) is an item/practice pair, not this label. | Not reviewed, Nothing to report yet, not applicable |
 | **Early read** | A standing based on fewer than three decided pieces of work. | preliminary score, provisional grade |
-| **Workspace practices** | The page that counts, for each practice, the developers with current observations and the outcomes of those observations, without naming a developer. | course comparison, course figures, cohort view, benchmark, leaderboard |
-| **Current observation** | An observation from the last 90 days, recorded under the practice's current version, that nobody marked incorrect. Only current observations count on Workspace practices. | recent result, valid result |
-| **No current observations** | What the Workspace practices page shows for a practice or group with no current observation. Older or unverifiable observations can exist. | no data, no results yet, missing |
+| **Workspace practices** | The page that counts, for each practice, the developers with current results and the outcomes of those results, without naming a developer. | course comparison, course figures, cohort view, benchmark, leaderboard |
+| **Current result** | A result from the last 90 days, recorded under the practice's current version, that nobody marked incorrect. Only current results count on Workspace practices. | recent result, valid result |
+| **No current results** | What the Workspace practices page shows for a practice or group with no current result. Older or unverifiable results can exist. | no data, no results yet, missing |
 | **Typical range** | The middle half of the developers' values in a selected window. | percentile, quartile range, average, norm |
 | **Personal goal** | The account page where people set a private goal and choose the workspace where Hephaestus can use it in private answers. | Our work, mentor page, dashboard |
 | **Your activity** | The developer's page of work that needs them and work they did. | profile, stats |
@@ -462,7 +466,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Latest activity** | The pull requests and issues with the newest activity of a person in the range, one row for each. | recent events, activity feed |
 | **Last work** | The pull request or issue that a person worked on last in the range. | last seen, last active |
 | **Automation** | Provider bots and machine users that a workspace admin excludes from people counts. | bots (for machine users), service account |
-| **Public activity page** | Work counts and links from public repositories, available without sign-in. It has no practice observations or feedback. | public leaderboard, public profile, public workspace |
+| **Public activity page** | Work counts and links from public repositories, available without sign-in. It has no practice results or feedback. | public leaderboard, public profile, public workspace |
 | **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. A workspace has no host name of its own. | vanity URL, tenant URL, subdomain |
 | **Short name** | The part of a workspace's URL after `/w/`, such as `/w/my-team`. Use slug only in contributor documentation, code and API contracts. | slug, URL slug |
 | **Open work** | Open requests and assigned issues that need the developer or another person. | backlog, inbox, to-do |
@@ -470,7 +474,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Covered** | A review request settled for now by another reviewer's decision, under the provider's approval state. | dismissed, done, resolved |
 | **Reviewed by you** | A provider review request that the developer already approved or returned for changes. | done, completed, handled |
 | **Requested from your team** | A GitHub review request to one of the developer's teams rather than to that developer. | team inbox, shared queue |
-| **Chrome extension** | The browser extension that shows recorded observations for work open in a GitHub or GitLab tab. | plugin, add-on, Hephaestus overlay, extension channel |
+| **Chrome extension** | The browser extension that shows recorded results for work open in a GitHub or GitLab tab. | plugin, add-on, Hephaestus overlay, extension channel |
 | **Product feedback** | An idea, bug report or feedback about Hephaestus itself. The member action is **Send feedback**, and their history is **Feedback you sent**. Instance administrators configure its destinations. It is never practice feedback. | Feedback (alone), user feedback |
 | **Instance admin** | A person with the admin role for the instance. The place where an instance admin works is **Instance administration**. | Instance admin (for the place) |
 | **Workspace admin** | A person with the admin role in one workspace. |  |
@@ -495,7 +499,7 @@ Use the research word only when you quote or cite the research.
 | --- | --- |
 | AI-generated feedback on practice application | Practice feedback |
 | Contribution | Work, or item in contributor docs. **Contributions** on Workspace activity is a separate count. |
-| Assessment | Observation and its outcome |
+| Assessment | Result and its outcome |
 | Delivery strategy: in-context, in-app, in-chat | Destination: On the work, On the practice page, In conversation |
 | Mentor approves feedback | A workspace admin approves feedback in the Approve first feedback mode, which ended at the cutover (C8) |
 | Reply: agree, disagree, question, usefulness | Response (resolution and usefulness), Disagreement, or a question in the conversation |
@@ -540,8 +544,8 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Milestone** (plan) | Something to reach in a Mentoring Plan, on a date or some days after a person joined. A person can mark it as done, leave it out or move it later for themself. | checkpoint, deadline, task | ADR 0196 |
 | **Moment** (plan) | A good time to help, around a milestone or each week. At a moment, Hephaestus writes first only after the person's yes. | trigger, automation, reminder (as a noun for the feature) | ADR 0196 |
 | **Message from Hephaestus** | A message that Hephaestus writes without a person's question: a requested result, a check-in or an unprompted update. It is written complete and never streamed. | proactive message | ADR 0131 |
-| **Private check** | A task that checks the person's own draft against its practices and returns a private check outcome, which only that person reads. It writes no observation and no copy on the work. | rehearsal, pre-review | ADR 0120, superseded by ADR 0158 |
-| **Private check outcome** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | private observation, rehearsal result | ADR 0124 |
+| **Private check** | A task that checks the person's own draft against its practices and returns a private check outcome, which only that person reads. It writes no result and no copy on the work. | rehearsal, pre-review | ADR 0120, superseded by ADR 0158 |
+| **Private check outcome** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | private result, rehearsal result | ADR 0124 |
 | **Self-report** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | self-assessment, claim | ADR 0124 |
 | **Piece of work** | One item, counted once for a person and a practice, however often it is reviewed. Mirrors of one item are one piece of work. Growth counts pieces of work. | contribution, submission | ADR 0130 |
 | **Later work** | A piece of work that is not the item of the earlier feedback. The provider created it after the review behind that feedback sealed. A new version of the same item is a same-work repair. Only later work supports a claim that a practice was applied. | new work, transfer task, unaided work | ADR 0173 |
@@ -561,7 +565,7 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Help mode** | The person's choice for help on one practice: the default, where Hephaestus picks the form of support in each turn, or stepped back. Only the person's act sets it. The UI shows it in words. | level, tier, ladder | ADR 0130, ADR 0173 |
 | **History** | The section of the person's Activity page that lists, by day, what Hephaestus said, suggested, placed or notified, each with its reason and **Why**. Only the person reads it. | log, audit log, activity feed | — |
 | **Who runs this server** | The Settings entry that names the instance operator and links its statement | data controller (in UI) | ADR 0125 |
-| **Monthly practice outcome** | The one value for each practice that workspace admins see each month, from observations on the work, over at least 5 people | team score, usage report | ADR 0125 |
+| **Monthly practice outcome** | The one value for each practice that workspace admins see each month, from results on the work, over at least 5 people | team score, usage report | ADR 0125 |
 | **Slack detail level** | **Full** or **Notice** for what Slack shows. Neither level is built. [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states what **Full** also lets a Slack answer read. | Slack privacy mode | ADR 0123 |
 | **Delivery experiment** | A comparison of a delivery rule by random assignment, for each enrolled person and each unprompted decision | A/B test, study, trial (for the experiment), micro-randomized trial (in product text) | ADR 0149 |
 | **Experiment enrollment** | A person's own choice to take part in one delivery experiment, apart from research use. **Enroll** and **Withdraw** change it. | study consent | ADR 0149 |

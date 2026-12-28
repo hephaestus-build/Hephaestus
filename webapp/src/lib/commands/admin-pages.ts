@@ -11,8 +11,7 @@ export function workspaceAdminEntries({
 	isOwner: boolean;
 }): NavigationEntry[] {
 	const params = { workspaceSlug };
-	// The entry opens on what the reviews need from the admin; the lists and settings are tabs.
-	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
+	const reviews = linkOptions({ to: "/w/$workspaceSlug/reviews", params });
 	const feedback = linkOptions({
 		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
 		params,
@@ -27,30 +26,14 @@ export function workspaceAdminEntries({
 			pages: [
 				{
 					id: "practice-reviews",
-					tab: "Overview",
-					link: reviews,
-					keywords: ["practice reviews", "Hephaestus reviews"],
-				},
-				{
-					id: "all-reviews",
 					tab: "All reviews",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params }),
-				},
-				{
-					id: "review-observations",
-					tab: "Observations",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
-					keywords: ["results"],
-				},
-				{
-					id: "review-problems",
-					tab: "Problems",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/problems", params }),
+					link: reviews,
+					keywords: ["practice reviews", "review overview", "observations", "results", "problems"],
 				},
 				{
 					id: "review-settings",
 					tab: "Settings",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
+					link: linkOptions({ to: "/w/$workspaceSlug/reviews/settings", params, search: {} }),
 					keywords: [
 						"review settings",
 						"scope",

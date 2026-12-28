@@ -1,18 +1,31 @@
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
+import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
+import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import type { PracticeFacetOption } from "./ResultFilters";
 import { QUEUE_STATE_LABELS } from "./review-queue";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
-import type { ReviewsSearch } from "./review-search";
+import { searchesResults, type ReviewsSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
 
 const STATUS_OPTIONS = statusFacetOptions(REVIEW_STATUS_DEFS);
+const ORIGINS = statusFacetOptions(REVIEW_ORIGIN_DEFS).filter((option) => option.value !== "TRIAL");
+const OUTCOMES = statusFacetOptions(OUTCOME_DEFS);
+const SEVERITIES = statusFacetOptions(SEVERITY_DEFS);
+const MARKS = statusFacetOptions(RESULT_MARK_DEFS);
+const PROBLEMS: FacetOption<"yes" | "no">[] = [
+	{ value: "yes", label: "Has a problem" },
+	{ value: "no", label: "No recorded problem" },
+];
 
 /** The review kind has no control in the row: a link sets it, and its pill clears it. */
 const REVIEW_KIND_LABELS: Record<NonNullable<ReviewsSearch["kind"]>, string> = {
@@ -22,7 +35,13 @@ const REVIEW_KIND_LABELS: Record<NonNullable<ReviewsSearch["kind"]>, string> = {
 
 function hasReviewFacet(search: ReviewsSearch): boolean {
 	return (
-		(search.status?.length ?? 0) > 0 || search.queueState !== undefined || search.kind !== undefined
+		(search.status?.length ?? 0) > 0 ||
+		search.queueState !== undefined ||
+		search.kind !== undefined ||
+		search.origin !== undefined ||
+		search.batchId !== undefined ||
+		search.failedPractice !== undefined ||
+		searchesResults(search)
 	);
 }
 
@@ -31,7 +50,19 @@ export function hasReviewFilter(search: ReviewsSearch): boolean {
 }
 
 export function clearedReviewFacets(): Partial<ReviewsSearch> {
-	return { status: undefined, queueState: undefined, kind: undefined };
+	return {
+		status: undefined,
+		queueState: undefined,
+		kind: undefined,
+		origin: undefined,
+		batchId: undefined,
+		failedPractice: undefined,
+		outcome: undefined,
+		severity: undefined,
+		mark: undefined,
+		hasProblem: undefined,
+		mostActionable: undefined,
+	};
 }
 
 export function clearedReviewFilters(): Partial<ReviewsSearch> {
@@ -47,6 +78,18 @@ export interface ReviewFiltersProps {
 	practices: FacetSource<PracticeFacetOption>;
 	total: number | undefined;
 	record?: ScopeRecordFilter;
+	withResultFilters?: boolean;
+}
+
+function oneFacet<T extends string>(
+	title: string,
+	options: FacetOption<T>[],
+	selected: T | undefined,
+	change: (value: T | undefined) => void,
+) {
+	return listFacet(title, options, selected === undefined ? [] : [selected], (values) =>
+		change(values.at(-1)),
+	);
 }
 
 export function ReviewFilters({
@@ -58,10 +101,30 @@ export function ReviewFilters({
 	practices,
 	total,
 	record,
+	withResultFilters = false,
 }: ReviewFiltersProps) {
 	const status = listFacet("Status", STATUS_OPTIONS, search.status, (values) =>
 		onPatch({ status: nonEmpty(values) }),
 	);
+	const facets = [status];
+	const problemChoice = search.hasProblem === true ? "yes" : "no";
+	if (withResultFilters) {
+		facets.push(
+			oneFacet("Started by", ORIGINS, search.origin, (origin) => onPatch({ origin })),
+			oneFacet("Failed practice", practices.options, search.failedPractice, (failedPractice) =>
+				onPatch({ failedPractice }),
+			),
+			oneFacet("Outcome", OUTCOMES, search.outcome, (outcome) => onPatch({ outcome })),
+			oneFacet(
+				"Problem",
+				PROBLEMS,
+				search.hasProblem === undefined ? undefined : problemChoice,
+				(problem) => onPatch({ hasProblem: problem === undefined ? undefined : problem === "yes" }),
+			),
+			oneFacet("Severity", SEVERITIES, search.severity, (severity) => onPatch({ severity })),
+			oneFacet("Mark", MARKS, search.mark, (mark) => onPatch({ mark })),
+		);
+	}
 	return (
 		<ReviewFilterBar
 			tab="reviews"
@@ -72,8 +135,17 @@ export function ReviewFilters({
 			groups={groups}
 			practices={practices}
 			record={record}
-			facets={status.control}
-			pills={status.pills}
+			facets={facets.map((facet) => facet.control)}
+			pills={facets.flatMap((facet) => facet.pills)}
+			ownOrder={
+				withResultFilters
+					? {
+							item: { value: "ACTIONABILITY", label: "Most actionable first" },
+							active: search.mostActionable === true,
+							onSelect: () => onPatch({ mostActionable: true, order: undefined }),
+						}
+					: undefined
+			}
 			referencePills={
 				<>
 					{search.kind !== undefined && (
@@ -88,6 +160,13 @@ export function ReviewFilters({
 							label="Queue now"
 							value={QUEUE_STATE_LABELS[search.queueState]}
 							onClear={() => onPatch({ queueState: undefined })}
+						/>
+					)}
+					{search.batchId !== undefined && (
+						<ReferenceFilterPill
+							label="Past work"
+							value="Selected run"
+							onClear={() => onPatch({ batchId: undefined })}
 						/>
 					)}
 				</>

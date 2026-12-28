@@ -19,7 +19,7 @@ export function ReviewListLink({ workspaceSlug, destination, ...props }: ReviewL
 			return (
 				<Link
 					{...props}
-					to="/w/$workspaceSlug/admin/practices/reviews"
+					to="/w/$workspaceSlug/reviews"
 					params={{ workspaceSlug }}
 					search={destination.search}
 				/>
