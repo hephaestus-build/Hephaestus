@@ -40,9 +40,9 @@ import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { ownMembership } from "@/mocks/fixtures/workspaces";
 
-import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
+import { NOW, WORKSPACE, daysAgo, minutesAgo, orbitWorkspace, story } from "#screenshot-story";
 
 const { alex } = story.people;
 const { retries, paging, metrics, cache } = story.work;
@@ -374,14 +374,6 @@ const conversation: Conversation = {
 	scopeEpoch: 0,
 	threads: [],
 };
-
-export const orbitWorkspace = workspaceListItem(WORKSPACE, {
-	accountLogin: "orbit-labs",
-	createdAt: new Date(daysAgo(120)),
-	displayName: story.workspaces.orbit.name,
-	practicesEnabled: true,
-	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
-});
 
 const membership = (role: WorkspaceMembership["role"]) =>
 	ownMembership(role, {

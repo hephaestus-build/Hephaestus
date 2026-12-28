@@ -356,12 +356,15 @@ function WorkDestinations({ kinds }: { kinds: PracticeDefinitionOptions["itemTyp
 
 function workDestination(kind: string, feedbackOnWork: boolean) {
 	switch (kind) {
-		case ITEM_KIND.board:
+		case ITEM_KIND.board: {
 			return "In the Figma plugin";
-		case ITEM_KIND.document:
+		}
+		case ITEM_KIND.document: {
 			return "Review results only";
-		default:
+		}
+		default: {
 			return feedbackOnWork ? "Privately and on the work if enabled" : "Privately";
+		}
 	}
 }
 

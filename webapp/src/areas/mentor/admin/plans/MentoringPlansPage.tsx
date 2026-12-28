@@ -17,7 +17,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCalendarDate } from "@/lib/dates";
+import { asDate, formatCalendarDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
@@ -157,15 +157,13 @@ function PlanItem({ workspaceSlug, plan }: { workspaceSlug: string; plan: Mentor
 }
 
 function draftDates(startsOn?: string, endsOn?: string) {
-	function display(day: string) {
-		const date = new Date(day);
-		return Number.isNaN(date.getTime()) ? day : formatCalendarDate(date);
+	const start = asDate(startsOn);
+	const end = asDate(endsOn);
+	if (start !== undefined && end !== undefined) {
+		return `Draft dates · ${formatCalendarDate(start)} to ${formatCalendarDate(end)}`;
 	}
-	if (startsOn !== undefined && endsOn !== undefined) {
-		return `Draft dates · ${display(startsOn)} to ${display(endsOn)}`;
+	if (start !== undefined) {
+		return `Draft starts ${formatCalendarDate(start)}`;
 	}
-	if (startsOn !== undefined) {
-		return `Draft starts ${display(startsOn)}`;
-	}
-	return endsOn === undefined ? undefined : `Draft ends ${display(endsOn)}`;
+	return end === undefined ? undefined : `Draft ends ${formatCalendarDate(end)}`;
 }

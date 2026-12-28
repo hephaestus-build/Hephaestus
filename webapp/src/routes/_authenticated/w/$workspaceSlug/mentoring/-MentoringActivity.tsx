@@ -382,12 +382,9 @@ function connectionId({ tool, cause }: WorkspaceNotice) {
 
 function ConnectionMarker({ fault }: { fault: WorkspaceNotice }) {
 	return (
-		<InlineLink
-			href={`#${connectionId(fault)}`}
-			className="inline-flex items-center gap-1 whitespace-normal"
-		>
+		<InlineLink href={`#${connectionId(fault)}`} tone="action">
 			<TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-			{connectionNoticeTitle(fault)}
+			<span className="whitespace-normal">{connectionNoticeTitle(fault)}</span>
 		</InlineLink>
 	);
 }

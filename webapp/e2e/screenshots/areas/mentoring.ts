@@ -34,12 +34,12 @@ import {
 	daysAgo,
 	NOW,
 	orbitCourse,
+	orbitWorkspace,
 	seminarCourse,
 	story,
 	studioCourse,
 	WORKSPACE,
 } from "#screenshot-story";
-import { orbitWorkspace } from "../workspace";
 import { ownPlanFor, plan as ownPlan } from "./home";
 
 const planId = ownPlan.id;

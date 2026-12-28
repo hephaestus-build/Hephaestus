@@ -6,6 +6,7 @@
 import type { FeedbackStopReason, ItemRef, ResultOutcome } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 /** Every screen is captured at this moment, so relative times read the same in every run. */
 export const NOW = new Date("2026-10-20T09:30:00Z");
@@ -145,6 +146,14 @@ export const story = {
 	/** The practice whose update from the catalog waits for a decision. */
 	waitingUpdate: { slug: "describe-what-and-why", name: "Describe what changed and why" },
 } as const;
+
+export const orbitWorkspace = workspaceListItem(WORKSPACE, {
+	accountLogin: "orbit-labs",
+	createdAt: new Date(daysAgo(120)),
+	displayName: story.workspaces.orbit.name,
+	practicesEnabled: true,
+	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
+});
 
 /** The rest of the course. They have no work of their own in the lists, but count wherever people count. */
 const classmates = [
