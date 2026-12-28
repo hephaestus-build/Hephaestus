@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it } from "vitest";
 
+import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { server } from "@/mocks/server";
 import {
 	accountHandlers,
@@ -26,7 +27,11 @@ interface PostedLink {
 const POSTED_LINKS: readonly PostedLink[] = [
 	{ url: "/", heading: "Practices", search: {} },
 	{ url: "/w/acme", heading: "Practices", search: {} },
-	{ url: "/w/acme/feedback/101", heading: "Your feedback on this work", search: {} },
+	{
+		url: `/w/acme/feedback/${ownItemTrace.item.id}`,
+		heading: ownItemTrace.item.title ?? ownItemTrace.item.label,
+		search: {},
+	},
 	{ url: "/w/acme/conversation", heading: "Ask Hephaestus", search: {} },
 	{
 		url: "/w/acme/conversation?entry=e0000000-0000-4000-8000-000000000001",
@@ -62,7 +67,7 @@ beforeAll(
 it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, search }) => {
 	server.use(
 		// The drawer over the reviews opens before its data, which the fixtures do not hold.
-		http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
+		http.get("*/workspaces/acme/practices/items/101/:part", () =>
 			HttpResponse.json({ status: 404 }, { status: 404 }),
 		),
 		...accountHandlers,

@@ -484,7 +484,7 @@ describe("practice review list routes", () => {
 	});
 
 	it.each(["practiceSlug", "groupSlug"])(
-		"does not say that personal feedback is left out when two values of %s send no filter",
+		"uses the last %s filter and explains why personal feedback is excluded",
 		async (filter) => {
 			const { feedbackUrls } = recordRequests();
 
@@ -493,12 +493,8 @@ describe("practice review list routes", () => {
 			);
 			await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
-			expect(values(feedbackUrls.at(-1), filter)).toStrictEqual([]);
-			expect(
-				screen.queryByText(
-					/Filtering by practice or group excludes feedback from personal reviews/u,
-				),
-			).toBeNull();
+			expect(values(feedbackUrls.at(-1), filter)).toStrictEqual(["second"]);
+			screen.getByText(/Filtering by practice or group excludes feedback from personal reviews/u);
 		},
 	);
 
