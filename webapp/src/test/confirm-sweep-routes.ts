@@ -43,7 +43,9 @@ export const ACCOUNT_ROUTES = {
 		url: "/product-feedback",
 		heading: "Product feedback you sent",
 	},
-	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
+	"/_authenticated/home/": { url: "/home", heading: "Home" },
+	"/_authenticated/home/feedback": { url: "/home/feedback", heading: "Your feedback" },
+	"/_authenticated/home/plans": { url: "/home/plans", heading: "All plans" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",
@@ -269,9 +271,9 @@ export const PRACTICE_ADMIN_ROUTES = {
 const PROJECT_REVIEWS_URL = `/w/acme/team-projects/${TEAM_PROJECT_ID}/reviews`;
 
 export const MEMBER_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
-		url: "/w/acme/mentoring-plans",
-		heading: "Mentoring plans",
+	"/_authenticated/w/$workspaceSlug/plans/$planId": {
+		url: `/w/acme/plans/${MENTORING_PLAN_ID}`,
+		heading: "Mentoring plan",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",

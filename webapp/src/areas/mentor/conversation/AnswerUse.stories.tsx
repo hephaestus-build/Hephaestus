@@ -86,7 +86,7 @@ export const Sources = meta.story({
 		]);
 		await expect(within(sources).getByRole("link", { name: "Your goal" })).toHaveAttribute(
 			"href",
-			"/our-work",
+			"/home#goal",
 		);
 	},
 });

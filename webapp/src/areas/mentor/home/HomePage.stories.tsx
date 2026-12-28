@@ -2,87 +2,56 @@ import { useState } from "react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { HomeFeedback, PracticePageFeedback } from "@/api/types.gen";
+import type { HomeFeedback } from "@/api/types.gen";
+import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { withStandardPage } from "@/stories/decorators";
+import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
+import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 
-import { HomeFeedbackCard } from "./HomeFeedbackCard";
 import { HomePage } from "./HomePage";
 
+const ORBIT = { slug: "orbit", name: "Orbit Labs" };
 const HARBOUR = { slug: "harbour", name: "Harbour Course" };
-const ROBOTICS = { slug: "robotics", name: "Robotics Club" };
-const TIDE = { slug: "tide", name: "Open Tide" };
-const preparedAt = new Date("2026-12-01T10:00:00Z");
-const feedback = (
-	id: string,
-	headline: string,
-	practice: string,
-	workspace: HomeFeedback["workspace"],
-	isNew: boolean,
-): HomeFeedback => ({
-	workspace,
-	feedback: { id, headline, practice, practiceSlug: id, preparedAt, isNew, open: true },
-});
-
-const ITEMS = [
-	feedback("test-plan", "Name what the test proves", "Test the behavior", HARBOUR, true),
-	feedback(
-		"error-recovery",
-		"Say what happens when the import fails",
-		"Handle errors",
-		ROBOTICS,
-		true,
-	),
-	feedback(
-		"work-explanation",
-		"Show why the change is needed",
-		"Explain the change",
-		HARBOUR,
-		false,
-	),
-	feedback(
-		"login-edge",
-		"Test the request with an expired session",
-		"Test the boundary",
-		TIDE,
-		false,
-	),
-	feedback("docs-link", "Give a link to the setup guide", "Write for the reader", TIDE, false),
+const NIGHT_WATCH = { slug: "nightwatch", name: "Night Watch" };
+const preparedAt = new Date("2026-10-20T08:30:00Z");
+const ITEMS: HomeFeedback[] = [
+	{
+		workspace: ORBIT,
+		feedback: {
+			id: "verification",
+			headline: "Reviewers cannot see how to check your change",
+			practice: "State how to verify the change",
+			practiceSlug: "state-how-to-verify-the-change",
+			preparedAt,
+			isNew: true,
+			open: true,
+		},
+	},
+	{
+		workspace: ORBIT,
+		feedback: {
+			id: "tests",
+			headline: "New behavior arrives without a test",
+			practice: "Include tests with the change",
+			practiceSlug: "include-tests-with-the-change",
+			preparedAt,
+			isNew: false,
+			open: true,
+		},
+	},
 ];
 
-const first = ITEMS[0];
-if (first === undefined) {
-	throw new Error("Home needs a feedback story.");
-}
-const firstCard: PracticePageFeedback = {
-	kind: "FEEDBACK",
-	id: first.feedback.id,
-	headline: first.feedback.headline,
-	practiceName: first.feedback.practice,
-	practiceSlug: "test-the-behavior",
-	body: "Two tests check that the form opens. Neither checks that you can save the values.",
-	nextStep:
-		"Add a test for saving a change, then reload the page and check that the new value is there.",
-	groupName: null,
-	groupSlug: null,
-	whyItMatters: null,
-	whatGoodLooksLike: null,
-	evidence: [],
-	preparedAt,
-	readAt: preparedAt,
-	cleanNeeded: 3,
-	cleanWork: [],
-	closedAt: null,
-	closedBy: null,
-	response: null,
-	withdrawn: false,
-	unverifiedHistory: false,
-	copy: null,
-};
+const save = fn();
 
-const save = fn(async () => true);
+const titles: Record<number, string> = {
+	219: "Page the dashboard query",
+	223: "Export queue depth as a metric",
+	214: "Retry the ingest client with backoff",
+	226: "Expire cached tenant lookups",
+};
 
 function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 	const [open, setOpen] = useState(rows[0]?.feedback.id);
@@ -90,31 +59,74 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 		<>
 			<div className="space-y-2">
 				{rows.map((row) => (
-					<HomeFeedbackCard
+					<PracticeFeedbackCard
 						key={row.feedback.id}
-						row={row}
-						open={open === row.feedback.id}
-						showWorkspace={many}
-						onOpen={() => setOpen(open === row.feedback.id ? undefined : row.feedback.id)}
-						state={{
-							status: "ready",
-							card: { ...firstCard, id: row.feedback.id, headline: row.feedback.headline },
+						disclosure={{
+							id: row.feedback.id,
+							headline: row.feedback.headline,
+							practice: row.feedback.practice,
+							workspace: many ? row.workspace.name : undefined,
+							state: row.feedback.isNew ? "new" : "open",
+							open: open === row.feedback.id,
+							onOpenChange: (expanded) => setOpen(expanded ? row.feedback.id : undefined),
+							detail: {
+								status: "ready",
+								card: {
+									...NEW_FEEDBACK_CARD,
+									feedbackId: row.feedback.id,
+									practiceName: row.feedback.practice,
+									practiceSlug: row.feedback.practiceSlug,
+									headline: row.feedback.headline,
+									state: "open",
+									reviewedWork: (row.feedback.id === "verification" ? [219, 223] : [214, 226]).map(
+										(number) => ({
+											ref: { ...pullRequest(number), title: titles[number] },
+											date: preparedAt,
+											outcome: "NOT_MET",
+										}),
+									),
+								},
+							},
 						}}
-						points={
-							<ul aria-label="What the review found" className="divide-y rounded-md border">
-								<li className="space-y-1 px-3 py-2">
-									<InlineLink href="#review">#48 · Save settings</InlineLink>
-									<p className="text-muted-foreground">
-										The test never checks the saved values after reload.
-									</p>
-								</li>
-								<li className="space-y-1 px-3 py-2">
-									<InlineLink href="#review">#44 · Profile form</InlineLink>
-									<p className="text-muted-foreground">The test checks that the form opens.</p>
-								</li>
-							</ul>
-						}
-						onAnswer={save}
+						point={{
+							kind: "IMPROVE",
+							seen: row.feedback.headline,
+							why:
+								row.feedback.id === "verification"
+									? "The dashboard change gives reviewers no steps to check the second page."
+									: "The ingest retry and the cache expiry each add behavior that has no test.",
+							next:
+								row.feedback.id === "verification"
+									? "Describe how to open the second page and what its result should contain."
+									: "Add a test for the last retry and a test for an expired cache entry.",
+							example: null,
+							practiceNames: [row.feedback.practice],
+							places:
+								row.feedback.id === "verification"
+									? [
+											{ label: "#219 Page the dashboard query", quote: null, href: "#review-219" },
+											{
+												label: "#223 Export queue depth as a metric",
+												quote: null,
+												href: "#review-223",
+											},
+										]
+									: [
+											{
+												label: "#214 Retry the ingest client with backoff",
+												quote: null,
+												href: "#review-214",
+											},
+											{
+												label: "#226 Expire cached tenant lookups",
+												quote: null,
+												href: "#review-226",
+											},
+										],
+						}}
+						onResolve={save}
+						onDisagree={fn()}
+						onRate={fn()}
 						why={
 							<Button variant="ghost" size="sm">
 								Why?
@@ -135,8 +147,8 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 
 const goal = (
 	<div className="space-y-1 text-sm">
-		<p>Make my changes easier for a teammate to review.</p>
-		<p className="text-muted-foreground">Used for answers in Harbour Course</p>
+		<p>Explain my changes so that a reviewer can check them alone.</p>
+		<p className="text-muted-foreground">Used for answers in Orbit Labs</p>
 		<Button variant="outline" size="sm">
 			Change goal
 		</Button>
@@ -148,7 +160,7 @@ const steps = (
 		<div className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm">
 			<div className="space-y-1">
 				<p className="font-medium">Write the first test plan</p>
-				<p className="text-muted-foreground">Friday · Testing small changes · Harbour Course</p>
+				<p className="text-muted-foreground">Friday · First release · {HARBOUR.name}</p>
 				<p className="text-muted-foreground">Person to ask: Theo Marsh</p>
 			</div>
 			<Button variant="outline" size="sm">
@@ -170,7 +182,7 @@ const meta = preview.meta({
 		goal,
 		nearest: (
 			<>
-				Friday · <InlineLink href="#step">Write the first test plan</InlineLink> · Harbour Course
+				Friday · <InlineLink href="#step">Write the first test plan</InlineLink> · {HARBOUR.name}
 			</>
 		),
 	},
@@ -180,8 +192,8 @@ export const ThreeWorkspaces = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Home" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "I fixed this" })).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /Say what happens/u }));
-		await expect(canvas.getByRole("button", { name: /Say what happens/u })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("button", { name: /New behavior arrives/u }));
+		await expect(canvas.getByRole("button", { name: /New behavior arrives/u })).toHaveAttribute(
 			"aria-expanded",
 			"true",
 		);
@@ -192,7 +204,7 @@ export const ThreeWorkspaces = meta.story({
 
 export const OneWorkspace = meta.story({
 	args: {
-		feedback: <Cards rows={ITEMS.filter(({ workspace }) => workspace === HARBOUR)} many={false} />,
+		feedback: <Cards rows={ITEMS} many={false} />,
 	},
 });
 
@@ -261,12 +273,12 @@ export const WorkspaceUnavailable = meta.story({
 					role="status"
 					className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm"
 				>
-					<span>We could not read Open Tide.</span>
+					<span>We could not read {NIGHT_WATCH.name}.</span>
 					<Button variant="outline" size="sm">
 						Try again
 					</Button>
 				</div>
-				<Cards rows={ITEMS.filter(({ workspace }) => workspace !== TIDE)} many />
+				<Cards rows={ITEMS} many />
 			</>
 		),
 	},

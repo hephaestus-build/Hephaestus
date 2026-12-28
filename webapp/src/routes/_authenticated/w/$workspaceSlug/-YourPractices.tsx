@@ -10,7 +10,7 @@ import {
 	PracticeGroupDetailDrawer,
 	type PracticeLevelParts,
 } from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
-import { HomeFeedbackList } from "@/areas/mentor/home/HomeFeedbackList";
+import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
 
 import {
 	type PracticeGroupDetail,

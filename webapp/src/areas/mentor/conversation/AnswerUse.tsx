@@ -103,7 +103,7 @@ function Sources({ refs }: { refs: readonly ConversationAnswerRef[] }) {
 					// The list is ordered by first use and can name one kind twice, so its position is its identity.
 					<li key={index} className="break-words">
 						{ref.kind === "GOAL" && ref.available ? (
-							<Link to="/our-work" className="underline underline-offset-3 hover:text-foreground">
+							<Link to="/home" hash="goal" className="underline underline-offset-3 hover:text-foreground">
 								{refLine(ref)}
 							</Link>
 						) : (

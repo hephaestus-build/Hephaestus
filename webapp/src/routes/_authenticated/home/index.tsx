@@ -10,10 +10,7 @@ import {
 	listMyHomePlansOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { HomeFeedback, HomePlan } from "@/api/types.gen";
-import { HomeFeedbackList } from "@/areas/mentor/home/HomeFeedbackList";
-import { HomeGoal } from "@/areas/mentor/home/HomeGoal";
 import { HomePage } from "@/areas/mentor/home/HomePage";
-import { HomePlanSteps, PlanStepLink } from "@/areas/mentor/home/HomePlanSteps";
 import { dateText, milestonesOf } from "@/areas/mentor/plans/own-plan";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
@@ -29,6 +26,9 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatShortDay } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
+import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
+import { HomeGoal } from "@/routes/-HomeGoal";
+import { HomePlanSteps, PlanStepLink } from "@/routes/-HomePlanSteps";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/_authenticated/home/")({

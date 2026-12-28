@@ -46,16 +46,3 @@ it("keeps a moved step's date after Done and Undo", async () => {
 	await waitFor(() => expect(undoDate).toBe(stamped.toISOString()));
 	await screen.findByText("25 January 2027 · In the plan: 22 January 2027");
 });
-
-it("redirects the old workspace plan list to All plans", async () => {
-	server.use(
-		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
-		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
-		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
-		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
-		...new ConversationFake("acme").handlers(),
-		http.get("*/user/home/plans", () => HttpResponse.json({ plans: [], unavailable: [] })),
-	);
-	renderRouteAt("/w/acme/mentoring-plans");
-	await screen.findByRole("heading", { name: "All plans" }, ROUTE_RENDER_WAIT);
-});

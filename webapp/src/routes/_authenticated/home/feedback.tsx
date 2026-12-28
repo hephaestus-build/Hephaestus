@@ -4,7 +4,6 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { listMyHomeFeedbackOptions } from "@/api/@tanstack/react-query.gen";
-import { HomeFeedbackList } from "@/areas/mentor/home/HomeFeedbackList";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -13,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
+import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
 
 export const Route = createFileRoute("/_authenticated/home/feedback")({
 	validateSearch: z.object({

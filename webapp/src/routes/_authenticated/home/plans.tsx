@@ -3,7 +3,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { listMyHomePlansOptions } from "@/api/@tanstack/react-query.gen";
 import type { HomePlan } from "@/api/types.gen";
-import { PlanStepLink, useSeenPlans } from "@/areas/mentor/home/HomePlanSteps";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -13,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pageHead } from "@/lib/page-title";
+import { PlanStepLink, useSeenPlans } from "@/routes/-HomePlanSteps";
 
 export const Route = createFileRoute("/_authenticated/home/plans")({
 	head: pageHead("All plans"),

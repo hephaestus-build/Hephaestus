@@ -25,7 +25,7 @@ export function HomePage({
 	quiet = false,
 }: HomePageProps) {
 	return (
-		<PageLayout width="focused">
+		<PageLayout width="reading">
 			<PageHeader title="Home" />
 			<div className="-mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
 				<LockKeyhole className="size-3.5" aria-hidden /> Only you
