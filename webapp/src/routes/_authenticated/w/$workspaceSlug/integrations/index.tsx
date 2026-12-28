@@ -105,6 +105,7 @@ function IntegrationsOverview() {
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
 	const checkRetryRef = useFocusOnLeave(headingId);
+	const filterRef = useFocusOnLeave(headingId);
 
 	let catalog: ReactNode;
 	if (state.status === "error") {
@@ -122,7 +123,7 @@ function IntegrationsOverview() {
 		(attention === true && issueChecks.some((check) => check.isPending))
 	) {
 		catalog = (
-			<div className="grid items-stretch gap-4 sm:grid-cols-2">
+			<div className="grid items-start gap-4 sm:grid-cols-2">
 				<Skeleton className="h-40 w-full" />
 				<Skeleton className="h-40 w-full" />
 			</div>
@@ -137,7 +138,7 @@ function IntegrationsOverview() {
 		);
 	} else {
 		catalog = (
-			<div className="grid items-stretch gap-4 sm:grid-cols-2">
+			<div className="grid items-start gap-4 sm:grid-cols-2">
 				{filtered.map((entry) => (
 					<IntegrationOverviewCardContainer
 						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
@@ -164,19 +165,22 @@ function IntegrationsOverview() {
 					{...checkFailure}
 				/>
 			)}
-			<Toggle
-				className="w-fit"
-				variant="outline"
-				pressed={attention === true}
-				onPressedChange={(pressed) => {
-					void setSearch((previous) => ({
-						...previous,
-						attention: pressed ? true : undefined,
-					}));
-				}}
-			>
-				Needs an admin{checked ? ` · ${needsAttention.length}` : ""}
-			</Toggle>
+			{(attention === true || !checked || needsAttention.length > 0) && (
+				<Toggle
+					ref={filterRef}
+					className="w-fit"
+					variant="outline"
+					pressed={attention === true}
+					onPressedChange={(pressed) => {
+						void setSearch((previous) => ({
+							...previous,
+							attention: pressed ? true : undefined,
+						}));
+					}}
+				>
+					Needs an admin{checked ? ` · ${needsAttention.length}` : ""}
+				</Toggle>
+			)}
 			{catalog}
 			<WorkspaceNotices
 				workspaceSlug={slug}

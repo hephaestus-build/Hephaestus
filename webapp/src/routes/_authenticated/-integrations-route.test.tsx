@@ -182,6 +182,18 @@ it("counts integrations with a failed event and keeps the filter in the address"
 	});
 });
 
+it("offers an exit from an empty filter and omits the filter once cleared", async () => {
+	mockIntegrationPage(CONNECTED_GITHUB);
+	const { router } = renderRouteAtWithRouter("/w/intro-course/integrations?attention=true");
+	const filter = await screen.findByRole("button", { name: "Needs an admin · 0" });
+	await screen.findByText("No integrations need an admin.");
+	await userEvent.click(filter);
+	await waitFor(() => {
+		expect(router.state.location.search).not.toHaveProperty("attention");
+		expect(screen.queryByRole("button", { name: /Needs an admin/iu })).toBeNull();
+	});
+});
+
 describe("integration connection outcome", () => {
 	afterEach(() => {
 		window.sessionStorage.clear();
