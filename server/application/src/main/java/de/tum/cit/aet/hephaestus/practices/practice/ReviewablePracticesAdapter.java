@@ -101,7 +101,7 @@ class ReviewablePracticesAdapter implements ReviewablePractices {
                 reads.sources().stream().map(ReviewablePracticesAdapter::read).toList());
     }
 
-    private @Nullable VersionContent.UnsupportedReads unsupportedReads(PracticeReads reads, String itemKind) {
+    private VersionContent.@Nullable UnsupportedReads unsupportedReads(PracticeReads reads, String itemKind) {
         var unsupported = UncapturableReads.of(catalogs, reads, itemKind);
         return unsupported == null
                 ? null

@@ -147,20 +147,42 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldOmitUnknownAndForeignVersionsWhenReadingContents() {
+    void shouldOmitForeignVersionsWhenReadingContents() {
         var own = create("contents-own");
         var foreign = create("contents-foreign");
         long workspace = own.getWorkspace().getId();
         long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
         long foreignPin = Objects.requireNonNull(foreign.getCurrentVersion().getId());
 
-        var content = reviewable.contents(workspace, Set.of(pin, foreignPin, -1L));
+        var content = reviewable.contents(workspace, Set.of(pin, foreignPin));
         assertThat(content).containsOnlyKeys(pin);
         var version = Objects.requireNonNull(content.get(pin));
         assertThat(version.practiceId()).isEqualTo(own.getId());
         assertThat(version.name()).isEqualTo(DefinitionTestFixtures.definition().name());
         assertThat(version.criteria())
                 .isEqualTo(DefinitionTestFixtures.definition().criteria());
+    }
+
+    @Test
+    void shouldReturnNoContentsWhenOnlyAnUnknownVersionIsRequested() {
+        var own = create("contents-unknown");
+        assertThat(reviewable.contents(own.getWorkspace().getId(), Set.of(-1L))).isEmpty();
+    }
+
+    @Test
+    void shouldOmitAnUnreadableHistoricalVersionWhenReadingContents() {
+        var own = create("contents-historical");
+        long workspace = own.getWorkspace().getId();
+        long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
+        long old = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,
+                    comparability_class)
+                SELECT workspace_id, practice_id, 9, jsonb_set(definition, '{reviewOn}', '"gone"'),
+                    identity_key, comparability_class
+                FROM practice_version WHERE workspace_id = ? AND id = ? RETURNING id
+                """, Long.class, workspace, pin));
+
+        assertThat(reviewable.contents(workspace, Set.of(pin, old))).containsOnlyKeys(pin);
     }
 
     @Test
