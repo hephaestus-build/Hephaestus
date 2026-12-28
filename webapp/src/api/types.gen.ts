@@ -19576,7 +19576,7 @@ export type CreateWorkspaceWithoutSourceData = {
 	body: CreateWorkspaceWithoutSourceRequest;
 	path?: never;
 	query?: never;
-	url: "/workspaces/without-source";
+	url: "/workspaces/providers/without-source";
 };
 
 export type CreateWorkspaceWithoutSourceErrors = {

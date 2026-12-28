@@ -8271,7 +8271,7 @@ paths:
       summary: List available workspace creation providers
       tags:
       - workspace-registry
-  /workspaces/without-source:
+  /workspaces/providers/without-source:
     post:
       operationId: createWorkspaceWithoutSource
       requestBody:

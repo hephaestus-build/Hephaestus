@@ -33,7 +33,7 @@ export const createWorkspaceWithoutSource = <ThrowOnError extends boolean = fals
 				type: "http",
 			},
 		],
-		url: "/workspaces/without-source",
+		url: "/workspaces/providers/without-source",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
