@@ -75,6 +75,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
             @Param("targetType") String targetType,
             @Param("targetId") Long targetId);
 
+    /** Removes every workspace's facts about a mirror row that no longer exists or names nobody. */
     @WorkspaceAgnostic("Mirror row IDs are instance-global: a removed row is gone in every workspace that recorded it")
     @Modifying
     @Query(

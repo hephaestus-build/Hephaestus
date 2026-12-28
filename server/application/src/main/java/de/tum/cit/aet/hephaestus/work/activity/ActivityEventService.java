@@ -60,7 +60,6 @@ public class ActivityEventService {
         this.meterRegistry = meterRegistry;
     }
 
-    /** One admission set avoids lock-order inversions when a batch includes multiple people. */
     private Timer getTimerForEventType(ActivityEventType eventType) {
         return eventTypeTimers.computeIfAbsent(
                 eventType,
