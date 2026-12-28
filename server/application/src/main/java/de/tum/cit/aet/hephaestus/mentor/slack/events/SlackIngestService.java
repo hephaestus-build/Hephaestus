@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -88,7 +88,7 @@ public class SlackIngestService {
      * open, then one short write that checks the gates again and holds the channel, because consent can change
      * while Slack answers. Slack is asked only for a message that passes the gates.
      */
-    public void ingestChannelMessage(String teamId, String channelId, ChannelMessage message, EventAttempt attempt) {
+    public void ingestChannelMessage(String teamId, String channelId, ChannelMessage message, EventSteps attempt) {
         String ts = message.ts();
         String authorSlackUserId = message.authorSlackUserId();
         if (!conversationIngestEnabled) {
@@ -122,7 +122,7 @@ public class SlackIngestService {
             String channelId,
             ChannelMessage message,
             @Nullable String authorName,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         String ts = message.ts();
         String threadTs = message.threadTs();
         String authorSlackUserId = message.authorSlackUserId();
@@ -212,7 +212,7 @@ public class SlackIngestService {
      * {@code previous_message.ts}) — NOT the tombstone event's own {@code ts}.
      */
     @Transactional
-    public void tombstoneMessage(String teamId, String channelId, String deletedTs, EventAttempt attempt) {
+    public void tombstoneMessage(String teamId, String channelId, String deletedTs, EventSteps attempt) {
         if (!conversationIngestEnabled || channelId.isEmpty() || deletedTs.isEmpty()) {
             return;
         }
@@ -293,7 +293,7 @@ public class SlackIngestService {
      * participant firewall + identity stamp), rather than lost. A no-op when the row is tombstoned (never
      * resurrected) or holds a later edit. Honors the channel-ingest kill switch, like ingest and tombstone.
      */
-    public void editMessage(String teamId, String channelId, Edit edit, EventAttempt attempt) {
+    public void editMessage(String teamId, String channelId, Edit edit, EventSteps attempt) {
         String ts = edit.ts();
         String threadTs = edit.threadTs();
         String authorSlackUserId = edit.authorSlackUserId();
@@ -347,12 +347,7 @@ public class SlackIngestService {
      */
     @Transactional
     public void refreshEdit(
-            long workspaceId,
-            String channelId,
-            String ts,
-            String text,
-            @Nullable String editedTs,
-            EventAttempt attempt) {
+            long workspaceId, String channelId, String ts, String text, @Nullable String editedTs, EventSteps attempt) {
         Instant editedAt = instantOf(editedTs);
         if (conversationIngestEnabled
                 && editedAt != null
@@ -372,7 +367,7 @@ public class SlackIngestService {
      * consent and deletes the channel's content now, rather than waiting for the retention sweep.
      */
     @Transactional
-    public void eraseChannel(long workspaceId, String channelId, Instant erasedAt, EventAttempt attempt) {
+    public void eraseChannel(long workspaceId, String channelId, Instant erasedAt, EventSteps attempt) {
         if (!attempt.claim("slack.channel.erase")) return;
         channelErasure.erase(workspaceId, channelId, erasedAt);
     }
