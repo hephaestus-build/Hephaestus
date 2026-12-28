@@ -37,6 +37,7 @@ import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { RequestOutcome } from "./-PracticeReviewDrawer";
+import { ReviewDiagnostics } from "./-ReviewDiagnostics";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews/")({
 	validateSearch: reviewsSearchSchema,
@@ -84,6 +85,7 @@ function ReviewsRoute() {
 		<>
 			{stopped && <ReviewReadinessBanner workspaceSlug={workspaceSlug} readiness={readiness} />}
 			<ReviewQueueNow workspaceSlug={workspaceSlug} state={queue} />
+			<ReviewDiagnostics />
 			<ReviewsPage
 				search={search}
 				onSearchChange={updateSearch}

@@ -832,7 +832,7 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	return (
 		<AppSidebar
 			getStarted={getStarted}
-			overviewNeedsAttention={overviewAttention.isSuccess && overviewAttention.data === true}
+			overviewNeedsAttention={overviewAttention.isSuccess && overviewAttention.data}
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={hasMinimumWorkspaceRole(workspaceAccess.role, "OWNER")}
 			waitingReports={waitingReports}

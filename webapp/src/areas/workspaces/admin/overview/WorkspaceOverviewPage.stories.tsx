@@ -7,7 +7,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { WorkspaceOverviewPage } from "./WorkspaceOverviewPage";
 
 const healthy = {
-	checkedAt: new Date("2026-12-28T08:02:00Z"),
+	checkedAt: new Date("2026-10-20T09:30:00Z"),
 	reviews: { automatic: true, onRequest: true, sourceReady: true, faults: [] },
 	feedback: { paused: false, automatic: true, onRequest: false, workCopyEnabled: true },
 	models: {
@@ -31,7 +31,7 @@ const meta = preview.meta({
 	component: WorkspaceOverviewPage,
 	decorators: [withStandardPage],
 	parameters: { layout: "fullscreen", chromatic: { viewports: [390, 1440] } },
-	args: { workspaceSlug: "course", state: { status: "ready", overview: healthy }, onRetry: fn() },
+	args: { workspaceSlug: "orbit", state: { status: "ready", overview: healthy }, onRetry: fn() },
 });
 
 export const AllWell = meta.story({
@@ -49,7 +49,7 @@ export const FeedbackStopped = meta.story({
 				feedback: {
 					...healthy.feedback,
 					paused: true,
-					pause: { by: "Theo Marsh", at: new Date("2026-12-27T08:02:00Z") },
+					pause: { by: "Theo Marsh", at: new Date("2026-10-19T09:30:00Z") },
 				},
 			},
 		},
@@ -69,11 +69,11 @@ export const ThreeFaults = meta.story({
 				reviews: { ...healthy.reviews, faults: ["QUEUE_STALLED"] },
 				models: { ...healthy.models, reviewUnavailable: true, chatUnavailable: true },
 				integrations: {
-					connected: ["SLACK"],
+					connected: ["GITHUB", "SLACK"],
 					faults: [
 						{
-							tool: "GITHUB",
-							cause: "PROVIDER_REFUSED",
+							tool: "SLACK",
+							cause: "CREDENTIAL_REFUSED",
 							action: "RECONNECT",
 							openedAt: healthy.checkedAt,
 						},
@@ -126,7 +126,7 @@ export const SetupStepTwo = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("link", { name: "Choose a model and budget" })).toHaveAttribute(
 			"href",
-			"/w/course/admin/models",
+			"/w/orbit/admin/models",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
 		await expect(args.onHideSetup).toHaveBeenCalledOnce();
@@ -145,4 +145,14 @@ export const RefreshFailed = meta.story({
 		await expect(canvas.getByText("Could not refresh the overview")).toBeVisible();
 		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 	},
+});
+
+export const FaultsOnPhone = meta.story({
+	...ThreeFaults.input,
+	globals: { viewport: { value: "phone390" } },
+});
+
+export const FaultsInDark = meta.story({
+	...ThreeFaults.input,
+	globals: { theme: "dark", viewport: { value: "phone390" } },
 });
