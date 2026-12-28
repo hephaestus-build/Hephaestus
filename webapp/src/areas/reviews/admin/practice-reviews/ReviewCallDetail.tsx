@@ -319,29 +319,34 @@ export function ReviewCallDetail({
 					))}
 				</div>
 			)}
-			{call.modelCalls !== null && (
-				<div>
-					<dt>Model calls</dt>
-					<dd>{formatNumber(call.modelCalls)}</dd>
-				</div>
-			)}
-			{call.inputTokens !== null && (
-				<div>
-					<dt>Input tokens</dt>
-					<dd>{formatNumber(call.inputTokens)}</dd>
-				</div>
-			)}
-			{call.cachedTokens !== null && (
-				<div>
-					<dt>Cached tokens</dt>
-					<dd>{formatNumber(call.cachedTokens)}</dd>
-				</div>
-			)}
-			{call.outputTokens !== null && (
-				<div>
-					<dt>Output tokens</dt>
-					<dd>{formatNumber(call.outputTokens)}</dd>
-				</div>
+			{/* A workflow asks no model itself: its zeros would hide what its agents used. */}
+			{call.kind === "AGENT" && (
+				<>
+					{call.modelCalls !== null && (
+						<div>
+							<dt>Model calls</dt>
+							<dd>{formatNumber(call.modelCalls)}</dd>
+						</div>
+					)}
+					{call.inputTokens !== null && (
+						<div>
+							<dt>Input tokens</dt>
+							<dd>{formatNumber(call.inputTokens)}</dd>
+						</div>
+					)}
+					{call.cachedTokens !== null && (
+						<div>
+							<dt>Cached tokens</dt>
+							<dd>{formatNumber(call.cachedTokens)}</dd>
+						</div>
+					)}
+					{call.outputTokens !== null && (
+						<div>
+							<dt>Output tokens</dt>
+							<dd>{formatNumber(call.outputTokens)}</dd>
+						</div>
+					)}
+				</>
 			)}
 			{call.cost && (
 				<div>
