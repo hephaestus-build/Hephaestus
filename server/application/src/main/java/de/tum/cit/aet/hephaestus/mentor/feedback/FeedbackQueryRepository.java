@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -345,7 +346,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     }
 
     interface PostedDay {
-        java.time.LocalDate getDay();
+        LocalDate getDay();
 
         int getCount();
     }
