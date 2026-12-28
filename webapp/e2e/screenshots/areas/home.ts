@@ -10,6 +10,7 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- Screenshot areas share the fixture in their parent directory.
 import { minutesAgo, story } from "../story";
 
 const { orbit } = story.workspaces;
@@ -131,7 +132,7 @@ export const handlers = (_role: WorkspaceMembership["role"], instanceAdmin = fal
 					recordedAt: preparedAt,
 					resultId,
 					reviewId,
-					summary: item.title,
+					summary: item.title ?? null,
 				})),
 				preparedAt,
 				readAt: preparedAt,

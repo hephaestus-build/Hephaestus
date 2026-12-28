@@ -200,8 +200,8 @@ function FeedbackCardWithActions({
 			void write(undo.mutateAsync({ path: { ...path, answerId } }));
 		}
 	};
-	const writable = card?.kind === "FEEDBACK" && !card.withdrawn && card.readAt !== null;
-	const canDisagree = writable && (card.closedAt === null || card.closedBy === "DEVELOPER");
+	const { writable, canDisagree } = responseAccess(card);
+
 	return (
 		<PracticeFeedbackCard
 			disclosure={{
@@ -243,7 +243,7 @@ function FeedbackCardWithActions({
 			onResolve={
 				writable
 					? (resolution) => {
-							if (card.response?.resolution === resolution) {
+							if (card?.response?.resolution === resolution) {
 								takeBack();
 							} else {
 								void write(answer.mutateAsync({ path, body: { resolution } }));
@@ -284,6 +284,12 @@ function FeedbackCardWithActions({
 			onCancelResponse={() => setDraft(undefined)}
 		/>
 	);
+}
+
+function responseAccess(card: PracticePageFeedback | undefined) {
+	const writable = card?.kind === "FEEDBACK" && !card.withdrawn && card.readAt !== null;
+	const canDisagree = writable && (card.closedAt === null || card.closedBy === "DEVELOPER");
+	return { writable, canDisagree };
 }
 
 function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedback | undefined) {
