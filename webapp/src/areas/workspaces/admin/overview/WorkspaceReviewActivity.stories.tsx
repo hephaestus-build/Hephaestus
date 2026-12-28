@@ -71,12 +71,10 @@ export const InspectActivity = meta.story({
 		await expect(day.get("liveOnly")).toBe("true");
 		await expect(results).toHaveAttribute("href", href);
 		await userEvent.tab();
-		const practices = canvas.getByRole("button", { name: /^\d+ practices$/u });
-		await userEvent.click(practices);
-		const dialog = await screen.findByRole("dialog");
-		const link = dialog.querySelector("a");
-		await expect(link).toHaveAttribute("href", expect.stringContaining("practiceSlug="));
-		await userEvent.keyboard("{Escape}");
+		const practice = canvas.getByRole<HTMLAnchorElement>("link", { name: /^11 not met/u });
+		const filters = new URL(practice.href).searchParams;
+		await expect(filters.get("practiceSlug")).toContain("errors-carry-context");
+		await expect(filters.get("outcome")).toContain("NOT_MET");
 	},
 });
 /** A successful read with no activity is distinct from a missing response. */
@@ -113,9 +111,11 @@ export const StopReasons = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Why feedback was withheld" }));
-		await expect(await screen.findByText("There was nothing new to send.")).toBeVisible();
-		await expect(screen.getByText("The draft left this feedback out.")).toBeVisible();
+		const held = canvas.getByRole("link", { name: /^\d+ withheld$/u });
+		await userEvent.hover(held);
+		await expect(await screen.findByText(/There was nothing new to send/u)).toBeVisible();
+		await expect(screen.getByText(/The draft left this feedback out/u)).toBeVisible();
+		await userEvent.unhover(held);
 	},
 });
 export const Loading = meta.story({

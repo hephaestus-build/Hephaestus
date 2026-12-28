@@ -10,9 +10,7 @@ import type {
 import {
 	markedIncorrectSlot,
 	reviewSlots,
-	resultSlots,
 	scopeSearch,
-	slotsTotal,
 	type OutcomeSlot,
 	type OutcomeScope,
 } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
@@ -32,9 +30,9 @@ import {
 	OWN_REVIEW_STATUS_DEFS as statuses,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { Popover, PopoverTrigger, PopoverTitle, PopoverContent } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toUtcDayParam } from "@/lib/date-range-search";
@@ -128,7 +126,9 @@ function Outcomes({
 	label,
 	workspaceSlug,
 	places,
+	hints,
 }: {
+	hints?: Record<string, ReactNode>;
 	places?: Record<string, ReactNode>;
 	slots: OutcomeSlot[];
 	label: string;
@@ -149,6 +149,16 @@ function Outcomes({
 							{(missing ?? 0) > 0 ? "—" : count} {word}
 						</>
 					);
+					const link =
+						target && (missing ?? 0) === 0 ? (
+							<InlineLink
+								tone="action"
+								render={<ReviewListLink workspaceSlug={workspaceSlug} destination={target} />}
+							>
+								{body}
+							</InlineLink>
+						) : null;
+					const hint = hints?.[key];
 					return (
 						<li
 							key={key}
@@ -158,15 +168,13 @@ function Outcomes({
 									: "inline-flex min-h-6 items-center gap-1.5"
 							}
 						>
-							{target && (missing ?? 0) === 0 ? (
-								<InlineLink
-									tone="action"
-									render={<ReviewListLink workspaceSlug={workspaceSlug} destination={target} />}
-								>
-									{body}
-								</InlineLink>
+							{link && hint != null ? (
+								<Tooltip type="description">
+									<TooltipTrigger render={link} />
+									<TooltipContent>{hint}</TooltipContent>
+								</Tooltip>
 							) : (
-								body
+								(link ?? body)
 							)}
 							{places?.[key]}
 						</li>
@@ -176,40 +184,23 @@ function Outcomes({
 	);
 }
 
-function Reasons({
-	title,
-	reasons,
-	review = false,
-}: {
-	title: string;
-	reasons: Record<string, number>;
-	review?: boolean;
-}) {
-	if (Object.keys(reasons).length === 0) {
+function reasonHint(reasons: Record<string, number>, review = false) {
+	const rows = Object.entries(reasons).sort(([, a], [, b]) => b - a);
+	if (rows.length === 0) {
 		return null;
 	}
-	return (
-		<Popover>
-			<PopoverTrigger render={<Button size="sm" variant="link" />}>{title}</PopoverTrigger>
-			<PopoverContent className="space-y-2">
-				<PopoverTitle>{title}</PopoverTitle>
-				<ul className="space-y-2 text-sm">
-					{Object.entries(reasons).map(([key, n]) => (
-						<li className="flex gap-2" key={key}>
-							<strong>{n}</strong>
-							{review
-								? reviewStopReasonSentence(key)
-								: definitionFor(
-										WITHHOLDING_REASON_DEFS,
-										key,
-										key === "REJECTED" ? "Rejected before delivery." : "No reason recorded.",
-									)}
-						</li>
-					))}
-				</ul>
-			</PopoverContent>
-		</Popover>
-	);
+	return rows.slice(0, 3).map(([key, n]) => (
+		<span className="block" key={key}>
+			{n} ·{" "}
+			{review
+				? reviewStopReasonSentence(key)
+				: definitionFor(
+						WITHHOLDING_REASON_DEFS,
+						key,
+						key === "REJECTED" ? "Rejected before delivery." : "No reason recorded.",
+					)}
+		</span>
+	));
 }
 
 function WorkKinds({
@@ -231,32 +222,40 @@ function WorkKinds({
 			aria-label="Reviews by kind of work"
 			className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
 		>
-			<li>Reviews of</li>
 			{kinds.map(([kind, count]) => {
 				const Icon = itemKindIcon(kind);
+				const label = `${count} ${itemKindNoun(kind, count, provider)}`;
 				const content = (
 					<>
 						<Icon aria-hidden className="size-3.5 shrink-0" />
-						{count} {itemKindNoun(kind, count, provider)}
+						{count}
+						<span className="sr-only"> {itemKindNoun(kind, count, provider)}</span>
 					</>
 				);
 				return (
 					<li key={kind}>
 						{isKnownItemKind(kind) ? (
-							<InlineLink
-								tone="action"
-								render={
-									<ReviewListLink
-										workspaceSlug={workspaceSlug}
-										destination={{
-											list: "reviews",
-											search: { ...scopeSearch(scope), itemKind: kind },
-										}}
-									/>
-								}
-							>
-								{content}
-							</InlineLink>
+							<Tooltip type="description">
+								<TooltipTrigger
+									render={
+										<InlineLink
+											tone="action"
+											render={
+												<ReviewListLink
+													workspaceSlug={workspaceSlug}
+													destination={{
+														list: "reviews",
+														search: { ...scopeSearch(scope), itemKind: kind },
+													}}
+												/>
+											}
+										>
+											{content}
+										</InlineLink>
+									}
+								/>
+								<TooltipContent>{label}</TooltipContent>
+							</Tooltip>
 						) : (
 							content
 						)}
@@ -340,41 +339,68 @@ function Practices({
 }) {
 	const practices = overview.practices
 		.flatMap((p) => {
-			const n = p.results && exactCount(slotsTotal(resultSlots(p.results)));
+			const n = p.results?.notMet;
 			return n != null && n > 0 ? [{ ...p, n }] : [];
 		})
-		.sort((a, b) => b.n - a.n);
+		.sort((a, b) => b.n - a.n || a.practiceName.localeCompare(b.practiceName));
 	if (practices.length === 0) {
 		return null;
 	}
+	const Icon = OUTCOME_DEFS.NOT_MET.icon;
+	const more = practices.slice(2);
 	return (
-		<Popover>
-			<PopoverTrigger render={<Button size="sm" variant="link" />}>
-				{practices.length} {practices.length === 1 ? "practice" : "practices"}
-			</PopoverTrigger>
-			<PopoverContent>
-				<PopoverTitle>Results by practice</PopoverTitle>
-				<ul className="mt-2 max-h-64 space-y-2 overflow-auto text-sm">
-					{practices.map((p) => (
-						<li key={p.practiceSlug}>
-							<InlineLink
-								render={
-									<ReviewListLink
-										workspaceSlug={workspaceSlug}
-										destination={{
-											list: "results",
-											search: { ...scopeSearch(scope), practiceSlug: [p.practiceSlug] },
-										}}
-									/>
-								}
-							>
-								{p.n} · {p.practiceName}
-							</InlineLink>
-						</li>
-					))}
-				</ul>
-			</PopoverContent>
-		</Popover>
+		<ul aria-label="Practices not met" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+			{practices.slice(0, 2).map((p) => (
+				<li key={p.practiceSlug} className="min-w-0 wrap-anywhere">
+					<InlineLink
+						tone="action"
+						render={
+							<ReviewListLink
+								workspaceSlug={workspaceSlug}
+								destination={{
+									list: "results",
+									search: {
+										...scopeSearch(scope),
+										practiceSlug: [p.practiceSlug],
+										outcome: ["NOT_MET"],
+									},
+								}}
+							/>
+						}
+					>
+						<Icon
+							aria-hidden
+							className={cn(
+								"size-3.5 shrink-0",
+								statusToneClass(OUTCOME_DEFS.NOT_MET.badgeVariant),
+							)}
+						/>
+						<span>
+							{p.n} <span className="sr-only">not met · </span>
+							{p.practiceName}
+						</span>
+					</InlineLink>
+				</li>
+			))}
+			{more.length > 0 && (
+				<li>
+					<InlineLink
+						tone="count"
+						render={
+							<ReviewListLink
+								workspaceSlug={workspaceSlug}
+								destination={{
+									list: "results",
+									search: { ...scopeSearch(scope), outcome: ["NOT_MET"] },
+								}}
+							/>
+						}
+					>
+						All {practices.length} practices
+					</InlineLink>
+				</li>
+			)}
+		</ul>
 	);
 }
 
@@ -481,7 +507,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 	const run = (operation: keyof typeof runKinds) => (
 		<RunActivity {...props} timeline={props.timeline ?? overview} operation={operation} />
 	);
-	const stage = (key: "reviews" | "results" | "feedback", detail: ReactNode) => {
+	const stage = (key: "reviews" | "results" | "feedback", detail?: ReactNode) => {
 		const def = REVIEW_STAGES.find((s) => s.key === key);
 		if (!overview || !def || (stages && !stages.includes(key))) {
 			return null;
@@ -505,6 +531,9 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 		const label = key === "feedback" ? "Feedback by delivery" : `${def.title} by outcome`;
 		return (
 			<ActivityRow
+				accessory={
+					key === "reviews" ? <WorkKinds {...props} counts={overview.workKinds} /> : undefined
+				}
 				icon={def.icon}
 				label={
 					{ reviews: "Reviews", feedback: "Feedback delivery", results: "Practice results" }[key]
@@ -544,6 +573,16 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 					label={label}
 					slots={slots}
 					workspaceSlug={workspaceSlug}
+					hints={
+						{
+							reviews: { FAILED: reasonHint(overview.failedReviews, true) },
+							feedback: {
+								WITHHELD: reasonHint(overview.withheldFeedback),
+								FAILED: reasonHint(overview.failedFeedback),
+							},
+							results: undefined,
+						}[key]
+					}
 					places={
 						key === "feedback"
 							? {
@@ -559,14 +598,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 	};
 	return (
 		<div className="@container divide-y">
-			{overview &&
-				stage(
-					"reviews",
-					<>
-						<WorkKinds {...props} counts={overview.workKinds} />
-						<Reasons title="Why reviews failed" reasons={overview.failedReviews} review />
-					</>,
-				)}
+			{stage("reviews")}
 			{overview &&
 				stage(
 					"results",
@@ -582,15 +614,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 					</div>,
 				)}
 			{run("FEEDBACK")}
-			{overview &&
-				stage(
-					"feedback",
-
-					<div className="flex flex-wrap gap-x-3">
-						<Reasons title="Why feedback was withheld" reasons={overview.withheldFeedback} />
-						<Reasons title="Why delivery failed" reasons={overview.failedFeedback} />
-					</div>,
-				)}
+			{stage("feedback")}
 			{run("TURN")}
 			{run("CALIBRATION")}
 		</div>
