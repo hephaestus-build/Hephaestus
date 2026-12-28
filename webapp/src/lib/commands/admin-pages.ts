@@ -77,6 +77,12 @@ export function workspaceAdminEntries({
 					keywords: ["mentoring", "sent feedback", "delivery", "comments"],
 				},
 				{
+					id: "mentoring-chat",
+					tab: "Conversations",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-conversations", params }),
+					keywords: ["chat", "model", "cost", "mentoring runs"],
+				},
+				{
 					id: "mentoring-plans",
 					tab: "Plans",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
