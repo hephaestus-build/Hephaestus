@@ -72,7 +72,7 @@ export function useWorkspaceSetup(
 	const workspaceQuery = useQuery({ ...getWorkspaceOptions({ path }), enabled });
 	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
 	const workspace = fresh(workspaceQuery);
-	const catalog = fresh(catalogQuery);
+
 	const setupQuery = useQuery({
 		...getWorkspaceSetupOptions({ path }),
 		enabled,
@@ -83,13 +83,11 @@ export function useWorkspaceSetup(
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
-	const entry = catalog?.find(
+	const connectionId = fresh(catalogQuery)?.find(
 		(candidate) =>
 			(candidate.kind === "GITHUB" || candidate.kind === "GITLAB") &&
 			candidate.connectionState === "ACTIVE",
-	);
-	const scmKind = entry?.kind;
-	const connectionId = entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined;
+	)?.connectionId;
 	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
 		...getConnectionSyncStatusOptions({
@@ -97,8 +95,7 @@ export function useWorkspaceSetup(
 		}),
 		enabled: enabled && connectionId !== undefined,
 		refetchInterval: (query) =>
-			query.state.data !== undefined &&
-			inFlight(repositoriesFact(catalog, scmKind, query.state.data))
+			query.state.data !== undefined && inFlight(repositoriesFact(query.state.data))
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
@@ -148,7 +145,7 @@ export function useWorkspaceSetup(
 	const rollup = fresh(rollupQuery);
 	const facts: WorkspaceSetupFacts = {
 		sources: fresh(setupQuery)?.sources,
-		repositories: repositoriesFact(catalog, scmKind, fresh(statusQuery)),
+		repositories: repositoriesFact(fresh(statusQuery)),
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined

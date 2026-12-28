@@ -1,9 +1,4 @@
-import type {
-	WorkSource,
-	ConnectionSyncStatus,
-	FeedbackModeRollup,
-	IntegrationCatalogEntry,
-} from "@/api/types.gen";
+import type { WorkSource, ConnectionSyncStatus, FeedbackModeRollup } from "@/api/types.gen";
 import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import type { WorkspaceSetupStatus } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import {
@@ -20,7 +15,6 @@ interface Unknown {
 
 export type RepositoriesFact =
 	| Unknown
-	| { status: "not-connected" }
 	| { status: "empty" }
 	| { status: "syncing"; percent?: number }
 	/** Connected and never synced, with no sync running now. */
@@ -32,18 +26,7 @@ export type RepositoriesFact =
  * every repository synced and none failing; a successful job alone does not prove it, since it can
  * finish with warnings or predate a repository added later.
  */
-export function repositoriesFact(
-	catalog: readonly IntegrationCatalogEntry[] | undefined,
-	scmKind: IntegrationCatalogEntry["kind"] | undefined,
-	status: ConnectionSyncStatus | undefined,
-): RepositoriesFact {
-	if (catalog === undefined || scmKind === undefined) {
-		return { status: "unknown" };
-	}
-	const entry = catalog.find((candidate) => candidate.kind === scmKind);
-	if (entry?.connectionState !== "ACTIVE" || entry.connectionId === undefined) {
-		return { status: "not-connected" };
-	}
+export function repositoriesFact(status: ConnectionSyncStatus | undefined): RepositoriesFact {
 	if (status === undefined) {
 		return { status: "unknown" };
 	}
@@ -113,14 +96,6 @@ function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
 	switch (fact.status) {
 		case "unknown": {
 			return row("repositories", title, "unknown", UNKNOWN_SUMMARY);
-		}
-		case "not-connected": {
-			return row(
-				"repositories",
-				title,
-				"to-do",
-				"Not connected. Connect GitHub or GitLab to sync members’ work.",
-			);
 		}
 		case "empty": {
 			return row(
