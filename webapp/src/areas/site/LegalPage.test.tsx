@@ -1,7 +1,8 @@
-import { render } from "@testing-library/react";
 import { assert, describe, expect, it } from "vitest";
 
 import { isSafeLegalHref, isSafeLegalImageSrc, LEGAL_PAGE_TITLES } from "@/areas/site/lib/legal";
+
+import { renderWithRouter } from "@/test/router-harness";
 
 import { LegalPage, type LegalContentState } from "./LegalPage";
 
@@ -51,9 +52,10 @@ const ready = (markdown: string): LegalContentState => ({
 });
 
 describe("LegalPage — XSS guardrail", () => {
-	it("strips raw HTML, javascript: hrefs, and data: images from operator markdown", () => {
-		const { container } = render(
+	it("strips raw HTML, javascript: hrefs, and data: images from operator markdown", async () => {
+		const { container } = await renderWithRouter(
 			<LegalPage title={LEGAL_PAGE_TITLES.imprint} state={ready(HOSTILE_MARKDOWN)} />,
+			"/",
 		);
 
 		const article = container.querySelector("article");
@@ -93,12 +95,13 @@ describe("LegalPage — XSS guardrail", () => {
 		expect(window.__xss_onerror__).toBeUndefined();
 	});
 
-	it("external links get noopener/noreferrer + target=_blank", () => {
-		const { container } = render(
+	it("external links get noopener/noreferrer + target=_blank", async () => {
+		const { container } = await renderWithRouter(
 			<LegalPage
 				title={LEGAL_PAGE_TITLES.imprint}
 				state={ready("[ext](https://tum.de) · [int](/privacy)")}
 			/>,
+			"/",
 		);
 		const article = container.querySelector("article");
 		assert(article, "article not rendered");
@@ -111,12 +114,13 @@ describe("LegalPage — XSS guardrail", () => {
 		expect(int.getAttribute("rel")).toBeNull();
 	});
 
-	it("says that the page is a placeholder when the deployment published none", () => {
-		const { getByRole } = render(
+	it("says that the page is a placeholder when the deployment published none", async () => {
+		const { getByRole } = await renderWithRouter(
 			<LegalPage
 				title={LEGAL_PAGE_TITLES.privacy}
 				state={{ status: "ready", content: { markdown: "# fallback", source: "disclaimer" } }}
 			/>,
+			"/",
 		);
 		expect(getByRole("alert").textContent).toMatch(/has not published its own legal pages/iu);
 	});

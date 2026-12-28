@@ -10,7 +10,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getByRole("heading", { name: "About Hephaestus" })).toBeVisible();
+		await expect(canvas.getByText("Your personal AI mentor.")).toBeVisible();
 		const still = canvasElement.querySelector("img");
 		await waitFor(async () => expect(still?.naturalWidth).toBeGreaterThan(0));
 		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

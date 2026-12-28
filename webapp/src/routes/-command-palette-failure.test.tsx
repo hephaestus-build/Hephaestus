@@ -6,7 +6,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/about"), ROUTE_RENDER_WAIT.timeout);
 
 // The palette fails the moment it renders, as code that a deploy replaced does.
 vi.mock("./-CommandPaletteContainer", () => ({
@@ -27,7 +27,7 @@ it("offers a page load again on each later press after the palette failed to loa
 			HttpResponse.json(ownMembership("MEMBER")),
 		),
 	);
-	renderRouteAtWithRouter("/settings");
+	renderRouteAtWithRouter("/about");
 	await screen.findByRole("button", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
 
 	pressCtrlK();

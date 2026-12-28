@@ -13,7 +13,6 @@ const member: CommandListInputs = {
 	isOwner: false,
 	isAppAdmin: false,
 	showConversation: true,
-	returnTo: "/w/acme/people",
 };
 
 const ADMIN = [
@@ -64,14 +63,14 @@ describe("commandList", () => {
 			"my-reviews",
 			"practice-profile",
 			"practices-across-the-workspace",
+			"personal-goal",
+			"your-mentoring-plans",
 			"teams",
 		]);
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
 		expect(idsIn(commands, "Your account")).toStrictEqual([
 			"user-settings",
-			"personal-goal",
-			"your-mentoring-plans",
 			"feedback-history",
 			"ai-choice",
 		]);
@@ -150,12 +149,17 @@ describe("commandList", () => {
 			"user-settings",
 			"personal-goal",
 			"feedback-history",
-			...EVERYONE,
+			"ai-choice",
+			...EVERYONE.slice(0, 3),
+			"user-guide",
+			"admin-guide",
+			"whats-new",
+			"privacy",
+			"imprint",
+			"accessibility",
+			"about",
+			...EVERYONE.slice(3),
 		]);
-		expect(linkOf(commands, "user-settings")).toStrictEqual({
-			to: "/settings",
-			search: { chromeWorkspace: undefined },
-		});
 	});
 
 	it("leaves out the practice pages when practices are off", () => {
@@ -168,6 +172,8 @@ describe("commandList", () => {
 			"activity",
 			"workspace-activity",
 			"my-reviews",
+			"personal-goal",
+			"your-mentoring-plans",
 			"teams",
 		]);
 	});
@@ -215,12 +221,30 @@ describe("commandList", () => {
 		});
 	});
 
-	it("returns from Your AI choice to the page that the reader left", () => {
-		expect(linkOf(commandList(member), "ai-choice")).toStrictEqual({
-			to: "/w/$workspaceSlug/onboarding",
-			params: { workspaceSlug: "acme" },
-			search: { returnTo: "/w/acme/people" },
+	it("opens the settings over the page that the reader is on", () => {
+		const commands = commandList(member);
+		expect(linkOf(commands, "user-settings")).toMatchObject({
+			to: ".",
+			mask: { to: "/settings" },
 		});
+		expect(linkOf(commands, "ai-choice")).toMatchObject({
+			to: ".",
+			mask: { to: "/settings/$section", params: { section: "ai" }, hash: "ai-choice" },
+		});
+	});
+
+	it("finds Help, the legal pages and the version by the words that people use", () => {
+		const commands = commandList(member);
+		const found = (word: string) =>
+			commands
+				.filter(({ label, keywords }) =>
+					[label, ...keywords].some((each) => each.toLowerCase() === word),
+				)
+				.map((command) => command.id);
+		expect(found("imprint")).toStrictEqual(["imprint"]);
+		expect(found("bug")).toStrictEqual(["send-product-feedback"]);
+		expect(found("docs")).toStrictEqual(["user-guide"]);
+		expect(found("version")).toStrictEqual(["whats-new", "about"]);
 	});
 
 	it("gives every command its own id", () => {
@@ -240,9 +264,9 @@ describe("commandList", () => {
 			["activity", "g a"],
 			["workspace-activity", "g w"],
 			["practice-profile", "g p"],
+			["your-mentoring-plans", "g m"],
 			["teams", "g t"],
 			["user-settings", "g s"],
-			["your-mentoring-plans", "g m"],
 		]);
 	});
 

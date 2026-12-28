@@ -3,6 +3,7 @@ import { linkOptions } from "@tanstack/react-router";
 import type { WorkspaceListItem } from "@/api/types.gen";
 
 import type { NavigationEntry, NavigationPage } from "./navigation-entry";
+import { SETTINGS, settingsLink } from "./settings-pages";
 
 export interface MemberNavigation {
 	workspaceSlug: string;
@@ -135,15 +136,39 @@ export function memberEntries({
 		// A workspace adopts its practices before it turns reviews on.
 		entries.push(practiceSetupEntry(workspaceSlug));
 	}
-	entries.push({
-		id: "teams",
-		link: people,
-		pages: [
-			{ id: "teams", tab: "Teams", link: people, keywords: ["teams", "members"] },
-			...(isAdmin ? admin.people : []),
-		],
-	});
+	entries.push(
+		{
+			id: "personal-goal",
+			link: goalPage(workspaceSlug).link,
+			pages: [
+				{ ...goalPage(workspaceSlug), tab: "Goal" },
+				{
+					id: "your-mentoring-plans",
+					tab: "Plans",
+					link: linkOptions({ to: "/w/$workspaceSlug/mentoring-plans", params }),
+					keywords: ["mentoring plans", "milestones"],
+				},
+			],
+		},
+		{
+			id: "teams",
+			link: people,
+			pages: [
+				{ id: "teams", tab: "Teams", link: people, keywords: ["teams", "members"] },
+				...(isAdmin ? admin.people : []),
+			],
+		},
+	);
 	return entries;
+}
+
+/** The goal belongs to the person, so it opens also without a workspace. */
+function goalPage(workspaceSlug?: string) {
+	return {
+		id: "personal-goal",
+		link: linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } }),
+		keywords: ["our work", "learning goal", "personal goal"],
+	} satisfies NavigationPage;
 }
 
 function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
@@ -166,14 +191,15 @@ export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
 	];
 }
 
-/** The goal and sent feedback belong to the account, even before someone joins a workspace. */
+/** Pages of the person, not of a workspace. The sidebar leads to the goal where there is a workspace. */
 export function accountPages(workspaceSlug?: string) {
 	const search = { chromeWorkspace: workspaceSlug };
 	return [
 		{
 			id: "user-settings",
-			link: linkOptions({ to: "/settings", search }),
+			link: settingsLink("menu"),
 			keywords: [
+				...Object.values(SETTINGS).flatMap(({ label, keywords }) => [label, ...keywords]),
 				"user settings",
 				"account",
 				"profile",
@@ -186,23 +212,7 @@ export function accountPages(workspaceSlug?: string) {
 				"privacy",
 			],
 		},
-		{
-			id: "personal-goal",
-			link: linkOptions({ to: "/our-work", search }),
-			keywords: ["our work", "learning goal"],
-		},
-		...(workspaceSlug === undefined
-			? []
-			: [
-					{
-						id: "your-mentoring-plans" as const,
-						link: linkOptions({
-							to: "/w/$workspaceSlug/mentoring-plans",
-							params: { workspaceSlug },
-						}),
-						keywords: ["milestones"],
-					},
-				]),
+		...(workspaceSlug === undefined ? [goalPage()] : []),
 		{
 			id: "feedback-history",
 			link: linkOptions({ to: "/product-feedback", search }),

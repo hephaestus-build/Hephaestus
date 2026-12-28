@@ -8,7 +8,7 @@ import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/security"), ROUTE_RENDER_WAIT.timeout);
 
 /** A browser that can hold passkeys; no test here reaches its prompt. */
 class BrowserCredential {
@@ -148,24 +148,12 @@ async function passkeys() {
 }
 
 describe("passkeys on the settings page", () => {
-	it("lists the passkeys among the page's sections, leading to the address sign-in returns to", async () => {
-		servePasskeys(false);
-		renderRouteAt("/settings");
-		await passkeys();
-		const nav = within(screen.getByRole("navigation", { name: "Settings sections" }));
-		const link = nav.getByRole("link", { name: "Passkeys" });
-		// The server sends a recent sign-in back to `/settings#passkeys`.
-		expect(link.getAttribute("href")).toBe("#passkeys");
-		const target = document.getElementById("passkeys");
-		expect(target?.contains(screen.getByRole("region", { name: "Passkeys" }))).toBe(true);
-	});
-
 	it("asks for a confirmation before a second passkey is added, and starts no enrollment", async () => {
 		const account = servePasskeys(false);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await passkeys();
 
-		const register = region.getByRole("button", { name: "Register passkey" });
+		const register = region.getByRole("button", { name: "Add passkey" });
 		expect(register.getAttribute("aria-disabled")).toBe("true");
 		await userEvent.click(register);
 		expect(account.enrollmentStarts).toBe(0);
@@ -174,11 +162,13 @@ describe("passkeys on the settings page", () => {
 
 	it("reads the status again when adding a passkey finds the confirmation expired, and asks once", async () => {
 		const account = servePasskeys(true);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await passkeys();
 		expect(region.queryByRole("button", { name: "Verify passkey" })).toBeNull();
 
-		await userEvent.click(region.getByRole("button", { name: "Register passkey" }));
+		await userEvent.click(region.getByRole("button", { name: "Add passkey" }));
+		const ask = within(await screen.findByRole("dialog", { name: "Add a passkey" }));
+		await userEvent.click(ask.getByRole("button", { name: "Add passkey" }));
 
 		await region.findByText(
 			"Your passkey confirmation has expired. Verify your passkey again, then retry.",
@@ -188,7 +178,7 @@ describe("passkeys on the settings page", () => {
 		await region.findByRole("button", { name: "Verify passkey" });
 		await waitFor(() =>
 			expect(
-				region.getByRole("button", { name: "Register passkey" }).getAttribute("aria-disabled"),
+				region.getByRole("button", { name: "Add passkey" }).getAttribute("aria-disabled"),
 			).toBe("true"),
 		);
 		// Refused before the browser prompt: nothing is created, sent or asked for again.
@@ -198,7 +188,7 @@ describe("passkeys on the settings page", () => {
 
 	it("says in place that a confirmation expired, and locks the changes until the next one", async () => {
 		const account = servePasskeys(true);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await passkeys();
 		expect(region.queryByRole("button", { name: "Verify passkey" })).toBeNull();
 
@@ -223,14 +213,14 @@ describe("passkeys on the settings page", () => {
 
 	it("removes the last passkey once, then reads that none is left", async () => {
 		const account = serveLastPasskey("removed");
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await passkeys();
 
 		await userEvent.click(region.getByRole("button", { name: "Remove Phone" }));
 		await userEvent.click(await screen.findByRole("button", { name: "Remove last passkey" }));
 
 		await region.findByText(
-			"No passkeys yet. Register a passkey to protect admin access.",
+			"No passkeys yet. Add one to protect admin access.",
 			{},
 			ROUTE_RENDER_WAIT,
 		);
@@ -240,7 +230,7 @@ describe("passkeys on the settings page", () => {
 
 	it("keeps the last passkey listed when the server refuses its removal, and does not send it again", async () => {
 		const account = serveLastPasskey("refused");
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await passkeys();
 
 		await userEvent.click(region.getByRole("button", { name: "Remove Phone" }));
@@ -277,7 +267,7 @@ describe("passkeys on the settings page", () => {
 			}),
 		);
 		const user = userEvent.setup();
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await passkeys();
 		const recover = async (code: string) => {
 			await user.type(region.getByLabelText("Recovery code"), code);

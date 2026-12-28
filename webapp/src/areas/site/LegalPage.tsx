@@ -7,11 +7,11 @@ import {
 	type ResolvedLegalContent,
 } from "@/areas/site/lib/legal";
 import { MarkdownCode } from "@/components/patterns/content/MarkdownCode";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+
+import { InfoPage } from "./InfoPage";
 
 const DISCLAIMER_BANNER =
 	"This deployment has not published its own legal pages. The content below is a placeholder and does not identify the operator of this instance.";
@@ -64,8 +64,7 @@ export interface LegalPageProps {
 
 export function LegalPage({ back, title, state }: LegalPageProps) {
 	return (
-		<PageLayout width="reading">
-			<PageHeader back={back} title={title} />
+		<InfoPage back={back} title={title}>
 			{state.status === "loading" && (
 				<section aria-label={`Loading ${title}`} aria-busy="true" className="space-y-3">
 					<Skeleton className="h-6 w-2/3" />
@@ -100,6 +99,6 @@ export function LegalPage({ back, title, state }: LegalPageProps) {
 					</article>
 				</>
 			)}
-		</PageLayout>
+		</InfoPage>
 	);
 }

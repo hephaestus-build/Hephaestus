@@ -95,6 +95,9 @@ const drawerContentVariants = cva("", {
 				// A URL change can remove a level without an exit. Cap the last sample at the mounted depth.
 				"[--offset:calc(var(--peek)*min(var(--drawer-stack,0),var(--levels-above,var(--drawer-stack,0))))] data-[side=left]:[transform:translateX(var(--offset))] data-[side=right]:[transform:translateX(calc(-1*var(--offset)))]",
 			],
+			// The app's navigation on a phone: flush with the edge, and the page beside it stays in sight.
+			navigation:
+				"data-[side=left]:w-[min(18rem,calc(100vw-3.5rem))] data-[side=right]:w-[min(18rem,calc(100vw-3.5rem))] sm:my-0 sm:rounded-none sm:border-0 data-[side=left]:sm:ml-0 data-[side=left]:sm:h-dvh data-[side=right]:sm:mr-0 data-[side=right]:sm:h-dvh",
 			panel:
 				"data-[side=left]:w-full data-[side=right]:w-full data-[side=left]:sm:w-[28rem] data-[side=right]:sm:w-[28rem]",
 		},

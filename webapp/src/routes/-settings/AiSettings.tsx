@@ -1,0 +1,89 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import {
+	getAccountAiChoiceOptions,
+	getAccountAiChoiceQueryKey,
+	getPersonalAiReadinessQueryKey,
+	updateAccountAiChoiceMutation,
+} from "@/api/@tanstack/react-query.gen";
+import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
+import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
+import { AiChoiceSection } from "@/areas/accounts/settings/AiChoiceSection";
+import { BrowserAssistantSetting } from "@/areas/accounts/settings/BrowserAssistantSetting";
+import { PracticeFeedbackSetting } from "@/areas/accounts/settings/PracticeFeedbackSetting";
+import { SettingsRows } from "@/areas/accounts/settings/SettingsGroup";
+import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
+import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
+import { panelState } from "@/lib/panel-state";
+import { isProblemType } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
+
+import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
+import type { SettingsPaneProps } from "./settings-pane";
+import { useUserSettings } from "./use-user-settings";
+
+export function AiSettings({ returnTo }: SettingsPaneProps) {
+	const queryClient = useQueryClient();
+	const aiChoiceQuery = useQuery(getAccountAiChoiceOptions({}));
+	const rereadAiChoiceUses = () => {
+		// Every workspace's setup page reads the same answer.
+		void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+		// The choice decides whether Hephaestus can answer outside a workspace.
+		void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+	};
+	const aiChoiceMutation = useMutation({
+		...updateAccountAiChoiceMutation(),
+		onSuccess: (data) => {
+			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), data);
+			rereadAiChoiceUses();
+		},
+		onError: (error) => {
+			// The choice is saved and only its recovery record waits, so the page shows it as saved.
+			if (isProblemType(error, "journal-pending")) {
+				void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
+				rereadAiChoiceUses();
+				return;
+			}
+			toast.error("We could not save your AI choice. Try again.");
+		},
+	});
+
+	const personalAiScope = usePersonalAiScope(aiChoiceQuery.data);
+
+	const browserAssistant = useBrowserAssistantSetting(aiChoiceQuery.data);
+	const { query, update, pending } = useUserSettings();
+
+	return (
+		<>
+			<AiChoiceSection
+				state={panelState(aiChoiceQuery, ({ choice }) => ({
+					status: "ready" as const,
+					choice: choice ?? undefined,
+				}))}
+				onChoose={(choice) =>
+					aiChoiceMutation.mutate({
+						body: { choice, wordingVersion: AI_CHOICE_WORDING_VERSION },
+					})
+				}
+				pending={aiChoiceMutation.isPending}
+				personalUse={personalAiScope.control}
+			/>
+			<SettingsRows>
+				<PracticeFeedbackSetting
+					state={panelState(query, ({ practiceFeedbackDeliveryEnabled }) => ({
+						status: "ready" as const,
+						enabled: practiceFeedbackDeliveryEnabled,
+						pending,
+						onChange: (enabled: boolean) => update({ practiceFeedbackDeliveryEnabled: enabled }),
+					}))}
+				/>
+				{browserAssistant && <BrowserAssistantSetting {...browserAssistant} />}
+			</SettingsRows>
+			<RecentSignInConfirmAccess
+				challenge={personalAiScope.challenge}
+				onClose={personalAiScope.closeChallenge}
+				returnTo={returnTo}
+			/>
+		</>
+	);
+}

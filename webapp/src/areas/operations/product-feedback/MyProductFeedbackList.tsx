@@ -14,6 +14,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Switch } from "@/components/ui/switch";
+import { settingsLink } from "@/lib/commands/settings-pages";
 import { hasText } from "@/lib/text";
 import { FEEDBACK_KIND_DEFS } from "./feedback-kind-defs";
 
@@ -83,7 +84,10 @@ export function MyProductFeedbackList({ state, pending, ...actions }: MyProductF
 					Allow public on a private report lets the Hephaestus maintainers publish it as a public
 					issue. {SHARING_COPY.detail} Turning it on also makes public your default for new reports.
 					Turning it off changes only that report. Change your default in{" "}
-					<InlineLink render={<Link to="/settings" hash="product-feedback" />} tone="prose">
+					<InlineLink
+						render={<Link {...settingsLink("privacy", "product-feedback")} />}
+						tone="prose"
+					>
 						your settings
 					</InlineLink>
 					.

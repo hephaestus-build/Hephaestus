@@ -8,7 +8,7 @@ import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/privacy"), ROUTE_RENDER_WAIT.timeout);
 
 describe("the account's public activity choice on the settings page", () => {
 	it("hides the account on every public page at once, and shows it again", async () => {
@@ -26,11 +26,11 @@ describe("the account's public activity choice on the settings page", () => {
 				return HttpResponse.json(body);
 			}),
 		);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/privacy");
 
 		const control = await screen.findByRole(
 			"switch",
-			{ name: "Show me on public activity pages" },
+			{ name: "Public activity" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(control.getAttribute("aria-checked")).toBe("true");

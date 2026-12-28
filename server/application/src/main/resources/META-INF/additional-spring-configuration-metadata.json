@@ -275,7 +275,7 @@
       "name": "hephaestus.auth.login-providers.figma.allow-account-creation",
       "type": "java.lang.Boolean",
       "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Whether a first Figma sign-in creates an account. When false, only a person who connected Figma in User settings can sign in with it. This applies at every sign-in, including to a provider that already exists."
+      "description": "Whether a first Figma sign-in creates an account. When false, only a person who connected Figma in Settings can sign in with it. This applies at every sign-in, including to a provider that already exists."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.client-secret",

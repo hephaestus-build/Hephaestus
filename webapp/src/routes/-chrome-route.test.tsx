@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
+import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {
@@ -14,12 +15,12 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/settings", "/admin", "/w/acme", "/w/acme/work"),
+	async () => loadRouteCode("/product-feedback", "/admin", "/w/acme", "/w/acme/work"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
 /**
- * `/settings` and the instance console name no workspace in their URL, and the chrome renders on
+ * `/product-feedback` and the instance console name no workspace in their URL, and the chrome renders on
  * both — so a member of workspaces must not be told there they belong to none.
  */
 describe("app chrome on a route with no workspace in the URL", () => {
@@ -35,15 +36,29 @@ describe("app chrome on a route with no workspace in the URL", () => {
 		);
 	});
 
-	// The instance console replaces the switcher with its own header, so only /settings carries one.
+	// The instance console replaces the switcher with its own header, so only /product-feedback carries one.
 	it("names the account's workspace in the switcher", async () => {
-		renderRouteAt("/settings");
+		renderRouteAt("/product-feedback");
 
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 	});
 
-	it("keeps Activity reachable from /settings in the sidebar", async () => {
-		renderRouteAt("/settings");
+	// A sign-in without GitHub or GitLab gives an account no username.
+	it("lets a person without a username sign out", async () => {
+		const user = userEvent.setup();
+		const { username: _none, ...account } = currentUser;
+		server.use(http.get("*/user", () => HttpResponse.json(account)));
+		renderRouteAt("/product-feedback");
+
+		await user.click(
+			await screen.findByRole("button", { name: currentUser.displayName }, ROUTE_RENDER_WAIT),
+		);
+
+		await screen.findByRole("menuitem", { name: "Sign out" });
+	});
+
+	it("keeps Activity reachable from /product-feedback in the sidebar", async () => {
+		renderRouteAt("/product-feedback");
 
 		const activity = await screen.findByRole("link", { name: "Work" }, ROUTE_RENDER_WAIT);
 		expect(activity.getAttribute("href")).toBe("/w/acme/work");
@@ -80,7 +95,7 @@ describe("app chrome with two workspaces", () => {
 		["Ctrl", { ctrlKey: true }],
 		["Cmd", { metaKey: true }],
 	])("leaves %s+2 to the browser", async (_name, modifier) => {
-		const { router } = renderRouteAtWithRouter("/settings");
+		const { router } = renderRouteAtWithRouter("/product-feedback");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		let notPrevented = false;
@@ -89,7 +104,7 @@ describe("app chrome with two workspaces", () => {
 		});
 
 		expect(notPrevented).toBe(true);
-		expect(router.state.location.pathname).toBe("/settings");
+		expect(router.state.location.pathname).toBe("/product-feedback");
 	});
 });
 
@@ -110,8 +125,8 @@ describe("app chrome sidebar shortcut", () => {
 		["Ctrl", { ctrlKey: true }],
 		["Cmd", { metaKey: true }],
 	])("announces %s+B on the toggle and leaves it to a field", async (_name, modifier) => {
-		renderRouteAt("/settings");
-		// The sidebar's rail carries the same name; the header button is the one that announces the keys.
+		renderRouteAt("/product-feedback");
+		// The sidebar's rail carries the same name; the button announces the keys.
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 		const toggle = screen
 			.getAllByRole("button", { name: "Toggle sidebar" })

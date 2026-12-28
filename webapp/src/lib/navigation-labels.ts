@@ -1,5 +1,6 @@
 const work = "Work";
 const practices = "Practices";
+const goals = "Goal and plans";
 const people = "People";
 const reviews = "Reviews";
 const mentoring = "Mentoring";
@@ -57,11 +58,16 @@ export const PAGE_LABELS = {
 	"instance-audit-log": `${settings}: ${audit}`,
 	"provider-resource-cleanup": `${settings}: Cleanup`,
 	"research-datasets": "Research",
-	"user-settings": "Your settings",
+	"user-settings": settings,
 	"ai-choice": "Your AI choice",
-	"personal-goal": "Personal goal",
-	"your-mentoring-plans": "Mentoring plans",
-	"feedback-history": "Product feedback you sent",
+	"personal-goal": `${goals}: Goal`,
+	"your-mentoring-plans": `${goals}: Plans`,
+	"feedback-history": "Feedback you sent",
+	"get-started": "Get started",
+	privacy: "Privacy",
+	imprint: "Imprint",
+	accessibility: "Accessibility",
+	about: "About",
 } as const;
 
 export type PageId = keyof typeof PAGE_LABELS;

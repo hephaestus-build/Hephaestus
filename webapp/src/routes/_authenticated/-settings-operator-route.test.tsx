@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { server } from "@/mocks/server";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/privacy"), ROUTE_RENDER_WAIT.timeout);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -27,12 +27,8 @@ describe("who runs this server on the settings page", () => {
 			),
 		);
 
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/settings/privacy");
+		const region = await screen.findByRole("region", { name: "This server" }, ROUTE_RENDER_WAIT);
 		await within(region).findByText(promise, undefined, ROUTE_RENDER_WAIT);
 		expect(within(region).getByRole("link", { name: /Read their statement/u })).toHaveProperty(
 			"href",
@@ -51,12 +47,8 @@ describe("who runs this server on the settings page", () => {
 			),
 		);
 
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/settings/privacy");
+		const region = await screen.findByRole("region", { name: "This server" }, ROUTE_RENDER_WAIT);
 		await within(region).findByText(/Example University/u, undefined, ROUTE_RENDER_WAIT);
 		expect(within(region).queryByText(promise)).toBeNull();
 	});
@@ -64,12 +56,8 @@ describe("who runs this server on the settings page", () => {
 	it("never shows the promise for a declaration without a name", async () => {
 		server.use(http.get("*/operator", () => HttpResponse.json({ notEmployer: true })));
 
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/settings/privacy");
+		const region = await screen.findByRole("region", { name: "This server" }, ROUTE_RENDER_WAIT);
 		await within(region).findByText(
 			/No operator details are available/u,
 			undefined,
@@ -85,12 +73,8 @@ describe("who runs this server on the settings page", () => {
 			),
 		);
 
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/settings/privacy");
+		const region = await screen.findByRole("region", { name: "This server" }, ROUTE_RENDER_WAIT);
 		await within(region).findByText(
 			/We could not find who runs this server/u,
 			undefined,

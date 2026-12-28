@@ -84,7 +84,7 @@ A staff representation can check each point without access to a person's content
 | Which retention period and research organization are set? | The environment or Helm values of the server. The employer must show them, because no audit records a change to them. |
 | Which sources are connected? | The connections of each workspace. The authentication event **GitHub installation adopted** shows when an instance admin adopted a GitHub App installation. No audit page shows when another source was added. |
 | Did an instance admin open a workspace that they are not a member of? | The same page, authentication events of the type **Workspace reached as instance admin** |
-| Who runs the server, and is it the employer? | **User settings → Who runs this server**, which each signed-in person can read |
+| Who runs the server, and is it the employer? | **Privacy → This server** in the settings of each signed-in person |
 | Which release runs, and what changed in it? | **Instance administration → Overview**, and the [release notes](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) |
 | Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. They do not look inside the research dataset file ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
 

@@ -416,17 +416,14 @@ export const Loading = meta.story({
 		state: { status: "loading" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 2, name: "Slack" })).toBeVisible();
-		await expect(
-			canvas.getByText(/choose whether Hephaestus can review your messages/iu),
-		).toBeVisible();
-		await expect(canvas.getByRole("group", { name: "Loading Slack preferences" })).toHaveAttribute(
+		await expect(canvas.getByRole("heading", { name: "Slack messages" })).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Slack messages" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
 		await expect(canvas.queryByRole("switch")).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
-		await expect(canvas.queryByRole("heading", { level: 3 })).toBeNull();
+		await expect(canvas.queryByRole("heading", { level: 5 })).toBeNull();
 		await expect(canvas.queryByText(/connected|not available|message use/iu)).toBeNull();
 	},
 });
@@ -460,7 +457,7 @@ export const PhoneLoading = meta.story({
 		await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
 
 		// A page-wide check cannot see a row that spills out of the placeholder itself.
-		const loading = canvas.getByRole("group", { name: "Loading Slack preferences" });
+		const loading = canvas.getByRole("region", { name: "Slack messages" });
 		await expect(loading).toHaveAttribute("aria-busy", "true");
 		await expect(loading.scrollWidth).toBeLessThanOrEqual(loading.clientWidth);
 

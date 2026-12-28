@@ -40,10 +40,9 @@ A **workspace admin** has powers only within one workspace.
 The [operator guide](/admin/instance-admin) owns console tasks.
 This page owns authorization, routing, and persistence implementation.
 
-The admin area is a **dedicated sidebar context** (`AppSidebar` `context === "admin"`).
+The admin area has a **sidebar of its own** (the `area` prop of `AppSidebar`).
 It has its own "Back to app" header, with no workspace switcher, as in the GitLab/Grafana "admin area" pattern.
-It does **not** reuse the conversation context.
-The account menu in the header, which is always present, has an `app_admin`-gated **"Instance administration"** entry.
+The account menu at the foot of the sidebar, which each signed-in page has, holds an `app_admin`-gated **"Instance administration"** entry.
 Thus, a newly bootstrapped admin with **zero workspaces** can reach it.
 
 `beforeLoad` (`isAppAdmin`) guards the `/admin` route tree.

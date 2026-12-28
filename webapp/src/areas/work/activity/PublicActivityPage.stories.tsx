@@ -202,12 +202,12 @@ export const SignedOut = meta.story({
 	},
 });
 
-/** A person on the page signs in, and finds the switch in User settings. */
+/** A person on the page signs in, and finds the switch in their settings. */
 export const SignedIn = meta.story({
 	args: { viewer: { status: "signed-in" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
-		await expect(canvas.getByRole("link", { name: "Your settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "your settings" })).toHaveAttribute(
 			"href",
 			"/settings#public-activity",
 		);

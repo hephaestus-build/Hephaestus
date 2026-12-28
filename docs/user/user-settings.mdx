@@ -5,16 +5,41 @@ page_type: feature
 ---
 
 Your settings hold the choices that apply to your account in every workspace.
-Open the account menu and select **Your settings**.
-Select a section by name to go to it. On a narrow screen, open **Jump to a section** first.
+Each choice saves by itself. There is no **Save** button for the page.
 
-## Connected accounts
+1. Select your name at the bottom of the sidebar. On a phone, open the sidebar with the button at the top left first.
+2. Select **Settings**.
+
+Settings open over the page you are on. Close them to go back to it.
+
+| Section | What you find there |
+| --- | --- |
+| **Account** | [Connected accounts](./user-settings#connected-accounts), [Workspaces](./user-settings#workspaces), [Delete account](./user-settings#delete-your-account) |
+| **Security** | [Passkeys](./user-settings#passkeys), [Sessions](./user-settings#active-sessions) |
+| **General** | [Theme](./user-settings#theme), [Time zone](./user-settings#time-zone) |
+| **Notifications** | [Email](./user-settings#email-notifications) |
+| **AI** | [AI choice](./user-settings#your-ai-choice), [Comments on your work](./user-settings#practice-feedback) |
+| **Privacy** | [Public activity](./user-settings#public-activity-pages), [Public GitHub issues](./user-settings#product-feedback), [Slack messages](./user-settings#slack), [Research](./user-settings#research-participation), [This server](./user-settings#who-runs-this-server), [Export data](./user-settings#export-your-data) |
+
+<Screenshot
+  src="user-settings/ai"
+  alt="Settings, open over the page. The sections are on the left. AI is open, with the three AI choices and Comments on your work."
+/>
+
+A setting that does not apply to you or to your instance is hidden.
+To find one, use the search field above the sections.
+Each section has its own address, such as `/settings/security`, so you can bookmark it or send it to someone.
+You can also open Settings from **Search**: press ⌘K on a Mac, or Ctrl+K on other computers.
+
+## Account
+
+### Connected accounts [#connected-accounts]
 
 Connecting an account lets Hephaestus recognize your work on that service.
 It grants neither workspace membership nor AI permission.
 If GitHub or GitLab already makes that account a member of a workspace, the workspace then appears.
 
-1. Under **Connected accounts**, select **Connect** next to the service.
+1. Open **Settings → Account**. Under **Connected accounts**, select **Connect** next to the service.
 2. Finish the sign-in on that service.
 
 For Slack, connect the account of the Slack workspace where you want to send Hephaestus direct messages.
@@ -32,14 +57,60 @@ Connecting or disconnecting an account requires a recent sign-in.
 If **Confirm access** opens, sign in with one of the accounts shown, then repeat the action.
 Your provider may sign you in automatically. This check is not a second factor.
 
-## Passkeys
+### Workspaces [#workspaces]
 
-**Passkeys** protects your admin access and holds your recovery codes.
+**Workspaces**, in **Account**, lists the workspaces that you belong to.
+To leave one:
+
+1. Select **Leave** next to the workspace.
+2. Select **Leave workspace**.
+
+You lose access to the workspace and stop getting its practice feedback.
+Your history there stays recorded.
+Sync with GitHub or GitLab does not bring you back.
+To come back, ask a workspace admin to add you back on the **Members** tab of **People**.
+
+The last owner of a workspace who can sign in cannot leave it.
+First make another member who has signed in an owner, or delete the workspace under **Settings → Danger zone** of that workspace.
+
+### Delete your account [#delete-your-account]
+
+:::caution[You cannot undo account deletion]
+
+**Delete account** signs you out on all devices and starts permanent account deletion.
+Nobody can undo it, also not your instance operator.
+To [leave one workspace](./user-settings#workspaces) or [sign out a device](./user-settings#active-sessions), do not delete your account.
+
+:::
+
+If nobody else who can sign in owns one of your workspaces, the dialog names that workspace.
+For an active workspace, it links to the **Members** tab of **People**, where you can first make another member who has signed in an owner.
+You can also delete your account without a handover. An instance admin can then make another member who has signed in the owner.
+
+1. Open **Settings → Account**, and select **Delete account**.
+2. In the dialog, enter the confirmation phrase that it shows.
+3. Select **Delete account** again.
+   If you have not signed in recently, Hephaestus first asks you to sign in again.
+
+The sign-in page shows the status of your deletion request.
+Hephaestus erases your sign-in details, AI choice, memberships, observations, feedback, conversations, and product feedback reports.
+It also erases the contributor profiles and the copies of the work of the identities connected to your account.
+
+If Hephaestus posted feedback for you on GitHub or GitLab, erasure finishes after your instance operator removes those comments.
+Deletion does not delete your original work on connected services.
+[Your data in Hephaestus](./privacy#delete-your-account-or-request-wider-erasure) lists what Hephaestus keeps and how to ask for wider erasure.
+
+## Security
+
+### Passkeys [#passkeys]
+
+**Passkeys**, in **Security**, protects your admin access and holds your recovery codes.
+You see it if you administer a workspace or the instance, or if you already have a passkey.
 [Passkeys](./passkeys) explains how to add, remove, and recover them.
 
-## Active sessions
+### Sessions [#active-sessions]
 
-**Active sessions** lists the browsers and devices where you are signed in. It includes Chrome extension sessions and the editors that you connected, such as the Figma plugin.
+**Sessions**, in **Security**, lists the browsers and devices where you are signed in. It includes Chrome extension sessions and the editors that you connected, such as the Figma plugin.
 **This device** marks your current session.
 
 An editor's row names the product, such as **Figma plugin**, and quotes the name that the editor calls itself.
@@ -51,29 +122,26 @@ An editor needs a new connection after 30 days without use, and after 90 days in
 - To sign out every other session, select **Sign out N other sessions**, then **Sign out other sessions**.
 
 Signing out a session needs a recent sign-in.
-Hephaestus records every sign-out from this page in your sign-in history. If it cannot record one, it signs out nothing and asks you to try again.
+Hephaestus records every sign-out that you make here in your sign-in history. If it cannot record one, it signs out nothing and asks you to try again.
 If Hephaestus asks you to confirm access, sign in again and repeat the action.
 Your current session stays signed in.
-To sign it out, use the account menu.
+To sign it out, select your name at the bottom of the sidebar, then **Sign out**.
 
-## Practice feedback
+## General
 
-**Comments on your work** controls new feedback comments on the pull requests and merge requests that you author.
-It is on until you turn it off, and it applies in every workspace.
+### Theme
 
-- To stop new comments, turn off **Comments on your work**.
-- To allow new comments again, turn it on.
+Choose a light theme, a dark theme, or the theme of your device under **Settings → General → Theme**.
+With **System**, Hephaestus changes with your device, also while it is open.
+The choice applies only to this browser.
 
-Turning it off does not stop reviews or remove comments already posted.
-Your feedback still reaches your Practices page and your conversation with Hephaestus.
+### Time zone [#time-zone]
 
-## Time zone
-
-**Time zone** sets how Hephaestus writes the dates in your conversation with Hephaestus.
+**Time zone**, in **General**, sets how Hephaestus writes the dates in your conversation with Hephaestus.
 It also sets the time in an email about a change to your role or about a closed workspace.
 Until you choose one, Hephaestus uses UTC.
 Hephaestus never saves your browser's time zone for you.
-When your browser reports another zone, the page offers it as a button.
+When your browser reports another zone, Settings offer it as a button.
 
 - To set your time zone, open **Time zone**, search for a zone, and select it.
 - To use your browser's zone, select **Use** and the zone name.
@@ -81,7 +149,28 @@ When your browser reports another zone, the page offers it as a button.
 A change applies to new answers.
 It does not change an answer that Hephaestus already gave.
 
-## Your AI choice
+## Notifications
+
+### Email [#email-notifications]
+
+**Notifications** holds the optional emails. Which ones you can choose depends on your role.
+If your instance sends no email, the section says so.
+Your address comes from a sign-in provider that gave a verified email address.
+You cannot enter another address.
+
+| Email | When it arrives | Starts |
+| --- | --- | --- |
+| **Updates to your feedback** | The GitHub issue for your product feedback changes | On |
+| **Connection alerts** | A connection in a workspace that you administer needs attention, such as a refused or expiring token, or recovers | On |
+| **New feedback** | New product feedback arrives. Only instance admins get this choice. | Off |
+
+Turn each email on or off in this section.
+You can also unsubscribe with the link in an email, without sign-in.
+Emails about account security, role changes and closed workspaces are not optional.
+
+## AI
+
+### AI choice [#your-ai-choice]
 
 Your AI choice decides which AI models may answer your own questions to Hephaestus.
 **In-house** and **No AI** also limit the reviews of your work.
@@ -100,8 +189,9 @@ If you choose **No AI**, Hephaestus stops new reviews and feedback about you.
 | **Cloud** | For your own questions, also models that your organization declares a cloud provider runs. Reviews use the workspace's model |
 | **No AI** | No new practice reviews about you, no new questions to Hephaestus, and no new feedback delivery |
 
-1. Under **Your AI choice**, select **In-house**, **Cloud**, or **No AI**.
-2. Select **Save AI choice**.
+To answer or to change your answer, open **Settings → AI** and select **In-house**, **Cloud**, or **No AI**.
+Hephaestus saves your answer at once and marks it as **Current**.
+**Questions outside a workspace** decides if your answer also covers the questions that you ask outside a workspace.
 
 No answer starts selected.
 Until you answer, Hephaestus does not answer your questions.
@@ -132,10 +222,11 @@ A review of a teammate's work can read a commit or a comment of yours, and it us
 Research participation is a separate choice.
 [Your data in Hephaestus](./privacy#your-ai-choice) explains what a provider receives.
 
-### Models in a workspace
+#### Models in a workspace
 
 Your settings show no models.
-To see them, open your account menu in a workspace and select **Get started**.
+To see them, open the setup page of a workspace: select your name at the bottom of the sidebar, then **Help → Get started**.
+**Help** has this entry while a setup step is open.
 Select **In-house** or **Cloud** to see the models that your choice allows in this workspace.
 You can compare the lists before you save.
 If a workspace has models for questions or reviews only, the option says which.
@@ -145,7 +236,7 @@ A model’s logo names its maker, not its operator.
 For example, a private endpoint does not make an OpenAI model served by Azure in-house.
 Ask a workspace admin who operates the model, and on what terms.
 
-### Accounts that a workspace requires
+#### Accounts that a workspace requires
 
 On your first visit to a workspace, it can ask you to connect accounts that it requires.
 A required account must belong to the Slack workspace or Outline workspace that is connected to your Hephaestus workspace.
@@ -159,42 +250,39 @@ An account that is unavailable, and an optional account, never block setup.
 **No AI** never needs a connected account.
 After setup, you return to the workspace page that you came from.
 
-## Public activity pages
+### Comments on your work [#practice-feedback]
 
-**Show me on public activity pages** decides if your work appears on the public activity pages of your workspaces.
+**Comments on your work**, in **AI**, controls new feedback comments on the pull requests and merge requests that you author.
+It is on until you turn it off, and it applies in every workspace.
+
+- To stop new comments, turn off **Comments on your work**.
+- To allow new comments again, turn it on.
+
+Turning it off does not stop reviews or remove comments already posted.
+Your feedback still reaches your Practices page and your conversation with Hephaestus.
+
+## Privacy
+
+### Public activity [#public-activity-pages]
+
+**Public activity**, in **Privacy**, decides if your work appears on the public activity pages of your workspaces.
 It is off until you turn it on.
 [Public activity page](./public-activity#show-or-hide-yourself) explains what the page shows and how to show or hide yourself.
 
-## Product feedback
+### Public GitHub issues [#product-feedback]
 
-This section appears when your instance files product feedback as public GitHub issues.
+These settings, in **Privacy**, appear when your instance files product feedback as public GitHub issues.
 
 - **Public GitHub issues** sets the default for your reports about Hephaestus. You can change it for each report.
-- **Mention my GitHub account (@login) on public issues** lets anyone see that you sent the report. It appears when you connected a GitHub account.
+- **Mention @your-login on public issues** lets anyone see that you sent the report. It appears when you connected a GitHub account and made your first choice about public issues.
 
 Turning off **Public GitHub issues** keeps your waiting reports private.
 An issue that is already public needs **Make private** on each report.
 [Product feedback](./product-feedback) explains the choices.
 
-## Email notifications
+### Slack messages [#slack]
 
-Optional emails depend on your role and on your instance’s email setup.
-If your instance sends no email, this section is hidden.
-Your address comes from a sign-in provider that gave a verified email address.
-You cannot enter another address.
-
-| Email | When it arrives | Starts |
-| --- | --- | --- |
-| **Your product feedback updates** | The GitHub issue for your product feedback changes | On |
-| **Workspace connection alerts** | A connection in a workspace that you administer needs attention, such as a refused or expiring token, or recovers | On |
-| **New product feedback** | New product feedback arrives. Only instance admins get this choice. | Off |
-
-Turn each email on or off in this section.
-You can also unsubscribe with the link in an email, without sign-in.
-Emails about account security, role changes and closed workspaces are not optional.
-
-## Slack
-
+**Slack messages**, in **Privacy**, holds your choices for Slack.
 For each connected Slack workspace, **Use your channel messages** decides if Hephaestus uses your messages in monitored channels.
 It reviews your messages, and uses them in its answers to you.
 It also uses them in its reviews and answers for other people who wrote in the same thread.
@@ -239,7 +327,7 @@ You can also turn the switch off and then on.
 But turning it off stops the use of the messages of all your Slack accounts in that Slack workspace.
 It also deletes the data collected from them.
 
-### Your personal context in Slack direct messages
+#### Your personal context in Slack direct messages
 
 Hephaestus does not use your personal context in Slack yet, so it does not ask for your consent.
 In a direct message, Hephaestus uses only the Slack part of your conversation, your workspace's practices and your workspace's name.
@@ -250,9 +338,10 @@ Turning the switch off withdraws your consent.
 The switch then goes, and you cannot turn it on again until Hephaestus uses your personal context in Slack.
 Your consent also ends when you leave the workspace, unlink Slack, or when the Hephaestus app is disconnected from Slack.
 
-## Research participation
+### Research [#research-participation]
 
-This section appears when your instance names a research organization.
+**Research**, in **Privacy**, appears when your instance names a research organization.
+Select **Read the full text** to see everything that you agree to.
 
 - To allow research use, turn on **Allow research use of my data**.
 - To withdraw, turn it off.
@@ -260,38 +349,20 @@ This section appears when your instance names a research organization.
 Hephaestus records your answer with the date and the version of the text that you saw.
 [Your data in Hephaestus](./privacy#research-participation) explains what withdrawal changes.
 
-## Workspaces
+### This server [#who-runs-this-server]
 
-**Workspaces** lists the workspaces that you belong to.
-To leave one:
-
-1. Select **Leave** next to the workspace.
-2. Select **Leave workspace**.
-
-You lose access to the workspace and stop getting its practice feedback.
-Your history there stays recorded.
-Sync with GitHub or GitLab does not bring you back.
-To come back, ask a workspace admin to add you back on the **Members** tab of **People**.
-
-The last owner of a workspace who can sign in cannot leave it.
-First make another member who has signed in an owner, or delete the workspace under **Settings → Danger zone** of that workspace.
-
-## Who runs this server
-
-**Who runs this server** shows what the people who run this server say about themselves:
+**This server**, in **Privacy**, shows what the people who run this server say about themselves:
 
 - Their name, and a link to their statement.
 - "Your employer sees nothing about you", only when they declare that they are not your employer.
 - Where to find help.
 
-If the section says that they have not said who they are, ask your instance admin.
+If the section says that no operator details are available, ask your instance admin.
 
-## Danger zone
+### Export data [#export-your-data]
 
-### Export your data
-
-1. Under **Export your data**, select **Request export**.
-2. Wait until the export is ready. If it fails, select **Request export again**.
+1. Open **Settings → Privacy**, and select **Export data**.
+2. Wait until the export is ready. If it fails, select **Export again**.
 3. Select **Download** to save the JSON file.
 
 The download expires 48 hours after it is ready.
@@ -325,33 +396,6 @@ When an instance admin answers your access request, **Records for your access re
 Select **Download records** to save them as a JSON file.
 Only you can download them. The list shows when they expire.
 Hephaestus reads the records when you download them, so a record deleted since then is not in the file.
-
-### Delete your account
-
-:::caution[You cannot undo account deletion]
-
-**Delete account** signs you out on all devices and starts permanent account deletion.
-Nobody can undo it, also not your instance operator.
-To [leave one workspace](#workspaces) or [sign out a device](#active-sessions), do not delete your account.
-
-:::
-
-If nobody else who can sign in owns one of your workspaces, the dialog names that workspace.
-For an active workspace, it links to the **Members** tab of **People**, where you can first make another member who has signed in an owner.
-You can also delete your account without a handover. An instance admin can then make another member who has signed in the owner.
-
-1. Under **Delete account**, select **Delete account**.
-2. In the dialog, enter the confirmation phrase that it shows.
-3. Select **Delete account** again.
-   If you have not signed in recently, Hephaestus first asks you to sign in again.
-
-The sign-in page shows the status of your deletion request.
-Hephaestus erases your sign-in details, AI choice, memberships, observations, feedback, conversations, and product feedback reports.
-It also erases the contributor profiles and the copies of the work of the identities connected to your account.
-
-If Hephaestus posted feedback for you on GitHub or GitLab, erasure finishes after your instance operator removes those comments.
-Deletion does not delete your original work on connected services.
-[Your data in Hephaestus](./privacy#delete-your-account-or-request-wider-erasure) lists what Hephaestus keeps and how to ask for wider erasure.
 
 ## Troubleshooting
 

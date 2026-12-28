@@ -33,7 +33,8 @@ const PAGE_TOOLS = new Set(["act", "open_page", "query", "snapshot"]);
 beforeAll(async () => {
 	// A switch of the workspace lands on its Activity page, so its code loads here too.
 	await loadRouteCode(
-		"/settings",
+		"/product-feedback",
+		"/settings/ai",
 		"/w/acme/conversation",
 		"/w/acme/people",
 		"/w/acme/work?view=yours",
@@ -134,7 +135,7 @@ describe("the page tools for a browser assistant", () => {
 	it("register with the flag, the grant, an AI choice and WebMCP", async () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/product-feedback");
 
 		await registeredTools();
 		expect(openPageIds(liveOpenPage())).toContain("members");
@@ -142,7 +143,7 @@ describe("the page tools for a browser assistant", () => {
 
 	it("register nothing without the grant, and register when the person grants it", async () => {
 		serve({});
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/ai");
 		await decided();
 		expect(liveNames()).toStrictEqual(new Set());
 
@@ -153,7 +154,7 @@ describe("the page tools for a browser assistant", () => {
 	it("register nothing under No AI, and register after another choice", async () => {
 		serve({ choice: "NO_AI" });
 		setBrowserAssistantGrant(ACCOUNT, true);
-		const { queryClient } = renderRouteAtWithRouter("/settings");
+		const { queryClient } = renderRouteAtWithRouter("/product-feedback");
 		await decided();
 		expect(liveNames()).toStrictEqual(new Set());
 
@@ -169,7 +170,7 @@ describe("the page tools for a browser assistant", () => {
 	it("register nothing while the flag is off, and register when it turns on", async () => {
 		serve({ pageTools: false });
 		setBrowserAssistantGrant(ACCOUNT, true);
-		const { queryClient } = renderRouteAtWithRouter("/settings");
+		const { queryClient } = renderRouteAtWithRouter("/settings/ai");
 		await decided();
 		expect(liveNames()).toStrictEqual(new Set());
 
@@ -182,7 +183,7 @@ describe("the page tools for a browser assistant", () => {
 	it("unregister at once when another tab ends the grant", async () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/product-feedback");
 		await registeredTools();
 
 		// The other tab removes the key; this tab hears of it only through the `storage` event.
@@ -197,7 +198,7 @@ describe("the page tools for a browser assistant", () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/product-feedback");
 		await registeredTools();
 		const first = liveOpenPage();
 		expect(openPageIds(first)).toContain("members");
@@ -305,7 +306,7 @@ describe("open_page", () => {
 		setBrowserAssistantGrant(ACCOUNT, true);
 		const user = userEvent.setup();
 
-		const byClick = renderRouteAtWithRouter("/settings");
+		const byClick = renderRouteAtWithRouter("/product-feedback");
 		await registeredTools();
 		const clicked = recordRequests();
 		await user.click(await screen.findByRole("link", { name: "People" }, ROUTE_RENDER_WAIT));
@@ -315,7 +316,7 @@ describe("open_page", () => {
 		cleanup();
 		expect(liveNames()).toStrictEqual(new Set());
 
-		const byTool = renderRouteAtWithRouter("/settings");
+		const byTool = renderRouteAtWithRouter("/product-feedback");
 		await registeredTools();
 		const opened = recordRequests();
 		expect(liveOpenPage().execute({ page: "teams" })).toMatchObject({ ok: true });

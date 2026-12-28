@@ -1,39 +1,23 @@
 import { ArrowLeft } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 
-import {
-	SidebarGroup,
-	SidebarMenu,
-	SidebarMenuButton,
-	SidebarMenuItem,
-	SidebarSeparator,
-} from "@/components/ui/sidebar";
-
-import { rendersContent } from "@/lib/react-node";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 
 export interface NavContextHeaderProps {
 	title: string;
 	backLink: ReactElement;
-	children?: ReactNode;
 }
 
-export function NavContextHeader({ title, backLink, children }: NavContextHeaderProps) {
+/** The way back from a second sidebar. It takes the place and the height of the workspace switcher. */
+export function NavContextHeader({ title, backLink }: NavContextHeaderProps) {
 	return (
-		<>
-			<SidebarGroup className="pb-0">
-				<SidebarMenu>
-					<SidebarMenuItem>
-						<SidebarMenuButton render={backLink}>
-							<ArrowLeft aria-hidden className="rtl:rotate-180" />
-							<span>{title}</span>
-						</SidebarMenuButton>
-					</SidebarMenuItem>
-				</SidebarMenu>
-			</SidebarGroup>
-			{rendersContent(children) && (
-				<SidebarSeparator className="data-[orientation=horizontal]:w-auto" />
-			)}
-			{children}
-		</>
+		<SidebarMenu>
+			<SidebarMenuItem className="flex min-h-10 items-center pointer-coarse:min-h-11">
+				<SidebarMenuButton render={backLink} tooltip={title}>
+					<ArrowLeft aria-hidden className="rtl:rotate-180" />
+					<span>{title}</span>
+				</SidebarMenuButton>
+			</SidebarMenuItem>
+		</SidebarMenu>
 	);
 }

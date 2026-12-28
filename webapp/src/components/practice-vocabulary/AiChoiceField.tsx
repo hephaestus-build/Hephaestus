@@ -1,3 +1,4 @@
+import type { ChangeDetails } from "@ui-sdk/core";
 import { type ReactNode, useId } from "react";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
@@ -41,6 +42,10 @@ interface AiChoiceFieldProps {
 	onChoice: (choice: MemberAiChoice) => void;
 	loading?: boolean;
 	disabled?: boolean;
+	/** The saved choice stays checked until a new one is saved. Without it, a form keeps the draft. */
+	appliesAtOnce?: boolean;
+	/** The new choice is on its way. The group keeps its focus. */
+	pending?: boolean;
 	marker?: ReactNode;
 	/** Omit in account settings. The choice applies in all workspaces. */
 	workspace?: WorkspaceOptions;
@@ -52,6 +57,8 @@ export function AiChoiceField({
 	onChoice,
 	loading = false,
 	disabled = false,
+	appliesAtOnce = false,
+	pending = false,
 	marker,
 	workspace,
 }: AiChoiceFieldProps) {
@@ -82,8 +89,19 @@ export function AiChoiceField({
 					name="ai-choice"
 					aria-labelledby={labelId}
 					required
-					defaultValue={saved}
-					onValueChange={onChoice}
+					{...(appliesAtOnce
+						? {
+								value: saved ?? null,
+								readOnly: pending,
+								onValueChange: (next: MemberAiChoice, details: ChangeDetails) => {
+									details.cancel();
+									// An arrow key passes over choices, and each would count as the person's answer.
+									if (details.reason !== "list-navigation") {
+										onChoice(next);
+									}
+								},
+							}
+						: { defaultValue: saved, onValueChange: onChoice })}
 					data-agent-hidden
 				>
 					{choices.map((value) => {
@@ -103,6 +121,9 @@ export function AiChoiceField({
 			)}
 			<FieldError match="valueMissing">Choose an AI option before saving.</FieldError>
 			<FieldDescription>
+				{appliesAtOnce && (
+					<span role="status">{pending ? "Saving…" : "Applies in all your workspaces."} </span>
+				)}
 				Reviews of boards and of teammates’ work use the workspace’s model. It can be a cloud model,
 				and it can read your commits and comments. Hephaestus syncs your work whatever you choose.
 			</FieldDescription>

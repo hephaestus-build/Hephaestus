@@ -23,20 +23,16 @@ type RouteId = keyof FileRoutesById;
  * adds belongs in one group: `-confirm-sweep-account-route.test.tsx` fails until it is.
  */
 export const ACCOUNT_ROUTES = {
-	"/_authenticated/settings": {
-		url: "/settings",
-		heading: "Your settings",
-		mustReach: [
-			"Personal admin protection",
-			"Comments on your work",
-			"Your product feedback updates",
-			"Workspace connection alerts",
-			"New product feedback",
-		],
+	"/_authenticated/settings/": { url: "/settings", heading: "Settings", level: 2 },
+	"/_authenticated/settings/$section": {
+		url: "/settings/security",
+		heading: "Settings",
+		level: 2,
+		mustReach: ["Personal admin protection"],
 	},
 	"/_authenticated/product-feedback": {
 		url: "/product-feedback",
-		heading: "Product feedback you sent",
+		heading: "Feedback you sent",
 	},
 	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
 	"/_authenticated/integrations": {
@@ -63,6 +59,24 @@ export const ACCOUNT_ROUTES = {
 		heading: "Confirm with your passkey",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
+
+/** The other sections of the settings, which are one route. Its first section is `/settings` itself. */
+export const SETTINGS_SECTION_ROUTES = {
+	general: { url: "/settings/general", heading: "Settings", level: 2 },
+	notifications: {
+		url: "/settings/notifications",
+		heading: "Settings",
+		level: 2,
+		mustReach: ["Updates to your feedback", "Connection alerts", "New feedback"],
+	},
+	ai: {
+		url: "/settings/ai",
+		heading: "Settings",
+		level: 2,
+		mustReach: ["Comments on your work"],
+	},
+	privacy: { url: "/settings/privacy", heading: "Settings", level: 2 },
+} satisfies Record<string, SweptRoute>;
 
 export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/": { url: "/admin", heading: "Overview" },
@@ -255,7 +269,7 @@ export const PRACTICE_ADMIN_ROUTES = {
 export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
 		url: "/w/acme/mentoring-plans",
-		heading: "Mentoring plans",
+		heading: "Goal and plans",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
@@ -326,6 +340,7 @@ export function signedInPageIds(): string[] {
 
 const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	ACCOUNT_ROUTES,
+	SETTINGS_SECTION_ROUTES,
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
@@ -369,14 +384,22 @@ export function openablePageRoutes(): OpenablePage[] {
 			if (command?.kind !== "page") {
 				continue;
 			}
-			const { href, pathname } = router.buildLocation(command.link);
+			const { href, pathname } = router.buildLocation(
+				// The settings open over any page. Their own address shows them alone.
+				command.link.mask ?? command.link,
+			);
 			const swept = ALL_SWEPT_ROUTES.find(
 				({ url }) => new URL(url, "http://localhost").pathname === pathname,
 			);
 			if (swept === undefined) {
 				throw new Error(`${href}: the command "${id}" opens a page that no sweep group renders.`);
 			}
-			pages.set(href, { name: `${command.label} (${id})`, url: href, heading: swept.heading });
+			pages.set(href, {
+				name: `${command.label} (${id})`,
+				url: href,
+				heading: swept.heading,
+				level: swept.level,
+			});
 		}
 	}
 	return [...pages.values()];

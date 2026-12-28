@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { JSHandle, Page } from "@playwright/test";
 
-import { expect, test as base } from "./fixtures";
+import { accountRow, expect, test as base } from "./fixtures";
 import { tabTo, walkTabOrder } from "./keyboard.ts";
 import { startPairing } from "./pairing.ts";
 import { answerGetStarted } from "./screenshots/first-visit.ts";
@@ -344,12 +344,12 @@ base.describe("keyboard", () => {
 		"a menu takes focus, passes axe, and gives focus back on Escape",
 		async ({ page }) => {
 			await open(page, "/w/e2e/admin/practices");
-			const account = page.getByRole("button", { name: /^Account/u });
+			const account = accountRow(page);
 			await account.focus();
 			await page.keyboard.press("Enter");
 
 			const menu = page.getByRole("menu");
-			await expect(menu.getByRole("menuitem", { name: "Your settings" })).toBeVisible();
+			await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeVisible();
 			await expect(menu).toContainText("Sign out");
 			expect(await axeViolations(page, { overlay: true })).toEqual([]);
 
@@ -402,8 +402,8 @@ base.describe("keyboard", () => {
 		"collapsed to icons, the sidebar still names each link and its tooltip can be dismissed",
 		async ({ page }) => {
 			await open(page, "/w/e2e/admin/members");
-			await page.getByRole("banner").getByRole("button", { name: "Toggle sidebar" }).click();
-			// The header slides under the pointer as the sidebar narrows and would open its tooltip.
+			await page.getByRole("button", { name: "Toggle sidebar" }).click();
+			// The mark takes the place of the button, and the pointer on it would open its tooltip.
 			await page.mouse.move(640, 600);
 			await expect(page.locator('[data-slot="tooltip-content"]:not([hidden])')).toHaveCount(0);
 			// The group labels fade out, and contrast measured mid-fade is the fade's.
@@ -523,12 +523,11 @@ base.describe("complete processes, keyboard only", () => {
 		await expect(pageHeading).toBeInViewport();
 	});
 
-	signedInTest("feedback is saved and reachable from the header", async ({ page }) => {
+	signedInTest("feedback is saved and reachable from the account menu", async ({ page }) => {
 		await open(page, "/w/e2e/admin/members");
-		await page
-			.getByRole("banner")
-			.getByRole("button", { name: "Send feedback about Hephaestus" })
-			.focus();
+		await accountRow(page).focus();
+		await page.keyboard.press("Enter");
+		await page.getByRole("menuitem", { name: "Send feedback" }).focus();
 		await page.keyboard.press("Enter");
 
 		const dialog = page.getByRole("dialog", { name: "Send feedback" });
@@ -545,16 +544,13 @@ base.describe("complete processes, keyboard only", () => {
 		await expect(page.getByText("Report sent", { exact: true })).toBeVisible();
 		await expectFocusKept(page);
 
-		await page
-			.getByRole("banner")
-			.getByRole("button", { name: /^Account/u })
-			.focus();
+		await accountRow(page).focus();
 		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Product feedback you sent" }).focus();
+		await page.getByRole("menuitem", { name: "Send feedback" }).focus();
 		await page.keyboard.press("Enter");
-		await expect(
-			page.getByRole("heading", { level: 1, name: "Product feedback you sent" }),
-		).toBeVisible();
+		await tabTo(page, dialog.getByRole("link", { name: "Feedback you sent" }));
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("heading", { level: 1, name: "Feedback you sent" })).toBeVisible();
 		await expect(page.getByText(message, { exact: true })).toBeVisible();
 	});
 });

@@ -16,7 +16,6 @@ import {
 	ShieldCheck,
 	SlidersHorizontal,
 	Target,
-	UserRoundCog,
 	Users,
 	Workflow,
 } from "lucide-react";
@@ -46,7 +45,7 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	reports: MessageSquareText,
 	"instance-settings": Settings2,
 	"research-datasets": FlaskConical,
-	"user-settings": UserRoundCog,
+	"user-settings": Settings2,
 	"personal-goal": Target,
 	"your-mentoring-plans": Milestone,
 	"feedback-history": History,

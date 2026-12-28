@@ -14,9 +14,20 @@ const meta = preview.meta({
 	tags: ["page"],
 	parameters: {
 		layout: "fullscreen",
+		router: { initialUrl: "/about" },
 	},
 	decorators: [withStandardPage],
-	args: { back: <PageBack parent={HOME_BACK_PARENT} /> },
+	args: {
+		back: <PageBack parent={HOME_BACK_PARENT} />,
+		server: {
+			environmentName: "Production",
+			build: {
+				version: "0.74.0",
+				commit: "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0",
+			},
+			showPublicUsage: true,
+		},
+	},
 	argTypes: { back: { control: false } },
 });
 
@@ -30,7 +41,7 @@ export const Showcase = meta.story({
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("About Hephaestus");
 		await expect(canvas.getByText("Your personal AI mentor.")).toBeVisible();
 		await expect(canvas.getByText(/No study results are published yet/u)).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: "People" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Who builds it" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /^How research use works/u })).toBeVisible();
 	},
 });

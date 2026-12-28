@@ -79,6 +79,13 @@ export async function watchCspViolations(
 	return () => violations;
 }
 
+/** The person's row at the foot of the sidebar, which opens the account menu. The dev sign-in names them. */
+export function accountRow(page: Page, username = "e2e") {
+	return page
+		.locator('[data-slot="sidebar-footer"]')
+		.getByRole("button", { name: username, includeHidden: true });
+}
+
 export async function loginAsDevAdmin(page: Page, username = "e2e"): Promise<void> {
 	await page.goto("/login");
 	await page.getByPlaceholder("username").fill(username);

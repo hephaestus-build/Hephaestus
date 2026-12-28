@@ -8,16 +8,10 @@ import { createContext, useContext, useRef, useState } from "react";
 
 import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import type { ElementProps } from "@/components/ui/element-props";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetHeader,
-	SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -37,8 +31,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
  *    `preventDefault` there too, which takes the key from the field, such as Ctrl+B that moves the
  *    cursor back one character on a Mac.
  */
-const SIDEBAR_WIDTH = "16rem";
-const SIDEBAR_WIDTH_MOBILE = "18rem";
+const SIDEBAR_WIDTH = "17rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 
 interface SidebarContextProps {
@@ -176,7 +169,7 @@ function SidebarProvider({
  * and a close action inside the mobile sheet. For icon mode, supply a tooltip and
  * a text label for each link. Set `isActive` on the current destination.
  *
- * The [UI SDK dialog](https://ui-sdk.dev/docs/react/components/dialog) owns the mobile sheet.
+ * The [UI SDK drawer](https://ui-sdk.dev/docs/react/components/drawer) owns the mobile sheet, which a swipe also closes.
  * Pass the shell shortcut to SidebarProvider to toggle the navigation outside text fields.
  */
 function Sidebar({
@@ -186,11 +179,14 @@ function Sidebar({
 	className,
 	children,
 	dir,
+	finalFocus,
 	...props
 }: React.ComponentProps<"div"> & {
 	side?: "left" | "right";
 	variant?: "sidebar" | "floating" | "inset";
 	collapsible?: "offcanvas" | "icon" | "none";
+	/** Where focus goes when the sheet of a phone closes. Without it, to the button that opened it. */
+	finalFocus?: React.ComponentProps<typeof DrawerContent>["finalFocus"];
 }) {
 	const { isMobile, state, openMobile, setOpenMobile, shortcut } = useSidebar();
 	const sheet = useRef<HTMLDivElement>(null);
@@ -219,29 +215,33 @@ function Sidebar({
 
 	if (isMobile) {
 		return (
-			<Sheet open={openMobile} onOpenChange={setOpenMobile}>
-				<SheetContent
+			<Drawer
+				open={openMobile}
+				onOpenChange={setOpenMobile}
+				swipeDirection={side === "left" ? "left" : "right"}
+			>
+				<DrawerContent
 					ref={sheet}
+					// The panel, not its first link: a tap must not leave a focus ring on the logo.
+					initialFocus="content"
+					finalFocus={finalFocus}
+					size="navigation"
 					render={<div {...props} />}
-					style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE }}
 					dir={dir}
 					data-sidebar="sidebar"
 					data-slot="sidebar"
 					data-mobile="true"
-					showCloseButton={false}
-					className={cn("w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground", className)}
-
-					side={side}
+					className={cn("bg-sidebar text-sidebar-foreground", className)}
 				>
-					<SheetHeader className="sr-only">
-						<SheetTitle>Navigation</SheetTitle>
-						<SheetDescription>Links to the pages of this app.</SheetDescription>
-					</SheetHeader>
+					<div className="sr-only">
+						<DrawerTitle>Navigation</DrawerTitle>
+						<DrawerDescription>Links to the pages of this app.</DrawerDescription>
+					</div>
 					<nav aria-label="Primary" className="flex h-full w-full flex-col">
 						{children}
 					</nav>
-				</SheetContent>
-			</Sheet>
+				</DrawerContent>
+			</Drawer>
 		);
 	}
 
@@ -292,16 +292,24 @@ function Sidebar({
 	);
 }
 
-/** Toggle the panel for the current viewport. Call `preventDefault()` in `onClick` to cancel. */
-function SidebarTrigger({ className, ...props }: React.ComponentProps<"button">) {
+/**
+ * Toggle the panel for the current viewport. Call `preventDefault()` in `onClick` to cancel.
+ * Children replace the icon, such as the product mark that becomes the icon in a folded sidebar.
+ */
+function SidebarTrigger({ className, children, ...props }: React.ComponentProps<"button">) {
 	return (
 		<sidebarParts.Trigger
 			data-sidebar="trigger"
 			tabIndex={0}
-			className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), className)}
+			className={cn(
+				buttonVariants({ variant: "quiet", size: "icon-sm" }),
+				// An open sidebar is the usual state, so the button that closes it wears no pressed fill.
+				"hover:bg-sidebar-accent aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground",
+				className,
+			)}
 			{...props}
 		>
-			<PanelLeftIcon aria-hidden className="rtl:-scale-x-100" />
+			{children ?? <PanelLeftIcon aria-hidden className="rtl:-scale-x-100" />}
 			<span className="sr-only">Toggle sidebar</span>
 		</sidebarParts.Trigger>
 	);
@@ -430,10 +438,14 @@ function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-/** A section caption that fades in icon mode. Keep interactive controls outside it. */
+/**
+ * A section caption. In icon mode a short line takes its place at the same height, so the entries
+ * below it do not move. Keep interactive controls outside it.
+ */
 function SidebarGroupLabel({
 	className,
 	render,
+	children,
 	...props
 }: ElementProps<"div"> & React.ComponentProps<"div">) {
 	return renderElement(
@@ -443,8 +455,13 @@ function SidebarGroupLabel({
 				"data-slot": "sidebar-group-label",
 				"data-sidebar": "group-label",
 				className: cn(
-					"flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium whitespace-nowrap text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-out group-data-[collapsible=icon]:-mt-7 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 motion-reduce:transition-none [&>svg]:size-4 [&>svg]:shrink-0",
+					"relative flex h-7 shrink-0 items-center overflow-hidden rounded-md px-2 text-xs font-medium whitespace-nowrap text-muted-foreground ring-sidebar-ring outline-hidden after:absolute after:inset-x-2 after:h-px after:bg-sidebar-border after:opacity-0 after:transition-opacity after:duration-150 group-data-[collapsible=icon]:after:opacity-100 focus-visible:ring-2 motion-reduce:after:transition-none",
 					className,
+				),
+				children: (
+					<span className="transition-opacity duration-150 group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">
+						{children}
+					</span>
 				),
 			},
 			props,
@@ -504,7 +521,9 @@ const sidebarMenuButtonVariants = cva(
 				default:
 					"min-h-8 py-1.5 text-sm group-data-[collapsible=icon]:min-h-8! pointer-coarse:min-h-10",
 				sm: "h-7 text-xs",
-				lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
+				// A row that a 24 px picture leads. Its centre keeps the column of the icons, open and folded.
+				// Folded, it keeps its height, so that what follows it does not move.
+				lg: "h-10 ps-1 text-sm group-data-[collapsible=icon]:h-10! group-data-[collapsible=icon]:p-1! pointer-coarse:h-11 pointer-coarse:group-data-[collapsible=icon]:h-11!",
 			},
 		},
 		defaultVariants: {
@@ -581,7 +600,7 @@ function SidebarMenuBadge({ className, ...props }: React.ComponentProps<"div">) 
 			data-slot="sidebar-menu-badge"
 			data-sidebar="menu-badge"
 			className={cn(
-				"pointer-events-none absolute end-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-medium text-muted-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-3.5 peer-data-[size=sm]/menu-button:top-1 peer-data-active/menu-button:bg-background peer-data-active/menu-button:text-foreground",
+				"pointer-events-none absolute end-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-medium text-muted-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-active/menu-button:bg-background peer-data-active/menu-button:text-foreground",
 				className,
 			)}
 			{...props}
@@ -602,7 +621,7 @@ function SidebarMenuSkeleton({
 			aria-hidden="true"
 			data-slot="sidebar-menu-skeleton"
 			data-sidebar="menu-skeleton"
-			className={cn("flex h-8 items-center gap-2 rounded-md px-2", className)}
+			className={cn("flex h-8 items-center gap-2 rounded-md px-2 *:bg-sidebar-border", className)}
 			{...props}
 		>
 			{showIcon && <Skeleton className="size-4 rounded-md" data-sidebar="menu-skeleton-icon" />}

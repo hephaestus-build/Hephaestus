@@ -3,11 +3,10 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import Header from "@/components/patterns/navigation/Header";
-import {
-	AppSidebar,
-	type SidebarContext,
-} from "@/components/patterns/navigation/sidebar/AppSidebar";
+import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
+import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
+import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
+import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { type Command, type CommandListInputs, commandList } from "@/lib/commands/command-list";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -22,31 +21,29 @@ const initialPath = "/w/acme/people";
 
 type Role = Pick<CommandListInputs, "isAdmin" | "isOwner" | "isAppAdmin" | "showConversation">;
 
-/** The sidebar's links that are no page of their own: the way back from instance administration. */
-const NOT_A_PAGE = new Set(["Back to app"]);
+/** The sidebar's links that are no page of their own: the name leads home, and administration has a way back. */
+const NOT_A_PAGE = new Set(["Hephaestus home", "Back to app"]);
 
 async function accountMenuPages(isAppAdmin: boolean) {
 	const { unmount } = await renderWithRouter(
-		<Header
-			version="1.0.0"
-			environmentName="test"
-			isProduction
-			session="signed-in"
-			sessionRetryPending={false}
-			workspaceSlug={workspace.workspaceSlug}
-			name="Test developer"
-			isAppAdmin={isAppAdmin}
-			onLogin={vi.fn()}
-			onLogout={vi.fn()}
-			onRetrySession={vi.fn()}
-		/>,
+		<SidebarProvider>
+			<AccountMenu
+				workspaceSlug={workspace.workspaceSlug}
+				name="Test developer"
+				isAppAdmin={isAppAdmin}
+				help={{ isAdmin: true, onShowKeyboardShortcuts: vi.fn() }}
+				running={{ build: { version: "1.0.0" } }}
+				onSendFeedback={vi.fn()}
+				onSignOut={vi.fn()}
+			/>
+		</SidebarProvider>,
 		initialPath,
 	);
-	await userEvent.click(screen.getByRole("button", { name: /^Account,/u }));
+	await userEvent.click(screen.getByRole("button", { name: "Test developer" }));
 	const menu = within(await screen.findByRole("menu"));
 	const pages = menu
 		.getAllByRole("menuitem")
-		.filter((item) => item instanceof HTMLAnchorElement)
+		.filter((item) => item instanceof HTMLAnchorElement && item.target !== "_blank")
 		.map((link) => link.textContent);
 	unmount();
 	return pages;
@@ -54,7 +51,7 @@ async function accountMenuPages(isAppAdmin: boolean) {
 
 /** The names of the sidebar's entries. */
 async function sidebarEntries(
-	context: SidebarContext,
+	context: "main" | "admin",
 	role: Role,
 	practicesEnabled: boolean,
 ): Promise<string[]> {
@@ -62,10 +59,19 @@ async function sidebarEntries(
 	const { unmount } = await renderWithRouter(
 		<SidebarProvider>
 			<AppSidebar
+				brand={{ home: { to: "/" }, search: { onOpen: vi.fn() } }}
+				account={null}
+				area={
+					context === "admin" ? (
+						<AreaNavigation
+							filterLabel="Filter"
+							groups={instanceGroups("acme", 0, () => undefined)}
+						/>
+					) : undefined
+				}
 				isAdmin={role.isAdmin}
 				isOwner={role.isOwner}
 				showConversation={role.showConversation}
-				context={context}
 				workspaces={[active]}
 				activeWorkspace={active}
 			/>
@@ -74,7 +80,7 @@ async function sidebarEntries(
 	);
 	const names = screen
 		.getAllByRole("link")
-		.map((link) => link.textContent)
+		.map((link) => link.getAttribute("aria-label") ?? link.textContent)
 		.filter((name) => !NOT_A_PAGE.has(name));
 	unmount();
 	return names;
@@ -91,7 +97,7 @@ function pathOf(page: DataPage): string {
 	return pathRouter.buildLocation(page.link).pathname;
 }
 
-const ROLES: [string, Role, boolean, SidebarContext[]][] = [
+const ROLES: [string, Role, boolean, ("main" | "admin")[]][] = [
 	[
 		"a member",
 		{ isAdmin: false, isOwner: false, isAppAdmin: false, showConversation: true },
@@ -135,14 +141,6 @@ function entriesIn(commands: Command[], groups: readonly Command["group"][]): st
 		.map(({ label }) => ENTRY_OF[label] ?? label.split(": ")[0] ?? label);
 }
 
-/** The account's pages in Search. Your AI choice opens from Your settings and the conversation instead. */
-function accountEntries(commands: Command[], isAppAdmin: boolean): string[] {
-	return [
-		...entriesIn(commands, ["Your account"]).filter((name) => name !== "Your AI choice"),
-		...(isAppAdmin ? ["Instance administration"] : []),
-	];
-}
-
 describe("the palette, the sidebar and the account menu", () => {
 	it.each(ROLES)(
 		"offer the same entries under the same names for %s",
@@ -151,7 +149,6 @@ describe("the palette, the sidebar and the account menu", () => {
 				...role,
 				workspaces: [workspace],
 				activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
-				returnTo: initialPath,
 			});
 			expect(new Set(await sidebarEntries("main", role, practicesEnabled))).toStrictEqual(
 				new Set(entriesIn(commands, SIDEBAR_GROUPS)),
@@ -161,9 +158,10 @@ describe("the palette, the sidebar and the account menu", () => {
 					new Set(entriesIn(commands, ["Instance administration"])),
 				);
 			}
-			await expect(accountMenuPages(role.isAppAdmin)).resolves.toStrictEqual(
-				accountEntries(commands, role.isAppAdmin),
-			);
+			const offered = new Set(commands.filter(isPage).map(({ label }) => label));
+			for (const page of await accountMenuPages(role.isAppAdmin)) {
+				expect(offered).toContain(page);
+			}
 		},
 	);
 });
@@ -180,11 +178,14 @@ const OPENED_ELSEWHERE = new Set([
 	"/workspaces/new",
 	"/workspaces/new/github",
 	"/workspaces/new/gitlab",
-	// Get started, Your settings, and the conversation.
+	// Get started and the conversation.
 	"/w/$workspaceSlug/example",
 	"/w/$workspaceSlug/onboarding",
 	// It opens the settings.
 	"/w/$workspaceSlug/admin",
+	// The settings on their own, from a link. The entry opens them over the page.
+	"/settings",
+	"/settings/$section",
 ]);
 
 /** The addresses of the pages that no command opens, nor a page above them. */

@@ -225,7 +225,6 @@ Three rules keep the layers apart:
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.
   Use a primitive variant for pressed controls.
   An image that inverts (`dark:invert`) restates no role.
-  Neither does `ModeToggle`, because the theme is its subject.
   Check: a review question. "Does a `dark:` class outside `ui/` restate a color role?"
 
 ## Reading data

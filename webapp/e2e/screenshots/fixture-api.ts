@@ -16,7 +16,7 @@ export async function useFixtureApi(
 		clientUrl: appOrigin,
 		serverUrl: api,
 		xsrfCookieName: "XSRF-TOKEN",
-		// A build without a deployment name shows "Unknown" in the header, which reads as a fault.
+		// A name other than production or local would stand in front of every page title.
 		deploymentEnvironment: "local",
 		commit: "",
 		browserFaultReports: false,

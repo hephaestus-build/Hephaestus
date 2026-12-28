@@ -4,26 +4,17 @@ import type { PanelState } from "@/lib/panel-state";
 import type { WorkspaceSlackPreferences } from "@/api/types.gen";
 import { SlackIcon } from "@/components/icons/brand";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemGroup,
-	ItemMedia,
-	ItemTitle,
-} from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { SETTINGS } from "@/lib/commands/settings-pages";
 import { hasText } from "@/lib/text";
 
+import { SettingSkeleton, SettingsGroup, SettingsRow } from "./SettingsGroup";
 import { SlackPersonalContextField } from "./SlackPersonalContextField";
 
 export interface SlackPreferencesSectionProps {
@@ -104,111 +95,73 @@ export function SlackPreferencesSection({
 	const lostItsPlace =
 		state.status !== "loading" && [...changedWorkspaceSlugs].some((slug) => !listed.has(slug));
 
-	let body: ReactNode;
-	if (state.status === "loading") {
-		body = <WorkspacePreferenceSkeleton />;
-	} else if (state.status === "error" && rows.length === 0) {
-		body = <QueryErrorAlert title="We could not load your Slack preferences" {...state} />;
-	} else if (!isSlackLinked) {
-		body = (
-			<div className="space-y-3">
-				<ItemGroup variant="outline">
-					<Item variant="row" role="listitem">
-						<ItemMedia variant="icon">
-							<SlackIcon />
-						</ItemMedia>
-						<ItemContent>
-							<ItemTitle>Slack is not connected</ItemTitle>
-							<ItemDescription>
-								{rows.length > 0
-									? "You can still turn this setting off. Reconnect Slack to turn it on."
-									: "Connect Slack to choose whether Hephaestus can use your channel messages."}
-							</ItemDescription>
-						</ItemContent>
-						<ItemActions>
-							{canConnectSlack ? (
-								<Button variant="outline" size="sm" onClick={onConnectSlack}>
-									Connect Slack
-								</Button>
-							) : (
-								<Badge variant="secondary">Not available</Badge>
-							)}
-						</ItemActions>
-					</Item>
-				</ItemGroup>
-				{rows}
-			</div>
-		);
-	} else if (workspaces.length === 0) {
-		body = (
-			<ItemGroup variant="outline">
-				<Item variant="row" role="listitem">
-					<ItemMedia variant="icon">
-						<SlackIcon />
-					</ItemMedia>
-					<ItemContent>
-						<ItemTitle>
-							Slack is connected
-							<Badge variant="success">Connected</Badge>
-						</ItemTitle>
-						<ItemDescription>
-							This Slack workspace is not connected to any of your Hephaestus workspaces.
-						</ItemDescription>
-					</ItemContent>
-				</Item>
-			</ItemGroup>
-		);
-	} else {
-		body = <div className="space-y-3">{rows}</div>;
+	let connection: ReactNode;
+	if (state.status !== "loading" && !(state.status === "error" && rows.length === 0)) {
+		if (!isSlackLinked) {
+			connection = (
+				<SettingsRow
+					icon={<SlackIcon />}
+					label="Slack is not connected"
+					description={
+						rows.length > 0
+							? "You can still turn this setting off. Reconnect Slack to turn it on."
+							: "Connect Slack to choose whether Hephaestus can use your channel messages."
+					}
+				>
+					{canConnectSlack ? (
+						<Button variant="outline" size="sm" onClick={onConnectSlack}>
+							Connect Slack
+						</Button>
+					) : (
+						<Badge variant="secondary">Not available</Badge>
+					)}
+				</SettingsRow>
+			);
+		} else if (rows.length === 0) {
+			connection = (
+				<SettingsRow
+					icon={<SlackIcon />}
+					label="Slack is connected"
+					description="This Slack workspace is not connected to any of your Hephaestus workspaces."
+				/>
+			);
+		}
 	}
 
 	return (
-		<Section
-			title="Slack"
-			size="lg"
-			description="Choose whether Hephaestus can review your messages in monitored channels."
+		<SettingsGroup
+			id="slack"
+			title={SETTINGS.slack.label}
+			busy={state.status === "loading"}
+			notice={
+				<>
+					{lostItsPlace && (
+						<Alert urgent>
+							<AlertTitle>Your change was not saved. Check your Slack connection.</AlertTitle>
+						</Alert>
+					)}
+					{state.status === "error" && (
+						<QueryErrorAlert
+							title={
+								rows.length > 0
+									? "We could not refresh your Slack preferences"
+									: "We could not load your Slack preferences"
+							}
+							{...state}
+						/>
+					)}
+				</>
+			}
 		>
-			{lostItsPlace && (
-				<Alert urgent>
-					<AlertTitle>Your change was not saved. Check your Slack connection.</AlertTitle>
-				</Alert>
+			{state.status === "loading" ? (
+				<SettingSkeleton />
+			) : (
+				<>
+					{connection}
+					{rows}
+				</>
 			)}
-			{state.status === "error" && rows.length > 0 && (
-				<QueryErrorAlert title="We could not refresh your Slack preferences" {...state} />
-			)}
-			{body}
-		</Section>
-	);
-}
-
-/**
- * One workspace's preference group in the shape it loads into. How many workspaces there are is not
- * known yet, so one stands for them; it claims no connection, status or workspace.
- */
-function WorkspacePreferenceSkeleton() {
-	return (
-		<div
-			role="group"
-			aria-label="Loading Slack preferences"
-			aria-busy="true"
-			className="space-y-4 rounded-lg border p-4"
-		>
-			<div className="space-y-1">
-				<div className="flex flex-wrap items-center gap-2">
-					<Skeleton className="h-5 w-32" />
-					<Skeleton className="h-5 w-24" />
-				</div>
-				<Skeleton className="h-4 w-48" />
-				<Skeleton className="h-4 w-40" />
-			</div>
-			<div className="flex items-start justify-between gap-4">
-				<div className="min-w-0 flex-1 space-y-2">
-					<Skeleton className="h-4 w-56 max-w-full" />
-					<Skeleton className="h-12 w-full" />
-				</div>
-				<Skeleton className="h-5 w-9 shrink-0" />
-			</div>
-		</div>
+		</SettingsGroup>
 	);
 }
 
@@ -263,22 +216,17 @@ function WorkspacePreferenceRow({
 		<div
 			role="group"
 			aria-label={`${workspace.workspaceName} Slack preferences`}
-			className="space-y-4 rounded-lg border p-4"
+			className="space-y-3"
 		>
 			<div className="space-y-1">
 				<div className="flex flex-wrap items-center gap-2">
-					<h3 className="text-sm font-medium">{workspace.workspaceName}</h3>
-					<Badge variant={channelMessagesAllowed ? "success" : "outline"}>
-						{channelMessagesAllowed ? "Message use on" : "Message use off"}
-					</Badge>
+					<h5 className="text-sm font-medium">{workspace.workspaceName}</h5>
 					{workspace.removed && <Badge variant="outline">Slack removed</Badge>}
 					{!workspace.slackAccountConnected && <Badge variant="outline">Slack not connected</Badge>}
 				</div>
-				<p className="text-xs text-muted-foreground">
-					Slack workspace {workspace.slackTeamName ?? workspace.slackTeamId}
-				</p>
-				<p className="text-xs text-muted-foreground">
-					{channelCountText(workspace.activeMonitoredChannelCount)}
+				<p className="text-sm text-muted-foreground">
+					Slack workspace {workspace.slackTeamName ?? workspace.slackTeamId} ·{" "}
+					<span>{channelCountText(workspace.activeMonitoredChannelCount)}</span>
 				</p>
 			</div>
 
@@ -311,10 +259,8 @@ function WorkspacePreferenceRow({
 				<FieldContent>
 					<FieldLabel>Use your channel messages</FieldLabel>
 					<FieldDescription>
-						When this is on, Hephaestus reviews the messages you send in monitored Slack channels.
-						It also uses them in its answers to you, and in its reviews and answers for other people
-						who wrote in the same thread. Turning it off deletes the messages already collected from
-						you in this workspace, and the observations and feedback about you that came from them.
+						Hephaestus reviews what you write in monitored channels, and uses it in answers to you
+						and to others in the same thread.
 					</FieldDescription>
 					{refusalId !== undefined && (
 						<FieldDescription id={refusalId}>{refusalText(workspace)}</FieldDescription>

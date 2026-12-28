@@ -66,7 +66,7 @@ const faqItems = [
 export function LandingFaqSection() {
 	return (
 		<section id="faq" aria-labelledby="landing-faq-heading" className="w-full py-10 sm:py-14">
-			<div className="mx-auto grid w-full max-w-6xl gap-10 px-4 md:px-6 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
+			<div className="mx-auto grid w-full max-w-6xl gap-10 px-4 min-[1200px]:px-0 sm:px-6 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
 				<div>
 					<h2 id="landing-faq-heading" className="text-3xl type-display text-balance sm:text-4xl">
 						Frequently asked questions

@@ -8,21 +8,19 @@ import { buttonVariants } from "@/components/ui/button";
 export type WorkspaceCreation = "allowed" | "instance-admin-only";
 
 export interface NoWorkspaceProps {
-	/** Level 1 where this is the whole page; 2 where it sits under something else, such as the sidebar. */
-	headingLevel?: 1 | 2;
 	/** Undefined while the creation policy is unread: the page then offers no step it may take back. */
 	creation: WorkspaceCreation | undefined;
 }
 
 const NOT_A_MEMBER = "You are not a member of any workspace yet.";
 
-export function NoWorkspace({ headingLevel = 1, creation }: NoWorkspaceProps) {
+export function NoWorkspace({ creation }: NoWorkspaceProps) {
 	return (
 		<EmptyState
 			variant="plain"
 			icon={<Folders />}
 			title="No workspace"
-			headingLevel={headingLevel}
+			headingLevel={1}
 			description={
 				creation === "instance-admin-only"
 					? `${NOT_A_MEMBER} Members come from GitHub or GitLab: ask whoever manages your organization or group to add you, or ask an instance admin to create a workspace.`

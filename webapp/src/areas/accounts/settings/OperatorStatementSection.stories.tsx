@@ -82,7 +82,7 @@ export const NotYetOnTheServer = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
-		await expect(canvas.getByRole("heading", { name: "Who runs this server" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "This server" })).toBeVisible();
 	},
 });
 

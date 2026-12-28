@@ -61,6 +61,17 @@ function DropdownMenuTrigger(props: React.ComponentProps<typeof MenuTrigger>) {
 	return <MenuTrigger {...props} />;
 }
 
+interface MenuSize {
+	/** `lg` for a menu of places to go, such as the account menu: 32 px rows and a rounder edge. */
+	size?: "default" | "lg";
+}
+
+/** On a menu's content and its submenus. */
+const roomyMenu = "data-[menu-size=lg]:rounded-xl data-[menu-size=lg]:p-1.5";
+/** On a row of a menu. A touch screen gets a taller row. */
+const roomyRow =
+	"in-data-[menu-size=lg]:min-h-8 in-data-[menu-size=lg]:gap-2 in-data-[menu-size=lg]:px-2 in-data-[menu-size=lg]:pointer-coarse:min-h-10";
+
 /**
  * Capped to `--available-width`, so a wide menu reflows inside the viewport
  * (`overlay-reflow.stories.tsx`). It scales from its trigger in 150 ms (`webapp/DESIGN.md` § Motion).
@@ -70,11 +81,13 @@ function DropdownMenuContent({
 	alignOffset = 0,
 	side = "bottom",
 	sideOffset = 4,
+	size = "default",
 	className,
 	...props
-}: Styled<React.ComponentProps<typeof MenuContent>>) {
+}: Styled<React.ComponentProps<typeof MenuContent>> & MenuSize) {
 	return (
 		<MenuContent
+			data-menu-size={size}
 			data-instant={useInstant() ? "" : undefined}
 			align={align}
 			alignOffset={alignOffset}
@@ -82,6 +95,7 @@ function DropdownMenuContent({
 			sideOffset={sideOffset}
 			className={cn(
 				"z-50 max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg bg-popover p-1 wrap-anywhere text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+				roomyMenu,
 				POPUP_MOTION,
 				className,
 			)}
@@ -107,7 +121,7 @@ function DropdownMenuLabel({
 		<MenuGroupLabel
 			data-inset={inset}
 			className={cn(
-				"px-1.5 py-1 text-xs font-medium text-muted-foreground data-[inset]:ps-8",
+				"px-1.5 py-1 text-xs font-medium text-muted-foreground in-data-[menu-size=lg]:px-2 data-[inset]:ps-8",
 				className,
 			)}
 			{...props}
@@ -127,7 +141,8 @@ function DropdownMenuItem({
 	...props
 }: Omit<Styled<React.ComponentProps<typeof MenuItem>>, "onClick"> & {
 	inset?: boolean;
-	variant?: "default" | "destructive";
+	/** `quiet` is for what has to be there and is rarely read, such as legal links. */
+	variant?: "default" | "destructive" | "quiet";
 }) {
 	return (
 		<MenuItem
@@ -135,7 +150,10 @@ function DropdownMenuItem({
 			data-variant={variant}
 			className={cn(
 				"group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[inset]:ps-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
+				roomyRow,
 				highlightedItem,
+				variant === "quiet" &&
+					"text-xs text-muted-foreground in-data-[menu-size=lg]:min-h-7 in-data-[menu-size=lg]:gap-1 in-data-[menu-size=lg]:px-1.5",
 				className,
 			)}
 			{...props}
@@ -163,13 +181,17 @@ function DropdownMenuSubTrigger({
 			data-inset={inset}
 			className={cn(
 				"flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[inset]:ps-8 data-open:bg-accent data-open:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				roomyRow,
 				highlightedItem,
 				className,
 			)}
 			{...props}
 		>
 			{children}
-			<ChevronRightIcon aria-hidden className="ms-auto rtl:rotate-180" />
+			<ChevronRightIcon
+				aria-hidden
+				className="ms-auto in-data-[menu-size=lg]:text-muted-foreground rtl:rotate-180"
+			/>
 		</MenuSubTrigger>
 	);
 }
@@ -180,13 +202,16 @@ function DropdownMenuSubContent({
 	alignOffset = -3,
 	side,
 	sideOffset = 0,
+	size = "default",
 	className,
 	...props
-}: Styled<React.ComponentProps<typeof MenuSubContent>>) {
+}: Styled<React.ComponentProps<typeof MenuSubContent>> & MenuSize) {
 	return (
 		<MenuSubContent
+			data-menu-size={size}
 			className={cn(
 				"z-50 max-h-(--available-height) w-auto max-w-(--available-width) min-w-24 overflow-y-auto overscroll-contain rounded-lg bg-popover p-1 wrap-anywhere text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+				roomyMenu,
 				className,
 			)}
 			align={align}
@@ -260,7 +285,15 @@ function DropdownMenuSeparator({
 	className,
 	...props
 }: Styled<React.ComponentProps<typeof MenuSeparator>>) {
-	return <MenuSeparator className={cn("-mx-1 my-1 h-px bg-border", className)} {...props} />;
+	return (
+		<MenuSeparator
+			className={cn(
+				"-mx-1 my-1 h-px bg-border in-data-[menu-size=lg]:mx-2 in-data-[menu-size=lg]:my-1.5",
+				className,
+			)}
+			{...props}
+		/>
+	);
 }
 
 /** Show a shortcut hint. Register the actual shortcut in the owning view. */
@@ -269,7 +302,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
 		<span
 			data-slot="dropdown-menu-shortcut"
 			className={cn(
-				"ms-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground",
+				"ms-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground in-data-[menu-size=lg]:tracking-normal",
 				className,
 			)}
 			{...props}

@@ -152,7 +152,7 @@ function Step({ state }: PairingApprovalPageProps) {
 		case "approved": {
 			return (
 				<Notice title="Request approved">
-					{`Return to the ${CLIENT_KIND_PRODUCTS[state.clientKind]}. Access ends after 90 days or 30 days of inactivity. To disconnect sooner, open Settings and sign out under Active sessions.`}
+					{`Return to the ${CLIENT_KIND_PRODUCTS[state.clientKind]}. Access ends after 90 days or 30 days of inactivity. To disconnect sooner, sign it out in your settings, under Security.`}
 				</Notice>
 			);
 		}
@@ -268,7 +268,7 @@ function RequestStep({
 					<li>Delete only what you sent from an editor.</li>
 				</ul>
 				<p className="text-muted-foreground">
-					To disconnect the editor, sign it out in Your settings under Active sessions.
+					To disconnect the editor, sign it out in your settings, under Security.
 				</p>
 			</div>
 			<AlertRegion>

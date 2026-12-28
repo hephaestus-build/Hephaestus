@@ -1,6 +1,5 @@
 import { MilestoneIcon } from "lucide-react";
 import { type ReactNode, type Ref, useId, useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
 import { daysText, PLAN_WITHOUT_NAME } from "@/areas/mentor/admin/plans/plan-words";
@@ -60,7 +59,7 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 	return (
 		<PageLayout width="focused">
 			<PageHeader
-				title={PAGE_LABELS["your-mentoring-plans"]}
+				title="Mentoring plans"
 				description={
 					state.status === "ready" && state.plans.length > 0
 						? "Only you can see your progress and changes to milestone dates."

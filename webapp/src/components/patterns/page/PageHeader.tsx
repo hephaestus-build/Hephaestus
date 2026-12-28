@@ -23,6 +23,10 @@ export interface PageHeaderProps {
 	headingRef?: Ref<HTMLHeadingElement>;
 }
 
+/** The first line of a page (`data-title-line`), level with the navigation button that a phone shows at its start. */
+export const TITLE_LINE =
+	"flex min-h-(--title-line-height,0px) items-center ps-(--title-line-inset,0px) *:self-center";
+
 /**
  * Start the page with one title. Keep return navigation above the title and actions beside it. On a
  * page that is a tab of a sidebar entry, the entry gives the title and its tabs come next, so both
@@ -57,12 +61,19 @@ export function PageHeader({
 			{description}
 		</Description>
 	);
+	const backLine = rendersContent(back) && (
+		<div data-title-line className={TITLE_LINE}>
+			{back}
+		</div>
+	);
 	if (section === undefined && tabs === undefined) {
 		return (
 			<div className={cn("@container/page-header flex min-w-0 flex-col gap-2", className)}>
-				{back}
+				{backLine}
 				<HeaderRow actions={actions}>
-					<TitleLine status={status}>{heading}</TitleLine>
+					<TitleLine status={status} first={!rendersContent(back)}>
+						{heading}
+					</TitleLine>
 					{guidance}
 				</HeaderRow>
 			</div>
@@ -70,7 +81,12 @@ export function PageHeader({
 	}
 	return (
 		<div className={cn("@container/page-header flex min-w-0 flex-col gap-4", className)}>
-			<HeaderRow actions={section?.actions}>{heading}</HeaderRow>
+			<div className="flex min-w-0 flex-col gap-2">
+				{tabs !== undefined && backLine}
+				<HeaderRow actions={section?.actions}>
+					<TitleLine first={tabs === undefined || !rendersContent(back)}>{heading}</TitleLine>
+				</HeaderRow>
+			</div>
 			{tabs ?? section?.tabs}
 			{(guidance !== false || rendersContent(status) || actions !== undefined) && (
 				<HeaderRow actions={actions}>
@@ -82,9 +98,21 @@ export function PageHeader({
 	);
 }
 
-function TitleLine({ status, children }: { status: ReactNode; children: ReactNode }) {
+function TitleLine({
+	status,
+	first,
+	children,
+}: {
+	status?: ReactNode;
+	/** Nothing of the page stands above it. */
+	first: boolean;
+	children: ReactNode;
+}) {
 	return (
-		<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+		<div
+			data-title-line={first ? "" : undefined}
+			className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5", first && TITLE_LINE)}
+		>
 			{children}
 			{status}
 		</div>

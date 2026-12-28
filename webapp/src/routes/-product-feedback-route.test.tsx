@@ -14,7 +14,16 @@ import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import { openFeedbackForm } from "@/test/open-feedback-form";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	renderRouteAtWithRouter,
+} from "@/test/router-harness";
+
+/** The person's button at the foot of the sidebar. */
+const ACCOUNT = { name: /^The Octocat/u };
 
 beforeAll(async () => {
 	await loadRouteCode("/product-feedback", "/w/acme/work?view=yours");
@@ -44,13 +53,7 @@ describe("product feedback sent from a workspace page", () => {
 		const user = userEvent.setup();
 		renderRouteAt("/w/acme/work?view=yours&period=quarter");
 
-		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Send feedback about Hephaestus" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
+		await openFeedbackForm(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Your feedback" }, ROUTE_RENDER_WAIT),
 			"The list is empty.",
@@ -66,30 +69,23 @@ describe("product feedback sent from a workspace page", () => {
 		expect(JSON.stringify(sent[0])).not.toContain("acme");
 	});
 
-	it("keeps a draft and its original page context after visiting reports from the account menu", async () => {
+	it("keeps a draft and its original page context after visiting the sent feedback", async () => {
 		const user = userEvent.setup();
-		renderRouteAt("/w/acme/work?view=yours");
-		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Send feedback about Hephaestus" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await openFeedbackForm(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Your feedback" }),
 			"The list jumps.",
 		);
 		await user.click(screen.getByRole("button", { name: "Close" }));
-		await user.click(screen.getByRole("button", { name: /^Account/u }));
-		const reports = await screen.findByRole("menuitem", { name: "Product feedback you sent" });
-		expect(reports.getAttribute("href")).toBe("/product-feedback?chromeWorkspace=acme");
-		await user.click(reports);
-		await screen.findByRole("heading", { name: "Product feedback you sent" }, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("button", { name: "Send feedback about Hephaestus" }));
+		await act(async () =>
+			router.navigate({ to: "/product-feedback", search: { chromeWorkspace: "acme" } }),
+		);
+		await screen.findByRole("heading", { name: "Feedback you sent" }, ROUTE_RENDER_WAIT);
+		await openFeedbackForm(user);
 		const message = await screen.findByRole("textbox", { name: "Your feedback" });
 		expect(message).toHaveProperty("value", "The list jumps.");
-		const account = screen.getByRole("button", { name: /^Account/u });
+		const account = screen.getByRole("button", ACCOUNT);
 		act(() => account.focus());
 		expect(fireEvent.keyDown(account, { key: "Enter", ctrlKey: true })).toBe(true);
 		await user.click(message);
@@ -110,19 +106,13 @@ describe("product feedback sent from a workspace page", () => {
 	it("leaves the page usable while the form is open, and Escape tucks the draft into the corner", async () => {
 		const user = userEvent.setup();
 		renderRouteAt("/w/acme/work?view=yours");
-		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Send feedback about Hephaestus" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
+		await openFeedbackForm(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Your feedback" }),
 			"The chart overlaps.",
 		);
-		await user.click(screen.getByRole("button", { name: /^Account/u }));
-		await screen.findByRole("menuitem", { name: "Product feedback you sent" });
+		await user.click(screen.getByRole("button", ACCOUNT));
+		await screen.findByRole("menuitem", { name: /^Send feedback/u });
 		await user.keyboard("{Escape}");
 		await user.click(screen.getByRole("textbox", { name: "Your feedback" }));
 		await user.keyboard("{Escape}");
@@ -137,18 +127,11 @@ describe("product feedback sent from a workspace page", () => {
 	it("brings focus back into the open form with the shortcut", async () => {
 		const user = userEvent.setup();
 		renderRouteAt("/w/acme/work?view=yours");
-		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Send feedback about Hephaestus" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
+		await openFeedbackForm(user);
 		const message = await screen.findByRole("textbox", { name: "Your feedback" });
-		// Focus leaves the form for the page's header. The account menu's own focus return is
-		// `Header.stories.tsx` › `AccountMenu`, in a real browser.
+		// Focus leaves the form for the sidebar.
 		act(() => {
-			screen.getByRole("button", { name: /^Account/u }).focus();
+			screen.getByRole("button", ACCOUNT).focus();
 		});
 		expect(document.activeElement).not.toBe(message);
 		await user.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
@@ -158,11 +141,7 @@ describe("product feedback sent from a workspace page", () => {
 	it("opens the form from anywhere with the shortcut", async () => {
 		const user = userEvent.setup();
 		renderRouteAt("/w/acme/work?view=yours");
-		await screen.findByRole(
-			"button",
-			{ name: "Send feedback about Hephaestus" },
-			ROUTE_RENDER_WAIT,
-		);
+		await screen.findByRole("button", ACCOUNT, ROUTE_RENDER_WAIT);
 
 		await user.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
 
@@ -174,13 +153,7 @@ describe("product feedback sent from a workspace page", () => {
 		server.use(http.post("*/workspaces/acme/product-feedback", async () => response.promise));
 		const user = userEvent.setup();
 		renderRouteAt("/w/acme/work?view=yours");
-		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Send feedback about Hephaestus" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
+		await openFeedbackForm(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Your feedback" }),
 			"Keep this draft",
@@ -201,13 +174,7 @@ const HOLD_ENDS = "2999-01-01T00:00:00.000Z";
 
 async function composeFeedback(user: ReturnType<typeof userEvent.setup>) {
 	renderRouteAt("/w/acme/work?view=yours");
-	await user.click(
-		await screen.findByRole(
-			"button",
-			{ name: "Send feedback about Hephaestus" },
-			ROUTE_RENDER_WAIT,
-		),
-	);
+	await openFeedbackForm(user);
 	await user.type(
 		await screen.findByRole("textbox", { name: "Your feedback" }, ROUTE_RENDER_WAIT),
 		"Pin a practice.",
@@ -312,7 +279,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 		expect(sent[0]).toMatchObject({ kind: "FEEDBACK", message: "Pin a practice.", share: false });
 		await screen.findByText("Report sent");
 		await screen.findByText(
-			"Your report will become a private GitHub issue for the Hephaestus maintainers. To request a public issue, open “Product feedback you sent”.",
+			"Your report will become a private GitHub issue for the Hephaestus maintainers. To request a public issue, open “Feedback you sent”.",
 		);
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
@@ -333,7 +300,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 			"Your report is saved. It can become a public GitHub issue after the checks pass.",
 		);
 		await user.click(screen.getByRole("button", { name: "View" }));
-		await screen.findByRole("heading", { name: "Product feedback you sent" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Feedback you sent" }, ROUTE_RENDER_WAIT);
 		await user.click(await screen.findByRole("button", { name: "Keep private" }));
 		await screen.findByText("Report kept private");
 		await screen.findByText("It is not marked public, so it stays private.");
@@ -360,7 +327,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 		// The remembered choice is not changed by one report.
 		expect(sharingWrites).toStrictEqual([]);
 		await screen.findByText(
-			"Your report will become a private GitHub issue for the Hephaestus maintainers. To request a public issue, open “Product feedback you sent”.",
+			"Your report will become a private GitHub issue for the Hephaestus maintainers. To request a public issue, open “Feedback you sent”.",
 		);
 	});
 

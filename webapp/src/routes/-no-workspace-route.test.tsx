@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -45,11 +45,8 @@ describe("No workspace", () => {
 		const { queryClient } = renderRouteAtWithRouter("/");
 
 		await screen.findByRole("heading", { level: 1, name: "No workspace" }, ROUTE_RENDER_WAIT);
-		await screen.findByRole("heading", { level: 2, name: "No workspace" }, ROUTE_RENDER_WAIT);
 		// Unread is neither allowed nor forbidden: no link, and no claim about who may create one.
-		await waitFor(() =>
-			expect(screen.getAllByText("You are not a member of any workspace yet.")).toHaveLength(2),
-		);
+		await screen.findByText("You are not a member of any workspace yet.");
 		expect(screen.queryByRole("link", { name: "Create workspace" })).toBeNull();
 		expect(screen.queryByText(ASK_ADMIN)).toBeNull();
 
@@ -57,16 +54,14 @@ describe("No workspace", () => {
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: getProvidersQueryKey() });
 		});
-		await waitFor(() =>
-			expect(screen.getAllByRole("link", { name: "Create workspace" })).toHaveLength(2),
-		);
+		await screen.findByRole("link", { name: "Create workspace" });
 	});
 
 	it("names the instance admin where only an instance admin may create a workspace", async () => {
 		serveCreationPolicy("ADMIN_ONLY");
 		renderRouteAtWithRouter("/");
 
-		await waitFor(() => expect(screen.getAllByText(ASK_ADMIN)).toHaveLength(2), ROUTE_RENDER_WAIT);
+		await screen.findByText(ASK_ADMIN, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: "Create workspace" })).toBeNull();
 	});
 });

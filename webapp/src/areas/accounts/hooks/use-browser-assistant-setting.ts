@@ -1,5 +1,5 @@
 import type { AccountAiChoice } from "@/api/types.gen";
-import type { BrowserAssistantSectionProps } from "@/areas/accounts/settings/BrowserAssistantSection";
+import type { BrowserAssistantSettingProps } from "@/areas/accounts/settings/BrowserAssistantSetting";
 import {
 	aiChoiceAllowsBrowserAssistant,
 	setBrowserAssistantGrant,
@@ -15,7 +15,7 @@ import { useFeatureFlags } from "@/runtime/feature-flags/hooks";
  */
 export function useBrowserAssistantSetting(
 	aiChoice: AccountAiChoice | undefined,
-): BrowserAssistantSectionProps | undefined {
+): BrowserAssistantSettingProps | undefined {
 	const { flags } = useFeatureFlags();
 	const accountId = useAuth().getUserId();
 	const granted = useBrowserAssistantGrant(accountId);

@@ -1,24 +1,23 @@
 import { Link } from "@tanstack/react-router";
-import type { MouseEvent, ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 
-import { XIcon } from "lucide-react";
 import type { WorkspaceListItem, Workspace } from "@/api/types.gen";
-import { NoWorkspace, type WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
+import type { WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { Button } from "@/components/ui/button";
-import { SheetClose } from "@/components/ui/sheet";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Sidebar,
 	SidebarContent,
 	SidebarFooter,
 	SidebarGroup,
+	SidebarGroupLabel,
 	SidebarHeader,
 	SidebarMenu,
 	SidebarMenuItem,
 	SidebarMenuSkeleton,
-	SidebarRail,
-	SidebarSeparator,
 	useSidebar,
 } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
 	PROBLEM_COPY,
 	type ProblemCopy,
@@ -27,33 +26,35 @@ import {
 	problemStatusOf,
 } from "@/lib/problem-detail";
 
-import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
+import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import type { NavigationEntry } from "@/lib/commands/navigation-entry";
-import { reportsWaiting } from "@/lib/commands/reports-waiting";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { GET_STARTED_ID, getStartedHeading } from "@/lib/get-started-id";
 import { hasText } from "@/lib/text";
 
+import { LEGAL_PAGES } from "@/components/patterns/navigation/shell/legal-pages";
 import { NavContextHeader } from "./NavContextHeader";
 import { type EntryMark, NavEntries } from "./NavEntries";
+import { SidebarBrand, type SidebarBrandProps } from "./SidebarBrand";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
-export type SidebarContext = "main" | "admin";
-
 export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
+	/** The mark, the name, and the controls beside them: the same on every page. */
+	brand: SidebarBrandProps;
+	/** What a new member does next, above the foot. */
+	getStarted?: ReactNode;
+	/** The person's row at the foot, with their menu. */
+	account: ReactNode;
 	/**
-	 * The reader's Get started offer, at the foot of the sidebar's own column, so it never covers the
-	 * page. Absent where it does not show.
+	 * The entries of a second sidebar, such as instance administration, in place of the workspace's. The
+	 * switcher makes room for the way back.
 	 */
-	getStarted?: React.ReactNode;
+	area?: ReactNode;
 	isAdmin: boolean;
 	isOwner?: boolean;
-	/** Product feedback that waits for an instance admin, shown in the instance sidebar. */
-	waitingReports?: number;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
-	context: SidebarContext;
 	workspaces: WorkspaceListItem[];
 	activeWorkspace?: WorkspaceListItem;
 	/** Verified server metadata for instance administration, never an entry in the membership switcher. */
@@ -72,10 +73,8 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 export function AppSidebar({
 	isAdmin,
 	isOwner = false,
-	waitingReports = 0,
 	showConversation,
 	conversationUnread = false,
-	context,
 	workspaces,
 	activeWorkspace,
 	administrationWorkspace,
@@ -86,17 +85,29 @@ export function AppSidebar({
 	workspacesLoading = false,
 	workspaceCreation,
 	onClick,
+	brand,
 	getStarted,
+	account,
+	area,
 	...props
 }: AppSidebarProps) {
-	const { isMobile, setOpenMobile, state } = useSidebar();
+	const { isMobile, openMobile, setOpenMobile } = useSidebar();
+	const choseGetStarted = useRef(false);
+	useEffect(() => {
+		if (openMobile) {
+			choseGetStarted.current = false;
+		}
+	}, [openMobile]);
 	const handleSectionClick = (event: MouseEvent<HTMLDivElement>) => {
 		onClick?.(event);
-		if (isMobile && event.target instanceof Element && event.target.closest("a")) {
+		const link = event.target instanceof Element ? event.target.closest("a") : null;
+		if (isMobile && link) {
+			choseGetStarted.current = link.hash === `#${GET_STARTED_ID}`;
 			setOpenMobile(false);
 		}
 	};
 	let contextHeader: ReactNode = null;
+	// Without a workspace it stays empty: the switcher says so, and the page has the next step.
 	let sidebarContent: ReactNode;
 	if (administrationWorkspaceSlug !== undefined) {
 		contextHeader = (
@@ -112,31 +123,21 @@ export function AppSidebar({
 		);
 	}
 
-	if (context === "admin") {
+	if (area !== undefined) {
 		const workspaceSlug = activeWorkspace?.workspaceSlug;
-		const waiting: EntryMark | undefined =
-			waitingReports > 0
-				? { id: "reports", label: reportsWaiting(waitingReports), count: waitingReports }
-				: undefined;
-		// It has no workspace switcher, so an admin without a workspace still reaches it.
-		sidebarContent = (
+		contextHeader = (
 			<NavContextHeader
 				title="Back to app"
 				backLink={
 					hasText(workspaceSlug) ? (
-						<Link to="/w/$workspaceSlug" params={{ workspaceSlug }} className="font-semibold" />
+						<Link to="/w/$workspaceSlug" params={{ workspaceSlug }} />
 					) : (
-						<Link to="/" className="font-semibold" />
+						<Link to="/" />
 					)
 				}
-			>
-				<NavEntries
-					label={PAGE_LABELS["instance-administration"]}
-					entries={instanceEntries(workspaceSlug)}
-					mark={waiting}
-				/>
-			</NavContextHeader>
+			/>
 		);
+		sidebarContent = area;
 	} else if (administrationWorkspace && administrationWorkspaceSlug !== undefined) {
 		contextHeader = (
 			<NavContextHeader
@@ -181,6 +182,9 @@ export function AppSidebar({
 		// Also an administration target whose details have neither arrived nor failed: still loading.
 		sidebarContent = (
 			<SidebarGroup>
+				<SidebarGroupLabel>
+					<Skeleton className="h-3 w-16" />
+				</SidebarGroupLabel>
 				<SidebarMenu>
 					{Array.from({ length: 5 }).map((_, index) => (
 						<SidebarMenuItem key={index}>
@@ -199,53 +203,58 @@ export function AppSidebar({
 				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
 			/>
 		);
-	} else {
-		sidebarContent = (
-			<div className="group-data-[collapsible=icon]:hidden">
-				<NoWorkspace headingLevel={2} creation={workspaceCreation} />
-			</div>
-		);
 	}
 
 	return (
-		<Sidebar collapsible={context === "main" ? "icon" : "offcanvas"} {...props}>
+		<Sidebar
+			collapsible="icon"
+			finalFocus={() => (choseGetStarted.current ? getStartedHeading() : undefined)}
+			{...props}
+		>
 			<SidebarHeader onClick={handleSectionClick}>
-				{isMobile && (
-					<SheetClose
-						render={
-							<Button
-								className="ms-auto"
-								variant="ghost"
-								size="icon-sm"
-								aria-label="Close navigation"
-							/>
+				<SidebarBrand {...brand} />
+				{area === undefined && administrationWorkspaceSlug === undefined && (
+					<WorkspaceSwitcher
+						loading={workspacesLoading}
+						workspaces={workspaces}
+						activeWorkspace={activeWorkspace}
+						onWorkspaceChange={(workspace) => {
+							setOpenMobile(false);
+							onWorkspaceChange?.(workspace);
+						}}
+						onAddWorkspace={
+							onAddWorkspace && (workspaces.length > 0 || workspaceCreation === "allowed")
+								? () => {
+										setOpenMobile(false);
+										onAddWorkspace();
+									}
+								: undefined
 						}
-					>
-						<XIcon aria-hidden />
-					</SheetClose>
+					/>
 				)}
-				{context !== "admin" &&
-					administrationWorkspaceSlug === undefined &&
-					(workspacesLoading || workspaces.length > 0 || (!isMobile && state === "collapsed")) && (
-						<WorkspaceSwitcher
-							loading={workspacesLoading}
-							workspaces={workspaces}
-							activeWorkspace={activeWorkspace}
-							onWorkspaceChange={onWorkspaceChange}
-							onAddWorkspace={
-								workspaces.length > 0 || workspaceCreation === "allowed"
-									? onAddWorkspace
-									: undefined
-							}
-						/>
-					)}
 				{contextHeader}
 			</SidebarHeader>
 			<SidebarContent onClick={handleSectionClick}>{sidebarContent}</SidebarContent>
-			{getStarted !== undefined && (
-				<SidebarFooter onClick={handleSectionClick}>{getStarted}</SidebarFooter>
-			)}
-			<SidebarRail />
+			<SidebarFooter onClick={handleSectionClick}>
+				<div className="flex flex-col gap-1">
+					{getStarted}
+					{account}
+					{isMobile && (
+						<nav aria-label="Legal" className="flex flex-wrap gap-x-4 px-1 text-xs">
+							{LEGAL_PAGES.map(({ label, link }) => (
+								<InlineLink
+									key={label}
+									tone="muted"
+									render={<Link {...link} />}
+									className="inline-flex min-h-8 items-center"
+								>
+									{label}
+								</InlineLink>
+							))}
+						</nav>
+					)}
+				</div>
+			</SidebarFooter>
 		</Sidebar>
 	);
 }
@@ -264,12 +273,9 @@ function WorkspaceEntries({
 	const siblings = [...entries, ...adminEntries];
 	return (
 		<>
-			<NavEntries label="Workspace" labelHidden entries={entries} siblings={siblings} mark={mark} />
+			<NavEntries label="Workspace" entries={entries} siblings={siblings} mark={mark} />
 			{adminEntries.length > 0 && (
-				<>
-					<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-					<NavEntries label="Admin" entries={adminEntries} siblings={siblings} />
-				</>
+				<NavEntries label="Admin" entries={adminEntries} siblings={siblings} />
 			)}
 		</>
 	);

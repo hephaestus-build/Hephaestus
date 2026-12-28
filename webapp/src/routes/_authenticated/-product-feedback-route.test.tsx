@@ -6,7 +6,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MyProductFeedback } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	renderRouteAtWithRouter,
+} from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/product-feedback"), ROUTE_RENDER_WAIT.timeout);
 
@@ -69,6 +74,29 @@ describe("your reports route", () => {
 		expect(screen.queryByRole("link", { name: /public issue #1234/u })).toBeNull();
 		expect(screen.getByText("Private")).not.toBeNull();
 		expect(screen.queryByText("Public")).toBeNull();
+	});
+
+	it("opens the settings over the page, and gives focus back to the link", async () => {
+		const report = {
+			...publicIssue,
+			route: "PRIVATE",
+			visibility: "PRIVATE",
+			allowPublic: false,
+			canMakePrivate: false,
+			canAllowPublic: true,
+		} satisfies Wire<MyProductFeedback>;
+		server.use(http.get("*/product-feedback/mine", () => HttpResponse.json([report])));
+		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const user = userEvent.setup();
+
+		await user.click(await screen.findByRole("link", { name: "your settings" }, ROUTE_RENDER_WAIT));
+		await screen.findByRole("region", { name: "Privacy" }, ROUTE_RENDER_WAIT);
+		expect(router.state.location.pathname).toBe("/product-feedback");
+		await user.click(screen.getByRole("button", { name: "Close" }));
+
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole("link", { name: "your settings" })),
+		);
 	});
 
 	it("sends Allow public for a private issue and shows the switch as the server saved it", async () => {

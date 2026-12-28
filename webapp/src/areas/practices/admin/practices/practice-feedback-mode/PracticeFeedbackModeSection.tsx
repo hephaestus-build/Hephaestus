@@ -325,7 +325,7 @@ export function PracticeFeedbackModeSection({
 			)}
 			{tree.status === "ready" && (
 				<>
-					<div className="sticky top-0 z-20 space-y-3 border-b bg-background/95 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
+					<div className="sticky top-0 z-20 space-y-3 border-b bg-background/95 py-3 ps-(--navigation-button-inset,0px) backdrop-blur supports-backdrop-filter:bg-background/80">
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<FeedbackModeSummary
 								counts={feedbackModeCounts(tree.rollup)}

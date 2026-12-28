@@ -14,6 +14,7 @@ import { useDeleteConversation } from "@/areas/mentor/hooks/use-conversation";
 import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
 import { PageBack } from "@/components/patterns/details/PageBack";
+import { TITLE_LINE } from "@/components/patterns/page/PageHeader";
 import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice } from "@/lib/conversation-availability";
@@ -96,13 +97,15 @@ function ConversationPage() {
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<div className={cn("flex items-center justify-between gap-2 pt-2", PAGE_GUTTERS)}>
-					<PageBack
-						parent={preferProfile ? profile : home}
-						alternateParent={preferProfile ? home : profile}
-					/>
-					<div className="max-w-sm min-w-0">
-						<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
+				<div className={cn("pt-2", PAGE_GUTTERS)}>
+					<div data-title-line className={cn(TITLE_LINE, "justify-between gap-2")}>
+						<PageBack
+							parent={preferProfile ? profile : home}
+							alternateParent={preferProfile ? home : profile}
+						/>
+						<div className="max-w-sm min-w-0">
+							<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
+						</div>
 					</div>
 				</div>
 				{notice ? (

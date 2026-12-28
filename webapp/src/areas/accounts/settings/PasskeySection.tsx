@@ -1,19 +1,34 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 
 import type { PasskeyStatus } from "@/api/types.gen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ItemGroup, Item, ItemTitle, ItemActions, ItemContent } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { copyToClipboard } from "@/lib/clipboard";
+import { SETTINGS } from "@/lib/commands/settings-pages";
 import type { PanelState } from "@/lib/panel-state";
+
+import {
+	SettingSkeleton,
+	SettingsGroup,
+	type SettingsGroupProps,
+	SettingsRow,
+	SettingSwitch,
+} from "./SettingsGroup";
 
 export type PasskeyAction = "register" | "verify" | "protection" | "remove" | "codes" | "recover";
 
@@ -24,6 +39,7 @@ export interface PasskeySectionProps {
 	pendingCredentialId?: string;
 	recoveryCodes?: string[];
 	supported: boolean;
+	look?: SettingsGroupProps["look"];
 	onRegister: (label: string) => void;
 	onVerify: () => void;
 	onProtection: (enabled: boolean) => void;
@@ -94,7 +110,7 @@ function passkeyRequirement({
 	workspaceAdminRequired,
 }: PasskeyStatus): string | undefined {
 	if (!assuranceEnforced) {
-		return "Extra authentication checks are disabled on this instance.";
+		return undefined;
 	}
 	if (instanceAdminRequired && workspaceAdminRequired) {
 		return "This instance requires one for instance and workspace administration.";
@@ -122,8 +138,7 @@ function passkeyPolicyCopy(assuranceEnforced: boolean) {
 	}
 	return {
 		recovery: "Recovery is active.",
-		protection:
-			"Your preference is saved, but extra authentication checks are disabled on this instance.",
+		protection: "This server does not ask for passkeys now. Your choice is kept.",
 		recoveryConfirmation: "This removes all passkeys and ends your other sessions.",
 	};
 }
@@ -135,6 +150,7 @@ export function PasskeySection({
 	pendingCredentialId,
 	recoveryCodes,
 	supported,
+	look,
 	onRegister,
 	onVerify,
 	onProtection,
@@ -154,11 +170,10 @@ export function PasskeySection({
 		setConfirmLabel(next.confirmLabel);
 		setConfirmation(next);
 	};
-	const [label, setLabel] = useState("");
 	const [recoveryCode, setRecoveryCode] = useState("");
 	const pending = pendingAction !== undefined;
 	const codes = recoveryCodes && (
-		<div className="space-y-2">
+		<div className="space-y-2 text-sm">
 			<p>
 				Save these recovery codes somewhere safe. Hephaestus shows them only now. Each code works
 				once.
@@ -179,17 +194,15 @@ export function PasskeySection({
 			</Button>
 		</div>
 	);
-	let content: ReactNode;
+	let notice: ReactNode;
+	let description: ReactNode;
+	let rows: ReactNode;
+	let verificationStatus = "";
+	let add: ReactNode;
 	if (state.status === "loading") {
-		content = (
-			<div className="space-y-3">
-				<Skeleton className="h-5 w-64" />
-				<Skeleton className="h-10 w-full" />
-				<Skeleton className="h-10 w-40" />
-			</div>
-		);
+		rows = <SettingSkeleton />;
 	} else if (state.status === "error") {
-		content = (
+		notice = (
 			<>
 				<QueryErrorAlert
 					title="We could not load your passkeys"
@@ -213,7 +226,6 @@ export function PasskeySection({
 		const removalReasons = [lockedReasonId, removal.heldBy].filter(
 			(reason) => reason !== undefined,
 		);
-		let verificationStatus = "";
 		if (pendingAction === "protection") {
 			verificationStatus = "Saving personal protection…";
 		} else if (status.verified) {
@@ -221,24 +233,47 @@ export function PasskeySection({
 			verificationStatus = "Recently confirmed.";
 		}
 		const requirement = passkeyRequirement(status);
-		content = (
+		description = `A passkey confirms it’s you before administration.${
+			requirement === undefined ? "" : ` ${requirement}`
+		}`;
+		notice = (
 			<>
-				<p className="text-sm text-muted-foreground">
-					A passkey confirms it’s you before administration.
-					{requirement !== undefined && ` ${requirement}`}
-				</p>
 				{status.recoveryRequired && (
-					<p id={`${id}-recovery-active`} role="alert">
+					<p id={`${id}-recovery-active`} role="alert" className="text-sm">
 						{policyCopy.recovery}
 					</p>
 				)}
+				{!supported && (
+					<p role="alert" className="text-sm">
+						This browser cannot use passkeys here. Use a current browser on HTTPS.
+					</p>
+				)}
+			</>
+		);
+		add = (
+			<AddPasskeyDialog
+				pending={pendingAction === "register"}
+				disabled={unavailable || !supported}
+				lockedReasonId={lockedReasonId}
+				// Once a passkey exists, confirming with it comes first.
+				variant={credentials.length > 0 ? "outline" : "default"}
+				onRegister={onRegister}
+			/>
+		);
+		rows = (
+			<>
 				{locked && (
-					<div className="flex flex-col items-start gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:gap-4">
-						<p id={lockedReasonId} className="min-w-0 flex-1 text-sm">
-							Confirm it’s you with one of your passkeys before you add or remove a passkey, change
-							protection or create recovery codes.
-						</p>
+					<SettingsRow
+						label="Confirm it’s you"
+						description={
+							<span id={lockedReasonId}>
+								Confirm it’s you with one of your passkeys before you add or remove a passkey,
+								change protection or create recovery codes.
+							</span>
+						}
+					>
 						<Button
+							size="sm"
 							pending={pendingAction === "verify"}
 							disabled={pending || !supported}
 							focusableWhenDisabled
@@ -248,20 +283,22 @@ export function PasskeySection({
 						>
 							{pendingAction === "verify" ? "Verifying passkey…" : "Verify passkey"}
 						</Button>
-					</div>
+					</SettingsRow>
 				)}
 				{credentials.length === 0 ? (
-					<p className="text-sm">No passkeys yet. Register a passkey to protect admin access.</p>
+					<p className="text-sm">
+						{status.assuranceEnforced
+							? "No passkeys yet. Add one to protect admin access."
+							: "No passkeys yet. This server does not ask for one now."}
+					</p>
 				) : (
-					<ItemGroup variant="outline">
-						{credentials.map((credential) => (
-							<Item key={credential.id} variant="row" role="listitem">
-								<ItemContent>
-									<ItemTitle>{credential.label}</ItemTitle>
-								</ItemContent>
-								<ItemActions>
+					<div>
+						<div role="list" className="-my-3 divide-y *:py-3">
+							{credentials.map((credential) => (
+								<SettingsRow key={credential.id} role="listitem" label={credential.label}>
 									<Button
 										variant="outline"
+										size="sm"
 										aria-label={`Remove ${credential.label}`}
 										data-agent-hidden
 										disabled={unavailable || removal.heldBy !== undefined}
@@ -282,106 +319,63 @@ export function PasskeySection({
 											? "Removing passkey…"
 											: "Remove"}
 									</Button>
-								</ItemActions>
-							</Item>
-						))}
-					</ItemGroup>
+								</SettingsRow>
+							))}
+						</div>
+						{removal.heldBy === `${id}-last` && (
+							<p id={removal.heldBy} className="pt-3 text-sm text-muted-foreground">
+								Turn off personal admin protection before you remove your last passkey.
+							</p>
+						)}
+					</div>
 				)}
-				{removal.heldBy === `${id}-last` && (
-					<p id={removal.heldBy} className="text-sm text-muted-foreground">
-						Turn off personal admin protection before you remove your last passkey.
-					</p>
-				)}
-				{!supported && (
-					<p role="alert">This browser cannot use passkeys here. Use a current browser on HTTPS.</p>
-				)}
-				<div className="space-y-2">
-					<Label htmlFor={`${id}-label`}>Passkey name</Label>
-					<Input
-						id={`${id}-label`}
-						value={label}
-						maxLength={100}
-						aria-describedby={`${id}-label-hint`}
-						onChange={(event) => setLabel(event.target.value)}
-						placeholder="Personal device"
-					/>
-					<p id={`${id}-label-hint`} className="text-sm text-muted-foreground">
-						Optional. Without a name, the passkey shows the date you added it.
-					</p>
-					<p id={`${id}-register-hint`} className="text-sm text-muted-foreground">
-						Adding a passkey turns on personal admin protection and signs you out of your other
-						sessions.
-					</p>
-					<Button
-						pending={pendingAction === "register"}
-						// Once a passkey exists, confirming with it comes first.
-						variant={credentials.length > 0 ? "outline" : "default"}
-						disabled={unavailable || !supported}
-						focusableWhenDisabled
-						className="aria-disabled:opacity-50"
-						aria-describedby={
-							lockedReasonId === undefined
-								? `${id}-register-hint`
-								: `${lockedReasonId} ${id}-register-hint`
-						}
-						data-agent-hidden
-						onClick={() => onRegister(label.trim())}
-					>
-						{pendingAction === "register" ? "Registering passkey…" : "Register passkey"}
-					</Button>
-				</div>
 				{credentials.length > 0 && (
 					<>
-						<div className="space-y-2">
-							<Button
-								variant="outline"
-								disabled={unavailable}
-								focusableWhenDisabled
-								className="aria-disabled:opacity-50"
-								aria-describedby={lockedReasonId}
-								data-agent-hidden
-								onClick={() =>
-									ask({
-										title: "Create new recovery codes?",
-										description:
-											"Any recovery codes you saved before stop working. Save the new codes before you leave this page.",
-										confirmLabel: "Create codes",
-										action: onCreateRecoveryCodes,
-									})
-								}
+						<div className="space-y-3">
+							<SettingsRow
+								label="Recovery codes"
+								description="They replace your passkeys if you lose every device."
 							>
-								{pendingAction === "codes"
-									? "Creating recovery codes…"
-									: "Create new recovery codes"}
-							</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={unavailable}
+									focusableWhenDisabled
+									className="aria-disabled:opacity-50"
+									aria-describedby={lockedReasonId}
+									data-agent-hidden
+									onClick={() =>
+										ask({
+											title: "Create new recovery codes?",
+											description:
+												"Any recovery codes you saved before stop working. Save the new codes at once, because Hephaestus shows them only then.",
+											confirmLabel: "Create codes",
+											action: onCreateRecoveryCodes,
+										})
+									}
+								>
+									{pendingAction === "codes"
+										? "Creating recovery codes…"
+										: "Create new recovery codes"}
+								</Button>
+							</SettingsRow>
 							{codes}
 						</div>
-						<Field orientation="horizontal">
-							<FieldContent>
-								<FieldLabel>Personal admin protection</FieldLabel>
-								<FieldDescription>{policyCopy.protection}</FieldDescription>
-							</FieldContent>
-							<Switch
-								checked={status.protectionEnabled}
-								disabled={unavailable}
-								aria-describedby={lockedReasonId}
-								data-agent-confirm="Turns passkey verification for your admin access on or off."
-								// The switch shows the saved value, so it refuses the change and asks for it instead.
-								onCheckedChange={(checked, details) => {
-									details.cancel();
-									onProtection(checked);
-								}}
-							/>
-						</Field>
+						<SettingSwitch
+							label="Personal admin protection"
+							description={policyCopy.protection}
+							checked={status.protectionEnabled}
+							onChange={onProtection}
+							disabled={unavailable}
+							aria-describedby={lockedReasonId}
+							data-agent-confirm="Turns passkey verification for your admin access on or off."
+						/>
 					</>
 				)}
-				<p role="status" className="text-sm text-muted-foreground">
-					{verificationStatus}
-				</p>
 				<Collapsible>
 					<CollapsibleSummary>Recover passkeys</CollapsibleSummary>
 					<CollapsibleContent>
-						<div className="space-y-2 py-1">
+						<div className="space-y-2 py-1 text-sm">
 							<p>
 								Recovery removes your passkeys and signs out other sessions. It does not grant admin
 								access.
@@ -420,13 +414,30 @@ export function PasskeySection({
 		);
 	}
 	return (
-		<Section title="Passkeys" size="lg" aria-busy={state.status === "loading" || pending}>
-			{content}
-			{operationError !== undefined && (
-				<p role="alert" className="text-destructive">
-					{operationError}
-				</p>
-			)}
+		<>
+			<SettingsGroup
+				id="passkeys"
+				title={SETTINGS.passkeys.label}
+				look={look}
+				busy={state.status === "loading" || pending}
+				description={description}
+				notice={notice}
+				actions={
+					<div className="flex flex-wrap items-center gap-3">
+						<p role="status" className="text-sm text-muted-foreground">
+							{verificationStatus}
+						</p>
+						{add}
+					</div>
+				}
+			>
+				{rows}
+				{operationError !== undefined && (
+					<p role="alert" className="text-sm text-destructive">
+						{operationError}
+					</p>
+				)}
+			</SettingsGroup>
 			<ConfirmDialog
 				subject={confirmation}
 				title={(subject) => subject.title}
@@ -435,6 +446,72 @@ export function PasskeySection({
 				onConfirm={(subject) => subject.action()}
 				onClose={() => setConfirmation(null)}
 			/>
-		</Section>
+		</>
+	);
+}
+
+/** Asks for the name before the browser asks for the device. */
+function AddPasskeyDialog({
+	pending,
+	disabled,
+	lockedReasonId,
+	variant,
+	onRegister,
+}: {
+	pending: boolean;
+	disabled: boolean;
+	lockedReasonId: string | undefined;
+	variant: "default" | "outline";
+	onRegister: PasskeySectionProps["onRegister"];
+}) {
+	const [open, setOpen] = useState(false);
+	const submit = (event: SubmitEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		const name = new FormData(event.currentTarget).get("name");
+		setOpen(false);
+		onRegister(typeof name === "string" ? name.trim() : "");
+	};
+	return (
+		<Dialog open={open} onOpenChange={setOpen}>
+			<DialogTrigger
+				render={
+					<Button
+						size="sm"
+						variant={variant}
+						pending={pending}
+						disabled={disabled}
+						focusableWhenDisabled
+						className="aria-disabled:opacity-50"
+						aria-describedby={lockedReasonId}
+						data-agent-hidden
+					/>
+				}
+			>
+				{pending ? "Adding passkey…" : "Add passkey"}
+			</DialogTrigger>
+			<DialogContent>
+				<form onSubmit={submit} className="grid gap-4">
+					<DialogHeader>
+						<DialogTitle>Add a passkey</DialogTitle>
+						<DialogDescription>
+							This turns on personal admin protection and signs you out of your other sessions.
+						</DialogDescription>
+					</DialogHeader>
+					<Field>
+						<FieldLabel>Passkey name</FieldLabel>
+						<Input name="name" maxLength={100} placeholder="Personal device" autoComplete="off" />
+						<FieldDescription>
+							Optional. Without a name, the passkey shows the date you added it.
+						</FieldDescription>
+					</Field>
+					<DialogFooter>
+						<DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+						<Button type="submit" data-agent-hidden>
+							Add passkey
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
 	);
 }

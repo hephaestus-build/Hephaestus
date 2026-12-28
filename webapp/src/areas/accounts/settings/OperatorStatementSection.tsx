@@ -1,9 +1,11 @@
 import type { OperatorStatement } from "@/api/types.gen";
 import { PlainTextWithLinks } from "@/components/patterns/content/PlainTextWithLinks";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SETTINGS } from "@/lib/commands/settings-pages";
+
+import { SettingsGroup } from "./SettingsGroup";
 
 export type OperatorStatementState =
 	| { status: "loading" }
@@ -21,7 +23,7 @@ export interface OperatorStatementSectionProps {
  */
 export function OperatorStatementSection({ state }: OperatorStatementSectionProps) {
 	return (
-		<Section title="Who runs this server" size="lg">
+		<SettingsGroup id="operator" title={SETTINGS.operator.label}>
 			{state.status === "loading" && (
 				<div
 					className="space-y-2"
@@ -34,15 +36,10 @@ export function OperatorStatementSection({ state }: OperatorStatementSectionProp
 				</div>
 			)}
 			{state.status === "error" && (
-				<QueryErrorAlert
-					title="We could not load who runs this server"
-					error={state.error}
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
+				<QueryErrorAlert title="We could not load who runs this server" {...state} />
 			)}
 			{state.status === "ready" && <Statement statement={state.statement} />}
-		</Section>
+		</SettingsGroup>
 	);
 }
 
@@ -69,7 +66,7 @@ function Statement({ statement }: { statement: OperatorStatement }) {
 				<p>{statement.name} is not your employer. Your employer sees nothing about you.</p>
 			)}
 			<div className="space-y-1">
-				<h3 className="font-medium">Where to find help</h3>
+				<h5 className="font-medium">Where to find help</h5>
 				{statement.supportResources === undefined ? (
 					<p className="text-muted-foreground">No support resources are set for this server.</p>
 				) : (

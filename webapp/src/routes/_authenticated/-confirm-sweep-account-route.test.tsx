@@ -6,7 +6,12 @@ import { toolsOnPage } from "@/lib/page-tools/tools-on-page";
 import { server } from "@/mocks/server";
 import { SWEEP_TIMEOUT, sweepEach, sweepRoute } from "@/test/confirm-sweep";
 import { accountHandlers, workspaceHandlers } from "@/test/confirm-sweep-fixtures";
-import { ACCOUNT_ROUTES, SWEPT_ROUTE_IDS, signedInPageIds } from "@/test/confirm-sweep-routes";
+import {
+	ACCOUNT_ROUTES,
+	SETTINGS_SECTION_ROUTES,
+	SWEPT_ROUTE_IDS,
+	signedInPageIds,
+} from "@/test/confirm-sweep-routes";
 import { installModelContext } from "@/test/model-context";
 import { ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
@@ -26,7 +31,10 @@ describe("the confirm sweep over the reader's own pages", () => {
 		"/_authenticated/pair": pairing,
 		...otherRoutes
 	} = ACCOUNT_ROUTES;
-	sweepEach(otherRoutes, () => [...accountHandlers, ...workspaceHandlers()]);
+	sweepEach({ ...otherRoutes, ...SETTINGS_SECTION_ROUTES }, () => [
+		...accountHandlers,
+		...workspaceHandlers(),
+	]);
 
 	// Every control on these pages belongs to a grant. Only the person may act on it (ADR 0170 decision 4).
 	it.for([
@@ -62,14 +70,13 @@ describe("the confirm sweep", () => {
  * The switches that change a consent or a grant, by their names. A change that a page tool made to
  * one of them would be a bad record, even though it can be reversed (ADR 0170 decision 4).
  */
-const CONSENTS_AND_GRANTS = [
+const CONSENTS = [
 	"Allow research use of my data",
-	"Show me on public activity pages",
+	"Public activity",
 	"Public GitHub issues",
-	"Mention my GitHub account (@octocat) on public issues",
+	"Mention @octocat on public issues",
 	"Use your channel messages",
 	"Use my personal context in Slack DMs with Acme Slack",
-	"Let this browser’s assistant use Hephaestus pages",
 ];
 
 describe("consents, grants and the AI choice", () => {
@@ -77,22 +84,30 @@ describe("consents, grants and the AI choice", () => {
 		delete document.modelContext;
 	});
 
-	it("stay out of the page tools on User settings", async () => {
-		// A browser that offers page tools, so that User settings shows Browser assistant.
+	it.each([
+		["ai", ["Browser assistant"]],
+		["privacy", CONSENTS],
+	])("stay out of the page tools in the section %s of the settings", async (section, names) => {
+		// A browser that offers page tools, so that the settings show Browser assistant.
 		installModelContext();
 		server.use(...accountHandlers, ...workspaceHandlers());
-		renderRouteAt(ACCOUNT_ROUTES["/_authenticated/settings"].url);
-		for (const name of CONSENTS_AND_GRANTS) {
+		renderRouteAt(`/settings/${section}`);
+		for (const name of names) {
 			await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT);
 		}
-		const choices = await screen.findAllByRole("radio", undefined, ROUTE_RENDER_WAIT);
 
 		const { agent } = await pageBridge();
 		const labels = agent.snapshot().map((entry) => entry.label);
-		for (const name of CONSENTS_AND_GRANTS) {
+		for (const name of names) {
 			expect(labels).not.toContain(name);
 		}
-		// The AI choice is a native radio group today, which the page tools do not reach either way.
+	});
+
+	// A native radio group today, which the page tools do not reach either way.
+	it("keep the AI choice out of the page tools", async () => {
+		server.use(...accountHandlers, ...workspaceHandlers());
+		renderRouteAt("/settings/ai");
+		const choices = await screen.findAllByRole("radio", undefined, ROUTE_RENDER_WAIT);
 		for (const choice of choices) {
 			expect(choice.closest("[data-agent-hidden]")).not.toBeNull();
 		}

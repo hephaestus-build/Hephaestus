@@ -1,8 +1,9 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { expectGenuinelyDisabled } from "@/test/controls";
+import { Stateful } from "@/stories/stateful";
 
 import { AiChoiceSection } from "./AiChoiceSection";
 
@@ -13,7 +14,7 @@ const NO_AI = /^No AI /u;
 const meta = preview.meta({
 	component: AiChoiceSection,
 	parameters: { layout: "centered" },
-	args: { pending: false, state: { status: "ready", choice: undefined }, onSave: fn() },
+	args: { pending: false, state: { status: "ready", choice: undefined }, onChoose: fn() },
 });
 
 export const Unanswered = meta.story({
@@ -37,32 +38,39 @@ export const Unanswered = meta.story({
 			/No answers and no reviews of your work.*still read past feedback/u,
 		);
 		await expect(canvas.getByText(/can read your commits and comments/u)).toBeVisible();
-		const save = canvas.getByRole("button", { name: "Save AI choice" });
-		await expectGenuinelyDisabled(save);
-		await expect(save).toHaveAccessibleDescription(
-			"Applies in all your workspaces. You can change your answer at any time.",
-		);
+		await expect(canvas.getByRole("status")).toHaveTextContent("Applies in all your workspaces.");
 	},
 });
 
+/** A press applies at once. An arrow key only moves, because each choice it passed would count as an answer. */
 export const Answered = meta.story({
-	args: { state: { status: "ready", choice: "CLOUD" } },
+	args: { state: { status: "ready", choice: "IN_HOUSE_ONLY" } },
+	render: (args) => (
+		<Stateful<MemberAiChoice> initial="IN_HOUSE_ONLY">
+			{(choice, setChoice) => (
+				<AiChoiceSection
+					{...args}
+					state={{ status: "ready", choice }}
+					onChoose={(next) => {
+						args.onChoose(next);
+						setChoice(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
-		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
-		// A change of the AI choice that a page tool made is a bad record (ADR 0170 decision 4).
-		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toHaveAttribute(
-			"data-agent-hidden",
-		);
 		const noAi = canvas.getByRole("radio", { name: NO_AI });
-		await userEvent.click(noAi);
-		await expect(noAi).toBeChecked();
-		await expect(noAi).not.toHaveTextContent("Current");
-		await expect(canvas.getByRole("radio", { name: CLOUD })).not.toBeChecked();
+		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
+		await expect(args.onChoose).toHaveBeenLastCalledWith("CLOUD");
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toHaveTextContent("Current");
-		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
-		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
-		await expect(args.onSave).toHaveBeenCalledWith("NO_AI");
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(noAi).toHaveFocus();
+		await expect(noAi).not.toBeChecked();
+		await expect(args.onChoose).toHaveBeenCalledOnce();
+		await userEvent.keyboard(" ");
+		await expect(noAi).toBeChecked();
+		await expect(args.onChoose).toHaveBeenLastCalledWith("NO_AI");
 	},
 });
 
@@ -78,16 +86,14 @@ export const CoversOwnQuestions = meta.story({
 	},
 });
 
+/** The saved choice stays checked, and focus stays, until the new one is saved. */
 export const Saving = meta.story({
 	args: { state: { status: "ready", choice: "CLOUD" }, pending: true },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
-		const noAi = canvas.getByRole("radio", { name: NO_AI });
-		await expect(noAi).toHaveAttribute("aria-disabled", "true");
-		await expect(noAi).toHaveAttribute("tabindex", "-1");
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Saving…");
+		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
+		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
+		await expect(args.onChoose).not.toHaveBeenCalled();
 	},
 });
 
@@ -96,7 +102,6 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
 		await expect(canvas.getByText("Loading your AI choice…")).toBeVisible();
-		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
 	},
 });
 

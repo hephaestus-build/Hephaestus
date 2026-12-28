@@ -1,30 +1,28 @@
 import type { ReactNode } from "react";
 import type { ContributorSectionProps } from "./ContributorSection";
 
-import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { InfoPage } from "@/areas/site/InfoPage";
 
-import { AboutCallToActionSection } from "./AboutCallToActionSection";
 import { AboutHeroSection } from "./AboutHeroSection";
-import { AboutMissionSection } from "./AboutMissionSection";
+import { AboutResearchSection } from "./AboutResearchSection";
 import { AboutTeamSection } from "./AboutTeamSection";
+import { AboutVersionSection, type AboutVersionSectionProps } from "./AboutVersionSection";
 import type { ProjectManager } from "./ProjectManagerCard";
 
-interface AboutPageProps {
+export interface AboutPageProps {
 	back?: ReactNode;
+	server: AboutVersionSectionProps;
 	projectManager: ProjectManager;
 	contributors: ContributorSectionProps;
 }
 
-export function AboutPage({ back, projectManager, contributors }: AboutPageProps) {
+export function AboutPage({ back, server, projectManager, contributors }: AboutPageProps) {
 	return (
-		<PageLayout width="reading">
-			<div className="space-y-4">
-				{back}
-				<AboutHeroSection />
-			</div>
-			<AboutMissionSection />
+		<InfoPage back={back} title="About Hephaestus">
+			<AboutHeroSection />
+			<AboutVersionSection {...server} />
 			<AboutTeamSection projectManager={projectManager} contributors={contributors} />
-			<AboutCallToActionSection />
-		</PageLayout>
+			<AboutResearchSection />
+		</InfoPage>
 	);
 }
