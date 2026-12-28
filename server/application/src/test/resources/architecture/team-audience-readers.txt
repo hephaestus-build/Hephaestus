@@ -39,7 +39,6 @@ FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc CHECKED_IN_J
 FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdOrderByPositionAsc CHECKED_IN_JAVA the copies of one piece the caller holds: writers and the pipeline, and FeedbackReadService.detail, which reads the piece through the FEEDBACK_READABLE query first
 FeedbackCopyRows#findByWorkspaceIdAndIdIn ALL_ROWS NEVER_SERVED a removal reads the copies that copyIdsAbout found, to lock and change them
 FeedbackCopyRows#findClosedAsFixed CHECKED_IN_JAVA callers pass copies of pieces they already hold: public history renders rows that FeedbackHistoryQueryService read under TeamFeedbackAudience.feedbackShown; readback and the repeated-summary check write; ids only
-FeedbackCopyRows#findResolvedByHephaestus ALL_ROWS NEVER_SERVED provider readback reads which copies were resolved, for the piece it reads back
 FeedbackCopyRows#findUnsettledConversationClaims ALL_ROWS NEVER_SERVED the conversation claims find claims that never settled, to settle them
 FeedbackCopyRows#hasNewerSummaryReceipt ALL_ROWS NEVER_SERVED repair and the posted-copy corrector ask whether a newer summary was posted; a boolean
 FeedbackCopyRows#hasWriteFence ALL_ROWS NEVER_SERVED the gate, decisions and supersession ask whether a copy is being written; a boolean
@@ -208,7 +207,6 @@ ReviewItemRepository#practicesReusedInFull ALL_ROWS NEVER_SERVED closure reads w
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text
 ReviewJobRepository#findReviewedPeople ALL_ROWS NEVER_SERVED the recheck of a running review reads for whom the review is; no row reaches a reader
-ReviewJobRepository#lockResumableComposition ALL_ROWS NEVER_SERVED the job runtime locks a completed job whose composition can resume
 ReviewLineageRepository#findResultsOfReview ONE_REVIEW ReviewLineageService admits operational and current team reviews through staffLineage and TeamReaders or findForStaff
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same setup and team (findScansOfSetupAndTeam)

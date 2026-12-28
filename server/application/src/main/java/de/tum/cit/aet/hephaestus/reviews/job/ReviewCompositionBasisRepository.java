@@ -77,8 +77,8 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
     int deleteOfSettledJobs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
 
     /**
-     * Removes expired capsules and ended recovery inputs. Pending delivery and a tool trace retain the capsule
-     * within its ordinary expiry; neither extends that expiry.
+     * Removes expired capsules and ended recovery inputs. A tool trace retains the capsule within its ordinary expiry
+     * and does not extend that expiry.
      */
     @WorkspaceAgnostic("Cross-workspace retention sweep over job-scoped rows")
     @Modifying
@@ -86,10 +86,7 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
         DELETE FROM review_composition_basis WHERE job_id IN (
           SELECT b.job_id FROM review_composition_basis b
           JOIN review_job j ON j.workspace_id = b.workspace_id AND j.id = b.job_id
-          WHERE b.expires_at < :now OR (j.status NOT IN ('QUEUED', 'RUNNING') AND NOT jsonb_path_exists(b.tools, '$[*].callId')
-            AND NOT EXISTS(SELECT 1 FROM feedback f WHERE f.workspace_id=j.workspace_id AND f.review_id=j.review_id
-              AND f.destination='ON_WORK' AND f.state IN ('READY','AWAITING_APPROVAL','DELIVERED','UNCONFIRMED')
-              AND NOT jsonb_exists(f.composition,'stop')))
+          WHERE b.expires_at < :now OR (j.status NOT IN ('QUEUED', 'RUNNING') AND NOT jsonb_path_exists(b.tools, '$[*].callId'))
           LIMIT :limit)
         """, nativeQuery = true)
     int deleteUnusable(@Param("now") Instant now, @Param("limit") int limit);

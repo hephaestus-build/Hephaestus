@@ -15,11 +15,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -30,10 +28,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
@@ -43,14 +39,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -79,32 +70,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("integration")
-class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    @Autowired
-    FeedbackRepair repairs;
-
+class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
     CommentRemoval removal;
 
     @Autowired
     FeedbackCardService cards;
-
-    @Autowired
-    FeedbackPublicationContext publication;
-
-    @Autowired
-    Removals removals;
-
-    @Autowired
-    FeedbackCopiedIdentities copiedIdentities;
-
-    @Autowired
-    FeedbackCopiedIdentityRepository copiedRows;
 
     @Autowired
     FeedbackRetentionProperties retention;
@@ -125,7 +100,6 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     FeedbackErasure lineages;
 
     private boolean readbackUnavailable;
-    private boolean missingFromListing;
     private boolean movedByProvider;
 
     /** Whether the provider limits the reads of the notes, but not those of the summary. */
@@ -141,56 +115,70 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private @Nullable CommentAnchor movedTo;
 
     @Test
-    void shouldCommitOneEditOfTheSamePostedCopiesAndReadBackTheRevision() {
+    void shouldFinishAnOpenEditOnTheSamePostedComments() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var original = children();
         UUID prior = feedbackId;
         createReviewOn(itemId);
         supportingResult = negativeResult();
-        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        var edit = correctionOf(supportingResult);
-        repairs.check(edit, prior, "checked");
-        var receipt = repairs.prepare(edit, prior, "checked");
-        UUID revision = receipt.pieces().getFirst().feedbackId();
-        assertThat(revision).isEqualTo(feedbackId);
-        assertThat(repairs.prepare(edit, prior, "checked")).isEqualTo(receipt);
+        UUID revision = editOfALaterReview(prior, supportingResult);
         assertThat(sends.findById(revision).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.EDIT);
-        assertThat(jdbc.queryForList(
-                        "SELECT operation FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
-                        String.class,
-                        workspace.getId(),
-                        "feedback:" + revision + ":"))
-                .containsExactly("EDIT");
+        var observation = observeNextWrite();
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
+        assertThat(observation.calls).isEqualTo(1);
+        assertThat(observation.identities).isPositive();
+        assertThat(observation.problems).isEmpty();
         var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
         assertThat(edited)
                 .extracting(FeedbackCopy::getExternalRef)
                 .containsExactlyElementsOf(
                         original.stream().map(FeedbackCopy::getExternalRef).toList());
         assertThat(edited).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
-        var readback = repairs.status(workspace.getId(), reviewId).copies();
-        assertThat(readback.getFirst().body()).contains("Cover the exception path.");
-        assertThat(readback.getLast().body()).contains("Check the exception type.");
+        assertThat(original)
+                .extracting(copy -> provider.physical.get(copy.getId()))
+                .containsExactly("Cover the exception path.", "Check the exception type.");
         assertThat(provider.summaryCreates).isOne();
         assertThat(provider.noteCreates).isOne();
         assertThat(provider.updates).isOne();
+    }
+
+    /** An earlier release read each posted comment again and then composed the review again. */
+    @Test
+    void shouldEndAWaitingReadbackWithoutReadingOrWritingTheComment() {
+        prepare(true);
+        var transport = transport(false);
+        transport.send(workspace.getId(), feedbackId);
+        var onTheWork = Map.copyOf(provider.physical);
+        queueSend(feedbackId, FeedbackSendAction.READBACK);
+        duringRead = () -> {
+            throw new AssertionError("The readback reads nothing.");
+        };
+
+        transport.send(workspace.getId(), feedbackId);
+
+        assertThat(sends.findById(feedbackId).orElseThrow())
+                .extracting(FeedbackSend::getAction, FeedbackSend::getState)
+                .containsExactly(FeedbackSendAction.READBACK, FeedbackSendState.DONE);
+        assertThat(duringRead).as("no read ran").isNotNull();
+        assertThat(provider.updates).isZero();
+        assertThat(provider.physical).isEqualTo(onTheWork);
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
     @Test
     void shouldKeepAnAcknowledgedEditUnconfirmedUntilReadbackProvesTheNewMarker() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        var edit = changed("Cover the exception path.");
-        UUID revision =
-                repairs.prepare(edit, feedbackId, "checked").pieces().getFirst().feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         provider.duringWrite = () -> readbackUnavailable = true;
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         var pending = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                 .getFirst();
@@ -202,28 +190,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(unconfirmed.getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
         readbackUnavailable = false;
         ActionTestSupport.due(jdbc, executionLane(revision));
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(copies.findById(pending.getId()).orElseThrow().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(provider.updates).isOne();
-    }
-
-    @Test
-    void shouldRefuseAnEditWhoseTargetIsMissingOrUnderHumanControlAtCommit() {
-        prepare(false);
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        var draft = changed("Cover the exception path.");
-        assertThatThrownBy(() -> repairs.prepare(draft, UUID.randomUUID(), "foreign"))
-                .isInstanceOf(IllegalArgumentException.class);
-        repairs.check(draft, feedbackId, "checked");
-        jdbc.update(
-                "UPDATE feedback SET composition = jsonb_set(composition, '{humanControlled}', 'true')"
-                        + " WHERE workspace_id = ? AND id = ?",
-                workspace.getId(),
-                feedbackId);
-        assertThatThrownBy(() -> repairs.prepare(draft, feedbackId, "checked"))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(provider.updates).isZero();
-        assertThat(repairs.status(workspace.getId(), reviewId).edits()).isZero();
     }
 
     /** Silent Mode engages after the edit's own check and before its request. Nothing leaves, so the send ends. */
@@ -231,12 +200,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldWithholdAnEditThatSilentModeStopsBetweenItsCheckAndItsRequest() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var onTheWork = Map.copyOf(provider.physical);
-        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "silenced")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        UUID revision = edit();
         provider.duringWrite = () -> {
             doReturn(new FeedbackCheck(
                             FeedbackCheckStage.EGRESS,
@@ -249,7 +215,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             throw new OutboundEgressSuppressedException("test");
         };
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .hasSize(2)
@@ -265,310 +231,17 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(provider.physical).isEqualTo(onTheWork);
     }
 
-    /** The next review cites its own result and the exact history that includes the earlier comment. */
-    private FeedbackDraft correctionOf(Result summary) {
-        var proposal = changed("Cover the exception path.", true);
-        var basis = new ArrayList<>(proposal.basis());
-        if (!summary.getId().equals(supportingResult.getId()))
-            basis.add(new FeedbackBasisInput(summary.getId(), null, basis.size()));
-        var trace = new FeedbackCompositionTrace(
-                proposal.copies().stream()
-                        .map(copy -> new FeedbackCompositionTrace.CopySupport(
-                                copy.kind(),
-                                copy.position(),
-                                List.of(new FeedbackCompositionTrace.Support(
-                                        (copy.kind() == FeedbackCopyKind.SUMMARY ? summary : supportingResult).getId(),
-                                        null))))
-                        .toList(),
-                List.of(),
-                null,
-                null,
-                publication.issue(workspace.getId(), itemId, reviewId, List.of(developerId)));
-        var revised = proposal.copies().stream()
-                .map(copy -> copy.kind() == FeedbackCopyKind.SUMMARY
-                        ? copy
-                        : new FeedbackCopyInput(
-                                copy.id(),
-                                copy.kind(),
-                                copy.position(),
-                                "Check the exception type.",
-                                copy.path(),
-                                copy.startLine(),
-                                copy.endLine(),
-                                copy.side(),
-                                copy.writeKey()))
-                .toList();
-        return new FeedbackDraft(
-                proposal.id(),
-                workspace.getId(),
-                reviewId,
-                itemId,
-                developerId,
-                proposal.destination(),
-                proposal.state(),
-                null,
-                proposal.body(),
-                basis,
-                revised,
-                proposal.checks(),
-                trace,
-                null,
-                null,
-                List.of());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldRefuseAnEarlierReviewsCopyForAnotherDeveloperOrAnotherItem(boolean otherDeveloper) {
-        prepare(true);
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        UUID prior = feedbackId;
-        if (otherDeveloper) developerId = anotherMember("other-author");
-        long item = otherDeveloper
-                ? itemId
-                : Objects.requireNonNull(jdbc.queryForObject(
-                        "INSERT INTO item(workspace_id,kind,source_id,created_at)"
-                                + " VALUES (?,'scm.pull_request',43,now()) RETURNING id",
-                        Long.class,
-                        workspace.getId()));
-        createReviewOn(item);
-        supportingResult = negativeResult();
-        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        var edit = correctionOf(supportingResult);
-
-        assertThatThrownBy(() -> repairs.prepare(edit, prior, "checked")).isInstanceOf(IllegalArgumentException.class);
-        assertThat(feedback.findById(feedbackId)).isEmpty();
-        assertThat(provider.updates).isZero();
-    }
-
-    @Test
-    void shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification() {
-        prepare(false);
-        var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        var original = current();
-        var originalCopy = children().getFirst();
-        var proposal = changed("Cover the exception path.");
-        repairs.check(proposal, feedbackId, "checked-one");
-        var receipt = repairs.prepare(proposal, feedbackId, "checked-one");
-        UUID revision = receipt.pieces().getFirst().feedbackId();
-        assertThat(revision).isNotEqualTo(feedbackId);
-        assertThat(sends.findById(revision).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.EDIT);
-        assertThat(feedback.findById(feedbackId).orElseThrow().getBody()).isEqualTo(original.getBody());
-        assertThat(repairs.prepare(proposal, feedbackId, "checked-one")).isEqualTo(receipt);
-        assertThat(repairs.status(workspace.getId(), reviewId).edits()).isEqualTo(1);
-        var observation = observeNextWrite();
-        transport.sender().send(workspace.getId(), revision);
-        assertThat(observation.calls).isEqualTo(1);
-        assertThat(observation.identities).isPositive();
-        assertThat(observation.problems).isEmpty();
-        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
-                .getFirst();
-        assertThat(edited.getState())
-                .withFailMessage(
-                        "state=%s reason=%s error=%s updates=%s",
-                        edited.getState(), edited.getStopReason(), edited.getLastError(), provider.updates)
-                .isEqualTo(FeedbackCopyState.POSTED);
-        assertThat(edited.getExternalRef()).isEqualTo(originalCopy.getExternalRef());
-        assertThat(edited.getState()).isEqualTo(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.updates).isEqualTo(1);
-        assertThat(repairs.status(workspace.getId(), reviewId)).satisfies(status -> {
-            assertThat(status.feedbackId()).isEqualTo(revision);
-            assertThat(status.copies()).singleElement().satisfies(copy -> {
-                assertThat(copy.body()).contains("Cover the exception path.");
-                assertThat(copy.renderedBody()).contains("Provider rendered");
-            });
-        });
-    }
-
-    @Test
-    void shouldNameThePeopleOfTheCorrectedPieceOnItsEdit() {
-        var first = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
-        var second = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
-        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false).withCopiedPeople(List.of(first))));
-        transport(false).sender().send(workspace.getId(), feedbackId);
-
-        UUID revision = edit(changed("Cover the exception path.").withCopiedPeople(List.of(second)));
-
-        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(feedbackId, revision)))
-                .hasEntrySatisfying(feedbackId, people -> assertThat(people).containsExactly(first))
-                .hasEntrySatisfying(revision, people -> assertThat(people).containsExactlyInAnyOrder(first, second));
-        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
-                .isTrue();
-    }
-
-    /**
-     * The edit can keep words of a person whom neither record names, so its record stays incomplete. It still names the
-     * people of the corrected piece and those whom it read, also when no receipt of the review's jobs names them any more.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldCarryTheKnownPeopleOnAnEditWhenSomePeopleAreNotKnown(boolean correctedIsRecorded) {
-        var corrected = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
-        var read = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
-        store.prepareAll(
-                workspace.getId(),
-                reviewId,
-                List.of(draft(false).withCopiedPeople(correctedIsRecorded ? List.of(corrected) : null)));
-        if (!correctedIsRecorded)
-            // A person whom a receipt named when the corrected piece was prepared; no receipt names them now.
-            copiedRows.saveAndFlush(
-                    FeedbackCopiedIdentity.of(feedback.findById(feedbackId).orElseThrow(), corrected));
-        transport(false).sender().send(workspace.getId(), feedbackId);
-
-        UUID revision =
-                edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : List.of(read)));
-
-        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(revision)))
-                .hasEntrySatisfying(
-                        revision,
-                        people -> assertThat(people)
-                                .containsExactlyInAnyOrderElementsOf(
-                                        correctedIsRecorded ? List.of(corrected) : List.of(corrected, read)));
-        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
-                .isFalse();
-    }
-
-    private UUID edit(FeedbackDraft proposal) {
-        return repairs.prepare(proposal, feedbackId, "checked-one")
-                .pieces()
-                .getFirst()
-                .feedbackId();
-    }
-
-    @Test
-    void shouldRecordUnavailableProviderProofWithoutKeepingTheComposerWaiting() {
-        prepare(false);
-        readbackUnavailable = true;
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        assertThat(repairs.status(workspace.getId(), reviewId)).satisfies(status -> {
-            assertThat(status.state()).isEqualTo(FeedbackRepairStatus.State.READBACK);
-            assertThat(status.copies()).singleElement().satisfies(copy -> {
-                assertThat(copy.status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
-                assertThat(copy.body()).isNull();
-            });
-        });
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThatThrownBy(() -> repairs.check(changed("Cover the exception path."), feedbackId, "unavailable"))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRefreshUnavailableReadbackOnceWithoutAnotherProviderWrite(boolean deleted) {
-        prepare(false);
-        readbackUnavailable = true;
-        var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        assertThat(repairs.status(workspace.getId(), reviewId).copies())
-                .singleElement()
-                .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.UNAVAILABLE));
-        assertThat(children().getFirst().getSeen()).isEqualTo("PRESENT");
-        if (deleted) provider.physical.clear();
-        readbackUnavailable = false;
-        assertThat(repairs.readback(workspace.getId(), reviewId, feedbackId).state())
-                .isEqualTo(FeedbackRepairStatus.State.WAITING);
-        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.READBACK);
-        assertThat(repairs.readbackStatus(workspace.getId(), reviewId, feedbackId)
-                        .state())
-                .isEqualTo(FeedbackRepairStatus.State.WAITING);
-        transport.sender().send(workspace.getId(), feedbackId);
-        assertThat(repairs.readbackStatus(workspace.getId(), reviewId, feedbackId)
-                        .copies())
-                .singleElement()
-                .satisfies(copy -> assertThat(copy.status())
-                        .isEqualTo(deleted ? CopyReadback.Status.GONE : CopyReadback.Status.FOUND));
-        assertThat(children().getFirst().getSeen()).isEqualTo("PRESENT");
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.updates).isZero();
-    }
-
-    @Test
-    void shouldRemoveANewCommentMissingFromTheFirstListing() {
-        prepare(false);
-        var transport = transport(false);
-        long ws = workspace.getId();
-        missingFromListing = true;
-        transport.sender().send(ws, feedbackId);
-
-        var copy = children().getFirst();
-        assertThat(repairs.status(ws, reviewId).copies())
-                .singleElement()
-                .satisfies(snapshot -> assertThat(snapshot.status()).isEqualTo(CopyReadback.Status.GONE));
-        assertThat(copy.getSeen()).isEqualTo("PRESENT");
-        assertThat(provider.physical).containsKey(copy.getId());
-
-        missingFromListing = false;
-        askToRemove(feedbackId);
-        transport.sender().send(ws, feedbackId);
-        assertThat(provider.deleted).containsExactly(copy.getId());
-        assertThat(provider.physical).isEmpty();
-    }
-
-    @Test
-    void shouldSpendThreeEditsAcrossRevisionsAndNeverResetTheBudgetOnReplay() {
-        prepare(false);
-        var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID latest = feedbackId;
-        for (int index = 1; index <= 3; index++) {
-            var proposal = changed("Cover exception path " + index + ".");
-            UUID previous = latest;
-            var receipt = repairs.prepare(proposal, previous, "draft-" + index);
-            assertThat(repairs.prepare(proposal, previous, "draft-" + index)).isEqualTo(receipt);
-            latest = receipt.pieces().getFirst().feedbackId();
-            transport.sender().send(workspace.getId(), latest);
-            assertThat(repairs.status(workspace.getId(), reviewId).edits()).isEqualTo(index);
-        }
-        UUID target = latest;
-        assertThatThrownBy(() -> repairs.prepare(changed("Another edit."), target, "fourth"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Budget spent");
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.updates).isEqualTo(3);
-        assertThat(repairs.status(workspace.getId(), reviewId).edits()).isEqualTo(3);
-    }
-
     @Test
     void shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit() {
         prepare(false);
-        var initial = transport(false);
-        initial.sender().send(workspace.getId(), feedbackId);
-        var receipt = repairs.prepare(changed("Cover the exception path."), feedbackId, "human-state");
-        UUID revision = receipt.pieces().getFirst().feedbackId();
-        transport(true).sender().send(workspace.getId(), revision);
+        transport(false).send(workspace.getId(), feedbackId);
+        UUID revision = edit();
+        transport(true).send(workspace.getId(), revision);
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.updates).isZero();
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD));
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
-    }
-
-    @Test
-    void shouldRejectALateReadbackFromAnExpiredSendOwner() {
-        prepare(false);
-        var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        String recorded = current().getComposition().toString();
-        UUID physicalId = UUID.fromString(children().getFirst().getExternalRef());
-        provider.physical.put(physicalId, "A later provider observation.");
-        queueSend(feedbackId, FeedbackSendAction.READBACK);
-        var expired = claimSend(feedbackId);
-        expireClaim();
-        var owner = claimSend(feedbackId);
-        assertThat(transactions.claim(workspace.getId(), feedbackId, owner)).isNotNull();
-        transport.readback().capture(workspace.getId(), feedbackId, expired);
-        assertThat(current().getComposition().toString()).isEqualTo(recorded);
-        transport.readback().capture(workspace.getId(), feedbackId, owner);
-        assertThat(current()
-                        .getComposition()
-                        .path("readback")
-                        .path(0)
-                        .path("body")
-                        .asString())
-                .contains("A later provider observation.");
-        finishSend(feedbackId, owner, false);
     }
 
     @Test
@@ -596,21 +269,18 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldReadBackAnAmbiguousEditWithoutAnotherProviderWrite(boolean applied) {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var originalRef = children().getFirst().getExternalRef();
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "uncertain-edit")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        UUID revision = edit();
         provider.updateFailure = applied ? Failure.AFTER_CREATE : Failure.BEFORE_CREATE;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                         .getFirst()
                         .getState())
                 .isEqualTo(FeedbackCopyState.WRITE_STARTED);
         ActionTestSupport.due(jdbc, executionLane(revision));
         provider.updateFailure = Failure.NONE;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         var copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                 .getFirst();
         assertThat(copy.getState()).isEqualTo(applied ? FeedbackCopyState.POSTED : FeedbackCopyState.WRITE_STARTED);
@@ -628,7 +298,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldNotHoldAnErasureForAnEditThatNoReadCanProve(boolean applied) {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         String comment = Objects.requireNonNull(children().getFirst().getExternalUrl());
         UUID revision = leaveAnEditUnproven(transport, applied);
 
@@ -650,7 +320,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldReleaseTheWorkWhenRetentionDeletesAnEditThatNoReadCanProve() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID revision = leaveAnEditUnproven(transport, false);
         assertThat(resolutionOfTheNewestSend(revision)).isNull();
 
@@ -664,7 +334,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldPurgeAWorkspaceWithAnEditThatNoReadCanProve() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID revision = leaveAnEditUnproven(transport, false);
 
         inTransaction(() -> workspacePurge.deleteWorkspaceData(workspace.getId()));
@@ -677,11 +347,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldListTheCommentOfEachCopyOfAnEditThatNoReadCanProve() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var comments = new HashMap<Integer, String>();
         children().forEach(copy -> comments.put(copy.getPosition(), copy.getExternalUrl()));
         assertThat(comments.values()).hasSize(2).doesNotContainNull().doesNotHaveDuplicates();
-        UUID revision = endUnproven(transport, edit("never-proven", true), false);
+        UUID revision = endUnproven(transport, edit(), false);
         // A send stops at its first uncertain write, so the later copy never started and names no comment.
         var started = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision).stream()
                 .filter(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
@@ -704,14 +374,14 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldNotListTheCommentOfAnEditThatAReadProvedAbsent() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = edit("comment-gone");
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         provider.updateFailure = Failure.BEFORE_CREATE;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         provider.updateFailure = Failure.NONE;
         provider.physical.clear();
         ActionTestSupport.due(jdbc, executionLane(revision));
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .singleElement()
                 .satisfies(copy -> {
@@ -729,11 +399,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldNameTheCommentOfAnEditThatThePreviousReleaseStarted() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var posted = children().getFirst();
-        UUID revision = edit("previous-release");
+        UUID revision = edit();
         provider.updateFailure = Failure.BEFORE_CREATE;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         provider.updateFailure = Failure.NONE;
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
@@ -744,7 +414,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isInstanceOf(PersonDataCopyUnresolved.class);
 
         ActionTestSupport.due(jdbc, executionLane(revision));
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .singleElement()
@@ -762,8 +432,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldReleaseTheWorkWhenTheFeedbackOfARunningEditIsDeleted() {
         prepare(false);
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        UUID revision = edit("cut-attempt");
+        transport(false).send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         var owner = startTheWriteOf(revision);
 
         inTransaction(() -> {
@@ -786,8 +456,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @ValueSource(booleans = {true, false})
     void shouldReleaseTheWorkWhenAnEditEndsWhileItsFeedbackIsDeleted(boolean releasesFirst) throws Exception {
         prepare(false);
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        UUID revision = edit("cut-attempt");
+        transport(false).send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         var owner = startTheWriteOf(revision);
         var ids = new UUID[] {revision};
 
@@ -832,32 +502,21 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         ActionTestSupport.record(context, owner, new ActionResult.Reread(Duration.ofSeconds(30)));
     }
 
-    private UUID edit(String key) {
-        return edit(key, false);
-    }
-
-    private UUID edit(String key, boolean note) {
-        return repairs.prepare(changed("Cover the exception path.", note), feedbackId, key)
-                .pieces()
-                .getFirst()
-                .feedbackId();
-    }
-
     /** Ends the send of an edit whose response was lost and that no later read confirms. */
-    private UUID leaveAnEditUnproven(Transport transport, boolean applied) {
-        return endUnproven(transport, edit("never-proven"), applied);
+    private UUID leaveAnEditUnproven(Sender transport, boolean applied) {
+        return endUnproven(transport, edit(), applied);
     }
 
-    private UUID endUnproven(Transport transport, UUID revision, boolean applied) {
+    private UUID endUnproven(Sender transport, UUID revision, boolean applied) {
         provider.updateFailure = applied ? Failure.AFTER_CREATE : Failure.BEFORE_CREATE;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         // Without an answer, not even the new words on the comment prove the edit.
         readbackUnavailable = applied;
         for (int read = 0;
                 read < 50 && sends.findById(revision).orElseThrow().getState() != FeedbackSendState.DONE;
                 read++) {
             ActionTestSupport.due(jdbc, executionLane(revision));
-            transport.sender().send(workspace.getId(), revision);
+            transport.send(workspace.getId(), revision);
         }
         provider.updateFailure = Failure.NONE;
         assertThat(sends.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
@@ -898,19 +557,16 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldKeepTheLatestWordsWithdrawnOnTheSameProviderObject() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         String ref = Objects.requireNonNull(children().getFirst().getExternalRef());
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "visibility-edit")
-                .pieces()
-                .getFirst()
-                .feedbackId();
-        transport.sender().send(workspace.getId(), revision);
+        UUID revision = edit();
+        transport.send(workspace.getId(), revision);
         assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
         EarlierDecisions.withdraw(context, workspace.getId(), revision, developerId);
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(provider.physical.get(UUID.fromString(ref))).contains("withdrawn");
         EarlierDecisions.restore(context, workspace.getId(), revision, developerId);
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(provider.physical.get(UUID.fromString(ref))).isEqualTo("This feedback was withdrawn.");
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                         .getFirst()
@@ -924,40 +580,17 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldPreserveAnEarlierWithdrawalThatArrivesWhileTheQuietEditWaits() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "pending-withdrawal")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         withdraw();
         assertThat(visibility.withdrawn(workspace.getId(), revision)).isTrue();
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(provider.updates).isZero();
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                         .getFirst()
                         .getWriteStartedAt())
                 .isNull();
-    }
-
-    /**
-     * ADR 0184 rule 5: once the first version of a note is past the retention period, a review no longer edits it. The
-     * edit check refuses, so the composer posts new feedback, and the posted note stays as it was.
-     */
-    @Test
-    void shouldRefuseANewQuietEditOnceTheLineageIsPastRetention() {
-        prepare(false);
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        pastRetention(feedbackId);
-
-        assertThatThrownBy(() -> repairs.check(changed("Cover the exception path."), feedbackId, "closed"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("past the retention period");
-        assertThatThrownBy(() -> repairs.prepare(changed("Cover the exception path."), feedbackId, "closed"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("past the retention period");
-        assertThat(provider.updates).isZero();
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
     }
 
     /**
@@ -968,14 +601,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldWithholdAnEditSentAfterTheLineageClosed() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "late-send")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         pastRetention(feedbackId);
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(provider.updates).isZero();
         assertThat(feedback.findById(revision).orElseThrow().getStopReason())
@@ -993,13 +623,10 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldRecordAnEditWhoseWriteStartedBeforeTheLineageClosed() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "started-write")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         provider.updateFailure = Failure.AFTER_CREATE;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                         .getFirst()
                         .getState())
@@ -1008,7 +635,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         ActionTestSupport.due(jdbc, executionLane(revision));
         provider.updateFailure = Failure.NONE;
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                         .getFirst()
@@ -1026,13 +653,10 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldSettleAStartedEditAfterItsOriginalPassedTheRetention() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "settles")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         provider.updateFailure = Failure.AFTER_CREATE;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         pastRetention(feedbackId);
         pastRetention(revision);
 
@@ -1041,7 +665,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(feedback.findAllById(List.of(feedbackId, revision))).hasSize(2);
         ActionTestSupport.due(jdbc, executionLane(revision));
         provider.updateFailure = Failure.NONE;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                         .getFirst()
                         .getState())
@@ -1059,11 +683,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldKeepAWithdrawnEditHiddenUntilItsWholeLineageGoes() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "hidden")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         withdraw();
         pastRetention(feedbackId);
 
@@ -1076,22 +697,10 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(feedback.findAllById(List.of(feedbackId, revision)))
                 .as("the sends have not ended")
                 .hasSize(2);
-        transport.sender().send(workspace.getId(), revision);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), revision);
+        transport.send(workspace.getId(), feedbackId);
         deleteExpired();
         assertThat(feedback.findAllById(List.of(feedbackId, revision))).isEmpty();
-    }
-
-    /** A replay of an edit that was accepted before the lineage closed is no new edit, and the check returns it again. */
-    @Test
-    void shouldReplayAnAcceptedEditAfterTheLineageClosed() {
-        prepare(false);
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        var proposal = changed("Cover the exception path.");
-        var receipt = repairs.prepare(proposal, feedbackId, "accepted");
-        pastRetention(feedbackId);
-
-        assertThat(repairs.prepare(proposal, feedbackId, "accepted")).isEqualTo(receipt);
     }
 
     /**
@@ -1102,16 +711,13 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldWriteNoFurtherCopyOnceTheLineageClosesDuringAnEdit() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID note = children().get(1).getId();
         String posted = provider.physical.get(note);
-        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "two-copies")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        UUID revision = edit();
         provider.duringWrite = () -> pastRetention(feedbackId);
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
         assertThat(edited.getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
@@ -1131,13 +737,13 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldWriteTheOtherCommentsOfAnEditWhenALimitEnds() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID note = children().get(1).getId();
         String posted = provider.markers.get(note);
-        UUID revision = editBothComments("limit-after-first");
+        UUID revision = edit();
         notesLimited = true;
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         var waiting = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
         assertThat(waiting)
@@ -1149,7 +755,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         notesLimited = false;
         ActionTestSupport.due(jdbc, executionLane(revision));
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .extracting(FeedbackCopy::getState)
@@ -1167,16 +773,16 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldFailTheOtherCommentsOfAnEditWhenItsAttemptsEndDuringALimit() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = editBothComments("limit-to-the-end");
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         notesLimited = true;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         jdbc.update(
                 "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'EXECUTING'",
                 executionLane(revision));
         ActionTestSupport.due(jdbc, executionLane(revision));
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .extracting(FeedbackCopy::getState)
@@ -1189,7 +795,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         notesLimited = false;
         store.retry(workspace.getId(), revision, developerId);
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .extracting(FeedbackCopy::getState)
@@ -1202,11 +808,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldWriteACommentAgainWhenALimitRefusedItsChange() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = editBothComments("limited-change");
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         provider.updateFailure = Failure.LIMITED;
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .allSatisfy(copy -> {
@@ -1221,7 +827,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         provider.updateFailure = Failure.NONE;
         ActionTestSupport.due(jdbc, executionLane(revision));
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .extracting(FeedbackCopy::getState)
@@ -1234,17 +840,17 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldRemoveTheCommentWhenALimitRefusedTheChangeOfALaterReview() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID prior = feedbackId;
         createReviewOn(itemId);
         supportingResult = negativeResult();
-        UUID revision = submitCorrection(prior, supportingResult);
+        UUID revision = editOfALaterReview(prior, supportingResult);
         provider.updateFailure = Failure.LIMITED;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         askToRemove(revision);
         provider.updateFailure = Failure.NONE;
-        transport.sender().send(workspace.getId(), prior);
+        transport.send(workspace.getId(), prior);
 
         assertThat(provider.physical).isEmpty();
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
@@ -1258,17 +864,17 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldRemoveTheCommentWhileItsEditWaitsForItsFirstAttempt(int edits) {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var lineage = new ArrayList<>(List.of(feedbackId));
         for (int edit = 1; edit <= edits; edit++) {
-            if (edit > 1) transport.sender().send(workspace.getId(), lineage.getLast());
+            if (edit > 1) transport.send(workspace.getId(), lineage.getLast());
             createReviewOn(itemId);
             supportingResult = negativeResult();
-            lineage.add(submitCorrection(lineage.getLast(), supportingResult));
+            lineage.add(editOfALaterReview(lineage.getLast(), supportingResult));
         }
 
         askToRemove(lineage.getLast());
-        for (UUID revision : lineage.reversed()) transport.sender().send(workspace.getId(), revision);
+        for (UUID revision : lineage.reversed()) transport.send(workspace.getId(), revision);
 
         assertThat(provider.physical).isEmpty();
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), lineage.getLast()))
@@ -1281,21 +887,21 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldOfferRemovalAgainOnTheNewResultWhenTheEditWaitedAndTheDeleteWasNotConfirmed() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID prior = feedbackId;
         createReviewOn(itemId);
         supportingResult = negativeResult();
-        UUID edit = submitCorrection(prior, supportingResult);
+        UUID edit = editOfALaterReview(prior, supportingResult);
         var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, Instant.now());
         bind(card, supportingResult);
 
         askToRemove(card.getId());
-        transport.sender().send(workspace.getId(), edit);
+        transport.send(workspace.getId(), edit);
         jdbc.update(
                 "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND operation = 'RETRACT' AND state = 'ADMITTED'",
                 workspace.getId());
         provider.deletion = CopyUpdateKind.TRANSIENT;
-        transport.sender().send(workspace.getId(), prior);
+        transport.send(workspace.getId(), prior);
 
         assertThat(sends.findById(prior).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
@@ -1305,7 +911,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         provider.deletion = CopyUpdateKind.GONE;
         askToRemove(card.getId());
-        transport.sender().send(workspace.getId(), prior);
+        transport.send(workspace.getId(), prior);
         assertThat(provider.physical).isEmpty();
         assertThat(removable(card.getId())).isFalse();
     }
@@ -1320,12 +926,12 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldKeepTheOtherCommentOfTheEditedFeedback() {
         prepare(true);
-        transport(false).sender().send(workspace.getId(), feedbackId);
+        transport(false).send(workspace.getId(), feedbackId);
         UUID prior = feedbackId;
         createReviewOn(itemId);
         Result other = negativeResult();
         supportingResult = negativeResult();
-        submitCorrection(prior, other);
+        editOfALaterReview(prior, other);
 
         var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, Instant.now());
         bind(card, supportingResult);
@@ -1337,11 +943,19 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .containsExactly(FeedbackCopyKind.LINE_NOTE);
     }
 
-    private UUID submitCorrection(UUID prior, Result summary) {
-        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        var edit = correctionOf(summary);
-        repairs.check(edit, prior, "checked");
-        return repairs.prepare(edit, prior, "checked").pieces().getFirst().feedbackId();
+    /** An edit of the posted feedback by its own review, with its send queued. */
+    private UUID edit() {
+        return edit(feedbackId, "Cover the exception path.");
+    }
+
+    private UUID edit(UUID target, String words) {
+        return EarlierEdits.store(context, target, reviewId, words, supportingResult, supportingResult);
+    }
+
+    private UUID editOfALaterReview(UUID target, Result summary) {
+        feedbackId =
+                EarlierEdits.store(context, target, reviewId, "Cover the exception path.", summary, supportingResult);
+        return feedbackId;
     }
 
     private void askToRemove(UUID id) {
@@ -1351,24 +965,17 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         });
     }
 
-    private UUID editBothComments(String draftId) {
-        return repairs.prepare(changed("Cover the exception path.", true), feedbackId, draftId)
-                .pieces()
-                .getFirst()
-                .feedbackId();
-    }
-
     /** The comment is gone, so the edit changed nothing. There is no comment to edit again either. */
     @Test
     void shouldNotRetryAnEditWhoseCommentIsGone() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID original = children().getFirst().getId();
-        UUID revision = edit("gone-during-the-edit");
+        UUID revision = edit();
         provider.duringWrite = () -> provider.physical.remove(original);
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .singleElement()
@@ -1388,23 +995,23 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldNotRetryAnEditOnceTheLineageClosed() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var posted = Map.copyOf(provider.physical);
-        UUID revision = edit("retry-after-the-lineage");
+        UUID revision = edit();
         provider.updateFailure = Failure.LIMITED;
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         jdbc.update(
                 "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'EXECUTING'",
                 executionLane(revision));
         ActionTestSupport.due(jdbc, executionLane(revision));
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.FAILED);
         int refused = provider.updates;
         provider.updateFailure = Failure.NONE;
         store.retry(workspace.getId(), revision, developerId);
         duringRead = () -> pastRetention(feedbackId);
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(provider.updates).isEqualTo(refused);
         assertThat(provider.physical).isEqualTo(posted);
@@ -1423,15 +1030,12 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldRecordTheClosedLineageBeforeTheProviderIsRead() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "preflight")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         provider.physical.clear();
         pastRetention(feedbackId);
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .singleElement()
@@ -1448,24 +1052,15 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldCloseALineageByItsOldestRevision() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID first = repairs.prepare(changed("Cover the exception path."), feedbackId, "first")
-                .pieces()
-                .getFirst()
-                .feedbackId();
-        transport.sender().send(workspace.getId(), first);
-        UUID second = repairs.prepare(changed("Cover the timeout path."), first, "second")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID first = edit();
+        transport.send(workspace.getId(), first);
+        UUID second = edit(first, "Cover the timeout path.");
         assertThat(visibility.closedToEdits(workspace.getId(), second)).isFalse();
         pastRetention(feedbackId);
 
         assertThat(visibility.closedToEdits(workspace.getId(), first)).isTrue();
-        assertThatThrownBy(() -> repairs.check(changed("Cover the null path."), first, "third"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("past the retention period");
-        transport.sender().send(workspace.getId(), second);
+        transport.send(workspace.getId(), second);
         assertThat(feedback.findById(second).orElseThrow().getStopReason())
                 .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
         assertThat(provider.updates).isEqualTo(1);
@@ -1478,11 +1073,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldNotCloseARowThatReplacesWithoutEditing() {
         prepare(false);
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "not-an-edit")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport(false).send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         jdbc.update(
                 "UPDATE feedback SET composition = composition - 'editOf' WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
@@ -1502,12 +1094,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldCloseALineageWhosePredecessorWasDeleted() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "cut")
-                .pieces()
-                .getFirst()
-                .feedbackId();
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
+        transport.send(workspace.getId(), revision);
         assertThat(visibility.closedToEdits(workspace.getId(), revision)).isFalse();
 
         // As retention or an erasure does: the predecessor's own rows go with it, and the foreign key cuts the chain.
@@ -1520,9 +1109,6 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isNull();
 
         assertThat(visibility.closedToEdits(workspace.getId(), revision)).isTrue();
-        assertThatThrownBy(() -> repairs.check(changed("Cover the timeout path."), revision, "after-cut"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("past the retention period");
     }
 
     /**
@@ -1533,18 +1119,15 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldWithholdAnAbsentCopyOnceTheLineageClosesDuringAnEdit() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID summary = children().getFirst().getId();
-        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "absent-then-closed")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        UUID revision = edit();
         provider.duringWrite = () -> {
             provider.physical.remove(summary);
             duringRead = () -> pastRetention(feedbackId);
         };
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
         assertThat(edited).allSatisfy(copy -> {
@@ -1566,18 +1149,15 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldCheckTheLineageAgainForEachCopyOfAnEdit() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         UUID note = children().get(1).getId();
-        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "gone-note")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        UUID revision = edit();
         provider.duringWrite = () -> {
             pastRetention(feedbackId);
             provider.physical.remove(note);
         };
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
         assertThat(edited.getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
@@ -1593,17 +1173,14 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldRecordTheClosedLineageWhenTheCutoffPassesDuringTheRead() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "closed-during-read")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         duringRead = () -> {
             pastRetention(feedbackId);
             provider.physical.clear();
         };
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(provider.updates).isZero();
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
@@ -1621,24 +1198,18 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         prepare(true);
         movedByProvider = true;
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var posted = children().get(1);
-        var readback = repairs.status(workspace.getId(), reviewId).copies().get(1);
-        assertThat(readback.status()).isEqualTo(CopyReadback.Status.MOVED_BY_PROVIDER);
-        assertThat(readback.outdated()).isTrue();
 
-        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "moved-note")
-                .pieces()
-                .getFirst()
-                .feedbackId();
-        transport.sender().send(workspace.getId(), revision);
+        UUID revision = edit();
+        transport.send(workspace.getId(), revision);
         var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                 .get(1);
         assertThat(edited.getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(edited.getExternalRef()).isEqualTo(posted.getExternalRef());
 
         EarlierDecisions.withdraw(context, workspace.getId(), revision, developerId);
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
         assertThat(provider.retracted).contains(edited.getId());
         assertThat(provider.noteCreates).isEqualTo(1);
     }
@@ -1648,19 +1219,16 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldNotEditANoteWhoseRangeStartsOnAnotherLine() {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var posted = children().get(1);
-        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "moved-start")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        UUID revision = edit();
         movedTo = new CommentAnchor(
                 Objects.requireNonNull(posted.getPath()),
                 Objects.requireNonNull(posted.getStartLine()) - 1,
                 posted.getEndLine(),
                 CommentSides.forComment(posted.getSide()));
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
                         .get(1))
@@ -1677,16 +1245,13 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldWithholdAnEditOfACopyThatAnotherAccountWrote(boolean read) {
         prepare(true);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
+        transport.send(workspace.getId(), feedbackId);
         var onWork = Map.copyOf(provider.physical);
-        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "other-account")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        UUID revision = edit();
         provider.otherAccount = true;
         authorRead = read;
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .hasSize(2)
@@ -1708,14 +1273,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldWithholdAnEditWhosePredecessorWasDeletedBeforeItsWrite() {
         prepare(false);
         var transport = transport(false);
-        transport.sender().send(workspace.getId(), feedbackId);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "deleted-before-write")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        transport.send(workspace.getId(), feedbackId);
+        UUID revision = edit();
         jdbc.update("DELETE FROM feedback WHERE workspace_id = ? AND id = ?", workspace.getId(), feedbackId);
 
-        transport.sender().send(workspace.getId(), revision);
+        transport.send(workspace.getId(), revision);
 
         assertThat(provider.updates).isZero();
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
@@ -1745,32 +1307,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 id);
     }
 
-    private FeedbackDraft changed(String words) {
-        return changed(words, false);
-    }
-
-    private FeedbackDraft changed(String words, boolean note) {
-        var draft = draft(note);
-        return new FeedbackDraft(
-                draft.id(),
-                draft.workspaceId(),
-                draft.reviewId(),
-                draft.itemId(),
-                draft.developerId(),
-                draft.destination(),
-                draft.state(),
-                draft.stopReason(),
-                words,
-                draft.basis(),
-                draft.copies(),
-                draft.checks(),
-                draft.composition(),
-                draft.page());
-    }
-
-    private record Transport(Sender sender, FeedbackProviderReadback readback) {}
-
-    private Transport transport(boolean humanEdited) {
+    private Sender transport(boolean humanEdited) {
         var reader = mock(CommentCopyReader.class);
         when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
         when(reader.read(any(), any())).thenAnswer(call -> {
@@ -1786,8 +1323,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         if (humanEdited) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.HUMAN_EDITED);
                         UUID external = UUID.fromString(copy.externalRef());
                         String body = provider.physical.get(external);
-                        if (missingFromListing || body == null)
-                            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
+                        if (body == null) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
                         if (provider.otherAccount && authorRead)
                             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
                         if (!copy.writeMarker().equals(provider.markers.get(external)))
@@ -1797,7 +1333,6 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                                 copy.copyId(),
                                 moved ? CopyReadback.Status.MOVED_BY_PROVIDER : CopyReadback.Status.FOUND,
                                 body + "\n" + provider.markers.get(external),
-                                "<p>Provider rendered: " + body + "</p>",
                                 copy.anchor() == null || movedTo == null ? copy.anchor() : movedTo,
                                 false,
                                 moved);
@@ -1807,17 +1342,6 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         var targets = FeedbackTargetResolverMocks.unmoved();
         when(targets.resolve(any())).thenReturn(target);
         when(targets.resolveExisting(any())).thenReturn(target);
-        var readback = new FeedbackProviderReadback(
-                feedback,
-                copies,
-                targets,
-                List.of(reader),
-                new TransactionTemplate(transactionManager),
-                mapper,
-                Clock.systemUTC(),
-                mock(ApplicationEventPublisher.class),
-                removals,
-                actions);
         var editor = new FeedbackOwnCopyEditor(
                 copies,
                 feedback,
@@ -1834,12 +1358,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 List.of(provider),
                 new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections, targets),
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
-                readback,
                 editor,
                 gate,
                 mock(SilentModeQuery.class),
                 Clock.systemUTC());
-        return new Transport(sender(sender), readback);
+        return sender(sender);
     }
 
     @ParameterizedTest
@@ -1848,11 +1371,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         prepare(false);
         var transport = transport(false);
         long ws = workspace.getId();
-        transport.sender().send(ws, feedbackId);
-        UUID revision = edit("lost-comment");
+        transport.send(ws, feedbackId);
+        UUID revision = edit();
         if (started) {
             provider.updateFailure = Failure.AFTER_CREATE;
-            transport.sender().send(ws, revision);
+            transport.send(ws, revision);
             assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)
                             .getFirst()
                             .getState())
@@ -1882,7 +1405,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                             "Lost reply",
                             FeedbackStopReason.DELIVERY_UNCONFIRMED);
         }
-        transport.sender().send(ws, revision);
+        transport.send(ws, revision);
 
         var copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)
                 .getFirst();
@@ -1892,14 +1415,6 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         refuseRetry(revision);
         assertThat(provider.updates).isEqualTo(started ? 1 : 0);
         assertThat(provider.physical).isEmpty();
-    }
-
-    @Test
-    void shouldExplainWhyTheCommentCannotBeEdited() {
-        prepare(false);
-        transport(false).sender().send(workspace.getId(), feedbackId);
-        deletedOnWork(children().getFirst());
-        assertThatThrownBy(() -> edit("missing-comment")).hasMessageContaining("The comment is no longer on the work.");
     }
 
     @ParameterizedTest
