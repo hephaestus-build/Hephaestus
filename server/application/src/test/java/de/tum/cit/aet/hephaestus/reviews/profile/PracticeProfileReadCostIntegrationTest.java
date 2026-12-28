@@ -85,6 +85,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -100,6 +101,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     SqlReadMeasurement reads;
+
+    @Autowired
+    WebTestClient http;
 
     @Autowired
     PracticeProfileOverviewService overview;
@@ -473,6 +477,55 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(colleague));
         assertThat(practicePageFeedback.getOwnWorkFeedback(workspaceId, asked.getItemId()))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldGiveTheWorkFeedbackOnlyToItsReaderEvenIfAnotherReaderIsAnAdmin() {
+        var result = problemOnNewWork();
+        var workspaceId = scenario.workspace().getId();
+        assertThat(practicePageFeedback.getOwnWorkFeedback(workspaceId, result.getItemId()))
+                .singleElement()
+                .isInstanceOf(PracticePageFeedbackDTO.class);
+
+        var admin = data.member(workspaceId);
+        jdbc.update(
+                "UPDATE membership SET role='ADMIN' WHERE workspace_id=? AND account_id=?", workspaceId, admin.getId());
+        var token = Jwt.withTokenValue("other-workspace-admin")
+                .header("alg", "none")
+                .subject(String.valueOf(admin.getId()))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
+
+        assertThat(practicePageFeedback.getOwnWorkFeedback(workspaceId, result.getItemId()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldGiveTheWorkHistoryToThePersonAndExcludeItFromAnAdminsRead() {
+        var result = problemOnNewWork();
+        var workspaceId = scenario.workspace().getId();
+        var path = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/items/" + result.getItemId();
+        http.get()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reviews.content[0].review.id")
+                .isEqualTo(result.getReviewId().toString())
+                .jsonPath("$.reviews.content[0].results[0].id")
+                .isEqualTo(result.getId().toString());
+
+        var admin = data.member(workspaceId);
+        jdbc.update(
+                "UPDATE membership SET role='ADMIN' WHERE workspace_id=? AND account_id=?", workspaceId, admin.getId());
+        http.get()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin.getId()))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
     }
 
     /** The time closes a card on the page and in the profile's changes. */
