@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -28,9 +26,6 @@ public interface SealedReviewReads {
 
     /** When {@code reviewId} of the board sealed, if the mentor writes its feedback; empty for any other review. */
     Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId);
-
-    /** Those of {@code versionIds} that are no available version of the board. */
-    Set<UUID> endedVersions(long workspaceId, long boardId, Collection<UUID> versionIds);
 
     /**
      * The admitted results and their problems that a person's review recorded for {@code accountId}, or none. Only a

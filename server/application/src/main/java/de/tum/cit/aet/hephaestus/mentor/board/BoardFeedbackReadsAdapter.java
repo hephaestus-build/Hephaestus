@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.OpenBoardFeedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackReads;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedBoards;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -24,7 +24,7 @@ class BoardFeedbackReadsAdapter implements BoardFeedbackReads {
     private final OwnerScope owners;
     private final BoardFeedbackRepository feedback;
     private final OpenBoardFeedback open;
-    private final SubmittedVersions submitted;
+    private final ReviewedBoards boards;
 
     @Override
     @Transactional(readOnly = true)
@@ -45,17 +45,15 @@ class BoardFeedbackReadsAdapter implements BoardFeedbackReads {
                 .flatMap(List::stream)
                 .map(BoardFeedbackRepository.Rested::versionId)
                 .filter(Objects::nonNull)
-                .map(version -> new SubmittedVersions.Ref(boardId, version))
                 .collect(Collectors.toSet());
-        var states = submitted.states(workspaceId, versions);
+        var ended = boards.endedVersions(workspaceId, boardId, versions);
         for (var row : rows) {
             var rested = results.getOrDefault(row.getId(), List.of());
             if (rested.isEmpty()
                     || rested.stream()
                             .map(BoardFeedbackRepository.Rested::versionId)
                             .filter(Objects::nonNull)
-                            .anyMatch(version -> states.get(new SubmittedVersions.Ref(boardId, version))
-                                    != SubmittedVersions.State.AVAILABLE)) continue;
+                            .anyMatch(ended::contains)) continue;
             found.put(
                     row.getReviewId(),
                     new OfReview(

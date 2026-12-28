@@ -181,18 +181,4 @@ public class SealedReviewReadsService implements SealedReviewReads {
         return Optional.ofNullable(item(workspaceId, boardId))
                 .flatMap(item -> results.findBoardReviewSeal(workspaceId, item, reviewId));
     }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<UUID> endedVersions(long workspaceId, long boardId, Collection<UUID> versionIds) {
-        var refs = versionIds.stream()
-                .distinct()
-                .map(id -> new SubmittedVersions.Ref(boardId, id))
-                .toList();
-        var states = versions.states(workspaceId, refs);
-        return refs.stream()
-                .filter(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE)
-                .map(SubmittedVersions.Ref::versionId)
-                .collect(Collectors.toUnmodifiableSet());
-    }
 }
