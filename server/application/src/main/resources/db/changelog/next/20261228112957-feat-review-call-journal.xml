@@ -121,4 +121,168 @@ CREATE INDEX CONCURRENTLY idx_usage_review_journal_call ON public.llm_usage_even
         ]]></sql>
         <rollback><sql>DROP INDEX CONCURRENTLY IF EXISTS public.idx_usage_review_journal_call</sql></rollback>
     </changeSet>
+    <changeSet id="1798457397461-3" author="hephaestus">
+        <comment>End open reviews and store the people who hold each role. A practice saves its results together.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+-- End the run and its job in one transaction. The agreement check is deferred.
+UPDATE public.agent_run a SET state='ENDED', ended_at=now(), stop_reason='CANCELLED',
+    leased_until=NULL, hold_reason=NULL, deferred_until=NULL
+FROM public.review_job j JOIN public.review v ON v.workspace_id=j.workspace_id AND v.id=j.review_id
+WHERE a.workspace_id=j.workspace_id AND a.id=j.run_id AND v.completed_at IS NULL
+  AND a.state IN ('QUEUED','LEASED');
+
+UPDATE public.review_job j SET status='CANCELLED', completed_at=now(), cancellation_reason='CONTRACT_CHANGED',
+    processing_status='DONE', scan_call_lease=NULL, scan_call_until=NULL
+FROM public.review v WHERE j.workspace_id=v.workspace_id AND j.review_id=v.id AND v.completed_at IS NULL
+  AND j.status IN ('QUEUED','RUNNING');
+
+UPDATE public.review_practice p SET status='WITHHELD', reason='ENGINE_CHANGED'
+FROM public.review v WHERE p.workspace_id=v.workspace_id AND p.review_id=v.id AND v.completed_at IS NULL
+  AND p.status IN ('QUEUED','READY','RUNNING');
+
+UPDATE public.review_feedback f SET state='SILENT', reason='NO_FEEDBACK', changed_at=now()
+FROM public.review v WHERE f.workspace_id=v.workspace_id AND f.review_id=v.id AND v.completed_at IS NULL
+  AND f.state='OPEN'
+  AND NOT EXISTS (SELECT FROM public.mentor_event e WHERE e.workspace_id=v.workspace_id AND e.review_id=v.id
+                  AND e.kind='REVIEW_SEALED' AND e.disposition='PENDING')
+  AND NOT EXISTS (SELECT FROM public.mentor_request m WHERE m.workspace_id=v.workspace_id AND m.review_id=v.id
+                  AND m.kind='REVIEW' AND m.state IN ('OPEN','RUNNING'));
+
+UPDATE public.review SET status='CANCELLED', stop_reason='ENGINE_CHANGED', completed_at=now()
+WHERE status IN ('QUEUED','RUNNING');
+
+CREATE TABLE public.review_person (
+    workspace_id bigint NOT NULL,
+    review_id uuid NOT NULL,
+    account_id bigint NOT NULL REFERENCES public.account(id) ON DELETE CASCADE,
+    role varchar(16) NOT NULL CHECK (role IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER')),
+    PRIMARY KEY (workspace_id,review_id,account_id,role),
+    CONSTRAINT sfk_review_person_review FOREIGN KEY (review_id,workspace_id)
+        REFERENCES public.review(id,workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_review_person_account ON public.review_person(account_id,workspace_id,review_id);
+
+INSERT INTO public.review_person(workspace_id,review_id,account_id,role)
+SELECT m.workspace_id,m.review_id,a.id,pv.definition->>'about'
+FROM public.review_item m
+JOIN public.review_practice p ON p.workspace_id=m.workspace_id AND p.review_id=m.review_id AND p.practice_id=m.practice_id
+JOIN public.practice_version pv ON pv.workspace_id=p.workspace_id AND pv.id=p.practice_version_id
+JOIN public.account a ON a.id::text=m.detail->>'developerId'
+WHERE m.detail->>'developerId' IS NOT NULL AND pv.definition->>'about' IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+ALTER TABLE public.review_person ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.review_person FROM hephaestus_app;
+GRANT SELECT, INSERT, DELETE ON public.review_person TO hephaestus_app;
+CREATE POLICY review_person_read ON public.review_person FOR SELECT TO hephaestus_app
+    USING (workspace_id=public.current_owner_workspace() OR account_id=public.current_owner_account());
+CREATE POLICY review_person_plan ON public.review_person FOR INSERT TO hephaestus_app
+    WITH CHECK (workspace_id=public.current_owner_workspace());
+CREATE POLICY review_person_erase ON public.review_person FOR DELETE TO hephaestus_app
+    USING (account_id=public.current_owner_account());
+
+-- A review reader may need all holders before it can decide who can read a call.
+CREATE FUNCTION public.review_people(ws bigint, review_key uuid)
+RETURNS TABLE(account_id bigint, role varchar) LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,pg_temp AS $$
+    SELECT p.account_id,p.role FROM public.review_person p
+    WHERE p.workspace_id=ws AND p.review_id=review_key AND coalesce(public.current_owner_workspace(),ws)=ws
+$$;
+REVOKE ALL ON FUNCTION public.review_people(bigint,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.review_people(bigint,uuid) TO hephaestus_app;
+
+CREATE FUNCTION public.reassign_review_people(claimed bigint, unclaimed bigint)
+RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+    WITH moved AS (
+        DELETE FROM public.review_person p WHERE p.account_id=unclaimed
+          AND EXISTS (SELECT FROM public.account a WHERE a.id=unclaimed AND a.status='UNCLAIMED')
+          AND EXISTS (SELECT FROM public.account a WHERE a.id=claimed AND a.status IN ('ACTIVE','BLOCKED'))
+        RETURNING p.workspace_id,p.review_id,p.role
+    ), kept AS (
+        INSERT INTO public.review_person(workspace_id,review_id,account_id,role)
+        SELECT workspace_id,review_id,claimed,role FROM moved ON CONFLICT DO NOTHING
+    ) SELECT count(*)::integer FROM moved
+$$;
+REVOKE ALL ON FUNCTION public.reassign_review_people(bigint,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.reassign_review_people(bigint,bigint) TO hephaestus_app;
+
+-- A result can only belong to its own review. The insert guard still checks the frozen assignment and version.
+DROP TRIGGER review_item_team ON public.review_item;
+DROP FUNCTION public.guard_review_item_team();
+DROP INDEX public.idx_review_item_person;
+DELETE FROM public.review_item WHERE state IN ('REUSED','STAGED');
+UPDATE public.review_item m SET state='WITHHELD',reason='ENGINE_CHANGED',attempted_at=now()
+FROM public.review v WHERE v.workspace_id=m.workspace_id AND v.id=m.review_id
+  AND v.stop_reason='ENGINE_CHANGED' AND v.completed_at=now() AND m.state='LISTED';
+UPDATE public.review_item SET detail=detail-'developerId'-'reuseAttempted'
+WHERE jsonb_exists(detail,'developerId') OR jsonb_exists(detail,'reuseAttempted');
+SET CONSTRAINTS ALL IMMEDIATE;
+ALTER TABLE public.review_item DROP COLUMN staged_attempt, DROP COLUMN staged_payload, DROP COLUMN result_id,
+    DROP CONSTRAINT ck_review_item_state,
+    ADD CONSTRAINT ck_review_item_state CHECK (state IN ('LISTED','JUDGED','WITHHELD','TRIED'));
+
+CREATE OR REPLACE FUNCTION public.guard_review_item_write() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF TG_OP='INSERT' AND NEW.item_version IS NULL THEN
+  RAISE EXCEPTION 'new assignment requires a frozen version' USING ERRCODE='23514'; END IF;
+ IF TG_OP='UPDATE' AND ROW(NEW.workspace_id,NEW.review_id,NEW.practice_id,NEW.item_id,NEW.item_version)
+   IS DISTINCT FROM ROW(OLD.workspace_id,OLD.review_id,OLD.practice_id,OLD.item_id,OLD.item_version) THEN
+  RAISE EXCEPTION 'assignment identity/version is immutable' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.check_review_item_scope(p_review uuid, p_practice bigint, p_item bigint) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE a public.review_item%ROWTYPE; v public.review%ROWTYPE; lvl varchar(8);
+BEGIN
+ SELECT * INTO a FROM public.review_item WHERE review_id=p_review AND practice_id=p_practice AND item_id=p_item;
+ IF NOT FOUND THEN RETURN; END IF;
+ SELECT * INTO v FROM public.review WHERE id=a.review_id AND workspace_id=a.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'assignment review is outside workspace' USING ERRCODE='23503'; END IF;
+ SELECT level INTO lvl FROM public.review_practice WHERE review_id=a.review_id AND practice_id=a.practice_id
+   AND workspace_id=a.workspace_id;
+ IF (lvl IS DISTINCT FROM 'MEMBER' AND a.item_id<>v.item_id) OR (lvl='MEMBER' AND v.kind<>'SCAN') THEN
+  RAISE EXCEPTION 'assignment is outside review scope' USING ERRCODE='23514'; END IF;
+ IF a.job_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.review_job j WHERE j.id=a.job_id
+   AND j.workspace_id=a.workspace_id AND j.review_id=a.review_id) THEN
+  RAISE EXCEPTION 'assignment job belongs to another review' USING ERRCODE='23514'; END IF;
+END $$;
+
+-- Keep the distinction between results with a capture record and those without it.
+-- The old read receipts do not describe the new calls.
+ALTER TABLE public.result ADD COLUMN facts jsonb;
+ALTER TABLE public.result DISABLE TRIGGER result_facts;
+UPDATE public.result SET facts='{"read":[],"agents":{"asked":0,"failed":0},"notCaptured":[]}' WHERE coverage IS NOT NULL;
+ALTER TABLE public.result ENABLE TRIGGER result_facts;
+ALTER TABLE public.result DROP COLUMN coverage,
+    ADD CONSTRAINT ck_result_facts_type CHECK (facts IS NULL OR jsonb_typeof(facts)='object');
+CREATE OR REPLACE FUNCTION public.guard_result_facts() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF (to_jsonb(NEW)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds') IS DISTINCT FROM
+    (to_jsonb(OLD)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds')
+    AND (OLD.evidence_version<>0
+     OR (to_jsonb(NEW)-'summary'-'explanation'-'evidence'-'example'-'facts') IS DISTINCT FROM
+        (to_jsonb(OLD)-'summary'-'explanation'-'evidence'-'example'-'facts')
+     OR NEW.summary IS DISTINCT FROM (CASE WHEN OLD.summary IS NULL THEN NULL ELSE 'Erased text' END)
+     OR NEW.explanation IS NOT NULL OR NEW.example IS NOT NULL OR NEW.facts IS NOT NULL
+     OR NEW.evidence IS DISTINCT FROM
+        (CASE WHEN OLD.source_kinds IS NULL THEN CAST('{"citations":[{}]}' AS jsonb) END)) THEN
+  RAISE EXCEPTION 'result facts are immutable' USING ERRCODE='55000'; END IF;
+ IF NEW.source_kinds IS DISTINCT FROM OLD.source_kinds AND (OLD.source_kinds IS NOT NULL
+    OR NOT pg_has_role(current_user, (SELECT relowner FROM pg_catalog.pg_class WHERE oid=TG_RELID), 'MEMBER')) THEN
+  RAISE EXCEPTION 'result source kinds are recorded once, at insert or by the upgrade' USING ERRCODE='55000'; END IF;
+ IF (NEW.person_account_id IS NULL) <> (OLD.person_account_id IS NULL) THEN
+  RAISE EXCEPTION 'a result cannot gain or lose a developer' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $$;
+        ]]></sql>
+        <rollback><stop>Restore the verified backup from before the review engine switch.</stop></rollback>
+    </changeSet>
 </databaseChangeLog>
