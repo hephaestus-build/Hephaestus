@@ -267,10 +267,8 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         long workspace = own.getWorkspaceId();
         long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
         long old = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,
-                    comparability_class)
-                SELECT workspace_id, practice_id, 9, jsonb_set(definition, '{reviewOn}', '"gone"'),
-                    identity_key, comparability_class
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition)
+                SELECT workspace_id, practice_id, 9, jsonb_set(definition, '{reviewOn}', '"gone"')
                 FROM practice_version WHERE workspace_id = ? AND id = ? RETURNING id
                 """, Long.class, workspace, pin));
 
