@@ -45,7 +45,9 @@ const meta = preview.meta({
 	args: { review: completed },
 	decorators: [
 		(Story, { args, parameters }: StoryContext<ReviewSummaryRowProps>) => (
-			<div className={parameters.frameClassName as string | undefined}>
+			<div
+				className={typeof parameters.frameClassName === "string" ? parameters.frameClassName : ""}
+			>
 				<ReviewDayTable
 					aria-label="Practice reviews, newest first"
 					timeLabel="Created"
