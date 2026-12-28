@@ -45,9 +45,6 @@ Active Connections and Event Handling appear twice: at the border for the other 
 
 </SystemDiagram>
 
-The Java types of each interface are in [`connections-interfaces.tsv`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/resources/architecture/connections-interfaces.tsv). An interface over HTTP has none.
-`ConnectionsComponentsArchTest` compares the code with that file.
-
 Each part has its own package in the server:
 
 | Part | Its responsibility | Package |
@@ -61,7 +58,7 @@ Each part has its own package in the server:
 The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
 
 The package `connections.contract` holds interfaces and plain values that other modules use too, such as `ConnectedRepositories`, `ProviderWriteGuard` and `RateLimitSnapshot`.
-It is no part of its own: the table of the Java types names the interface of each type. It holds no credential. [Module borders](./system-design.mdx#module-borders) says what a contract can carry.
+It holds no credential. [Module borders](./system-design.mdx#module-borders) says what a contract can carry.
 
 Some interfaces need more than their name:
 
