@@ -82,7 +82,7 @@ export function SettingGroup({
 				<div
 					role={list === false ? undefined : "list"}
 					aria-label={typeof list === "string" ? list : undefined}
-					className={cn("divide-y", headed && "border-t")}
+					className={cn("divide-y *:py-3", headed ? "border-t" : "*:first:pt-0")}
 				>
 					{children}
 				</div>
@@ -93,9 +93,12 @@ export function SettingGroup({
 
 // The text takes the free space of a shared line. A control that does not fit beside it moves below
 // and takes that line for itself, so it starts at the edge of the text and a field fills the row.
-const ROW = "flex min-w-0 scroll-mt-4 flex-row items-start gap-4 py-3";
+const ROW = "flex min-w-0 scroll-mt-4 flex-row items-start gap-4";
 const LINE = "flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2.5";
-const TEXT = "min-w-0 flex-[9999_1_12rem] space-y-0.5";
+const TEXT = "min-w-0 space-y-0.5";
+// A button leaves room for its text on the narrowest phone. A field needs the width itself.
+const BESIDE_BUTTON = "flex-[9999_1_8rem]";
+const BESIDE_FIELD = "flex-[9999_1_12rem]";
 const CONTROL = "flex max-w-full min-w-0 flex-auto flex-wrap items-center gap-2 text-sm";
 const FIELD_CONTROL =
 	"[&>:first-child:not([role=switch],[role=checkbox],[role=radiogroup])]:w-56 [&>:first-child:not([role=switch],[role=checkbox],[role=radiogroup])]:min-w-0 [&>:first-child:not([role=switch],[role=checkbox],[role=radiogroup])]:flex-auto";
@@ -145,7 +148,7 @@ export function SettingRow({
 		<div data-slot="setting-row" className={cn(ROW, className)} {...props}>
 			<SettingMedia>{media}</SettingMedia>
 			<div className={LINE}>
-				<div className={TEXT}>
+				<div className={cn(TEXT, BESIDE_BUTTON)}>
 					<div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium wrap-anywhere">
 						{label}
 						{badge}
@@ -196,7 +199,7 @@ export function SettingField({
 		>
 			<SettingMedia>{media}</SettingMedia>
 			<div className={LINE}>
-				<div className={TEXT}>
+				<div className={cn(TEXT, BESIDE_FIELD)}>
 					<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
 						<FieldLabel className="leading-5">{label}</FieldLabel>
 						{badge}
@@ -221,7 +224,7 @@ export function SettingField({
 export interface SettingSwitchProps
 	extends
 		Omit<SettingFieldProps, "children" | "onChange">,
-		Pick<ComponentProps<typeof Switch>, "aria-describedby"> {
+		Pick<ComponentProps<typeof Switch>, "aria-describedby" | "readOnly"> {
 	/** The saved value. */
 	checked: boolean;
 	/** Asks for the change. The switch moves when the saved value does. */
@@ -243,6 +246,7 @@ export function SettingSwitch({
 	pending = false,
 	loading = false,
 	disabled = false,
+	readOnly,
 	"aria-describedby": describedBy,
 	"data-agent-confirm": agentConfirm,
 	"data-agent-hidden": agentHidden,
@@ -260,6 +264,7 @@ export function SettingSwitch({
 					onChange(next);
 				}}
 				disabled={disabled || loading}
+				readOnly={readOnly}
 				pending={pending}
 				aria-busy={loading || pending}
 			/>
